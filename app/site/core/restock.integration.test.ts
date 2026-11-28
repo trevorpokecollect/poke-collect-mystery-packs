@@ -79,6 +79,39 @@ describe("restock helpers", () => {
     expect(routeCard(2_000, english, [st(pack("off", null), 10, 9_000)])).toBeNull(); // no target set
     expect(routeCard(2_000, { ...english, language: "Japanese" }, [st(pack("en", 100, { languages: ["English"] }), 10, 9_000)])).toBeNull();
   });
+
+  it("Build Mode fills the pack with the fewest packs left, ignores the band's bottom, keeps the 112.5% ceiling", () => {
+    const pack = (id: string, extra = {}) => ({
+      id, title: id, priceBits: 1000, cardsPerPack: 1, active: true, sortOrder: 0, tierRules: null, createdAt: new Date(), updatedAt: new Date(),
+      targetEvPct: 109, evBandPct: 3, minTopPer100: null, languages: null, eras: null,
+      minValueBits: null as number | null, maxValueBits: null as number | null, typeCaps: null as unknown, tierMix: null, topTierMin: null, tiersAt: null, ...extra,
+    }) as unknown as PoolState["pack"];
+    const st = (p: PoolState["pack"], cards: number, retail: number): PoolState => ({ pack: p, cards, retail, top: 0, topTier: "Legendary" });
+    const en = { language: "English", era: null, setName: "Modern Set" };
+    // Big pool on target, small pool far below band. Normal routing: a cheap card fits the big one only.
+    const big = st(pack("big"), 400, 436_000); // EV 109
+    const small = st(pack("small"), 5, 3_000); // EV 60
+    expect(routeCard(500, en, [big, small])?.pack.id).toBe("big");
+    // Build Mode: the small pack gets it even though it lowers that pool's EV further.
+    expect(routeCard(500, en, [big, small], { build: true })?.pack.id).toBe("small");
+    // Empty pools count as smallest; but a first card above 112.5% of the pack price can't seed it.
+    const empty = st(pack("empty"), 0, 0);
+    expect(routeCard(1_100, en, [big, empty], { build: true })?.pack.id).toBe("empty");
+    expect(routeCard(1_200, en, [empty], { build: true })).toBeNull();
+    // A card that would push a pool past 112.5% is refused (unless it brings an already-high pool down).
+    const near = st(pack("near"), 10, 11_200);
+    expect(routeCard(2_000, en, [near], { build: true })).toBeNull();
+    const over = st(pack("over"), 10, 13_000);
+    expect(routeCard(1_000, en, [over], { build: true })?.pack.id).toBe("over");
+    // Pool Rules still apply.
+    expect(routeCard(500, { ...en, language: "Japanese" }, [st(pack("jp", { languages: ["English"] }), 0, 0)], { build: true })).toBeNull();
+    // Batch trim: no bottom in Build Mode, ceiling kept.
+    const p = { targetEvPct: 109, evBandPct: 3, cardsPerPack: 1, priceBits: 1000 };
+    const cheap = [{ v: 200 }, { v: 300 }];
+    expect(trimToBand(p, { cards: 0, retail: 0 }, cheap)).toEqual([]);
+    expect(trimToBand(p, { cards: 0, retail: 0 }, cheap, { build: true })).toHaveLength(2);
+    expect(trimToBand(p, { cards: 0, retail: 0 }, [{ v: 5_000 }, ...cheap], { build: true }).map((x) => x.v)).toEqual([300, 200]);
+  });
 });
 
 describe("pool rules and auto tiers", () => {

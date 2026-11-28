@@ -404,7 +404,7 @@ async function poolStates(db: Db) {
  * Where one card should go: the eligible pack with a target whose EV it moves closest to target (or keeps in
  * band), favouring packs short of their top-tier minimum, then the pack with fewer packs left. null = none.
  */
-export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era" | "setName">, states: Iterable<PoolState>) {
+export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era" | "setName">, states: Iterable<PoolState>, opts: { build?: boolean } = {}) {
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
@@ -416,10 +416,19 @@ export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era"
     const gapBefore = before == null ? Infinity : Math.abs(before - aim);
     const gapAfter = Math.abs(after - aim);
     const inBand = after >= lo && after <= hi;
-    if (!inBand && !(gapAfter < gapBefore)) continue; // would push the pool (further) out of band
     const isTop = tierFor(value, tierRules(p.tierRules)) === st.topTier;
     const shortTop = p.minTopPer100 != null && st.top < Math.ceil(((st.cards + 1) * p.minTopPer100) / 100);
     const improvement = Number.isFinite(gapBefore) ? gapBefore - gapAfter : 100;
+    if (opts.build) {
+      // Build Mode: the band's bottom is ignored; the only EV check is the 112.5% loop ceiling (a card may go past
+      // it only if it moves an already-high pool back toward target). Packs fill evenly: fewest packs left first.
+      if (after > EV_CEILING && !(before != null && gapAfter < gapBefore)) continue;
+      const packsLeft = st.cards / Math.max(p.cardsPerPack, 1);
+      const score = (isTop && shortTop ? 1e9 : 0) - packsLeft * 1000 + Math.max(-100, Math.min(100, improvement));
+      if (!best || score > best.score) best = { st, score };
+      continue;
+    }
+    if (!inBand && !(gapAfter < gapBefore)) continue; // would push the pool (further) out of band
     const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
     if (!best || score > best.score) best = { st, score };
   }
@@ -434,10 +443,13 @@ export function trimToBand<T extends { v: number }>(
   pack: { targetEvPct: number | null; evBandPct: number; cardsPerPack: number; priceBits: number },
   base: { cards: number; retail: number },
   planned: T[],
+  opts: { build?: boolean } = {},
 ): T[] {
   const band = evBand(pack);
   if (!band) return [];
-  const { lo, hi, aim: target } = band;
+  const { hi, aim: target } = band;
+  // Build Mode: no bottom; only keep the pool at or under the loop ceiling (or closer to target than before).
+  const lo = opts.build ? -Infinity : band.lo;
   const before = evPct(base.retail, base.cards, pack);
   const gapBefore = before == null ? Infinity : Math.abs(before - target);
   const kept = [...planned].sort((a, b) => b.v - a.v);
@@ -592,6 +604,24 @@ const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "er
 });
 
 const AUTO_KEY = "cardbit-site:auto-restock";
+
+// ---------- Build Mode (Trevor, Nov 28 2026) ----------
+// Pre-launch pool building: thousands of cards still to list, and EV-band routing left small packs (Gold,
+// Japanese, Wildcard) empty while Mystery/Booster took everything. With Build Mode on, Auto-Fill and Auto-Pick
+// spread cards evenly (the pack with the fewest packs left that the card's Pool Rules allow gets it) and ignore
+// the bottom of each EV band. The 112.5% buyback-loop ceiling still applies to every addition. Turn it off
+// before launch and Reshuffle each pack back into its band.
+const BUILD_KEY = "cardbit-site:build-mode";
+export async function buildModeOn(db: Db) {
+  const row = await db.appValue.findUnique({ where: { key: BUILD_KEY } });
+  return row?.value === "on";
+}
+export async function setBuildMode(db: Db, on: boolean, actor: string) {
+  const value = on ? "on" : "off";
+  await db.appValue.upsert({ where: { key: BUILD_KEY }, create: { key: BUILD_KEY, value }, update: { value } });
+  console.info(`[cardbit-site] build mode ${value} by ${actor}`);
+  return { buildMode: on };
+}
 /** A newly listed Draft card waits this long before the hourly auto-restock may pool it, so staff can Make Active first. */
 export const DRAFT_HOLD_MIN = 120;
 
@@ -628,6 +658,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   if (!waiting.length) return { ran: true, ...none, retiered };
   const values = await retailOf(db, waiting);
   const states = await poolStates(db);
+  const build = await buildModeOn(db);
   const base = new Map([...states].map(([id, st]) => [id, { cards: st.cards, retail: st.retail }]));
   const valueOf = new Map(waiting.map((c, i) => [c.id, values[i] ?? 0]));
   const draftStates = [...states.values()].filter((st) => st.pack.autoDrafts);
@@ -636,7 +667,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const order = waiting.map((c, i) => ({ c, v: values[i] })).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   let held = 0;
   for (const { c, v } of order) {
-    const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates) : null;
+    const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates, { build }) : null;
     if (!st) {
       if (c.autoRestock) held++; // listed Drafts no pool needs are not "held": they're ordinary Drafts
       continue;
@@ -657,14 +688,14 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     const b0 = base.get(packId)!;
     const withBuybacks = { cards: b0.cards + buybacks.length, retail: b0.retail + buybacks.reduce((a, c) => a + valueOf.get(c.id)!, 0) };
     const listed = cards.filter((c) => !c.autoRestock).map((c) => ({ c, v: valueOf.get(c.id)! }));
-    const kept = [...buybacks, ...(listed.length ? trimToBand(st.pack, withBuybacks, listed).map((x) => x.c) : [])];
+    const kept = [...buybacks, ...(listed.length ? trimToBand(st.pack, withBuybacks, listed, { build }).map((x) => x.c) : [])];
     if (kept.length) plan.set(packId, kept);
     else plan.delete(packId);
   }
   // Buyback-loop fix (Trevor, Nov 27 2026): a pack (Auto-Fill on) still outside its EV band after routing gets
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the 112.5% ceiling). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
-  const fixed = await addOnlyFix(db, states, plan, waiting, valueOf);
+  const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   // Prize pools with Auto-Fill on (Daily Spins, Spark Shop): top up each Fill Rule range from whatever no pack took,
   // oldest listing first. Packs always get first pick.
   const taken = new Set([...plan.values()].flat().map((c) => c.id));
@@ -729,11 +760,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
       drafts += out.fromDrafts;
     }
   }
-  return { ran: true, routed, held, drafts, versions, retiered, loopFixed: fixed };
+  return { ran: true, routed, held, drafts, versions, retiered, loopFixed: fixed, buildMode: build };
 }
 
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
-async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>) {
+async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
   const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && evBand(st.pack));
   if (!packs.length) return [];
   const pooled = await db.siteCopy.findMany({
@@ -751,6 +782,8 @@ async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<stri
     const band = evBand(st.pack)!;
     const ev = evPct(pool.reduce((a, c) => a + c.v, 0), pool.length, st.pack);
     if (ev == null || (ev >= band.lo && ev <= band.hi)) continue;
+    // Build Mode: low EV is fine while building; only pull packs above the band back down.
+    if (build && ev < band.lo) continue;
     const taken = new Set([...plan.values()].flat().map((c) => c.id));
     const free = waiting.filter((c) => !taken.has(c.id) && (c.autoRestock || !c.demo));
     const r = planRebalance(st.pack, pool, free.map((c) => rebalanceCard(c, valueOf.get(c.id) ?? 0)), { allowRemove: false });
@@ -818,6 +851,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     take: 3000,
   });
   const states = await poolStatesAfterStaged(db);
+  const build = await buildModeOn(db);
   const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.targetEvPct != null);
   if (!packs.length) throw new RestockError("No pack has a Target EV yet. Set one in Pools → EV & Pool Rules first.");
   const values = await retailOf(db, cands);
@@ -835,7 +869,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     const round = new Map<string, SiteCopy[]>();
     for (const c of todo) {
       const v = valueOf.get(c.id)!;
-      const st = routeCard(v, c, packs.filter((x) => !banned.get(c.id)?.has(x.pack.id)));
+      const st = routeCard(v, c, packs.filter((x) => !banned.get(c.id)?.has(x.pack.id)), { build });
       if (!st) continue;
       st.cards++;
       st.retail += v;
@@ -849,7 +883,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       Object.assign(st, s0);
       const cards = round.get(st.pack.id);
       if (!cards) continue;
-      const kept = trimToBand(st.pack, s0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })));
+      const kept = trimToBand(st.pack, s0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })), { build });
       const keptIds = new Set(kept.map((x) => x.c.id));
       for (const c of cards) {
         if (keptIds.has(c.id)) continue;
@@ -887,7 +921,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       evAfterPct: evPct(b0.retail + added.reduce((a, x) => a + x.v, 0), b0.cards + added.length, st.pack),
     });
   }
-  return { considered: cands.length, staged, left: cands.length - staged, noPrice, packs: results, blocked: blocked.slice(0, 20) };
+  return { considered: cands.length, staged, left: cands.length - staged, noPrice, packs: results, blocked: blocked.slice(0, 20), buildMode: build };
 }
 
 // ---------- Reshuffle (Trevor, Nov 27 2026) ----------
