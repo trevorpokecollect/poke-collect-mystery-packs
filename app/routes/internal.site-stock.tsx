@@ -15,6 +15,7 @@
 //        and, only if adding can't, takes pooled cards out so EV lands in band (loop margin ≥ 10%); new pool version
 //      {intent:"build-mode", on} Build Mode for pre-launch pool building: Auto-Fill/Auto-Pick fill the pack with the
 //        fewest packs left first and ignore the bottom of EV bands (112.5% ceiling still applies); "restocks" returns buildMode
+//      {intent:"pack-empty", packId} sends every card in that pack's pool back to Draft (published "Pool Reset" version)
 //      {intent:"auto-restock-run"} runs the hourly automatic restock now (buybacks + listed Drafts for Auto-Fill packs)
 //      {intent:"remove", copyIds, reason} deletes unsold Draft/Active copies (→ REMOVED, pocket freed, logged)
 //      {intent:"slot", copyId, slot, pocket?} moves one copy to a chosen slot (10001+) and pocket
@@ -29,7 +30,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { DeskError, boxSummary, fixPooledCopy, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice } from "../site/core/stock-desk.server";
-import { RestockError, autoStageDrafts, buildModeOn, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
+import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
 import { SpinTableError, saveSiteSpinTier, siteSpinTableView } from "../site/rewards/spin-table.server";
 
@@ -105,6 +106,9 @@ export async function action({ request }: ActionFunctionArgs) {
       case "restock-publish-all":
         return Response.json({ ok: true, ...(await publishAllStaged(db, actor, b.note)) });
       // Reshuffle (Trevor, Nov 27 2026): bring one pack's EV into its band / buyback-loop margin; apply publishes a version.
+      // Send Whole Pool Back To Drafts (Trevor, Nov 28 2026): one published "Pool Reset" version.
+      case "pack-empty":
+        return Response.json({ ok: true, ...(await emptyPool(db, actor, String(b.packId || ""))) });
       case "pack-reshuffle":
         return Response.json({ ok: true, ...(await reshufflePack(db, actor, String(b.packId || ""), b.apply === true)) });
       case "pack-ev": {

@@ -7,8 +7,8 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, buildModeOn, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
-import { autoTierRules } from "../store/tiers";
+import { EV_CEILING, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
+import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -130,6 +130,30 @@ describe("pool rules and auto tiers", () => {
     expect(short.rules.at(-1)).toEqual({ name: "Legendary", min: 5_000 });
     // Empty pool: only the base tier (callers keep the old cutoffs).
     expect(autoTierRules([]).cards).toBe(0);
+  });
+
+  it("per-tier minimum values raise cutoffs so cheap cards can't rank into high tiers", () => {
+    // Booster-like pool: 90 cards at 100–190, nine at 200, one at 1,600.
+    const vals = [...Array.from({ length: 90 }, (_, i) => 100 + i), ...Array(9).fill(200), 1_600];
+    const plain = autoTierRules(vals).rules;
+    // Pyramid by rank alone: a 200 card ranks in the top tier next to the 1,600 card.
+    expect(plain.find((r) => r.name === "Legendary")!.min).toBe(200);
+    const mix = DEFAULT_MIX.map((m) => ({ ...m, min: ({ Uncommon: 150, Rare: 300, Epic: 700 } as Record<string, number>)[m.name] }));
+    const floored = autoTierRules(vals, mix, 1_500).rules;
+    expect(floored).toEqual([
+      { name: "Common", min: 0 },
+      { name: "Uncommon", min: 150 },
+      { name: "Rare", min: 300 },
+      { name: "Epic", min: 700 },
+      { name: "Legendary", min: 1_500 },
+    ]);
+    expect(tierFor(200, floored)).toBe("Uncommon");
+    expect(tierFor(1_600, floored)).toBe("Legendary");
+    // A higher tier never sits below a lower tier's floor, even with no minimum of its own.
+    const noTop = autoTierRules(vals, mix).rules;
+    expect(noTop.find((r) => r.name === "Legendary")!.min).toBeGreaterThan(700);
+    // tierMix() keeps minimums from saved JSON.
+    expect(tierMix([{ name: "Common", pct: 50 }, { name: "Uncommon", pct: 25, min: 150 }, { name: "Rare", pct: 15 }, { name: "Epic", pct: 8, min: 700 }, { name: "Legendary", pct: 2 }])[3]).toEqual({ name: "Epic", pct: 8, min: 700 });
   });
 
   it("checks value range, eligibility and max % per card type", () => {
@@ -516,6 +540,41 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(r.packs[0].evAfterPct!).toBeLessThanOrEqual(112.5);
     await setBuildMode(db, false, "t");
     expect(await buildModeOn(db)).toBe(false);
+  });
+
+  it("Send Whole Pool Back To Drafts publishes one Pool Reset version and keeps storage spots", async () => {
+    const pooled = await stock("ResetPool", 4, 1000);
+    await stageRestock(db, "t", "cobalt", pooled.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    const waiting = await stock("ResetStaged", 1, 1000);
+    await stageRestock(db, "t", "cobalt", [waiting[0].id], "add");
+    const before = await db.siteCopy.findMany({ where: { id: { in: pooled.map((c) => c.id) } }, orderBy: { id: "asc" } });
+    const r = await emptyPool(db, "t", "cobalt");
+    expect(r).toMatchObject({ removed: 4, unstaged: 1, poolSize: 0 });
+    expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(0);
+    const after = await db.siteCopy.findMany({ where: { id: { in: pooled.map((c) => c.id) } }, orderBy: { id: "asc" } });
+    expect(after.map((c) => [c.status, c.packId, c.slot, c.pocket])).toEqual(before.map((c) => ["DRAFT", null, c.slot, c.pocket]));
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: waiting[0].id } }))).toMatchObject({ status: "DRAFT", restockId: null });
+    expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: r.version } })).toMatchObject({ note: "Pool Reset", status: "LIVE" });
+    await expect(emptyPool(db, "t", "cobalt")).rejects.toThrow(/already empty/);
+  });
+
+  it("saves per-tier minimum values and re-ranks with them", async () => {
+    const cards = [...(await stock("TierLow", 18, 150)), ...(await stock("TierMid", 1, 400)), ...(await stock("TierHigh", 1, 2_000))];
+    await stageRestock(db, "t", "cobalt", cards.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    await expect(savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 300 }, { pct: 15, min: 200 }, { pct: 8 }, { pct: 2 }] })).rejects.toThrow(/go up/);
+    await expect(savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25 }, { pct: 15 }, { pct: 8, min: 3_000 }, { pct: 2 }], topTierMin: 2_500 })).rejects.toThrow(/go up/);
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 200 }, { pct: 15, min: 300 }, { pct: 8, min: 1_000 }, { pct: 2 }], topTierMin: 1_500 });
+    const p = await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } });
+    expect((p.tierMix as { min?: number }[]).map((m) => m.min ?? null)).toEqual([null, 200, 300, 1_000, null]);
+    // 150s stay Common, the 400 is Rare, the 2,000 Legendary; no 150 card ranks up.
+    const rules = p.tierRules as { name: string; min: number }[];
+    expect(rules.find((r) => r.name === "Legendary")!.min).toBe(2_000);
+    expect(rules.find((r) => r.name === "Uncommon")?.min ?? Infinity).toBeGreaterThanOrEqual(200);
+    // Plain numbers (older Card Broker) still save and drop the minimums.
+    await savePackEv(db, "cobalt", { tierMix: [50, 25, 15, 8, 2] });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).tierMix).toEqual(DEFAULT_MIX);
   });
 
   it("enforces pool rules at staging and re-ranks tiers at each restock; a pull keeps its tier", async () => {

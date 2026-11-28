@@ -1016,6 +1016,31 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
   );
 }
 
+/**
+ * Send Whole Pool Back To Drafts (Trevor, Nov 28 2026): every card still in this pack's pool goes back to Draft as
+ * one published pool version (note "Pool Reset"); cards staged to join this pack are unstaged so it ends empty.
+ * Pulled, vaulted and shipping cards aren't in the pool and never change; storage slots and pockets stay as they are.
+ */
+export async function emptyPool(db: PrismaClient, actor: string, packId: string) {
+  const pack = await packOrThrow(db, packId);
+  return db.$transaction(
+    async (tx) => {
+      await lockPack(tx, packId);
+      const prev = await ensureBaseline(tx, packId, actor);
+      const open = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
+      const unstaged = open ? (await tx.siteCopy.updateMany({ where: { restockId: open.id, status: "DRAFT" }, data: { restockId: null } })).count : 0;
+      const restock = await stagedRestock(tx, packId);
+      await tx.siteCopy.updateMany({ where: { packId, status: "POOLED", ownerId: null }, data: { restockId: restock.id } });
+      const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
+      if (!staged.some((c) => c.status === "POOLED")) throw new RestockError("This pool is already empty.");
+      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: "Pool Reset", auto: false });
+      if (!out) throw new RestockError("No cards could be moved. Refresh and try again.");
+      return { packId, title: pack.title, version: out.version, removed: (out.removeIds as string[]).length, unstaged, poolSize: out.poolSize };
+    },
+    { timeout: 60_000 },
+  );
+}
+
 /** Publish every pack's staged restock now (one new pool version per pack). Prize pools included. */
 export async function publishAllStaged(db: PrismaClient, actor: string, note?: unknown) {
   const open = await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { packId: true, id: true } });
@@ -1312,9 +1337,22 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
     if (b.tierMix == null || b.tierMix === "") data.tierMix = Prisma_DbNull;
     else {
       const raw = Array.isArray(b.tierMix) ? b.tierMix : [];
-      const mix = DEFAULT_MIX.map((d, i) => ({ name: d.name, pct: Number((raw[i] as { pct?: unknown })?.pct ?? raw[i]) }));
+      // Per-tier minimum values (Trevor, Nov 28 2026): optional `min` in Cardbits for the middle tiers (Common is
+      // always 0; the top tier uses topTierMin). Blank = no minimum. They must go up from tier to tier.
+      const mix = DEFAULT_MIX.map((d, i) => {
+        const r = raw[i] as { pct?: unknown; min?: unknown } | number | undefined;
+        const pct = Number(typeof r === "object" && r ? r.pct : r);
+        const rawMin = typeof r === "object" && r ? r.min : undefined;
+        const min = i === 0 || i === DEFAULT_MIX.length - 1 ? null : int(rawMin, 1, 100_000_000, `${d.name} minimum value`);
+        return { name: d.name, pct, ...(min != null ? { min } : {}) };
+      });
       if (mix.some((m) => !Number.isFinite(m.pct) || m.pct < 0) || Math.abs(mix.reduce((a, m) => a + m.pct, 0) - 100) > 0.01 || mix[mix.length - 1].pct <= 0)
         throw new RestockError("Tier mix must add up to 100%, with some share for the top tier.");
+      const mins = mix.flatMap((m) => ("min" in m && m.min != null ? [m.min] : []));
+      const topMin = "topTierMin" in b ? b.topTierMin : pack.topTierMin;
+      const topBits = topMin === null || topMin === undefined || topMin === "" ? null : Number(topMin);
+      if (mins.some((m, i) => i > 0 && m <= mins[i - 1]) || (topBits != null && mins.length && topBits <= mins[mins.length - 1]))
+        throw new RestockError("Tier minimum values must go up from tier to tier.");
       data.tierMix = mix;
     }
   }
