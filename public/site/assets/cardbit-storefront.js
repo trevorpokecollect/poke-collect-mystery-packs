@@ -1005,12 +1005,14 @@
         if (signal.aborted || working || dialog) return;
         const poolState = packs => id === 'compare' ? packs : known(packs,id);
         if (!unavailable && JSON.stringify(poolState(next.packs)) === JSON.stringify(poolState(state?.packs))) return;
-        const guideOpen = panel.querySelector('.cg-guide')?.open;
+        const guideOpen = panel.querySelector('details.cg-guide:not(.cb-restocks)')?.open;
+        /* SITE */ const restocksOpen = panel.querySelector('.cb-restocks')?.open;
         const focused = document.activeElement?.dataset.compare;
         state = next;
         render();
-        const guide = root.querySelector('.cg-guide');
+        const guide = root.querySelector('details.cg-guide:not(.cb-restocks)');
         if (guide && guideOpen) guide.open = true;
+        /* SITE */ const restocks = root.querySelector('.cb-restocks'); if (restocks && restocksOpen) restocks.open = true;
         if (focused !== undefined) root.querySelector('[data-compare="'+focused+'"]')?.focus({preventScroll:true});
       } catch {
         if (signal.aborted || unavailable) return;
@@ -1334,7 +1336,7 @@
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div><section class="cb-pool"><div class="cb-section-head"><div>' +
       '<h2>Inside This Edition</h2></div><span>' + plural(remaining, 'eligible copy') + '</span></div>' +
-      poolNote + tiles + fullList + '</section>' + (/* SITE */ site() ? restockHistory(pack) : '') + pages.detailsForPack(pack,pack,odds,path+'/pool') + '</div>';
+      poolNote + tiles + fullList + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.
   function restockHistory(pack){
@@ -1350,9 +1352,10 @@
         '<a class="cb-textlink" href="/api/pool-version?pack=' + enc(pack.id) + '&amp;v=' + enc(r.version) + '" target="_blank" rel="noopener">Card List</a>' +
         '<code title="SHA-256 of every card ID in this version">' + esc(String(r.poolHash || '').slice(0,16)) + '…</code></li>';
     }).join('');
-    return '<section class="cb-pool cb-restocks"><div class="cb-section-head"><div><h2>Restock History</h2></div><span>Pool Version ' + number(list[0].version) + '</span></div>' +
+    // Bottom of the pack page, closed until opened (Trevor, Nov 27 2026).
+    return '<details class="cg-guide cb-restocks"><summary><span>Restock History <small class="cb-restock-version">Pool Version ' + number(list[0].version) + '</small></span>' + icon('chevron',18) + '</summary><div>' +
       '<p class="cb-sub">Cards Join or Leave This Pool Only in a Published Restock. Each Version Lists Every Card With a SHA-256 Hash, and Verified Shuffle Shows Which Version Each Opening Drew From.</p>' +
-      '<ol class="cb-restock-list">' + rows + '</ol></section>';
+      '<ol class="cb-restock-list">' + rows + '</ol></div></details>';
   }
   function purchaseControl(action,id,price,available,label){
     if(!available && !readRequest(action,id))return '<button class="cb-primary" type="button" disabled>Sold Out</button>';
