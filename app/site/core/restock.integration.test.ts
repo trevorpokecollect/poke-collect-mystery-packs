@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
+import { EV_CEILING, buildModeOn, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
 import { autoTierRules } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -29,7 +29,7 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
-  await db.appValue.deleteMany({ where: { key: "cardbit-site:auto-restock" } });
+  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode"] } } });
   await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
   await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@restock.test" } } });
   await db.sitePack.updateMany({
@@ -496,6 +496,26 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(await db.siteCopy.count({ where: { status: "POOLED", packId: "cobalt" } })).toBe(13);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).packId).toBe("gold");
     expect((await publishAllStaged(db, "t")).published).toEqual([]);
+  });
+
+  it("Build Mode: Auto-Pick seeds an empty pool with cheap cards first, then fits high cards under the ceiling", async () => {
+    const pack = await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } });
+    const price = pack.priceBits / pack.cardsPerPack;
+    await savePackEv(db, "cobalt", { targetEvPct: 109, evBandPct: 3 });
+    // Empty pool. One card at 2× price, six at 0.9× price: average ≈ 1.06× price, under the 112.5% ceiling.
+    const high = await stock("BuildHigh", 1, Math.round(price * 2));
+    const cheap = await stock("BuildCheap", 6, Math.round(price * 0.9));
+    expect(await buildModeOn(db)).toBe(false);
+    await setBuildMode(db, true, "t");
+    expect(await buildModeOn(db)).toBe(true);
+    const r = await autoStageDrafts(db, "t", "all");
+    expect(r.buildMode).toBe(true);
+    expect(r.staged).toBe(7);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: high[0].id } })).restockId).not.toBeNull();
+    for (const c of cheap) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).restockId).not.toBeNull();
+    expect(r.packs[0].evAfterPct!).toBeLessThanOrEqual(112.5);
+    await setBuildMode(db, false, "t");
+    expect(await buildModeOn(db)).toBe(false);
   });
 
   it("enforces pool rules at staging and re-ranks tiers at each restock; a pull keeps its tier", async () => {

@@ -666,18 +666,28 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Highest value first, so scarce chase cards go where they're needed most.
   const order = waiting.map((c, i) => ({ c, v: values[i] })).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   let held = 0;
-  for (const { c, v } of order) {
-    const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates, { build }) : null;
-    if (!st) {
-      if (c.autoRestock) held++; // listed Drafts no pool needs are not "held": they're ordinary Drafts
-      continue;
+  // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
+  let todo = order;
+  for (let pass = 0; pass < (build ? 25 : 1) && todo.length; pass++) {
+    const next: typeof order = [];
+    for (const x of todo) {
+      const { c, v } = x;
+      const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates, { build }) : null;
+      if (!st) {
+        if (v && v > 0) next.push(x);
+        continue;
+      }
+      st.cards++;
+      st.retail += v!;
+      if (st.mix) st.mix = addType(st.mix, c);
+      if (tierFor(v!, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
+      plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
     }
-    st.cards++;
-    st.retail += v!;
-    if (st.mix) st.mix = addType(st.mix, c);
-    if (tierFor(v!, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
-    plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
+    if (next.length === todo.length) break;
+    todo = next;
   }
+  // listed Drafts no pool needs are not "held": they're ordinary Drafts
+  held = order.filter(({ c }) => c.autoRestock && ![...plan.values()].some((cards) => cards.includes(c))).length;
   // Each pack's batch must leave its pool inside the EV band (or, for a pool that already had cards, closer
   // to target). Card-by-card routing alone can seed an empty pool with one big card and then pile in
   // everything that pulls EV back down without ever reaching the band; trim those batches instead.
@@ -864,13 +874,19 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // (the hourly run just leaves it in Drafts), so one big card in an empty pool doesn't strand the rest.
   const banned = new Map<string, Set<string>>();
   let todo = cands.filter((c) => valueOf.get(c.id)! > 0).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
-  for (let pass = 0; pass < 6 && todo.length; pass++) {
+  // Build Mode: a card no pack could take this pass (often a high card while pools are still empty or cheap)
+  // is tried again next pass, once cheaper cards have made room under the 112.5% ceiling. Stops when a pass adds nothing.
+  for (let pass = 0; pass < (build ? 25 : 6) && todo.length; pass++) {
     const snap = new Map(packs.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top }]));
     const round = new Map<string, SiteCopy[]>();
+    const unrouted: SiteCopy[] = [];
     for (const c of todo) {
       const v = valueOf.get(c.id)!;
       const st = routeCard(v, c, packs.filter((x) => !banned.get(c.id)?.has(x.pack.id)), { build });
-      if (!st) continue;
+      if (!st) {
+        if (build) unrouted.push(c);
+        continue;
+      }
       st.cards++;
       st.retail += v;
       if (st.mix) st.mix = addType(st.mix, c);
@@ -898,7 +914,9 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       }
       if (kept.length) plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), ...kept.map((x) => x.c)]);
     }
-    todo = retry.sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+    const placed = [...round.values()].reduce((a, cards) => a + cards.length, 0) - retry.length;
+    if (build && placed <= 0 && !retry.length) break;
+    todo = [...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
   }
   const results: { packId: string; title: string; staged: number; evAfterPct: number | null }[] = [];
   const blocked: { id: string; reason: string }[] = [];
