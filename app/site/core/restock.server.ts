@@ -141,11 +141,15 @@ const addType = (m: Mix, c: Pick<SiteCopy, "language" | "era" | "setName">) => {
   for (const t of typesOf(c)) out[t] = (out[t] ?? 0) + 1;
   return out;
 };
+/**
+ * Mix caps apply once a pool has this many cards (Trevor, Nov 29 2026). Below it a cap could stall a small pool
+ * forever: an empty Wildcard with "Max English 50%" refused its second English card until a non-English one came.
+ */
+export const CAP_MIN_POOL = 50;
 /** Which mix cap (max % of the pool per type) a pool of `total` cards with counts `m` would break. */
 export function capBreak(pack: RulePack, m: Mix, total: number) {
-  if (!total) return null;
+  if (!total || total < CAP_MIN_POOL) return null;
   for (const [t, max] of Object.entries(caps(pack))) {
-    // A cap can't stop the first few cards of a type in a tiny pool: allow at least one.
     if ((m[t] ?? 0) > 1 && ((m[t] ?? 0) / total) * 100 > max) return `${t} cards would be more than ${max}% of this pool.`;
   }
   return null;
@@ -433,6 +437,28 @@ export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era"
     if (!best || score > best.score) best = { st, score };
   }
   return best?.st ?? null;
+}
+
+/**
+ * Why `routeCard` wouldn't put this card in this pack right now (staff diagnostics, Nov 29 2026). Short, grouped
+ * reason; null = it would fit (it lost to another pack, or the batch trim dropped it).
+ */
+export function routeRefusal(value: number, card: Pick<SiteCopy, "language" | "era" | "setName">, st: PoolState, opts: { build?: boolean } = {}) {
+  const p = st.pack;
+  if (isPrizePool(p)) return "Prize pool";
+  if (p.targetEvPct == null) return "No Target EV set";
+  if (!eligible(p, card)) return "Not an eligible language or era";
+  if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";
+  if (p.maxValueBits != null && value > p.maxValueBits) return "Above the maximum card value";
+  if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) return "A Max % cap is full";
+  const before = evPct(st.retail, st.cards, p);
+  const after = evPct(st.retail + value, st.cards + 1, p)!;
+  const { lo, hi, aim } = evBand(p)!;
+  const closer = before != null && Math.abs(after - aim) < Math.abs(before - aim);
+  if (opts.build) return after > EV_CEILING && !closer ? "Would push EV over 112.5%" : null;
+  if (after >= lo && after <= hi) return null;
+  if (before == null || closer) return null;
+  return after > hi ? "Would push EV above the band" : "Would pull EV below the band";
 }
 
 /**
@@ -918,6 +944,18 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     if (build && placed <= 0 && !retry.length) break;
     todo = [...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
   }
+  // Why each card left in Drafts was turned down, per pack, against the pools as they'll be after this plan.
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  const leftCards = cands.filter((c) => !planned.has(c.id) && valueOf.get(c.id)! > 0);
+  const allPacks = [...states.values()].filter((st) => !isPrizePool(st.pack));
+  const whyLeft = allPacks.map((st) => {
+    const reasons: Record<string, number> = {};
+    for (const c of leftCards) {
+      const why = routeRefusal(valueOf.get(c.id)!, c, st, { build }) ?? "Fits, but went to no pack (lost to another pack or trimmed)";
+      reasons[why] = (reasons[why] ?? 0) + 1;
+    }
+    return { packId: st.pack.id, title: st.pack.title, reasons };
+  });
   const results: { packId: string; title: string; staged: number; evAfterPct: number | null }[] = [];
   const blocked: { id: string; reason: string }[] = [];
   let staged = 0;
@@ -939,7 +977,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       evAfterPct: evPct(b0.retail + added.reduce((a, x) => a + x.v, 0), b0.cards + added.length, st.pack),
     });
   }
-  return { considered: cands.length, staged, left: cands.length - staged, noPrice, packs: results, blocked: blocked.slice(0, 20), buildMode: build };
+  return { considered: cands.length, staged, left: cands.length - staged, noPrice, packs: results, blocked: blocked.slice(0, 20), buildMode: build, whyLeft };
 }
 
 // ---------- Reshuffle (Trevor, Nov 27 2026) ----------

@@ -166,8 +166,10 @@ describe("pool rules and auto tiers", () => {
     expect(ruleBreak(pack, en, null)).toMatch(/No price/);
     const mix = typeCounts([en, en, jp]);
     expect(mix).toMatchObject({ English: 2, Japanese: 1, Modern: 3 });
-    expect(capBreak(pack, { ...mix, Japanese: 2 }, 4)).toMatch(/Japanese cards would be more than 30%/);
-    expect(capBreak(pack, { ...mix, Japanese: 2 }, 7)).toBeNull();
+    // Caps apply once a pool has 50 cards; smaller pools can grow with any mix.
+    expect(capBreak(pack, { ...mix, Japanese: 2 }, 4)).toBeNull();
+    expect(capBreak(pack, { ...mix, Japanese: 16 }, 50)).toMatch(/Japanese cards would be more than 30%/);
+    expect(capBreak(pack, { ...mix, Japanese: 15 }, 50)).toBeNull();
   });
 });
 
@@ -506,6 +508,8 @@ describe.skipIf(!url)("verified restocks", () => {
     const r = await autoStageDrafts(db, "t", "all");
     expect(r).toMatchObject({ staged: 3 });
     expect(r.packs.map((p) => [p.packId, p.staged]).sort()).toEqual([["cobalt", 2], ["gold", 1]]);
+    // Why the big card stayed in Drafts, per pack (staff diagnostics).
+    expect(r.whyLeft.find((w) => w.packId === "cobalt")!.reasons).toEqual({ "Would push EV above the band": 1 });
     // Staged only: pools are unchanged until publish, and the cards are locked to their restock.
     expect(await db.siteCopy.count({ where: { status: "POOLED", packId: "cobalt" } })).toBe(10);
     for (const c of fit) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).restockId).not.toBeNull();
@@ -592,11 +596,11 @@ describe.skipIf(!url)("verified restocks", () => {
     const v2 = await publishRestock(db, "t", "cobalt");
     expect(v2.tierRules).toEqual(expect.arrayContaining([{ name: "Legendary", min: 20_000 }]));
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).tiersAt).not.toBeNull();
-    // Japanese cap: 40% of an 11-card pool → the 6th Japanese card would break it.
+    // Japanese cap 40%: it only applies once the pool has 50 cards, so a 19-card pool takes all 8 (42%).
     const jp = await stock("Nihon", 8, 600, { language: "Japanese" });
     const r2 = await stageRestock(db, "t", "cobalt", jp.map((c) => c.id), "add");
-    expect(r2.staged).toBe(7); // 7 of 18 = 38.9%; the 8th would be 8/19 = 42%
-    expect(r2.blocked[0].reason).toMatch(/Japanese/);
+    expect(r2.staged).toBe(8);
+    expect(r2.blocked).toEqual([]);
     // Pull every card (11 + nothing published yet for the Japanese) and check stamped tiers.
     await db.sitePack.update({ where: { id: "cobalt" }, data: { cardsPerPack: 1 } });
     const pulls: string[] = [];
@@ -609,11 +613,11 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(pulled.find((c) => c.name === "Topper")?.pulledTier).toBe("Legendary");
     // Publishing the Japanese cards re-ranks the pool; the earlier Legendary pull stays Legendary.
     const v3 = await publishRestock(db, "t", "cobalt");
-    expect(v3.poolSize).toBe(7);
+    expect(v3.poolSize).toBe(8);
     expect((await db.siteCopy.findFirstOrThrow({ where: { name: "Topper" } })).pulledTier).toBe("Legendary");
     const view = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
     expect(view.rules.cutoffs.at(-1)?.name).toBe("Legendary");
-    expect(view.rules.mix).toMatchObject({ Japanese: 7 });
+    expect(view.rules.mix).toMatchObject({ Japanese: 8 });
   });
 
   it("Target EV can't pass the loop ceiling; Reshuffle previews, then publishes one version; hourly fix only adds", async () => {
