@@ -1,0 +1,257 @@
+/**
+ * Listing guide (Trevor, Nov 29 2026): tells staff what kinds of cards to list, from what is in the pools now.
+ * Per pack: which languages/eras and value range it takes, the value a single card needs to fit right now (EV band,
+ * or the 112.5% ceiling in Build Mode), roughly how many cards would bring EV to target, short tiers and full mix
+ * caps. Overall: the same per card type (English/Japanese × Modern/Vintage), plus listed Drafts no pack can take.
+ * Internal only: EV and values are staff data, never shown to customers.
+ */
+import type { PrismaClient, SiteCopy } from "@prisma/client";
+import { autoTierRules, tierFor, tierMix } from "../store/tiers";
+import {
+  CAP_MIN_POOL,
+  EV_CEILING,
+  eligible,
+  eraOf,
+  evBand,
+  evPct,
+  isPrizePool,
+  retailOf,
+  ruleBreak,
+  typeCapsOf,
+  typeCounts,
+  buildModeOn,
+  type RulePack,
+} from "./restock.server";
+
+type Card = Pick<SiteCopy, "language" | "era" | "setName">;
+export type GuidePack = RulePack & {
+  id: string;
+  title: string;
+  kind: string;
+  priceBits: number;
+  cardsPerPack: number;
+  targetEvPct: number | null;
+  evBandPct: number;
+  minTopPer100: number | null;
+  tierMix: unknown;
+  topTierMin: number | null;
+};
+export type Window = { minBits: number; maxBits: number | null };
+export type PackNeeds = {
+  packId: string;
+  title: string;
+  status: "no-target" | "empty" | "low" | "high" | "ok";
+  languages: string[];
+  eras: string[];
+  minValueBits: number | null;
+  maxValueBits: number | null;
+  cards: number;
+  evPct: number | null;
+  band: { lo: number; hi: number; aim: number } | null;
+  avgTargetBits: number | null;
+  avgNowBits: number | null;
+  fitNow: Window | null;
+  suggest: { count: number; aroundBits: number } | null;
+  tiers: { name: string; minBits: number; maxBits: number | null; have: number; want: number }[];
+  topShort: boolean;
+  capsFull: string[];
+  lines: string[];
+};
+
+export const TYPE_COMBOS = [
+  { key: "English Modern", language: "English", era: "Modern" },
+  { key: "English Vintage", language: "English", era: "Vintage" },
+  { key: "Japanese Modern", language: "Japanese", era: "Modern" },
+  { key: "Japanese Vintage", language: "Japanese", era: "Vintage" },
+] as const;
+
+const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+const typeOf = (c: Card) => `${c.language.toLowerCase() === "japanese" ? "Japanese" : "English"} ${eraOf(c)}`;
+const comboCard = (t: (typeof TYPE_COMBOS)[number]): Card => ({ language: t.language, era: t.era, setName: "" });
+const listOf = (raw: unknown, all: string[]) => {
+  if (!Array.isArray(raw)) return all;
+  const want = raw.filter((x): x is string => typeof x === "string").map((x) => x.toLowerCase());
+  return all.filter((a) => want.includes(a.toLowerCase()));
+};
+
+/** Clip a value window to the pack's own min/max card value. null = nothing fits. */
+function clip(lo: number, hi: number | null, p: GuidePack): Window | null {
+  const min = Math.max(1, Math.ceil(Math.max(lo, p.minValueBits ?? 0)));
+  const maxRaw = hi == null ? p.maxValueBits : p.maxValueBits == null ? hi : Math.min(hi, p.maxValueBits);
+  const max = maxRaw == null ? null : Math.floor(maxRaw);
+  if (max != null && max < min) return null;
+  return { minBits: min, maxBits: max };
+}
+
+/**
+ * What one pack needs, from its pooled cards and their values (Poke-Collect retail in Cardbits). Pure.
+ * The single-card window matches routeCard: in band, or closer to the aim than now (Build Mode: under the 112.5%
+ * ceiling or closer). An empty pool must land inside the band with its first card.
+ */
+export function packNeeds(p: GuidePack, pool: Card[], values: (number | null)[], opts: { build?: boolean } = {}): PackNeeds {
+  const languages = listOf(p.languages, ["English", "Japanese"]);
+  const eras = listOf(p.eras, ["Modern", "Vintage"]);
+  const n = pool.length;
+  const retail = values.reduce<number>((a, v) => a + (v ?? 0), 0);
+  const band = evBand(p);
+  const ev = evPct(retail, n, p);
+  const base: PackNeeds = {
+    packId: p.id,
+    title: p.title,
+    status: "no-target",
+    languages,
+    eras,
+    minValueBits: p.minValueBits,
+    maxValueBits: p.maxValueBits,
+    cards: n,
+    evPct: ev,
+    band: band ? { lo: band.lo, hi: band.hi, aim: band.aim } : null,
+    avgTargetBits: null,
+    avgNowBits: n ? Math.round(retail / n) : null,
+    fitNow: null,
+    suggest: null,
+    tiers: [],
+    topShort: false,
+    capsFull: [],
+    lines: [],
+  };
+  // Tiers as they would re-rank on this pool, with how many cards each tier should hold by the tier mix.
+  const mix = tierMix(p.tierMix);
+  const auto = autoTierRules(values, mix, p.topTierMin);
+  const priced = values.filter((v): v is number => v != null && v > 0);
+  base.topShort = auto.topShort;
+  base.tiers = auto.rules.map((r, i) => {
+    const next = auto.rules[i + 1]?.min ?? null;
+    const have = priced.filter((v) => tierFor(v, auto.rules) === r.name).length;
+    const share = mix.find((m) => m.name === r.name)?.pct ?? 0;
+    let want = Math.round((priced.length * share) / 100);
+    if (i === auto.rules.length - 1 && priced.length > 0) want = Math.max(1, want);
+    return { name: r.name, minBits: r.min, maxBits: next == null ? null : next - 1, have, want };
+  });
+  // Mix caps (max % per type) only count once a pool has CAP_MIN_POOL cards.
+  if (n >= CAP_MIN_POOL) {
+    const m = typeCounts(pool);
+    for (const [t, max] of Object.entries(typeCapsOf(p))) if (((m[t] ?? 0) / n) * 100 >= max) base.capsFull.push(t);
+  }
+  if (!band || isPrizePool(p)) {
+    base.lines.push(isPrizePool(p) ? "Prize pool: filled by its Fill Rules, not EV." : "No Target EV set, so Auto-Pick and Auto-Fill skip this pack. Set a Target EV in Pool Rules.");
+    return base;
+  }
+  const k = (p.cardsPerPack * 100) / p.priceBits; // EV % per Cardbit of average card value
+  const A = band.aim / k; // average card value that puts EV on the aim
+  base.avgTargetBits = Math.round(A);
+  const lo = opts.build ? -Infinity : band.lo;
+  const hi = opts.build ? EV_CEILING : band.hi;
+  if (n === 0 || ev == null) {
+    base.status = "empty";
+    base.fitNow = clip(lo === -Infinity ? 0 : lo / k, hi / k, p);
+  } else {
+    const g = Math.abs(ev - band.aim);
+    const vAt = (e: number) => (e * (n + 1)) / k - retail;
+    // Union of "lands in band" and "moves EV closer to the aim" (both contain the aim, so it's one range).
+    // "Closer" is strict, so its edge is nudged half a Cardbit inward before rounding.
+    const winLo = opts.build ? 0 : Math.min(vAt(lo), vAt(band.aim - g) + 0.5);
+    const winHi = Math.max(vAt(hi), vAt(band.aim + g) - 0.5);
+    base.fitNow = clip(winLo, winHi, p);
+    base.status = ev < band.lo ? "low" : ev > band.hi ? "high" : "ok";
+    if (opts.build && ev < band.lo) base.status = "ok"; // Build Mode ignores the band bottom
+  }
+  // Roughly how many cards of one typical value would bring EV to the aim.
+  if (base.status === "low" || base.status === "high") {
+    const want = base.status === "low" ? 2 * A : A / 2;
+    const t = Math.min(Math.max(want, p.minValueBits ?? 1), p.maxValueBits ?? Infinity);
+    const gap = base.status === "low" ? A * n - retail : retail - A * n;
+    const per = base.status === "low" ? t - A : A - t;
+    if (per > 0 && gap > 0) base.suggest = { count: Math.max(1, Math.ceil(gap / per)), aroundBits: Math.round(t) };
+  }
+  // Plain-language lines for staff.
+  const types = `${languages.join(" or ") || "no language"}, ${eras.join(" or ") || "no era"}`;
+  const range = (w: Window) => (w.maxBits == null ? `${fmt(w.minBits)}+ Cardbits` : `${fmt(w.minBits)}–${fmt(w.maxBits)} Cardbits`);
+  base.lines.push(`Takes ${types} cards${p.minValueBits != null || p.maxValueBits != null ? ` worth ${range({ minBits: p.minValueBits ?? 1, maxBits: p.maxValueBits })}` : ""}.`);
+  if (base.status === "empty") base.lines.push(`Empty: the first card needs to be worth ${base.fitNow ? range(base.fitNow) : "more than this pack's max value allows"}.`);
+  else if (base.status === "low") base.lines.push(`Needs higher-value cards: the average card is ${fmt(base.avgNowBits!)} Cardbits and should be about ${fmt(A)}.`);
+  else if (base.status === "high") base.lines.push(`Needs lower-value cards: the average card is ${fmt(base.avgNowBits!)} Cardbits and should be about ${fmt(A)}.`);
+  else base.lines.push(`In range. Keep it balanced around ${fmt(A)} Cardbits a card: list cheaper and pricier cards together.`);
+  if (base.suggest) base.lines.push(`About ${fmt(base.suggest.count)} card${base.suggest.count === 1 ? "" : "s"} worth around ${fmt(base.suggest.aroundBits)} would bring it to target.`);
+  if (base.status !== "empty") base.lines.push(base.fitNow ? `One card fits right now if it's worth ${range(base.fitNow)}.` : "No single card fits right now within this pack's value range. Check Pool Rules.");
+  const short = base.tiers.filter((t) => t.have < t.want);
+  for (const t of short) base.lines.push(`${t.name} is short ${t.want - t.have} (${t.maxBits == null ? `${fmt(t.minBits)}+` : `${fmt(t.minBits)}–${fmt(t.maxBits)}`} Cardbits).`);
+  if (base.topShort) base.lines.push(`No card meets the top-tier minimum (${fmt(p.topTierMin ?? 0)} Cardbits). List at least one.`);
+  if (base.capsFull.length) base.lines.push(`Max % full for ${base.capsFull.join(", ")}: list other types for this pack.`);
+  return base;
+}
+
+export type LeftoverBucket = { type: string; reason: string; count: number; minBits: number; maxBits: number };
+export type TypeNeed = { type: string; packs: { packId: string; title: string; status: PackNeeds["status"]; fitNow: Window | null }[]; range: Window | null };
+
+/** Combine per-pack needs into the overall guide. Pure. */
+export function combineNeeds(packs: GuidePack[], needs: PackNeeds[], drafts: { card: Card; value: number | null }[]) {
+  const live = packs.filter((p) => !isPrizePool(p) && p.targetEvPct != null);
+  const byId = new Map(needs.map((n) => [n.packId, n]));
+  const types: TypeNeed[] = TYPE_COMBOS.map((t) => {
+    const c = comboCard(t);
+    const takers = live.filter((p) => eligible(p, c) && !byId.get(p.id)!.capsFull.some((x) => x === t.language || x === t.era));
+    const fits = takers.map((p) => ({ packId: p.id, title: p.title, status: byId.get(p.id)!.status, fitNow: byId.get(p.id)!.fitNow }));
+    const ws = fits.map((f) => f.fitNow).filter((w): w is Window => w != null);
+    const range = ws.length ? { minBits: Math.min(...ws.map((w) => w.minBits)), maxBits: ws.some((w) => w.maxBits == null) ? null : Math.max(...ws.map((w) => w.maxBits!)) } : null;
+    return { type: t.key, packs: fits, range };
+  });
+  // Listed Drafts that no pack's Pool Rules accept, grouped by type and reason.
+  const buckets = new Map<string, LeftoverBucket>();
+  let fitRules = 0;
+  for (const d of drafts) {
+    if (d.value == null || d.value <= 0) continue;
+    const v = d.value;
+    if (live.some((p) => !ruleBreak(p, d.card, v))) {
+      fitRules++;
+      continue;
+    }
+    const takers = live.filter((p) => eligible(p, d.card));
+    const reason = !takers.length
+      ? "No pack takes this language or era"
+      : takers.every((p) => p.minValueBits != null && v < p.minValueBits)
+        ? "Worth less than every pack's minimum"
+        : takers.every((p) => p.maxValueBits != null && v > p.maxValueBits)
+          ? "Worth more than every pack's maximum"
+          : "Between packs' value ranges";
+    const key = `${typeOf(d.card)}|${reason}`;
+    const b = buckets.get(key) ?? { type: typeOf(d.card), reason, count: 0, minBits: v, maxBits: v };
+    b.count++;
+    b.minBits = Math.min(b.minBits, v);
+    b.maxBits = Math.max(b.maxBits, v);
+    buckets.set(key, b);
+  }
+  const leftover = [...buckets.values()].sort((a, b) => b.count - a.count);
+  const lines: string[] = [];
+  for (const t of types) {
+    if (!t.packs.length) lines.push(`${t.type}: no pack takes these right now. Don't list them for packs.`);
+    else if (t.range) lines.push(`${t.type}: list cards worth ${t.range.maxBits == null ? `${fmt(t.range.minBits)}+` : `${fmt(t.range.minBits)}–${fmt(t.range.maxBits)}`} Cardbits (${t.packs.filter((p) => p.fitNow).map((p) => p.title).join(", ")}).`);
+    else lines.push(`${t.type}: taken by ${t.packs.map((p) => p.title).join(", ")}, but no single card fits right now.`);
+  }
+  return { types, leftover, leftoverCount: leftover.reduce((a, b) => a + b.count, 0), draftsFitRules: fitRules, lines };
+}
+
+/** The full guide for Card Broker's Pools tab. */
+export async function listingGuide(db: PrismaClient) {
+  const [packs, pooled, drafts, build] = await Promise.all([
+    db.sitePack.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.siteCopy.findMany({
+      where: { status: "POOLED", packId: { not: null } },
+      select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
+    }),
+    db.siteCopy.findMany({
+      where: { status: "DRAFT", ownerId: null, restockId: null, demo: false },
+      select: { printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
+      take: 5000,
+    }),
+    buildModeOn(db),
+  ]);
+  const [poolVals, draftVals] = await Promise.all([retailOf(db, pooled), retailOf(db, drafts)]);
+  const sellable = packs.filter((p) => !isPrizePool(p));
+  const needs = sellable.map((p) => {
+    const idx = pooled.map((c, i) => (c.packId === p.id ? i : -1)).filter((i) => i >= 0);
+    return packNeeds(p, idx.map((i) => pooled[i]), idx.map((i) => poolVals[i]), { build: build });
+  });
+  const overall = combineNeeds(sellable, needs, drafts.map((c, i) => ({ card: c, value: draftVals[i] })));
+  return { buildMode: build, packs: needs, ...overall };
+}

@@ -8,6 +8,7 @@ import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.ser
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { EV_CEILING, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
+import { listingGuide } from "./listing-guide.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -681,5 +682,21 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(v.suggestions.map((s) => s.title)).toEqual(["Chase - 1/100"]);
     expect(v.history[0].evPct).toBe(50);
     expect(priceKey).toBeTypeOf("function");
+  });
+
+  it("listing guide: per-pack needs and Drafts no pack can take", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 110, evBandPct: 5 });
+    const base = await stock("GuideBase", 10, 500);
+    await stageRestock(db, "t", "cobalt", base.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    await stock("GuideVintage", 2, 900, { setName: "Base Set" });
+    const g = await listingGuide(db);
+    const cobalt = g.packs.find((p) => p.packId === "cobalt")!;
+    expect(cobalt).toMatchObject({ status: "low", cards: 10, avgNowBits: 500 });
+    expect(cobalt.suggest!.count).toBeGreaterThan(0);
+    expect(g.packs.find((p) => p.packId === "gold")!.status).toBe("no-target");
+    // Mystery takes English Modern only, so the Base Set Drafts fit no pack.
+    expect(g.leftover).toEqual([{ type: "English Vintage", reason: "No pack takes this language or era", count: 2, minBits: 900, maxBits: 900 }]);
+    expect(g.types.find((t) => t.type === "English Modern")!.packs.map((p) => p.packId)).toEqual(["cobalt"]);
   });
 });

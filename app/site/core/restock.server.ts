@@ -90,7 +90,7 @@ export async function currentPoolVersion(tx: Tx, packId: string) {
 
 // ---------- Pool rules (Trevor, Nov 25 2026) ----------
 
-type RulePack = { languages: unknown; eras: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
+export type RulePack = { languages: unknown; eras: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
 
 // ---------- Prize pools (Trevor, Nov 26 2026) ----------
 // Daily Spin pools (kind "spin", id "spin-<tier>") and the Spark Shop (kind "sparks") use every pack-pool tool,
@@ -123,6 +123,7 @@ export function ruleBreak(pack: RulePack, c: Pick<SiteCopy, "language" | "era" |
   if (cap != null && value! > cap) return `Above this spin's maximum card prize in the Official Rules (${cap.toLocaleString("en-US")} Cardbits).`;
   return null;
 }
+export const typeCapsOf = (pack: RulePack): Mix => caps(pack);
 const caps = (pack: RulePack): Mix => {
   const raw = pack.typeCaps && typeof pack.typeCaps === "object" ? (pack.typeCaps as Record<string, unknown>) : {};
   const out: Mix = {};
@@ -346,7 +347,7 @@ export async function publishRestock(db: PrismaClient, actor: string, packId: st
 // ---------- EV (internal only) and automatic buyback restocks ----------
 
 /** Poke-Collect retail of each copy (the copy's own retail if set, else the printing+condition price). */
-async function retailOf(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[]) {
+export async function retailOf(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[]) {
   const keys = [...new Set(copies.map((c) => priceKey(c.printingKey, c.condition)))];
   const prices = keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } } }) : [];
   const byKey = new Map(prices.map((p) => [p.printingKey, p.retailBits]));
