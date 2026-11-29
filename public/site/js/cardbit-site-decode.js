@@ -194,14 +194,18 @@
     const root = document.createElement('section');
     root.className = 'cbd';
     root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : ' Opening'));
+    // Layout (Trevor, Nov 29): the stage comes first so the animation is on screen without scrolling.
+    // Sound and Skip sit on the stage; the title, Reduce Motion, song banner and demo note go below it.
+    const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="cbd-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cbd-mute" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     root.innerHTML =
-      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
-      '<div class="cbd-tools"><button type="button" class="cbd-btn" data-cbd="sound" aria-pressed="false"></button><button type="button" class="cbd-btn" data-cbd="motion" aria-pressed="false">Reduce Motion</button><button type="button" class="cbd-btn" data-cbd="skip">Skip</button></div></div>' +
-      (songSlug(MUSIC) ? '<p class="cbd-np"><span class="cbd-np-now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18.5a3 3 0 1 1-2-2.83V5l12-2v12.5a3 3 0 1 1-2-2.83V7.1L9 8.6z" fill="currentColor"/></svg><span class="cbd-np-lab">Now Playing</span> <b>' + esc(songTitle(songSlug(MUSIC))) + '</b></span><a class="cbd-np-dl" href="/pass/soundtrack/' + songSlug(MUSIC) + '">Download Full Version with Pack Pass</a></p>' : '') +
       '<div class="cbd-stage" tabindex="0" aria-label="Opening stage. Press Enter or Space to continue."><canvas aria-hidden="true"></canvas>' +
+      '<div class="cbd-ctl"><button type="button" class="cbd-btn cbd-mini" data-cbd="sound" aria-pressed="false">' + SPK + '<span></span></button><button type="button" class="cbd-btn cbd-mini" data-cbd="skip">Skip</button></div>' +
       '<div class="cbd-readout" aria-hidden="true"></div><div class="cbd-tier" aria-hidden="true"><small>Signal Lock</small><span></span></div>' +
       '<div class="cbd-banner" aria-hidden="true"></div><div class="cbd-row" aria-hidden="true"></div><div class="cbd-hint" aria-live="polite"></div>' +
       '</div>' +
+      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
+      '<div class="cbd-tools"><button type="button" class="cbd-btn" data-cbd="motion" aria-pressed="false">Reduce Motion</button></div></div>' +
+      (songSlug(MUSIC) ? '<p class="cbd-np"><span class="cbd-np-now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18.5a3 3 0 1 1-2-2.83V5l12-2v12.5a3 3 0 1 1-2-2.83V7.1L9 8.6z" fill="currentColor"/></svg><span class="cbd-np-lab">Now Playing</span> <b>' + esc(songTitle(songSlug(MUSIC))) + '</b></span><a class="cbd-np-dl" href="/pass/soundtrack/' + songSlug(MUSIC) + '">Download Full Version with Pack Pass</a></p>' : '') +
       (sample ? '<p class="cbd-note">A Demo Opening spends zero Cardbits and awards no physical card.</p>' : '');
     host.append(root);
     const stage = root.querySelector('.cbd-stage'), cv = stage.querySelector('canvas'), g = cv.getContext('2d');
@@ -210,7 +214,7 @@
     npEl = root.querySelector('.cbd-np');
     if (MUSIC_URLS.length && musicBufs.get(MUSIC) === false) npEl?.remove();
     const soundBtn = root.querySelector('[data-cbd=sound]'), motionBtn = root.querySelector('[data-cbd=motion]'), skipBtn = root.querySelector('[data-cbd=skip]');
-    const syncButtons = () => { soundBtn.textContent = S.sound ? 'Sound On' : 'Sound Off'; soundBtn.setAttribute('aria-pressed', S.sound); motionBtn.setAttribute('aria-pressed', S.reduced); root.classList.toggle('cbd-calm', S.reduced); const lab = root.querySelector('.cbd-np-lab'); if (lab) lab.textContent = S.sound ? 'Now Playing' : 'Opening Song'; };
+    const syncButtons = () => { soundBtn.querySelector('span').textContent = S.sound ? 'Sound On' : 'Sound Off'; soundBtn.classList.toggle('is-off', !S.sound); soundBtn.setAttribute('aria-label', S.sound ? 'Sound On' : 'Sound Off'); soundBtn.setAttribute('aria-pressed', S.sound); motionBtn.setAttribute('aria-pressed', S.reduced); root.classList.toggle('cbd-calm', S.reduced); const lab = root.querySelector('.cbd-np-lab'); if (lab) lab.textContent = S.sound ? 'Now Playing' : 'Opening Song'; };
     syncButtons();
     on(soundBtn, 'click', () => { S.sound = !S.sound; saveSound(S.sound); syncButtons(); if (S.sound) { audio(true); sfx.tick(3); if (sfx.musicWanted && !done) sfx.musicOn(); } else sfx.musicPause(); });
     on(motionBtn, 'click', () => { S.reduced = !S.reduced; syncButtons(); });
@@ -392,6 +396,35 @@
     const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) startLoop(); }); io.observe(stage);
     on(document, 'visibilitychange', () => { if (!document.hidden) { startLoop(); if (sfx.musicWanted && !done) sfx.musicOn(); } else sfx.musicPause(); });
     const rs = new ResizeObserver(resize); rs.observe(stage); resize(); startLoop();
+
+    /* ---------- keep the stage on screen (Trevor, Nov 29) ---------- */
+    // Size the stage to the space under the site header so the whole animation shows on load; on short
+    // screens it fills the window instead and the page scrolls to it. Fixed bars (phone tab bar, dock) are left clear.
+    const bottomBars = () => { let h = 0; document.querySelectorAll('.cb-tabbar,.cb-dockbar').forEach(n => { const r = n.getBoundingClientRect(); if (r.height && getComputedStyle(n).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return Math.max(0, Math.min(h, innerHeight / 3)); };
+    const stageTop = () => stage.getBoundingClientRect().top + scrollY;
+    let fitW = -1;
+    function fitStage(force) {
+      if (S.destroyed || !root.isConnected) return;
+      if (!force && innerWidth === fitW) return; // phone address bars change the height while scrolling; ignore those
+      fitW = innerWidth;
+      const avail = innerHeight - bottomBars() - 12, below = avail - stageTop();
+      const h = below >= 440 ? below : avail - 12;
+      root.style.setProperty('--cbd-h', Math.round(Math.max(360, Math.min(760, h))) + 'px');
+    }
+    function stageInView() {
+      if (S.destroyed || !root.isConnected) return;
+      const r = stage.getBoundingClientRect(), bottom = innerHeight - bottomBars();
+      if (r.top >= 0 && r.bottom <= bottom + 2) return;
+      window.scrollTo({ top: Math.max(0, stageTop() - 8), behavior: S.reduced ? 'auto' : 'smooth' });
+    }
+    fitStage(true);
+    on(window, 'resize', () => fitStage(false));
+    on(window, 'orientationchange', () => setTimeout(() => fitStage(true), 250));
+    // After the storefront's own scroll-to-top for the new page.
+    requestAnimationFrame(() => requestAnimationFrame(() => { fitStage(true); stageInView(); }));
+    // The phone tab bar can arrive a moment later; refit once it has (before the pack is opened).
+    let touched = false; on(document, 'pointerdown', () => { touched = true; }, { once: true }); on(document, 'keydown', () => { touched = true; }, { once: true });
+    setTimeout(() => { if (!touched) { fitStage(true); stageInView(); } }, 900);
 
     const sparks = (x, y, c, n, spd = 1, gy = .06) => { if (S.reduced) return; for (let i = 0; i < n && W.sparks.length < 240; i++) { const a = Math.random() * Math.PI * 2, v = (1 + Math.random() * 5) * spd; W.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gy, life: 0, max: 30 + Math.random() * 45, s: 2 + Math.random() * 3, c: Math.random() < .3 ? '#fff' : c }); } };
     const wave = (x, y, c, max) => { if (!S.reduced) W.waves.push({ x, y, r: 8, max: max || Math.max(Wd, Ht) * .6, c, a: 1 }); };
@@ -621,8 +654,28 @@
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
       if (options.onShare) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn'; sh.textContent = 'Share'; on(sh, 'click', () => options.onShare()); acts.append(sh); }
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn'; again.textContent = 'Watch Again';
-      on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; start(); }); acts.append(again);
-      primary.focus({ preventScroll: true });
+      on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; stageInView(); start(); }); acts.append(again);
+      // Open Another goes through the site's normal purchase confirmation; Another Demo Opening is free and awards nothing.
+      // Neither changes this opening: its cards were already stored, and Watch Again only replays them.
+      const extra = [];
+      if (options.onOpenAnother) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-primary cbd-again';
+        const price = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
+        b.innerHTML = 'Open Another' + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
+        b.setAttribute('aria-label', 'Open Another ' + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
+        on(b, 'click', () => options.onOpenAnother()); extra.push(b);
+      }
+      if (options.onAnotherDemo) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-demo-again'; b.textContent = 'Another Demo Opening';
+        on(b, 'click', () => options.onAnotherDemo()); extra.push(b);
+      }
+      if (extra.length) {
+        // The new buttons lead; the page's own button steps down to a secondary style.
+        primary.classList.remove('cbd-primary');
+        const row = document.createElement('div'); row.className = 'cbd-acts cbd-acts-next'; row.append(...extra);
+        acts.before(row);
+        extra[0].focus({ preventScroll: true });
+      } else primary.focus({ preventScroll: true });
     }
 
     async function start() {

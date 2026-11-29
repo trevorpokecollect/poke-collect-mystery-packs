@@ -1679,10 +1679,18 @@
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
-          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id))});
+          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),
+          /* SITE */ ...(site()?nextOpening(p):{})});
         destroyOpening=()=>active?.destroy?.();
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
     }
+  }
+  // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
+  // anything is spent); Another Demo Opening is free and awards nothing. Both are hidden once the edition sells out.
+  function nextOpening(p){
+    const live=known(state?.packs,p?.id);
+    if(!live||!(Number(live.remaining)>0))return {};
+    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id))};
   }
   function navigate(route){
     const current=readRoute();
