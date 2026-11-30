@@ -79,7 +79,7 @@
     }
     function packHistory() {
       if (!openings().length) return empty('No Packs Yet','Your Saved Packs and Openings Will Appear Here.','Explore Packs','packs','pack');
-      return '<div class="cc-ledger">' + openings().map(o => {
+      return (/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || '') + '<div class="cc-ledger">' + openings().map(o => {
         const title = packTitle({id:o.packId});
         const sub = (o.reversed ? 'Reversed · Cardbits Returned' : plural(o.cardCount || o.cards.length,'card')) + ' · ' + date(o.at);
         return '<div class="cc-pack-row"><img src="' + esc(wrapper({id:o.packId})) + '" alt="" width="36" height="64">' +
@@ -96,7 +96,7 @@
       let hero;
       if (sealed) {
         const pack = {id:sealed.packId};
-        hero = feature('Ready to Open',packTitle(pack),plural(sealed.cardCount,'card') + (sealed.cardCount===1 ? ' Is' : ' Are') + ' Sealed in This Pack.',openButton(sealed),cover(pack));
+        hero = feature('Ready to Open',packTitle(pack),plural(sealed.cardCount,'card') + (sealed.cardCount===1 ? ' Is' : ' Are') + ' Sealed in This Pack.',openButton(sealed)+(/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || ''),cover(pack));
       } else if (parcels.length) {
         const p = parcels[0];
         hero = feature('Latest Shipment',parcelName(p),plural(p.copyIds.length,'card') + ' · ' + parcelState(p),

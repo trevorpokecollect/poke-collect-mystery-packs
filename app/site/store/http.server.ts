@@ -20,7 +20,7 @@ export function sameOriginJson(request: Request) {
 }
 
 export function storeErrorResponse(e: unknown) {
-  if (e instanceof StoreError) return json({ error: e.message, code: e.code }, e.status);
+  if (e instanceof StoreError) return json({ ...(e.extra ?? {}), error: e.message, code: e.code }, e.status);
   throw e;
 }
 

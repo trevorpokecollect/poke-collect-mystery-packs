@@ -341,6 +341,9 @@ for (const name of ['cardbit-storefront.js', 'cardbit-opening.js', 'cardbit-coll
 // the card page itself (siteCardPage), Card Shop / Chase / demo results on the same card. Applied after the played-card pairs.
 const PRODUCT_CARDS = JSON.parse(readFileSync(join(here, 'patches/product-cards.json'), 'utf8'));
 for (const name of Object.keys(PRODUCT_CARDS)) (PATCHES[name] ||= []).push(...PRODUCT_CARDS[name]);
+// Multi-pack buying + back-to-back openings (Trevor, Nov 30 2026): quantity picker, rip/ route, Open All sealed packs.
+const MULTI_PACK = JSON.parse(readFileSync(join(here, 'patches/multi-pack.json'), 'utf8'));
+for (const name of ['cardbit-storefront.js', 'cardbit-collector-pages.js']) (PATCHES[name] ||= []).push(...MULTI_PACK[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
@@ -418,6 +421,7 @@ const PAGE_COPY = {
 };
 
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...PLAYED_CARDS[name]);
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(MULTI_PACK[name] || []));
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

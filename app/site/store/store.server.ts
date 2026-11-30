@@ -9,7 +9,7 @@ import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
-import { distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
+import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { allowedConditions, currentPoolVersion, restockHistory } from "../core/restock.server";
 import { subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
@@ -23,7 +23,7 @@ const pk = (c: Pick<SiteCopy, "printingKey" | "condition">) => priceKey(c.printi
 type Tx = Prisma.TransactionClient;
 
 export class StoreError extends Error {
-  constructor(readonly code: string, message: string, readonly status = 409) {
+  constructor(readonly code: string, message: string, readonly status = 409, readonly extra?: Record<string, unknown>) {
     super(message);
     this.name = "StoreError";
   }
@@ -230,13 +230,14 @@ export type StoreAction = {
   amount?: number;
   openLater?: boolean;
   copyIds?: string[];
+  quantity?: number;
 };
 
 type Result = Record<string, unknown>;
 
 function fingerprintOf(a: StoreAction) {
   return createHash("sha256")
-    .update(JSON.stringify([a.action, a.id ?? null, a.amount ?? null, a.openLater === true, a.copyIds ? [...a.copyIds].sort() : null]))
+    .update(JSON.stringify([a.action, a.id ?? null, a.amount ?? null, a.openLater === true, a.copyIds ? [...a.copyIds].sort() : null, ...(a.quantity !== undefined ? [a.quantity] : [])]))
     .digest("hex");
 }
 
@@ -265,11 +266,11 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   if (!a || typeof a.action !== "string" || typeof a.requestId !== "string" || !UUID.test(a.requestId))
     throw new StoreError("invalid", "Review this action again.", 400);
   if (a.id !== undefined && (typeof a.id !== "string" || a.id.length > 300)) throw new StoreError("invalid", "Review this action again.", 400);
-  const paid = ["open", "buy", "buyback", "buyback-many"].includes(a.action);
+  const paid = ["open", "open-many", "buy", "buyback", "buyback-many"].includes(a.action);
   if (paid && (customer.frozenAt || customer.closedAt))
     throw new StoreError("account_frozen", "This account is on hold. Contact Support@cardbit.com.", 403);
   // 18+ only: buying packs or singles needs a recorded age confirmation (sign-up checkbox or prompt).
-  if ((a.action === "open" || a.action === "buy") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
+  if ((a.action === "open" || a.action === "open-many" || a.action === "buy") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
     throw new StoreError(AGE_REQUIRED.code, AGE_REQUIRED.error, 403);
   const reqId = `${customer.id}:${a.requestId}`;
   const fingerprint = fingerprintOf(a);
@@ -319,6 +320,57 @@ async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; off
   await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "VAULTED", toStatus: "DRAFT", actor: `customer:${customerId}`, reason: `buyback ${q.offer} Cardbits` } });
 }
 
+/** Most packs one confirmation can buy (Trevor, Nov 30 2026: 3x / 5x / 10x buttons plus a quantity stepper).
+ *  20 Booster packs = 100 cards, which is also the Sell All cap on the combined summary. */
+export const MAX_PACKS_PER_ORDER = 20;
+
+type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number };
+
+/** One paid pack: opening row, ledger debit, fair draw, copies to the vault with frozen tiers, XP and Sparks.
+ *  Runs inside the caller's transaction (which holds the customer and pack locks). */
+async function openOnePack(
+  tx: Tx,
+  customerId: string,
+  pack: PackRow,
+  pool: SiteCopy[],
+  openLater: boolean,
+  debit: (bits: number, ref: string, note: string) => Promise<void>,
+) {
+  const opening = await tx.siteOpening.create({
+    data: { customerId, packId: pack.id, priceBits: pack.priceBits, sealed: openLater, revealedAt: openLater ? null : new Date() },
+  });
+  await debit(pack.priceBits, opening.id, `${pack.title}`);
+  const prices = await pricesFor(tx, pool.map(pk));
+  const value = (c: SiteCopy) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
+  // The published pool version this draw comes from (records the starting pool on first use).
+  const poolVersion = await currentPoolVersion(tx, pack.id);
+  let picks: SiteCopy[];
+  try {
+    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersion);
+  } catch (e) {
+    if (e instanceof NoDistinctPack) throw new StoreError("sold_out", "This pack has sold out.");
+    throw e;
+  }
+  const drawn = picks.sort((x, y) => value(x) - value(y));
+  // Freeze each pull's tier now: auto tiers re-rank at restocks and daily, a pull's tier never changes.
+  const rulesNow = tierRules((await tx.sitePack.findUnique({ where: { id: pack.id }, select: { tierRules: true } }))?.tierRules);
+  const tierOf = (c: SiteCopy) => tierFor(c.retailBits ?? prices.get(pk(c))?.retailBits ?? prices.get(pk(c))?.buybackBits ?? null, rulesNow);
+  for (const [i, c] of drawn.entries()) {
+    const n = await tx.siteCopy.updateMany({
+      where: { id: c.id, status: "POOLED", packId: pack.id },
+      data: { status: "VAULTED", ownerId: customerId, packId: null, restockId: null, openingId: opening.id, position: i + 1, orderId: opening.id, pulledTier: tierOf(c) },
+    });
+    if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
+    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customerId}`, reason: `pack opening ${opening.id}` } });
+  }
+  // XP + Sparks for a paid pack, in this transaction, keyed by opening id (demo openings never come through here).
+  const pulledBuyback = drawn.reduce((sum, c) => sum + (prices.get(pk(c))?.buybackBits ?? 0), 0);
+  const rewards = await siteRewardsForOpening(tx, customerId, opening.id, pack.priceBits, pulledBuyback);
+  // Cardbit Club: +XP% and +Sparks% on top (no-op unless SITE_SUBSCRIPTIONS=on and the plan is paid up).
+  const club = await subscriberBonusForOpening(tx, SITE_REWARDS_SHOP_KEY, customerId, opening.id, rewards, { xp: (i) => awardXp(tx, i) });
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks }, copyIds: drawn.map((c) => c.id) };
+}
+
 function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId: string, fingerprint: string, key: string): Promise<Result> {
   return db.$transaction(
     async (tx) => {
@@ -330,10 +382,10 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       }
       let result: Result = {};
       // Responsible play: no pack or single purchases during a cool-off or self-exclusion.
-      if (a.action === "open" || a.action === "buy") await playGuard(() => assertNotPaused(tx, customer.id));
-      const debit = async (bits: number, kind: "PACK" | "SINGLE", ref: string, note: string) => {
+      if (a.action === "open" || a.action === "open-many" || a.action === "buy") await playGuard(() => assertNotPaused(tx, customer.id));
+      const debit = async (bits: number, kind: "PACK" | "SINGLE", ref: string, note: string, ledgerKey = key) => {
         try {
-          await applyLedger(tx, { customerId: customer.id, delta: -bits, kind, idempotencyKey: key, ref, note });
+          await applyLedger(tx, { customerId: customer.id, delta: -bits, kind, idempotencyKey: ledgerKey, ref, note });
         } catch (e) {
           if (e instanceof InsufficientCardbits) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
           throw e;
@@ -348,32 +400,34 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack) === 0n) throw new StoreError("sold_out", "This pack has sold out.");
-        const opening = await tx.siteOpening.create({
-          data: { customerId: customer.id, packId: pack.id, priceBits: pack.priceBits, sealed: a.openLater === true, revealedAt: a.openLater === true ? null : new Date() },
-        });
-        await debit(pack.priceBits, "PACK", opening.id, `${pack.title}`);
-        const prices = await pricesFor(tx, pool.map(pk));
-        const value = (c: SiteCopy) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
-        // The published pool version this draw comes from (records the starting pool on first use).
-        const poolVersion = await currentPoolVersion(tx, pack.id);
-        const drawn = (await drawForOpening(tx, customer.id, opening.id, pool, pack.cardsPerPack, poolVersion)).sort((x, y) => value(x) - value(y));
-        // Freeze each pull's tier now: auto tiers re-rank at restocks and daily, a pull's tier never changes.
-        const rulesNow = tierRules((await tx.sitePack.findUnique({ where: { id: pack.id }, select: { tierRules: true } }))?.tierRules);
-        const tierOf = (c: SiteCopy) => tierFor(c.retailBits ?? prices.get(pk(c))?.retailBits ?? prices.get(pk(c))?.buybackBits ?? null, rulesNow);
-        for (const [i, c] of drawn.entries()) {
-          const n = await tx.siteCopy.updateMany({
-            where: { id: c.id, status: "POOLED", packId: pack.id },
-            data: { status: "VAULTED", ownerId: customer.id, packId: null, restockId: null, openingId: opening.id, position: i + 1, orderId: opening.id, pulledTier: tierOf(c) },
-          });
-          if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
-          await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customer.id}`, reason: `pack opening ${opening.id}` } });
+        const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
+        result = { openingId: one.openingId, sealed: one.sealed, rewards: one.rewards };
+      } else if (a.action === "open-many") {
+        // Multi-pack buying (Trevor, Nov 30 2026): 2 to MAX_PACKS_PER_ORDER packs of one edition in one confirmation.
+        // All or nothing: every pack is drawn, debited and recorded in this transaction, or none is. Each pack is its own
+        // opening (one durable entitlement per paid unit) with its own ledger row, fair draw record, XP and Sparks.
+        // amount = the total the collector confirmed; a changed price asks them to review again.
+        const qty = a.quantity;
+        if (!Number.isSafeInteger(qty) || qty! < 2 || qty! > MAX_PACKS_PER_ORDER) throw new StoreError("invalid", "Choose between 2 and " + MAX_PACKS_PER_ORDER + " packs.", 400);
+        const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
+        if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
+        const total = pack.priceBits * qty!;
+        if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
+        await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
+        await lockKey(tx, `site-pack:${pack.id}`);
+        let pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+        const left = maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack);
+        if (left < qty!)
+          throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
+        if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
+        const openings: { openingId: string; sealed: boolean; rewards: { xp: number; sparks: number } }[] = [];
+        for (let i = 0; i < qty!; i++) {
+          const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, `${note} (${i + 1} of ${qty})`, `${key}:${i + 1}`));
+          openings.push(one);
+          const taken = new Set(one.copyIds);
+          pool = pool.filter((c) => !taken.has(c.id));
         }
-        // XP + Sparks for a paid pack, in this transaction, keyed by opening id (demo openings never come through here).
-        const pulledBuyback = drawn.reduce((sum, c) => sum + (prices.get(pk(c))?.buybackBits ?? 0), 0);
-        const rewards = await siteRewardsForOpening(tx, customer.id, opening.id, pack.priceBits, pulledBuyback);
-        // Cardbit Club: +XP% and +Sparks% on top (no-op unless SITE_SUBSCRIPTIONS=on and the plan is paid up).
-        const club = await subscriberBonusForOpening(tx, SITE_REWARDS_SHOP_KEY, customer.id, opening.id, rewards, { xp: (i) => awardXp(tx, i) });
-        result = { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks } };
+        result = { openingIds: openings.map((o) => o.openingId), sealed: a.openLater === true, total, openings };
       } else if (a.action === "reveal") {
         const o = await tx.siteOpening.findFirst({ where: { id: a.id || "", customerId: customer.id } });
         if (!o) throw new StoreError("not_found", "This pack is unavailable.", 404);

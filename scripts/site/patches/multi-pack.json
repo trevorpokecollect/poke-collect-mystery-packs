@@ -1,0 +1,54 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    const controls = checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');\n",
+   "    const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');\n"
+  ],
+  [
+   "    if(!account()){afterLogin={action,id,amount};modal(loginForm('Sign In to Continue'));return;}\n",
+   "    if(!account()){afterLogin={action,id,amount};modal(loginForm('Sign In to Continue'));return;}\n    /* SITE */ if (site() && action==='open' && window.CardbitMultiPack?.wants(id)) { window.CardbitMultiPack.review(context,id); return; }\n"
+  ],
+  [
+   "      else if((base==='vault'||base==='openings')&&!account())",
+   "      /* SITE */ else if(base==='rip'&&site()&&window.CardbitMultiPack){body='<div class=\"cb-wrap cb-page cbm-page\" data-rip></div>';title='Pack Openings';}\n      else if((base==='vault'||base==='openings')&&!account())"
+  ],
+  [
+   "    const theater=root.querySelector('[data-theater]');\n",
+   "    /* SITE */ const ripHost=root.querySelector('[data-rip]');\n    if(ripHost){const rip=window.CardbitMultiPack.mount(ripHost,context,{ids:id,step:sub,play:playOpening,edition:p=>({name:packTitle(p),image:wrapper(p)})});destroyOpening=()=>rip.destroy();}\n    const theater=root.querySelector('[data-theater]');\n"
+  ],
+  [
+   "  function navigate(route){\n",
+   "  // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back\n  // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.\n  function playOpening(host,o,extra){\n    const p=known(state?.packs,o.packId)||{id:o.packId};\n    const edition={...p,...skin(p.id),id:p.id,presentation:'storefront',image:wrapper(p),color:skin(p.id).hue};\n    const cards=(o.cards||[]).map(c=>({...c,copyId:c.id,image:artURL(c)}));\n    if(!window.CardbitOpening?.mount||!cards.length)return null;\n    return window.CardbitOpening.mount(host,{edition,cards,demo:false,sample:false,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),\n      onSpread:()=>window.CardbitRevealRewards?.node(o),sellBack:window.CardbitSellBack?window.CardbitSellBack.create(context,o.id):null,\n      onInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),...extra});\n  }\n  function navigate(route){\n"
+  ]
+ ],
+ "cardbit-collector-pages.js": [
+  [
+   "openButton(sealed),cover(pack));",
+   "openButton(sealed)+(/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || ''),cover(pack));"
+  ],
+  [
+   "return '<div class=\"cc-ledger\">' + openings().map(",
+   "return (/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || '') + '<div class=\"cc-ledger\">' + openings().map("
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "        <li><b>Sell Back right away:</b> the results screen shows each card's buyback offer with a <b>Sell</b> button, plus <b>Sell All</b> for a Booster. You see the exact Cardbits and confirm first. Demo Openings have nothing to sell.</li>\n",
+   "        <li><b>Sell Back right away:</b> the results screen shows each card's buyback offer with a <b>Sell</b> button, plus <b>Sell All</b> for a Booster. You see the exact Cardbits and confirm first. Demo Openings have nothing to sell.</li>\n        <li><b>Buy several at once:</b> pick <b>3x</b>, <b>5x</b> or <b>10x</b> on a pack page, or set any number up to 20 with the stepper. You see the total in Cardbits before you confirm, and the packs are bought together or not at all. Choose <b>Rip Now</b> to open them back to back (<b>Next Pack</b>, or <b>Skip All</b> to jump to one summary with <b>Sell</b> and <b>Sell All</b>), or <b>Rip Later</b> to keep them sealed in My Packs, where <b>Open All</b> rips them back to back. Demo Openings stay one free pack at a time.</li>\n"
+  ]
+ ],
+ "policies.html": [
+  [
+   "records the result to your account before you see the reveal.</p>\n<p><strong>5.2 Pools, odds and value.</strong>",
+   "records the result to your account before you see the reveal. <strong>Buying several packs.</strong> You can buy up to 20 of the same pack in one purchase. The total in Cardbits is shown before you confirm, and the purchase is all or nothing: if the pool cannot fill every pack, or your balance or a limit you set does not cover the total, none of the packs are bought and no Cardbits are spent. Each pack in the purchase is a separate pack with its own assigned cards, draw record and reveal. You can open them right away one after another or keep them sealed in your account to open later; opening them back to back, skipping to the summary or refreshing shows the stored results and never gives you a different or additional card.</p>\n<p><strong>5.2 Pools, odds and value.</strong>"
+  ],
+  [
+   "<p class=\"cbp-meta\">Last Updated November 27, 2026 · ",
+   "<p class=\"cbp-meta\">Last Updated November 30, 2026 · "
+  ],
+  [
+   "<details id=\"terms\" open><summary><b>Terms of Service</b><span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: November 27, 2026</strong></p>",
+   "<details id=\"terms\" open><summary><b>Terms of Service</b><span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: November 30, 2026</strong></p>"
+  ]
+ ]
+}

@@ -1,7 +1,9 @@
 /* Cardbit site: Signal Decode opening (design approved by Trevor, Nov 25 2026).
    Replaces the presentation of window.CardbitOpening.mount (tierFor and the other helpers are kept) on the site. Same contract:
      mount(host, {edition:{id,name,image,color}, cards:[{name,tier,image,copyId}], sample, demo,
-                  finishLabel, onFinish, onShare, onInspect, onSpread}) -> {destroy}
+                  finishLabel, onFinish, onShare, onInspect, onSpread, sequence}) -> {destroy}
+   sequence {index, total, onSkipAll} (multi-pack back-to-back, Trevor Nov 30 2026): "Pack 2 of 5" kicker and a Skip All
+   button on the stage and on the results; the caller's finishLabel/onFinish is the "Next Pack (3 of 5)" step.
    It only plays the stored result it is given. Replay, skip and refresh never ask the server for
    anything, so they can't change or add an award. Rewards come from onSpread (the site's own
    CardbitRevealRewards node), so XP and Sparks shown here are the server's numbers.
@@ -184,6 +186,8 @@
     const packColor = /^#[0-9a-f]{6}$/i.test(edition.color || '') ? edition.color : '#55a9ff';
     const packSrc = safeUrl(edition.image);
     const name = String(edition.name || 'Cardbit Pack');
+    const seq = !sample && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
+    const seqMore = seq && typeof seq.onSkipAll === 'function' && Number(seq.index) < Number(seq.total);
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const S = { sound: soundPref(), reduced: mq.matches, destroyed: false };
     const MUSIC = pickMusic();
@@ -203,11 +207,11 @@
     const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="cbd-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cbd-mute" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     root.innerHTML =
       '<div class="cbd-stage" tabindex="0" aria-label="Opening stage. Press Enter or Space to continue."><canvas aria-hidden="true"></canvas>' +
-      '<div class="cbd-ctl"><button type="button" class="cbd-btn cbd-mini" data-cbd="sound" aria-pressed="false">' + SPK + '<span></span></button><button type="button" class="cbd-btn cbd-mini" data-cbd="skip">Skip</button></div>' +
+      '<div class="cbd-ctl"><button type="button" class="cbd-btn cbd-mini" data-cbd="sound" aria-pressed="false">' + SPK + '<span></span></button><button type="button" class="cbd-btn cbd-mini" data-cbd="skip">Skip</button>' + (seqMore ? '<button type="button" class="cbd-btn cbd-mini" data-cbd="skipall">Skip All</button>' : '') + '</div>' +
       '<div class="cbd-readout" aria-hidden="true"></div><div class="cbd-tier" aria-hidden="true"><small>Signal Lock</small><span></span></div>' +
       '<div class="cbd-banner" aria-hidden="true"></div><div class="cbd-row" aria-hidden="true"></div><div class="cbd-hint" aria-live="polite"></div>' +
       '</div>' +
-      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
+      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : seq ? 'Pack ' + Number(seq.index) + ' of ' + Number(seq.total) : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
       '<div class="cbd-tools"><button type="button" class="cbd-btn" data-cbd="motion" aria-pressed="false">Reduce Motion</button></div></div>' +
       (songSlug(MUSIC) ? '<p class="cbd-np"><span class="cbd-np-now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18.5a3 3 0 1 1-2-2.83V5l12-2v12.5a3 3 0 1 1-2-2.83V7.1L9 8.6z" fill="currentColor"/></svg><span class="cbd-np-lab">Now Playing</span> <b>' + esc(songTitle(songSlug(MUSIC))) + '</b></span><a class="cbd-np-dl" href="/pass/soundtrack/' + songSlug(MUSIC) + '">Download Full Version with Pack Pass</a></p>' : '') +
       (sample ? '<p class="cbd-note">A Demo Opening spends zero Cardbits and awards no physical card.</p>' : '');
@@ -223,6 +227,8 @@
     on(soundBtn, 'click', () => { S.sound = !S.sound; saveSound(S.sound); syncButtons(); if (S.sound) { audio(true); sfx.tick(3); if (sfx.musicWanted && !done) sfx.musicOn(); } else sfx.musicPause(); });
     on(motionBtn, 'click', () => { S.reduced = !S.reduced; syncButtons(); });
     on(skipBtn, 'click', () => finish(true));
+    const skipAllBtn = root.querySelector('[data-cbd=skipall]');
+    if (skipAllBtn) on(skipAllBtn, 'click', () => seq.onSkipAll());
 
     /* ---------- world + renderer ---------- */
     let Wd = 0, Ht = 0;
@@ -622,7 +628,7 @@
       if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null;
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
-      skipBtn.hidden = true;
+      skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
       const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
       const total = cards.reduce((a, c) => a + bitsOf(c), 0);
@@ -691,7 +697,8 @@
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
       if (options.onShare) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn'; sh.textContent = 'Share'; on(sh, 'click', () => options.onShare()); acts.append(sh); }
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn'; again.textContent = 'Watch Again';
-      on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; stageInView(); start(); }); acts.append(again);
+      on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; if (skipAllBtn) skipAllBtn.hidden = false; stageInView(); start(); }); acts.append(again);
+      if (seqMore) { const all = document.createElement('button'); all.type = 'button'; all.className = 'cbd-btn cbd-skipall'; all.textContent = 'Skip All'; all.setAttribute('aria-label', 'Skip the Rest and See All ' + Number(seq.total) + ' Packs'); on(all, 'click', () => seq.onSkipAll()); acts.insertBefore(all, primary.nextSibling); }
       // Open Another goes through the site's normal purchase confirmation; Another Demo Opening is free and awards nothing.
       // Neither changes this opening: its cards were already stored, and Watch Again only replays them.
       // Labels follow what was just opened (Trevor, Nov 30): after a paid opening "Open Another" + "Try a Demo Opening";

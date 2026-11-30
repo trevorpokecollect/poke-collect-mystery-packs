@@ -1,4 +1,4 @@
-// POST /api/store/action {action, requestId, id, amount, openLater, copyIds} -> {...result, state}
+// POST /api/store/action {action, requestId, id, amount, openLater, copyIds, quantity} -> {...result, state}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";

@@ -66,7 +66,7 @@ export function takeToken(key: string, limit: { perMinute: number; perHour: numb
 }
 export const resetRateLimits = () => hits.clear();
 
-const STORE_ACTION: Record<string, GuardAction | undefined> = { open: "pack", buy: "pack", buyback: "buyback", "buyback-many": "buyback", ship: "ship", "ship-group": "ship" };
+const STORE_ACTION: Record<string, GuardAction | undefined> = { open: "pack", "open-many": "pack", buy: "pack", buyback: "buyback", "buyback-many": "buyback", ship: "ship", "ship-group": "ship" };
 
 /** Per-customer limit for a storefront action (open, buy, buyback, ship). Other actions pass. */
 export function assertRate(customerId: string, action: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()) {

@@ -237,6 +237,73 @@ describe.skipIf(!url)("site store", () => {
     expect(state.openings.find((o) => o.id === sealed.id)?.cards).toHaveLength(1);
   });
 
+  it("buys several packs in one confirmation: all or nothing, one opening and ledger row per pack, idempotent", async () => {
+    for (const [i, n] of ["Eevee", "Vulpix", "Growlithe", "Ponyta", "Psyduck"].entries()) await receiveSiteIntake(db, card(`mp:${i}`, 1, n));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 1000, cardsPerPack: 1 } });
+    // Short stock: 5 left, asking for 6 changes nothing and says how many are left.
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 6, amount: 6000 })).rejects.toMatchObject({ code: "short_stock", extra: { available: 5 } });
+    // A stale total is refused.
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 2000 })).rejects.toMatchObject({ code: "catalog_changed" });
+    const req = randomUUID();
+    const r = (await storeAction(db, customer, { action: "open-many", requestId: req, id: "cobalt", quantity: 3, amount: 3000 })) as { openingIds: string[]; openings: { rewards: unknown }[] };
+    expect(r.openingIds).toHaveLength(3);
+    expect(new Set(r.openingIds).size).toBe(3);
+    expect(await balanceOf(db, customer.id)).toBe(2000);
+    // Same request again (double tap / lost response): same result, nothing new.
+    const again = await storeAction(db, customer, { action: "open-many", requestId: req, id: "cobalt", quantity: 3, amount: 3000 });
+    expect(again).toEqual(r);
+    expect(await balanceOf(db, customer.id)).toBe(2000);
+    expect(await db.siteLedger.count({ where: { customerId: customer.id, kind: "PACK" } })).toBe(3);
+    expect(await db.siteOpeningFair.count({ where: { openingId: { in: r.openingIds } } })).toBe(3);
+    // Different quantity on the same reference is a different action.
+    await expect(storeAction(db, customer, { action: "open-many", requestId: req, id: "cobalt", quantity: 2, amount: 2000 })).rejects.toMatchObject({ code: "conflict" });
+    const state = await storeState(db, customer);
+    expect(state.binder).toHaveLength(3);
+    expect(new Set(state.binder.map((c) => c.id)).size).toBe(3);
+    expect(state.packs.find((p) => p.id === "cobalt")?.remaining).toBe(2);
+    // 2 left but only 2000 Cardbits: 2 works, then the edition is sold out.
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 3000 })).rejects.toMatchObject({ code: "short_stock" });
+    await storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2000, openLater: true });
+    expect(await balanceOf(db, customer.id)).toBe(0);
+    const sealed = (await storeState(db, customer)).openings.filter((o) => o.sealed);
+    expect(sealed).toHaveLength(2);
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2000 })).rejects.toMatchObject({ code: "sold_out" });
+  });
+
+  it("multi-buy respects the balance, quantity bounds, spend limits and cool-off", async () => {
+    for (const [i, n] of ["Abra", "Gastly", "Zubat", "Oddish", "Bellsprout", "Geodude", "Onix"].entries()) await receiveSiteIntake(db, card(`ml:${i}`, 1, n));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 1000, cardsPerPack: 1 } });
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 6, amount: 6000 })).rejects.toMatchObject({ code: "insufficient_bits" });
+    expect(await balanceOf(db, customer.id)).toBe(5000);
+    expect(await db.siteOpening.count()).toBe(0);
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 1, amount: 1000 })).rejects.toMatchObject({ code: "invalid" });
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 21, amount: 21000 })).rejects.toMatchObject({ code: "invalid" });
+    await setLimit(db, customer.id, "spend:day", 2500);
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 3000 })).rejects.toMatchObject({ code: "limit_reached", status: 403 });
+    await storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2000 });
+    await startCoolOff(db, customer.id, 24);
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2000 })).rejects.toMatchObject({ status: 403 });
+    expect(await balanceOf(db, customer.id)).toBe(3000);
+  });
+
+  it("concurrent multi-buys never sell the same pack twice", async () => {
+    for (const [i, n] of ["Pidgey", "Rattata", "Spearow", "Ekans"].entries()) await receiveSiteIntake(db, card(`mc:${i}`, 1, n));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1 } });
+    const other = await db.siteCustomer.create({ data: { email: "d@store.test" } });
+    await postLedger(db, { customerId: other.id, delta: 5000, kind: "ADJUST", idempotencyKey: `seed:${other.id}` });
+    await confirmAge(db, "cardbit-site", other.id, "signup");
+    const results = await Promise.allSettled([
+      storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 1500 }),
+      storeAction(db, other, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 1500 }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await db.siteCopy.count({ where: { status: "VAULTED" } })).toBe(3);
+    expect((await balanceOf(db, customer.id)) + (await balanceOf(db, other.id))).toBe(8500);
+  });
+
   it("takes Card Broker's price from the receipt, per condition", async () => {
     await receiveSiteIntake(db, { ...card("st:4", 1, "Abra"), priceBits: 250, buybackBits: 200 });
     await receiveSiteIntake(db, { ...card("st:5", 1, "Abra"), condition: "Lightly Played", priceBits: 180, buybackBits: 144 });

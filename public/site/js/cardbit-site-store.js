@@ -254,6 +254,15 @@
       return box;
     },
     shownSparks: n => (heldSparks != null && fresh.size ? heldSparks : n),
+    // Skip All / combined summary: everything is face up, so stop holding the header Sparks balance.
+    release() {
+      fresh.clear();
+      if (heldSparks == null || !lastAccount) return;
+      heldSparks = null;
+      const v = fmt(lastAccount.sparks);
+      for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
+      for (const a of document.querySelectorAll('.cb-sparks-link')) a.setAttribute('aria-label', 'Sparks, Balance ' + v);
+    },
   });
 
   // Keep the original request if a response is lost, so a retry returns the saved result.
@@ -274,6 +283,13 @@
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
+      // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
+      // the level before the whole order, which is what the collector saw last).
+      if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
+        let any = false;
+        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
+        if (any && before?.sparks != null) heldSparks = before.sparks;
+      }
       return { ...body, state: shape(body.state) };
     } catch (error) {
       if (error.code !== 'CONNECTION') forget();
@@ -393,6 +409,11 @@
   }
   window.CardbitSellBack = Object.freeze({
     create: createSellBack,
+    // Combined summary after back-to-back openings: every card from those packs.
+    forOpenings: (ctx, ids) => {
+      const set = new Set((ids || []).map(String));
+      return makeSeller(ctx, () => (ctx.state()?.openings || []).filter(o => set.has(String(o.id))).flatMap(o => o.cards || []), 'openings:' + [...set].sort().join('.'));
+    },
     forVault: ctx => makeSeller(ctx, () => (ctx.state()?.binder || []).filter(c => c.status === 'held'), 'vault'),
     max: SELL_MAX,
   });

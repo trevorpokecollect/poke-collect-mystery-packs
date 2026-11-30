@@ -9,7 +9,7 @@ import { PLAN } from "../play/plan-brand";
 import { COOL_OFF_HOURS, EXCLUSION_MONTHS, RAISE_DELAY_MS } from "../play/limits.server";
 import { SHUFFLE_HOW } from "../play/shuffle-copy";
 import { TIERS } from "../play/subscriptions.server";
-import { storeState } from "../store/store.server";
+import { MAX_PACKS_PER_ORDER, storeState } from "../store/store.server";
 import { htmlToText } from "./knowledge.server";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -51,6 +51,12 @@ export function siteFacts(plansOpen: boolean): string {
     "- Sparks have no cash value, can't be transferred, and are spent only in the Spark Shop.",
     `- The Spark Shop is at cardbit.com/sparks (also the Sparks balance in the header). Each card has its own price: about ${n(SPARKS_PER_CARDBIT * 100)} Sparks for every $1 of the card's Cardbit price (${SPARKS_PER_CARDBIT} Sparks per Cardbit), so a 200-Cardbit card costs ${n(200 * SPARKS_PER_CARDBIT)} Sparks. Prices follow card prices and are shown before you confirm.`,
     "- A Spark Shop card goes to My Vault and can be kept, shipped or sold back like any other card. A redemption is final (Sparks aren't returned). Stock is limited and changes as staff restock it.",
+    "",
+    "## Buying several packs at once (pack pages, signed in)",
+    `- Each pack page has a Quantity picker: 3x, 5x and 10x buttons plus a -/+ stepper, up to ${MAX_PACKS_PER_ORDER} packs of that pack per purchase (fewer if fewer packs are left). The total in Cardbits shows before confirming.`,
+    "- A multi-pack purchase is all or nothing: if the pool can't fill every pack or the balance is short, nothing is bought and no Cardbits are spent. Each pack is still its own purchase with its own cards and Verified Shuffle record. Spend limits, cool-offs and self-exclusion apply to the whole total.",
+    "- The confirmation asks Rip Now (open them back to back) or Rip Later (keep them sealed in My Packs). Back to back shows Pack 1 of N, then Next Pack (2 of N) on each result, and Skip All jumps to one summary of every pull with a Sell button per card and Sell All. My Packs has Open All N Packs Back to Back for two or more sealed packs.",
+    "- Skipping, going back or refreshing only replays stored results; nothing is drawn or charged again. Demo Openings are always one free pack.",
     "",
     "## Selling cards back and My Vault (cardbit.com/vault, signed in)",
     "- Right after a paid opening, the results screen has a Sell button under each card (and Sell All when there are two or more). Demo Openings award no card, so there's nothing to sell.",

@@ -1368,7 +1368,7 @@
     const inStock = availableRows(rows);
     const odds = fixtureOdds(pack);
     const checkout = purchaseControl('open', pack.id, pack.priceBits, available, 'Buy Pack');
-    const controls = checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
+    const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = ['Pack Size','Pool Size','Price'];
     const factsMarkup = '<div class="cb-facts"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +
       '</b></div><div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') +
@@ -1587,6 +1587,7 @@
   let afterLogin=null;
   function review(action,id,amount){
     if(!account()){afterLogin={action,id,amount};modal(loginForm('Sign In to Continue'));return;}
+    /* SITE */ if (site() && action==='open' && window.CardbitMultiPack?.wants(id)) { window.CardbitMultiPack.review(context,id); return; }
     /* SITE */ if (site() && action==='ship') { navigate('ship-together/select/'+enc(id)); return; }
     /* SITE */ if (site() && action==='topup') { location.assign(window.CardbitSite.topupURL(amount)); return; }
     const item=action==='topup'?null:itemFor(action,id);
@@ -1718,6 +1719,7 @@
       else if(base==='vault'&&(!id||['all','held','shipping','opening'].includes(id))){body=pages.vault(id,sub);title='My Vault';}
       else if(base==='cardbits'){body=bitsPage();title='My Cardbits';}
       else if(base==='help'||base==='policies'){body=helpPage(base==='policies');title=base==='policies'?'Policies':'How It Works';}
+      /* SITE */ else if(base==='rip'&&site()&&window.CardbitMultiPack){body='<div class="cb-wrap cb-page cbm-page" data-rip></div>';title='Pack Openings';}
       else if((base==='vault'||base==='openings')&&!account()){body='<div class="cb-wrap cb-page cb-narrow">'+loginForm()+'</div>';title='Sign In';}
       else if(base==='vault'&&id){const c=known(state.binder,id)||(state.openings||[]).flatMap(o=>o.cards).find(c=>String(c.id)===id);body=c?copyDetail(c):missing();title=c?cardName(c):'Unavailable Copy';}
       else if(base==='openings'&&id){const o=known(state.openings,id);body=o?(o.sealed?pages.sealedPage(o):o.reversed?pages.reversedPage(o):sub==='reveal'&&window.CardbitOpening?'<div data-theater></div>':resultPage(o)):missing();title='Saved Pack Opening';}
@@ -1747,6 +1749,8 @@
       const player=window.CardbitLatchOpening.mount(latchHost,{edition:id,asset,demo:false,onShare:(cards,ed)=>collectors.share(ed.name,cards,asset(ed.file)),finishLabel:'Back to Packs',onFinish:()=>navigate('packs')});
       destroyOpening=()=>player.destroy();
     }
+    /* SITE */ const ripHost=root.querySelector('[data-rip]');
+    if(ripHost){const rip=window.CardbitMultiPack.mount(ripHost,context,{ids:id,step:sub,play:playOpening,edition:p=>({name:packTitle(p),image:wrapper(p)})});destroyOpening=()=>rip.destroy();}
     const theater=root.querySelector('[data-theater]');
     if(theater){
       const sample=theater.dataset.theater==='sample';
@@ -1768,6 +1772,17 @@
     const live=known(state?.packs,p?.id);
     if(!live||!(Number(live.remaining)>0))return {};
     return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id))};
+  }
+  // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back
+  // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.
+  function playOpening(host,o,extra){
+    const p=known(state?.packs,o.packId)||{id:o.packId};
+    const edition={...p,...skin(p.id),id:p.id,presentation:'storefront',image:wrapper(p),color:skin(p.id).hue};
+    const cards=(o.cards||[]).map(c=>({...c,copyId:c.id,image:artURL(c)}));
+    if(!window.CardbitOpening?.mount||!cards.length)return null;
+    return window.CardbitOpening.mount(host,{edition,cards,demo:false,sample:false,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),
+      onSpread:()=>window.CardbitRevealRewards?.node(o),sellBack:window.CardbitSellBack?window.CardbitSellBack.create(context,o.id):null,
+      onInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),...extra});
   }
   function navigate(route){
     const current=readRoute();
