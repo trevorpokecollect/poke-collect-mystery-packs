@@ -151,3 +151,19 @@
   .cbd-readout{max-width:calc(100% - 150px);overflow:hidden;text-overflow:ellipsis;letter-spacing:.1em}
   :is(#cardbit-store,html) .cbd-btn.cbd-again,:is(#cardbit-store,html) .cbd-btn.cbd-demo-again{font-size:15px;padding:11px 14px}
 }
+
+/* Instant Sell Back on the results (Nov 30) */
+.cbd-cell{flex:0 1 clamp(58px,11cqh,108px);min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;transform:translateY(16px)}
+.cbd-cell.in{transition:opacity .45s,transform .45s cubic-bezier(.2,1.3,.4,1);opacity:1;transform:none}
+.cbd-cell>.cbd-pull{flex:none;width:100%}
+:is(#cardbit-store,html) .cbd-sell{appearance:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:32px;padding:5px 9px;border-radius:999px;border:1px solid var(--cbd-cy);background:rgba(69,227,236,.1);color:var(--cbd-cy);font:800 12px/1 var(--cbd-display);white-space:nowrap;max-width:100%}
+:is(#cardbit-store,html) .cbd-sell img{width:13px;height:13px}
+:is(#cardbit-store,html) .cbd-sell:hover:not(:disabled){background:rgba(69,227,236,.2)}
+:is(#cardbit-store,html) .cbd-sell:focus-visible{outline:2px solid var(--cbd-cy);outline-offset:2px}
+:is(#cardbit-store,html) .cbd-sell:disabled{cursor:default;border-color:var(--cbd-line);background:none;color:var(--cbd-muted)}
+:is(#cardbit-store,html) .cbd-sell.is-sold{color:#9ff3b0;border-color:rgba(159,243,176,.4)}
+.cbd-sellrow{display:flex;flex-direction:column;align-items:center;gap:6px}
+:is(#cardbit-store,html) .cbd-btn.cbd-sellall{display:inline-flex;align-items:center;gap:8px;border-color:var(--cbd-cy);color:var(--cbd-cy)}
+:is(#cardbit-store,html) .cbd-btn.cbd-sellall[hidden]{display:none}
+.cbd-sellnote{margin:0;min-height:1em;font-size:13px;color:var(--cbd-muted);text-align:center}
+.cbd-sellnote:empty{display:none}

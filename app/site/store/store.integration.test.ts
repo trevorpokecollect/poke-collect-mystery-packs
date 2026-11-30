@@ -103,6 +103,38 @@ describe.skipIf(!url)("site store", () => {
     expect(state.binder).toHaveLength(0);
   });
 
+  it("sells several copies back at once: exact total, all or nothing, idempotent, shipment wins", async () => {
+    await receiveSiteIntake(db, card("st:sb", 3, "Mew"));
+    const copies = await db.siteCopy.findMany({ orderBy: { id: "asc" } });
+    await db.sitePrice.create({ data: { printingKey: priceKey(copies[0].printingKey, copies[0].condition), retailBits: 300, buybackBits: 240 } });
+    await db.siteCopy.updateMany({ data: { status: "VAULTED", ownerId: customer.id } });
+    const ids = copies.map((c) => c.id);
+    // wrong total = offer changed, nothing moves
+    await expect(storeAction(db, customer, { action: "buyback-many", requestId: randomUUID(), copyIds: ids, amount: 700 })).rejects.toMatchObject({ code: "catalog_changed" });
+    expect(await balanceOf(db, customer.id)).toBe(5000);
+    // invalid lists
+    await expect(storeAction(db, customer, { action: "buyback-many", requestId: randomUUID(), copyIds: [ids[0], ids[0]], amount: 480 })).rejects.toMatchObject({ code: "invalid" });
+    await expect(storeAction(db, customer, { action: "buyback-many", requestId: randomUUID(), copyIds: [], amount: 0 })).rejects.toMatchObject({ code: "invalid" });
+    // another collector can't sell my copies
+    const other = await db.siteCustomer.create({ data: { email: "o@store.test" } });
+    await expect(storeAction(db, other, { action: "buyback-many", requestId: randomUUID(), copyIds: ids, amount: 720 })).rejects.toMatchObject({ code: "not_found" });
+    // one copy locked for shipping: the whole sale is refused, nothing credited
+    await db.siteCopy.update({ where: { id: ids[2] }, data: { status: "SHIP_LOCKED" } });
+    await expect(storeAction(db, customer, { action: "buyback-many", requestId: randomUUID(), copyIds: ids, amount: 720 })).rejects.toMatchObject({ code: "unavailable" });
+    expect(await balanceOf(db, customer.id)).toBe(5000);
+    // the two still in the vault sell; a repeat of the same request returns the saved result
+    const requestId = randomUUID();
+    const r = await storeAction(db, customer, { action: "buyback-many", requestId, copyIds: ids.slice(0, 2), amount: 480 });
+    expect(r).toMatchObject({ credited: 480 });
+    expect(await storeAction(db, customer, { action: "buyback-many", requestId, copyIds: ids.slice(0, 2), amount: 480 })).toEqual(r);
+    expect(await balanceOf(db, customer.id)).toBe(5480);
+    expect(await db.siteLedger.count({ where: { kind: "BUYBACK", ref: { in: ids.slice(0, 2) } } })).toBe(2);
+    // a new request for copies already sold is refused
+    await expect(storeAction(db, customer, { action: "buyback", requestId: randomUUID(), id: ids[0], amount: 240 })).rejects.toMatchObject({ code: "not_found" });
+    const state = await storeState(db, customer);
+    expect(state.binder.map((c) => c.status)).toEqual(["shipping"]);
+  });
+
   it("enforces Spend Limits (packs and singles) and cool-offs on open and buy, but not on buyback", async () => {
     await receiveSiteIntake(db, card("st:pl", 3, "Snorlax"));
     await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });

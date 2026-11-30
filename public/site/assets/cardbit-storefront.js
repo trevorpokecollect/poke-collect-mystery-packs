@@ -1709,7 +1709,7 @@
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
-          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),
+          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),
           /* SITE */ ...(site()?nextOpening(p):{})});
         destroyOpening=()=>active?.destroy?.();
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}

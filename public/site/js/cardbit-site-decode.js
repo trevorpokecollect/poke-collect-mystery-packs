@@ -619,6 +619,7 @@
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true;
+      const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
       const total = cards.reduce((a, c) => a + bitsOf(c), 0);
       box.innerHTML = '<h2>Your ' + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
@@ -630,6 +631,13 @@
         b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(c.name || 'Card') + '</span>';
         b.setAttribute('aria-label', [c.name, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
         if (options.onInspect) on(b, 'click', () => options.onInspect(c)); else b.disabled = true;
+        if (sb) {
+          // Instant Sell Back (Trevor, Nov 30): a small button under each pulled card; the label tracks the server state.
+          const cell = document.createElement('div'); cell.className = 'cbd-cell'; cell.append(b);
+          const s = document.createElement('button'); s.type = 'button'; s.className = 'cbd-sell'; s.dataset.idx = String(i);
+          on(s, 'click', () => sb.sell(c)); cell.append(s); pulls.append(cell);
+          if (instant || S.reduced) cell.classList.add('in'); else setTimeout(() => { if (!S.destroyed) cell.classList.add('in'); }, 120 + i * 110);
+        } else
         pulls.append(b);
         if (instant || S.reduced) b.classList.add('in'); else setTimeout(() => { if (!S.destroyed) { b.classList.add('in'); sfx.tick(c.rank); } }, 120 + i * 110);
       });
@@ -649,6 +657,31 @@
         const sp = rewards.querySelector?.('.cbpr-sparks:not(.is-none)');
         if (sp && !instant && !S.reduced) setTimeout(() => { if (S.destroyed) return; const p = center(sp); sparks(p.x - p.w / 3, p.y, '#ffb65c', 40, 1.1, .03); for (let i = 0; i < 8; i++) setTimeout(() => sfx.spark(i), i * 70); }, 1700);
       }
+      if (sb) {
+        // Sell All + a status line, between the total and the rewards.
+        const row = document.createElement('div'); row.className = 'cbd-sellrow';
+        const all = document.createElement('button'); all.type = 'button'; all.className = 'cbd-btn cbd-sellall';
+        on(all, 'click', () => sb.sellAll());
+        const note = document.createElement('p'); note.className = 'cbd-sellnote'; note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
+        row.append(all, note);
+        box.querySelector('.cbd-rewards').before(row);
+        const icon = BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '';
+        const paint = msg => {
+          if (S.destroyed || !box.isConnected) return;
+          box.querySelectorAll('.cbd-sell').forEach(btn => {
+            const c = cards[Number(btn.dataset.idx)]; const o = sb.offer(c);
+            btn.classList.remove('is-sold', 'is-off');
+            if (o.status === 'sellable') { btn.disabled = false; btn.innerHTML = 'Sell ' + icon + fmtBits(o.amount); btn.setAttribute('aria-label', 'Sell Back ' + (c.name || 'Card') + ' for ' + fmtBits(o.amount) + ' Cardbits'); }
+            else { btn.disabled = true; btn.classList.add(o.status === 'sold' ? 'is-sold' : 'is-off'); btn.textContent = o.status === 'sold' ? 'Sold Back' : o.status === 'shipping' ? 'Shipping' : o.status === 'no-offer' ? 'No Offer' : 'Unavailable'; btn.removeAttribute('aria-label'); }
+          });
+          const n = sb.sellableCount(), tot = sb.sellableTotal();
+          all.hidden = n < 2;
+          all.innerHTML = 'Sell All ' + n + ' <span class="cbd-price">' + icon + fmtBits(tot) + '</span>';
+          all.setAttribute('aria-label', 'Sell All ' + n + ' Cards for ' + fmtBits(tot) + ' Cardbits');
+          if (msg != null) note.textContent = msg;
+        };
+        sb.onChange?.(paint); paint('');
+      }
       const acts = box.querySelector('.cbd-acts');
       const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'cbd-btn cbd-primary'; primary.textContent = options.finishLabel || 'View My Vault';
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
@@ -657,18 +690,24 @@
       on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; stageInView(); start(); }); acts.append(again);
       // Open Another goes through the site's normal purchase confirmation; Another Demo Opening is free and awards nothing.
       // Neither changes this opening: its cards were already stored, and Watch Again only replays them.
+      // Labels follow what was just opened (Trevor, Nov 30): after a paid opening "Open Another" + "Try a Demo Opening";
+      // after a demo "Another Demo Opening" leads and "Open a Real Pack" shows its price.
       const extra = [];
+      let paidBtn = null, demoBtn = null;
       if (options.onOpenAnother) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-primary cbd-again';
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-again' + (sample ? '' : ' cbd-primary');
         const price = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
-        b.innerHTML = 'Open Another' + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
-        b.setAttribute('aria-label', 'Open Another ' + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
-        on(b, 'click', () => options.onOpenAnother()); extra.push(b);
+        const label = sample ? 'Open a Real Pack' : 'Open Another';
+        b.innerHTML = label + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
+        b.setAttribute('aria-label', (sample ? 'Open a Real ' : 'Open Another ') + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
+        on(b, 'click', () => options.onOpenAnother()); paidBtn = b;
       }
       if (options.onAnotherDemo) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-demo-again'; b.textContent = 'Another Demo Opening';
-        on(b, 'click', () => options.onAnotherDemo()); extra.push(b);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-demo-again' + (sample ? ' cbd-primary' : ''); b.textContent = sample ? 'Another Demo Opening' : 'Try a Demo Opening';
+        on(b, 'click', () => options.onAnotherDemo()); demoBtn = b;
       }
+      if (sample) { if (demoBtn) extra.push(demoBtn); if (paidBtn) extra.push(paidBtn); }
+      else { if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
       if (extra.length) {
         // The new buttons lead; the page's own button steps down to a secondary style.
         primary.classList.remove('cbd-primary');

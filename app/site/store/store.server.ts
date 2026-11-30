@@ -265,7 +265,7 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   if (!a || typeof a.action !== "string" || typeof a.requestId !== "string" || !UUID.test(a.requestId))
     throw new StoreError("invalid", "Review this action again.", 400);
   if (a.id !== undefined && (typeof a.id !== "string" || a.id.length > 300)) throw new StoreError("invalid", "Review this action again.", 400);
-  const paid = ["open", "buy", "buyback"].includes(a.action);
+  const paid = ["open", "buy", "buyback", "buyback-many"].includes(a.action);
   if (paid && (customer.frozenAt || customer.closedAt))
     throw new StoreError("account_frozen", "This account is on hold. Contact Support@cardbit.com.", 403);
   // 18+ only: buying packs or singles needs a recorded age confirmation (sign-up checkbox or prompt).
@@ -281,6 +281,42 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
       void noteShortfall(db, customer, a).catch((err) => console.error("[site-klaviyo] shortfall", (err as Error).message));
     throw e;
   });
+}
+
+/** Current sell-back offer for one vaulted copy this customer owns (same rules as the vault). Throws when there is none. */
+async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: number) {
+  const c = await tx.siteCopy.findFirst({ where: { id, ownerId: customerId } });
+  if (!c) throw new StoreError("not_found", "This card could not be found in your vault.", 404);
+  if (c.status !== "VAULTED") throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
+  if (c.openingId) {
+    const o = await tx.siteOpening.findUnique({ where: { id: c.openingId } });
+    if (o?.sealed) throw new StoreError("not_found", "Open this pack first.", 404);
+  }
+  const price = (await pricesFor(tx, [pk(c)])).get(pk(c));
+  const base = price?.buybackBits ?? null;
+  if (!base || base <= 0) throw new StoreError("no_offer", "No current buyback offer for this copy.");
+  // Sanity: an offer above the selling price is a pricing error (it would let buy + sell back mint Cardbits).
+  const retailNow = c.retailBits ?? price?.retailBits ?? null;
+  if (retailNow != null && base > retailNow) {
+    console.error("[site] buyback offer above retail, refused", pk(c), base, retailNow);
+    throw new StoreError("no_offer", "No current buyback offer for this copy.");
+  }
+  // Pack Pass Ultimate: +5% Cardbits on the offer (same rule the vault view shows).
+  return { copy: c, offer: memberBuyback(base, bonus, retailNow)! };
+}
+
+async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number }, ledgerKey: string) {
+  const c = q.copy;
+  // Conditional move: a shipment request that locked this copy a moment ago wins, and nothing is credited.
+  const moved = await tx.siteCopy.updateMany({
+    where: { id: c.id, ownerId: customerId, status: "VAULTED" },
+    // Verified restocks (Trevor, Nov 25): the card goes to Draft, same slot, marked for the hourly automatic
+    // restock, which routes it to the pool that needs it (or leaves it in Draft for staff).
+    data: { status: "DRAFT", ownerId: null, orderId: null, autoRestock: true },
+  });
+  if (moved.count !== 1) throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
+  await applyLedger(tx, { customerId, delta: q.offer, kind: "BUYBACK", idempotencyKey: ledgerKey, ref: c.id, note: `Sold back ${c.title}` });
+  await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "VAULTED", toStatus: "DRAFT", actor: `customer:${customerId}`, reason: `buyback ${q.offer} Cardbits` } });
 }
 
 function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId: string, fingerprint: string, key: string): Promise<Result> {
@@ -368,31 +404,26 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await tx.siteCopyEvent.create({ data: { copyId: pick.id, fromStatus: "FOR_SALE", toStatus: "VAULTED", actor: `customer:${customer.id}`, reason: `bought for ${price} Cardbits` } });
         result = { copyId: pick.id };
       } else if (a.action === "buyback") {
-        const c = await tx.siteCopy.findFirst({ where: { id: a.id || "", ownerId: customer.id } });
-        if (!c) throw new StoreError("not_found", "This card could not be found in your vault.", 404);
-        if (c.status !== "VAULTED") throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
-        if (c.openingId) {
-          const o = await tx.siteOpening.findUnique({ where: { id: c.openingId } });
-          if (o?.sealed) throw new StoreError("not_found", "Open this pack first.", 404);
-        }
-        const price = (await pricesFor(tx, [pk(c)])).get(pk(c));
-        const base = price?.buybackBits ?? null;
-        if (!base || base <= 0) throw new StoreError("no_offer", "No current buyback offer for this copy.");
-        // Sanity: an offer above the selling price is a pricing error (it would let buy + sell back mint Cardbits).
-        const retailNow = c.retailBits ?? price?.retailBits ?? null;
-        if (retailNow != null && base > retailNow) {
-          console.error("[site] buyback offer above retail, refused", pk(c), base, retailNow);
-          throw new StoreError("no_offer", "No current buyback offer for this copy.");
-        }
-        // Pack Pass Ultimate: +5% Cardbits on the offer (same rule the vault view shows).
-        const offer = memberBuyback(base, await buybackBonusFor(tx, customer.id), retailNow)!;
-        if (a.amount !== offer) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
-        await applyLedger(tx, { customerId: customer.id, delta: offer, kind: "BUYBACK", idempotencyKey: key, ref: c.id, note: `Sold back ${c.title}` });
-        // Verified restocks (Trevor, Nov 25): the card goes to Draft, same slot, marked for the hourly automatic
-        // restock, which routes it to the pool that needs it (or leaves it in Draft for staff).
-        await tx.siteCopy.update({ where: { id: c.id }, data: { status: "DRAFT", ownerId: null, orderId: null, autoRestock: true } });
-        await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "VAULTED", toStatus: "DRAFT", actor: `customer:${customer.id}`, reason: `buyback ${offer} Cardbits` } });
-        result = { copyId: c.id };
+        // Vault Sell Back and the per-card Sell Back on the opening results screen.
+        const bonus = await buybackBonusFor(tx, customer.id);
+        const q = await quoteSellBack(tx, customer.id, a.id || "", bonus);
+        if (a.amount !== q.offer) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
+        await sellBackCopy(tx, customer.id, q, key);
+        result = { copyId: q.copy.id, credited: q.offer };
+      } else if (a.action === "buyback-many") {
+        // Sell All on the opening results screen (Trevor, Nov 30): every listed copy at its own offer, all or nothing.
+        // amount = the total the collector confirmed; any change in any offer asks them to review again.
+        const ids = Array.isArray(a.copyIds) ? a.copyIds : [];
+        if (!ids.length || ids.length > 10 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300))
+          throw new StoreError("invalid", "Review this action again.", 400);
+        const bonus = await buybackBonusFor(tx, customer.id);
+        const quotes = [];
+        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
+        const total = quotes.reduce((sum, q) => sum + q.offer, 0);
+        if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
+        // One BUYBACK ledger row per copy (ref = copy id), so staff reversals and reports see each card.
+        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:${q.copy.id}`);
+        result = { copyIds: ids, credited: total };
       } else if (a.action === "want-add" || a.action === "want-remove") {
         if (!a.id) throw new StoreError("invalid", "Choose a printing.", 400);
         if (a.action === "want-add")

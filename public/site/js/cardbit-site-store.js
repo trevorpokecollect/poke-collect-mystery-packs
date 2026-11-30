@@ -281,6 +281,107 @@
     }
   }
 
+
+  // Instant Sell Back on the opening results screen (Trevor, Nov 30 2026): per card and Sell All. Uses the vault's
+  // buyback rules on the server (same offer, Pack Pass bonus, shipment conflicts, owner check). The collector sees the
+  // exact Cardbits before confirming; a changed offer is shown again for a new confirmation; one request reference
+  // per confirmation, so a double tap or a lost response never credits twice.
+  function createSellBack(ctx, openingId) {
+    const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+    let listener = () => {};
+    let busy = false;
+    const opening = () => (ctx.state()?.openings || []).find(o => String(o.id) === String(openingId)) || null;
+    const copyOf = id => (opening()?.cards || []).find(c => String(c.id) === String(id)) || null;
+    const offerFor = c => {
+      if (!c) return { status: 'gone', amount: null };
+      if (c.status !== 'held') return { status: c.status === 'shipping' || c.status === 'shipped' ? 'shipping' : 'sold', amount: null };
+      const q = ctx.cardBuyback(c);
+      return { status: q.amount ? 'sellable' : 'no-offer', amount: q.amount };
+    };
+    const sellable = () => (opening()?.cards || []).filter(c => offerFor(c).status === 'sellable');
+    const setBalance = () => {
+      const bits = ctx.state()?.account?.bits;
+      if (bits == null) return;
+      ctx.root()?.querySelectorAll('[data-wallet-balance]').forEach(n => { n.textContent = fmt(bits); });
+    };
+    async function reload() {
+      try { ctx.setState(await window.CardbitStore.state()); setBalance(); } catch {}
+    }
+    function confirmDialog(copies, changed) {
+      const many = copies.length > 1;
+      const total = copies.reduce((sum, c) => sum + offerFor(c).amount, 0);
+      const balance = Number(ctx.state()?.account?.bits) || 0;
+      const rows = copies.map(c => [c.name || c.title || 'Card', fmt(offerFor(c).amount) + ' Cardbits']);
+      const title = changed ? 'The Offer Changed' : many ? 'Sell All ' + copies.length + ' Cards?' : 'Sell Back ' + (copies[0].name || 'This Card') + '?';
+      const lead = changed
+        ? 'Card prices moved since you looked. Review the current Cardbits offer before confirming.'
+        : (many ? 'These Cards Will' : 'This Card Will') + ' Return to Cardbit and the Cardbits Will Be Added to Your Balance. Sold Cards Can’t Be Shipped, and Cardbits Can’t Be Cashed Out.';
+      ctx.modal('<p class="cb-kicker">Instant Sell Back</p><h2>' + ctx.esc(title) + '</h2><p>' + ctx.esc(lead) + '</p>' +
+        ctx.facts([...(many ? rows : []), ['Current Balance', fmt(balance) + ' Cardbits'], ['Credit', '+' + fmt(total) + ' Cardbits'], ['Balance After', fmt(balance + total) + ' Cardbits']]) +
+        '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +
+        '<button type="button" class="cb-primary" data-sb-confirm>' + ctx.esc((many ? 'Sell All for ' : 'Sell for ') + fmt(total)) + ' Cardbits</button></div>');
+      const dialog = ctx.dialog();
+      const button = dialog?.querySelector('[data-sb-confirm]');
+      button?.focus({ preventScroll: true });
+      button?.addEventListener('click', () => submit(copies, total, button));
+    }
+    async function submit(copies, total, button) {
+      if (busy) return;
+      busy = true; ctx.setBusy(true); button.disabled = true; button.textContent = 'Selling…';
+      const many = copies.length > 1;
+      const ids = copies.map(c => String(c.id));
+      const action = many ? 'buyback-many' : 'buyback';
+      const refId = many ? openingId + ':' + ids.slice().sort().join(',') : ids[0];
+      const req = ctx.requestId(action, refId);
+      try {
+        const result = await window.CardbitStore.action(many ? { action, copyIds: ids, amount: total, requestId: req } : { action, id: ids[0], amount: total, requestId: req });
+        if (!result?.state) throw Object.assign(Error('The Server Did Not Confirm This Sale. Retry to Check the Same Request.'), { code: 'CONNECTION' });
+        ctx.requestId(action, refId, true);
+        ctx.setState(result.state); setBalance();
+        busy = false; ctx.setBusy(false); ctx.close();
+        listener('Sold Back. +' + fmt(result.credited ?? total) + ' Cardbits Added to Your Balance.');
+      } catch (err) {
+        busy = false; ctx.setBusy(false);
+        const code = String(err?.code || '').toLowerCase();
+        if (code === 'catalog_changed') {
+          ctx.requestId(action, refId, true);
+          await reload();
+          const still = ids.map(copyOf).filter(c => offerFor(c).status === 'sellable');
+          if (still.length) { confirmDialog(still, true); listener(''); return; }
+          ctx.close(); listener('This Card No Longer Has a Cardbits Offer.'); return;
+        }
+        if (code === 'connection' || code === 'request_failed') {
+          // Keep the same request reference: a retry returns the saved result if the first try went through.
+          button.disabled = false; button.textContent = 'Retry';
+          ctx.error(err); return;
+        }
+        ctx.requestId(action, refId, true);
+        await reload();
+        ctx.close();
+        listener(String(err?.message || 'This Sale Could Not Be Completed. Review Your Cards Again.'));
+      }
+    }
+    return {
+      onChange(fn) { listener = typeof fn === 'function' ? fn : () => {}; },
+      offer: card => offerFor(copyOf(card?.copyId || card?.id)),
+      sellableCount: () => sellable().length,
+      sellableTotal: () => sellable().reduce((sum, c) => sum + offerFor(c).amount, 0),
+      sell(card) {
+        if (busy || ctx.busy()) return;
+        const c = copyOf(card?.copyId || card?.id);
+        if (offerFor(c).status !== 'sellable') { listener('This Card Can’t Be Sold Back Right Now.'); return; }
+        confirmDialog([c], false);
+      },
+      sellAll() {
+        if (busy || ctx.busy()) return;
+        const list = sellable();
+        if (!list.length) { listener('No Cards Left to Sell Back.'); return; }
+        confirmDialog(list, false);
+      },
+    };
+  }
+  window.CardbitSellBack = Object.freeze({ create: createSellBack });
+
   window.CardbitStore = Object.freeze({
     mode: 'shopper-test', site: true,
     requestKey: () => crypto.randomUUID(),
