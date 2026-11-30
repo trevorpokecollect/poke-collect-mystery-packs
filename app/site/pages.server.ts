@@ -135,12 +135,13 @@ const SPARK_CSS = `<style>
 .sx-earn li{padding:12px 14px;border-radius:14px;background:#121b1e;border:1px solid #20383c;color:#d3dbe0;font-size:.92rem}.sx-earn b{display:block;color:#f6faf9;font-family:'Cardbit Outfit',system-ui,sans-serif}
 .sx-note{margin:18px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #2f6f6c;background:#0e2a2b}.sx-note.err{border-color:#ff6b6b66;background:#ff6b6b14;color:#ffd0d0}
 .sx-confirm{margin:18px 0 0;display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:18px;border-radius:18px;border:1px solid #00e6e1;background:#0e2224}
-.sx-confirm img{width:96px;height:auto;border-radius:8px}.sx-confirm h2{margin:0 0 4px;font:800 1.25rem 'Cardbit Outfit',system-ui,sans-serif}.sx-confirm p{margin:0;color:#b6c4c5}
+.sx-confirm img{width:96px;height:auto;border-radius:4.8%/3.4%}.sx-confirm h2{margin:0 0 4px;font:800 1.25rem 'Cardbit Outfit',system-ui,sans-serif}.sx-confirm p{margin:0;color:#b6c4c5}
 .sx-confirm form{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
 .sx-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:30px 0 12px}.sx-head h2{margin:0;font:800 1.35rem 'Cardbit Outfit',system-ui,sans-serif}.sx-head span{color:#8fa0a3}
 .sx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px;margin:0;padding:0;list-style:none}
 .sx-card{display:flex;flex-direction:column;border-radius:16px;background:#121b1e;border:1px solid #20383c;overflow:hidden}
-.sx-art{aspect-ratio:5/7;background:#0b1214;display:grid;place-items:center;padding:10px}.sx-art img{width:100%;height:100%;object-fit:contain}
+/* Card scans (TCGplayer JPGs) have white outside the card's rounded corners: size the img to the picture itself and round it like a real card. */
+.sx-art{aspect-ratio:5/7;background:#0b1214;display:grid;place-items:center;padding:10px}.sx-art img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;border-radius:4.8%/3.4%}
 .sx-art .sx-ph{color:#4d6366;font:800 .9rem 'Cardbit Outfit',system-ui,sans-serif;text-align:center}
 .sx-body{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px;flex:1}
 .sx-body h3{margin:0;font:800 .98rem/1.2 'Cardbit Outfit',system-ui,sans-serif}.sx-body small{color:#8fa0a3}
