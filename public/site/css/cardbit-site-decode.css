@@ -244,6 +244,8 @@
 .cbd-fit .cbpr-rewards .cbpr-kicker{margin:0;font-size:10px;line-height:1.2;max-width:5.5em}
 .cbd-fit .cbpr-row{display:flex;flex-wrap:nowrap;align-items:center;gap:12px}
 .cbd-fit .cbpr-xp{min-width:150px}
+.cbd-fit .cbpr-xp.has-face{gap:9px;min-width:190px}
+.cbd-fit .cbpr-face .cbpf-mini{margin:2px 4px}
 .cbd-fit .cbpr-xp-head{margin-bottom:4px;gap:8px}
 .cbd-fit .cbpr-xp-gain{font-size:19px}
 .cbd-fit .cbpr-level{font-size:12.5px}
@@ -301,4 +303,10 @@
   /* Two rows: Open Another + View My Vault, then the smaller extras */
   .cbd-actbar .cbd-btn.cbd-again{order:-2}
   .cbd-actbar .cbd-btn.cbd-primary:not(.cbd-again){order:-1}
+}
+/* Pack Rewards icon (cardbit-site-store.js): a little smaller on phones so the XP bar and Sparks keep their room. */
+@media (max-width:560px){
+  .cbd-fit .cbpr-xp.has-face{gap:6px}
+  .cbd-fit .cbpr-face .cbpf-mini{margin:3px}
+  .cbd-fit .cbpr-face .cbpf-mini>:first-child,.cbd-fit .cbpr-face>img,.cbd-fit .cbpr-face>span{width:30px!important;height:30px!important;font-size:11px!important}
 }

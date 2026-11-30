@@ -67,6 +67,6 @@ export function stylePicker(saved: Saved | null | undefined, tier: string | null
     reveal: saved?.revealFx === "off" ? "off" : saved?.revealFx && saved.revealFx in REVEAL_FX ? saved.revealFx : null,
     autoReveal: auto,
     sleeves: PASS_SLEEVES.map((s) => ({ id: s.id, name: s.name, ultimate: s.ultimate, url: sleeveUrl(s.id), unlocked: sleeveAllowed(s.id, tier) })),
-    characters: ICONS.filter((i) => i.id in REVEAL_FX).map((i) => ({ id: i.id, name: i.name, element: REVEAL_FX[i.id].element })),
+    characters: ICONS.filter((i) => i.id in REVEAL_FX).map((i) => ({ id: i.id, name: i.name, element: REVEAL_FX[i.id].element, colors: REVEAL_FX[i.id].colors })),
   };
 }

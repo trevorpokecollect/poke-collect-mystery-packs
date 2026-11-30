@@ -39,7 +39,7 @@
         odds: [{ kind: 'xp', amount: xp, percent: 55 }, { kind: 'sparks', amount: Math.round(sp / 2), percent: 30 }, { kind: 'sparks', amount: sp, percent: 15 }] };
     }),
   };
-  const friendly = (e, fallback) => (e && e.status === 403 && e.message ? e.message : fallback);
+  const friendly = (e, fallback) => (e && (e.status === 403 || /* SITE */ e.status === 409) && e.message ? e.message : fallback);
 
   /* SITE: one-time 18+ confirmation before a Daily Spin (the server stores it, like Shopify's age gate). */
   function siteConfirmAge() {
@@ -176,11 +176,12 @@
       return b;
     }));
     $('[data-rw-icons]').replaceChildren(...data.icons.map((i) => {
-      const b = el('button', 'cbr-icon'); b.type = 'button'; b.disabled = !i.unlocked;
+      const b = el('button', 'cbr-icon' + (i.unlocked ? '' : ' is-locked')); b.type = 'button'; /* SITE */ if (!i.unlocked) b.setAttribute('aria-disabled', 'true');
       b.setAttribute('aria-pressed', String(data.avatar.iconId === i.id));
       b.append(img(iconUrls[i.id], 64, 64), el('span', null, i.name), el('small', null, i.unlocked ? '' : /* SITE */ i.club ? ((window.cardbitPlan || {}).short || 'Pass') : 'Level ' + i.minLevel));
       b.setAttribute('aria-label', i.unlocked ? i.name : i.name + (/* SITE */ i.club ? ', For ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members' : ', Unlocks at Level ' + i.minLevel));
-      if (i.unlocked) b.addEventListener('click', () => save({ iconId: i.id }));
+      if (i.unlocked) b.addEventListener('click', () => (data.avatar.iconId === i.id ? ($('[data-rw-icon-status]').textContent = i.name + ' Is Already Your Icon.') : save({ iconId: i.id })));
+      /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\'re Level ' + data.level + '.'; });
       return b;
     }));
     /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));
@@ -198,10 +199,10 @@
     for (const n of [picked, note, root.querySelector('.cbr-hero-avatar, [data-rw-avatar]')]) { if (!n) continue; n.classList.remove('cbr-saved'); void n.offsetWidth; n.classList.add('cbr-saved'); }
   }
   async function save(body) {
-    if (busy) return; busy = true;
+    if (busy) return { ok: false, busy: true }; busy = true;
     const note = $('[data-rw-icon-status]'); note.textContent = 'Saving…';
-    try { const saved = await call({ action: 'avatar', ...body }); render(saved); note.textContent = 'Icon Saved'; /* SITE */ savedFlash(note); window.CardbitRewardsNav?.update({ level: saved.level, avatar: saved.avatar, pass: saved.pass }); }
-    catch (e) { note.textContent = friendly(e, "We Couldn't Save Your Icon. Please Try Again."); }
+    try { const saved = await call({ action: 'avatar', ...body }); render(saved); note.textContent = 'Icon Saved'; /* SITE */ savedFlash(note); window.CardbitRewardsNav?.update({ level: saved.level, avatar: saved.avatar, pass: saved.pass }); return { ok: true }; }
+    catch (e) { const msg = friendly(e, "We Couldn't Save Your Icon. Please Try Again."); note.textContent = msg; /* SITE */ return { ok: false, error: msg }; }
     finally { busy = false; }
   }
   $('[data-rw-open-icons]').addEventListener('click', () => $('[data-rw-icon-panel]').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));

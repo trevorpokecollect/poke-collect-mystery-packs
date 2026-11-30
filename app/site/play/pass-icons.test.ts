@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ICONS } from "../../lib/cardbit-levels";
-import { PASS_FRAME_SM_URLS, PASS_FRAME_URLS, PASS_ICON_URLS, PASS_ICONS, isPassIcon, passIconAllowed, passPicker, shownIcon, withPassIconUrls } from "./pass-icons";
+import { PASS_FRAME_SM_URLS, PASS_FRAME_URLS, PASS_ICON_URLS, PASS_ICONS, isPassIcon, passIconAllowed, passIconLock, passPicker, shownIcon, withPassIconUrls } from "./pass-icons";
 
 describe("Pack Pass emotes", () => {
   it("has 5 emotes per character (4 for every plan + Legendary) and every file exists", () => {
@@ -39,6 +39,18 @@ describe("Pack Pass emotes", () => {
     expect(pro.frame).toBe("/site/img/pass/frames/pro.svg");
     const z = pro.characters.find((c) => c.id === "zappix")!;
     expect(z.emotes.filter((e) => e.unlocked).map((e) => e.id)).toEqual(["zappix-hype", "zappix-love", "zappix-lol", "zappix-shock"]);
+  });
+  it("needs the character unlocked by level as well as the plan (Nov 30)", () => {
+    expect(passIconLock("glitchog-hype", "ultimate", 9)).toEqual({ code: "level", minLevel: 10, character: "Glitchog" });
+    expect(passIconLock("glitchog-hype", "ultimate", 10)).toBeNull();
+    expect(passIconLock("glitchog-legend", "pro", 30)).toEqual({ code: "ultimate", minLevel: null });
+    expect(passIconLock("latch-hype", "plus", 1)).toEqual({ code: "pro", minLevel: null });
+    expect(passIconLock("nope-hype", "ultimate", 50)?.code).toBe("unknown");
+    const ult9 = passPicker("ultimate", true, 9);
+    const g = ult9.characters.find((c) => c.id === "glitchog")!;
+    expect(g.levelUnlocked).toBe(false);
+    expect(g.emotes.every((e) => e.planUnlocked && !e.unlocked)).toBe(true);
+    expect(ult9.characters.find((c) => c.id === "zappix")!.emotes.every((e) => e.unlocked)).toBe(true);
   });
   it("merges URLs into a page icon map", () => {
     const html = withPassIconUrls(`<div data-icons='{"latch":"/a.svg"}'></div>`);

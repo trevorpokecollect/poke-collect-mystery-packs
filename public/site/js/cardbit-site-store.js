@@ -195,7 +195,13 @@
       bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Level Progress');
       bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(level.nextLevelXp || 1)); bar.setAttribute('aria-valuenow', String(level.nextLevelXp ? level.levelXp : 1));
       const note = el('small', 'cbpr-note', level.nextLevelXp ? fmt(level.levelXp) + ' / ' + fmt(level.nextLevelXp) + ' XP to Level ' + (level.level + 1) : 'Max Level');
-      xp.append(head, bar, note);
+      // The member's icon (with any Pack Pass frame) beside the XP (Trevor, Nov 30).
+      const faceHtml = window.CardbitRewardsNav?.face?.(40);
+      if (faceHtml) {
+        const face = el('span', 'cbpr-face'); face.setAttribute('aria-hidden', 'true'); face.innerHTML = faceHtml;
+        const main = el('div', 'cbpr-xp-main'); main.append(head, bar, note);
+        xp.classList.add('has-face'); xp.append(face, main);
+      } else xp.append(head, bar, note);
       row.append(xp);
       const before = first?.level;
       if (first && before && !reduced()) {

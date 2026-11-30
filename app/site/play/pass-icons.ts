@@ -3,7 +3,7 @@
 // the Legendary emotes are for Ultimate only. Frames show around a member's icon in chat, on the
 // leaderboard, in the header and on the Rewards page. Trevor (Nov 25): Plus gets the frame only; emotes
 // start at Pro, so each tier adds something.
-import { ICONS } from "../../lib/cardbit-levels";
+import { ICONS, iconUnlocked } from "../../lib/cardbit-levels";
 
 export const PASS_EMOTES = [
   { id: "hype", name: "Hype", ultimate: false },
@@ -55,20 +55,40 @@ export function shownIcon(iconId: string | null | undefined, tier: string | null
   return baseUnlocked(base) ? base : null;
 }
 
-/** Emote picker data for the Rewards page, grouped by character. */
-export function passPicker(tier: string | null | undefined, frame = true) {
+/**
+ * Why a member can't use a Pass emote yet, or null when they can. An emote needs both the plan (Pro for the
+ * four everyday emotes, Ultimate for Legendary) and the character itself unlocked by level (Trevor, Nov 30:
+ * picking a Glitchog emote before reaching Glitchog's level must say so).
+ */
+export function passIconLock(id: unknown, tier: string | null | undefined, level: number | null | undefined) {
+  const p = passIcon(id);
+  if (!p) return { code: "unknown" as const, minLevel: null };
+  if (!passIconAllowed(id, tier)) return { code: p.ultimate ? ("ultimate" as const) : ("pro" as const), minLevel: null };
+  const base = ICONS.find((i) => i.id === p.character);
+  if (base && level != null && !iconUnlocked(base, level)) return { code: "level" as const, minLevel: base.minLevel, character: base.name };
+  return null;
+}
+
+/** Emote picker data for the Rewards page, grouped by character. `level` adds the character level locks. */
+export function passPicker(tier: string | null | undefined, frame = true, level: number | null = null) {
   return {
     tier: isPassTier(tier) ? tier : null,
     frame: frame && isPassTier(tier) ? PASS_FRAME_URLS[tier] : null,
     emotes: PASS_EMOTES.map((e) => ({ id: e.id, name: e.name, ultimate: e.ultimate })),
-    characters: ICONS.map((i) => ({
-      id: i.id,
-      name: i.name,
-      emotes: PASS_EMOTES.map((e) => {
-        const id = `${i.id}-${e.id}`;
-        return { id, name: e.name, ultimate: e.ultimate, unlocked: passIconAllowed(id, tier) };
-      }),
-    })),
+    characters: ICONS.map((i) => {
+      const levelOk = level == null || iconUnlocked(i, level);
+      return {
+        id: i.id,
+        name: i.name,
+        minLevel: i.minLevel,
+        levelUnlocked: levelOk,
+        emotes: PASS_EMOTES.map((e) => {
+          const id = `${i.id}-${e.id}`;
+          const planOk = passIconAllowed(id, tier);
+          return { id, name: e.name, ultimate: e.ultimate, planUnlocked: planOk, unlocked: planOk && levelOk };
+        }),
+      };
+    }),
   };
 }
 

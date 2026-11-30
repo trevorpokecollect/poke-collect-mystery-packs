@@ -82,8 +82,7 @@
       ? '<img class="cb-chat-av" alt="" width="32" height="32"' + style + ' src="' + esc(url) + '">'
       : '<span class="cb-chat-av"' + style + '>' + esc(initials(m.name)) + '</span>';
     // Pack Pass members: portrait frame around the icon instead of a text tag.
-    const frame = PASS_TIERS[m.badge] && window.CardbitPass ? window.CardbitPass.html(m.badge, true) : '';
-    return frame ? '<span class="cbp-mini">' + face + frame + '</span>' : face;
+    return PASS_TIERS[m.badge] && window.CardbitPass ? window.CardbitPass.wrap(face, m.badge, true) : face;
   }
   function messageHtml(m) {
     const badge = m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';

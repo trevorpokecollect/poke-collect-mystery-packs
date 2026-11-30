@@ -17,7 +17,7 @@
     if (p) u.searchParams.set('preview_theme_id', p);
     return u.href;
   }
-  function badge() { /* SITE */ const t = data.pass && data.pass.tier, f = t && window.CardbitPass ? window.CardbitPass.html(t, true) : ''; return f ? '<span class="cbp-mini">' + siteBadge() + f + '</span>' : siteBadge(); }
+  function badge() { /* SITE */ const t = data.pass && data.pass.tier; return t && window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true) : siteBadge(); }
   function siteBadge() {
     const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];
     const url = data.avatar.iconId && icons[data.avatar.iconId];
@@ -37,7 +37,18 @@
       nav.insertBefore(a, nav.querySelector('.cb-binder-link'));
     }
   }
-  /* SITE */ window.CardbitRewardsNav = { update(next) {
+  /* SITE */ window.CardbitRewardsNav = {
+  /** The member's icon with its Pack Pass frame at `px` (for the pack results Pack Rewards panel). Null until loaded. */
+  face(px) {
+    if (!data || data === START) return null;
+    const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];
+    const url = data.avatar.iconId && icons[data.avatar.iconId];
+    const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';
+    const f = url ? '<img src="' + esc(url) + '" alt="" width="' + px + '" height="' + px + '" style="' + s + ';background:#17213B">' : '<span style="' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '">' + esc(store.dataset.initials || '?') + '</span>';
+    const t = data.pass && data.pass.tier;
+    return t && window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48) : f;
+  },
+  update(next) {
     if (!data || !next) return;
     const up = Number.isFinite(next.level) && next.level > data.level;
     data = { ...data, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v != null)) };

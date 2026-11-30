@@ -352,3 +352,59 @@
 }
 #cardbit-store .sv-sell,#cardbit-store .sv-sell-off{margin-top:auto}
 #cardbit-store .sv-sellbar .cb-textlink{background:none;border:0;padding:0 4px;min-height:40px;cursor:pointer}
+
+/* Header pills keep their size: the framed Rewards icon, the Cardbits balance and Sparks never squeeze their text
+   (Trevor, Nov 30: Lv text ran off the pill and 35,040 crowded the +). */
+#cardbit-store .cbr-nav, #cardbit-store[data-mode="site"] .cb-wallet-link, #cardbit-store .cb-sparks-link { flex:none; white-space:nowrap; }
+#cardbit-store[data-mode="site"] .cb-wallet-link .cb-balance { display:inline-flex; align-items:center; gap:6px; padding-right:12px; }
+#cardbit-store .cbr-nav { gap:8px; padding-right:12px; }
+#cardbit-store .cbr-nav .cbpf-mini { margin:0 2px 0 4px; }
+/* Header fit between phone and wide desktop: a big balance plus Sparks, the framed Lv pill and My Account no longer
+   push past the page edge. Wide: My Account shows its icon only; medium: nav text without icons; tablet: the
+   nav moves to its own row like on phones. */
+@media (min-width:731px) and (max-width:1380px) {
+  #cardbit-store .cb-account .cb-binder-link span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  #cardbit-store .cb-account .cb-binder-link { min-width:40px; justify-content:center; padding-inline:9px; }
+}
+@media (min-width:1001px) and (max-width:1180px) {
+  #cardbit-store .cb-nav { gap:16px; }
+  #cardbit-store .cb-nav .cb-nav-icon { display:none; }
+}
+@media (min-width:731px) and (max-width:1000px) {
+  #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; justify-content:center; gap:24px; }
+  #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
+/* Phones: keep the logo readable next to the pills. The Lv pill becomes the framed icon with a small level tag. */
+@media (max-width:480px) {
+  #cardbit-store .cb-head .cb-brand { min-width:64px; }
+  #cardbit-store .cb-account { gap:5px; }
+  #cardbit-store[data-mode="site"] .cb-wallet-link .cb-balance { gap:4px; padding:0 7px 0 6px; }
+  #cardbit-store[data-mode="site"] .cb-wallet-link::after { width:28px; }
+  #cardbit-store .cb-sparks-link { padding:7px 7px; }
+  #cardbit-store .cbr-nav { position:relative; padding:5px 7px; min-width:40px; justify-content:center; }
+  #cardbit-store .cbr-nav .cbpf-mini { margin:0; }
+  #cardbit-store .cbr-nav > span:last-child { position:absolute; right:-6px; bottom:-6px; z-index:3; padding:2px 5px; border-radius:999px; background:#FFB65C; color:#17213B; font-size:10px; line-height:1; box-shadow:0 0 0 2px #0e1416; }
+}
+
+/* Pack results: the member's framed icon beside the XP in Pack Rewards. */
+.cbpr-xp.has-face { display:flex; align-items:center; gap:12px; }
+.cbpr-xp.has-face .cbpr-xp-main { flex:1; min-width:0; }
+.cbpr-face { flex:none; display:inline-grid; place-items:center; line-height:0; }
+.cbpr-face .cbpf-mini { margin:4px 6px; }
+/* Same header fit while the chat is docked on the left (cardbit-site-chat.css takes 364px from wide screens). */
+@media (min-width:1180px) and (max-width:1744px) {
+  html.cb-chat-open #cardbit-store .cb-account .cb-binder-link span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  html.cb-chat-open #cardbit-store .cb-account .cb-binder-link { min-width:40px; justify-content:center; padding-inline:9px; }
+}
+@media (min-width:1365px) and (max-width:1544px) {
+  html.cb-chat-open #cardbit-store .cb-nav { gap:16px; }
+  html.cb-chat-open #cardbit-store .cb-nav .cb-nav-icon { display:none; }
+}
+@media (min-width:1180px) and (max-width:1364px) {
+  html.cb-chat-open #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  html.cb-chat-open #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; justify-content:center; gap:24px; }
+  html.cb-chat-open #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  html.cb-chat-open #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
