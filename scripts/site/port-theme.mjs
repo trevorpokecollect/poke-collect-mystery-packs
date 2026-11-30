@@ -351,7 +351,7 @@ const PAGE_COPY = {
     ["you earn <strong>Sparks</strong> equal to <strong>5% of the difference</strong>.</p>", "you earn <strong>Sparks</strong> equal to <strong>2% of the difference</strong>.</p>"],
     ["<span>600 × 5% =</span>\n          <b><img src=\"/site/assets/cardbit-sparks.svg\" alt=\"\" width=\"34\" height=\"34\" loading=\"lazy\">30 Sparks</b>", "<span>600 × 2% =</span>\n          <b><img src=\"/site/assets/cardbit-sparks.svg\" alt=\"\" width=\"34\" height=\"34\" loading=\"lazy\">12 Sparks</b>"],
     ["<li><b>+2 XP</b><span>for every 100 Cardbits you spend opening paid packs</span></li>", "<li><b>+1 XP</b><span>for every 100 Cardbits you spend opening paid packs, including Cardbits from sell-backs</span></li>"],
-    ["<small>73,398 XP</small>", "<small>146,796 XP</small>"],
+    ["<small>73,398 XP</small>", "<small>126,446 XP</small>"],
     ["<small>32,248 XP</small>", "<small>64,496 XP</small>"],
     ["<small>10,298 XP</small>", "<small>20,596 XP</small>"],
     ["<small>1,548 XP</small>", "<small>3,096 XP</small>"],

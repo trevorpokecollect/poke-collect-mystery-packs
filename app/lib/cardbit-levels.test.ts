@@ -21,9 +21,13 @@ describe("Cardbit levels", () => {
     expect(xpForLevel(5)).toBe(496);
     expect(xpForLevel(10)).toBe(3096);
     expect(xpForLevel(20)).toBe(20596);
-    expect(xpForLevel(40)).toBe(146796);
-    expect(xpForLevel(50)).toBe(279496);
+    expect(xpForLevel(30)).toBe(64496);
+    expect(xpForLevel(31)).toBe(70466);
+    expect(xpForLevel(40)).toBe(126446);
+    expect(xpForLevel(50)).toBe(193396);
     for (let l = 2; l <= MAX_LEVEL; l++) expect(xpForLevel(l)).toBeGreaterThan(xpForLevel(l - 1));
+    // Each level's step never shrinks, including across the Level 30 seam.
+    for (let l = 3; l <= MAX_LEVEL; l++) expect(xpForLevel(l) - xpForLevel(l - 1)).toBeGreaterThanOrEqual(xpForLevel(l - 1) - xpForLevel(l - 2));
     expect(levelForXp(39)).toBe(1);
     expect(levelForXp(40)).toBe(2);
     expect(levelForXp(10_000_000)).toBe(MAX_LEVEL);

@@ -17,12 +17,19 @@ export const XP_RULES = {
 export const MAX_LEVEL = 50;
 
 /**
- * Total XP needed to reach a level: 2 × (n³ + 9n² + 10n) with n = level - 1. Level 1 starts at 0, Level 2 is 40,
- * Level 5 is 496, Level 10 is 3,096, Level 50 is 279,496. Doubled Nov 30 2026 (Trevor); existing XP was doubled
- * once by migration 20261130180000_site_xp_double so nobody lost a level.
+ * Total XP needed to reach a level. Levels 1–30: 2 × (n³ + 9n² + 10n) with n = level - 1 (Level 2 is 40, Level 5 is
+ * 496, Level 10 is 3,096, Level 30 is 64,496). Levels 31–50 are eased (Trevor, Nov 30 2026): each one takes 5,920 XP
+ * (the Level 30 step) plus 50 more than the one before, so Level 40 is 126,446 and Level 50 is 193,396.
+ * Doubled Nov 30 2026; existing XP was doubled once by migration 20261130180000_site_xp_double so nobody lost a level.
  */
+export const LEVEL_30_XP = 64_496;
 export function xpForLevel(level: number) {
-  const n = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL) - 1;
+  const l = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL);
+  if (l > 30) {
+    const k = l - 30;
+    return LEVEL_30_XP + 5920 * k + 25 * k * (k + 1);
+  }
+  const n = l - 1;
   return 2 * (n * n * n + 9 * n * n + 10 * n);
 }
 

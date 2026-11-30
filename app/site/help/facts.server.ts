@@ -21,7 +21,7 @@ export function siteFacts(plansOpen: boolean): string {
   const levelSteps = [2, 5, 10, 20, 30, 40, 50].map((l) => `Level ${l}: ${n(xpForLevel(l))} XP`).join("; ");
   const lines = [
     "## Levels and XP (cardbit.com/rewards)",
-    `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP for every level was doubled; everyone's existing XP was doubled at the same time, so no one lost a level.`,
+    `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,
     "- XP has no cash value and never turns into Cardbits.",
     `- Levels go from 1 to ${MAX_LEVEL}. Total XP needed: ${levelSteps}.`,
     `- Ranks shown beside the level: ${RANKS.map((r) => `${r.name} (Level ${r.minLevel})`).join(", ")}.`,
