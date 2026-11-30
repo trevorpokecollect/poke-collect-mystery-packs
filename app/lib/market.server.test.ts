@@ -58,8 +58,12 @@ let seriesId = "";
 beforeAll(() => {
   execSync("npx prisma migrate deploy", { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
 });
-afterAll(() => db.$disconnect());
-beforeEach(async () => {
+// Leave the database empty for the other test files (the card image job reads every shop).
+afterAll(async () => {
+  await clearMarketData();
+  await db.$disconnect();
+});
+async function clearMarketData() {
   await db.wishItem.deleteMany();
   await db.creditTxn.deleteMany();
   await db.creditCode.deleteMany();
@@ -73,6 +77,9 @@ beforeEach(async () => {
   await db.shipRequest.deleteMany();
   await db.packOrder.deleteMany();
   await db.series.deleteMany();
+}
+beforeEach(async () => {
+  await clearMarketData();
   seriesId = "";
   await updateMarketSettings(db, SHOP, { enabled: true, sellingEnabled: true, feePercent: 10 });
   await setTradeName(db, SHOP, ANN, "Ann");
