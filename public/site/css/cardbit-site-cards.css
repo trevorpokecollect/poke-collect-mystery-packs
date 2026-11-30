@@ -185,3 +185,7 @@
 #cardbit-store .sv-tile > .sv-sell > span { white-space: nowrap; }
 #cardbit-store .sv-tile > .sv-sell > b { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 800; }
 #cardbit-store .sv-tile > .sv-sell { flex-wrap: wrap; column-gap: 8px; row-gap: 2px; }
+/* Equal-height cards per row: names and set lines reserve two lines; Vault Sell Back sits on the card's bottom edge. */
+#cardbit-store .cb-pcard .cb-pcard-name { min-height: 2.4em; }
+#cardbit-store .sv-tile > .cb-pcard { display: flex; }
+#cardbit-store .sv-tile > :is(.sv-sell, .sv-sell-off) { margin-top: auto; }

@@ -198,7 +198,18 @@
   .cbd-pulls:has(>:nth-child(3)) .cbd-cell{padding:5px;border-radius:12px}
   :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-pull>span:last-child{font-size:11.5px}
   :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-pull .cbd-pv{font-size:13px}
-  :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-sell{font-size:11.5px;padding:6px 4px;min-height:32px}
+  :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-cell .cbd-sell{font-size:11.5px;gap:3px;padding:6px 3px;min-height:32px}
 }
 :is(#cardbit-store,html) .cbd-pull{position:relative}
 :is(#cardbit-store,html) .cbd-pull .cbd-cond{position:absolute;top:6px;right:6px;z-index:2;padding:1px 7px;border-radius:999px;border:1px solid rgba(157,249,255,.5);background:rgba(11,18,21,.9);color:#d7f9fc;font:800 11px/1.5 var(--cbd-display);font-style:normal;letter-spacing:.04em}
+/* Same-height cards in a row; Sell Back pinned to the bottom so every button lines up (Trevor, Nov 30). */
+:is(#cardbit-store,html) .cbd-pulls>.cbd-cell{display:flex;flex-direction:column;align-self:stretch}
+:is(#cardbit-store,html) .cbd-cell>.cbd-pull{flex:1 0 auto}
+:is(#cardbit-store,html) .cbd-pull>span:last-child{min-height:3.6em}
+:is(#cardbit-store,html) .cbd-cell .cbd-sell{margin-top:auto;flex:none}
+:is(#cardbit-store,html) .cbd-cell>.cbd-pull+.cbd-sell{margin-top:9px}
+:is(#cardbit-store,html) .cbd-sell .cbd-sell-amt{display:inline-flex;align-items:center;gap:3px;font:inherit}
+@media (max-width:600px){
+  /* Three across on a phone: "Sell" over the amount, so big offers still fit inside the button. */
+  :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-cell .cbd-sell{flex-direction:column;gap:2px;min-height:42px;line-height:1.05;padding:5px 2px}
+}
