@@ -337,6 +337,10 @@ async function section(file, settings = {}) {
 // and Policies copy. Kept as exact [from, to] pairs applied after every other patch for that file.
 const PLAYED_CARDS = JSON.parse(readFileSync(join(here, 'patches/played-cards.json'), 'utf8'));
 for (const name of ['cardbit-storefront.js', 'cardbit-opening.js', 'cardbit-collector-pages.js']) (PATCHES[name] ||= []).push(...PLAYED_CARDS[name]);
+// Product cards + card page (Trevor, Nov 30 2026): one card design site-wide (productCard), pool cards open the card page,
+// the card page itself (siteCardPage), Card Shop / Chase / demo results on the same card. Applied after the played-card pairs.
+const PRODUCT_CARDS = JSON.parse(readFileSync(join(here, 'patches/product-cards.json'), 'utf8'));
+for (const name of Object.keys(PRODUCT_CARDS)) (PATCHES[name] ||= []).push(...PRODUCT_CARDS[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [

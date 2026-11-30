@@ -139,20 +139,34 @@ const SPARK_CSS = `<style>
 .sx-confirm form{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
 .sx-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:30px 0 12px}.sx-head h2{margin:0;font:800 1.35rem 'Cardbit Outfit',system-ui,sans-serif}.sx-head span{color:#8fa0a3}
 .sx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px;margin:0;padding:0;list-style:none}
-.sx-card{display:flex;flex-direction:column;border-radius:16px;background:#121b1e;border:1px solid #20383c;overflow:hidden}
+.sx-card{position:relative;display:flex;flex-direction:column;padding:10px;border-radius:16px;background:linear-gradient(180deg,#172328,#131c20 55%);border:1.5px solid #26383d;overflow:hidden}
+/* Product cards match cardbit.com everywhere (Nov 30 2026): a tier outlines the whole card in its color; condition tag on the picture. */
+.sx-card.has-tier{border:2px solid var(--pc-tier);background:linear-gradient(180deg,color-mix(in srgb,var(--pc-tier) 16%,#152026),#131c20 48%);box-shadow:0 0 0 1px color-mix(in srgb,var(--pc-tier) 22%,transparent)}
+.sx-cond{position:absolute;top:18px;right:18px;z-index:2;padding:1px 8px;border-radius:999px;border:1px solid #9df9ff80;background:#0b1215e6;color:#d7f9fc;font:800 .7rem/1.5 'Cardbit Outfit',system-ui,sans-serif;letter-spacing:.04em}
 /* Card scans (TCGplayer JPGs) have white outside the card's rounded corners: size the img to the picture itself and round it like a real card. */
-.sx-art{aspect-ratio:5/7;background:#0b1214;display:grid;place-items:center;padding:10px}.sx-art img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;border-radius:4.8%/3.4%}
+.sx-art{aspect-ratio:63/80;border-radius:11px;background:radial-gradient(ellipse at 50% 110%,#24343a,transparent 72%),#0e1619;display:grid;place-items:center;padding:8px 10px}.sx-art img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;border-radius:4.8%/3.4%}
 .sx-art .sx-ph{color:#4d6366;font:800 .9rem 'Cardbit Outfit',system-ui,sans-serif;text-align:center}
-.sx-body{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px;flex:1}
+.sx-body{display:flex;flex-direction:column;gap:4px;padding:10px 4px 2px;flex:1}
 .sx-body h3{margin:0;font:800 .98rem/1.2 'Cardbit Outfit',system-ui,sans-serif}.sx-body small{color:#8fa0a3}
-.sx-price{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px;font:800 1.05rem 'Cardbit Outfit',system-ui,sans-serif}
+.sx-price{display:flex;align-items:center;gap:6px;font:800 1.05rem 'Cardbit Outfit',system-ui,sans-serif}.sx-left{margin-top:auto;padding-top:4px}
 .sx-card .sx-btn{margin-top:8px;width:100%}
-.sx-tier{align-self:flex-start;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#13262a;color:#73e6dc}
+.sx-tier{align-self:flex-start;font-size:.75rem;font-weight:800;letter-spacing:.02em;color:var(--pc-tier,#73e6dc)}
 .sx-empty{padding:40px 16px;text-align:center;border:1px dashed #2b4448;border-radius:18px;color:#b6c4c5}
 p.sx-fine{margin:28px 0 0;color:#8fa0a3;font-size:.85rem}p.sx-fine a{color:#5fe3ec}
 .sx :focus-visible{outline:2px solid #00e6e1;outline-offset:2px}
 @media (max-width:560px){.sx-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sx-hero{padding:18px}.sx-confirm form{margin-left:0;width:100%}.sx-confirm form .sx-btn{flex:1}}
 </style>`;
+
+// Same tier colors and condition tags as the storefront's product cards.
+const SX_TIER_COLORS: Record<string, string> = { Common: "#f4f7ff", Uncommon: "#62e987", Rare: "#538fff", Epic: "#b47aff", Legendary: "#ff9b3c" };
+/** Card name without the repeated number ("Mega Golurk ex - 047/103" -> "Mega Golurk ex"), like the storefront cards. */
+function sxName(c: { name?: string; title: string; number?: string }) {
+  const name = c.name || c.title, num = String(c.number || "").split("/")[0].trim();
+  if (!num) return name;
+  const safe = num.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return name.replace(new RegExp(`\\s+[-\u2013]\\s+#?${safe}(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))`), "").trim() || name;
+}
+const SX_COND: Record<string, string> = { "near mint": "NM", "lightly played": "LP", "moderately played": "MP", "heavily played": "HP", damaged: "DMG" };
 
 export function sparkShopPage(v: SparkShopView): string {
   const spark = (size: number) => `<img alt="" width="${size}" height="${size}" src="${assetUrl("cardbit-sparks.svg")}">`;
@@ -163,9 +177,11 @@ export function sparkShopPage(v: SparkShopView): string {
       : short
         ? `<span class="sx-btn" aria-disabled="true">Need ${fmtN(c.sparks - (v.balance ?? 0))} More</span>`
         : `<a class="sx-btn" href="/sparks?card=${c.key}#sx-confirm" aria-label="Redeem ${escapeHtml(c.title)} for ${fmtN(c.sparks)} Sparks">Redeem</a>`;
-    return `<li class="sx-card"><div class="sx-art">${c.image ? `<img src="${escapeHtml(c.image)}" alt="${escapeHtml(c.title)}" loading="lazy" width="245" height="342">` : `<span class="sx-ph">${escapeHtml(c.title)}</span>`}</div>` +
-      `<div class="sx-body">${c.tier ? `<span class="sx-tier">${escapeHtml(c.tier)}</span>` : ""}<h3>${escapeHtml(c.title)}</h3><small>${escapeHtml(c.set)} · ${escapeHtml(c.condition)}${c.language !== "English" ? " · " + escapeHtml(c.language) : ""}</small>` +
-      `<small>${c.left === 1 ? "1 Left" : fmtN(c.left) + " Left"}</small><div class="sx-price">${spark(20)}${fmtN(c.sparks)} Sparks</div>${action}</div></li>`;
+    const color = c.tier ? SX_TIER_COLORS[c.tier] : undefined;
+    const cond = SX_COND[String(c.condition || "").toLowerCase()];
+    return `<li class="sx-card${color ? " has-tier" : ""}"${color ? ` style="--pc-tier:${color}"` : ""}>${cond ? `<span class="sx-cond" title="${escapeHtml(c.condition)}">${cond}</span>` : ""}<div class="sx-art">${c.image ? `<img src="${escapeHtml(c.image)}" alt="${escapeHtml(c.title)}" loading="lazy" width="245" height="342">` : `<span class="sx-ph">${escapeHtml(c.title)}</span>`}</div>` +
+      `<div class="sx-body"><div class="sx-price">${spark(20)}${fmtN(c.sparks)} Sparks</div><h3>${escapeHtml(sxName(c))}</h3><small>${escapeHtml([c.set, c.number, c.finish, c.language !== "English" ? c.language : ""].filter(Boolean).join(" · "))}</small>` +
+      `${c.tier ? `<span class="sx-tier">${escapeHtml(c.tier)}</span>` : ""}<small class="sx-left">${c.left === 1 ? "1 Left" : fmtN(c.left) + " Left"}</small>${action}</div></li>`;
   };
   const notice = v.notice
     ? `<p class="sx-note${v.notice.kind === "err" ? " err" : ""}" role="${v.notice.kind === "err" ? "alert" : "status"}">${escapeHtml(v.notice.text)}${v.notice.link ? ` <a href="${escapeHtml(v.notice.link.href)}">${escapeHtml(v.notice.link.label)}</a>` : ""}</p>`

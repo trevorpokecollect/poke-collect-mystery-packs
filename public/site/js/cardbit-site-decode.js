@@ -41,6 +41,10 @@
   }
   const bitsOf = c => { const v = Number(c?.buybackBits); return Number.isSafeInteger(v) && v > 0 ? v : 0; };
   const fmtBits = n => Math.round(n).toLocaleString('en-US');
+  // Results show the card name without the repeated card number ("Mega Golurk ex - 047/103" -> "Mega Golurk ex").
+  const shortName = c => { const name = String(c.name || 'Card'), num = String(c.number || '').split('/')[0].trim(); if (!num) return name; const safe = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return name.replace(new RegExp('\\s+[-\u2013]\\s+#?' + safe + '(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))'), '').trim() || name; };
+  const COND = { 'near mint': 'NM', 'lightly played': 'LP', 'moderately played': 'MP', 'heavily played': 'HP', 'damaged': 'DMG' };
+  const condTag = c => { const k = String(c.condition || '').trim(); const s = COND[k.toLowerCase()]; return s ? '<em class="cbd-cond" title="' + esc(k) + '">' + s + '</em>' : ''; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hexA = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a)})`; };
   const safeUrl = v => { try { const u = new URL(String(v || ''), location.href); return /^(https?|blob):$/.test(u.protocol) || /^data:image\//.test(String(v)) ? u.href : ''; } catch { return ''; } };
@@ -628,12 +632,12 @@
       cards.forEach((c, i) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull'; b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
-        b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(c.name || 'Card') + '</span>';
-        b.setAttribute('aria-label', [c.name, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
+        b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
+        b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
         if (options.onInspect) on(b, 'click', () => options.onInspect(c)); else b.disabled = true;
         if (sb) {
           // Instant Sell Back (Trevor, Nov 30): a small button under each pulled card; the label tracks the server state.
-          const cell = document.createElement('div'); cell.className = 'cbd-cell'; cell.append(b);
+          const cell = document.createElement('div'); cell.className = 'cbd-cell'; cell.style.setProperty('--tc', tc(c.tier || 'Common')); cell.append(b);
           const s = document.createElement('button'); s.type = 'button'; s.className = 'cbd-sell'; s.dataset.idx = String(i);
           on(s, 'click', () => sb.sell(c)); cell.append(s); pulls.append(cell);
           if (instant || S.reduced) cell.classList.add('in'); else setTimeout(() => { if (!S.destroyed) cell.classList.add('in'); }, 120 + i * 110);

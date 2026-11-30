@@ -268,12 +268,15 @@
       const single=variants.some(v=>v.values.availability==='Available single');
       const where=[editions.length===1?editions[0]:editions.length?'In '+editions.length+' Packs':'',single?'Single Available':''].filter(Boolean).join(' · ')||'Unavailable';
       const lang=language(c), details=[c.set,c.number,c.printing,lang!=='English'?lang:''].filter(Boolean).join(' · ');
+      if(ctx.productCard)return ctx.productCard(c,{route:'chase/'+enc(row.key),value:price==null?null:price,valueNote:'Offer Unavailable',eager:index<15,cls:'ct-chase-tile',
+        tail:'<span class="ct-chase-where">'+esc(where)+'</span>'+(row.wanted?'<b class="ct-saved">Saved</b>':'')});
       const value='<span class="cb-art-value">'+(price==null?'Offer Unavailable':esc(price.toLocaleString('en-US')+' Cardbits'))+'</span>';
       return link('chase/'+enc(row.key),ctx.frontScan(c,index<15)+value+'<h3>'+esc(c.name || c.title)+'</h3><small>'+esc(details)+'</small><span class="ct-chase-where">'+esc(where)+'</span>'+(row.wanted?'<b class="ct-saved">Saved</b>':''),'cb-card-tile ct-chase-tile');
     }
     const filters=catalog.create(ctx,'chase',chaseRows,chaseTile);
     function chasePage(key){return key?chaseDetail(key):filters.page();}
     function chaseDetail(key){
+      /* SITE */ if(ctx.productCard)return siteCardPage(key);
       const r=index().get(key);
       if(!r)return pageStart('Printing Unavailable','')+link('chase','Find Another Printing','cb-secondary')+'</div>';
       const c=r.card, saved=wants().includes(key);
@@ -284,6 +287,78 @@
         btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'<p data-want-status role="status" class="cb-sub"></p><h2>Where to Find It</h2>'+
         (active+singles||'<p class="cb-sub">This Printing Has No Pack or Single Listing.</p>')+
         (r.recorded?'<div class="ct-reference"><strong>Mystery Edition Reference Pool</strong><p>This Printing Appears in the Archived Mystery Edition Pool.</p>'+link('latch/mystery','Try Mystery Edition '+icon('arrow',15),'cb-textlink')+'</div>':'')+(samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Printing in the Opening Sequence.</p>'+samples+'</div>':'')+'</div></div></div>';
+    }
+    /* SITE */ // Card page (Trevor, Nov 30 2026): reached from Chase or any pool card. Everything a collector needs about one
+    // printing: art (flip for the back), tier, condition and Cardbits sell-back offer per pack, card facts, live pull odds per
+    // pack, other printings of the same card. No retail or market prices (Cardbits offers only).
+    function siteCardPage(key){
+      const r=index().get(key);
+      if(!r)return pageStart('Printing Unavailable','This Card Is No Longer in a Pack or the Card Shop.','chase','Chase')+link('chase','Find Another Card','cb-secondary')+'</div>';
+      const c=r.card, saved=wants().includes(key), st=get();
+      let from=null; try{from=JSON.parse(sessionStorage.getItem('cardbit:card-from')||'null');}catch{}
+      const back=from&&from.route==='chase/'+enc(key)&&from.from?[from.from,from.label||'Back']:['chase','Chase'];
+      const tiersOrder=['Common','Uncommon','Rare','Epic','Legendary'];
+      const rank=t=>tiersOrder.indexOf(t);
+      const pct=x=>!Number.isFinite(x)||x<=0?null:x<0.00005?'<0.01%':x>0.99995?'>99.99%':(Math.round(x*10000)/100).toLocaleString('en-US')+'%';
+      // Copies of this printing in each pack still on sale.
+      const packRows=[];
+      for(const pack of st.packs||[]){
+        if(!(pack.remaining>0))continue;
+        const copies=(pack.cards||[]).filter(x=>x.remaining>0&&rules.printingKey(x)===key);
+        if(!copies.length)continue;
+        const tiers=[...new Set(copies.map(x=>typeof x.tier==='string'?x.tier.trim():'').filter(Boolean))].sort((a,b)=>rank(b)-rank(a));
+        const conds=new Map();
+        for(const x of copies){const k=x.condition||'Near Mint';const o=ctx.cardBuyback(x).amount;const e=conds.get(k)||{n:0,offer:null};e.n+=Number(x.remaining)||1;if(o!=null)e.offer=Math.max(e.offer??0,o);conds.set(k,e);}
+        const chance=copies.reduce((a,x)=>a+(Number.isFinite(x.chanceInPack)?x.chanceInPack:0),0);
+        packRows.push({pack,copies,tiers,conds,chance,count:copies.reduce((a,x)=>a+(Number(x.remaining)||1),0)});
+      }
+      const allTiers=[...new Set(packRows.flatMap(p=>p.tiers))].sort((a,b)=>rank(b)-rank(a));
+      const top=allTiers[0]||'', color=top?ctx.tierColor(top):'';
+      const offers=new Map();
+      for(const p of packRows)for(const [k,e] of p.conds)if(e.offer!=null)offers.set(k,Math.max(offers.get(k)??0,e.offer));
+      for(const s of r.singles){const o=ctx.cardBuyback(s).amount;const k=s.condition||'Near Mint';if(o!=null&&!offers.has(k))offers.set(k,o);}
+      const condOrder=['Near Mint','Lightly Played','Moderately Played','Heavily Played','Damaged'];
+      const offerList=[...offers].sort((a,b)=>condOrder.indexOf(a[0])-condOrder.indexOf(b[0]));
+      const best=offerList.length?Math.max(...offerList.map(o=>o[1])):null;
+      const lang=ctx.languageName(c)||'Language Unlisted';
+      const copies=n=>n===1?'1 Copy':Number(n).toLocaleString('en-US')+' Copies';
+      const chip=(t,cls='')=>'<span class="cp-chip'+(cls?' '+cls:'')+'">'+t+'</span>';
+      const chips=[allTiers.map(t=>ctx.tierMarkup({tier:t})).join(''),c.rarity?chip(esc(c.rarity)):'',chip(esc(lang)),c.printing?chip(esc(c.printing)):''].join('');
+      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h"><h2 id="cp-value-h">Sell-Back Offer</h2>'+
+        (best==null?'<p class="cp-value-big is-off">No Offer Right Now</p>':
+          '<p class="cp-value-big">'+esc(ctx.money(best))+'</p>'+(offerList.length>1?'<ul class="cp-offers">'+offerList.map(([k,v])=>'<li><span>'+esc(k)+'</span><b>'+esc(ctx.money(v))+'</b></li>').join('')+'</ul>':'<p class="cp-value-note">'+esc(offerList[0][0])+'</p>'))+
+        '<p class="cp-value-fine">What Cardbit Pays in Cardbits If You Pull This Card and Sell It Back. Offers Follow Each Card’s Condition and Can Change Daily.</p></section>';
+      const fact=(k,v)=>v?'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>':'';
+      const condNames=[...new Set(packRows.flatMap(p=>[...p.conds.keys()]).concat(r.singles.map(s=>s.condition||'Near Mint')))].sort((a,b)=>condOrder.indexOf(a)-condOrder.indexOf(b));
+      const copiesLeft=packRows.reduce((a,p)=>a+p.count,0)+r.singles.reduce((a,s)=>a+(Number(s.available)||0),0);
+      const facts='<dl class="cp-facts">'+fact('Set',c.set)+fact('Card Number',c.number?String(c.number).replace(/^#/,''):'')+fact('Rarity',c.rarity)+fact('Printing',c.printing)+
+        fact('Language',lang)+fact('Game',c.game==='pokemon'||!c.game?'Pokémon TCG':c.game)+fact(condNames.length>1?'Conditions Available':'Condition',condNames.join(', '))+
+        fact('Copies Available',copiesLeft?copies(copiesLeft):'')+fact('Artist',c.artist||c.illustrator)+'</dl>';
+      const where=packRows.sort((a,b)=>b.chance-a.chance).map(p=>{
+        const odds=pct(p.chance);
+        const conds=[...p.conds.keys()].sort((a,b)=>condOrder.indexOf(a)-condOrder.indexOf(b)).join(' · ');
+        return link('packs/'+enc(p.pack.id),'<img class="cp-pack-img" alt="" loading="lazy" src="'+esc(ctx.wrapper(p.pack))+'">'+
+          '<span class="cp-pack-main"><b>'+esc(packTitle(p.pack))+'</b><span class="cp-pack-sub">'+esc(ctx.money(p.pack.priceBits))+' · '+esc(ctx.plural(p.pack.cardsPerPack||1,'Card'))+' per Pack</span>'+
+          '<span class="cp-pack-tags">'+p.tiers.map(t=>ctx.tierMarkup({tier:t})).join('')+'<span class="cp-pack-cond">'+esc(conds)+'</span><span class="cp-pack-cond">'+esc(ctx.plural(p.count,'Copy'))+' Left</span></span></span>'+
+          '<span class="cp-pack-odds"><small>Pull Odds</small><strong>'+(odds?esc(odds):'—')+'</strong><small>per Pack</small></span><span class="cp-pack-go" aria-hidden="true">'+icon('arrow',18)+'</span>','cp-pack',
+          'aria-label="'+esc(packTitle(p.pack)+(odds?', '+odds+' pull odds per pack':'')+', view pack')+'"');
+      }).join('');
+      const singles=r.singles.map(s=>link('shop/'+enc(s.id),'<span class="cp-pack-main"><b>Buy This Card as a Single</b><span class="cp-pack-sub">'+esc(s.condition||'Near Mint')+' · '+esc(copies(s.available||1))+' in the Card Shop</span></span><span class="cp-pack-go" aria-hidden="true">'+icon('arrow',18)+'</span>','cp-pack cp-single')).join('');
+      const base=ctx.displayName(c).replace(/\s*\(.*\)\s*$/,'').toLowerCase();
+      const others=[...index().values()].filter(x=>x.key!==key&&(x.packs.length||x.singles.length)&&ctx.displayName(x.card).replace(/\s*\(.*\)\s*$/,'').toLowerCase()===base).slice(0,8);
+      const othersHtml=others.length?'<section class="cp-section"><h2>Other Printings</h2><div class="cb-card-grid cp-others">'+others.map(x=>{
+        const best=Math.max(0,...[...x.filterSources.values()].map(v=>ctx.cardBuyback(v.card).amount||0));
+        return ctx.productCard(x.card,{route:'chase/'+enc(x.key),value:best||null,valueNote:'Offer Unavailable'});}).join('')+'</div></section>':'';
+      const samples=r.samples.map(ed=>link('latch/'+enc(ed.id),'Try '+esc(ed.name)+' Opening '+icon('arrow',15),'cb-textlink')).join(' ');
+      return '<div class="cb-wrap cb-page cb-collector cp-page">'+bread(back[0],back[1])+
+        '<div class="cp-hero"><div class="cp-art'+(color?' has-tier':'')+'"'+(color?' style="--pc-tier:'+color+'"':'')+'>'+ctx.cardViewer({...c,condition:''},' ')+'</div>'+
+        '<div class="cp-info"><p class="cb-kicker">'+esc(c.set||'Card')+(c.number?' · '+esc(String(c.number).replace(/^#/,'')):'')+'</p><h1>'+esc(ctx.displayName(c))+'</h1><div class="cp-chips">'+chips+'</div>'+
+        valueBox+'<div class="cp-actions">'+(packRows.length?link('packs/'+enc(packRows[0].pack.id),'Open '+esc(packTitle(packRows[0].pack))+' '+icon('arrow',16),'cb-primary'):'')+
+        btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'</div><p data-want-status role="status" class="cb-sub"></p></div></div>'+
+        '<div class="cp-grid"><section class="cp-section"><h2>Where to Find It</h2>'+(where+singles||'<p class="cb-sub">This Card Has No Pack or Single Listing Right Now.</p>')+
+        (packRows.length?'<p class="cp-fine">Pull Odds Are Live: the Chance That a Pack Opened Right Now Has This Card, Based on the Cards Still in the Pool.</p>':'')+'</section>'+
+        '<section class="cp-section"><h2>Card Details</h2>'+facts+'</section></div>'+othersHtml+
+        (samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Card in the Opening Sequence.</p>'+samples+'</div>':'')+'</div>';
     }
     function shipLink(){return link('ship-together',icon('ship',18)+'Ship Together','cb-primary');}
     function shipments(){return get().shipments||[];}

@@ -68,7 +68,7 @@
     const box = can ? '<label class="sv-check" title="Select ' + e(name) + '"><input type="checkbox" data-sv-pick="' + e(c.id) + '"' +
       (selected.has(String(c.id)) ? ' checked' : '') + ' aria-label="Select ' + e(name) + ' for Sell Back"></label>' : '';
     const sell = can
-      ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits">Sell Back · ' + fmt(o.amount) + ' Cardbits</button>'
+      ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits"><span>Sell Back</span> <b>' + fmt(o.amount) + ' Cardbits</b></button>'
       : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
     return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + sell + '</div>';
   }

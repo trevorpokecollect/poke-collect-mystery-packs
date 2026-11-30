@@ -99,8 +99,8 @@
   const artURL = card => card.localImage ? asset(card.localImage) : safeImage(card.image || card.imageUrl || card.thumbnail);
   const cardName = card => card.name || card.title || 'Card';
   const cardSet = card => card.set || card.setName || '';
-  /* SITE: played cards (Nov 29 2026, Gold + Wildcard pools). Near Mint shows no tag; anything lower gets a short one. */
-  const COND_SHORT = {'lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'};
+  /* SITE: played cards (Nov 29 2026, Gold + Wildcard pools). Every card shows a short tag (NM, LP, MP, HP, DMG; NM added Nov 30 2026). */
+  const COND_SHORT = {'near mint':'NM','lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'};
   const condShort = card => COND_SHORT[String(card?.condition || '').trim().toLowerCase()] || '';
   const condBadge = card => { const s = condShort(card); return s ? '<span class="cb-cond-badge" title="'+esc(card.condition)+'"><span class="cb-sr">Condition: '+esc(card.condition)+'</span><span aria-hidden="true">'+s+'</span></span>' : ''; };
   function scanMarkup(src, label, eager, fallback='', kind='single') {
@@ -198,7 +198,7 @@
   const known = (array,id) => (array||[]).find(x=>String(x.id)===String(id));
   const context = {
     root:()=>root, state:()=>state, setState:next=>{state=next;}, busy:()=>working, setBusy:value=>{working=value;},
-    esc, enc, link, btn, art, /* SITE */ frontScan, asset, artURL, icon, tierMarkup, cardBuyback, bread, empty, packTitle, facts, loginForm, vaultStatusIcon,
+    esc, enc, link, btn, art, /* SITE */ frontScan, productCard, displayName, setLine, tierColor, languageName, condBadge, wrapper, cardViewer, money, plural, asset, artURL, icon, tierMarkup, cardBuyback, bread, empty, packTitle, facts, loginForm, vaultStatusIcon,
     date:describeDate, shipmentStatus:p=>pages.parcelState(p), modal, dialog:()=>dialog, close:closeDialog, render, refresh, go:navigate, error:errorNote, requestId
   };
   const collectors = window.CardbitCollectors.create(context);
@@ -565,8 +565,52 @@
 
 
   function cardTile(c,route,meta,tail='',eager=false){
+    /* SITE */ if (site()) return productCard(c,{route,tier:!route.startsWith('vault/'),value:Number.isFinite(c.buybackBits)&&c.buybackBits>0?c.buybackBits:null,tail,tailTop:route.startsWith('vault/'),eager});
     return link(route,art(c,eager)+'<div class="cb-card-title"><h3>'+esc(cardName(c))+'</h3></div>'+(route.startsWith('vault/')?'':tierMarkup(c))+condBadge(c)+'<small>'+esc(meta||cardSet(c))+'</small>'+(tail?'<div class="cb-card-tail">'+tail+'</div>':''),'cb-card-tile');
   }
+  /* SITE */ // Product cards (Trevor, Nov 30 2026): one card design everywhere a card shows on cardbit.com (pack pools,
+  // Vault, Chase, Card Shop, demo results). Picture, then Cardbits value (+ pull odds in pools), name, one set line,
+  // and the tier where tiers belong (pools and pulls). A tier outlines the whole card in that tier's color.
+  var LANGUAGE = {en:'English',ja:'Japanese',jp:'Japanese'};
+  function languageName(c) { return LANGUAGE[String(c.language||'').toLowerCase()] || c.language || ''; }
+  function displayName(c) {
+    // Catalog names repeat the card number ("Mega Golurk ex - 047/103"); the set line already shows it.
+    const name = cardName(c), num = String(c.number || '').split('/')[0].trim();
+    if (!num) return name;
+    const safe = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const out = name.replace(new RegExp('\\s+[-\u2013]\\s+#?' + safe + '(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))'), '').trim();
+    return out || name;
+  }
+  function setLine(c, lang = true) {
+    return [cardSet(c), c.number ? String(c.number).replace(/^#/, '') : '', c.printing,
+      lang && languageName(c) && languageName(c) !== 'English' ? languageName(c) : ''].filter(Boolean).join(' · ');
+  }
+  function tierColor(name) {
+    const color = window.CardbitOpening?.tierFor?.({tier:name})?.color || window.CardbitLatchScene?.tiers?.[name]?.color || '';
+    return /^#[\da-f]{6}$/i.test(color) ? color : '';
+  }
+  function productCard(c, o = {}) {
+    const tier = o.tier ? tierName(c) : '';
+    const color = tier ? tierColor(tier) : '';
+    const amount = o.value !== undefined ? o.value : cardBuyback(c).amount;
+    const value = '<span class="cb-pcard-value' + (amount == null ? ' is-off' : '') + '">' + (amount == null ? esc(o.valueNote || 'No Offer Right Now') : money(amount)) + '</span>';
+    const odds = o.odds ? '<span class="cb-pcard-odds"><span class="cb-sr">Pull Odds </span>' + o.odds + '</span>' : '';
+    const body = '<span class="cb-pcard-art">' + frontScan(c, !!o.eager) + condBadge(c) + '</span><span class="cb-pcard-body">' +
+      '<span class="cb-pcard-top">' + value + odds + (o.tailTop && o.tail ? '<span class="cb-pcard-status">' + o.tail + '</span>' : '') + '</span><h3 class="cb-pcard-name">' + esc(displayName(c)) + '</h3>' +
+      '<small class="cb-pcard-meta">' + esc(setLine(c)) + '</small>' + (tier ? '<span class="cb-pcard-tier">' + tierMarkup(c) + '</span>' : '') +
+      (o.tail && !o.tailTop ? '<span class="cb-pcard-tail">' + o.tail + '</span>' : '') + '</span>';
+    const cls = 'cb-card-tile cb-pcard' + (color ? ' has-tier' : '') + (o.cls ? ' ' + o.cls : '');
+    const attrs = (color ? ' style="--pc-tier:' + color + '"' : '') + (tier ? ' data-tier="' + esc(tier) + '"' : '') + (o.attrs ? ' ' + o.attrs : '');
+    return o.route ? link(o.route, body, cls, attrs.trim()) : '<article class="' + cls + '"' + attrs + '>' + body + '</article>';
+  }
+  // A pool card opens its printing's card page; remember the pack so that page's back link returns there.
+  const printingRoute = c => 'chase/' + enc(window.CardbitCollectorRules.printingKey(c));
+  function rememberCardOrigin(event) {
+    const a = event.target.closest?.('a[data-card-from]');
+    if (!a) return;
+    try { sessionStorage.setItem('cardbit:card-from', JSON.stringify({route:a.dataset.cbRoute, from:a.dataset.cardFrom, label:a.dataset.cardFromLabel || ''})); } catch {}
+  }
+  document.addEventListener('click', rememberCardOrigin, true);
   function cardViewer(card, extraControl='') {
     const design=window.CardbitMedia?.backFor(card);
     const reverse=design && (design.url ? safeImage(design.url) : asset(design.file));
@@ -752,6 +796,7 @@
 
   function shopTile(card, meta, eager=false) {
     const price = retailAmount(card);
+    /* SITE */ if (site()) return productCard(card,{route:'shop/'+enc(card.id),value:price,valueNote:'Price Pending',eager,tail:!card.available?'<span class="cb-pcard-flag">Sold Out</span>':''});
     return link('shop/'+enc(card.id),frontScan(card,eager)+'<div class="cb-card-title"><h3>'+esc(cardName(card))+'</h3></div>'+tierMarkup(card)+
       '<small>'+esc(meta)+'</small><div class="cb-card-tail"><strong>'+ (price == null?'Price Pending':money(price))+
       '</strong>'+(!card.available?'<span>Sold Out</span>':'')+'</div>','cb-card-tile');
@@ -892,7 +937,9 @@
     const {amount} = cardBuyback(card);
     return '<span class="cb-art-value">'+(amount === null ? 'Offer unavailable' : money(amount))+'</span>';
   }
-  function seriesCardTiles(cards, odds) {
+  function seriesCardTiles(cards, odds, /* SITE */ pack) {
+    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,odds:odds ? oddsValue(odds.card?.(card)) : '',
+      attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
       const tier = tierMarkup(card) + /* SITE */ condBadge(card);
@@ -1302,7 +1349,7 @@
       esc(tier ? tier+' Cards · '+packTitle(pack) : packTitle(pack)+' Card Pool') + '</h1>'+
       tierOddsPanel(tierOddsContent(model,poolPath)) + (tier ? link(poolPath,'All Tiers','cb-textlink') : '')+
       '<p class="ct-count">'+plural(available.length,'printing')+'</p>'+
-      (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available,model)+'</div>' :
+      (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available,model,/* SITE */ pack)+'</div>' :
         '<p>No cards are available '+(tier ? 'in this tier.' : 'in this pool.')+'</p>')+'</div>';
   }
   function packDetail(pack, walkthrough=false) {
@@ -1334,7 +1381,7 @@
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
     const visibleCards = inStock;
-    const tiles = visibleCards.length ? '<div class="cb-card-grid">' + seriesCardTiles(visibleCards.slice(0,10),odds) +
+    const tiles = visibleCards.length ? '<div class="cb-card-grid">' + seriesCardTiles(visibleCards.slice(0,10),odds,/* SITE */ pack) +
       '</div>' : empty('Pool Unavailable', 'No Eligible Card Records Were Returned.', '', '', 'pack');
     const fullList = inStock.length > 10 ? link(path+'/pool','View All ' + number(inStock.length) + ' Printings','cb-secondary') : '';
 
@@ -1362,7 +1409,7 @@
     const rows = CONDITION_GUIDE.map(([name,code,text]) => '<li class="' + (takes(name) ? 'is-in' : 'is-out') + '"><div><b>' + esc(name) +
       '</b><span class="cb-cond-code">' + code + '</span><small>' + (takes(name) ? 'In This Pack' : 'Not in This Pack') + '</small></div><p>' + esc(text) + '</p></li>').join('');
     return '<details class="cg-guide cb-cond-guide"><summary><span>Condition Guide <small class="cb-cond-summary">' + esc(summary) + '</small></span>' + icon('chevron',18) + '</summary><div>' +
-      '<p class="cb-sub">' + esc(lead) + ' Lower-condition cards show a tag like LP when you pull them and in My Vault; Near Mint cards have no tag. Each card\'s Cardbit value and sell-back offer use the price for its condition.</p>' +
+      '<p class="cb-sub">' + esc(lead) + ' Every card shows its condition tag (NM, LP, MP, HP or DMG) on its card in the pool, when you pull it and in My Vault. Each card\'s Cardbit value and sell-back offer use the price for its condition.</p>' +
       '<ul class="cb-cond-list">' + rows + '</ul></div></details>';
   }
   /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.
@@ -1480,7 +1527,7 @@
     return rows.map((c,i)=>({...c,copyId:'sample-'+pack.id+'-'+(i+1),image:artURL(c)}));
   }
   function demoSpread(pack,cards){
-    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls.</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>'<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
+    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls.</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
   }
   function sampleInspect(card){
     modal('<p class="cb-kicker">Card Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image">'+cardViewer(card)+'</div>'+facts([['Card Number',card.number],['Printing',card.printing]])+'');

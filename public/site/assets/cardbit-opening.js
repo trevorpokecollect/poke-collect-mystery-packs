@@ -416,8 +416,8 @@
       if(mounted.get(root)===api)mounted.delete(root);
     }
     function label(card){return String(card?.name||card?.title||'Card');}
-    /* SITE: a played card (Gold/Wildcard pools, Nov 29 2026) names its condition; Near Mint stays unlabelled. */
-    function playedCondition(card){const c=String(card?.condition||'').trim();return c&&c.toLowerCase()!=='near mint'?c:'';}
+    /* SITE: a played card (Gold/Wildcard pools, Nov 29 2026) names its condition; Near Mint too (Nov 30 2026). */
+    function playedCondition(card){return String(card?.condition||'').trim();}
     function back(card) {
       const design=window.CardbitMedia?.backFor(card);
       const node=make('span','cbop-back');

@@ -15,6 +15,7 @@ import howItWorks from "./partials/how-it-works.html?raw";
 import giveaway from "./partials/giveaway.html?raw";
 import siteStoreSource from "../../public/site/js/cardbit-site-store.js?raw";
 import siteCssSource from "../../public/site/css/cardbit-site.css?raw";
+import siteCardsCssSource from "../../public/site/css/cardbit-site-cards.css?raw";
 import siteAuthSource from "../../public/site/js/cardbit-site-auth.js?raw";
 import siteAuthCssSource from "../../public/site/css/cardbit-site-auth.css?raw";
 import sitePlaySource from "../../public/site/js/cardbit-site-play.js?raw";
@@ -46,6 +47,8 @@ const files = manifest as Record<string, string>;
 const version = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 10);
 const SITE_STORE_V = version(siteStoreSource);
 export const SITE_CSS_V = version(siteCssSource);
+/** Product cards + card page (public/site/css/cardbit-site-cards.css); also on the Spark Shop page. */
+export const SITE_CARDS_CSS_V = version(siteCardsCssSource);
 const SITE_AUTH_V = version(siteAuthSource);
 const SITE_AUTH_CSS_V = version(siteAuthCssSource);
 const SITE_PLAY_V = version(sitePlaySource);
@@ -237,6 +240,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `<link rel="stylesheet" href="/site/css/cardbit-site-live-pulls.css?v=${SITE_LIVE_PULLS_CSS_V}">`,
     ...(decodeOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-decode.css?v=${SITE_DECODE_CSS_V}">`] : []),
     ...(chatOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}">`] : []),
+    `<link rel="stylesheet" href="/site/css/cardbit-site-cards.css?v=${SITE_CARDS_CSS_V}">`,
   ].join("\n    ");
   const scripts = SCRIPTS.map((name) =>
     name === "SITE_STORE"
