@@ -235,7 +235,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     const [, yF] = P(0, Zp - R), [, yB] = P(0, Zp + R), cy = (yF + yB) / 2;
     const rg = g.createRadialGradient(L.cx, cy, 0, L.cx, cy, rx); rg.addColorStop(0, hexA(CY, .05 + .07 * e)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; path(1); g.fill();
     g.strokeStyle = hexA(CY, .28 + .22 * e); g.lineWidth = 2; path(.78); g.stroke();
-    g.lineWidth = 3; for (let i = 0; i < 36; i++) { if (i % 3 === 0) continue; const a = i / 36 * Math.PI * 2 + (S.reduced ? 0 : t * .0004 * (1 + e * 3)); g.globalAlpha = .2 + .35 * e * (i % 2 ? 1 : .5); path(.95, a, a + .08, 4); g.stroke(); }
+    g.lineWidth = 2.5; g.globalAlpha = .3 + .3 * e; path(.95); g.stroke(); // outer ring is one continuous line (Trevor, Nov 30)
+    { const a = S.reduced ? 0 : t * .0004 * (1 + e * 3); g.lineWidth = 3; for (let j = 0; j < 2; j++) { g.globalAlpha = .25 + .35 * e; path(.95, a + j * Math.PI, a + j * Math.PI + 1.1, 24); g.stroke(); } } // two brighter sweeps travel round it
     g.globalAlpha = 1;
     if (e > 0) { const [xl, y] = P(-R * .78, Zp), [xr] = P(R * .78, Zp); const cg = g.createLinearGradient(0, y, 0, y - L.ph * 1.1); cg.addColorStop(0, hexA(CY, .07 * e)); cg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cg; g.beginPath(); g.moveTo(xl, y); g.lineTo(xr, y); g.lineTo(L.cx + (xr - L.cx) * .64, y - L.ph * 1.1); g.lineTo(L.cx - (xr - L.cx) * .64, y - L.ph * 1.1); g.fill(); }
     g.restore(); return true;
