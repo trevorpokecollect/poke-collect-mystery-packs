@@ -213,3 +213,92 @@
   /* Three across on a phone: "Sell" over the amount, so big offers still fit inside the button. */
   :is(#cardbit-store,html) .cbd-pulls:has(>:nth-child(3)) .cbd-cell .cbd-sell{flex-direction:column;gap:2px;min-height:42px;line-height:1.05;padding:5px 2px}
 }
+/* No scrolling on the results (Trevor, Nov 30). decode.js fitSummary() picks the card width (--cbd-cw) that fits the stage;
+   the total, Sell All and pack rewards share one compact row, and every button shares one bar. */
+.cbd-summary.cbd-fit{justify-content:center;gap:clamp(8px,1.8cqh,18px);padding:52px 14px 14px}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit h2{font-size:clamp(20px,3.6cqh,34px);flex:none}
+.cbd-fit .cbd-pulls{flex:none;gap:clamp(8px,1.4cqw,16px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pulls>:is(.cbd-cell,.cbd-pull){width:var(--cbd-cw,150px);max-width:none}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-cell{padding:clamp(5px,calc(var(--cbd-cw) * .048),9px);border-radius:clamp(11px,calc(var(--cbd-cw) * .08),16px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pull>span:last-child{font-size:clamp(11px,calc(var(--cbd-cw) * .078),15px);margin-top:clamp(3px,calc(var(--cbd-cw) * .03),6px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pull b{font-size:clamp(8.5px,calc(var(--cbd-cw) * .052),10px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pull .cbd-pv{font-size:clamp(12px,calc(var(--cbd-cw) * .088),17px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pull .cbd-pv img{width:clamp(12px,calc(var(--cbd-cw) * .082),16px);height:auto}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pull .cbd-cond{top:4px;right:4px;font-size:clamp(9.5px,calc(var(--cbd-cw) * .058),11px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-cell .cbd-sell{font-size:clamp(11px,calc(var(--cbd-cw) * .068),13px);min-height:clamp(30px,calc(var(--cbd-cw) * .19),36px)}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-cell>.cbd-pull+.cbd-sell{margin-top:clamp(5px,calc(var(--cbd-cw) * .046),9px)}
+/* Small cards: two-line names, and "Sell" over the amount so big offers still fit inside the button. */
+:is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull>span:last-child{-webkit-line-clamp:2;min-height:2.4em}
+:is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-cell .cbd-sell{flex-direction:column;gap:2px;line-height:1.05;padding:5px 2px}
+/* Total + Sell All + rewards on one row */
+.cbd-dock{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px;max-width:100%}
+.cbd-fit .cbd-total{flex-direction:row;gap:10px;margin-right:8px}
+.cbd-fit .cbd-total>span:not(.cbd-bits){max-width:6.5em;line-height:1.25;text-align:right}
+.cbd-fit .cbd-total .cbd-bits{padding:4px 13px 4px 5px}
+.cbd-fit .cbd-total .cbd-bits img{width:24px;height:24px}
+.cbd-fit .cbd-total .cbd-bits em{font-size:clamp(18px,3cqh,26px)}
+.cbd-fit .cbd-sellrow{flex-direction:row;flex-wrap:wrap;justify-content:center}
+.cbd-fit .cbd-sellrow:not(:has(.cbd-sellall:not([hidden]))):not(:has(.cbd-sellnote:not(:empty))){display:none}
+.cbd-fit .cbd-rewards{width:auto;max-width:100%;flex:0 1 auto}
+.cbd-fit .cbpr-rewards{margin:0;padding:7px 12px;display:flex;align-items:center;gap:12px;border-radius:12px}
+.cbd-fit .cbpr-rewards .cbpr-kicker{margin:0;font-size:10px;line-height:1.2;max-width:5.5em}
+.cbd-fit .cbpr-row{display:flex;flex-wrap:nowrap;align-items:center;gap:12px}
+.cbd-fit .cbpr-xp{min-width:150px}
+.cbd-fit .cbpr-xp-head{margin-bottom:4px;gap:8px}
+.cbd-fit .cbpr-xp-gain{font-size:19px}
+.cbd-fit .cbpr-level{font-size:12.5px}
+.cbd-fit .cbpr-level-up{padding:3px 7px;font-size:10.5px}
+.cbd-fit .cbpr-bar{height:7px}
+.cbd-fit .cbpr-note{margin-top:3px;font-size:11px}
+.cbd-fit .cbpr-sparks{padding:6px 10px;gap:8px;border-radius:10px}
+.cbd-fit .cbpr-sparks img{width:24px;height:24px}
+.cbd-fit .cbpr-sparks b{font-size:16px}
+.cbd-fit .cbpr-sparks.is-none b{font-size:13px}
+.cbd-fit .cbpr-sparks small{display:none}
+/* Every button on one bar (wraps only when it has to) */
+.cbd-actbar{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%}
+.cbd-actbar>.cbd-acts{display:contents}
+.cbd-fit .cbd-acts-next{margin:0}
+:is(#cardbit-store,html) .cbd-fit .cbd-btn.cbd-again,:is(#cardbit-store,html) .cbd-fit .cbd-btn.cbd-demo-again{font-size:15px;padding:10px 16px}
+@media (max-width:600px){
+  .cbd-summary.cbd-fit{padding:48px 10px 10px}
+  .cbd-dock{gap:8px 10px}
+  .cbd-fit .cbd-rewards{flex-basis:100%}
+  .cbd-fit .cbpr-rewards{padding:6px 10px;gap:8px}
+  .cbd-fit .cbpr-rewards .cbpr-kicker{display:none}
+  .cbd-fit .cbpr-row{width:100%}
+  .cbd-fit .cbpr-xp{flex:1;min-width:0}
+  .cbd-fit .cbpr-note{display:none}
+  :is(#cardbit-store,html) .cbd-summary.cbd-fit h2{font-size:clamp(18px,3cqh,24px)}
+  .cbd-fit .cbd-pulls{gap:6px}
+  .cbd-fit .cbd-total{margin-right:0;gap:6px}
+  .cbd-fit .cbd-total>span:not(.cbd-bits){max-width:5.2em;font-size:9px;letter-spacing:.1em}
+  .cbd-fit .cbd-total .cbd-bits img{width:20px;height:20px}
+  .cbd-fit .cbd-total .cbd-bits em{font-size:19px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-btn.cbd-sellall{font-size:13px;padding:7px 10px}
+  .cbd-fit .cbpr-xp-head{margin-bottom:3px}
+  .cbd-fit .cbpr-level-up{font-size:9.5px;padding:2px 6px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{font-size:12.5px;padding:7px 9px}
+  :is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull .cbd-cond{font-size:8.5px;padding:0 4px;top:3px;right:3px}
+  :is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull b{letter-spacing:.04em}
+  .cbd-fit .cbpr-xp-gain{font-size:16px}
+  .cbd-fit .cbpr-sparks{padding:5px 8px}
+  .cbd-fit .cbpr-sparks b{font-size:14px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-btn{font-size:13.5px;padding:8px 11px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-again,:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-demo-again{font-size:13px;padding:8px 11px}
+}
+.cbd-dock>.cbd-total,.cbd-dock>.cbd-sellrow{flex-shrink:0}
+:is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull .cbd-pv{font-size:clamp(10.5px,calc(var(--cbd-cw) * .19),12px);gap:2px;max-width:100%}
+:is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull .cbd-pv img{width:11px}
+.cbd-fit .cbd-total>.cbd-bits{flex-shrink:0}
+@media (max-width:600px){
+  .cbd-fit .cbd-total{gap:4px}
+  .cbd-fit .cbd-total>span:not(.cbd-bits){max-width:4.4em}
+  .cbd-dock{gap:8px 8px}
+  .cbd-actbar{gap:6px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{font-size:12px;padding:7px 8px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-again,:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-demo-again{font-size:12.5px;padding:7px 10px}
+  /* Two rows: Open Another + View My Vault, then the smaller extras */
+  .cbd-actbar .cbd-btn.cbd-again{order:-2}
+  .cbd-actbar .cbd-btn.cbd-primary:not(.cbd-again){order:-1}
+}

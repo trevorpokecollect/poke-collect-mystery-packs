@@ -265,6 +265,13 @@
     const stat = (label, v) => '<div><small>' + esc(label) + '</small><b>' + v + '</b></div>';
     const seller = window.CardbitSellBack?.forOpenings ? window.CardbitSellBack.forOpenings(ctx, openings.map(o => o.id)) : null;
     const tile = (c, i) => {
+      // Shared product card (Trevor, Nov 30): tier outline, NM/LP tag, name without the repeated number, Sell pinned to the bottom.
+      if (ctx.productCard) {
+        const color = c.tier && ctx.tierColor ? ctx.tierColor(c.tier) : '';
+        return '<div class="sv-tile cbm-tile"' + (color ? ' style="--pc-tier:' + esc(color) + '"' : '') + '>' +
+          ctx.productCard(c, { tier: true, value: Number(c.buybackBits) > 0 ? Number(c.buybackBits) : null, valueNote: 'No Offer Right Now', route: 'binder/' + encodeURIComponent(c.id) }) +
+          (seller ? '<button type="button" class="sv-sell cbm-sell" data-cbm-sell="' + i + '"></button>' : '') + '</div>';
+      }
       const meta = [c.set, c.number, c.condition].filter(Boolean).join(' · ');
       return '<div class="cbm-cell"><button type="button" class="cbm-card" data-cbm-inspect="' + esc(c.id) + '">' +
         '<span class="cbm-art"><img alt="" loading="lazy" src="' + esc(ctx.artURL(c)) + '"></span>' +
@@ -280,10 +287,11 @@
       (sealed.length ? '<p class="cbm-note">' + sealed.length + ' ' + (sealed.length === 1 ? 'Pack Is' : 'Packs Are') + ' Still Sealed. ' + ctx.link('account/openings', 'Open Them From My Packs', 'cb-textlink') + '</p>' : '') +
       (reversedCount ? '<p class="cbm-note">' + reversedCount + ' ' + (reversedCount === 1 ? 'Pack Was' : 'Packs Were') + ' Reversed by Support and Are Not Shown.</p>' : '') +
       (seller ? '<div class="cbm-sellrow"><button type="button" class="cb-secondary cbm-sellall" data-cbm-sellall></button><p class="cbm-sellnote" role="status" aria-live="polite"></p></div>' : '') +
-      '<div class="cbm-grid">' + cards.map(tile).join('') + '</div>' +
+      '<div class="cbm-grid' + (ctx.productCard ? ' cbm-pgrid' : '') + '">' + cards.map(tile).join('') + '</div>' +
       '<div class="cbm-acts">' + ctx.link('vault', 'View in My Vault', 'cb-primary') +
       (again ? '<button type="button" class="cb-secondary" data-cbm-again-buy>Buy ' + openings.length + ' More · ' + bitsHtml(openings.length * one.priceBits) + '</button>' : '') +
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
+    fitGrid(host);
     host.querySelectorAll('[data-cbm-inspect]').forEach(b => b.addEventListener('click', () => ctx.go('binder/' + encodeURIComponent(b.dataset.cbmInspect))));
     host.querySelector('[data-cbm-again-buy]')?.addEventListener('click', () => { setQty(one.id, openings.length); ctx.go('packs/' + encodeURIComponent(one.id)); });
     if (!seller) return;
@@ -294,7 +302,7 @@
       host.querySelectorAll('[data-cbm-sell]').forEach(btn => {
         const c = cards[Number(btn.dataset.cbmSell)], o = seller.offer(c);
         btn.classList.remove('is-sold', 'is-off');
-        if (o.status === 'sellable') { btn.disabled = false; btn.innerHTML = 'Sell ' + icon + fmt(o.amount); btn.setAttribute('aria-label', 'Sell Back ' + (c.name || 'Card') + ' for ' + fmt(o.amount) + ' Cardbits'); }
+        if (o.status === 'sellable') { btn.disabled = false; btn.innerHTML = '<span>Sell Back</span> <b>' + icon + fmt(o.amount) + '</b>'; btn.setAttribute('aria-label', 'Sell Back ' + (c.name || 'Card') + ' for ' + fmt(o.amount) + ' Cardbits'); }
         else { btn.disabled = true; btn.classList.add(o.status === 'sold' ? 'is-sold' : 'is-off'); btn.textContent = o.status === 'sold' ? 'Sold Back' : o.status === 'shipping' ? 'Shipping' : o.status === 'no-offer' ? 'No Offer' : 'Unavailable'; btn.removeAttribute('aria-label'); }
       });
       const n = seller.sellableCount(), tot = seller.sellableTotal();
@@ -307,6 +315,28 @@
     host.querySelectorAll('[data-cbm-sell]').forEach(btn => btn.addEventListener('click', () => seller.sell(cards[Number(btn.dataset.cbmSell)])));
     all.addEventListener('click', () => seller.sellAll());
     paintSell('');
+  }
+
+  // No scrolling when the cards can fit (Trevor, Nov 30): pick the biggest card width (down to 112px) that keeps the
+  // summary's buttons on screen under the header. Ten Boosters (50 cards) can't fit, so long lists still scroll.
+  function fitGrid(host) {
+    const grid = host.querySelector('.cbm-pgrid'), acts = host.querySelector('.cbm-acts');
+    if (!grid || !acts) return;
+    const bars = () => { let h = 0; document.querySelectorAll('.cb-tabbar,.cb-dockbar').forEach(n => { const r = n.getBoundingClientRect(); if (r.height && getComputedStyle(n).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return Math.min(h, innerHeight / 3); };
+    const fits = w => { grid.style.setProperty('--cbm-cw', w + 'px'); return acts.getBoundingClientRect().bottom + scrollY <= innerHeight - bars() - 12; };
+    let queued = false;
+    const fit = () => {
+      queued = false;
+      if (!grid.isConnected) { ro.disconnect(); return; }
+      const cap = 200; let lo = 112, hi = cap;
+      if (fits(hi)) return;
+      if (!fits(lo)) return;
+      while (hi - lo > 2) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+      fits(lo);
+    };
+    const later = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
+    const ro = new ResizeObserver(later); ro.observe(document.documentElement);
+    fit(); requestAnimationFrame(later); document.fonts?.ready?.then(later);
   }
 
   /* ---------- My Packs: Open All sealed ---------- */

@@ -88,3 +88,29 @@
 
 /* Back-to-back: Next Pack / Skip All stay on screen while the pulls scroll inside the results (phones especially). */
 .cbd.cbd-seq .cbd-summary > .cbd-acts{position:sticky;bottom:-18px;z-index:3;width:calc(100% + 28px);margin:0 -14px -18px;padding:10px 14px 14px;background:linear-gradient(to top,rgba(2,8,10,.98) 70%,rgba(2,8,10,0));justify-content:center}
+
+/* Combined summary on the shared product card (Trevor, Nov 30): tier-outlined tiles of equal height, Sell Back pinned to
+   the bottom, and a card width (--cbm-cw, set by fitGrid) that keeps the buttons on screen when the cards can fit. */
+#cardbit-store .cbm-summary h1{font-size:clamp(28px,4.4vh,52px);margin:2px 0 10px}
+#cardbit-store .cbm-summary .cbm-stats{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+#cardbit-store .cbm-summary .cbm-stats>div{padding:8px 12px;gap:2px}
+#cardbit-store .cbm-summary .cbm-stats b{font-size:1.1rem}
+#cardbit-store .cbm-pgrid{grid-template-columns:repeat(auto-fill,minmax(min(var(--cbm-cw,200px),100%),var(--cbm-cw,200px)));align-items:stretch;gap:12px}
+#cardbit-store .sv-tile.cbm-tile{border:2px solid var(--pc-tier,var(--pc-line));box-shadow:0 0 0 1px color-mix(in srgb,var(--pc-tier,transparent) 20%,transparent),0 8px 24px color-mix(in srgb,var(--pc-tier,transparent) 14%,transparent)}
+#cardbit-store .sv-tile.cbm-tile>.cb-pcard{padding-bottom:6px}
+#cardbit-store .sv-tile.cbm-tile>.cbm-sell{margin:auto 10px 10px;width:calc(100% - 20px);border-radius:10px;font-size:13px;min-height:38px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:6px;row-gap:2px}
+#cardbit-store .sv-tile.cbm-tile>.cbm-sell>span{white-space:nowrap}
+#cardbit-store .sv-tile.cbm-tile>.cbm-sell>b{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#cardbit-store .sv-tile.cbm-tile>.cbm-sell img{width:15px;height:15px}
+#cardbit-store .cbm-summary .cbm-acts{margin-top:14px}
+@media (max-width:520px){
+  #cardbit-store .cbm-pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #cardbit-store .sv-tile.cbm-tile>.cbm-sell{margin:auto 7px 7px;width:calc(100% - 14px);font-size:12.5px}
+}
+@media (max-width:520px){
+  #cardbit-store .cbm-summary h1{font-size:26px;margin-bottom:8px}
+  #cardbit-store .cbm-summary .cbm-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #cardbit-store .cbm-summary .cbm-stats>div{padding:6px 8px}
+  #cardbit-store .cbm-summary .cbm-stats small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #cardbit-store .cbm-summary .cbm-stats b{font-size:.98rem}
+}

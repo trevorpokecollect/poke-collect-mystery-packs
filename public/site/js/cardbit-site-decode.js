@@ -726,6 +726,45 @@
         acts.before(row);
         extra[0].focus({ preventScroll: true });
       } else primary.focus({ preventScroll: true });
+      fitSummary(box);
+    }
+
+    // No scrolling on the results (Trevor, Nov 30): the total, Sell All and the pack rewards share one compact row,
+    // every button shares one bar, and the cards take the largest size that still fits the stage, on any screen.
+    function fitSummary(box) {
+      box.classList.add('cbd-fit');
+      const rew = box.querySelector(':scope > .cbd-rewards');
+      const dock = document.createElement('div'); dock.className = 'cbd-dock';
+      rew.before(dock);
+      [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew].forEach(n => n && dock.append(n));
+      const rows = box.querySelectorAll(':scope > .cbd-acts');
+      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); }
+      const pulls = box.querySelector('.cbd-pulls');
+      const fits = w => {
+        box.style.setProperty('--cbd-cw', w + 'px');
+        box.classList.toggle('cbd-tight', w < 116);
+        return box.scrollHeight <= box.clientHeight + 1 && pulls.scrollWidth <= pulls.clientWidth + 1;
+      };
+      let queued = false;
+      const fit = () => {
+        queued = false;
+        if (S.destroyed || !box.isConnected || !box.clientHeight) return;
+        const cap = pulls.children.length === 1 ? 236 : 196;
+        const n = pulls.children.length, gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
+        // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
+        let lo = Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
+        if (fits(hi)) return;
+        if (!fits(lo)) return; // a very short window: the smallest size, and the results scroll as a last resort
+        while (hi - lo > 2) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+        fits(lo);
+      };
+      const later = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
+      fit();
+      const ro = new ResizeObserver(later); ro.observe(stage); ro.observe(dock);
+      events.signal.addEventListener('abort', () => ro.disconnect());
+      document.fonts?.ready?.then(later);
+      const stop = () => ro.disconnect();
+      new MutationObserver((m, mo) => { if (!box.isConnected) { stop(); mo.disconnect(); } }).observe(stage, { childList: true });
     }
 
     async function start() {
