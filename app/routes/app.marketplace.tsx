@@ -16,6 +16,7 @@ import {
   reverseSale,
   reverseTrade,
   setTradeName,
+  closeMarket,
   updateMarketSettings,
 } from "../lib/market.server";
 import {
@@ -117,6 +118,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           accessTag: String(form.get("accessTag") || "").trim() || null,
         });
         return { ok: "Marketplace settings saved." };
+      case "close": {
+        const r = await closeMarket(db, shop);
+        return { ok: `Vault Market is closed. ${r.listingsReturned} listed card${r.listingsReturned === 1 ? "" : "s"} went back to their vaults, ${r.offersCancelled} trade offer${r.offersCancelled === 1 ? "" : "s"} cancelled${r.inCheckout ? `, ${r.inCheckout} checkout${r.inCheckout === 1 ? "" : "s"} still open (they finish or return to the vault on their own)` : ""}.` };
+      }
       case "credit": {
         const ids = form.getAll("collection").map(String).filter(Boolean);
         const withPacks = await collectionsWithPacks(admin, ids);
@@ -1027,6 +1032,23 @@ function Settings({ data, busy }: { data: Loader; busy: boolean }) {
             <s-stack direction="inline" gap="small">
               <s-button type="submit" variant="primary" disabled={busy}>
                 Save Settings
+              </s-button>
+            </s-stack>
+          </s-stack>
+        </Form>
+      </s-section>
+
+      <s-section heading="Close Vault Market">
+        <Form method="post" onSubmit={(e) => { if (!window.confirm("Close Vault Market for good? Every listed card goes back to its owner's vault and all trade offers are cancelled.")) e.preventDefault(); }}>
+          <s-stack gap="base">
+            <input type="hidden" name="intent" value="close" />
+            <s-paragraph>
+              Turns off trading and selling, takes every listed card down so it is back in its owner&apos;s vault and can ship,
+              and cancels pending trade offers. Vault Credit balances and seller payouts already scheduled are kept.
+            </s-paragraph>
+            <s-stack direction="inline" gap="small">
+              <s-button type="submit" tone="critical" disabled={busy}>
+                Close Vault Market
               </s-button>
             </s-stack>
           </s-stack>

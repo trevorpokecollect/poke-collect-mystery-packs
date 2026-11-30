@@ -123,8 +123,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   if (validDemoToken(shop, demo)) return app(demo);
 
   const settings = await marketSettings(db, shop);
-  // Off, or a soft launch the visitor can't be checked against yet: nothing to see.
-  if (!settings.enabled || (settings.accessTag && !viewer?.customerId)) {
+  // Closed for good: point collectors to their vault.
+  if (!settings.enabled) {
+    return landing(assets, "Vault Market Has Closed", "Your Cards Are Safe in Your Vault. Ship Them Anytime From Your Account Page.");
+  }
+  // A soft launch the visitor can't be checked against yet: nothing to see.
+  if (settings.accessTag && !viewer?.customerId) {
     return landing(assets, "Coming Soon", "Trade And Sell The Cards In Your Vault With Other Collectors.");
   }
   if (!viewer?.customerId) {

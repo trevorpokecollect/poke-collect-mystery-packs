@@ -151,7 +151,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (validDemoToken(shop, new URL(request.url).searchParams.get("demo"))) return json({ ok: true, demo: true });
   const me = viewer?.customerId;
   if (!me) return json({ error: "Log in to trade." }, 401);
-  if (!(await hasMarketAccess(db, admin, shop, me))) return json({ error: "The Vault Market isn't open yet." }, 403);
+  if (!(await hasMarketAccess(db, admin, shop, me))) return json({ error: "Vault Market has closed." }, 403);
   const body = (await request.json().catch(() => ({}))) as Body;
   try {
     if (["list", "buy", "buyCredit", "offer", "accept"].includes(String(body.action))) await requireTerms(db, shop, me);

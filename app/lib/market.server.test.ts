@@ -15,6 +15,7 @@ import {
   collectors,
   cancelListing,
   cancelOffer,
+  closeMarket,
   completeSale,
   createListing,
   createOffer,
@@ -234,7 +235,7 @@ describe("trading", () => {
   it("does nothing while the marketplace is off", async () => {
     const [b1] = await vaultCards(BEN, 1);
     await updateMarketSettings(db, SHOP, { enabled: false });
-    await expect(setOpenToTrade(db, SHOP, BEN, b1, true)).rejects.toThrow(/isn't open yet/);
+    await expect(setOpenToTrade(db, SHOP, BEN, b1, true)).rejects.toThrow(/has closed/);
   });
 
   it("a refund on the original pack order flags a traded card instead of taking it back", async () => {
@@ -661,5 +662,33 @@ describe("soft launch", () => {
     await updateMarketSettings(db, SHOP, { accessTag: "staff-only" });
     expect(await hasMarketAccess(db, a, SHOP, ANN)).toBe(false);
     expect(await hasMarketAccess(db, a, SHOP, null)).toBe(false);
+  });
+});
+
+describe("closing Vault Market", () => {
+  it("turns it off, returns listed cards to their vaults, cancels offers, and a lapsed checkout returns to the vault", async () => {
+    const [b1, b2, b3] = await vaultCards(BEN, 3);
+    const [a1] = await vaultCards(ANN, 1);
+    const listed = await createListing(db, SHOP, BEN, b1, 10);
+    const buying = await createListing(db, SHOP, BEN, b2, 12);
+    await setOpenToTrade(db, SHOP, BEN, b3, true);
+    await setOpenToTrade(db, SHOP, ANN, a1, true);
+    await acceptTerms(db, SHOP, ANN);
+    await acceptTerms(db, SHOP, BEN);
+    const offer = await createOffer(db, SHOP, ANN, { give: [a1], get: [b3] });
+    const { admin } = fakeAdmin();
+    await startPurchase(db, admin, SHOP, ANN, buying.id);
+
+    const r = await closeMarket(db, SHOP);
+    expect(r).toEqual({ listingsReturned: 1, offersCancelled: 1, tradeSpotsCleared: 2, inCheckout: 1 });
+    expect((await db.listing.findUniqueOrThrow({ where: { id: listed.id } })).status).toBe("CANCELLED");
+    expect((await db.trade.findUniqueOrThrow({ where: { id: offer.id } })).status).toBe("CANCELLED");
+    await expect(createListing(db, SHOP, BEN, b3, 5)).rejects.toThrow(/has closed/);
+
+    // The open checkout lapses: the card goes back to the seller's vault, not back on sale.
+    await expireCheckouts(db, async () => admin, new Date(Date.now() + 2 * 3_600_000));
+    expect((await db.listing.findUniqueOrThrow({ where: { id: buying.id } })).status).toBe("CANCELLED");
+    expect(await owner(b2)).toBe(BEN);
+    expect((await vaultedPulls(db, SHOP, { customerId: BEN })).length).toBeGreaterThanOrEqual(3);
   });
 });

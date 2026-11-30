@@ -99,7 +99,7 @@ const NOT_TEST = { series: { staffTest: false } };
 
 async function requireEnabled(db: Db | Tx, shop: string, selling = false) {
   const settings = await marketSettings(db, shop);
-  if (!settings.enabled) throw new PoolError("The Vault Marketplace isn't open yet.");
+  if (!settings.enabled) throw new PoolError("Vault Market has closed.");
   if (selling && !settings.sellingEnabled) throw new PoolError("Selling isn't open yet.");
   return settings;
 }
@@ -631,7 +631,7 @@ async function releaseCheckout(db: Db, listingId: string, why: string) {
     if (!listing || listing.status !== "CHECKOUT") return false;
     const { count } = await tx.listing.updateMany({
       where: { id: listing.id, status: "CHECKOUT" },
-      data: { status: "ACTIVE", buyerCustomerId: null, checkoutExpiresAt: null, draftOrderId: null, invoiceUrl: null, checkoutVariantId: null, creditApplied: null },
+      data: { status: (await marketSettings(tx, listing.shop)).enabled ? "ACTIVE" : "CANCELLED", buyerCustomerId: null, checkoutExpiresAt: null, draftOrderId: null, invoiceUrl: null, checkoutVariantId: null, creditApplied: null },
     });
     if (!count) return false;
     if (listing.buyerCustomerId && listing.creditApplied && Number(listing.creditApplied) > 0) {
@@ -1332,4 +1332,27 @@ export async function marketDemo(db: Db, shop: string, { view = "", name = "" } 
         ]
       : [],
   };
+}
+
+// ---------- Shutdown ----------
+
+/**
+ * Closes Vault Market for good: buying, selling and trading switch off, every listed card goes
+ * back to its owner's vault, pending trade offers are cancelled and nothing stays open to trade.
+ * Cards in a buyer's checkout right now finish if it's paid, or return to the vault when it
+ * lapses. Vault Credit balances and held seller payouts are untouched.
+ */
+export async function closeMarket(db: Db, shop: string, now = new Date()) {
+  return db.$transaction(async (tx) => {
+    await tx.marketSettings.upsert({
+      where: { shop },
+      create: { shop, enabled: false, sellingEnabled: false },
+      update: { enabled: false, sellingEnabled: false },
+    });
+    const listings = await tx.listing.updateMany({ where: { shop, status: "ACTIVE" }, data: { status: "CANCELLED" } });
+    const offers = await tx.trade.updateMany({ where: { shop, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: now } });
+    const trade = await tx.pull.updateMany({ where: { shop, openToTrade: true }, data: { openToTrade: false } });
+    const inCheckout = await tx.listing.count({ where: { shop, status: "CHECKOUT" } });
+    return { listingsReturned: listings.count, offersCancelled: offers.count, tradeSpotsCleared: trade.count, inCheckout };
+  });
 }

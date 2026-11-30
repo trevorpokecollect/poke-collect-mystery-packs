@@ -1,10 +1,11 @@
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
-import { marketSettings, TRADE_WAIT_DAYS, updateMarketSettings } from "../lib/market.server";
+import { closeMarket, marketSettings, TRADE_WAIT_DAYS, updateMarketSettings } from "../lib/market.server";
 
 // Staff switch for Vault Market settings from outside the admin (e.g. the soft launch):
 // POST /jobs/market-settings?shop=<shop> with the cron secret and a JSON body of
-// { enabled?, sellingEnabled?, feePercent?, accessTag?, creditCollectionIds? }. Also reports how many vault cards
+// { enabled?, sellingEnabled?, feePercent?, accessTag?, creditCollectionIds? }, or { close: true } to shut Vault Market
+// down for good (see closeMarket). Also reports how many vault cards
 // are past the trade hold, so a launch can be timed.
 export const action = async ({ request }: ActionFunctionArgs) => {
   const secret = process.env.CRON_SECRET;
@@ -19,7 +20,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     feePercent?: number;
     accessTag?: string | null;
     creditCollectionIds?: string[];
+    close?: boolean;
   };
+  const closed = body.close === true ? await closeMarket(db, shop) : null;
   const input: Parameters<typeof updateMarketSettings>[2] = {};
   if (typeof body.enabled === "boolean") input.enabled = body.enabled;
   if (typeof body.sellingEnabled === "boolean") input.sellingEnabled = body.sellingEnabled;
@@ -40,6 +43,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     GROUP BY 1 ORDER BY 1`;
   return Response.json({
     settings: await marketSettings(db, shop),
+    ...(closed ? { closed } : {}),
     vaultCards: inVault,
     tradableNow: tradable,
     collectorsWithTradableCards: owners.length,
