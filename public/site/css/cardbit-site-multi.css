@@ -85,3 +85,6 @@
   #cardbit-store .cbm-qty-label{flex-basis:100%}
   #cardbit-store .cbm-step{margin-left:auto}
 }
+
+/* Back-to-back: Next Pack / Skip All stay on screen while the pulls scroll inside the results (phones especially). */
+.cbd.cbd-seq .cbd-summary > .cbd-acts{position:sticky;bottom:-18px;z-index:3;width:calc(100% + 28px);margin:0 -14px -18px;padding:10px 14px 14px;background:linear-gradient(to top,rgba(2,8,10,.98) 70%,rgba(2,8,10,0));justify-content:center}

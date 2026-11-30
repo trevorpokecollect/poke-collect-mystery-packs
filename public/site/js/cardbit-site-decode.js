@@ -200,7 +200,7 @@
 
     host.replaceChildren();
     const root = document.createElement('section');
-    root.className = 'cbd';
+    root.className = 'cbd' + (seq ? ' cbd-seq' : '');
     root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : ' Opening'));
     // Layout (Trevor, Nov 29): the stage comes first so the animation is on screen without scrolling.
     // Sound and Skip sit on the stage; the title, Reduce Motion, song banner and demo note go below it.
