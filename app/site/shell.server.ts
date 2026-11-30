@@ -25,6 +25,7 @@ import sitePassSource from "../../public/site/js/cardbit-site-pass.js?raw";
 import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js?raw";
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
+import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
@@ -62,6 +63,7 @@ export const passTag = () => `<script>window.cardbitPass=${passClientJson()}</sc
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_DECODE_V = version(siteDecodeSource);
+const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
 // Pack opening music: six original 8-bit loops; the decode script picks one at random per opening.
 // Bump OPENING_MUSIC_V whenever a file in public/site/audio/opening/ changes (source: scripts/audio/cardbit-opening-songs.py).
@@ -76,6 +78,8 @@ const SITE_MULTI_V = version(siteMultiSource);
 const SITE_MULTI_CSS_V = version(siteMultiCssSource);
 /** Signal Decode opening (Trevor approved Nov 25 2026). SITE_DECODE=off falls back to the previous player. */
 const decodeOn = () => process.env.SITE_DECODE !== "off";
+/** GPU nebula background + shader reveal effects for the opening stage; SITE_STAGE_FX=off falls back to the 2D stage. */
+const stageFxOn = () => decodeOn() && process.env.SITE_STAGE_FX !== "off";
 const SITE_CHAT_CSS_V = version(siteChatCssSource);
 const SITE_PULSE_V = version(sitePulseSource);
 const SITE_ADS_V = version(siteAdsSource);
@@ -262,6 +266,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
+    (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");

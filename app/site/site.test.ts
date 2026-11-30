@@ -63,6 +63,9 @@ describe("Cardbit site pages", () => {
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-upright\.js\?v=\w+" defer>/);
     expect(home).toContain("/site/css/cardbit-site-decode.css?v=");
     expect(home.indexOf("cardbit-opening.js")).toBeLessThan(home.indexOf("cardbit-site-decode.js"));
+    // GPU stage graphics load before the decode stage, which picks them up at mount.
+    expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-stage\.js\?v=\w+" defer>/);
+    expect(home.indexOf("cardbit-site-stage.js")).toBeLessThan(home.indexOf("cardbit-site-decode.js"));
     for (const path of ["open/cobalt", "welcome"]) expect((await splat(args(path)) as Response).status).toBe(200);
   });
 

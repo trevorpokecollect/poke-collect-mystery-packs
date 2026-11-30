@@ -184,6 +184,9 @@
       .map((c, i) => ({ ...c, order: i })).sort((a, b) => a.rank - b.rank || a.order - b.order);
     if (!cards.length) return original(host, options);
     const packColor = /^#[0-9a-f]{6}$/i.test(edition.color || '') ? edition.color : '#55a9ff';
+    // GPU stage graphics (cardbit-site-stage.js): nebula background, floor-camera platform and shader reveal effects.
+    // Each turns itself off for this opening if WebGL2 fails, and the 2D drawing below takes over.
+    const SX = window.CardbitStage || null; let gpuBg = !!SX, gpuFx = !!SX;
     const packSrc = safeUrl(edition.image);
     const name = String(edition.name || 'Cardbit Pack');
     const seq = !sample && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
@@ -258,6 +261,7 @@
     function resize() { const r = stage.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); Wd = r.width; Ht = r.height; cv.width = Math.round(Wd * dpr); cv.height = Math.round(Ht * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); layout(); const card = stage.querySelector('.cbd-card'); if (card) place(card); }
     const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     function drawBg(t) {
+      if (gpuBg) { if (SX.background(g, t, { Wd, Ht, L, W, S, packColor })) return; gpuBg = false; }
       g.fillStyle = '#040b0d'; g.fillRect(0, 0, Wd, Ht);
       const rg = g.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, Math.max(Wd, Ht) * .7); rg.addColorStop(0, hexA(packColor, .14 + W.platform * .08)); rg.addColorStop(.45, 'rgba(8,30,36,.5)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, Wd, Ht);
       const hz = L.floor; g.save(); g.beginPath(); g.rect(0, hz, Wd, Ht - hz); g.clip();
@@ -269,6 +273,7 @@
       g.fillStyle = '#bff7fa'; for (const d of W.dust) { const y = ((d.y - (S.reduced ? 0 : t * .00002 * d.z)) % 1 + 1) % 1; g.globalAlpha = .08 + .18 * d.z * (.6 + .4 * Math.sin(t * .001 + d.p)); g.fillRect(d.x * Wd, y * Ht, 1.6 * d.z, 1.6 * d.z); } g.globalAlpha = 1;
     }
     function drawPlatform(t) {
+      if (gpuBg && SX.platform(g, t, { L, W, S, Wd, Ht, hexA, CY })) return;
       const e = W.platform, y = L.cy + L.ph * .53, rx = Math.min(Wd * .42, L.ph * .62), ry = rx * .2;
       g.save(); g.globalCompositeOperation = 'lighter';
       const rg = g.createRadialGradient(L.cx, y, 0, L.cx, y, rx); rg.addColorStop(0, hexA(CY, .10 + .18 * e)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.beginPath(); g.ellipse(L.cx, y, rx, ry, 0, 0, 7); g.fill();
@@ -284,7 +289,7 @@
       g.save(); g.globalAlpha = W.packAlpha; const sy = y + L.ph * W.scan;
       if (W.scan < 1) { g.save(); g.beginPath(); g.rect(x - 40, sy, L.pw + 80, L.ph + 40); g.clip(); g.drawImage(W.pack.im, x, y, L.pw, L.ph); g.restore(); }
       if (W.scan > 0) { g.save(); g.beginPath(); g.rect(x - 40, y - 40, L.pw + 80, sy - y + 40); g.clip(); if (W.pack.xr) g.drawImage(W.pack.xr, x, y, L.pw, L.ph); else { g.drawImage(W.pack.im, x, y, L.pw, L.ph); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(30,160,170,.55)'; g.fillRect(x, y, L.pw, L.ph); } g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(69,227,236,.08)'; for (let yy = y; yy < sy; yy += 3) g.fillRect(x, yy, L.pw, 1); g.restore(); }
-      if (W.scanOn && W.scan < 1) {
+      if (W.scanOn && W.scan < 1 && !gpuFx) {
         g.globalCompositeOperation = 'lighter'; const bw = L.pw * 1.5, bx = L.cx - bw / 2, bh = L.ph * .13, N = 12;
         for (let j = 0; j < N; j++) { const a = Math.pow((j + 1) / N, 2.2) * .34, hg = g.createLinearGradient(bx, 0, bx + bw, 0); hg.addColorStop(0, 'rgba(69,227,236,0)'); hg.addColorStop(.22, `rgba(69,227,236,${a})`); hg.addColorStop(.78, `rgba(69,227,236,${a})`); hg.addColorStop(1, 'rgba(69,227,236,0)'); g.fillStyle = hg; g.fillRect(bx, sy - bh + bh * j / N, bw, bh / N + .5); }
         const lg = g.createLinearGradient(bx, 0, bx + bw, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.15, 'rgba(255,255,255,.95)'); lg.addColorStop(.85, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = lg; g.fillRect(bx, sy - 1.5, bw, 3);
@@ -292,14 +297,14 @@
       g.restore();
     }
     function drawCore(t) {
-      const c = W.core; if (c.a <= 0) return; const r = c.r * (1 + .06 * Math.sin(t / 110));
+      const c = W.core; if (c.a <= 0 || gpuFx) return; const r = c.r * (1 + .06 * Math.sin(t / 110));
       g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = c.a;
       const rg = g.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, r * 3.2); rg.addColorStop(0, '#fff'); rg.addColorStop(.12, hexA(c.color, .95)); rg.addColorStop(.4, hexA(c.color, .25)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.beginPath(); g.arc(L.cx, L.cy, r * 3.2, 0, 7); g.fill();
       g.strokeStyle = hexA(c.color, .7); g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const a = t * .002 * (i % 2 ? -1 : 1) * (1 + i * .4) + i; g.beginPath(); g.ellipse(L.cx, L.cy, r * (1.5 + i * .35), r * (1.5 + i * .35) * .42, a, 0, Math.PI * 1.4); g.stroke(); }
       g.restore();
     }
     function drawRing(t) {
-      const R0 = W.ring; if (R0.a <= 0) return; const R = L.R * R0.scale, lw = Math.max(6, R * .085);
+      const R0 = W.ring; if (R0.a <= 0 || gpuFx) return; const R = L.R * R0.scale, lw = Math.max(6, R * .085);
       g.save(); g.globalAlpha = R0.a; g.strokeStyle = 'rgba(69,227,236,.35)'; g.lineWidth = 1.5;
       for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2 + t * .00015, l = i % 6 === 0 ? lw * .9 : lw * .4; g.beginPath(); g.moveTo(L.cx + Math.cos(a) * (R + lw * 1.1), L.cy + Math.sin(a) * (R + lw * 1.1)); g.lineTo(L.cx + Math.cos(a) * (R + lw * 1.1 + l), L.cy + Math.sin(a) * (R + lw * 1.1 + l)); g.stroke(); }
       for (let k = 0; k < 5; k++) {
@@ -322,11 +327,11 @@
       if (r.im) { g.save(); g.beginPath(); g.rect(x, y, w, ly - y); g.clip();
         if (r.glitch > 0) { for (let s = 0; s < 6; s++) { const off = (Math.random() - .5) * w * .08; g.drawImage(r.im, 0, r.im.height * s / 6, r.im.width, r.im.height / 6, x + off, y + h * s / 6, w, h / 6); } } else g.drawImage(r.im, x, y, w, h);
         g.restore(); }
-      g.globalCompositeOperation = 'lighter'; const bg = g.createLinearGradient(0, ly - h * .07, 0, ly + 2); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, hexA(r.color, .85)); g.fillStyle = bg; g.fillRect(x, ly - h * .07, w, h * .07 + 2); g.fillStyle = '#fff'; g.fillRect(x, ly - 1, w, 2);
+      if (!gpuFx) { g.globalCompositeOperation = 'lighter'; const bg = g.createLinearGradient(0, ly - h * .07, 0, ly + 2); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, hexA(r.color, .85)); g.fillStyle = bg; g.fillRect(x, ly - h * .07, w, h * .07 + 2); g.fillStyle = '#fff'; g.fillRect(x, ly - 1, w, 2); } // GPU print laser draws this line otherwise
       g.restore(); g.save(); g.strokeStyle = hexA(CY, .6); g.lineWidth = 1.5; rrect(x, y, w, h, w * .046); g.stroke(); g.restore();
     }
     function drawBeams(t) {
-      if (W.beams <= 0) return; g.save(); g.globalCompositeOperation = 'lighter'; g.translate(L.cx, L.cy); g.rotate(t * .00025); const len = Math.max(Wd, Ht) * 1.1;
+      if (W.beams <= 0 || gpuFx) return; g.save(); g.globalCompositeOperation = 'lighter'; g.translate(L.cx, L.cy); g.rotate(t * .00025); const len = Math.max(Wd, Ht) * 1.1;
       for (let i = 0; i < 14; i++) { g.rotate(Math.PI * 2 / 14); const gr = g.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, hexA(W.beamColor, .4 * W.beams)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(len, -len * .06); g.lineTo(len, len * .06); g.fill(); }
       g.restore();
     }
@@ -337,8 +342,9 @@
         else { const dx = L.cx - b.x, dy = L.cy - b.y; b.vx = (b.vx + dx * .03) * .8; b.vy = (b.vy + dy * .03) * .8; b.x += b.vx; b.y += b.vy; if (Math.hypot(dx, dy) < Math.max(8, W.core.r * .8)) { W.bits.splice(i, 1); W.core.r = Math.min(L.R * .22, W.core.r + .35); continue; } }
         g.globalAlpha = .9; g.strokeStyle = b.c; g.lineWidth = b.s * .6; g.beginPath(); g.moveTo(px, py); g.lineTo(b.x, b.y); g.stroke(); g.fillStyle = b.c; g.fillRect(b.x - b.s / 2, b.y - b.s / 2, b.s, b.s); }
       for (let i = W.flies.length - 1; i >= 0; i--) { const p = W.flies[i]; p.life++; if (p.life < p.delay) continue; const k = clamp((p.life - p.delay) / p.dur), e = easeIO(k); const x = lerp(p.sx, p.tx, e) + Math.sin(k * Math.PI) * p.curve, y = lerp(p.sy, p.ty, e); g.globalAlpha = k >= 1 ? Math.max(0, 1 - (p.life - p.delay - p.dur) / 8) : 1; g.fillStyle = p.c; g.fillRect(x - p.s / 2, y - p.s / 2, p.s, p.s); if (p.life > p.delay + p.dur + 8) W.flies.splice(i, 1); }
-      for (let i = W.sparks.length - 1; i >= 0; i--) { const p = W.sparks[i]; p.life++; p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy = p.vy * .96 + p.gy; const a = 1 - p.life / p.max; if (a <= 0) { W.sparks.splice(i, 1); continue; } g.globalAlpha = a; g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
-      for (let i = W.waves.length - 1; i >= 0; i--) { const r = W.waves[i]; r.r += (r.max - r.r) * .07 + 2; r.a -= .022; if (r.a <= 0) { W.waves.splice(i, 1); continue; } g.globalAlpha = r.a; g.strokeStyle = r.c; g.lineWidth = 3 * r.a + 1; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
+      for (let i = W.sparks.length - 1; i >= 0; i--) { const p = W.sparks[i]; p.life++; p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy = p.vy * .96 + p.gy; const a = 1 - p.life / p.max; if (a <= 0) { W.sparks.splice(i, 1); continue; } g.globalAlpha = a; if (gpuFx) { const gs = p.s * 5; g.strokeStyle = p.c; g.lineWidth = p.s * .7; g.beginPath(); g.moveTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); g.lineTo(p.x, p.y); g.stroke(); g.drawImage(SX.glow(p.c), p.x - gs / 2, p.y - gs / 2, gs, gs); } else { g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); } }
+      const now = performance.now(), wf = gpuFx ? Math.min(4, (now - (W.wt || now)) / 16.67) : 1; W.wt = now; // GPU waves age by time, not frames
+      for (let i = W.waves.length - 1; i >= 0; i--) { const r = W.waves[i]; r.r += ((r.max - r.r) * .07 + 2) * wf; r.a -= .022 * wf; if (r.a <= 0) { W.waves.splice(i, 1); continue; } if (gpuFx) continue; g.globalAlpha = r.a; g.strokeStyle = r.c; g.lineWidth = 3 * r.a + 1; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
       g.restore();
     }
 
@@ -351,14 +357,20 @@
       if (!W.fx) W.fx = CardbitPass.revealFx();
       W.fx.burst(rv, rk, fxL()); W.shake = Math.max(W.shake, W.fx.shake);
     }
-    function drawFx() { if (W.fx) W.fx.step(g, fxL(), true); }
+    function drawFx() {
+      if (W.fx) W.fx.step(g, fxL(), true);
+      if (!gpuFx) return;
+      const R0 = W.ring, now = performance.now(), segs = [];
+      for (let k = 0; k < 5; k++) { let c = '#15323a', gl = 0; if (R0.final) { c = R0.final; gl = 1; } else if (k < R0.locked) { c = tc(TIERS[k]); gl = 1; } else if (k === R0.flicker && Math.floor(now / 70) % 2) { c = tc(TIERS[k]); gl = .5; } segs.push({ c, g: gl }); } // same segment colours as drawRing
+      if (!SX.effects(g, now, { Wd, Ht, L, W, S, segs })) gpuFx = false;
+    }
     let visible = true, running = false;
     function frame(now) {
       if (S.destroyed) { running = false; return; }
       g.save();
       if (W.shake > 0 && !S.reduced) { g.translate((Math.random() - .5) * W.shake, (Math.random() - .5) * W.shake); W.shake *= .88; if (W.shake < .3) W.shake = 0; }
       drawBg(now); drawPlatform(now);
-      if (W.dim > 0) { g.fillStyle = `rgba(0,0,0,${W.dim * .65})`; g.fillRect(-20, -20, Wd + 40, Ht + 40); }
+      if (W.dim > 0) { g.fillStyle = `rgba(0,0,0,${W.dim * (gpuBg ? .32 : .65)})`; g.fillRect(-20, -20, Wd + 40, Ht + 40); } // the nebula is already dark: dim less so the reveal stays colourful
       drawBeams(now); drawPack(now); drawCore(now); drawRing(now); drawRaster(); drawParticles(); drawFx();
       g.restore();
       if (visible && !document.hidden) requestAnimationFrame(frame); else running = false;
