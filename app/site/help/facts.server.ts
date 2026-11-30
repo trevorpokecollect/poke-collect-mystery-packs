@@ -101,6 +101,9 @@ export async function packFacts(db: PrismaClient, now = Date.now()): Promise<str
           .slice(0, 12);
         return [
           `- ${p.title}: ${n(p.priceBits)} Cardbits ($${(p.priceBits / 100).toFixed(2)}), ${p.cardsPerPack} card${p.cardsPerPack === 1 ? "" : "s"} per pack, ${p.remaining > 0 ? `${n(p.remaining)} packs left` : "sold out until the next restock"}.`,
+          p.conditions == null
+            ? "  Card condition: may include played cards (Near Mint down to Damaged). Each card's condition shows on the reveal and in My Vault; its value and sell-back offer use that condition's price."
+            : `  Card condition: ${p.conditions.join(", ")} only.`,
           odds ? `  Each card's tier chance right now: ${odds}.` : "",
           top.length ? `  Top cards in the pool now: ${top.join("; ")}.` : "",
         ]

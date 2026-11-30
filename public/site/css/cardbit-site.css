@@ -295,3 +295,9 @@
 #cardbit-store .cb-restocks .cb-sub { margin-top: 0; }
 /* Pack page (Nov 29 2026): Edition Guide is always open (no dropdown) above the Restock History dropdown. */
 #cardbit-store .cg-guide-static > h2 { margin: 0; padding: 18px clamp(12px,3vw,28px) 10px; font-family: var(--cb-display); font-size: 18px; font-weight: 800; }
+
+/* Played cards (Nov 29 2026): short condition tag (LP/MP/HP/DMG) on tiles, pull feeds and Top Chases. Near Mint has none. */
+#cardbit-store .cb-cond-badge{display:inline-flex;align-items:center;width:fit-content;margin:.15rem .35rem 0 0;padding:.05rem .45rem;border:1px solid rgba(157,249,255,.45);border-radius:999px;color:#d7f9fc;background:rgba(157,249,255,.08);font-size:.7rem;font-weight:700;letter-spacing:.04em;line-height:1.5;vertical-align:middle}
+#cardbit-store .cb-pull-meta .cb-cond-badge{margin:0}
+.cb-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#cardbit-store .cg-cond-note strong{color:#9df9ff}

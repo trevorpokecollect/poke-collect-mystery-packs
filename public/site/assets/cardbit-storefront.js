@@ -99,6 +99,10 @@
   const artURL = card => card.localImage ? asset(card.localImage) : safeImage(card.image || card.imageUrl || card.thumbnail);
   const cardName = card => card.name || card.title || 'Card';
   const cardSet = card => card.set || card.setName || '';
+  /* SITE: played cards (Nov 29 2026, Gold + Wildcard pools). Near Mint shows no tag; anything lower gets a short one. */
+  const COND_SHORT = {'lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'};
+  const condShort = card => COND_SHORT[String(card?.condition || '').trim().toLowerCase()] || '';
+  const condBadge = card => { const s = condShort(card); return s ? '<span class="cb-cond-badge" title="'+esc(card.condition)+'"><span class="cb-sr">Condition: '+esc(card.condition)+'</span><span aria-hidden="true">'+s+'</span></span>' : ''; };
   function scanMarkup(src, label, eager, fallback='', kind='single') {
     const sources = !eager && src && window.CardbitMedia?.gridSources?.(src);
     const retry = fallback && fallback !== src ? ' data-scan-fallback="' + esc(fallback) + '"' : '';
@@ -284,13 +288,13 @@
     const tier = window.CardbitOpening?.tierFor(card);
     const tierLabel = tier?.name || (typeof card.tier === 'string' ? card.tier.trim() : '');
     const color = /^#[\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';
-    const meta = [tierMarkup(card), esc(isChase ? card.number || cardSet(card) : packTitle(pack))]
+    const meta = [tierMarkup(card), condBadge(card), esc(isChase ? card.number || cardSet(card) : packTitle(pack))]
       .filter(Boolean).join('<span aria-hidden="true"> · </span>');
     const content = miniature(card)+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName(card))+
       '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote">'+
       (hasOffer ? '<strong class="cb-pull-amount">'+esc(quote)+'</strong>' :
         '<span class="cb-offer-unavailable">'+esc(quote)+'</span>')+'</span>';
-    const description = [cardName(card), isChase ? cardSet(card) : packTitle(pack), isChase ? card.printing : '', tierLabel,
+    const description = [cardName(card), isChase ? cardSet(card) : packTitle(pack), isChase ? card.printing : '', condShort(card) ? card.condition : '', tierLabel,
       quote].filter(Boolean).join(' · ');
     const attributes = 'aria-label="'+esc(description)+'"'+(color ? ' style="--cb-pull-tier:'+color+'"' : '');
     return link('chase/'+enc(key),content,isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card',attributes);
@@ -473,10 +477,10 @@
       const tier=typeof p.tier==='string'?p.tier:'';
       const color=window.CardbitOpening?.tierFor?.({tier})?.color;
       const when=timeAgo(p.at);
-      const meta=[tier?tierMarkup({tier}):'',esc(packTitle({id:p.packId}))].filter(Boolean).join('<span aria-hidden="true"> · </span>');
+      const meta=[tier?tierMarkup({tier}):'',condBadge(p),esc(packTitle({id:p.packId}))].filter(Boolean).join('<span aria-hidden="true"> · </span>');
       return link(route,miniature({image:p.image,name:p.name})+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName({name:p.name}))+
         '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote"><span class="cb-offer-unavailable">'+esc(when)+'</span></span>',
-        'cb-feed-card','aria-label="'+esc([p.name,p.set,tier,when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
+        'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
     }
     function drawLive(){
       const markup=live.slice(0,5).map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');
@@ -561,7 +565,7 @@
 
 
   function cardTile(c,route,meta,tail='',eager=false){
-    return link(route,art(c,eager)+'<div class="cb-card-title"><h3>'+esc(cardName(c))+'</h3></div>'+(route.startsWith('vault/')?'':tierMarkup(c))+'<small>'+esc(meta||cardSet(c))+'</small>'+(tail?'<div class="cb-card-tail">'+tail+'</div>':''),'cb-card-tile');
+    return link(route,art(c,eager)+'<div class="cb-card-title"><h3>'+esc(cardName(c))+'</h3></div>'+(route.startsWith('vault/')?'':tierMarkup(c))+condBadge(c)+'<small>'+esc(meta||cardSet(c))+'</small>'+(tail?'<div class="cb-card-tail">'+tail+'</div>':''),'cb-card-tile');
   }
   function cardViewer(card, extraControl='') {
     const design=window.CardbitMedia?.backFor(card);

@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, type PoolState } from "./restock.server";
+import { EV_CEILING, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
@@ -240,6 +240,38 @@ describe("buyback-loop margin", () => {
     expect(planRebalance(rules, pool, drafts, { allowRemove: false })).toMatchObject({ removes: [], ruleRemoves: 0 });
     // Staged adds (kept) are never taken out.
     expect(planRebalance(rules, pool, drafts, { allowRemove: true, keep: new Set(["x1"]) }).removes.map((c) => c.id)).not.toContain("x1");
+  });
+});
+
+describe("allowed conditions (Gold + Wildcard take played cards)", () => {
+  it("normalises condition names and checks a pack's Allowed Conditions", () => {
+    expect(conditionName("NM")).toBe("Near Mint");
+    expect(conditionName("lightly played")).toBe("Lightly Played");
+    expect(conditionName("DMG")).toBe("Damaged");
+    expect(conditionName(null)).toBe("Near Mint");
+    const nmOnly = { languages: null, eras: null, conditions: ["Near Mint"], minValueBits: null, maxValueBits: null, typeCaps: null };
+    const any = { ...nmOnly, conditions: null };
+    expect(allowedConditions(nmOnly)).toEqual(["Near Mint"]);
+    expect(allowedConditions(any)).toBeNull();
+    expect(allowedConditions({ conditions: [] })).toBeNull();
+    expect(conditionOk(nmOnly, { condition: "Near Mint" })).toBe(true);
+    expect(conditionOk(nmOnly, { condition: "Lightly Played" })).toBe(false);
+    expect(conditionOk(any, { condition: "Damaged" })).toBe(true);
+    const lp = { language: "English", era: null, setName: "Paldea Evolved", condition: "Lightly Played" };
+    expect(ruleBreak(nmOnly, lp, 500)).toMatch(/Not an eligible condition for this pack \(Near Mint only\)/);
+    expect(ruleBreak(any, lp, 500)).toBeNull();
+    expect(ruleBreak(nmOnly, { ...lp, condition: "Near Mint" }, 500)).toBeNull();
+  });
+  it("routes a played card only to a pack that takes it", () => {
+    const pack = (id: string, conditions: string[] | null) =>
+      ({ pack: { id, kind: "pack", targetEvPct: 110, evBandPct: 10, cardsPerPack: 1, priceBits: 1000, languages: null, eras: null, conditions, minValueBits: null, maxValueBits: null, typeCaps: null, tierRules: null, minTopPer100: null }, cards: 10, retail: 11_000, top: 0, topTier: "Legendary" }) as unknown as PoolState;
+    const mystery = pack("cobalt", ["Near Mint"]);
+    const gold = pack("gold", null);
+    const lp = { language: "English", era: null, setName: "Paldea Evolved", condition: "Lightly Played" };
+    expect(routeCard(1100, lp, [mystery, gold])?.pack.id).toBe("gold");
+    expect(routeCard(1100, lp, [mystery])).toBeNull();
+    expect(routeRefusal(1100, lp, mystery)).toBe("Not an eligible condition");
+    expect(routeRefusal(1100, { ...lp, condition: "Near Mint" }, mystery)).toBeNull();
   });
 });
 
@@ -619,6 +651,38 @@ describe.skipIf(!url)("verified restocks", () => {
     const view = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
     expect(view.rules.cutoffs.at(-1)?.name).toBe("Legendary");
     expect(view.rules.mix).toMatchObject({ Japanese: 8 });
+  });
+
+  it("Allowed Conditions: Mystery, Booster and Japanese are Near Mint only; Gold and Wildcard take played cards", async () => {
+    const seeded = await db.sitePack.findMany({ where: { kind: "pack" }, select: { id: true, conditions: true } });
+    expect(Object.fromEntries(seeded.map((p) => [p.id, p.conditions]))).toEqual({
+      cobalt: ["Near Mint"], prism: ["Near Mint"], ember: ["Near Mint"], gold: null, amethyst: null,
+    });
+    try {
+      const lp = await stock("Played", 2, 900, { condition: "Lightly Played" });
+      const nm = await stock("Minty", 1, 900);
+      const r1 = await stageRestock(db, "t", "cobalt", [...lp, ...nm].map((c) => c.id), "add");
+      expect(r1.staged).toBe(1);
+      expect(r1.blocked).toEqual(lp.map((c) => ({ id: c.id, reason: expect.stringMatching(/eligible condition.*Near Mint only/) })));
+      const r2 = await stageRestock(db, "t", "gold", lp.map((c) => c.id), "add");
+      expect(r2.staged).toBe(2);
+      // Saving: ticking all five (or none) means any condition; a subset is stored in ladder order.
+      await savePackEv(db, "amethyst", { conditions: ["Moderately Played", "Near Mint"] });
+      expect((await db.sitePack.findUniqueOrThrow({ where: { id: "amethyst" } })).conditions).toEqual(["Near Mint", "Moderately Played"]);
+      await savePackEv(db, "amethyst", { conditions: ["Near Mint", "Lightly Played", "Moderately Played", "Heavily Played", "Damaged"] });
+      expect((await db.sitePack.findUniqueOrThrow({ where: { id: "amethyst" } })).conditions).toBeNull();
+      await expect(savePackEv(db, "amethyst", { conditions: ["Mint"] })).rejects.toThrow(RestockError);
+      const view = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
+      expect(view.ev.conditions).toEqual(["Near Mint"]);
+      await savePackEv(db, "gold", { targetEvPct: 105, evBandPct: 5 });
+      await savePackEv(db, "cobalt", { targetEvPct: 105, evBandPct: 5 });
+      const guide = await listingGuide(db);
+      expect(guide.lines.join(" ")).toMatch(/Played cards \(below Near Mint\): only Gold Pack take/);
+      expect(guide.playedPacks).toEqual(["Gold Pack"]);
+    } finally {
+      await db.sitePack.update({ where: { id: "amethyst" }, data: { conditions: Prisma.DbNull } });
+      await db.sitePack.updateMany({ where: { id: { in: ["gold", "cobalt"] } }, data: { targetEvPct: null } });
+    }
   });
 
   it("Target EV can't pass the loop ceiling; Reshuffle previews, then publishes one version; hourly fix only adds", async () => {

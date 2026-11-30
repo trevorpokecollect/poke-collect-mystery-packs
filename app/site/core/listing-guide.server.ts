@@ -10,6 +10,9 @@ import { autoTierRules, tierFor, tierMix } from "../store/tiers";
 import {
   CAP_MIN_POOL,
   EV_CEILING,
+  allowedConditions,
+  conditionOk,
+  isNearMint,
   eligible,
   eraOf,
   evBand,
@@ -23,7 +26,7 @@ import {
   type RulePack,
 } from "./restock.server";
 
-type Card = Pick<SiteCopy, "language" | "era" | "setName">;
+type Card = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null };
 export type GuidePack = RulePack & {
   id: string;
   title: string;
@@ -167,7 +170,9 @@ export function packNeeds(p: GuidePack, pool: Card[], values: (number | null)[],
   // Plain-language lines for staff.
   const types = `${languages.join(" or ") || "no language"}, ${eras.join(" or ") || "no era"}`;
   const range = (w: Window) => (w.maxBits == null ? `${fmt(w.minBits)}+ Cardbits` : `${fmt(w.minBits)}–${fmt(w.maxBits)} Cardbits`);
-  base.lines.push(`Takes ${types} cards${p.minValueBits != null || p.maxValueBits != null ? ` worth ${range({ minBits: p.minValueBits ?? 1, maxBits: p.maxValueBits })}` : ""}.`);
+  const conds = allowedConditions(p);
+  const condText = !conds ? "any condition" : conds.length === 1 ? `${conds[0]} only` : conds.join(", ");
+  base.lines.push(`Takes ${types} cards${p.minValueBits != null || p.maxValueBits != null ? ` worth ${range({ minBits: p.minValueBits ?? 1, maxBits: p.maxValueBits })}` : ""}, ${condText}.`);
   if (base.status === "empty") base.lines.push(`Empty: the first card needs to be worth ${base.fitNow ? range(base.fitNow) : "more than this pack's max value allows"}.`);
   else if (base.status === "low") base.lines.push(`Needs higher-value cards: the average card is ${fmt(base.avgNowBits!)} Cardbits and should be about ${fmt(A)}.`);
   else if (base.status === "high") base.lines.push(`Needs lower-value cards: the average card is ${fmt(base.avgNowBits!)} Cardbits and should be about ${fmt(A)}.`);
@@ -206,16 +211,20 @@ export function combineNeeds(packs: GuidePack[], needs: PackNeeds[], drafts: { c
       fitRules++;
       continue;
     }
-    const takers = live.filter((p) => eligible(p, d.card));
-    const reason = !takers.length
+    const byType = live.filter((p) => eligible(p, d.card));
+    const takers = byType.filter((p) => conditionOk(p, d.card));
+    const reason = !byType.length
       ? "No pack takes this language or era"
+      : !takers.length
+        ? "No pack takes this condition"
       : takers.every((p) => p.minValueBits != null && v < p.minValueBits)
         ? "Worth less than every pack's minimum"
         : takers.every((p) => p.maxValueBits != null && v > p.maxValueBits)
           ? "Worth more than every pack's maximum"
           : "Between packs' value ranges";
-    const key = `${typeOf(d.card)}|${reason}`;
-    const b = buckets.get(key) ?? { type: typeOf(d.card), reason, count: 0, minBits: v, maxBits: v };
+    const type = typeOf(d.card) + (isNearMint(d.card.condition) ? "" : " (played)");
+    const key = `${type}|${reason}`;
+    const b = buckets.get(key) ?? { type, reason, count: 0, minBits: v, maxBits: v };
     b.count++;
     b.minBits = Math.min(b.minBits, v);
     b.maxBits = Math.max(b.maxBits, v);
@@ -228,7 +237,14 @@ export function combineNeeds(packs: GuidePack[], needs: PackNeeds[], drafts: { c
     else if (t.range) lines.push(`${t.type}: list cards worth ${t.range.maxBits == null ? `${fmt(t.range.minBits)}+` : `${fmt(t.range.minBits)}–${fmt(t.range.maxBits)}`} Cardbits (${t.packs.filter((p) => p.fitNow).map((p) => p.title).join(", ")}).`);
     else lines.push(`${t.type}: taken by ${t.packs.map((p) => p.title).join(", ")}, but no single card fits right now.`);
   }
-  return { types, leftover, leftoverCount: leftover.reduce((a, b) => a + b.count, 0), draftsFitRules: fitRules, lines };
+  // Played cards (Trevor, Nov 29 2026): only packs whose Allowed Conditions go below Near Mint take them.
+  const playedPacks = live.filter((p) => conditionOk(p, { condition: "Lightly Played" }) || conditionOk(p, { condition: "Damaged" }));
+  lines.push(
+    playedPacks.length
+      ? `Played cards (below Near Mint): only ${playedPacks.map((p) => p.title).join(", ")} take${playedPacks.length === 1 ? "s" : ""} them. Other packs are Near Mint only.`
+      : "Played cards (below Near Mint): no pack takes them right now. List played cards as singles.",
+  );
+  return { types, leftover, leftoverCount: leftover.reduce((a, b) => a + b.count, 0), draftsFitRules: fitRules, playedPacks: playedPacks.map((p) => p.title), lines };
 }
 
 /** The full guide for Card Broker's Pools tab. */

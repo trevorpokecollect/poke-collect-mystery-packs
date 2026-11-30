@@ -416,6 +416,8 @@
       if(mounted.get(root)===api)mounted.delete(root);
     }
     function label(card){return String(card?.name||card?.title||'Card');}
+    /* SITE: a played card (Gold/Wildcard pools, Nov 29 2026) names its condition; Near Mint stays unlabelled. */
+    function playedCondition(card){const c=String(card?.condition||'').trim();return c&&c.toLowerCase()!=='near mint'?c:'';}
     function back(card) {
       const design=window.CardbitMedia?.backFor(card);
       const node=make('span','cbop-back');
@@ -720,7 +722,7 @@
       showBits(faceNodes[i],card);
       startTierEffect(faceNodes[i],tierFor(card));
       try{window.dispatchEvent(new CustomEvent('cardbit:card-revealed',{detail:{tier:card?.tier||'',host:faceNodes[i]?.closest('.cbop-stage, .cbop')||player}}));}catch{}
-      player.querySelector('.cbop-hint').textContent=[card?.set,card?.number,card?.printing].filter(Boolean).join(' · ')||'Move Across the Card to Inspect It.';
+      player.querySelector('.cbop-hint').textContent=[card?.set,card?.number,card?.printing,playedCondition(card)].filter(Boolean).join(' · ')||'Move Across the Card to Inspect It.';
       primary.replaceChildren(document.createTextNode(i+1===cards.length?(cards.length===1?'View Card':'View All Cards'):i+2===cards.length?'Show Final Card':'Reveal Next Card'));
       primary.removeAttribute('aria-disabled');screen.setAttribute('aria-label',primary.textContent);
       flipEnds=performance.now()+(mq.matches||lowMotion?0:330);
@@ -780,7 +782,7 @@
         if(badge)wrapper.append(badge);
         const value=cardbitsFor(card);
         if(value&&window.CardbitValueView)wrapper.append(window.CardbitValueView.badge(value,'Cardbits'));
-        const details=[card.set,card.number].filter(Boolean).join(' · ');
+        const details=[card.set,card.number,playedCondition(card)].filter(Boolean).join(' · ');
         if(details)wrapper.append(make('small','',details));
         li.append(wrapper);list.append(li);
       });

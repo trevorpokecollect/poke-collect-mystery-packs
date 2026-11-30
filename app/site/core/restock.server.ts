@@ -90,7 +90,7 @@ export async function currentPoolVersion(tx: Tx, packId: string) {
 
 // ---------- Pool rules (Trevor, Nov 25 2026) ----------
 
-export type RulePack = { languages: unknown; eras: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
+export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
 
 // ---------- Prize pools (Trevor, Nov 26 2026) ----------
 // Daily Spin pools (kind "spin", id "spin-<tier>") and the Spark Shop (kind "sparks") use every pack-pool tool,
@@ -112,9 +112,42 @@ export const inRange = (v: number, t: FillTarget) => v >= t.minBits && (t.maxBit
 const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
+/** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null };
+
+// ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
+// "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
+// conditions a pool takes (null = any). Mystery, Booster and Japanese are seeded Near Mint only.
+export const CONDITIONS = ["Near Mint", "Lightly Played", "Moderately Played", "Heavily Played", "Damaged"] as const;
+export const NEAR_MINT = "Near Mint";
+/** Normalised condition name ("NM", "near mint" -> "Near Mint"); unknown text is kept as typed. */
+export function conditionName(raw: string | null | undefined) {
+  const t = String(raw ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
+  const short: Record<string, string> = { nm: "Near Mint", lp: "Lightly Played", mp: "Moderately Played", hp: "Heavily Played", dmg: "Damaged", d: "Damaged" };
+  if (!t) return NEAR_MINT;
+  return short[t] ?? CONDITIONS.find((c) => c.toLowerCase().replace(/[^a-z]/g, "") === t) ?? String(raw).trim();
+}
+export const isNearMint = (raw: string | null | undefined) => conditionName(raw) === NEAR_MINT;
+/** The conditions a pack's pool takes, or null for any. */
+export function allowedConditions(pack: { conditions?: unknown }): string[] | null {
+  const raw = pack.conditions;
+  if (!Array.isArray(raw)) return null;
+  const out = raw.filter((x): x is string => typeof x === "string").map(conditionName);
+  return out.length ? [...new Set(out)] : null;
+}
+export function conditionOk(pack: { conditions?: unknown }, c: { condition?: string | null }) {
+  const allowed = allowedConditions(pack);
+  return !allowed || allowed.includes(conditionName(c.condition));
+}
+const conditionsText = (pack: { conditions?: unknown }) => {
+  const a = allowedConditions(pack) ?? [];
+  return a.length === 1 ? `${a[0]} only` : a.join(", ");
+};
+
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
-export function ruleBreak(pack: RulePack, c: Pick<SiteCopy, "language" | "era" | "setName">, value: number | null) {
+export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
+  if (!conditionOk(pack, c)) return `Not an eligible condition for this pack (${conditionsText(pack)}).`;
   if ((pack.minValueBits != null || pack.maxValueBits != null) && (value == null || value <= 0)) return "No price yet, so it can't be checked against this pack's value range.";
   if (pack.minValueBits != null && value! < pack.minValueBits) return `Below this pack's minimum value (${pack.minValueBits.toLocaleString("en-US")} Cardbits).`;
   if (pack.maxValueBits != null && value! > pack.maxValueBits) return `Above this pack's maximum value (${pack.maxValueBits.toLocaleString("en-US")} Cardbits).`;
@@ -409,7 +442,7 @@ async function poolStates(db: Db) {
  * Where one card should go: the eligible pack with a target whose EV it moves closest to target (or keeps in
  * band), favouring packs short of their top-tier minimum, then the pack with fewer packs left. null = none.
  */
-export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era" | "setName">, states: Iterable<PoolState>, opts: { build?: boolean } = {}) {
+export function routeCard(value: number, card: RuleCard, states: Iterable<PoolState>, opts: { build?: boolean } = {}) {
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
@@ -444,11 +477,12 @@ export function routeCard(value: number, card: Pick<SiteCopy, "language" | "era"
  * Why `routeCard` wouldn't put this card in this pack right now (staff diagnostics, Nov 29 2026). Short, grouped
  * reason; null = it would fit (it lost to another pack, or the batch trim dropped it).
  */
-export function routeRefusal(value: number, card: Pick<SiteCopy, "language" | "era" | "setName">, st: PoolState, opts: { build?: boolean } = {}) {
+export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts: { build?: boolean } = {}) {
   const p = st.pack;
   if (isPrizePool(p)) return "Prize pool";
   if (p.targetEvPct == null) return "No Target EV set";
   if (!eligible(p, card)) return "Not an eligible language or era";
+  if (!conditionOk(p, card)) return "Not an eligible condition";
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";
   if (p.maxValueBits != null && value > p.maxValueBits) return "Above the maximum card value";
   if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) return "A Max % cap is full";
@@ -514,7 +548,7 @@ export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) 
   return { lo, hi, aim: Math.min(pack.targetEvPct, hi), capped: pack.targetEvPct + pack.evBandPct > EV_CEILING };
 }
 
-export type RebalanceCard = { id: string; v: number; key: string; language: string; era: string | null; setName: string };
+export type RebalanceCard = { id: string; v: number; key: string; language: string; era: string | null; setName: string; condition?: string | null };
 type RebalancePack = RulePack & { targetEvPct: number | null; evBandPct: number; cardsPerPack: number; priceBits: number; minTopPer100: number | null; tierRules: unknown };
 
 /**
@@ -621,13 +655,14 @@ export function planRebalance(
   return out;
 }
 
-const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName">, v: number | null): RebalanceCard => ({
+const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName" | "condition">, v: number | null): RebalanceCard => ({
   id: c.id,
   v: v ?? 0,
   key: c.printingKey,
   language: c.language,
   era: c.era,
   setName: c.setName,
+  condition: c.condition,
 });
 
 const AUTO_KEY = "cardbit-site:auto-restock";
@@ -1257,7 +1292,7 @@ export async function stagedRestocks(db: PrismaClient) {
         fill,
         cardsPerPack: p.cardsPerPack,
         priceBits: p.priceBits,
-        ev: { targetPct: p.targetEvPct, bandPct: p.evBandPct, minTopPer100: p.minTopPer100, languages: p.languages, eras: p.eras, needsRestock, autoDrafts: p.autoDrafts },
+        ev: { targetPct: p.targetEvPct, bandPct: p.evBandPct, minTopPer100: p.minTopPer100, languages: p.languages, eras: p.eras, conditions: allowedConditions(p), needsRestock, autoDrafts: p.autoDrafts },
         // Buyback-loop margin (Trevor, Nov 27): 100 − 0.8 × EV; at least 10%, target 10–15%.
         loop: prize
           ? null
@@ -1304,7 +1339,7 @@ export async function stagedRestocks(db: PrismaClient) {
   );
 }
 
-/** Staff: set a pack's EV target, band, top-tier minimum and eligible languages/eras. */
+/** Staff: set a pack's EV target, band, top-tier minimum and eligible languages/eras/conditions. */
 export async function savePackEv(db: PrismaClient, packId: string, b: Record<string, unknown>) {
   await packOrThrow(db, packId);
   const int = (v: unknown, lo: number, hi: number, label: string) => {
@@ -1357,6 +1392,11 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   if ("autoDrafts" in b) data.autoDrafts = b.autoDrafts === true;
   if ("languages" in b) data.languages = names(b.languages, ["English", "Japanese"], "Languages") ?? Prisma_DbNull;
   if ("eras" in b) data.eras = names(b.eras, ["Modern", "Vintage"], "Eras") ?? Prisma_DbNull;
+  // Allowed conditions (Trevor, Nov 29 2026): none or all five ticked = any condition.
+  if ("conditions" in b) {
+    const picked = names(b.conditions, [...CONDITIONS], "Conditions");
+    data.conditions = picked && picked.length < CONDITIONS.length ? CONDITIONS.filter((c) => picked.includes(c)) : Prisma_DbNull;
+  }
   // Pool rules (Trevor, Nov 25): value range, max % per card type, tier mix and top-tier minimum value.
   if ("minValueBits" in b) data.minValueBits = int(b.minValueBits, 0, 100_000_000, "Minimum card value");
   if ("maxValueBits" in b) data.maxValueBits = int(b.maxValueBits, 1, 100_000_000, "Maximum card value");

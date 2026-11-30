@@ -1517,6 +1517,7 @@ model SitePack {
   minTopPer100 Int? // minimum top-tier cards per 100 in the pool (routing favours packs below it)
   languages    Json? // ["English","Japanese"] eligible card languages; null = any
   eras         Json? // ["Modern","Vintage"] eligible eras; null = any
+  conditions   Json? // ["Near Mint", ...] conditions the pool takes; null = any (Nov 29 2026: Gold + Wildcard take played cards)
   // Pool rules (Trevor, Nov 25): value range, mix caps and auto-scaling tiers.
   minValueBits Int? // cards below this Poke-Collect retail can't join the pool
   maxValueBits Int? // cards above it can't join

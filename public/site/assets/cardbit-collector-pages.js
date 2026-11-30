@@ -289,7 +289,14 @@
         return link(path+'/'+enc(name),'<span class="cg-tier-name">'+ctx.tierSymbol(name)+esc(name)+'</span><span>'+esc(chance)+'</span><span>'+esc(range)+'</span><span>'+count+icon('angle',12)+'</span>',
           'cg-tier-row','aria-label="'+esc(name+', pull odds '+chance+', Cardbit range '+range+', '+plural(count,'printing'))+'"');
       }).join('');
-      return info+stats+header+rows+'<p class="cg-note">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'+compareLink(p);
+      /* SITE: Gold and Wildcard may include played cards (Nov 29 2026). The pack says so; other packs are Near Mint only. */
+      const sitePack = root.CardbitStore?.site ? (get()?.packs || []).find(x => x.id === p.id) : null;
+      const played = sitePack && 'conditions' in sitePack && (sitePack.conditions == null || sitePack.conditions.some(c => String(c).toLowerCase() !== 'near mint'));
+      const allNm = d.available.every(c => !c.condition || String(c.condition).toLowerCase() === 'near mint');
+      const condNote = !sitePack ? '' : played || !allNm
+        ? '<p class="cg-note cg-cond-note"><strong>May include played cards.</strong> Cards in this pack can be Near Mint or a lower condition (Lightly Played through Damaged). Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition.</p>'
+        : '<p class="cg-note cg-cond-note">Every card in this pack is Near Mint.</p>';
+      return info+stats+header+rows+condNote+'<p class="cg-note">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'+compareLink(p);
     }
 
     function detailsForPack(p,pool=p,model,path='packs/'+enc(p.id)+'/pool') {

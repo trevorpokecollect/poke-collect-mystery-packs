@@ -10,7 +10,7 @@ import { priceKey } from "../core/stock.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { currentPoolVersion, restockHistory } from "../core/restock.server";
+import { allowedConditions, currentPoolVersion, restockHistory } from "../core/restock.server";
 import { subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -112,6 +112,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       title: p.title,
       priceBits: p.priceBits,
       cardsPerPack: p.cardsPerPack,
+      // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
+      conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
@@ -428,7 +430,7 @@ export async function recentPulls(db: PrismaClient, limit = 12) {
   for (const o of openings) {
     for (const c of copies.filter((x) => x.openingId === o.id)) {
       const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
-      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, image: v.image, tier: v.tier, packId: o.packId, at: o.revealedAt!.toISOString() });
+      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, packId: o.packId, at: o.revealedAt!.toISOString() });
     }
   }
   return pulls.slice(0, take);
