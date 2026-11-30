@@ -370,7 +370,7 @@
       g.save();
       if (W.shake > 0 && !S.reduced) { g.translate((Math.random() - .5) * W.shake, (Math.random() - .5) * W.shake); W.shake *= .88; if (W.shake < .3) W.shake = 0; }
       drawBg(now); drawPlatform(now);
-      if (W.dim > 0) { g.fillStyle = `rgba(0,0,0,${W.dim * (gpuBg ? .32 : .65)})`; g.fillRect(-20, -20, Wd + 40, Ht + 40); } // the nebula is already dark: dim less so the reveal stays colourful
+      if (W.dim > 0) { g.fillStyle = `rgba(0,0,0,${W.dim * (gpuBg ? .45 : .65)})`; g.fillRect(-20, -20, Wd + 40, Ht + 40); } // the nebula is already dark: dim less so the reveal stays colourful
       drawBeams(now); drawPack(now); drawCore(now); drawRing(now); drawRaster(); drawParticles(); drawFx();
       g.restore();
       if (visible && !document.hidden) requestAnimationFrame(frame); else running = false;

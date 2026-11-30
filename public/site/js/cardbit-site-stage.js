@@ -40,7 +40,7 @@ void main(){
     col=gas(p,t,d,r);
     vec2 dir=-p/24.; vec2 s=p; float acc=0.;
     for(int i=0;i<24;i++){ s+=dir; acc+=smoothstep(.45,.9,fbm(s*1.8+r*2.2))*(1.-float(i)/24.); }
-    col+=mix(TINT,vec3(1),.3)*acc/12.*(.35+uE*.9)*exp(-length(p)*1.2)*1.3;
+    col+=mix(TINT,vec3(1),.2)*acc/12.*(.3+uE*.3)*exp(-length(p)*1.2)*1.1;
     vec2 g=gl_FragCoord.xy/3.; vec2 id=floor(g); float st=h21(id); if(st>.996){ float tw=.5+.5*sin(uTime*(1.5+st*4.)+st*80.); col+=vec3(.85,.95,1.)*tw*smoothstep(.15,.6,length(p))*(1.-length(fract(g)-.5)*2.); }
     // haze settling on the horizon
   } else {
@@ -74,16 +74,18 @@ void main(){
     float zp=.32/max(hz-uPlat,.01); float fd=length(vec2(wx,z-zp));
     float fdw=fwidth(fd); float ring=fract(fd*.9-uTime*(.12+uE*.9)); float rw=max(.05,fdw*1.5*.9);
     float rings=smoothstep(.0,rw,ring)*smoothstep(rw*2.5,rw,ring)*exp(-fd*.45)*smoothstep(.55,1.1,fd);
-    col+=lc*rings*(.03+uE*.5+uB*.9)*fog;
+    col+=lc*rings*(.03+uE*.2+uB*.4)*fog;
     // pool of light under the pack + horizon edge
-    col+=TINT*(.2+uE*.35)*exp(-fd*fd*4.); // pool of light around the platform, on the floor plane
+    col+=TINT*(.05+uE*.08)*exp(-fd*fd*4.); // faint pool of light around the platform, on the floor plane
     float sd; vec2 sr; vec3 sky=gas(p,t,sd,sr);
     col=mix(sky,col,smoothstep(.0,.16,dep)); // no horizon line: the far floor dissolves into the nebula
   }
-  col+=TINT*(.22+uE*.5)*exp(-dot(p,p)*5.);
-  col+=uB*TINT*.6*exp(-dot(p,p)*1.5);
+  col+=TINT*(.1+uE*.14)*exp(-dot(p,p)*5.);
+  col+=uB*TINT*.3*exp(-dot(p,p)*1.5);
+  // readability scrim: keep the band around the platform (tier, Cardbits, card name, Signal Lock) dark (Trevor, Nov 30)
+  col*=1.-.55*exp(-pow((uv.y-uPlat+.015)/.085,2.))*exp(-pow((uv.x-uC.x)*asp/.42,2.));
   col*=1.-.55*pow(length(uv-.5)*1.25,2.2);
-  o=vec4(aces(col*1.5),1);
+  o=vec4(aces(col*(1.4-uE*.3)),1);
 }`,
   };
   const FX_FRAG = `#version 300 es
@@ -119,9 +121,9 @@ void main(){
     vec3 cc=uCoreCol;
     if(d<1.){ float z=sqrt(1.-d*d); vec2 q=D/max(r,1.)/(z+.35); q=rot(uT*.6)*q;
       float tb=fbm(q*2.6+uT*1.3)*.7+fbm(q*5.3-uT*2.)*.3;
-      vec3 orb=mix(cc,vec3(1),pow(z,2.5)*.85)*(.55+.9*tb); orb+=cc*pow(1.-z,2.)*1.6;
+      vec3 orb=mix(cc,vec3(1),pow(z,2.5)*.5)*(.45+.7*tb); orb+=cc*pow(1.-z,2.)*1.6;
       col+=orb*uCore.x; }
-    col+=cc*exp(-max(d-1.,0.)*2.)*.5*uCore.x*step(1.,d) + mix(cc,vec3(1),.4)*exp(-d*d*.9)*.25*uCore.x;
+    col+=cc*exp(-max(d-1.,0.)*2.)*.3*uCore.x*step(1.,d) + mix(cc,vec3(1),.3)*exp(-d*d*.9)*.15*uCore.x;
     // anamorphic flare
     col+=mix(cc,vec3(.75,.9,1.),.4)*exp(-abs(D.y)/(r*.07+1.))*exp(-abs(D.x)/(r*5.))*.5*uCore.x;
     // three orbit rings
@@ -144,12 +146,12 @@ void main(){
       float cl=clamp(th,-half_,half_); vec2 pt=R*vec2(cos(cl),sin(cl)); float sd=length(q-pt)-lw*.5;
       float g=uSegG[k]; vec3 c=uSeg[k];
       float core=smoothstep(1.,-1.,sd); float hot=smoothstep(1.,-1.,sd+lw*.28);
-      rc+=c*core*(g>0.?.85:1.)+mix(c,vec3(1),.5)*hot*g*.35+c*exp(-max(sd,0.)/(lw*.6))*g*.45+c*exp(-max(sd,0.)/(lw*2.5))*g*.12;
+      rc+=c*core*(g>0.?1.7:1.)+mix(c,vec3(1),.15)*hot*g*.12+c*exp(-max(sd,0.)/(lw*.6))*g*.3+c*exp(-max(sd,0.)/(lw*2.5))*g*.05;
     }
     // comet seek
     if(uRing2.y>0.){ float da=mod(uRing2.x-ang,6.2832); float tl=step(da,.55)*pow(1.-da/.55,2.);
-      float rr=abs(dist-(R-lw*.95)); rc+=vec3(1)*tl*exp(-rr*rr/(lw*lw*.06))*1.2+vec3(.6,.95,1.)*tl*exp(-rr/(lw*.8))*.5;
-      vec2 hp=uC+vec2(cos(uRing2.x),sin(uRing2.x))*(R-lw*.95); rc+=vec3(1)*exp(-length(P-hp)/(lw*.5))*.9; }
+      float rr=abs(dist-(R-lw*.95)); rc+=vec3(1)*tl*exp(-rr*rr/(lw*lw*.06))*.8+vec3(.6,.95,1.)*tl*exp(-rr/(lw*.8))*.25;
+      vec2 hp=uC+vec2(cos(uRing2.x),sin(uRing2.x))*(R-lw*.95); rc+=vec3(1)*exp(-length(P-hp)/(lw*.5))*.6; }
     col+=rc*uRing.x;
   }
   // ---------- shockwaves (chromatic edge + faint fill) ----------
@@ -231,11 +233,11 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     const path = (r, a0 = 0, a1 = Math.PI * 2, n = 72) => { g.beginPath(); for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, [x, y] = P(Math.cos(a) * R * r, Zp + Math.sin(a) * R * r); i ? g.lineTo(x, y) : g.moveTo(x, y); } };
     g.save(); g.globalCompositeOperation = 'lighter';
     const [, yF] = P(0, Zp - R), [, yB] = P(0, Zp + R), cy = (yF + yB) / 2;
-    const rg = g.createRadialGradient(L.cx, cy, 0, L.cx, cy, rx); rg.addColorStop(0, hexA(CY, .10 + .18 * e)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; path(1); g.fill();
-    g.strokeStyle = hexA(CY, .35 + .4 * e); g.lineWidth = 2; path(.78); g.stroke();
-    g.lineWidth = 3; for (let i = 0; i < 36; i++) { if (i % 3 === 0) continue; const a = i / 36 * Math.PI * 2 + (S.reduced ? 0 : t * .0004 * (1 + e * 3)); g.globalAlpha = .25 + .6 * e * (i % 2 ? 1 : .5); path(.95, a, a + .08, 4); g.stroke(); }
+    const rg = g.createRadialGradient(L.cx, cy, 0, L.cx, cy, rx); rg.addColorStop(0, hexA(CY, .05 + .07 * e)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; path(1); g.fill();
+    g.strokeStyle = hexA(CY, .28 + .22 * e); g.lineWidth = 2; path(.78); g.stroke();
+    g.lineWidth = 3; for (let i = 0; i < 36; i++) { if (i % 3 === 0) continue; const a = i / 36 * Math.PI * 2 + (S.reduced ? 0 : t * .0004 * (1 + e * 3)); g.globalAlpha = .2 + .35 * e * (i % 2 ? 1 : .5); path(.95, a, a + .08, 4); g.stroke(); }
     g.globalAlpha = 1;
-    if (e > 0) { const [xl, y] = P(-R * .78, Zp), [xr] = P(R * .78, Zp); const cg = g.createLinearGradient(0, y, 0, y - L.ph * 1.1); cg.addColorStop(0, hexA(CY, .16 * e)); cg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cg; g.beginPath(); g.moveTo(xl, y); g.lineTo(xr, y); g.lineTo(L.cx + (xr - L.cx) * .64, y - L.ph * 1.1); g.lineTo(L.cx - (xr - L.cx) * .64, y - L.ph * 1.1); g.fill(); }
+    if (e > 0) { const [xl, y] = P(-R * .78, Zp), [xr] = P(R * .78, Zp); const cg = g.createLinearGradient(0, y, 0, y - L.ph * 1.1); cg.addColorStop(0, hexA(CY, .07 * e)); cg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cg; g.beginPath(); g.moveTo(xl, y); g.lineTo(xr, y); g.lineTo(L.cx + (xr - L.cx) * .64, y - L.ph * 1.1); g.lineTo(L.cx - (xr - L.cx) * .64, y - L.ph * 1.1); g.fill(); }
     g.restore(); return true;
   }
 
@@ -260,6 +262,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (W.scanOn && W.scan < 1 && W.pack?.box) { const y = W.pack.box.y + L.ph * W.scan, bw = L.pw * 1.5; gl.uniform4f(U.uScan, 1, y, bw, L.ph * .13); gl.uniform2f(U.uScanW, L.cx - bw / 2, L.cx + bw / 2); } else gl.uniform4f(U.uScan, 0, 0, 0, 0);
     const r = W.raster; if (r && r.line < 1) { const x = L.cx - L.cw / 2, y = L.cy - L.ch / 2; gl.uniform4f(U.uRast, 1, y + L.ch * r.line, 0, 0); gl.uniform4f(U.uRastR, x, y, L.cw, L.ch); gl.uniform3fv(U.uRastCol, rgb(r.color)); } else gl.uniform4f(U.uRast, 0, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (W.ring.a > 0) { const lw = Math.max(6, R * .085); g.save(); g.globalAlpha = W.ring.a * Math.max(0, 1 - W.ring.shatter * 5) * .8; g.strokeStyle = 'rgba(2,9,13,.85)'; g.lineWidth = lw * 3.4; g.beginPath(); g.arc(L.cx, L.cy, R, 0, Math.PI * 2); g.stroke(); g.restore(); } // dark track under the ring: tier colours stay readable on a bright nebula
     g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, Wd, Ht); g.restore();
     return true;
   }
