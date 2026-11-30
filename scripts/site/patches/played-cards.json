@@ -1,0 +1,60 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  const cardSet = card => card.set || card.setName || '';\n",
+   "  const cardSet = card => card.set || card.setName || '';\n  /* SITE: played cards (Nov 29 2026, Gold + Wildcard pools). Near Mint shows no tag; anything lower gets a short one. */\n  const COND_SHORT = {'lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'};\n  const condShort = card => COND_SHORT[String(card?.condition || '').trim().toLowerCase()] || '';\n  const condBadge = card => { const s = condShort(card); return s ? '<span class=\"cb-cond-badge\" title=\"'+esc(card.condition)+'\"><span class=\"cb-sr\">Condition: '+esc(card.condition)+'</span><span aria-hidden=\"true\">'+s+'</span></span>' : ''; };\n"
+  ],
+  [
+   "    const meta = [tierMarkup(card), esc(isChase ? card.number || cardSet(card) : packTitle(pack))]\n",
+   "    const meta = [tierMarkup(card), condBadge(card), esc(isChase ? card.number || cardSet(card) : packTitle(pack))]\n"
+  ],
+  [
+   "    const description = [cardName(card), isChase ? cardSet(card) : packTitle(pack), isChase ? card.printing : '', tierLabel,\n",
+   "    const description = [cardName(card), isChase ? cardSet(card) : packTitle(pack), isChase ? card.printing : '', condShort(card) ? card.condition : '', tierLabel,\n"
+  ],
+  [
+   "    return link(route,art(c,eager)+'<div class=\"cb-card-title\"><h3>'+esc(cardName(c))+'</h3></div>'+(route.startsWith('vault/')?'':tierMarkup(c))+'<small>'+esc(meta||cardSet(c))+'</small>'+(tail?'<div class=\"cb-card-tail\">'+tail+'</div>':''),'cb-card-tile');\n",
+   "    return link(route,art(c,eager)+'<div class=\"cb-card-title\"><h3>'+esc(cardName(c))+'</h3></div>'+(route.startsWith('vault/')?'':tierMarkup(c))+condBadge(c)+'<small>'+esc(meta||cardSet(c))+'</small>'+(tail?'<div class=\"cb-card-tail\">'+tail+'</div>':''),'cb-card-tile');\n"
+  ]
+ ],
+ "cardbit-opening.js": [
+  [
+   "    function label(card){return String(card?.name||card?.title||'Card');}\n",
+   "    function label(card){return String(card?.name||card?.title||'Card');}\n    /* SITE: a played card (Gold/Wildcard pools, Nov 29 2026) names its condition; Near Mint stays unlabelled. */\n    function playedCondition(card){const c=String(card?.condition||'').trim();return c&&c.toLowerCase()!=='near mint'?c:'';}\n"
+  ],
+  [
+   "      player.querySelector('.cbop-hint').textContent=[card?.set,card?.number,card?.printing].filter(Boolean).join(' · ')||'Move Across the Card to Inspect It.';\n",
+   "      player.querySelector('.cbop-hint').textContent=[card?.set,card?.number,card?.printing,playedCondition(card)].filter(Boolean).join(' · ')||'Move Across the Card to Inspect It.';\n"
+  ],
+  [
+   "        const details=[card.set,card.number].filter(Boolean).join(' · ');\n",
+   "        const details=[card.set,card.number,playedCondition(card)].filter(Boolean).join(' · ');\n"
+  ]
+ ],
+ "cardbit-collector-pages.js": [
+  [
+   "      return info+stats+header+rows+'<p class=\"cg-note\">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'+compareLink(p);\n",
+   "      /* SITE: Gold and Wildcard may include played cards (Nov 29 2026). The pack says so; other packs are Near Mint only. */\n      const sitePack = root.CardbitStore?.site ? (get()?.packs || []).find(x => x.id === p.id) : null;\n      const played = sitePack && 'conditions' in sitePack && (sitePack.conditions == null || sitePack.conditions.some(c => String(c).toLowerCase() !== 'near mint'));\n      const allNm = d.available.every(c => !c.condition || String(c.condition).toLowerCase() === 'near mint');\n      const condNote = !sitePack ? '' : played || !allNm\n        ? '<p class=\"cg-note cg-cond-note\"><strong>May include played cards.</strong> Cards in this pack can be Near Mint or a lower condition (Lightly Played through Damaged). Each card\\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition.</p>'\n        : '<p class=\"cg-note cg-cond-note\">Every card in this pack is Near Mint.</p>';\n      return info+stats+header+rows+condNote+'<p class=\"cg-note\">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'+compareLink(p);\n"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "      <p>Cardbit has five packs. Each one pulls from its own pool of real Pokémon cards, and <strong>every pack guarantees at least one physical card</strong>. A Booster gives you five cards, and <strong>they're always five different cards</strong>: a pack never holds two copies of the same printing. Mystery, Gold, Japanese and Wildcard packs give you one card each.</p>\n",
+   "      <p>Cardbit has five packs. Each one pulls from its own pool of real Pokémon cards, and <strong>every pack guarantees at least one physical card</strong>. A Booster gives you five cards, and <strong>they're always five different cards</strong>: a pack never holds two copies of the same printing. Mystery, Gold, Japanese and Wildcard packs give you one card each.</p>\n      <p><strong>Card condition:</strong> Mystery, Booster and Japanese packs hold Near Mint cards only. Gold and Wildcard packs can also hold played cards (Lightly Played, Moderately Played, Heavily Played or Damaged). A played card shows its condition on the reveal, on the pack page and in My Vault, and its Cardbit value and buyback offer use the price for that condition.</p>\n"
+  ],
+  [
+   "              <span class=\"hiw-tags\"><i>Modern</i><i>Vintage</i><i>English</i><i>Japanese</i></span>\n",
+   "              <span class=\"hiw-tags\"><i>Modern</i><i>Vintage</i><i>English</i><i>Japanese</i><i>Any Condition</i></span>\n"
+  ],
+  [
+   "      <!--plan:start--><details><summary>How Do I Cancel {{PLAN_NAME}}?</summary><p>Go to the <a href=\"{{PLAN_PATH}}\">{{PLAN_NAME}}</a> page and choose Cancel Renewal, or email Support@cardbit.com. Cancel at least a day before your renewal date to avoid the next charge. You won't be charged again, Cardbits already added stay in your balance, and your perks last until the end of the month you paid for.</p></details><!--plan:end-->\n",
+   "      <!--plan:start--><details><summary>How Do I Cancel {{PLAN_NAME}}?</summary><p>Go to the <a href=\"{{PLAN_PATH}}\">{{PLAN_NAME}}</a> page and choose Cancel Renewal, or email Support@cardbit.com. Cancel at least a day before your renewal date to avoid the next charge. You won't be charged again, Cardbits already added stay in your balance, and your perks last until the end of the month you paid for.</p></details><!--plan:end-->\n      <details><summary>Can a Pack Give Me a Played Card?</summary><p>Only Gold and Wildcard packs. Their pools can include cards below Near Mint, and each one is labelled with its condition (LP, MP, HP or DMG) when you pull it and in My Vault. Mystery, Booster and Japanese packs are Near Mint only. A played card is valued at the price for its condition, so its buyback offer reflects that condition too.</p></details>\n"
+  ]
+ ],
+ "policies.html": [
+  [
+   "<p><strong>5.2 Pools, odds and value.</strong> Each pack page lists the card pool, the rarity tiers and the current odds for each tier, which are calculated from the complete packs that remain unclaimed in that pool. Odds change as packs are opened and when a pool is restocked. Cardbit may add cards to a pool (including new stock and cards sold back to Cardbit) or remove cards from it, but only in a published restock: each restock creates a numbered pool version, shown on the pack page with every card it contains and a SHA-256 fingerprint, and each opening records the pool version it was drawn from. Each paid opening is drawn with a committed server seed, your client seed and an opening number, and you can verify the draw after revealing the seed on the Verified Shuffle page. A multi-card pack never contains two copies of the same printing; if a pool does not have enough different cards left to fill a pack, that pack is unavailable until the next restock. <strong>Packs have no minimum card value.</strong> You can search the pool on each pack page to see every card it contains, including the lowest-valued card, before you buy. Tiers are assigned by each card's value rank within its current pool; tier cutoffs are updated at each published restock and once a day as prices change, and a pulled card keeps the tier it had when pulled. Any reference values, rarity names or tier labels are for information only and are not a promise of any value or resale price. Cards in a pool may vary by language, set, printing, finish and condition as listed.</p>\n",
+   "<p><strong>5.2 Pools, odds and value.</strong> Each pack page lists the card pool, the rarity tiers and the current odds for each tier, which are calculated from the complete packs that remain unclaimed in that pool. Odds change as packs are opened and when a pool is restocked. Cardbit may add cards to a pool (including new stock and cards sold back to Cardbit) or remove cards from it, but only in a published restock: each restock creates a numbered pool version, shown on the pack page with every card it contains and a SHA-256 fingerprint, and each opening records the pool version it was drawn from. Each paid opening is drawn with a committed server seed, your client seed and an opening number, and you can verify the draw after revealing the seed on the Verified Shuffle page. A multi-card pack never contains two copies of the same printing; if a pool does not have enough different cards left to fill a pack, that pack is unavailable until the next restock. <strong>Packs have no minimum card value.</strong> You can search the pool on each pack page to see every card it contains, including the lowest-valued card, before you buy. Tiers are assigned by each card's value rank within its current pool; tier cutoffs are updated at each published restock and once a day as prices change, and a pulled card keeps the tier it had when pulled. Any reference values, rarity names or tier labels are for information only and are not a promise of any value or resale price. Cards in a pool may vary by language, set, printing, finish and condition as listed. Mystery, Booster and Japanese pools hold Near Mint cards only; Gold and Wildcard pools may also hold played cards (Lightly Played, Moderately Played, Heavily Played or Damaged). Each card's condition is shown on the pack page, on the reveal and in My Vault, and its Cardbit value and buyback offer are based on the price for that condition.</p>\n"
+  ]
+ ]
+}

@@ -324,6 +324,11 @@ async function section(file, settings = {}) {
 
 // Site-only page wording. Rule (Trevor, Nov 24): any site change that affects How It Works or Policies
 // updates them in the same change. Each anchor must exist, so a theme rewrite fails loudly here.
+// Played cards in Gold and Wildcard pools (Trevor, Nov 29 2026): condition tags, Edition Guide note, How It Works
+// and Policies copy. Kept as exact [from, to] pairs applied after every other patch for that file.
+const PLAYED_CARDS = JSON.parse(readFileSync(join(here, 'patches/played-cards.json'), 'utf8'));
+for (const name of ['cardbit-storefront.js', 'cardbit-opening.js', 'cardbit-collector-pages.js']) (PATCHES[name] ||= []).push(...PLAYED_CARDS[name]);
+
 const PAGE_COPY = {
   'how-it-works.html': [
     // Open Another / Another Demo Opening on the results screen (Trevor, Nov 29).
@@ -395,6 +400,7 @@ const PAGE_COPY = {
   ],
 };
 
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...PLAYED_CARDS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
