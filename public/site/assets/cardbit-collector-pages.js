@@ -128,9 +128,8 @@
     }
     function tiles(cards) {
       return '<div class="cb-card-grid cc-vault-grid">' + cards.map(c => {
-        const quote = get().mode==='shopper-test' && (root.CardbitStore?.site ? root.CardbitSite?.marketLabel?.(c) : root.CardbitVaultMarket?.label(c));
-        const market = quote ? '<small class="cb-vault-market" title="'+esc(quote.date)+'">TCGplayer Market '+esc(quote.amount)+'</small>' : '';
-        return cardTile(c,'vault/'+enc(c.id),metadata(c),market+ctx.vaultStatusIcon(c));
+        // No per-card TCGplayer market on Vault tiles (Trevor, Nov 30 2026); only the Vault total shows market value.
+        return cardTile(c,'vault/'+enc(c.id),metadata(c),ctx.vaultStatusIcon(c));
       }).join('') + '</div>';
     }
     let vaultSearch = '';

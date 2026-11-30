@@ -113,7 +113,9 @@ describe("Cardbit site pages", () => {
     expect(js).toContain('<span class="cbh-bits">');
     // Round 2: no pack tile tags, Vault market data from /api/portfolio, copy matches the free-shipping rule.
     expect(js).toContain("(site() ? '' : categoryTags(pack.id,true))");
-    expect(readFileSync("public/site/assets/cardbit-collector-pages.js", "utf8")).toContain("root.CardbitSite?.marketLabel?.(c)");
+    // Nov 30 2026: no per-card TCGplayer market on Vault tiles or the Vault copy page (only the Vault total).
+    expect(readFileSync("public/site/assets/cardbit-collector-pages.js", "utf8")).not.toContain("TCGplayer Market");
+    expect(js).not.toContain("['TCGplayer Market'");
     for (const f of ["how-it-works.html", "policies.html"]) expect(readFileSync("app/site/partials/" + f, "utf8")).not.toMatch(/more than 30 cards|over 30 cards/i);
   });
 });
