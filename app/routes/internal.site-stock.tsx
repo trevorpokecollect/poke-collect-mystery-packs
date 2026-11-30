@@ -23,6 +23,8 @@
 //      {intent:"relink", copyId, product:{game,setName,number,finish,language,name,title,tcgplayerId,image}, priceBits?, buybackBits?}
 //      switches an unsold Draft/Active copy to the right TCGplayer product (same set/number/finish/language), logged
 //      {intent:"boxes"} cards and slots used per box (Card Broker box claiming)
+//      {intent:"unlimited-images", images:[{tcgplayerId, image}]} points Unlimited copies of those cards at Card Broker's
+//        stamp-free picture (Trevor, Nov 30 2026: Unlimited listings showed the 1st Edition stamp) → {updated}
 //      Prize pools (Trevor, Nov 26): Daily Spin pools (kind "spin") and the Spark Shop (kind "sparks") come back from
 //      "restocks" with kind + fill; "pack-ev" also takes fillTargets [{minBits, maxBits|null, count}] for them.
 //      {intent:"spin-table"} → Daily Spin prize table (results, odds, pool size, card cap per spin)
@@ -31,7 +33,7 @@ import { listingGuide } from "../site/core/listing-guide.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
-import { DeskError, boxSummary, fixPooledCopy, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice } from "../site/core/stock-desk.server";
+import { DeskError, boxSummary, fixPooledCopy, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
 import { SpinTableError, saveSiteSpinTier, siteSpinTableView } from "../site/rewards/spin-table.server";
@@ -122,6 +124,8 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       case "remove":
         return Response.json({ ok: true, ...(await removeCopies(db, actor, b.copyIds, b.reason)) });
+      case "unlimited-images":
+        return Response.json({ ok: true, ...(await setUnlimitedImages(db, b.images)) });
       case "boxes":
         return Response.json({ ok: true, boxes: await boxSummary(db) }, { headers: { "Cache-Control": "no-store" } });
       case "slot":

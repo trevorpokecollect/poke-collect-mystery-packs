@@ -456,3 +456,35 @@ export async function stockValue(db: PrismaClient) {
   }
   return out;
 }
+
+/**
+ * Unlimited pictures (Trevor, Nov 30 2026): "cards that we list as Unlimited show the Unlimited version and not the 1st
+ * edition version ... for the current and future listings." TCGplayer's one picture per vintage card usually shows the
+ * 1st Edition stamp. Card Broker keeps a stamp-free copy (served at <card broker>/card-image/unlimited/<id>.jpg) and
+ * sends new listings with it; this points copies listed earlier at it. Only Unlimited printings of each TCGplayer id
+ * change (1st Edition copies keep the stamped picture), every status (vault, pulls, orders and shipments show it too).
+ */
+export async function setUnlimitedImages(db: PrismaClient, raw: unknown) {
+  if (!Array.isArray(raw) || raw.length > 250) throw new DeskError("Send up to 250 pictures at a time.");
+  let updated = 0;
+  for (const item of raw as Array<Record<string, unknown>>) {
+    const id = Number(item?.tcgplayerId);
+    const image = typeof item?.image === "string" ? item.image : "";
+    let url: URL | null = null;
+    try { url = new URL(image); } catch { url = null; }
+    const m = url && url.protocol === "https:" && !url.search && !url.hash && image.length <= 300 ? /^\/card-image\/unlimited\/(\d{1,10})\.jpg$/.exec(url.pathname) : null;
+    if (!Number.isSafeInteger(id) || id <= 0 || !m || Number(m[1]) !== id) throw new DeskError("Each picture needs its TCGplayer id and its Unlimited picture link.");
+    const copies = await db.siteCopy.findMany({
+      where: { tcgplayerId: id, kind: "card", finish: { contains: "Unlimited", mode: "insensitive" }, NOT: { image } },
+      select: { id: true },
+    });
+    if (!copies.length) continue;
+    const ids = copies.map((c) => c.id);
+    await db.$transaction([
+      db.siteCopy.updateMany({ where: { id: { in: ids } }, data: { image } }),
+      db.siteShipmentItem.updateMany({ where: { copyId: { in: ids } }, data: { image } }),
+    ]);
+    updated += ids.length;
+  }
+  return { updated };
+}
