@@ -1,0 +1,46 @@
+{
+ "cardbit-collector-pages.js": [
+  [
+   "    const held = () => inventory().filter(c => c.status === 'held');\n",
+   "    const held = () => inventory().filter(c => c.status === 'held');\n    // A copy still belongs to the customer while held, in a shipment or shipped. Sold-back copies stay in the opening\n    // record as history only and never show as Vault cards (Trevor, Nov 30 2026).\n    const owns = c => c.status === 'held' || c.status === 'shipping' || c.status === 'shipped';\n    const soldBack = c => c.status === 'returned' || c.status === 'sold';\n    function soldBits(o) {\n      const ids = new Set((o.cards || []).filter(soldBack).map(c => String(c.id)));\n      return (get().history || []).filter(h => h.kind === 'BUYBACK' && h.ref && ids.has(String(h.ref))).reduce((sum, h) => sum + (Number(h.delta) || 0), 0);\n    }\n"
+  ],
+  [
+   "      } else if (recent || held().length) {\n        const cards = recent ? recent.cards : held();\n        hero = feature('Latest Additions',recent ? packTitle({id:recent.packId}) : 'Your Latest Cards',\n          recent ? plural(cards.length,'card') + ' in This Opening.' : plural(cards.length,'held card') + ' in Your Collection.',\n          action(recent ? 'vault/opening/' + enc(recent.id) : 'vault','View in My Vault'),fan(cards));\n      } else {",
+   "      } else if (recentHeld.length || held().length) {\n        // Only copies still held in the Vault appear here (Trevor, Nov 30 2026).\n        const fromOpening = recentHeld.length > 0;\n        const cards = fromOpening ? recentHeld : held();\n        const sold = fromOpening ? recent.cards.filter(soldBack).length : 0;\n        hero = feature('Latest Additions',fromOpening ? packTitle({id:recent.packId}) : 'Your Latest Cards',\n          fromOpening ? plural(cards.length,'card') + ' From This Opening ' + (cards.length === 1 ? 'Is' : 'Are') + ' in Your Vault.' + (sold ? ' ' + plural(sold,'card') + ' Sold Back.' : '')\n            : plural(cards.length,'held card') + ' in Your Collection.',\n          action(fromOpening ? 'vault/opening/' + enc(recent.id) : 'vault','View in My Vault'),fan(cards));\n      } else if (recent) {\n        // Latest opening was fully sold back (or left the Vault): show what happened, never the cards as if still held.\n        const bits = soldBits(recent);\n        hero = feature('Latest Opening',packTitle({id:recent.packId}),\n          bits ? 'You Sold Back This Opening for ' + bits.toLocaleString('en-US') + ' Cardbits. Nothing From It Is in Your Vault Now.'\n            : 'Nothing From This Opening Is in Your Vault Now.',\n          action('openings/' + enc(recent.id),'View Result') + action('packs','Open a Pack','cb-secondary'),cover({id:recent.packId}));\n      } else {"
+  ],
+  [
+   "      const recent = openings().find(o => !o.sealed && !o.reversed);\n",
+   "      const recent = openings().find(o => !o.sealed && !o.reversed);\n      const recentHeld = recent ? recent.cards.filter(c => c.status === 'held') : [];\n"
+  ],
+  [
+   "      if (scope === 'opening') return byId(openings(),openingId)?.cards || [];\n",
+   "      if (scope === 'opening') return (byId(openings(),openingId)?.cards || []).filter(owns);\n"
+  ],
+  [
+   "      if (terms.length) return empty('No Matching Cards','Try a Different Card Name, Set or Number.') + btn('clear-vault','Clear Search','cb-secondary');\n",
+   "      if (terms.length) return empty('No Matching Cards','Try a Different Card Name, Set or Number.') + btn('clear-vault','Clear Search','cb-secondary');\n      if (scope === 'opening') return empty('No Cards From This Opening in Your Vault','These Cards Were Sold Back for Cardbits.','View Result','openings/' + enc(openingId),'pack');\n"
+  ],
+  [
+   "        (opening ? '<div class=\"cc-filter-note\">' + esc(plural(opening.cards.length,'card')) + ' from This Opening ' +\n          link('vault','View All Cards','cb-textlink') + '</div>'",
+   "        (opening ? '<div class=\"cc-filter-note\">' + esc(plural(opening.cards.filter(owns).length,'card')) + ' from This Opening' +\n          (opening.cards.some(soldBack) ? ' · ' + esc(plural(opening.cards.filter(soldBack).length,'card')) + ' Sold Back ' + link('openings/' + enc(opening.id),'View Result','cb-textlink') : ' ') +\n          link('vault','View All Cards','cb-textlink') + '</div>'"
+  ]
+ ],
+ "cardbit-storefront.js": [
+  [
+   "  const isHeld = c => c.status==='held';\n",
+   "  const isHeld = c => c.status==='held';\n  /* SITE */ const inVault = c => c.status==='held'||c.status==='shipping'||c.status==='shipped';\n"
+  ],
+  [
+   "<p class=\"cb-kicker\">Vault Copy</p>",
+   "<p class=\"cb-kicker\">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p>"
+  ],
+  [
+   "(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':'This Copy Was Returned for Cardbits.')",
+   "(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')"
+  ],
+  [
+   "link('vault/opening/'+enc(o.id),'View These '+o.cards.length+' in My Vault'+icon('arrow'),'cb-primary')",
+   "(/* SITE */ o.cards.some(inVault)?link('vault/opening/'+enc(o.id),'View These '+o.cards.filter(inVault).length+' in My Vault'+icon('arrow'),'cb-primary'):'')"
+  ]
+ ]
+}

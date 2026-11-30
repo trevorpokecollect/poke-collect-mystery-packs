@@ -216,7 +216,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
         tracking: s.trackingNumber ? { number: s.trackingNumber, url: s.trackingUrl, carrier: s.carrier } : null,
       };
     }),
-    history: ledger.map((l) => ({ id: l.id, at: l.createdAt.toISOString(), label: l.note || l.kind, delta: l.delta, kind: l.kind })),
+    history: ledger.map((l) => ({ id: l.id, at: l.createdAt.toISOString(), label: l.note || l.kind, delta: l.delta, kind: l.kind, ref: l.ref })), // ref = copy id on BUYBACK rows (My Account sold-back total)
     orders: ledger
       .filter((l) => l.kind === "PACK" || l.kind === "SINGLE")
       .map((l) => ({ id: l.ref || l.id, at: l.createdAt.toISOString(), label: l.note || l.kind, status: "Paid", amount: -l.delta })),

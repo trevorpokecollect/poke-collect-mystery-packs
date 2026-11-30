@@ -353,6 +353,10 @@ for (const name of Object.keys(PRODUCT_CARDS)) (PATCHES[name] ||= []).push(...PR
 // Multi-pack buying + back-to-back openings (Trevor, Nov 30 2026): quantity picker, rip/ route, Open All sealed packs.
 const MULTI_PACK = JSON.parse(readFileSync(join(here, 'patches/multi-pack.json'), 'utf8'));
 for (const name of ['cardbit-storefront.js', 'cardbit-collector-pages.js']) (PATCHES[name] ||= []).push(...MULTI_PACK[name]);
+// Held-only Vault views (Trevor, Nov 30 2026): My Account Latest Additions, vault/opening and the copy page never show a
+// sold-back copy as held. Applied after the multi-pack pairs.
+const HELD_ONLY = JSON.parse(readFileSync(join(here, 'patches/held-only.json'), 'utf8'));
+for (const name of Object.keys(HELD_ONLY)) (PATCHES[name] ||= []).push(...HELD_ONLY[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
