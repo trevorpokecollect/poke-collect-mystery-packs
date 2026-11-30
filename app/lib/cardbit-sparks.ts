@@ -1,9 +1,9 @@
 /**
  * Sparks: Cardbit's consolation currency. When a paid pack's pulled buyback value is below the
- * Cardbits paid, the customer earns 5% of the gap as Sparks. Sparks have no cash value, cannot be
+ * Cardbits paid, the customer earns 2% of the gap as Sparks (5% until Nov 30 2026). Sparks have no cash value, cannot be
  * transferred and are spent only in the Spark Shop.
  */
-export const SPARK_RATE_PERCENT = 5;
+export const SPARK_RATE_PERCENT = 2;
 
 /** Sparks for one paid opening. Values are whole Cardbits. */
 export function sparksForOpening(paidCardbits: number, pulledValueCardbits: number) {

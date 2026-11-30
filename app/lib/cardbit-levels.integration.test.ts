@@ -50,25 +50,25 @@ describe.skipIf(!url)("Cardbit levels integration", () => {
     await recordFunding(db, shop, { id: "lv-fund-" + randomUUID(), customerId: qa, amount: 3000 });
     const buy = { action: "pack" as const, id: s.id, requestId: randomUUID(), amount: 1000, version: live.commitHash! };
     await Promise.all([walletAction(db, shop, qa, buy), walletAction(db, shop, qa, buy)]);
-    expect((await rewardsView(db, shop, qa)).xp).toBe(20);
+    expect((await rewardsView(db, shop, qa)).xp).toBe(10);
     await walletAction(db, shop, qa, { ...buy, requestId: randomUUID() });
-    expect((await rewardsView(db, shop, qa)).xp).toBe(40);
+    expect((await rewardsView(db, shop, qa)).xp).toBe(20);
     expect((await rewardsView(db, shop, other)).xp).toBe(0);
-    // No active buyback offer for the pulled card, so each 1,000 Cardbit opening earns 50 Sparks, once.
-    expect((await sparksView(db, shop, qa)).balance).toBe(100);
+    // No active buyback offer for the pulled card, so each 1,000 Cardbit opening earns 20 Sparks, once.
+    expect((await sparksView(db, shop, qa)).balance).toBe(40);
     expect((await sparksView(db, shop, other)).balance).toBe(0);
     const firstKey = qa + "/" + buy.requestId;
     await Promise.all([1, 2].map(() => db.$transaction((tx) => reverseSparks(tx, shop, firstKey, "refund"))));
-    expect((await sparksView(db, shop, qa)).balance).toBe(50);
+    expect((await sparksView(db, shop, qa)).balance).toBe(20);
     vi.stubEnv("CARDBIT_SPARKS", "off");
     await walletAction(db, shop, qa, { ...buy, requestId: randomUUID() });
-    expect((await sparksView(db, shop, qa)).balance).toBe(50);
+    expect((await sparksView(db, shop, qa)).balance).toBe(20);
     vi.stubEnv("CARDBIT_SPARKS", "on");
 
     const key = "pack:" + qa + "/" + buy.requestId;
     await Promise.all([1, 2].map(() => db.$transaction((tx) => reverseXp(tx, shop, key, "refund"))));
     await db.$transaction((tx) => reverseXp(tx, shop, key, "refund"));
-    expect((await rewardsView(db, shop, qa)).xp).toBe(40); // three openings (60) minus one reversal
+    expect((await rewardsView(db, shop, qa)).xp).toBe(20); // three openings (30) minus one reversal
   });
 
   it("checks in once per Central day and tracks the streak", async () => {

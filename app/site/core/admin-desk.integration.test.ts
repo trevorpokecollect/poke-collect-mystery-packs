@@ -101,7 +101,7 @@ describe.skipIf(!url)("staff tools", () => {
       const o2 = await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
       expect(await balanceOf(db, customer.id)).toBe(8000);
       const before = await storeState(db, customer);
-      expect(before.account?.level?.xp).toBe(40);
+      expect(before.account?.level?.xp).toBe(20);
 
       const detail = await orderDetail(db, "PACK", o1.openingId);
       expect(detail.actions).toMatchObject({ canReversePack: true });
@@ -112,7 +112,7 @@ describe.skipIf(!url)("staff tools", () => {
       const copy = await db.siteCopy.findFirstOrThrow({ where: { openingId: String(o1.openingId) } });
       expect(copy).toMatchObject({ status: "DRAFT", ownerId: null, autoRestock: true });
       const after = await storeState(db, customer);
-      expect(after.account?.level?.xp).toBe(20);
+      expect(after.account?.level?.xp).toBe(10);
       expect(after.openings.find((o) => o.id === o1.openingId)).toMatchObject({ reversed: true, cards: [] });
       expect(after.binder.some((c) => c.id === copy.id)).toBe(false);
       expect((await listOrders(db, { type: "PACK" })).orders.find((o) => o.id === o1.openingId)?.status).toBe("Reversed");

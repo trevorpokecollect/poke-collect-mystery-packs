@@ -4,21 +4,26 @@
  */
 
 /**
- * XP earned per action. 2 XP per US$1 of Cardbits spent on a paid pack (100 Cardbits = $1), no flat
- * amount per pack, so recycled buyback Cardbits can't farm levels cheaply. Check-ins stay small.
+ * XP earned per action. 1 XP per US$1 of Cardbits spent on a paid pack (100 Cardbits = $1), no flat
+ * amount per pack. Halved Nov 30 2026 (Trevor) once instant Sell Back made it easy to re-spend the same
+ * Cardbits; sell-backs still count as spend, since they are how Cardbit earns. Check-ins stay small.
  */
 export const XP_RULES = {
-  perCardbitsSpent: 2 / 100,
+  perCardbitsSpent: 1 / 100,
   perPackOpened: 0,
   dailyCheckIn: 5,
 } as const;
 
 export const MAX_LEVEL = 50;
 
-/** Total XP needed to reach a level: n³ + 9n² + 10n with n = level - 1. Level 1 starts at 0, Level 2 is 20, Level 50 is 139,748. */
+/**
+ * Total XP needed to reach a level: 2 × (n³ + 9n² + 10n) with n = level - 1. Level 1 starts at 0, Level 2 is 40,
+ * Level 5 is 496, Level 10 is 3,096, Level 50 is 279,496. Doubled Nov 30 2026 (Trevor); existing XP was doubled
+ * once by migration 20261130180000_site_xp_double so nobody lost a level.
+ */
 export function xpForLevel(level: number) {
   const n = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL) - 1;
-  return n * n * n + 9 * n * n + 10 * n;
+  return 2 * (n * n * n + 9 * n * n + 10 * n);
 }
 
 export function levelForXp(xp: number) {

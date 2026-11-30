@@ -3,6 +3,7 @@
  */
 import policies from "./partials/policies.html?raw";
 import { robotsTags } from "./seo.server";
+import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, shareMeta, pulseTag, passTag } from "./shell.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
@@ -200,7 +201,7 @@ export function sparkShopPage(v: SparkShopView): string {
       : `<div class="sx-empty"><p><b>The Spark Shop Is Restocking.</b></p><p>New cards are added regularly. Your Sparks stay in your account until you spend them.</p></div>`;
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main class="sx" id="cbp-main" tabindex="-1">
 <section class="sx-hero"><div><h1>${spark(40)}Spark Shop</h1><p>Trade your Sparks for real cards. Prices are about <b>500 Sparks for every $1</b> of card value, and each card ships from our vault like any other.</p></div>${balance}</section>
-<ul class="sx-earn"><li><b>Low Pulls Earn Sparks</b>When a paid pack's cards are worth less than you paid, you get 5% of the difference.</li><li><b>Daily Spins</b>Free spins on the <a href="/rewards">Rewards</a> page can land on Sparks.</li><li><b>Pack Pass Bonus</b><a href="/pass">Pack Pass</a> members earn extra Sparks on paid packs.</li></ul>
+<ul class="sx-earn"><li><b>Low Pulls Earn Sparks</b>When a paid pack's cards are worth less than you paid, you get ${SPARK_RATE_PERCENT}% of the difference.</li><li><b>Daily Spins</b>Free spins on the <a href="/rewards">Rewards</a> page can land on Sparks.</li><li><b>Pack Pass Bonus</b><a href="/pass">Pack Pass</a> members earn extra Sparks on paid packs.</li></ul>
 ${notice}${confirm}
 <div class="sx-head"><h2>Cards Available</h2><span>${v.open ? fmtN(v.cards.reduce((a, c) => a + c.left, 0)) + " Cards" : ""}</span></div>
 ${list}

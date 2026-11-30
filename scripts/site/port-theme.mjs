@@ -347,6 +347,15 @@ for (const name of ['cardbit-storefront.js', 'cardbit-collector-pages.js']) (PAT
 
 const PAGE_COPY = {
   'how-it-works.html': [
+    // XP and Sparks rebalance for the instant Sell Back loop (Trevor, Nov 30): 1 XP per 100 Cardbits, levels need 2x XP, Sparks 2% of the gap.
+    ["you earn <strong>Sparks</strong> equal to <strong>5% of the difference</strong>.</p>", "you earn <strong>Sparks</strong> equal to <strong>2% of the difference</strong>.</p>"],
+    ["<span>600 × 5% =</span>\n          <b><img src=\"/site/assets/cardbit-sparks.svg\" alt=\"\" width=\"34\" height=\"34\" loading=\"lazy\">30 Sparks</b>", "<span>600 × 2% =</span>\n          <b><img src=\"/site/assets/cardbit-sparks.svg\" alt=\"\" width=\"34\" height=\"34\" loading=\"lazy\">12 Sparks</b>"],
+    ["<li><b>+2 XP</b><span>for every 100 Cardbits you spend opening paid packs</span></li>", "<li><b>+1 XP</b><span>for every 100 Cardbits you spend opening paid packs, including Cardbits from sell-backs</span></li>"],
+    ["<small>73,398 XP</small>", "<small>146,796 XP</small>"],
+    ["<small>32,248 XP</small>", "<small>64,496 XP</small>"],
+    ["<small>10,298 XP</small>", "<small>20,596 XP</small>"],
+    ["<small>1,548 XP</small>", "<small>3,096 XP</small>"],
+    ["<small>248 XP</small>", "<small>496 XP</small>"],
     // Instant Sell Back on results + My Vault multi-select (Trevor, Nov 30).
     ["shown in Cardbits on the card in your Vault. Tap <strong>Sell Back</strong>, confirm the offer, and the Cardbits land in your balance instantly, ready to spend on your next pack.</p>", "shown in Cardbits on the card in your Vault and on your pack results. Tap <strong>Sell Back</strong> on a card, or tick several cards in My Vault and use <strong>Sell Selected</strong> or <strong>Sell All</strong>. Confirm the offer, and the Cardbits land in your balance instantly, ready to spend on your next pack.</p>"],
     // Open Another / Another Demo Opening on the results screen (Trevor, Nov 29).

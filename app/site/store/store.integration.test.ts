@@ -385,11 +385,11 @@ describe.skipIf(!url)("site store", () => {
       await storeAction(db, customer, { action: "open", requestId, id: "cobalt" });
       const txns = await db.cardbitSparkTxn.findMany({ where: { shop: "cardbit-site", customerId: customer.id } });
       expect(txns).toHaveLength(1);
-      expect(txns[0]).toMatchObject({ eventKey: `spark:site-open:${r.openingId}`, delta: 40 });
-      expect(r.rewards).toMatchObject({ sparks: 40 });
+      expect(txns[0]).toMatchObject({ eventKey: `spark:site-open:${r.openingId}`, delta: 16 });
+      expect(r.rewards).toMatchObject({ sparks: 16 });
       const state = await storeState(db, customer);
-      expect(state.account).toMatchObject({ sparks: 40 });
-      expect(state.openings.find((o) => o.id === r.openingId)?.rewards).toMatchObject({ sparks: 40 });
+      expect(state.account).toMatchObject({ sparks: 16 });
+      expect(state.openings.find((o) => o.id === r.openingId)?.rewards).toMatchObject({ sparks: 16 });
     } finally {
       for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       await db.cardbitSparkTxn.deleteMany({ where: { shop: "cardbit-site" } });
@@ -408,20 +408,20 @@ describe.skipIf(!url)("site store", () => {
     process.env.CARDBIT_SPARKS = "on";
     try {
       const paid = await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
-      expect(paid.rewards).toEqual({ xp: 20, sparks: 40 }); // 2 XP per 100 Cardbits; 5% of the 800 gap
+      expect(paid.rewards).toEqual({ xp: 10, sparks: 16 }); // 1 XP per 100 Cardbits; 2% of the 800 gap
       // A staff demo pack: no charge, earns on reveal, once.
       await db.siteCopy.updateMany({ where: { status: "POOLED" }, data: { demo: true } });
       await giveDemoPacks(db, "staff:test", customer.email, "cobalt", 1);
       const sealed = await db.siteOpening.findFirstOrThrow({ where: { demo: true, sealed: true } });
       const r1 = await storeAction(db, customer, { action: "reveal", requestId: randomUUID(), id: sealed.id });
       const r2 = await storeAction(db, customer, { action: "reveal", requestId: randomUUID(), id: sealed.id });
-      expect(r1.rewards).toEqual({ xp: 20, sparks: 40 });
-      expect(r2.rewards).toEqual({ xp: 20, sparks: 40 });
+      expect(r1.rewards).toEqual({ xp: 10, sparks: 16 });
+      expect(r2.rewards).toEqual({ xp: 10, sparks: 16 });
       const state = await storeState(db, customer);
-      expect(state.account).toMatchObject({ sparks: 80, level: { xp: 40, level: 2 } });
+      expect(state.account).toMatchObject({ sparks: 32, level: { xp: 20, level: 1 } });
       await wipeDemo(db, "staff:test");
       const after = await storeState(db, customer);
-      expect(after.account).toMatchObject({ sparks: 40, level: { xp: 20 } });
+      expect(after.account).toMatchObject({ sparks: 16, level: { xp: 10 } });
     } finally {
       for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       for (const t of [db.cardbitSparkTxn, db.cardbitSparkWallet, db.cardbitXpEvent, db.cardbitProfile] as unknown as { deleteMany: (a: unknown) => Promise<unknown> }[])

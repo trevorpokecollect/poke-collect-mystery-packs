@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { sparkPrice, sparksForOpening } from "./cardbit-sparks";
 
 describe("Sparks", () => {
-  it("awards 5% of the gap between Cardbits paid and pulled value", () => {
-    expect(sparksForOpening(1000, 300)).toBe(35);
+  it("awards 2% of the gap between Cardbits paid and pulled value", () => {
+    expect(sparksForOpening(1000, 300)).toBe(14);
     expect(sparksForOpening(1000, 1000)).toBe(0);
     expect(sparksForOpening(1000, 5000)).toBe(0);
-    expect(sparksForOpening(1299, 0)).toBe(64);
-    expect(sparksForOpening(1000, -50)).toBe(50);
+    expect(sparksForOpening(1299, 0)).toBe(25);
+    expect(sparksForOpening(1000, -50)).toBe(20);
     expect(sparksForOpening(10.5, 0)).toBe(0);
   });
   it("prices cheap singles in three tiers and excludes pricier cards", () => {

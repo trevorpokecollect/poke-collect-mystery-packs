@@ -65,7 +65,7 @@ describe.skipIf(!url)("Daily Spinner integration", () => {
     const day = new Date("2026-11-26T18:00:00Z");
     await expect(dailySpin(db, shop, c, "bronze", day)).rejects.toThrow("Reach Level 5");
     await expect(dailySpin(db, shop, c, "nope", day)).rejects.toThrow("Choose a spin");
-    // Level 5 needs 1,600 XP.
+    // Level 5 needs 496 XP; 1,600 XP is Level 7.
     await db.cardbitProfile.update({ where: { shop_customerId: { shop, customerId: c } }, data: { xp: 1600 } }).catch(async () =>
       db.cardbitProfile.create({ data: { shop, customerId: c, xp: 1600 } }),
     );
