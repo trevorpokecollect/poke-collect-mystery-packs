@@ -77,8 +77,8 @@
     '.cbp-shake{animation:cbp-shake .35s}@keyframes cbp-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}',
     '.cbp-emote[aria-busy="true"]{opacity:.7}',
     '.cbp-pv{display:flex;gap:16px;align-items:center;margin:4px 0 6px;padding:12px;border:1px solid #2b3d42;border-radius:14px;background:#081214}',
-    '.cbp-pv-stage{position:relative;flex:none;width:200px;height:220px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 55%,#12343a,#081214 70%);overflow:hidden}',
-    '.cbp-pv-stage canvas{position:absolute;inset:0;width:100%;height:100%}',
+    '.cbp-pv-stage{position:relative;flex:none;width:240px;height:260px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 55%,#12343a,#081214 70%);overflow:hidden}',
+    '.cbp-pv-stage canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none}',
     '.cbp-pv-card{position:relative;z-index:1;width:112px;aspect-ratio:600/837;border-radius:8px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.5)}',
     '.cbp-pv-face{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;background:linear-gradient(160deg,#17213B,#0f3138 60%,#17213B);border:2px solid #2EE6F0;border-radius:8px}',
     '.cbp-pv-face img{width:64px;height:64px;border-radius:50%}.cbp-pv-face b{font:800 .72rem "Cardbit Outfit",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#a5f5ed}',
@@ -96,7 +96,7 @@
     ':is(#cardbit-store,body) .cbp-panel .cbp-pv-play{justify-self:start;padding:10px 16px;border:0;border-radius:10px;background:#2EE6F0;color:#06272b;font:800 .9rem "Cardbit Outfit",system-ui,sans-serif;cursor:pointer}',
     '.cbp-pv-rk button:focus-visible,.cbp-pv-play:focus-visible{outline:2px solid #fff;outline-offset:2px}',
     '.cbp-pv-fine{margin:0;color:#8796a0;font-size:.78rem}',
-    '@media (max-width:560px){.cbp-pv{flex-direction:column;align-items:stretch}.cbp-pv-stage{width:100%;height:210px}}',
+    '@media (max-width:560px){.cbp-pv{flex-direction:column;align-items:stretch}.cbp-pv-stage{width:100%;height:250px}}',
     '@media (prefers-reduced-motion:reduce){.cbp-shake,.cbp-pv-card.is-shown{animation:none}.cbp-pv-card.is-printing .cbp-pv-sleeve,.cbp-pv-card.is-printing .cbp-pv-line{transition:none}}',
   ].join('');
   document.head.append(css);
@@ -328,9 +328,117 @@
     pv.player = previewPlayer(stage, current(true)); // resting state (sleeve on the card); Play Preview or a pick starts it
   }
 
-  /* Reveal preview: the same element bursts as Signal Decode (public/site/js/cardbit-site-decode.js,
-     revealBurst/drawFx), on a small stage. The sleeve covers the sample card, a print line wipes it off,
-     then the burst plays behind the card. Reduced motion: no animation, a still of the burst instead. */
+  /* Pack Pass reveal effect engine, shared by the real opening (public/site/js/cardbit-site-decode.js) and the
+     My Opening Style preview below, so what members preview is what they get.
+     Trevor (Nov 30): "make the reveal animation effects a lot more noticeable". Each reveal now has a colour
+     flash, thick shockwave rings, a glowing aura around the card, a big first burst and a stream that keeps
+     pouring off the card for a second or more, all in the BitBot's element and colours. Everything grows with
+     the card's rarity (rk 0 Common .. 4 Legendary). Particles are drawn with additive blending and a cached
+     soft glow sprite, so they stay bright without per-particle shadowBlur.
+     fx.burst(reveal, rk, L) starts one; fx.step(g, L, draw) advances a frame (draw=false only moves it,
+     for a reduced-motion still) and returns true while anything is left. L = { cx, cy, cw, ch, w, h }:
+     card centre/size and stage size in CSS pixels. fx.shake is a suggested screen shake for the host. */
+  function revealFx() {
+    const rnd = (a, b) => a + Math.random() * (b - a), parts = [], rings = [], glows = {};
+    let flash = 0, flashCol = '#fff', aura = 0, auraCol = '#fff', auraMax = 1, emit = null;
+    const fx = { shake: 0, burst, step, clear() { parts.length = rings.length = 0; flash = aura = 0; emit = null; fx.shake = 0; } };
+    const glow = c => { // soft round glow sprite per colour
+      if (glows[c]) return glows[c];
+      const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d');
+      const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, c); gr.addColorStop(.35, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      x.globalAlpha = .55; x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return (glows[c] = s);
+    };
+    function spawn(el, cols, L, rk, i, fromEdge) {
+      const I = 1 + rk * .28, sc = Math.max(.8, L.ch / 240), a = rnd(0, Math.PI * 2), sp = rnd(2.5, 8) * I;
+      // start on the card's outline so the burst reads as coming off the card
+      const ex = L.cx + Math.max(-1, Math.min(1, Math.cos(a) * 1.4)) * L.cw / 2, ey = L.cy + Math.max(-1, Math.min(1, Math.sin(a) * 1.4)) * L.ch / 2;
+      const p = { el, x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(55, 105) * (1 + rk * .1), age: 0, r: rnd(4.5, 11) * sc * (1 + rk * .12), rot: rnd(0, 6), vr: rnd(-.25, .25), col: cols[i % cols.length] };
+      if (fromEdge) { p.vx *= .55; p.vy *= .55; p.life *= .8; }
+      if (el === 'fire' || el === 'dragon') { p.x = L.cx + rnd(-.55, .55) * L.cw; p.y = fromEdge ? L.cy + L.ch * rnd(.2, .5) : ey; p.vy = -rnd(2.5, 7) * I; p.vx = rnd(-2.2, 2.2); p.r *= 1.15; }
+      if (el === 'ghost') { p.vy = -rnd(.6, 2.2); p.vx = rnd(-1.6, 1.6); p.r *= 2.4; p.life = rnd(80, 130); }
+      if (el === 'ice') { if (fromEdge) { p.x = L.cx + rnd(-1, 1) * L.w * .5; p.y = L.cy - L.h * rnd(.1, .55); p.vx = rnd(-1, 1); p.vy = rnd(1, 2.4); } else { p.vx *= .7; } p.life = rnd(90, 140); p.r *= 1.2; }
+      if (el === 'grass') { p.vx *= .8; p.vy = rnd(-5, 1); }
+      if (el === 'wind') { p.ang = a; p.rad = L.ch * rnd(.35, .6); p.spd = rnd(.06, .12) * (Math.random() < .5 ? -1 : 1); p.len = rnd(.5, 1.2); p.lw = rnd(3, 7) * sc; p.grow = rnd(1.8, 3.4); }
+      if (el === 'electric' && i % (fromEdge ? 6 : 3) === 0) { p.bolt = 1; p.life = rnd(9, 16); p.x = ex; p.y = ey; p.reach = L.ch * rnd(.35, .8) * I; }
+      parts.push(p);
+    }
+    function burst(rv, rk, L) {
+      if (!rv) return; rk = Math.max(0, Math.min(4, rk | 0));
+      const el = rv.element, cols = rv.colors && rv.colors.length ? rv.colors : ['#2EE6F0', '#2EE6F0', '#fff'];
+      const n = [44, 66, 100, 150, 220][rk];
+      for (let i = 0; i < n && parts.length < 520; i++) spawn(el, cols, L, rk, i, false);
+      flash = [.35, .45, .6, .75, .9][rk]; flashCol = cols[0];
+      aura = auraMax = [.6, .75, .9, 1, 1][rk]; auraCol = cols[0];
+      const big = Math.max(L.w, L.h);
+      rings.push({ r: L.ch * .3, max: big * .75, a: 1, w: 10 + rk * 3, c: cols[0] });
+      if (rk >= 1 || el === 'water' || el === 'crystal' || el === 'holo') rings.push({ r: L.ch * .2, max: big * .55, a: .9, w: 6 + rk * 2, c: cols[1] || '#fff', delay: 6 });
+      if (rk >= 3 || el === 'dragon' || el === 'electric') rings.push({ r: L.ch * .15, max: big * .95, a: .85, w: 4 + rk * 2, c: cols[2] || '#fff', delay: 12 });
+      emit = { el, cols, rk, left: [50, 65, 85, 110, 140][rk], rate: [2, 3, 4, 5, 7][rk], i: 0 };
+      fx.shake = [0, 2, 5, 9, 14][rk];
+    }
+    function step(g, L, draw) {
+      if (emit) { for (let j = 0; j < emit.rate && parts.length < 520; j++) spawn(emit.el, emit.cols, L, emit.rk, emit.i++, true); if (--emit.left <= 0) emit = null; }
+      if (draw) { g.save(); g.globalCompositeOperation = 'lighter'; }
+      if (flash > .01) { if (draw) { g.globalAlpha = flash; const gr = g.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, Math.max(L.w, L.h) * .75); gr.addColorStop(0, flashCol); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, L.w, L.h); } flash *= .9; }
+      // Everything below stays off the card itself, so it reads as pouring out from behind it and the card stays clear.
+      if (draw) { g.save(); g.beginPath(); g.rect(0, 0, L.w, L.h); g.rect(L.cx - L.cw / 2 + 2, L.cy - L.ch / 2 + 2, L.cw - 4, L.ch - 4); g.clip('evenodd'); }
+      if (aura > .01) {
+        if (draw) { // glow ring around the card's outline, hollow in the middle so the card stays readable
+          const pulse = .8 + .2 * Math.sin(Date.now() / 90), R = Math.hypot(L.cw, L.ch) * .5;
+          g.globalAlpha = aura * pulse; const gr = g.createRadialGradient(L.cx, L.cy, R * .55, L.cx, L.cy, R * 1.6);
+          gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.25, auraCol); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, L.w, L.h);
+        }
+        aura -= auraMax / (emit ? 400 : 60);
+      }
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i]; if (r.delay > 0) { r.delay--; continue; }
+        r.r += (r.max - r.r) * .08 + 2.5; r.a -= .02; if (r.a <= 0) { rings.splice(i, 1); continue; }
+        if (draw) { g.globalAlpha = r.a; g.strokeStyle = r.c; g.lineWidth = r.w * r.a + 1; g.beginPath(); g.arc(L.cx, L.cy, r.r, 0, 7); g.stroke(); g.globalAlpha = r.a * .35; g.lineWidth = r.w * 2.6 * r.a; g.stroke(); }
+      }
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i]; p.age++; if (p.age >= p.life) { parts.splice(i, 1); continue; }
+        const k = p.age / p.life, al = k < .7 ? 1 : 1 - (k - .7) / .3, el = p.el;
+        if (el === 'wind') p.ang += p.spd; else if (!p.bolt) { p.x += p.vx; p.y += p.vy; p.rot += p.vr; }
+        if (el === 'gold' || el === 'water' || el === 'card' || el === 'holo' || el === 'crystal') p.vy += .14;
+        if (el === 'grass') { p.vy += .06; p.vx += Math.sin(p.age * .1) * .18; }
+        if (el === 'ice') p.vy += .015;
+        if (el === 'fire' || el === 'dragon') { p.vx *= .97; p.vy *= .99; }
+        if (el !== 'wind' && !p.bolt) { p.vx *= .99; }
+        if (!draw) continue;
+        g.globalAlpha = al; g.fillStyle = g.strokeStyle = p.col;
+        if (el === 'wind') { const rad = p.rad + p.age * p.grow; g.lineCap = 'round'; g.globalAlpha = al * .35; g.lineWidth = p.lw * 2.5; g.beginPath(); g.arc(L.cx, L.cy, rad, p.ang, p.ang + p.len); g.stroke(); g.globalAlpha = al; g.lineWidth = p.lw; g.stroke(); continue; }
+        if (p.bolt) { // jagged bolt from the card edge outwards, drawn wide and soft then thin and white
+          const dx = p.x - L.cx, dy = p.y - L.cy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, pts = [[p.x, p.y]];
+          for (let j = 1; j <= 7; j++) pts.push([p.x + ux * p.reach * j / 7 + rnd(-1, 1) * p.reach * .12, p.y + uy * p.reach * j / 7 + rnd(-1, 1) * p.reach * .12]);
+          g.lineJoin = 'round'; g.beginPath(); pts.forEach((q, j) => j ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]));
+          g.globalAlpha = al * .45; g.lineWidth = 9; g.stroke(); g.globalAlpha = al; g.lineWidth = 3; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); continue;
+        }
+        const r = p.r, gs = r * (el === 'ghost' ? 2 : el === 'ice' || el === 'fire' || el === 'dragon' ? 2.8 : 4.2);
+        g.globalAlpha = al * (el === 'ghost' ? .22 : .7); g.drawImage(glow(p.col), p.x - gs / 2, p.y - gs / 2, gs, gs);
+        g.globalAlpha = al; g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
+        switch (el) {
+          case 'card': g.fillRect(-r * .7, -r, r * 1.4, r * 2); g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.strokeRect(-r * .7, -r, r * 1.4, r * 2); break;
+          case 'gold': g.beginPath(); g.ellipse(0, 0, r, Math.max(.6, r * Math.abs(Math.cos(p.age * .2))), 0, 0, 7); g.fill(); break;
+          case 'holo': g.fillStyle = 'hsl(' + ((p.age * 8 + p.x) % 360) + ' 95% 70%)'; g.beginPath(); g.moveTo(0, -r * 1.2); g.lineTo(r * .8, 0); g.lineTo(0, r * 1.2); g.lineTo(-r * .8, 0); g.fill(); break;
+          case 'water': g.beginPath(); g.moveTo(0, -r * 1.4); g.quadraticCurveTo(r, r * .4, 0, r); g.quadraticCurveTo(-r, r * .4, 0, -r * 1.4); g.fill(); break;
+          case 'grass': g.beginPath(); g.ellipse(0, 0, r * 1.4, r * .6, 0, 0, 7); g.fill(); break;
+          case 'ice': g.lineWidth = Math.max(2, r * .28); g.lineCap = 'round'; for (let j = 0; j < 3; j++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); } break;
+          case 'crystal': g.beginPath(); g.moveTo(0, -r * 1.6); g.lineTo(r * .65, r); g.lineTo(-r * .65, r); g.fill(); break;
+          case 'ghost': { g.globalAlpha = al * .4; const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, p.col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); break; }
+          case 'electric': g.fillRect(-r * .35, -r * .35, r * .7, r * .7); break;
+          default: g.beginPath(); g.arc(0, 0, r * (1 - k * .6), 0, 7); g.fill(); // fire, dragon
+        }
+        g.restore();
+      }
+      if (draw) { g.restore(); g.restore(); }
+      return !!(emit || parts.length || rings.length || flash > .01 || aura > .01);
+    }
+    return fx;
+  }
+
+  /* Reveal preview: the shared engine above on a small stage. The sleeve covers the sample card, a print line
+     wipes it off, then the effect plays over and around the card, as in a real opening.
+     Reduced motion: no animation, a still of the effect instead. */
   const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function previewPlayer(stage, o) {
     const cv = stage.querySelector('canvas'), card = stage.querySelector('.cbp-pv-card');
@@ -338,72 +446,27 @@
     const g = cv.getContext('2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = stage.clientWidth, H = stage.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     let stopped = false, raf = 0; const timers = [];
-    card.classList.remove('is-printing', 'is-shown');
+    card.classList.remove('is-printing', 'is-shown'); card.style.transform = '';
     if (face && o.face) { face.src = o.face; face.hidden = false; }
     sleeve.hidden = !o.sleeve; if (o.sleeve) sleeve.src = o.sleeve;
     if (o.rest) return { stop() {} };
-    const L = { cx: W / 2, cy: H / 2, cw: card.offsetWidth, ch: card.offsetHeight };
-    const rnd = (a, b) => a + Math.random() * (b - a), fx = [], waves = [];
-    function burst(rk) {
-      const rv = o.reveal; if (!rv) return;
-      const el = rv.element, cols = rv.colors.length ? rv.colors : ['#2EE6F0', '#2EE6F0', '#fff'], n = [16, 26, 40, 70, 110][rk] || 26;
-      for (let i = 0; i < n; i++) {
-        const a = rnd(0, Math.PI * 2), sp = rnd(1.2, 4.5) * (1 + rk * .12);
-        const p = { el, x: L.cx + Math.cos(a) * L.cw * .4, y: L.cy + Math.sin(a) * L.ch * .4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(50, 90), age: 0, r: rnd(2.5, 6) * (L.ch / 400 + .5), rot: rnd(0, 6), vr: rnd(-.2, .2), col: cols[i % cols.length] };
-        if (el === 'fire' || el === 'dragon') { p.vy = -rnd(1.2, 4); p.vx = rnd(-2, 2); }
-        if (el === 'ghost') { p.vy = -rnd(.4, 1.4); p.vx = rnd(-1, 1); p.r *= 3; p.life = rnd(70, 110); }
-        if (el === 'ice') { p.vx *= .5; p.vy = rnd(-1, 1.5); p.life = rnd(80, 120); }
-        if (el === 'grass') { p.vx *= .7; p.vy = rnd(-3, 1); }
-        if (el === 'wind') { p.ang = a; p.rad = L.ch * rnd(.3, .5); p.spd = rnd(.05, .1); p.len = rnd(.3, .8); }
-        if (el === 'electric' && i % 4 === 0) { p.bolt = 1; p.life = rnd(10, 18); }
-        fx.push(p);
-      }
-      if (el === 'water' || el === 'crystal' || el === 'holo') waves.push({ r: 10, max: L.ch * 1.2, a: .9, c: cols[0] });
-      if (el === 'dragon' || el === 'electric') waves.push({ r: 10, max: L.ch * 1.1, a: .9, c: cols[2] || cols[0] });
-    }
-    function step(draw) {
-      if (draw) g.clearRect(0, 0, W, H);
-      for (let i = waves.length - 1; i >= 0; i--) { const r = waves[i]; r.r += (r.max - r.r) * .07 + 2; r.a -= .022; if (r.a <= 0) { waves.splice(i, 1); continue; } if (draw) { g.globalAlpha = r.a; g.strokeStyle = r.c; g.lineWidth = 3 * r.a + 1; g.beginPath(); g.arc(L.cx, L.cy, r.r, 0, 7); g.stroke(); } }
-      for (let i = fx.length - 1; i >= 0; i--) {
-        const p = fx[i]; p.age++; if (p.age >= p.life) { fx.splice(i, 1); continue; }
-        const k = p.age / p.life, al = 1 - k, el = p.el;
-        if (el === 'wind') p.ang += p.spd; else { p.x += p.vx; p.y += p.vy; p.rot += p.vr; }
-        if (el === 'gold' || el === 'water' || el === 'card' || el === 'holo' || el === 'crystal') p.vy += .12;
-        if (el === 'grass') { p.vy += .05; p.vx += Math.sin(p.age * .1) * .15; }
-        if (el === 'ice') p.vy += .02;
-        if (el === 'fire' || el === 'dragon') p.vx *= .98;
-        if (!draw) continue;
-        g.globalAlpha = al; g.fillStyle = g.strokeStyle = p.col;
-        if (el === 'wind') { g.lineWidth = 2.5; g.lineCap = 'round'; g.beginPath(); g.arc(L.cx, L.cy, p.rad + p.age * 1.6, p.ang, p.ang + p.len); g.stroke(); continue; }
-        if (p.bolt) { g.lineWidth = 2.5; g.beginPath(); let x = L.cx, y = L.cy; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += Math.cos(p.rot) * L.ch * .08 + rnd(-8, 8); y += Math.sin(p.rot) * L.ch * .08 + rnd(-8, 8); g.lineTo(x, y); } g.stroke(); continue; }
-        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); const r = p.r;
-        switch (el) {
-          case 'card': g.fillRect(-r * .7, -r, r * 1.4, r * 2); break;
-          case 'gold': g.beginPath(); g.ellipse(0, 0, r, Math.max(.5, r * Math.abs(Math.cos(p.age * .2))), 0, 0, 7); g.fill(); break;
-          case 'holo': g.fillStyle = 'hsl(' + ((p.age * 8 + p.x) % 360) + ' 90% 72%)'; g.beginPath(); g.moveTo(0, -r); g.lineTo(r * .7, 0); g.lineTo(0, r); g.lineTo(-r * .7, 0); g.fill(); break;
-          case 'water': g.beginPath(); g.moveTo(0, -r * 1.4); g.quadraticCurveTo(r, r * .4, 0, r); g.quadraticCurveTo(-r, r * .4, 0, -r * 1.4); g.fill(); break;
-          case 'grass': g.beginPath(); g.ellipse(0, 0, r * 1.3, r * .55, 0, 0, 7); g.fill(); break;
-          case 'ice': g.lineWidth = 1.8; for (let j = 0; j < 3; j++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); } break;
-          case 'crystal': g.beginPath(); g.moveTo(0, -r * 1.5); g.lineTo(r * .6, r); g.lineTo(-r * .6, r); g.fill(); break;
-          case 'ghost': { g.globalAlpha = al * .35; const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, p.col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); break; }
-          case 'electric': g.fillRect(-2, -2, 4, 4); break;
-          default: g.beginPath(); g.arc(0, 0, r * (1 - k * .6), 0, 7); g.fill();
-        }
-        g.restore();
-      }
-      g.globalAlpha = 1;
-    }
+    const L = { cx: W / 2, cy: H / 2, cw: card.offsetWidth, ch: card.offsetHeight, w: W, h: H }, fx = revealFx();
     if (reduce()) {
-      // Still frame: the card face up with the burst about a third of the way through.
+      // Still frame: the card face up with the effect a little way in.
       card.classList.add('is-shown'); sleeve.hidden = true;
-      burst(o.rk); for (let i = 0; i < 18; i++) step(false); step(true);
+      if (o.reveal) { fx.burst(o.reveal, o.rk, L); for (let i = 0; i < 16; i++) fx.step(g, L, false); fx.step(g, L, true); }
       return { stop() {} };
     }
-    const loop = () => { if (stopped) return; step(true); if (fx.length || waves.length) raf = requestAnimationFrame(loop); };
+    const loop = () => {
+      if (stopped) return; g.clearRect(0, 0, W, H);
+      const more = fx.step(g, L, true);
+      if (fx.shake > .3) { card.style.transform = 'translate(' + ((Math.random() - .5) * fx.shake).toFixed(1) + 'px,' + ((Math.random() - .5) * fx.shake).toFixed(1) + 'px)'; fx.shake *= .88; } else card.style.transform = '';
+      if (more) raf = requestAnimationFrame(loop); else g.clearRect(0, 0, W, H);
+    };
     timers.push(setTimeout(() => { if (stopped) return; card.classList.add('is-printing'); }, o.sleeve ? 450 : 80));
-    timers.push(setTimeout(() => { if (stopped) return; card.classList.add('is-shown'); burst(o.rk); if (o.rk >= 3) timers.push(setTimeout(() => { if (!stopped) burst(Math.max(0, o.rk - 2)); }, 260)); loop(); }, o.sleeve ? 1150 : 500));
-    return { stop() { stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); g.clearRect(0, 0, W, H); } };
+    timers.push(setTimeout(() => { if (stopped) return; card.classList.add('is-shown'); fx.burst(o.reveal, o.rk, L); loop(); }, o.sleeve ? 1150 : 500));
+    return { stop() { stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); g.clearRect(0, 0, W, H); card.style.transform = ''; } };
   }
 
-  window.CardbitPass = { frame, html, wrap, picker, frames: cfg.frames, framesSm: cfg.framesSm };
+  window.CardbitPass = { frame, html, wrap, picker, revealFx, frames: cfg.frames, framesSm: cfg.framesSm };
 })();

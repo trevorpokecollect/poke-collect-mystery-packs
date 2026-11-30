@@ -238,7 +238,7 @@
       raster: null, bits: [], flies: [], sparks: [], waves: [], dust: [] };
     // Pack Pass opening style (own openings only; looks only). Empty for guests and non-members.
     const style = { sleeve: null, sleeveIm: null, reveal: null };
-    W.fx = [];
+    W.fx = null;
     const sleeveSlots = () => { if (!style.sleeve) return; rowEl.querySelectorAll('.cbd-slot:not(.filled)').forEach(n => { n.classList.add('sleeved'); n.style.backgroundImage = 'url("' + style.sleeve.replace(/"/g, '') + '")'; }); };
     fetch('/api/pass/style', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : null)).then(d => {
       if (!d || S.destroyed) return;
@@ -342,55 +342,16 @@
       g.restore();
     }
 
-    /* ---------- Pack Pass reveal effect: a burst in the member's character's element, behind the card ---------- */
-    const rnd = (a, b) => a + Math.random() * (b - a);
+    /* ---------- Pack Pass reveal effect in the member's BitBot's element (engine: CardbitPass.revealFx in
+       public/site/js/cardbit-site-pass.js, shared with the My Opening Style preview). Bolder from Nov 30:
+       flash, shockwaves, aura and a stream off the card that grow with rarity. Off under reduced motion. ---------- */
+    const fxL = () => ({ cx: L.cx, cy: L.cy, cw: L.cw, ch: L.ch, w: Wd, h: Ht });
     function revealBurst(rk) {
-      const rv = style.reveal; if (!rv || S.reduced) return;
-      const el = rv.element, cols = rv.colors.length ? rv.colors : [CY, CY, '#fff'], n = [16, 26, 40, 70, 110][rk] || 26;
-      for (let i = 0; i < n && W.fx.length < 260; i++) {
-        const a = rnd(0, Math.PI * 2), sp = rnd(1.5, 6) * (1 + rk * .12);
-        const p = { el, x: L.cx + Math.cos(a) * L.cw * .4, y: L.cy + Math.sin(a) * L.ch * .4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(50, 90), age: 0, r: rnd(3, 8) * (L.ch / 400 + .5), rot: rnd(0, 6), vr: rnd(-.2, .2), col: cols[i % cols.length] };
-        if (el === 'fire' || el === 'dragon') { p.vy = -rnd(1.5, 5); p.vx = rnd(-2.5, 2.5); }
-        if (el === 'ghost') { p.vy = -rnd(.4, 1.6); p.vx = rnd(-1, 1); p.r *= 3; p.life = rnd(70, 110); }
-        if (el === 'ice') { p.vx *= .5; p.vy = rnd(-1, 1.5); p.life = rnd(80, 120); }
-        if (el === 'grass') { p.vx *= .7; p.vy = rnd(-3, 1); }
-        if (el === 'wind') { p.ang = a; p.rad = L.ch * rnd(.3, .5); p.spd = rnd(.05, .1); p.len = rnd(.3, .8); }
-        if (el === 'electric' && i % 4 === 0) { p.bolt = 1; p.life = rnd(10, 18); }
-        W.fx.push(p);
-      }
-      if (el === 'water' || el === 'crystal' || el === 'holo') wave(L.cx, L.cy, cols[0], L.ch * 1.2);
-      if (el === 'dragon' || el === 'electric') wave(L.cx, L.cy, cols[2] || cols[0], L.ch * 1.1);
+      const rv = style.reveal; if (!rv || S.reduced || !window.CardbitPass || !CardbitPass.revealFx) return;
+      if (!W.fx) W.fx = CardbitPass.revealFx();
+      W.fx.burst(rv, rk, fxL()); W.shake = Math.max(W.shake, W.fx.shake);
     }
-    function drawFx() {
-      if (!W.fx.length) return; g.save();
-      for (let i = W.fx.length - 1; i >= 0; i--) {
-        const p = W.fx[i]; p.age++; if (p.age >= p.life) { W.fx.splice(i, 1); continue; }
-        const k = p.age / p.life, al = 1 - k, el = p.el;
-        if (el === 'wind') p.ang += p.spd; else { p.x += p.vx; p.y += p.vy; p.rot += p.vr; }
-        if (el === 'gold' || el === 'water' || el === 'card' || el === 'holo' || el === 'crystal') p.vy += .12;
-        if (el === 'grass') { p.vy += .05; p.vx += Math.sin(p.age * .1) * .15; }
-        if (el === 'ice') p.vy += .02;
-        if (el === 'fire' || el === 'dragon') p.vx *= .98;
-        g.globalAlpha = al; g.fillStyle = g.strokeStyle = p.col;
-        if (el === 'wind') { g.lineWidth = 2.5; g.lineCap = 'round'; g.beginPath(); g.arc(L.cx, L.cy, p.rad + p.age * 2.4, p.ang, p.ang + p.len); g.stroke(); continue; }
-        if (p.bolt) { g.lineWidth = 3; g.beginPath(); let x = L.cx, y = L.cy; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += Math.cos(p.rot) * L.ch * .08 + rnd(-12, 12); y += Math.sin(p.rot) * L.ch * .08 + rnd(-12, 12); g.lineTo(x, y); } g.stroke(); continue; }
-        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); const r = p.r;
-        switch (el) {
-          case 'card': g.fillRect(-r * .7, -r, r * 1.4, r * 2); break;
-          case 'gold': g.beginPath(); g.ellipse(0, 0, r, Math.max(.5, r * Math.abs(Math.cos(p.age * .2))), 0, 0, 7); g.fill(); break;
-          case 'holo': g.fillStyle = 'hsl(' + ((p.age * 8 + p.x) % 360) + ' 90% 72%)'; g.beginPath(); g.moveTo(0, -r); g.lineTo(r * .7, 0); g.lineTo(0, r); g.lineTo(-r * .7, 0); g.fill(); break;
-          case 'water': g.beginPath(); g.moveTo(0, -r * 1.4); g.quadraticCurveTo(r, r * .4, 0, r); g.quadraticCurveTo(-r, r * .4, 0, -r * 1.4); g.fill(); break;
-          case 'grass': g.beginPath(); g.ellipse(0, 0, r * 1.3, r * .55, 0, 0, 7); g.fill(); break;
-          case 'ice': g.lineWidth = 1.8; for (let j = 0; j < 3; j++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); } break;
-          case 'crystal': g.beginPath(); g.moveTo(0, -r * 1.5); g.lineTo(r * .6, r); g.lineTo(-r * .6, r); g.fill(); break;
-          case 'ghost': { g.globalAlpha = al * .35; const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, p.col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); break; }
-          case 'electric': g.fillRect(-2, -2, 4, 4); break;
-          default: g.beginPath(); g.arc(0, 0, r * (1 - k * .6), 0, 7); g.fill(); // fire, dragon
-        }
-        g.restore();
-      }
-      g.restore();
-    }
+    function drawFx() { if (W.fx) W.fx.step(g, fxL(), true); }
     let visible = true, running = false;
     function frame(now) {
       if (S.destroyed) { running = false; return; }
