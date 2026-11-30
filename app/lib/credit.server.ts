@@ -289,3 +289,49 @@ export async function collectionsWithPacks(admin: AdminApiContext, collectionIds
   }
   return [...bad.values()];
 }
+
+// ---------- Shutdown: move Vault Credit to Shopify store credit ----------
+
+/** Every player with a Vault Credit balance above zero, largest first. */
+export async function creditBalances(db: Db, shop: string) {
+  const rows = await db.creditTxn.groupBy({ by: ["customerId"], where: { shop }, _sum: { amount: true } });
+  return rows
+    .map((r) => ({ customerId: r.customerId, balance: cents(Number(r._sum.amount ?? 0)) }))
+    .filter((r) => r.balance > 0.004)
+    .sort((a, b) => b.balance - a.balance);
+}
+
+/**
+ * Vault Market is closed: unused Vault Credit codes are cancelled (their amount comes back), then
+ * each player's whole balance is taken off the Vault Credit ledger and added to their Shopify
+ * store credit, which they spend at checkout. If Shopify refuses one, that player's balance stays.
+ */
+export async function moveAllToStoreCredit(db: Db, admin: AdminApiContext, shop: string, currencyCode: string) {
+  const open = await db.creditCode.findMany({ where: { shop, status: "ACTIVE" } });
+  const codesKept: string[] = [];
+  for (const code of open) {
+    try {
+      await returnCreditCode(db, admin, shop, code.customerId, code.id);
+    } catch {
+      codesKept.push(code.code);
+    }
+  }
+  const moved: { customerId: string; amount: number }[] = [];
+  const failed: { customerId: string; amount: number; error: string }[] = [];
+  for (const { customerId, balance } of await creditBalances(db, shop)) {
+    const txn = await db.$transaction((tx) => spendCredit(tx, { shop, customerId, amount: balance, kind: "STORE_CREDIT", note: "Moved to store credit" }));
+    try {
+      const data = await gql(admin, `#graphql
+        mutation VaultToStoreCredit($id: ID!, $input: StoreCreditAccountCreditInput!) {
+          storeCreditAccountCredit(id: $id, creditInput: $input) { storeCreditAccountTransaction { id } userErrors { field message } }
+        }`, { id: customerId, input: { creditAmount: { amount: balance.toFixed(2), currencyCode } } });
+      const errors = (data.storeCreditAccountCredit?.userErrors ?? []) as { message: string }[];
+      if (errors.length || !data.storeCreditAccountCredit?.storeCreditAccountTransaction) throw new Error(errors.map((e) => e.message).join("; ") || "No transaction");
+      moved.push({ customerId, amount: balance });
+    } catch (error) {
+      await db.creditTxn.delete({ where: { id: txn.id } });
+      failed.push({ customerId, amount: balance, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { moved, failed, codesKept, total: cents(moved.reduce((s, m) => s + m.amount, 0)) };
+}

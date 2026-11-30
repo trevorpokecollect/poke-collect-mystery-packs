@@ -42,7 +42,7 @@ import {
 } from "./market.server";
 import { cancelShipment, moveVault, requestShipment, vaultedPulls } from "./vault.server";
 import { choseVaultRate, vaultSinglesFromOrder } from "./vault-singles.server";
-import { adjustCredit, createCreditCode, creditBalance, expireCreditCodes, refundCreditCodeLines, refundCreditCodes, returnCreditCode, settleCreditCodes } from "./credit.server";
+import { adjustCredit, createCreditCode, creditBalance, moveAllToStoreCredit, expireCreditCodes, refundCreditCodeLines, refundCreditCodes, returnCreditCode, settleCreditCodes } from "./credit.server";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("Set TEST_DATABASE_URL to an empty Postgres database to run these tests.");
@@ -697,5 +697,39 @@ describe("closing Vault Market", () => {
     expect((await db.listing.findUniqueOrThrow({ where: { id: buying.id } })).status).toBe("CANCELLED");
     expect(await owner(b2)).toBe(BEN);
     expect((await vaultedPulls(db, SHOP, { customerId: BEN })).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("moving Vault Credit to store credit", () => {
+  it("cancels open codes, moves each whole balance to Shopify store credit and zeroes Vault Credit", async () => {
+    const { admin, calls } = fakeAdmin();
+    await adjustCredit(db, SHOP, ANN, 30, "test");
+    await adjustCredit(db, SHOP, BEN, 12.5, "test");
+    await updateMarketSettings(db, SHOP, { creditCollectionIds: ["gid://shopify/Collection/9"] });
+    await createCreditCode(db, admin, SHOP, ANN, 5);
+    const r = await moveAllToStoreCredit(db, admin, SHOP, "USD");
+    expect(r.total).toBe(42.5);
+    expect(r.failed).toEqual([]);
+    expect(await creditBalance(db, SHOP, ANN)).toBe(0);
+    expect(await creditBalance(db, SHOP, BEN)).toBe(0);
+    const credits = calls.filter((c) => c.query.includes("storeCreditAccountCredit")).map((c) => [c.variables.id, (c.variables.input as { creditAmount: { amount: string } }).creditAmount.amount]);
+    expect(credits).toEqual([[ANN, "30.00"], [BEN, "12.50"]]);
+    expect(await db.creditCode.count({ where: { shop: SHOP, status: "ACTIVE" } })).toBe(0);
+  });
+
+  it("keeps a player's Vault Credit when Shopify refuses", async () => {
+    const { admin } = fakeAdmin();
+    await adjustCredit(db, SHOP, ANN, 10, "test");
+    const refusing = {
+      graphql: async (query: string, opts: { variables: Record<string, unknown> }) =>
+        query.includes("storeCreditAccountCredit")
+          ? new Response(JSON.stringify({ data: { storeCreditAccountCredit: { storeCreditAccountTransaction: null, userErrors: [{ field: ["id"], message: "Nope" }] } } }))
+          : admin.graphql(query, opts),
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const r = await moveAllToStoreCredit(db, refusing as any, SHOP, "USD");
+    expect(r.moved).toEqual([]);
+    expect(r.failed[0]).toMatchObject({ customerId: ANN, amount: 10 });
+    expect(await creditBalance(db, SHOP, ANN)).toBe(10);
   });
 });

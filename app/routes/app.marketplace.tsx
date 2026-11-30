@@ -6,8 +6,8 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { demoToken } from "../lib/demo.server";
 import { gql } from "../lib/orders.server";
-import { resolveCustomer } from "../lib/vault.server";
-import { adjustCredit, collectionsWithPacks } from "../lib/credit.server";
+import { resolveCustomer, shopCurrency } from "../lib/vault.server";
+import { adjustCredit, collectionsWithPacks, creditBalances, moveAllToStoreCredit } from "../lib/credit.server";
 import {
   clearRefundFlag,
   marketActivity,
@@ -97,6 +97,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       combines: row?.creditCombines ?? false,
       outstanding: Number((await db.creditTxn.aggregate({ where: { shop }, _sum: { amount: true } }))._sum.amount ?? 0),
       openCodes: await db.creditCode.count({ where: { shop, status: "ACTIVE" } }),
+      holders: (await creditBalances(db, shop)).length,
     };
   }
 
@@ -118,6 +119,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           accessTag: String(form.get("accessTag") || "").trim() || null,
         });
         return { ok: "Marketplace settings saved." };
+      case "storecredit": {
+        if (form.get("sure") !== "on") return { error: "Tick the box to confirm, then press the button again." };
+        const r = await moveAllToStoreCredit(db, admin, shop, await shopCurrency(admin));
+        const parts = [`Moved $${r.total.toFixed(2)} to Shopify store credit for ${r.moved.length} player${r.moved.length === 1 ? "" : "s"}.`];
+        if (r.failed.length) {
+          parts.push(`${r.failed.length} could not be moved and kept their Vault Credit: ${r.failed.map((f) => `${f.customerId.split("/").pop()} ($${f.amount.toFixed(2)}): ${f.error}`).join("; ")}.`);
+        }
+        if (r.codesKept.length) parts.push(`Codes already used at checkout were left alone: ${r.codesKept.join(", ")}.`);
+        return r.failed.length ? { error: parts.join(" ") } : { ok: parts.join(" ") };
+      }
       case "close": {
         const r = await closeMarket(db, shop);
         return { ok: `Vault Market is closed. ${r.listingsReturned} listed card${r.listingsReturned === 1 ? "" : "s"} went back to their vaults, ${r.offersCancelled} trade offer${r.offersCancelled === 1 ? "" : "s"} cancelled${r.inCheckout ? `, ${r.inCheckout} checkout${r.inCheckout === 1 ? "" : "s"} still open (they finish or return to the vault on their own)` : ""}.` };
@@ -1049,6 +1060,28 @@ function Settings({ data, busy }: { data: Loader; busy: boolean }) {
             <s-stack direction="inline" gap="small">
               <s-button type="submit" tone="critical" disabled={busy}>
                 Close Vault Market
+              </s-button>
+            </s-stack>
+          </s-stack>
+        </Form>
+      </s-section>
+
+      <s-section heading="Move Vault Credit to Store Credit">
+        <Form method="post">
+          <s-stack gap="base">
+            <input type="hidden" name="intent" value="storecredit" />
+            <s-paragraph>
+              Cancels unused Vault Credit codes, then moves every player&apos;s whole Vault Credit balance to their Shopify store
+              credit, which they can spend on anything at checkout. Their Vault Credit goes to zero.
+            </s-paragraph>
+            <s-paragraph>
+              {money(credit!.outstanding)} across {credit!.holders} player{credit!.holders === 1 ? "" : "s"}, plus {credit!.openCodes} open
+              code{credit!.openCodes === 1 ? "" : "s"}.
+            </s-paragraph>
+            <s-checkbox name="sure" label="Yes, move all Vault Credit to Shopify store credit" />
+            <s-stack direction="inline" gap="small">
+              <s-button type="submit" tone="critical" disabled={busy}>
+                Move to Store Credit
               </s-button>
             </s-stack>
           </s-stack>
