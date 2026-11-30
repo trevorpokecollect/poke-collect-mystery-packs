@@ -301,3 +301,19 @@
 #cardbit-store .cb-pull-meta .cb-cond-badge{margin:0}
 .cb-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #cardbit-store .cg-cond-note strong{color:#9df9ff}
+
+/* Condition Guide (Nov 30 2026): closed dropdown in the pack page's pool area ("Inside This Edition"). */
+#cardbit-store .cb-pool .cb-cond-guide { margin: 20px 0 0; }
+#cardbit-store .cb-cond-guide summary > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-family: var(--cb-display); font-weight: 800; }
+#cardbit-store .cb-cond-guide .cb-cond-summary { font-family: inherit; font-size: 13px; font-weight: 600; color: #92dcd8; }
+#cardbit-store .cb-cond-guide .cb-sub { margin-top: 0; }
+#cardbit-store .cb-cond-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+#cardbit-store .cb-cond-list li { display: grid; grid-template-columns: minmax(150px,210px) 1fr; gap: 6px 16px; align-items: start; padding: 12px 14px; border: 1px solid var(--cb-line,rgba(255,255,255,.12)); border-radius: 12px; }
+#cardbit-store .cb-cond-list li.is-in { border-color: rgba(157,249,255,.4); background: rgba(157,249,255,.05); }
+#cardbit-store .cb-cond-list li.is-out { opacity: .6; }
+#cardbit-store .cb-cond-list li div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+#cardbit-store .cb-cond-list li div small { flex-basis: 100%; font-size: 12px; font-weight: 700; color: var(--cb-muted); }
+#cardbit-store .cb-cond-list li.is-in div small { color: #9df9ff; }
+#cardbit-store .cb-cond-list .cb-cond-code { padding: .05rem .45rem; border: 1px solid rgba(157,249,255,.45); border-radius: 999px; font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: #d7f9fc; }
+#cardbit-store .cb-cond-list p { margin: 0; }
+@media (max-width: 640px) { #cardbit-store .cb-cond-list li { grid-template-columns: 1fr; } }

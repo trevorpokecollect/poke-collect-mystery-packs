@@ -895,7 +895,7 @@
   function seriesCardTiles(cards, odds) {
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
-      const tier = tierMarkup(card);
+      const tier = tierMarkup(card) + /* SITE */ condBadge(card);
       const meta = odds ? '<div class="cb-card-odds">' + tier +
         '<span class="cb-odds-sr">Pull Odds </span>' + oddsValue(odds.card?.(card)) + '</div>' : tier;
       return '<article class="cb-card-tile">' + (odds ? frontScan(card,false) + poolQuote(card) : art(card)) + '<h3>' + esc(cardName(card)) +
@@ -1009,14 +1009,15 @@
         if (signal.aborted || working || dialog) return;
         const poolState = packs => id === 'compare' ? packs : known(packs,id);
         if (!unavailable && JSON.stringify(poolState(next.packs)) === JSON.stringify(poolState(state?.packs))) return;
-        const guideOpen = panel.querySelector('details.cg-guide:not(.cb-restocks)')?.open;
-        /* SITE */ const restocksOpen = panel.querySelector('.cb-restocks')?.open;
+        const guideOpen = panel.querySelector('details.cg-guide:not(.cb-restocks):not(.cb-cond-guide)')?.open;
+        /* SITE */ const restocksOpen = panel.querySelector('.cb-restocks')?.open, condOpen = panel.querySelector('.cb-cond-guide')?.open;
         const focused = document.activeElement?.dataset.compare;
         state = next;
         render();
-        const guide = root.querySelector('details.cg-guide:not(.cb-restocks)');
+        const guide = root.querySelector('details.cg-guide:not(.cb-restocks):not(.cb-cond-guide)');
         if (guide && guideOpen) guide.open = true;
         /* SITE */ const restocks = root.querySelector('.cb-restocks'); if (restocks && restocksOpen) restocks.open = true;
+        /* SITE */ const condGuide = root.querySelector('.cb-cond-guide'); if (condGuide && condOpen) condGuide.open = true;
         if (focused !== undefined) root.querySelector('[data-compare="'+focused+'"]')?.focus({preventScroll:true});
       } catch {
         if (signal.aborted || unavailable) return;
@@ -1340,7 +1341,29 @@
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div><section class="cb-pool"><div class="cb-section-head"><div>' +
       '<h2>Inside This Edition</h2></div><span>' + plural(remaining, 'eligible copy') + '</span></div>' +
-      poolNote + tiles + fullList + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
+      poolNote + tiles + fullList + (/* SITE */ site() ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
+  }
+  /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
+  const CONDITION_GUIDE = [
+    ['Near Mint','NM','Looks fresh from the pack. At most a tiny edge or corner nick or a light scratch you only see up close.'],
+    ['Lightly Played','LP','Light wear: small border or corner whitening, light scuffs or scratches. No creases, bends or water damage.'],
+    ['Moderately Played','MP','Clear wear: border and corner whitening, scratches or scuffing across the card, and possibly a small crease.'],
+    ['Heavily Played','HP','Heavy wear: strong whitening, creases, scratches or scuffing. Still in one piece with nothing missing.'],
+    ['Damaged','DMG','Damage beyond wear, such as a tear, a bend, water damage, writing or a missing piece.']
+  ];
+  function conditionGuide(pack){
+    const raw = Array.isArray(pack.conditions) ? pack.conditions.map(c => String(c).trim().toLowerCase()) : null;
+    const takes = name => !raw || raw.includes(name.toLowerCase());
+    const allowed = CONDITION_GUIDE.filter(([name]) => takes(name));
+    const list = allowed.map(([name]) => name);
+    const summary = !raw ? 'Any Condition' : list.length === 1 ? list[0] + ' only' : list.slice(0,-1).join(', ') + ' or ' + list[list.length-1];
+    const lead = !raw ? 'This pack can include cards in any condition, from Near Mint down to Damaged.' :
+      allowed.length === 1 ? 'Every card in this pack is ' + list[0] + '.' : 'Cards in this pack are ' + summary + '.';
+    const rows = CONDITION_GUIDE.map(([name,code,text]) => '<li class="' + (takes(name) ? 'is-in' : 'is-out') + '"><div><b>' + esc(name) +
+      '</b><span class="cb-cond-code">' + code + '</span><small>' + (takes(name) ? 'In This Pack' : 'Not in This Pack') + '</small></div><p>' + esc(text) + '</p></li>').join('');
+    return '<details class="cg-guide cb-cond-guide"><summary><span>Condition Guide <small class="cb-cond-summary">' + esc(summary) + '</small></span>' + icon('chevron',18) + '</summary><div>' +
+      '<p class="cb-sub">' + esc(lead) + ' Lower-condition cards show a tag like LP when you pull them and in My Vault; Near Mint cards have no tag. Each card\'s Cardbit value and sell-back offer use the price for its condition.</p>' +
+      '<ul class="cb-cond-list">' + rows + '</ul></div></details>';
   }
   /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.
   function restockHistory(pack){

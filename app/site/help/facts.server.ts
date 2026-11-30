@@ -36,6 +36,12 @@ export function siteFacts(plansOpen: boolean): string {
     "## Weekly Leaderboard (cardbit.com/leaderboard)",
     "- Every Cardbit spent on packs is 1 point. The top 10 each week win Cardbits. The week runs Monday 12:00 AM to Sunday 11:59 PM Central. Free spins and free openings don't count; refunded openings are removed. Prizes are added to winners' balances after the week is reviewed.",
     "",
+    "## Card condition grades (each pack page has a Condition Guide dropdown in its pool area)",
+    "- Near Mint (NM): looks fresh from the pack; at most a tiny edge or corner nick or a light scratch seen up close. Near Mint cards have no tag.",
+    "- Lightly Played (LP): light wear such as small border or corner whitening, light scuffs or scratches; no creases, bends or water damage.",
+    "- Moderately Played (MP): clear wear across the card, possibly a small crease. Heavily Played (HP): heavy wear, creases or scuffing, still in one piece. Damaged (DMG): a tear, bend, water damage, writing or a missing piece.",
+    "- A card's Cardbit value and sell-back offer use the price for its condition. Which grades each pack takes is listed under Live packs below.",
+    "",
     "## Sparks and the Spark Shop",
     `- When a paid pack's pulled sell-back value is below the Cardbits paid, you earn Sparks equal to ${SPARK_RATE_PERCENT}% of the difference. Daily Spins can also give Sparks.`,
     "- Sparks have no cash value, can't be transferred, and are spent only in the Spark Shop.",
@@ -103,7 +109,9 @@ export async function packFacts(db: PrismaClient, now = Date.now()): Promise<str
           `- ${p.title}: ${n(p.priceBits)} Cardbits ($${(p.priceBits / 100).toFixed(2)}), ${p.cardsPerPack} card${p.cardsPerPack === 1 ? "" : "s"} per pack, ${p.remaining > 0 ? `${n(p.remaining)} packs left` : "sold out until the next restock"}.`,
           p.conditions == null
             ? "  Card condition: may include played cards (Near Mint down to Damaged). Each card's condition shows on the reveal and in My Vault; its value and sell-back offer use that condition's price."
-            : `  Card condition: ${p.conditions.join(", ")} only.`,
+            : p.conditions.length > 1
+              ? `  Card condition: ${p.conditions.slice(0, -1).join(", ")} or ${p.conditions[p.conditions.length - 1]}. The pack page's Condition Guide dropdown explains each grade.`
+              : `  Card condition: ${p.conditions[0] ?? "Near Mint"} only.`,
           odds ? `  Each card's tier chance right now: ${odds}.` : "",
           top.length ? `  Top cards in the pool now: ${top.join("; ")}.` : "",
         ]

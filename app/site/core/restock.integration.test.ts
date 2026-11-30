@@ -653,17 +653,18 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(view.rules.mix).toMatchObject({ Japanese: 8 });
   });
 
-  it("Allowed Conditions: Mystery, Booster and Japanese are Near Mint only; Gold and Wildcard take played cards", async () => {
+  it("Allowed Conditions: Mystery, Booster and Japanese take Near Mint + Lightly Played; Gold and Wildcard take any condition", async () => {
     const seeded = await db.sitePack.findMany({ where: { kind: "pack" }, select: { id: true, conditions: true } });
     expect(Object.fromEntries(seeded.map((p) => [p.id, p.conditions]))).toEqual({
-      cobalt: ["Near Mint"], prism: ["Near Mint"], ember: ["Near Mint"], gold: null, amethyst: null,
+      cobalt: ["Near Mint", "Lightly Played"], prism: ["Near Mint", "Lightly Played"], ember: ["Near Mint", "Lightly Played"], gold: null, amethyst: null,
     });
     try {
-      const lp = await stock("Played", 2, 900, { condition: "Lightly Played" });
+      const lp = await stock("Played", 2, 900, { condition: "Moderately Played" });
+      const light = await stock("Lightly", 1, 900, { condition: "Lightly Played" });
       const nm = await stock("Minty", 1, 900);
-      const r1 = await stageRestock(db, "t", "cobalt", [...lp, ...nm].map((c) => c.id), "add");
-      expect(r1.staged).toBe(1);
-      expect(r1.blocked).toEqual(lp.map((c) => ({ id: c.id, reason: expect.stringMatching(/eligible condition.*Near Mint only/) })));
+      const r1 = await stageRestock(db, "t", "cobalt", [...lp, ...light, ...nm].map((c) => c.id), "add");
+      expect(r1.staged).toBe(2);
+      expect(r1.blocked).toEqual(lp.map((c) => ({ id: c.id, reason: expect.stringMatching(/eligible condition.*Near Mint, Lightly Played/) })));
       const r2 = await stageRestock(db, "t", "gold", lp.map((c) => c.id), "add");
       expect(r2.staged).toBe(2);
       // Saving: ticking all five (or none) means any condition; a subset is stored in ladder order.
@@ -673,12 +674,12 @@ describe.skipIf(!url)("verified restocks", () => {
       expect((await db.sitePack.findUniqueOrThrow({ where: { id: "amethyst" } })).conditions).toBeNull();
       await expect(savePackEv(db, "amethyst", { conditions: ["Mint"] })).rejects.toThrow(RestockError);
       const view = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
-      expect(view.ev.conditions).toEqual(["Near Mint"]);
+      expect(view.ev.conditions).toEqual(["Near Mint", "Lightly Played"]);
       await savePackEv(db, "gold", { targetEvPct: 105, evBandPct: 5 });
       await savePackEv(db, "cobalt", { targetEvPct: 105, evBandPct: 5 });
       const guide = await listingGuide(db);
-      expect(guide.lines.join(" ")).toMatch(/Played cards \(below Near Mint\): only Gold Pack take/);
-      expect(guide.playedPacks).toEqual(["Gold Pack"]);
+      expect(guide.playedLine).toBe("Played cards: Lightly Played → Mystery Pack, Gold Pack; Moderately Played, Heavily Played, Damaged → Gold Pack.");
+      expect(guide.playedPacks).toEqual(["Mystery Pack", "Gold Pack"]);
     } finally {
       await db.sitePack.update({ where: { id: "amethyst" }, data: { conditions: Prisma.DbNull } });
       await db.sitePack.updateMany({ where: { id: { in: ["gold", "cobalt"] } }, data: { targetEvPct: null } });
