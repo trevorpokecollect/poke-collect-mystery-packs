@@ -74,8 +74,7 @@ describe.skipIf(!url)("site store", () => {
 
   it("sells a priced single once, lists stock grouped by printing", async () => {
     await receiveSiteIntake(db, card("st:1", 2, "Pikachu"));
-    expect(await db.siteCopy.count({ where: { status: "DRAFT" } })).toBe(2); // new stock lands in Draft
-    await db.siteCopy.updateMany({ where: { status: "DRAFT" }, data: { status: "FOR_SALE" } }); // Make Active
+    expect(await db.siteCopy.count({ where: { status: "FOR_SALE" } })).toBe(2); // new stock is listed in the market right away
     const first = await db.siteCopy.findFirstOrThrow();
     const copy = priceKey(first.printingKey, first.condition);
     let state = await storeState(db, null);
@@ -93,7 +92,7 @@ describe.skipIf(!url)("site store", () => {
     expect(state.binder).toHaveLength(1);
     expect(state.binder[0]).toMatchObject({ status: "held", tier: null, buybackBits: 200 });
 
-    // buyback must match the shown offer, then the copy goes to Draft for the hourly automatic restock
+    // buyback must match the shown offer, then the copy waits hidden for the hourly restock (listed if no pool takes it)
     await expect(storeAction(db, customer, { action: "buyback", requestId: randomUUID(), id: String(r.copyId), amount: 150 })).rejects.toThrow(StoreError);
     await storeAction(db, customer, { action: "buyback", requestId: randomUUID(), id: String(r.copyId), amount: 200 });
     expect(await balanceOf(db, customer.id)).toBe(4900);

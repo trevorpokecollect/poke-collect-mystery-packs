@@ -34,7 +34,7 @@ export async function setPrice(db: PrismaClient, actor: string, printingKey: str
 
 /**
  * Pools fill only from Draft (Trevor, Nov 24) and change only through published restocks (Trevor, Nov 25):
- * "pool" stages DRAFT copies to add to the pack's next restock; "unpool" stages POOLED copies to come out.
+ * "pool" stages DRAFT or Active (FOR_SALE) copies to add to the pack's next restock; "unpool" stages POOLED copies to come out.
  * Nothing changes in a live pool until staff publish the restock (restock.server.ts).
  */
 export async function movePool(db: PrismaClient, actor: string, copyIds: string[], packId: string | null) {
@@ -266,7 +266,7 @@ export async function fixPooledCopy(
         const prev = await ensureBaseline(tx, packId, actor);
         // Public note: no staff names or reasons (those go on the card's own log).
         const note = action === "delete" ? "Correction: Card Removed" : "Correction: Card Taken Out To Fix";
-        const version = await applyRestock(tx, pack, prev, [c], null, { actor, note, auto: false });
+        const version = await applyRestock(tx, pack, prev, [c], null, { actor, note, auto: false }, "DRAFT");
         if (!version) throw new DeskError("That card changed while fixing it. Refresh and try again.");
         await tx.siteCopyEvent.create({
           data: { copyId: c.id, fromStatus: "POOLED", toStatus: "DRAFT", actor, reason: `correction v${version.version}: ${action === "delete" ? "delete" : action === "switch" ? "change" : "take out"} (${why})`.slice(0, 500) },

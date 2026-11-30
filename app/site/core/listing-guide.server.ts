@@ -265,7 +265,8 @@ export async function listingGuide(db: PrismaClient) {
       select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
     }),
     db.siteCopy.findMany({
-      where: { status: "DRAFT", ownerId: null, restockId: null, demo: false },
+      // Every unpooled card pools can take: Drafts and Active market listings (Trevor, Nov 30 2026).
+      where: { status: { in: ["DRAFT", "FOR_SALE"] }, ownerId: null, restockId: null, demo: false },
       select: { printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
       take: 5000,
     }),

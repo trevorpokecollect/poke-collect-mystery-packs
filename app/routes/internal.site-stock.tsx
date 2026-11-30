@@ -1,7 +1,7 @@
 // Card Broker "Inventory" tab ↔ site stock. Server-to-server only (pairing secret).
 // GET  ?status=&q=&cursor=&limit=  or POST {status?, q?, slot?, after?, limit?} (no intent) → listStock()
 // POST {intent:"price", printingKey, condition, priceBits|null, buybackBits|null}
-//      {intent:"pool", copyIds, packId} | {intent:"unpool", copyIds}   (pools fill from DRAFT; unpool → DRAFT)
+//      {intent:"pool", copyIds, packId} | {intent:"unpool", copyIds}   (pools fill from DRAFT and FOR_SALE; unpool → FOR_SALE)
 //      {intent:"activate", copyIds} (DRAFT → FOR_SALE) | {intent:"draft", copyIds} (FOR_SALE → DRAFT)
 //      {intent:"pack", packId, priceBits, cardsPerPack, active}
 //      Restocks (pools change only when published): "pool"/"unpool" STAGE copies for the pack's next restock;

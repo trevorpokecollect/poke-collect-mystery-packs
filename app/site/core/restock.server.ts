@@ -215,7 +215,18 @@ export async function recomputeTiers(tx: Tx, packId: string) {
 }
 
 /**
- * Stage copies for the pack's next restock: "add" takes unowned Draft copies, "remove" takes copies in this
+ * Market + pools (Trevor, Nov 30 2026): like Poke-Collect, every card that isn't in a pool is listed in the market
+ * (FOR_SALE), and pools pull from Active market listings as well as Drafts. DRAFT now only means "held off the
+ * market by staff" (Move To Drafts, a card taken out of a pool to fix). A copy staged for a restock keeps its status
+ * but is hidden from the market and can't be bought (restockId set), so a copy is never sold twice.
+ */
+export const UNPOOLED_STATUSES = ["DRAFT", "FOR_SALE"];
+/** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
+export const unpooledFree = (): Prisma.SiteCopyWhereInput => ({ status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null });
+const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
+
+/**
+ * Stage copies for the pack's next restock: "add" takes unowned Draft or Active (market) copies, "remove" takes copies in this
  * pack's pool. Copies already staged (here or for another pack), listed, vaulted or locked are skipped.
  */
 export async function stageRestock(db: PrismaClient, actor: string, packId: string, copyIds: unknown, mode: "add" | "remove") {
@@ -227,7 +238,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
     const pack = (await tx.sitePack.findUnique({ where: { id: packId } }))!;
     const restock = await stagedRestock(tx, packId);
     const where: Prisma.SiteCopyWhereInput =
-      mode === "add" ? { status: "DRAFT", ownerId: null, restockId: null } : { status: "POOLED", packId, ownerId: null, restockId: null };
+      mode === "add" ? unpooledFree() : { status: "POOLED", packId, ownerId: null, restockId: null };
     let staged = 0;
     const blocked: { id: string; reason: string }[] = [];
     // Pool rules (Trevor, Nov 25): eligibility, value range and mix caps, checked against the pool as it will be
@@ -239,7 +250,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
     if (mode === "add" && hasCaps(pack)) {
       const after = await tx.siteCopy.findMany({
         // (restockId is nullable: NOT alone would drop the unstaged NULL rows.)
-        where: { OR: [{ packId, status: "POOLED", restockId: null }, { packId, status: "POOLED", restockId: { not: restock.id } }, { restockId: restock.id, status: "DRAFT" }] },
+        where: { OR: [{ packId, status: "POOLED", restockId: null }, { packId, status: "POOLED", restockId: { not: restock.id } }, { restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] },
         select: { language: true, era: true, setName: true },
       });
       mix = typeCounts(after);
@@ -274,7 +285,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
         mixTotal++;
       }
       await tx.siteCopyEvent.create({
-        data: { copyId: id, fromStatus: mode === "add" ? "DRAFT" : "POOLED", toStatus: mode === "add" ? "DRAFT" : "POOLED", actor, reason: `staged to ${mode === "add" ? "add to" : "remove from"} ${packId} pool` },
+        data: { copyId: id, fromStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", toStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", actor, reason: `staged to ${mode === "add" ? "add to" : "remove from"} ${packId} pool` },
       });
     }
     return { restockId: restock.id, staged, skipped: ids.length - staged, moved: staged, blocked: blocked.slice(0, 50) };
@@ -312,6 +323,8 @@ export async function applyRestock(
   staged: SiteCopy[],
   restockId: string | null,
   meta: { actor: string; note: string | null; auto: boolean },
+  // Where removed cards go: back on the market by default; a pool fix holds them in Draft.
+  removeTo: "FOR_SALE" | "DRAFT" = "FOR_SALE",
 ) {
   const packId = pack.id;
   const version = prev.version! + 1;
@@ -319,16 +332,17 @@ export async function applyRestock(
   const removed: string[] = [];
   for (const c of staged) {
     const lock = restockId ? { restockId } : { restockId: null };
-    if (c.status === "DRAFT" && c.ownerId === null) {
-      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "DRAFT", ownerId: null, ...lock }, data: { status: "POOLED", packId, restockId: null, autoRestock: false } });
+    if (isUnpooled(c.status) && c.ownerId === null) {
+      // Conditional on the status it had when staged: a market buy that won the race leaves it VAULTED and skips it.
+      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: c.status, ownerId: null, ...lock }, data: { status: "POOLED", packId, restockId: null, autoRestock: false } });
       if (!n.count) continue;
       added.push(c);
-      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: meta.actor, reason: `restock v${version}: added to ${packId} pool` } });
+      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: "POOLED", actor: meta.actor, reason: `restock v${version}: added to ${packId} pool` } });
     } else if (c.status === "POOLED" && c.packId === packId) {
-      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ...lock }, data: { status: "DRAFT", packId: null, restockId: null } });
+      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ...lock }, data: { status: removeTo, packId: null, restockId: null } });
       if (!n.count) continue;
       removed.push(c.id);
-      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "DRAFT", actor: meta.actor, reason: `restock v${version}: removed from ${packId} pool` } });
+      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: removeTo, actor: meta.actor, reason: `restock v${version}: removed from ${packId} pool` } });
     } else if (restockId) {
       await tx.siteCopy.updateMany({ where: { id: c.id, restockId }, data: { restockId: null } });
     }
@@ -684,16 +698,16 @@ export async function setBuildMode(db: Db, on: boolean, actor: string) {
   console.info(`[cardbit-site] build mode ${value} by ${actor}`);
   return { buildMode: on };
 }
-/** A newly listed Draft card waits this long before the hourly auto-restock may pool it, so staff can Make Active first. */
+/** A newly listed card (Active or Draft) waits this long before the hourly auto-restock may pool it, so it has time on the market first. */
 export const DRAFT_HOLD_MIN = 120;
 
 /**
  * Hourly automatic restock (Trevor, Nov 25).
- * - Buybacks: every sold-back Draft card still marked for auto restock may go to any pack with a Target EV.
- * - Listed Drafts: any other non-demo Draft card listed at least DRAFT_HOLD_MIN minutes ago may go only to
- *   packs with "Auto-Fill From Drafts" switched on (SitePack.autoDrafts, off by default).
+ * - Buybacks: every sold-back card still marked for auto restock may go to any pack with a Target EV.
+ * - Listed cards: any other non-demo unpooled card (Active market listing or Draft, Trevor Nov 30 2026) listed at
+ *   least DRAFT_HOLD_MIN minutes ago may go only to packs with Auto-Fill switched on (SitePack.autoDrafts).
  * Each card goes to the one pool it fits best (pool rules, mix caps, EV band, top-tier need); then one
- * logged restock is published per pack touched. Cards no pool can take stay in Draft.
+ * logged restock is published per pack touched. Cards no pool takes stay where they are (market or Draft).
  */
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
@@ -704,12 +718,12 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"
     WHERE "AppValue"."updatedAt" <= ${since}
     RETURNING "key"`;
-  const none = { routed: 0, held: 0, drafts: 0, versions: [] as { packId: string; version: number }[] };
+  const none = { routed: 0, held: 0, drafts: 0, listed: 0, versions: [] as { packId: string; version: number }[] };
   if (!claimed.length) return { ran: false, ...none, retiered: 0 };
   const retiered = await dailyTiers(db, now);
   const draftPacks = await db.sitePack.count({ where: { autoDrafts: true, OR: [{ targetEvPct: { not: null } }, { kind: { not: "pack" } }] } });
   const listedBefore = new Date(now.getTime() - DRAFT_HOLD_MIN * 60_000);
-  const free = { status: "DRAFT", ownerId: null, restockId: null } as const;
+  const free = unpooledFree();
   const waiting = await db.siteCopy.findMany({
     where: draftPacks
       ? { ...free, OR: [{ autoRestock: true }, { autoRestock: false, demo: false, createdAt: { lte: listedBefore } }] }
@@ -832,7 +846,25 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
       drafts += out.fromDrafts;
     }
   }
-  return { ran: true, routed, held, drafts, versions, retiered, loopFixed: fixed, buildMode: build };
+  const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build };
+}
+
+/**
+ * Sell-backs (Trevor, Nov 30 2026): a sold-back card stays hidden in Draft until the hourly auto restock has had its
+ * chance; whatever it didn't pool is then listed in the market. It stays marked for auto restock, so a later hourly
+ * run may still move it from the market into a pool that needs it. Conditional per copy: a card staff staged,
+ * moved or deleted meanwhile is left alone.
+ */
+async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
+  let listed = 0;
+  for (const id of ids) {
+    const n = await db.siteCopy.updateMany({ where: { id, status: "DRAFT", autoRestock: true, ownerId: null, restockId: null }, data: { status: "FOR_SALE" } });
+    if (!n.count) continue;
+    listed++;
+    await db.siteCopyEvent.create({ data: { copyId: id, fromStatus: "DRAFT", toStatus: "FOR_SALE", actor: "auto-restock", reason: "listed: sold back, no pool took it this hour" } });
+  }
+  return listed;
 }
 
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
@@ -888,7 +920,7 @@ async function poolStatesAfterStaged(db: Db) {
     if (!st) return;
     const v = values[i] ?? 0;
     const isTop = tierFor(values[i], tierRules(st.pack.tierRules)) === st.topTier;
-    if (c.status === "DRAFT") {
+    if (isUnpooled(c.status)) {
       st.cards++;
       st.retail += v;
       st.mix = addType(st.mix!, c);
@@ -916,7 +948,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   const all = copyIds === "all";
   const ids = all ? null : cleanIds(copyIds);
   if (ids && !ids.length) throw new RestockError("Select cards first.");
-  const free = { status: "DRAFT", ownerId: null, restockId: null } as const;
+  const free = unpooledFree();
   const cands = await db.siteCopy.findMany({
     where: ids ? { ...free, id: { in: ids } } : { ...free, demo: false },
     orderBy: { createdAt: "asc" },
@@ -1036,11 +1068,11 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       where: {
         OR: [
           { packId, status: "POOLED", restockId: null },
-          ...(restock ? [{ restockId: restock.id, status: "DRAFT" as const }] : []),
+          ...(restock ? [{ restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] : []),
         ],
       },
     });
-    const drafts = await tx.siteCopy.findMany({ where: { status: "DRAFT", ownerId: null, restockId: null, demo: false }, orderBy: { createdAt: "asc" }, take: 3000 });
+    const drafts = await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 });
     const [poolVals, draftVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts)]);
     const plan = planRebalance(
       pack,
@@ -1079,7 +1111,7 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       if (!plan.adds.length && !plan.removes.length) throw new RestockError(plan.inBand ? "This pack is already on target." : "No Draft card or pooled card would move this pack's EV closer to target.");
       const restock = await stagedRestock(tx, packId);
       // Conditional updates: a card another pack or staff member took meanwhile is just skipped.
-      for (const c of plan.adds) await tx.siteCopy.updateMany({ where: { id: c.id, status: "DRAFT", ownerId: null, restockId: null }, data: { restockId: restock.id, autoRestock: false } });
+      for (const c of plan.adds) await tx.siteCopy.updateMany({ where: { id: c.id, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
       for (const c of plan.removes) await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ownerId: null, restockId: null }, data: { restockId: restock.id } });
       const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
       const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: "Reshuffle", auto: false });
@@ -1102,7 +1134,7 @@ export async function emptyPool(db: PrismaClient, actor: string, packId: string)
       await lockPack(tx, packId);
       const prev = await ensureBaseline(tx, packId, actor);
       const open = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
-      const unstaged = open ? (await tx.siteCopy.updateMany({ where: { restockId: open.id, status: "DRAFT" }, data: { restockId: null } })).count : 0;
+      const unstaged = open ? (await tx.siteCopy.updateMany({ where: { restockId: open.id, status: { in: UNPOOLED_STATUSES } }, data: { restockId: null } })).count : 0;
       const restock = await stagedRestock(tx, packId);
       await tx.siteCopy.updateMany({ where: { packId, status: "POOLED", ownerId: null }, data: { restockId: restock.id } });
       const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
@@ -1223,8 +1255,8 @@ export async function stagedRestocks(db: PrismaClient) {
       select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, restockId: true, language: true, era: true, setName: true },
     }),
     restockHistory(db, packs.map((p) => p.id), 10),
-    db.siteCopy.count({ where: { autoRestock: true, status: "DRAFT", restockId: null } }),
-    db.siteCopy.findMany({ where: { status: "DRAFT", ownerId: null, restockId: null }, take: 3000 }),
+    db.siteCopy.count({ where: { autoRestock: true, status: { in: UNPOOLED_STATUSES }, restockId: null } }),
+    db.siteCopy.findMany({ where: unpooledFree(), take: 3000 }),
   ]);
   const evRows = await db.siteRestock.findMany({ where: { status: "LIVE", packId: { in: packs.map((p) => p.id) } }, select: { packId: true, version: true, evPct: true }, orderBy: { version: "desc" } });
   const stagedCopies = staged.length ? await db.siteCopy.findMany({ where: { restockId: { in: staged.map((s) => s.id) } } }) : [];
@@ -1235,7 +1267,7 @@ export async function stagedRestocks(db: PrismaClient) {
       const rules = tierRules(p.tierRules);
       const r = staged.find((s) => s.packId === p.id);
       const mine = r ? stagedCopies.filter((c) => c.restockId === r.id) : [];
-      const adds = mine.filter((c) => c.status === "DRAFT");
+      const adds = mine.filter((c) => isUnpooled(c.status));
       const removes = mine.filter((c) => c.status === "POOLED");
       const now = pooled.filter((c) => c.packId === p.id);
       const removeIds = new Set(removes.map((c) => c.id));
