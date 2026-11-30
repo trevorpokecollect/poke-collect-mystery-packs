@@ -8,7 +8,7 @@ import { topupCentsSince } from "./limits.server";
 import { sendPlanCanceledEmail, sendPlanPaymentEmail } from "./plan-emails.server";
 import { PLAN, withPlanCopy } from "./plan-brand";
 import { buybackBonusFor, claimFreeShip, passFreeShip } from "./pass-perks.server";
-import { activeTier, activeTiers, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
+import { activeTier, activeTiers, compPasses, endCompPass, grantCompPass, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -194,6 +194,48 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect(await run()).toEqual({ xp: 25, sparks: 4 });
     expect(await db.cardbitSparkTxn.count({ where: { shop: "sub-test" } })).toBe(1);
     expect((await db.cardbitSparkWallet.findFirstOrThrow({ where: { shop: "sub-test" } })).balance).toBe(4);
+  });
+});
+
+describe.skipIf(!url)("staff test passes", () => {
+  let customerId = "";
+  const prev = process.env.SITE_SUBSCRIPTIONS;
+  beforeEach(async () => {
+    await wipe();
+    customerId = (await db.siteCustomer.create({ data: { email: "t@sub.test" } })).id;
+  });
+  afterAll(async () => {
+    await wipe();
+    process.env.SITE_SUBSCRIPTIONS = prev;
+  });
+
+  it("gives Ultimate perks while plans are off, with no payment or Cardbits, once per request", async () => {
+    delete process.env.SITE_SUBSCRIPTIONS;
+    const r = await grantCompPass(db, "staff:a@x", { email: "T@sub.test", tier: "ultimate", days: "30", requestId: "subtest-c1" });
+    expect(r.replay).toBe(false);
+    expect((await grantCompPass(db, "staff:a@x", { email: "t@sub.test", tier: "ultimate", days: "30", requestId: "subtest-c1" })).replay).toBe(true);
+    expect((await activeTier(db, customerId))?.id).toBe("ultimate");
+    expect((await activeTiers(db, [customerId])).get(customerId)?.id).toBe("ultimate");
+    expect(await buybackBonusFor(db, customerId)).toBe(0.05);
+    expect((await passFreeShip(db, customerId))?.left).toBe(2);
+    expect(await db.siteSubscriptionPayment.count()).toBe(0);
+    expect(await balanceOf(db, customerId)).toBe(0);
+    expect((await subscriptionView(db, customerId)).current?.comp).toBe(true);
+    expect(await compPasses(db)).toHaveLength(1);
+    expect(await db.siteStaffAction.count({ where: { requestId: "subtest-c1", action: "comp-plan" } })).toBe(1);
+    await expect(requestCancel(db, customerId, async () => { throw new Error("must not reach processor"); })).rejects.toThrow(/staff test pass/);
+    await endCompPass(db, "staff:a@x", { email: "t@sub.test" });
+    expect(await activeTier(db, customerId)).toBeNull();
+    await db.siteStaffAction.deleteMany({ where: { action: "end-comp-plan", customerId } });
+  });
+
+  it("does not turn on a paid plan's perks while plans are off, and refuses a test pass over a paid plan", async () => {
+    delete process.env.SITE_SUBSCRIPTIONS;
+    await db.siteSubscription.create({ data: { customerId, tier: "pro", providerRef: "sub_paid", status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 86_400_000) } });
+    expect(await activeTier(db, customerId)).toBeNull();
+    await expect(grantCompPass(db, "staff:a@x", { email: "t@sub.test", tier: "ultimate", days: 30, requestId: "subtest-c2" })).rejects.toThrow(/paid plan/);
+    process.env.SITE_SUBSCRIPTIONS = "on";
+    expect((await activeTier(db, customerId))?.id).toBe("pro");
   });
 });
 

@@ -11,6 +11,7 @@ import { DeskError, movePool, setListing, setPrice } from "../site/core/stock-de
 import { RestockError, publishRestock, unstageRestock } from "../site/core/restock.server";
 import { DemoError, demoSummary, giveDemoPacks, giveDemoVaultCards, grantDemoCardbits, markDemo, wipeDemo } from "../site/core/demo.server";
 import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
+import { SubscriptionError, compPasses, endCompPass, grantCompPass } from "../site/play/subscriptions.server";
 
 const STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED"];
 const resolve = (r: Request) => currentStaffCandidate(prisma, r);
@@ -44,6 +45,20 @@ export async function action({ request }: ActionFunctionArgs) {
       note = await demoAction(intent, fd, actor);
     } catch (e) {
       if (!(e instanceof DemoError)) throw e;
+      note = e.message;
+    }
+  } else if (intent === "comp-pass" || intent === "comp-pass-end") {
+    // Staff test pass: a plan's perks on one account, no charge, no Cardbits (logged as a staff action).
+    try {
+      if (intent === "comp-pass") {
+        const r = await grantCompPass(prisma, actor, { email: fd.get("email"), tier: fd.get("tier"), days: fd.get("days"), requestId: fd.get("requestId") });
+        note = r.replay ? "Already done." : `${r.email} has a ${r.tier.name} test pass until ${r.until!.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" })}.`;
+      } else {
+        const r = await endCompPass(prisma, actor, { email: fd.get("email") });
+        note = `Test pass ended for ${r.email}.`;
+      }
+    } catch (e) {
+      if (!(e instanceof SubscriptionError)) throw e;
       note = e.message;
     }
   } else if (intent === "price") {
@@ -145,13 +160,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
     ...(status ? { status } : {}),
     ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { setName: { contains: q, mode: "insensitive" } }, { number: { contains: q } }] } : {}),
   };
-  const [rows, counts, total, packs, poolCounts, demo] = await Promise.all([
+  const [rows, counts, total, packs, poolCounts, demo, comps] = await Promise.all([
     prisma.siteCopy.findMany({ where, orderBy: { createdAt: "desc" }, take: 300 }),
     prisma.siteCopy.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.siteCopy.count({ where }),
     prisma.sitePack.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.siteCopy.groupBy({ by: ["packId"], where: { status: "POOLED" }, _count: { _all: true } }),
     demoSummary(prisma),
+    compPasses(prisma),
   ]);
   const stagedRows = await prisma.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } });
   const stagedCounts = stagedRows.length
@@ -197,7 +213,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
 <label>Cards <input name="count" value="10" inputmode="numeric" size="3"></label><button>Put Demo Cards in Vault</button></form>
 <form method="post"><input type="hidden" name="intent" value="demo-wipe">${hid}
 <label>Type WIPE <input name="confirm" autocomplete="off" size="6" aria-label="Type WIPE to confirm"></label><button class="danger">Wipe Demo</button>
-<span class="m">Deletes every demo card, demo pack and shipment line, and takes back Cardbits that came from demo credits or demo buybacks.</span></form></section>`;
+<span class="m">Deletes every demo card, demo pack and shipment line, and takes back Cardbits that came from demo credits or demo buybacks.</span></form>
+<h3>Pack Pass Test Pass</h3>
+<p class="m">Turns on a plan's perks for one account so staff can test them. No charge, no payment, no monthly Cardbits, never counted as revenue. Works while plans are still closed.${comps.length ? ` Running now: ${comps.map((c) => `${esc(c.email)} (${esc(c.tier)}, until ${esc(c.until.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }))})`).join(", ")}.` : " None running."}</p>
+<form method="post"><input type="hidden" name="intent" value="comp-pass"><input type="hidden" name="requestId" value="${crypto.randomUUID()}">${hid}${emailIn}
+<select name="tier" aria-label="Plan"><option value="ultimate">Ultimate</option><option value="pro">Pro</option><option value="plus">Plus</option></select>
+<label>Days <input name="days" value="30" inputmode="numeric" size="3"></label><button>Give Test Pass</button></form>
+<form method="post"><input type="hidden" name="intent" value="comp-pass-end">${hid}${emailIn}<button class="alt">End Test Pass</button></form></section>`;
   const body = rows.length
     ? rows
         .map((r) => {

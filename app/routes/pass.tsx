@@ -77,7 +77,10 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
         <li>${ICON.chat}<span>Members' chat room + <b>${esc(PLAN.name)}</b> Discord role</span></li>
       </ul>${cta}</section>`;
   }).join("");
-  const status = live && v.current
+  const status = live && v.current?.comp
+    ? `<div class="mybox"><div class="sum"><span>Your Plan</span><b>${esc(tierById(v.current.tier)?.name || v.current.tier)} · Staff Test Pass</b></div>
+       ${v.current.currentPeriodEnd ? `<p class="fine">Perks on until ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}. No charge and no monthly Cardbits.</p>` : ""}</div>`
+    : live && v.current
     ? `<div class="mybox"><div class="sum"><span>Your Plan</span><b>${esc(tierById(v.current.tier)?.name || v.current.tier)} · ${esc(v.current.status === "PAST_DUE" ? "Payment Retrying" : v.current.status === "PENDING" ? "Activating" : "Active")}</b></div>
        ${v.current.currentPeriodEnd ? `<p class="fine">Renews ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>` : ""}
        <form method="post"><button class="btn ghost" name="op" value="cancel">Cancel Renewal</button></form><p class="fine">Perks last until the end of the month you paid for.</p></div>`

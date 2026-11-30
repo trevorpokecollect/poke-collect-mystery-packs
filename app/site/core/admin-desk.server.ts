@@ -336,7 +336,7 @@ export async function cancelPlan(
   if (!s) throw new AdminError("This customer has no plan that renews.");
   let processorCanceled = true;
   try {
-    await cancelAtProcessor(s);
+    if (s.provider !== "comp") await cancelAtProcessor(s); // staff test passes have no processor plan
   } catch (e) {
     processorCanceled = false;
     console.error("[site] staff plan cancel: processor refused", s.id, (e as Error).message);

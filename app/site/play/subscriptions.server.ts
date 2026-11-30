@@ -39,6 +39,14 @@ export const monthlyCredit = (t: Tier) => ({ paid: t.cents, bonus: t.monthlyBits
 
 export const subscriptionsOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SUBSCRIPTIONS === "on";
 export const ACTIVE_STATUSES = ["ACTIVE", "PAST_DUE"] as const;
+/**
+ * Staff test passes (Trevor, Nov 30 2026: "my account needs Ultimate to test features"). A row with this
+ * provider is a comp: no processor, no payment row (so never revenue), no monthly Cardbits. Its perks apply
+ * even while SITE_SUBSCRIPTIONS is off, so staff can test before plans open. Granted on /staff/stock.
+ */
+export const COMP_PROVIDER = "comp";
+/** Which rows can give perks right now: every plan when plans are on, otherwise staff test passes only. */
+const perkRows = () => (subscriptionsOn() ? {} : { provider: COMP_PROVIDER });
 /** Perks continue this long after a missed renewal while the processor retries. */
 const GRACE_MS = 3 * 86_400_000;
 
@@ -62,9 +70,8 @@ export async function currentSubscription(db: Db, customerId: string) {
  * month ends), plus a short grace while a failed renewal is retried.
  */
 export async function activeTier(db: Db, customerId: string, now = new Date()): Promise<Tier | null> {
-  if (!subscriptionsOn()) return null;
   const s = await db.siteSubscription.findFirst({
-    where: { customerId, status: { in: ["ACTIVE", "PAST_DUE", "CANCELED"] }, currentPeriodEnd: { gt: new Date(now.getTime() - GRACE_MS) } },
+    where: { customerId, ...perkRows(), status: { in: ["ACTIVE", "PAST_DUE", "CANCELED"] }, currentPeriodEnd: { gt: new Date(now.getTime() - GRACE_MS) } },
     orderBy: { currentPeriodEnd: "desc" },
   });
   if (!s?.currentPeriodEnd) return null;
@@ -75,9 +82,9 @@ export async function activeTier(db: Db, customerId: string, now = new Date()): 
 /** activeTier for many customers at once (leaderboard): customerId -> tier, only for those with perks now. */
 export async function activeTiers(db: Db, customerIds: string[], now = new Date()): Promise<Map<string, Tier>> {
   const out = new Map<string, Tier>();
-  if (!subscriptionsOn() || !customerIds.length) return out;
+  if (!customerIds.length) return out;
   const rows = await db.siteSubscription.findMany({
-    where: { customerId: { in: customerIds }, status: { in: ["ACTIVE", "PAST_DUE", "CANCELED"] }, currentPeriodEnd: { gt: new Date(now.getTime() - GRACE_MS) } },
+    where: { customerId: { in: customerIds }, ...perkRows(), status: { in: ["ACTIVE", "PAST_DUE", "CANCELED"] }, currentPeriodEnd: { gt: new Date(now.getTime() - GRACE_MS) } },
     orderBy: { currentPeriodEnd: "desc" },
   });
   for (const s of rows) {
@@ -186,6 +193,7 @@ export async function reverseSubscriptionPayment(db: PrismaClient, paymentId: st
 export async function requestCancel(db: PrismaClient, customerId: string, cancelAtProcessor: (s: SiteSubscription) => Promise<void>, reason = "customer") {
   const s = await currentSubscription(db, customerId);
   if (!s) throw new SubscriptionError("not_found", "You don't have an active plan.", 404);
+  if (s.provider === COMP_PROVIDER) throw new SubscriptionError("comp", "This is a staff test pass. Staff end it on the stock desk.", 409);
   await cancelAtProcessor(s);
   await db.siteSubscription.update({ where: { id: s.id }, data: { status: "CANCELED", canceledAt: new Date(), cancelReason: reason } });
   return s;
@@ -229,7 +237,66 @@ export async function subscriptionView(db: Db, customerId: string | null) {
   return {
     enabled: on,
     tiers: TIERS,
-    current: cur ? { tier: cur.tier, status: cur.status, currentPeriodEnd: cur.currentPeriodEnd?.toISOString() ?? null, canceledAt: cur.canceledAt?.toISOString() ?? null } : null,
+    current: cur ? { tier: cur.tier, comp: cur.provider === COMP_PROVIDER, status: cur.status, currentPeriodEnd: cur.currentPeriodEnd?.toISOString() ?? null, canceledAt: cur.canceledAt?.toISOString() ?? null } : null,
     perksTier: perks?.id ?? null,
   };
+}
+
+// ---------- Staff test passes ----------
+
+const COMP_MAX_DAYS = 365;
+
+/**
+ * Give one account a plan's perks for testing. No charge, no payment row, no Cardbits: only the perks.
+ * Replaces any earlier test pass on the account; refuses if the account has a real (processor) plan.
+ * Logged as a SiteStaffAction "comp-plan"; a retried click with the same requestId does nothing.
+ */
+export async function grantCompPass(
+  db: PrismaClient,
+  actor: string,
+  input: { email: unknown; tier: unknown; days: unknown; requestId: unknown },
+  now = new Date(),
+) {
+  const tier = tierById(input.tier);
+  if (!tier) throw new SubscriptionError("tier", "Pick Plus, Pro or Ultimate.", 422);
+  const days = Number(String(input.days ?? "").trim());
+  if (!Number.isInteger(days) || days < 1 || days > COMP_MAX_DAYS) throw new SubscriptionError("days", `Days must be 1 to ${COMP_MAX_DAYS}.`, 422);
+  const email = String(input.email ?? "").trim().toLowerCase();
+  const requestId = String(input.requestId ?? "").slice(0, 100) || null;
+  const c = email ? await db.siteCustomer.findFirst({ where: { email } }) : null;
+  if (!c) throw new SubscriptionError("customer", "No account with that email.", 404);
+  if (requestId && (await db.siteStaffAction.findUnique({ where: { requestId } }))) return { replay: true, email: c.email, tier, until: null as Date | null };
+  const until = new Date(now.getTime() + days * 86_400_000);
+  await db.$transaction(async (tx) => {
+    const live = await tx.siteSubscription.findMany({ where: { customerId: c.id, status: { in: ["PENDING", "ACTIVE", "PAST_DUE"] } } });
+    if (live.some((s) => s.provider !== COMP_PROVIDER)) throw new SubscriptionError("paid", "This account has a paid plan. Test passes are for accounts without one.", 409);
+    await tx.siteSubscription.updateMany({ where: { customerId: c.id, provider: COMP_PROVIDER, status: { in: ["ACTIVE", "PAST_DUE"] } }, data: { status: "EXPIRED", canceledAt: now, cancelReason: "comp_replaced" } });
+    const s = await tx.siteSubscription.create({
+      data: { customerId: c.id, tier: tier.id, provider: COMP_PROVIDER, providerRef: `comp:${c.id}:${now.getTime()}`, status: "ACTIVE", currentPeriodEnd: until },
+    });
+    await tx.siteStaffAction.create({ data: { action: "comp-plan", actor, customerId: c.id, reason: "Staff test pass (no charge, no Cardbits)", requestId, detail: { subscriptionId: s.id, tier: tier.id, until: until.toISOString() } } });
+  });
+  return { replay: false, email: c.email, tier, until };
+}
+
+/** End an account's staff test pass now. Perks stop at once (no paid month to run out). */
+export async function endCompPass(db: PrismaClient, actor: string, input: { email: unknown }, now = new Date()) {
+  const email = String(input.email ?? "").trim().toLowerCase();
+  const c = email ? await db.siteCustomer.findFirst({ where: { email } }) : null;
+  if (!c) throw new SubscriptionError("customer", "No account with that email.", 404);
+  const live = await db.siteSubscription.findMany({ where: { customerId: c.id, provider: COMP_PROVIDER, status: { in: ["ACTIVE", "PAST_DUE"] } } });
+  if (!live.length) throw new SubscriptionError("none", "That account has no test pass.", 404);
+  await db.$transaction(async (tx) => {
+    await tx.siteSubscription.updateMany({ where: { id: { in: live.map((s) => s.id) } }, data: { status: "EXPIRED", canceledAt: now, currentPeriodEnd: now, cancelReason: "comp_ended" } });
+    await tx.siteStaffAction.create({ data: { action: "end-comp-plan", actor, customerId: c.id, detail: { subscriptionIds: live.map((s) => s.id) } } });
+  });
+  return { email: c.email, ended: live.length };
+}
+
+/** Accounts with a test pass running now, for the stock desk. */
+export async function compPasses(db: Db, now = new Date()) {
+  const rows = await db.siteSubscription.findMany({ where: { provider: COMP_PROVIDER, status: "ACTIVE", currentPeriodEnd: { gt: now } }, orderBy: { createdAt: "desc" }, take: 20 });
+  const people = await db.siteCustomer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, email: true } });
+  const emailOf = new Map(people.map((p) => [p.id, p.email]));
+  return rows.map((r) => ({ email: emailOf.get(r.customerId) ?? r.customerId, tier: tierById(r.tier)?.name ?? r.tier, until: r.currentPeriodEnd! }));
 }

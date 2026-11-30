@@ -60,7 +60,8 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok({ actions: await customerStaffActions(db, b.customerId) });
       case "cancel-plan": {
         const r = await cancelPlan(db, actor, { customerId: b.customerId, reason: b.reason, requestId: b.requestId }, cancelAtCoinflow);
-        if (!r.replay && r.subscriptionId) await sendPlanCanceledEmail(db, r.subscriptionId);
+        const comp = r.subscriptionId ? (await db.siteSubscription.findUnique({ where: { id: r.subscriptionId }, select: { provider: true } }))?.provider === "comp" : false;
+        if (!r.replay && r.subscriptionId && !comp) await sendPlanCanceledEmail(db, r.subscriptionId);
         return ok(r);
       }
       case "nexus":
