@@ -11,6 +11,8 @@ type CatalogCard = {
   name: string;
   number: string | null;
   set: { name: string } | null;
+  // Present when the Site API key has market:read: the catalog's current TCG API market for this printing.
+  market?: { market: string | null; fetchedAt: string | null } | null;
 };
 type ChartData = {
   card: { id: string; game: string; printing: string };
@@ -102,7 +104,8 @@ export async function japaneseSetMarkets(names: Set<string>) {
   return prices;
 }
 
-async function loadPrinting(p: Printing): Promise<Prices> {
+// The one Site API catalog row for this exact product, game and printing, or null when missing or ambiguous.
+async function catalogCard(p: Printing) {
   const params = new URLSearchParams({
     game: p.game,
     tcgplayerId: String(p.product),
@@ -118,9 +121,30 @@ async function loadPrinting(p: Printing): Promise<Prices> {
       c.game === p.game &&
       c.printing.toLowerCase() === p.finish,
   );
-  if (matches.length !== 1 || catalog.nextCursor) return [];
-  const card = matches[0];
-  if (!validId(card.id)) return [];
+  if (matches.length !== 1 || catalog.nextCursor) return null;
+  return validId(matches[0].id) ? matches[0] : null;
+}
+
+async function loadPrinting(p: Printing): Promise<Prices> {
+  const card = await catalogCard(p);
+  if (!card) return [];
+  const history = await chartRows(p, card);
+  // Card Broker Market has no daily history for some printings (new sets such as ME06 Delta Reign, and many
+  // Japanese cards). Fall back to the catalog's current market for this exact printing as one dated point.
+  return history.length ? history : catalogPoint(card);
+}
+
+const DAY = 86400000;
+// The catalog's current market is used only when it was fetched within the last 14 days.
+export function catalogPoint(card: Pick<CatalogCard, "market">, now = Date.now()): Prices {
+  const value = Number(card.market?.market),
+    at = Date.parse(card.market?.fetchedAt ?? "");
+  if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(at) || at > now + DAY || at < now - 14 * DAY)
+    return [];
+  return [[new Date(at).toISOString().slice(0, 10), Math.round(value * 100)]];
+}
+
+async function chartRows(p: Printing, card: CatalogCard): Promise<Prices> {
   let id = card.id;
   let chart = await marketRoute<ChartData>("card/" + id, "card");
   // Some historical Market imports used the original catalog's IDs. Resolve
@@ -214,4 +238,19 @@ export async function marketChartHistory(prints: Printing[]) {
       prints.length,
     );
   return history;
+}
+
+// For the optional Market database path: printings it could not price get the catalog's current market.
+export async function catalogMarketNow(prints: Printing[]) {
+  const out: Record<string, Prices> = {};
+  for (const p of prints.slice(0, 200)) {
+    try {
+      const card = await catalogCard(p);
+      const point = card ? catalogPoint(card) : [];
+      if (point.length) out[p.key] = point;
+    } catch {
+      /* Leave this printing unmatched. */
+    }
+  }
+  return out;
 }

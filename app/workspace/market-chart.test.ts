@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { marketChartHistory } from "./market-chart.server";
+import { catalogPoint, marketChartHistory } from "./market-chart.server";
 import { site } from "./sources.server";
 vi.mock("./sources.server", () => ({ site: vi.fn() }));
 afterEach(() => {
@@ -148,4 +148,32 @@ it("resolves older Market catalog IDs while rejecting another product with the s
   expect(fetchChart.mock.calls[2][0]).toBe(
     "https://www.cardbroker.app/market/card/old-id.data",
   );
+});
+
+it("falls back to the catalog's current market when the Market chart has no history", async () => {
+  const fetchedAt = new Date().toISOString();
+  const p = {
+    key: "700001|en|holofoil|near mint",
+    product: 700001,
+    game: "pokemon",
+    finish: "holofoil",
+  };
+  vi.mocked(site).mockResolvedValue({
+    items: [
+      { id: "fresh-id", game: "pokemon", printing: "Holofoil", tcgplayerId: 700001, market: { market: "0.47", fetchedAt } },
+      // tcgapi's duplicate Foil row for the same product never decides a Holofoil match.
+      { id: "foil-id", game: "pokemon", printing: "Foil", tcgplayerId: 700001, market: { market: "9.99", fetchedAt } },
+    ],
+  });
+  // Market does not know the card, and the same-name search finds nothing.
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  expect(await marketChartHistory([p])).toEqual({ [p.key]: [[fetchedAt.slice(0, 10), 47]] });
+});
+
+it("ignores a missing, zero or stale catalog market", async () => {
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  expect(catalogPoint({ market: null }, now)).toEqual([]);
+  expect(catalogPoint({ market: { market: "0", fetchedAt: "2026-11-30T00:00:00Z" } }, now)).toEqual([]);
+  expect(catalogPoint({ market: { market: "1.20", fetchedAt: "2026-11-01T00:00:00Z" } }, now)).toEqual([]);
+  expect(catalogPoint({ market: { market: "1.205", fetchedAt: "2026-11-25T17:00:00Z" } }, now)).toEqual([["2026-11-25", 121]]);
 });

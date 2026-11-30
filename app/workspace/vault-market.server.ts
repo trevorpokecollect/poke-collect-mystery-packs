@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import { marketChartHistory } from "./market-chart.server";
+import { catalogMarketNow, marketChartHistory } from "./market-chart.server";
 import { marketApproved } from "./market.server";
 
 type MarketRow = { key: string; day: string; cents: number };
@@ -56,6 +56,8 @@ export async function vaultMarketHistory(
       ORDER BY m.key, p.date`);
     const result: VaultSeries = {};
     for (const row of rows) (result[row.key] ??= []).push([row.day, row.cents]);
+    const missing = wanted.filter((w) => !result[w.key]);
+    if (missing.length) Object.assign(result, await catalogMarketNow(missing));
     return result;
   } catch {
     console.warn(
