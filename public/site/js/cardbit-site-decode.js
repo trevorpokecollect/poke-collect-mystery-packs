@@ -671,7 +671,7 @@
           box.querySelectorAll('.cbd-sell').forEach(btn => {
             const c = cards[Number(btn.dataset.idx)]; const o = sb.offer(c);
             btn.classList.remove('is-sold', 'is-off');
-            if (o.status === 'sellable') { btn.disabled = false; btn.innerHTML = 'Sell ' + icon + fmtBits(o.amount); btn.setAttribute('aria-label', 'Sell Back ' + (c.name || 'Card') + ' for ' + fmtBits(o.amount) + ' Cardbits'); }
+            if (o.status === 'sellable') { btn.disabled = false; btn.innerHTML = (cards.length === 1 ? 'Sell Back ' : 'Sell ') + icon + fmtBits(o.amount); btn.setAttribute('aria-label', 'Sell Back ' + (c.name || 'Card') + ' for ' + fmtBits(o.amount) + ' Cardbits'); }
             else { btn.disabled = true; btn.classList.add(o.status === 'sold' ? 'is-sold' : 'is-off'); btn.textContent = o.status === 'sold' ? 'Sold Back' : o.status === 'shipping' ? 'Shipping' : o.status === 'no-offer' ? 'No Offer' : 'Unavailable'; btn.removeAttribute('aria-label'); }
           });
           const n = sb.sellableCount(), tot = sb.sellableTotal();

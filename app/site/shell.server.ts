@@ -26,6 +26,7 @@ import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pull
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
+import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
 import siteChatCssSource from "../../public/site/css/cardbit-site-chat.css?raw";
 import sitePulseSource from "../../public/site/js/cardbit-site-pulse.js?raw";
 import siteAdsSource from "../../public/site/js/cardbit-site-ads.js?raw";
@@ -64,6 +65,7 @@ const OPENING_MUSIC = ["pixel-rush", "neon-vault", "lucky-shuffle", "holo-hunt",
   .map((name) => `/site/audio/opening/${name}.mp3?v=${OPENING_MUSIC_V}`).join(" ");
 /** Sideways (landscape) card scans shown upright everywhere (Trevor, Nov 25 2026). */
 const SITE_UPRIGHT_V = version(siteUprightSource);
+const SITE_VAULT_V = version(siteVaultSource);
 /** Signal Decode opening (Trevor approved Nov 25 2026). SITE_DECODE=off falls back to the previous player. */
 const decodeOn = () => process.env.SITE_DECODE !== "off";
 const SITE_CHAT_CSS_V = version(siteChatCssSource);
@@ -247,6 +249,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
   ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +

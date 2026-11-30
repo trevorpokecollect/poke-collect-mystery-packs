@@ -1,0 +1,164 @@
+/*
+ * Cardbit site: My Vault card grid (Trevor, Nov 30 2026).
+ *   - Filters (pack or shop, set, condition, language) and sort, 10 cards per page.
+ *   - Sell Back on each held card, a checkbox on each card, Sell Selected and Sell All Matching.
+ * Selling goes through window.CardbitSellBack (server buyback rules, exact offer, confirmation,
+ * reconfirm on a changed offer, one request reference per confirmation).
+ * The theme's collector pages call results() from vaultCards() on the site only.
+ */
+(() => {
+  'use strict';
+  const PER_PAGE = 10;
+  const F = { pack: '', set: '', condition: '', language: '', sort: 'newest' };
+  let pageNo = 1;
+  let lastKey = '';
+  const selected = new Set();
+  let note = '';
+  let api = null;
+  let seller = null;
+
+  const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+  const lang = v => ({ en: 'English', ja: 'Japanese', jp: 'Japanese' })[v] || v || 'Unlisted';
+  const offer = c => (seller ? seller.offer(c) : { status: 'off', amount: null });
+  const origin = c => {
+    if (!c.openingId) return 'shop';
+    const o = (api.ctx.state()?.openings || []).find(x => String(x.id) === String(c.openingId));
+    return o ? 'pack:' + o.packId : 'pack:';
+  };
+  const originLabel = key => key === 'shop' ? 'Card Shop' : api.packTitle({ id: key.slice(5) });
+  const at = c => Date.parse(c.acquiredAt || c.at || '') || 0;
+  const value = c => Number(c.buybackBits) || 0;
+  const SORTS = [['newest', 'Newest First'], ['oldest', 'Oldest First'], ['value-high', 'Cardbits: High to Low'], ['value-low', 'Cardbits: Low to High'], ['name', 'Name A to Z']];
+
+  function apply(cards) {
+    const out = cards.filter(c => (!F.pack || origin(c) === F.pack) && (!F.set || c.set === F.set) &&
+      (!F.condition || c.condition === F.condition) && (!F.language || lang(c.language) === F.language));
+    const by = {
+      newest: (a, b) => at(b) - at(a), oldest: (a, b) => at(a) - at(b),
+      'value-high': (a, b) => value(b) - value(a), 'value-low': (a, b) => value(a) - value(b),
+      name: (a, b) => String(a.name || '').localeCompare(String(b.name || '')),
+    }[F.sort] || (() => 0);
+    return out.sort(by);
+  }
+
+  function select(name, label, options, current) {
+    const e = api.esc;
+    return '<label class="sv-field"><span>' + e(label) + '</span><select data-sv-filter="' + name + '">' +
+      options.map(([v, t]) => '<option value="' + e(v) + '"' + (v === current ? ' selected' : '') + '>' + e(t) + '</option>').join('') + '</select></label>';
+  }
+
+  function filterBar(all) {
+    const uniq = list => [...new Set(list.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
+    const packs = uniq(all.map(origin)).filter(k => k !== 'pack:');
+    const active = F.pack || F.set || F.condition || F.language;
+    return '<div class="sv-filters" role="group" aria-label="Filter Vault Cards">' +
+      select('pack', 'Pack', [['', 'All Packs & Shop'], ...packs.map(k => [k, originLabel(k)])], F.pack) +
+      select('set', 'Set', [['', 'All Sets'], ...uniq(all.map(c => c.set)).map(s => [s, s])], F.set) +
+      select('condition', 'Condition', [['', 'All Conditions'], ...uniq(all.map(c => c.condition)).map(s => [s, s])], F.condition) +
+      select('language', 'Language', [['', 'All Languages'], ...uniq(all.map(c => lang(c.language))).map(s => [s, s])], F.language) +
+      select('sort', 'Sort', SORTS, F.sort) +
+      (active ? '<button type="button" class="cb-textlink sv-clear" data-sv="clear">Clear Filters</button>' : '') + '</div>';
+  }
+
+  function tile(c) {
+    const e = api.esc;
+    const o = offer(c);
+    const can = o.status === 'sellable';
+    const name = c.name || 'Card';
+    const box = can ? '<label class="sv-check" title="Select ' + e(name) + '"><input type="checkbox" data-sv-pick="' + e(c.id) + '"' +
+      (selected.has(String(c.id)) ? ' checked' : '') + ' aria-label="Select ' + e(name) + ' for Sell Back"></label>' : '';
+    const sell = can
+      ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits">Sell Back · ' + fmt(o.amount) + ' Cardbits</button>'
+      : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
+    return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + sell + '</div>';
+  }
+
+  function pager(pages) {
+    if (pages < 2) return '';
+    const b = (p, label, extra = '') => '<button type="button" class="sv-page" data-sv="page" data-page="' + p + '" ' + extra + '>' + label + '</button>';
+    const nums = [];
+    for (let p = 1; p <= pages; p++) {
+      if (p === 1 || p === pages || Math.abs(p - pageNo) <= 1) nums.push(b(p, String(p), p === pageNo ? 'aria-current="page"' : 'aria-label="Page ' + p + '"'));
+      else if (nums[nums.length - 1] !== '…') nums.push('…');
+    }
+    return '<nav class="sv-pager" aria-label="Vault Pages">' + b(pageNo - 1, '‹ Previous', pageNo === 1 ? 'disabled' : '') +
+      nums.map(n => n === '…' ? '<span class="sv-gap" aria-hidden="true">…</span>' : n).join('') +
+      b(pageNo + 1, 'Next ›', pageNo === pages ? 'disabled' : '') + '</nav>';
+  }
+
+  function results(a, scope, openingId, scoped, matches) {
+    api = a;
+    seller = seller || (window.CardbitSellBack ? window.CardbitSellBack.forVault(a.ctx) : null);
+    seller?.onChange(msg => {
+      note = msg || ''; for (const id of [...selected]) if (offer({ id }).status !== 'sellable') selected.delete(id); a.refresh();
+      // The Vault Portfolio panel loads once; a fresh element reloads its value after a sale.
+      if (/^Sold Back/.test(msg || '')) { const pf = a.ctx.root()?.querySelector('cardbit-vault-portfolio.sv-portfolio'); if (pf && typeof pf.load === 'function') pf.load(); }
+    });
+    const key = scope + '|' + openingId;
+    if (key !== lastKey) { lastKey = key; pageNo = 1; }
+    const list = apply(matches);
+    const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    pageNo = Math.min(Math.max(1, pageNo), pages);
+    const shown = list.slice((pageNo - 1) * PER_PAGE, pageNo * PER_PAGE);
+    for (const id of [...selected]) if (offer({ id }).status !== 'sellable') selected.delete(id);
+    const sellableAll = list.filter(c => offer(c).status === 'sellable');
+    const sellablePage = shown.filter(c => offer(c).status === 'sellable');
+    const pickedTotal = [...selected].reduce((s, id) => s + (offer({ id }).amount || 0), 0);
+    const allTotal = sellableAll.reduce((s, c) => s + offer(c).amount, 0);
+    const pageAllPicked = sellablePage.length > 0 && sellablePage.every(c => selected.has(String(c.id)));
+    const head = '<p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>';
+    const sellBar = seller && sellableAll.length ? '<div class="sv-sellbar">' +
+      '<label class="sv-pageall"><input type="checkbox" data-sv-pageall' + (pageAllPicked ? ' checked' : '') + '> Select This Page</label>' +
+      '<span class="sv-picked">' + (selected.size ? selected.size + ' Selected · ' + fmt(pickedTotal) + ' Cardbits' : 'Tick Cards to Sell Them Together') + '</span>' +
+      (selected.size ? '<button type="button" class="cb-primary sv-btn" data-sv="sell-selected">Sell Selected · ' + fmt(pickedTotal) + ' Cardbits</button>' +
+        '<button type="button" class="cb-textlink" data-sv="unpick">Clear Selection</button>' : '') +
+      '<button type="button" class="cb-secondary sv-btn" data-sv="sell-all">Sell All ' + sellableAll.length + (F.pack || F.set || F.condition || F.language ? ' Matching' : '') + ' · ' + fmt(allTotal) + ' Cardbits</button>' +
+      '</div>' : '';
+    const status = '<p class="sv-note" role="status" aria-live="polite">' + a.esc(note) + '</p>';
+    note = '';
+    const all = scoped;
+    if (!list.length) {
+      return filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
+        '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
+    }
+    return filterBar(all) + status + head + sellBar + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+  }
+
+  function refocus(sel) {
+    const el = api?.ctx.root()?.querySelector(sel);
+    el?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (!api || !(t instanceof HTMLElement) || !t.closest('[data-vault-results]')) return;
+    if (t.matches('[data-sv-filter]')) {
+      F[t.dataset.svFilter] = t.value; pageNo = 1; api.refresh(); refocus('[data-sv-filter="' + t.dataset.svFilter + '"]');
+    } else if (t.matches('[data-sv-pick]')) {
+      const id = t.dataset.svPick; if (t.checked) selected.add(id); else selected.delete(id);
+      api.refresh(); refocus('[data-sv-pick="' + CSS.escape(id) + '"]');
+    } else if (t.matches('[data-sv-pageall]')) {
+      const box = api.ctx.root().querySelector('[data-vault-results]');
+      box.querySelectorAll('[data-sv-pick]').forEach(cb => { if (t.checked) selected.add(cb.dataset.svPick); else selected.delete(cb.dataset.svPick); });
+      api.refresh(); refocus('[data-sv-pageall]');
+    }
+  });
+
+  document.addEventListener('click', e => {
+    const el = e.target instanceof Element ? e.target.closest('[data-sv]') : null;
+    if (!api || !el || !el.closest('[data-vault-results]') || api.ctx.busy()) return;
+    const box = api.ctx.root().querySelector('[data-vault-results]');
+    const visible = () => apply(api.matchesNow());
+    switch (el.dataset.sv) {
+      case 'page': pageNo = Number(el.dataset.page) || 1; api.refresh(); box?.scrollIntoView({ block: 'start', behavior: 'smooth' }); refocus('.sv-pager [aria-current]'); break;
+      case 'clear': Object.assign(F, { pack: '', set: '', condition: '', language: '' }); pageNo = 1; api.refresh(); break;
+      case 'clear-all': Object.assign(F, { pack: '', set: '', condition: '', language: '' }); pageNo = 1; api.clearSearch(); break;
+      case 'unpick': selected.clear(); api.refresh(); break;
+      case 'sell': seller?.sell({ id: el.dataset.id }); break;
+      case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
+      case 'sell-all': seller?.sellMany(visible()); break;
+    }
+  });
+
+  window.CardbitSiteVault = Object.freeze({ results, perPage: PER_PAGE });
+})();

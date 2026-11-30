@@ -411,10 +411,10 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await sellBackCopy(tx, customer.id, q, key);
         result = { copyId: q.copy.id, credited: q.offer };
       } else if (a.action === "buyback-many") {
-        // Sell All on the opening results screen (Trevor, Nov 30): every listed copy at its own offer, all or nothing.
+        // Sell All on the opening results screen and Sell Selected / Sell All in My Vault (Trevor, Nov 30): every listed copy at its own offer, all or nothing.
         // amount = the total the collector confirmed; any change in any offer asks them to review again.
         const ids = Array.isArray(a.copyIds) ? a.copyIds : [];
-        if (!ids.length || ids.length > 10 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300))
+        if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300))
           throw new StoreError("invalid", "Review this action again.", 400);
         const bonus = await buybackBonusFor(tx, customer.id);
         const quotes = [];

@@ -317,3 +317,38 @@
 #cardbit-store .cb-cond-list .cb-cond-code { padding: .05rem .45rem; border: 1px solid rgba(157,249,255,.45); border-radius: 999px; font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: #d7f9fc; }
 #cardbit-store .cb-cond-list p { margin: 0; }
 @media (max-width: 640px) { #cardbit-store .cb-cond-list li { grid-template-columns: 1fr; } }
+
+/* My Vault grid: filters, Sell Back, selection, pages (Nov 30) */
+#cardbit-store .sv-filters{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin:14px 0 6px}
+#cardbit-store .sv-field{display:flex;flex-direction:column;gap:4px;font-size:.78rem;font-weight:700;color:var(--cb-muted);min-width:0;flex:1 1 150px;max-width:220px}
+#cardbit-store .sv-field select{min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--cb-border);background:var(--cb-panel);color:var(--cb-text);font:inherit;font-size:.9rem;font-weight:600}
+#cardbit-store .sv-field select:focus-visible{outline:2px solid var(--cb-accent);outline-offset:2px}
+#cardbit-store .sv-clear{min-height:42px}
+#cardbit-store .sv-note{margin:8px 0 0;color:#9ff3b0;font-weight:700}
+#cardbit-store .sv-note:empty{display:none}
+#cardbit-store .sv-sellbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:6px 0 14px;padding:10px 12px;border:1px solid var(--cb-border);border-radius:12px;background:var(--cb-panel)}
+#cardbit-store .sv-pageall{display:inline-flex;align-items:center;gap:8px;font-weight:700;min-height:40px;cursor:pointer}
+#cardbit-store .sv-pageall input,#cardbit-store .sv-check input{width:20px;height:20px;accent-color:var(--cb-accent);cursor:pointer;margin:0}
+#cardbit-store .sv-picked{color:var(--cb-muted);font-size:.9rem;flex:1 1 180px}
+#cardbit-store .sv-btn{min-height:42px}
+#cardbit-store .sv-tile{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+#cardbit-store .sv-tile.is-picked .cb-card-tile{outline:2px solid var(--cb-accent);outline-offset:4px;border-radius:12px}
+#cardbit-store .sv-check{position:absolute;top:8px;left:8px;z-index:2;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:rgba(4,12,15,.82);border:1px solid var(--cb-border);cursor:pointer}
+#cardbit-store .sv-check:focus-within{outline:2px solid var(--cb-accent);outline-offset:2px}
+#cardbit-store .sv-sell{appearance:none;cursor:pointer;min-height:40px;padding:8px 10px;border-radius:999px;border:1px solid var(--cb-accent);background:rgba(69,227,236,.1);color:var(--cb-accent);font:800 .86rem/1.1 var(--cb-display,inherit);text-align:center}
+#cardbit-store .sv-sell:hover{background:rgba(69,227,236,.2)}
+#cardbit-store .sv-sell:focus-visible{outline:2px solid var(--cb-accent);outline-offset:2px}
+#cardbit-store .sv-sell-off{font-size:.8rem;color:var(--cb-muted)}
+#cardbit-store .sv-pager{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:22px 0 6px}
+#cardbit-store .sv-page{appearance:none;cursor:pointer;min-width:44px;min-height:44px;padding:0 12px;border-radius:9px;border:1px solid var(--cb-border);background:var(--cb-panel);color:var(--cb-text);font:inherit;font-weight:700}
+#cardbit-store .sv-page[aria-current]{background:var(--cb-accent);color:#04161a;border-color:var(--cb-accent)}
+#cardbit-store .sv-page:disabled{opacity:.4;cursor:default}
+#cardbit-store .sv-gap{color:var(--cb-muted);padding:0 2px}
+#cardbit-store .sv-portfolio{display:block;margin-top:36px}
+@media (max-width:640px){
+  #cardbit-store .sv-field{flex:1 1 calc(50% - 6px);max-width:none}
+  #cardbit-store .sv-sellbar .sv-btn{flex:1 1 100%}
+  #cardbit-store .sv-sell{font-size:.78rem;padding:7px 8px}
+}
+#cardbit-store .sv-sell,#cardbit-store .sv-sell-off{margin-top:auto}
+#cardbit-store .sv-sellbar .cb-textlink{background:none;border:0;padding:0 4px;min-height:40px;cursor:pointer}

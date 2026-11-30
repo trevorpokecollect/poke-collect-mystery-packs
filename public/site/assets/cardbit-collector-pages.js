@@ -141,6 +141,7 @@
     function vaultCards(scope, openingId) {
       const terms = norm(vaultSearch).split(/\s+/).filter(Boolean);
       const matches = visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s)));
+      /* SITE */ if (root.CardbitStore?.site && root.CardbitSiteVault && (matches.length || !terms.length) && visibleCards(scope,openingId).length) return root.CardbitSiteVault.results(siteVaultApi(scope,openingId), scope, openingId, visibleCards(scope,openingId), matches);
       if (matches.length) return '<p class="ct-count" role="status">' + plural(matches.length,'copy') + '</p>' + tiles(matches);
       if (terms.length) return empty('No Matching Cards','Try a Different Card Name, Set or Number.') + btn('clear-vault','Clear Search','cb-secondary');
       return empty(scope === 'shipping' ? 'No Cards in a Shipment Yet' : 'No Cards Here Yet',
@@ -160,15 +161,21 @@
         [['','All Cards'],['held','Held'],['shipping','Shipping Requested']];
       return page(nav('vault') + '<div class="cc-intro"><div>' + start('My Vault',detail) + '</div>' +
         (held().length ? action('ship-together','Select Cards to Ship','cb-secondary') : '') + '</div>' +
-        (demo && !opening && scope!=='shipping' ? '<cardbit-vault-portfolio data-source="'+(root.CardbitStore?.site ? 'wallet' : 'shopper')+'"></cardbit-vault-portfolio>' : '') +
+        (demo && !opening && scope!=='shipping' && /* SITE */ !root.CardbitStore?.site ? '<cardbit-vault-portfolio data-source="'+(root.CardbitStore?.site ? 'wallet' : 'shopper')+'"></cardbit-vault-portfolio>' : '') +
         (opening ? '<div class="cc-filter-note">' + esc(plural(opening.cards.length,'card')) + ' from This Opening ' +
           link('vault','View All Cards','cb-textlink') + '</div>' : '<nav class="cc-filters" aria-label="Vault Status">' +
           tabs.map(([key,label]) => link('vault' + (key ? '/' + key : ''),esc(label),'cc-filter',key === scope ? 'aria-current="page"' : '')).join('') + '</nav>') +
         '<label class="cc-search">' + icon('search') + '<input type="search" data-vault-search aria-label="Search My Vault" placeholder="Search Your Cards" value="' +
         esc(vaultSearch) + '"></label><div data-vault-results data-scope="' + esc(scope) + '" data-opening="' + esc(openingId) + '">' +
-        vaultCards(scope,openingId) + '</div>');
+        vaultCards(scope,openingId) + '</div>' +
+        /* SITE */ (root.CardbitStore?.site && !opening && scope!=='shipping' ? '<cardbit-vault-portfolio class="sv-portfolio" data-source="wallet"></cardbit-vault-portfolio>' : ''));
     }
     /* SITE */ root.CardbitSiteRefreshVault = () => updateVault();
+    // Site My Vault grid (filters, 10 per page, Sell Back + Sell Selected / Sell All; Trevor, Nov 30): see cardbit-site-vault.js.
+    /* SITE */ const siteVaultApi = (scope, openingId) => ({ ctx, esc, plural, empty, packTitle, refresh: () => updateVault(),
+      tile: c => cardTile(c,'vault/'+enc(c.id),metadata(c),ctx.vaultStatusIcon(c)),
+      matchesNow: () => { const terms = norm(vaultSearch).split(/\s+/).filter(Boolean); return visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s))); },
+      clearSearch: () => { vaultSearch = ''; const input = ctx.root().querySelector('[data-vault-search]'); if (input) input.value = ''; updateVault(); } });
     function updateVault() {
       const box = ctx.root().querySelector('[data-vault-results]');
       if (box) box.innerHTML = vaultCards(box.dataset.scope,box.dataset.opening);

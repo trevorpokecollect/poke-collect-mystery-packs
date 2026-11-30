@@ -61,6 +61,10 @@ const AGE_CONFIRM = readFileSync(join(here, 'patches/age-confirm.js'), 'utf8');
 const SHIP_HOME_FROM = readFileSync(join(here, 'patches/ship-home.from.txt'), 'utf8');
 
 const PATCHES = {
+  'cardbit-portfolio.js': [
+    // Vault chart: no TradingView logo link inside the chart (Trevor, Nov 30); the "Charts by TradingView" credit under it stays.
+    ['layout:{background:{color:"#101b1b"},', 'layout:{attributionLogo:!1,background:{color:"#101b1b"},'],
+  ],
   'cardbit-leaderboard.js': [
     // Pack Pass: frame around members' icons (public/site/js/cardbit-site-pass.js).
     ["  function face(node, r) {\n", "  function face(node, r) { /* SITE */ siteFace(node, r); window.CardbitPass?.frame(node, r && r.tier, { small: !node.classList.contains('cbr-pod-avatar') }); }\n  function siteFace(node, r) {\n"],
@@ -100,6 +104,11 @@ const PATCHES = {
     ["const quote = get().mode==='shopper-test' && root.CardbitVaultMarket?.label(c);", "const quote = get().mode==='shopper-test' && (root.CardbitStore?.site ? root.CardbitSite?.marketLabel?.(c) : root.CardbitVaultMarket?.label(c));"],
     ['<cardbit-vault-portfolio data-source="shopper"></cardbit-vault-portfolio>', '<cardbit-vault-portfolio data-source="\'+(root.CardbitStore?.site ? \'wallet\' : \'shopper\')+\'"></cardbit-vault-portfolio>'],
     ["    function updateVault() {\n", "    /* SITE */ root.CardbitSiteRefreshVault = () => updateVault();\n    function updateVault() {\n"],
+    // Site My Vault grid: filters, 10 per page, Sell Back + Sell Selected / Sell All, Portfolio below the cards (Trevor, Nov 30).
+    ["    function vaultCards(scope, openingId) {\n      const terms = norm(vaultSearch).split(/\\s+/).filter(Boolean);\n      const matches = visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s)));\n", "    function vaultCards(scope, openingId) {\n      const terms = norm(vaultSearch).split(/\\s+/).filter(Boolean);\n      const matches = visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s)));\n      /* SITE */ if (root.CardbitStore?.site && root.CardbitSiteVault && (matches.length || !terms.length) && visibleCards(scope,openingId).length) return root.CardbitSiteVault.results(siteVaultApi(scope,openingId), scope, openingId, visibleCards(scope,openingId), matches);\n"],
+    ["    /* SITE */ root.CardbitSiteRefreshVault = () => updateVault();\n", "    /* SITE */ root.CardbitSiteRefreshVault = () => updateVault();\n    // Site My Vault grid (filters, 10 per page, Sell Back + Sell Selected / Sell All; Trevor, Nov 30): see cardbit-site-vault.js.\n    /* SITE */ const siteVaultApi = (scope, openingId) => ({ ctx, esc, plural, empty, packTitle, refresh: () => updateVault(),\n      tile: c => cardTile(c,'vault/'+enc(c.id),metadata(c),ctx.vaultStatusIcon(c)),\n      matchesNow: () => { const terms = norm(vaultSearch).split(/\\s+/).filter(Boolean); return visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s))); },\n      clearSearch: () => { vaultSearch = ''; const input = ctx.root().querySelector('[data-vault-search]'); if (input) input.value = ''; updateVault(); } });\n"],
+    ["(demo && !opening && scope!=='shipping' ? '<cardbit-vault-portfolio", "(demo && !opening && scope!=='shipping' && /* SITE */ !root.CardbitStore?.site ? '<cardbit-vault-portfolio"],
+    ["        vaultCards(scope,openingId) + '</div>');\n    }", "        vaultCards(scope,openingId) + '</div>' +\n        /* SITE */ (root.CardbitStore?.site && !opening && scope!=='shipping' ? '<cardbit-vault-portfolio class=\"sv-portfolio\" data-source=\"wallet\"></cardbit-vault-portfolio>' : ''));\n    }"],
     // Shipment detail: show the site's destination text, Cardbits fee and carrier.
     ["['Destination',dest?.label],\n            ['Postage','Calculated at Shipping Checkout']",
      "['Destination',dest?.label || (typeof p.destination==='string' ? p.destination : null)],\n            /* SITE */ ['Shipping',root.CardbitStore?.site ? (p.feeBits ? Number(p.feeBits).toLocaleString('en-US')+' Cardbits' : 'Free') : 'Calculated at Shipping Checkout']"],
