@@ -110,7 +110,7 @@ describe.skipIf(!url)("staff tools", () => {
       expect((await reversePack(db, ACTOR, { openingId: o1.openingId, reason: "Charged twice", requestId: r })).replay).toBe(true);
       await expect(reversePack(db, ACTOR, { openingId: o1.openingId, reason: "Again", requestId: rid() })).rejects.toThrow(/already reversed/);
       const copy = await db.siteCopy.findFirstOrThrow({ where: { openingId: String(o1.openingId) } });
-      expect(copy).toMatchObject({ status: "DRAFT", ownerId: null, autoRestock: true });
+      expect(copy).toMatchObject({ status: "DRAFT", ownerId: null, autoRestock: true }); // waits for the hourly restock like a sell-back
       const after = await storeState(db, customer);
       expect(after.account?.level?.xp).toBe(10);
       expect(after.openings.find((o) => o.id === o1.openingId)).toMatchObject({ reversed: true, cards: [] });

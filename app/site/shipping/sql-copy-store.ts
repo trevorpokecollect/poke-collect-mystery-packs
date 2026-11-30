@@ -64,7 +64,7 @@ export function sqlCopyStore(table = "SiteCopy", eventTable = "SiteCopyEvent"): 
       const next = await tx.$queryRawUnsafe<(LockedCopy & { fromStatus: string })[]>(
         `WITH pick AS (
            SELECT id, status FROM ${t}
-           WHERE "printingKey" = $1 AND condition = $2 AND status IN ('FOR_SALE', 'DRAFT') AND "ownerId" IS NULL AND slot IS NOT NULL AND id <> $5
+           WHERE "printingKey" = $1 AND condition = $2 AND status IN ('FOR_SALE', 'DRAFT') AND "ownerId" IS NULL AND "restockId" IS NULL AND slot IS NOT NULL AND id <> $5
            ORDER BY status = 'DRAFT', slot, pocket, id LIMIT 1 FOR UPDATE SKIP LOCKED
          )
          UPDATE ${t} c SET status = 'SHIP_LOCKED', "ownerId" = $3, "orderId" = $4, "updatedAt" = now()

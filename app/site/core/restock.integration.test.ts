@@ -332,7 +332,8 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(v3).toMatchObject({ version: 3, poolSize: 3 });
     expect(v3.addIds).toEqual([b[0].id]);
     expect(v3.removeIds).toEqual([left[0].id]);
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: b[1].id } })).status).toBe("DRAFT");
+    // Unstaged: it never left the market (new stock is listed Active), and it's for sale again.
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: b[1].id } })).status).toBe("FOR_SALE");
 
     // Public history (newest first) and the full list for the verifier.
     const hist = (await restockHistory(db, ["cobalt"])).get("cobalt")!;
@@ -430,6 +431,51 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(await db.siteCopy.count({ where: { status: "POOLED", packId: pack } })).toBe(1);
   });
 
+  it("market + pools: pools pull Active listings; a staged copy is hidden and unbuyable; a buy and a pool claim never share a copy", async () => {
+    const { balanceOf } = await import("./ledger.server");
+    const { singleKey } = await import("../store/store.server");
+    const mk = await stock("Market", 2, 800);
+    expect(mk.map((c) => c.status)).toEqual(["FOR_SALE", "FOR_SALE"]); // new stock is listed right away
+    const key = singleKey(mk[0]);
+    expect((await storeState(db, null)).singles.find((x) => x.id === key)).toMatchObject({ available: 2 });
+    // Staging an Active copy takes it off the market at once (status unchanged, hidden while staged).
+    expect(await stageRestock(db, "t", "cobalt", [mk[0].id], "add")).toMatchObject({ staged: 1 });
+    expect((await storeState(db, null)).singles.find((x) => x.id === key)).toMatchObject({ available: 1 });
+    // A buyer gets the other copy, never the staged one.
+    const bought = await storeAction(db, customer, { action: "buy", requestId: randomUUID(), id: key });
+    expect(bought.copyId).toBe(mk[1].id);
+    expect((await storeState(db, null)).singles.find((x) => x.id === key)).toBeUndefined();
+    await expect(storeAction(db, customer, { action: "buy", requestId: randomUUID(), id: key })).rejects.toThrow(/no longer available/);
+    // Publish pools it; unstaging instead would have left it on the market.
+    await publishRestock(db, "t", "cobalt");
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: mk[0].id } })).toMatchObject({ status: "POOLED", packId: "cobalt", restockId: null });
+
+    // Race for the last copy: a market buy and a pool staging at the same moment. Exactly one wins, and a losing
+    // buyer is never charged.
+    for (let round = 0; round < 6; round++) {
+      const [last] = await stock(`Last${round}`, 1, 700);
+      const before = await balanceOf(db, customer.id);
+      const [buy, stage] = await Promise.allSettled([
+        storeAction(db, customer, { action: "buy", requestId: randomUUID(), id: singleKey(last) }),
+        stageRestock(db, "t", "cobalt", [last.id], "add"),
+      ]);
+      const now = await db.siteCopy.findUniqueOrThrow({ where: { id: last.id } });
+      const staged = stage.status === "fulfilled" && stage.value.staged === 1;
+      expect(buy.status === "fulfilled" ? 1 : 0).toBe(staged ? 0 : 1);
+      if (staged) {
+        expect(now).toMatchObject({ status: "FOR_SALE", ownerId: null });
+        expect(now.restockId).not.toBeNull();
+        expect(await balanceOf(db, customer.id)).toBe(before);
+      } else {
+        expect(now).toMatchObject({ status: "VAULTED", ownerId: customer.id, restockId: null });
+        expect(await balanceOf(db, customer.id)).toBe(before - 700);
+      }
+    }
+    // Staged market copies publish into the pool.
+    if (await db.siteCopy.count({ where: { restockId: { not: null } } })) await publishRestock(db, "t", "cobalt");
+    expect(await db.siteCopy.count({ where: { restockId: { not: null } } })).toBe(0);
+  });
+
   it("routes buybacks hourly to the pool that needs them, holds the rest, and publishes one logged restock", async () => {
     await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 5 }); // Mystery: Modern + English
     await expect(savePackEv(db, "cobalt", { targetEvPct: 5 })).rejects.toThrow(RestockError);
@@ -444,20 +490,22 @@ describe.skipIf(!url)("verified restocks", () => {
     const mine = [...hit, ...jp, ...old];
     await db.siteCopy.updateMany({ where: { id: { in: mine.map((c) => c.id) } }, data: { status: "VAULTED", ownerId: customer.id } });
     for (const c of mine) await storeAction(db, customer, { action: "buyback", requestId: randomUUID(), id: c.id, amount: 1600 });
-    expect(await db.siteCopy.count({ where: { autoRestock: true, status: "DRAFT" } })).toBe(3);
+    expect(await db.siteCopy.count({ where: { autoRestock: true, status: "DRAFT" } })).toBe(3); // hidden until the hourly run
 
     const run = await runAutoRestock(db);
-    expect(run).toMatchObject({ ran: true, routed: 1, held: 2, versions: [{ packId: "cobalt", version: 3 }] });
+    expect(run).toMatchObject({ ran: true, routed: 1, held: 2, listed: 2, versions: [{ packId: "cobalt", version: 3 }] });
     const v3 = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: 3 } });
     expect(v3).toMatchObject({ auto: true, actor: "auto-restock", note: "Buyback Restock", addIds: [hit[0].id] });
     expect(v3.evPct).toBe(100); // (9,000 + 2,000) / 11 cards / 1,000
-    // Japanese + Vintage don't fit Mystery and no other pack has a target: they wait in Draft.
-    expect(await db.siteCopy.count({ where: { autoRestock: true, status: "DRAFT" } })).toBe(2);
+    // Japanese + Vintage don't fit Mystery and no other pack has a target: the run lists them in the market, still
+    // marked for auto restock so a later run can pool them.
+    expect(await db.siteCopy.count({ where: { autoRestock: true, status: "FOR_SALE" } })).toBe(2);
+    expect((await storeState(db, null)).singles.length).toBe(2);
     // Once an hour: a second run right away does nothing.
     expect((await runAutoRestock(db)).ran).toBe(false);
-    // Staff Make Active takes a waiting buyback out of the automatic queue.
-    await setListing(db, "t", [jp[0].id], true);
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).autoRestock).toBe(false);
+    // Japanese + Vintage stay on the market meanwhile. Staff Move To Drafts (a hold) takes one out of the automatic queue.
+    await setListing(db, "t", [jp[0].id], false);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).toMatchObject({ status: "DRAFT", autoRestock: false });
     // Gold (any language/era) gets a target → the Vintage card routes there next hour.
     await db.sitePack.update({ where: { id: "gold" }, data: { targetEvPct: 100, evBandPct: 10 } });
     const later = await runAutoRestock(db, { now: new Date(Date.now() + 61 * 60_000) });
@@ -503,13 +551,13 @@ describe.skipIf(!url)("verified restocks", () => {
     await savePackEv(db, "cobalt", { autoDrafts: true });
     expect((await stagedRestocks(db)).find((r) => r.packId === "cobalt")!.ev.autoDrafts).toBe(true);
     const run = await runAutoRestock(db, { now: new Date(Date.now() + 61 * 60_000) });
-    expect(run).toMatchObject({ ran: true, routed: 2, drafts: 2, held: 0, versions: [{ packId: "cobalt", version: 3 }] });
+    // Pools pull from Active market listings as well as Drafts (Trevor, Nov 30 2026): the Draft and the Active card both go.
+    expect(run).toMatchObject({ ran: true, routed: 3, drafts: 3, held: 0, versions: [{ packId: "cobalt", version: 3 }] });
     const v3 = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: 3 } });
     expect(v3).toMatchObject({ auto: true, actor: "auto-restock", note: "Auto Restock" });
-    expect([...(v3.addIds as string[])].sort()).toEqual(fit.map((c) => c.id).sort());
-    // Gold has a target but its switch is off, so the Japanese card stays in Draft; so do the fresh, demo and Active cards.
-    for (const c of [...fresh, ...demo, ...jp]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("DRAFT");
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: active[0].id } })).status).toBe("FOR_SALE");
+    expect([...(v3.addIds as string[])].sort()).toEqual([...fit, ...active].map((c) => c.id).sort());
+    // Gold has a target but its switch is off, so the Japanese card stays on the market; so do the fresh and demo cards.
+    for (const c of [...fresh, ...demo, ...jp]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("FOR_SALE");
     // Both switched on: the Japanese card can only go to Gold (Mystery is English only).
     await savePackEv(db, "gold", { autoDrafts: true });
     // Two hours on, the fresh card is past its hold too. Each card lands in the one pool whose EV it fits.
@@ -517,7 +565,7 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(run2).toMatchObject({ routed: 2, drafts: 2 });
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).packId).toBe("gold");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: fresh[0].id } })).packId).toBe("cobalt");
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: demo[0].id } })).status).toBe("DRAFT");
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: demo[0].id } })).status).toBe("FOR_SALE");
     // Clearing the target turns the switch off.
     await savePackEv(db, "gold", { targetEvPct: null });
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "gold" } })).autoDrafts).toBe(false);
@@ -590,8 +638,8 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(r).toMatchObject({ removed: 4, unstaged: 1, poolSize: 0 });
     expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(0);
     const after = await db.siteCopy.findMany({ where: { id: { in: pooled.map((c) => c.id) } }, orderBy: { id: "asc" } });
-    expect(after.map((c) => [c.status, c.packId, c.slot, c.pocket])).toEqual(before.map((c) => ["DRAFT", null, c.slot, c.pocket]));
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: waiting[0].id } }))).toMatchObject({ status: "DRAFT", restockId: null });
+    expect(after.map((c) => [c.status, c.packId, c.slot, c.pocket])).toEqual(before.map((c) => ["FOR_SALE", null, c.slot, c.pocket]));
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: waiting[0].id } }))).toMatchObject({ status: "FOR_SALE", restockId: null });
     expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: r.version } })).toMatchObject({ note: "Pool Reset", status: "LIVE" });
     await expect(emptyPool(db, "t", "cobalt")).rejects.toThrow(/already empty/);
   });
@@ -711,7 +759,7 @@ describe.skipIf(!url)("verified restocks", () => {
     const v3 = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: 3 } });
     expect(v3).toMatchObject({ note: "Reshuffle", auto: false });
     expect((v3.removeIds as string[]).length).toBe(prev.removes.length);
-    for (const id of v3.removeIds as string[]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("DRAFT");
+    for (const id of v3.removeIds as string[]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("FOR_SALE");
     await expect(reshufflePack(db, "t", "cobalt", true)).rejects.toThrow(RestockError);
 
     // Hourly add-only fix: push EV up with a new chase card, list cheap Drafts past the hold → it adds, never removes.
@@ -721,7 +769,7 @@ describe.skipIf(!url)("verified restocks", () => {
     await publishRestock(db, "t", "cobalt");
     const evHot = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!;
     expect(evHot).toBeGreaterThan(112.5);
-    await db.siteCopy.updateMany({ where: { status: "DRAFT" }, data: { createdAt: old } });
+    await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { createdAt: old } });
     const cheap = await stock("LoopCheap", 6, 400);
     await db.siteCopy.updateMany({ where: { id: { in: cheap.map((c) => c.id) } }, data: { createdAt: old } });
     await savePackEv(db, "cobalt", { autoDrafts: true });

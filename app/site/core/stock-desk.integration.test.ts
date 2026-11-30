@@ -30,7 +30,7 @@ describe.skipIf(!url)("stock desk", () => {
     const first = await listStock(db, { limit: 2 });
     expect(first.copies).toHaveLength(2);
     expect(first.next).toBeTruthy();
-    expect(first.totals).toMatchObject({ all: 3, DRAFT: 3 });
+    expect(first.totals).toMatchObject({ all: 3, FOR_SALE: 3 }); // new stock is listed in the market right away
     const rest = await listStock(db, { limit: 2, cursor: first.next! });
     expect(rest.copies).toHaveLength(1);
     expect(rest.next).toBeNull();
@@ -51,11 +51,14 @@ describe.skipIf(!url)("stock desk", () => {
     expect(await movePool(db, "t", ids, null)).toMatchObject({ moved: 2, skipped: 0 });
     expect((await listStock(db, { status: "POOLED" })).total).toBe(2); // still in the pool until publish
     await publishRestock(db, "t", "cobalt");
-    expect((await listStock(db, { q: "oddish", status: "DRAFT" })).total).toBe(3);
-    expect(await setListing(db, "t", ids, true)).toEqual({ moved: 2, skipped: 0 });
-    expect(await movePool(db, "t", ids, "cobalt")).toMatchObject({ moved: 0, skipped: 2 }); // pools fill from Draft only
-    expect((await listStock(db, { status: "FOR_SALE" })).total).toBe(2);
+    // Cards leaving a pool go back on the market.
+    expect((await listStock(db, { q: "oddish", status: "FOR_SALE" })).total).toBe(3);
+    // Move To Drafts holds them off the market; pools still pull from Drafts as well as Active listings.
     expect(await setListing(db, "t", ids, false)).toEqual({ moved: 2, skipped: 0 });
+    expect((await listStock(db, { status: "FOR_SALE" })).total).toBe(1);
+    expect(await movePool(db, "t", ids, "cobalt")).toMatchObject({ moved: 2, skipped: 0 });
+    await publishRestock(db, "t", "cobalt");
+    expect((await listStock(db, { status: "POOLED" })).total).toBe(2);
   });
 
   it("deletes only unsold Draft/Active copies, frees the pocket, logs it, and hides them from All", async () => {
@@ -94,7 +97,7 @@ describe.skipIf(!url)("stock desk", () => {
     await moveToSlot(db, "t", z.id, 10060, 3);
     await expect(moveToSlot(db, "t", y.id, 10060, 3)).rejects.toThrow("Card 3 in Shelf 1 · Box 1 · Row 2 · Slot 30 is taken");
     const ev = await db.siteCopyEvent.findFirst({ where: { copyId: x.id, reason: { startsWith: "moved" } } });
-    expect(ev).toMatchObject({ actor: "t", reason: "moved from slot 10001 pocket 1 to slot 10050 pocket 5", fromStatus: "DRAFT", toStatus: "DRAFT" });
+    expect(ev).toMatchObject({ actor: "t", reason: "moved from slot 10001 pocket 1 to slot 10050 pocket 5", fromStatus: "FOR_SALE", toStatus: "FOR_SALE" });
     await db.siteCopy.update({ where: { id: z.id }, data: { status: "SHIP_LOCKED" } });
     await expect(moveToSlot(db, "t", z.id, 10070, null)).rejects.toThrow("locked for a shipment");
   });

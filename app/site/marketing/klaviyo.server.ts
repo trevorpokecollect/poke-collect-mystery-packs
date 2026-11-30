@@ -337,7 +337,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   // R06: a printing on someone's Wants list was listed for sale.
   const listed = await db.siteCopyEvent.findMany({ where: { toStatus: "FOR_SALE", createdAt: { gte: since } }, select: { copyId: true, createdAt: true } });
   if (listed.length) {
-    const copies = await db.siteCopy.findMany({ where: { id: { in: [...new Set(listed.map((l) => l.copyId))] }, status: "FOR_SALE", demo: false } });
+    const copies = await db.siteCopy.findMany({ where: { id: { in: [...new Set(listed.map((l) => l.copyId))] }, status: "FOR_SALE", restockId: null, demo: false } });
     const byPrinting = new Map<string, (typeof copies)[number]>();
     for (const c of copies) if (!byPrinting.has(c.printingKey)) byPrinting.set(c.printingKey, c);
     const at = new Map(listed.map((l) => [l.copyId, l.createdAt]));

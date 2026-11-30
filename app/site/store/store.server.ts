@@ -91,7 +91,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const [packs, pooled, forSale] = await Promise.all([
     db.sitePack.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
-    db.siteCopy.findMany({ where: { status: "FOR_SALE" }, orderBy: { createdAt: "asc" } }),
+    // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
+    db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: { createdAt: "asc" } }),
   ]);
   const owned = customer
     ? await db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } })
@@ -311,8 +312,8 @@ async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; off
   // Conditional move: a shipment request that locked this copy a moment ago wins, and nothing is credited.
   const moved = await tx.siteCopy.updateMany({
     where: { id: c.id, ownerId: customerId, status: "VAULTED" },
-    // Verified restocks (Trevor, Nov 25): the card goes to Draft, same slot, marked for the hourly automatic
-    // restock, which routes it to the pool that needs it (or leaves it in Draft for staff).
+    // Trevor, Nov 30 2026: the card waits hidden in Draft (same slot), marked for the hourly automatic restock. That
+    // run pools it where it's needed; if no pool takes it, the run lists it in the market.
     data: { status: "DRAFT", ownerId: null, orderId: null, autoRestock: true },
   });
   if (moved.count !== 1) throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
@@ -443,18 +444,27 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
         result = { openingId: o.id, rewards: (await openingRewards(tx, customer.id, [o.id])).get(o.id) ?? { xp: 0, sparks: 0 } };
       } else if (a.action === "buy") {
-        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE" }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
+        // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
+        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
         const group = forSale.filter((c) => singleKey(c) === a.id);
         if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
-        const pick = group[0];
-        await lockKey(tx, `site-copy:${pick.id}`);
+        // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool
+        // restock, another buyer or a shipment swap that took a copy a moment ago makes us move to the next one.
+        let pick: (typeof group)[number] | null = null;
+        for (const c of group) {
+          const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "FOR_SALE", restockId: null, ownerId: null }, data: { status: "VAULTED", ownerId: customer.id, orderId: key.slice(0, 190) } });
+          if (n.count === 1) {
+            pick = c;
+            break;
+          }
+        }
+        if (!pick) throw new StoreError("sold_out", "This single is no longer available.");
         const price = pick.retailBits ?? (await pricesFor(tx, [pk(pick)])).get(pk(pick))?.retailBits ?? null;
         if (!price || price <= 0) throw new StoreError("unpriced", "Price Unavailable.");
         if (typeof a.amount === "number" && a.amount !== price) throw new StoreError("catalog_changed", "The price changed. Review it again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", price));
+        // Any throw from here on rolls the whole transaction back, claim included.
         await debit(price, "SINGLE", pick.id, `Purchased ${pick.title}`);
-        const n = await tx.siteCopy.updateMany({ where: { id: pick.id, status: "FOR_SALE" }, data: { status: "VAULTED", ownerId: customer.id, orderId: key.slice(0, 190) } });
-        if (n.count !== 1) throw new StoreError("sold_out", "This single is no longer available.");
         await tx.siteCopyEvent.create({ data: { copyId: pick.id, fromStatus: "FOR_SALE", toStatus: "VAULTED", actor: `customer:${customer.id}`, reason: `bought for ${price} Cardbits` } });
         result = { copyId: pick.id };
       } else if (a.action === "buyback") {

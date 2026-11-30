@@ -34,7 +34,7 @@ describe.skipIf(!url)("orders desk", () => {
     await db.sitePrice.create({ data: { printingKey: priceKey(c.printingKey, c.condition), retailBits: 500, buybackBits: 400 } });
     await db.siteCopy.update({ where: { id: c.id }, data: { retailBits: 900, demo: true } });
     const v = await stockValue(db);
-    expect(v.DRAFT).toEqual({ copies: 3, demo: 1, retailBits: 1900, buybackBits: 1200, unpriced: 0 });
+    expect(v.FOR_SALE).toEqual({ copies: 3, demo: 1, retailBits: 1900, buybackBits: 1200, unpriced: 0 });
   });
 
   it("merges packs, singles, buybacks and top-ups newest first, with filters and email", async () => {

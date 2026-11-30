@@ -108,6 +108,7 @@ export async function reversePack(db: PrismaClient, actor: string, input: { open
       for (const c of cards) {
         const n = await tx.siteCopy.updateMany({
           where: { id: c.id, status: "VAULTED", ownerId: o.customerId },
+          // Same as a sell-back: hidden until the hourly restock; listed in the market if no pool takes it.
           data: { status: "DRAFT", ownerId: null, orderId: null, autoRestock: true },
         });
         if (n.count !== 1) throw new AdminError("A card changed while reversing. Try again.", 409);
