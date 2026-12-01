@@ -228,23 +228,62 @@
   const reset = $('[data-rw-reset]');
   setInterval(() => { reset.textContent = untilMidnightCentral(); }, 1000); reset.textContent = untilMidnightCentral();
 
-  /* ---------- Spin modal with the prize carousel ---------- */
+  /* ---------- Spin modal with the prize carousel ----------
+     Dec 1 2026 (Trevor): each spin plays on its own themed GPU scene (cardbit-spin-fx.js) with a JS-driven reel:
+     it creeps while the server rolls, speeds up once the stored result is back, then eases out with marker ticks and
+     lands on that result with a themed burst. The reel only displays data.result; nothing here picks or changes a prize,
+     and View Spin, Skip, replay and refresh show the saved result without another award. */
   const modal = $('[data-rw-modal]'), track = $('[data-rw-reel]'), wrap = $('[data-rw-reel-wrap]');
   const go = $('[data-rw-go]'), skip = $('[data-rw-skip]'), done = $('[data-rw-done]'), vault = $('[data-rw-vault]');
-  const reveal = $('[data-rw-reveal]'), mstatus = $('[data-rw-modal-status]');
+  const reveal = $('[data-rw-reveal]'), mstatus = $('[data-rw-modal-status]'), hero = $('[data-rw-hero]'), sky = $('[data-rw-sky]');
   vault.href = root.dataset.vault || '#';
-  let tier = null, finish = null, lastFocus = null;
+  let tier = null, finish = null, lastFocus = null, spin = null;
   const TILE = () => (track.firstElementChild ? track.firstElementChild.getBoundingClientRect().width + 12 : 132);
+  const THEME_IDS = ['basic', 'bronze', 'silver', 'gold', 'cobalt', 'holo'];
+  const themeColor = (id) => (window.CardbitSpinFx?.colors?.[id] || ['#00e6e1', '#ffb65c']);
+  let fx; // themed GPU scene; null when WebGL2 is unavailable (the modal keeps its themed CSS gradient)
+  const scene = () => {
+    if (fx === undefined) {
+      fx = null;
+      try { fx = window.CardbitSpinFx?.mount(sky, { anchor: () => (wrap.hidden ? reveal : wrap).getBoundingClientRect(), onLost: () => { fx = null; modal.classList.remove('has-sky'); } }) || null; } catch { fx = null; }
+    }
+    return fx;
+  };
+  const setX = (x) => { track.style.transform = 'translate3d(' + x + 'px,0,0)'; };
+  const getX = () => { const m = /translate(?:3d)?\(([-\d.]+)px/.exec(track.style.transform); return m ? +m[1] : 0; };
+  /* Sound: marker ticks + a themed landing chord, only when site sound is on (same setting as pack openings). */
+  const soundOn = () => { try { return (window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'off'; } catch { return true; } };
+  let ac = null;
+  function chord(big) {
+    if (!soundOn() || reduce) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      const ROOT = { basic: 523.25, bronze: 440, silver: 659.25, gold: 587.33, cobalt: 392, holo: 698.46 }[tier?.id] || 523.25;
+      const notes = big ? [1, 1.25, 1.5, 2, 2.5] : [1, 1.25, 1.5];
+      notes.forEach((m, i) => {
+        const t = ac.currentTime + i * .07, o = ac.createOscillator(), g = ac.createGain();
+        o.type = tier?.id === 'bronze' || tier?.id === 'cobalt' ? 'sawtooth' : 'triangle'; o.frequency.value = ROOT * m;
+        const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(big ? .09 : .07, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + (big ? 1.4 : .8));
+        o.connect(f).connect(g).connect(ac.destination); o.start(t); o.stop(t + 1.5);
+      });
+    } catch {}
+  }
+  let lastTick = 0;
+  const tick = (speed) => {
+    const now = performance.now(); if (now - lastTick < 55) return; lastTick = now;
+    const m = wrap.querySelector('.cbr-marker-top'); if (m) { m.classList.remove('is-tick'); void m.offsetWidth; m.classList.add('is-tick'); }
+    if (soundOn() && window.CardbitFlair?.tick) window.CardbitFlair.tick(.8 + Math.min(1, speed) * .5);
+  };
 
   function idleReel(t) {
     const items = shuffle(pool(t)).slice(0, 24);
     while (items.length < 24) items.push(...pool(t));
-    track.style.transition = 'none';
     track.replaceChildren(...items.slice(0, 24).map(tile));
-    requestAnimationFrame(() => { track.style.transform = 'translateX(' + (wrap.clientWidth / 2 - TILE() * 12 + 6 - TILE() / 2) + 'px)'; });
+    requestAnimationFrame(() => setX(wrap.clientWidth / 2 - TILE() * 12 + 6 - TILE() / 2));
   }
   function oddsList(t) {
-    const amt = (o) => (o.max ? fmt(o.amount) + '\u2013' + fmt(o.max) : fmt(o.amount));
+    const amt = (o) => (o.max ? fmt(o.amount) + '–' + fmt(o.max) : fmt(o.amount));
     const label = (o) => (o.kind === 'card' ? 'A Real Card' : o.kind === 'sparks' ? amt(o) + ' Sparks' : amt(o) + ' XP');
     $('[data-rw-odds]').replaceChildren(...t.odds.map((o) => { const li = el('li', 'is-' + o.kind); li.append(el('span', null, label(o)), el('b', null, o.percent + '%')); return li; }));
     const box = $('[data-rw-contents]');
@@ -252,14 +291,15 @@
     box.hidden = !t.cards.length;
   }
   function showResult(prize, replay) {
-    wrap.classList.remove('is-spinning');
+    wrap.classList.remove('is-spinning', 'is-landed');
     wrap.hidden = true;
     reveal.hidden = false;
+    reveal.classList.toggle('is-card', prize.kind === 'card');
     $('[data-rw-reveal-tile]').replaceChildren(tile(prize));
     $('[data-rw-reveal-name]').textContent = prizeName(prize);
     $('[data-rw-reveal-note]').textContent = prize.kind === 'card' ? 'It’s in Your Vault. Ship It or Keep It.' : replay ? 'You Already Spun This One Today.' : 'Added to Your Account.';
     go.hidden = true; skip.hidden = true; done.hidden = false; vault.hidden = prize.kind !== 'card';
-    if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(prize.kind === 'card' ? '#ffb65c' : '#00e6e1');
+    if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[prize.kind === 'card' ? 1 : 0]);
     done.focus();
   }
   function openSpin(id) {
@@ -268,16 +308,22 @@
     lastFocus = document.activeElement;
     $('[data-rw-modal-title]').textContent = tier.name;
     $('[data-rw-modal-kicker]').textContent = tier.result ? "Today's Spin" : 'Free Daily Spin';
+    THEME_IDS.forEach((k) => modal.classList.toggle('is-theme-' + k, k === tier.id));
+    hero.src = spinArt[tier.id] || ''; hero.hidden = !spinArt[tier.id]; hero.classList.remove('is-cheer');
     reveal.hidden = true; wrap.hidden = false; mstatus.textContent = '';
-    go.hidden = !!tier.result; go.disabled = false; skip.hidden = true; done.hidden = !tier.result; vault.hidden = true;
+    wrap.classList.remove('is-spinning', 'is-landed');
+    go.hidden = !!tier.result; go.disabled = false; go.textContent = 'Spin'; skip.hidden = true; done.hidden = !tier.result; vault.hidden = true;
     modal.hidden = false; document.documentElement.classList.add('cbr-lock-scroll');
+    const f = scene(); modal.classList.toggle('has-sky', !!f);
+    if (f) { f.theme(tier.id); f.motion(0, 0); f.start(); }
     oddsList(tier); idleReel(tier);
     if (tier.result) showResult(resultPrize(tier.result), true);
     else go.focus();
   }
   function closeSpin() {
-    if (wrap.classList.contains('is-spinning')) return;
+    if (busy || wrap.classList.contains('is-spinning')) return;
     modal.hidden = true; document.documentElement.classList.remove('cbr-lock-scroll');
+    fx?.stop();
     if (lastFocus) lastFocus.focus();
   }
   $('[data-rw-close]').addEventListener('click', closeSpin);
@@ -285,42 +331,89 @@
   modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSpin(); });
   modal.addEventListener('click', (e) => { if (e.target === modal) closeSpin(); });
 
+  /* Reel motion. Phase "creep": a slow start while the server rolls. Phase "run": a short push to top speed, then a long
+     ease-out (velocity-matched, so there is no jerk) to a resting point inside the winning tile; then a settle onto its
+     centre. Every frame reports speed to the GPU scene and ticks the marker as tiles pass it. */
+  function runReel(r) {
+    const now = performance.now(), dt = Math.min(50, now - (r.last || now)); r.last = now;
+    const x0 = r.x;
+    if (r.phase === 'creep') {
+      const target = r.travelled > 900 ? 0 : .55; // px/ms; slows to a stop if the server is unusually slow
+      r.v += (target - r.v) * (1 - Math.pow(.92, dt / 16)); r.x -= r.v * dt; r.travelled += r.v * dt;
+    } else if (r.phase === 'push') {
+      const k = Math.min(1, (now - r.t0) / r.pushMs); r.v = r.v0 + (r.vmax - r.v0) * k;
+      r.x -= r.v * dt;
+      if (k >= 1) { r.phase = 'ease'; r.t0 = now; r.xs = r.x; r.dist = r.x - r.end; r.ms = Math.max(1200, 4 * r.dist / r.vmax); }
+    } else if (r.phase === 'ease') {
+      const u = Math.min(1, (now - r.t0) / r.ms), g = 1 - Math.pow(1 - u, 4);
+      r.x = r.xs - r.dist * g; r.v = 4 * r.dist / r.ms * Math.pow(1 - u, 3);
+      if (u >= 1) { r.phase = 'land'; }
+    }
+    setX(r.x);
+    const w = r.w, idx = Math.floor((r.center - r.x) / w), moved = x0 - r.x;
+    if (idx !== r.idx) { r.idx = idx; if (r.phase !== 'creep' || r.v > .2) tick(r.v / 5); }
+    r.total += Math.max(0, moved);
+    fx?.motion(Math.min(1, r.v / 4.5), r.total / 1000);
+    if (r.phase === 'land') { land(r); return; }
+    r.raf = requestAnimationFrame(() => runReel(r));
+  }
+  function land(r) {
+    cancelAnimationFrame(r.raf); finish = null;
+    fx?.motion(0);
+    const exact = r.center - (r.w * r.win + (r.w - 12) / 2);
+    track.style.transition = reduce || r.skipped ? 'none' : 'transform 380ms cubic-bezier(.3,1.5,.5,1)';
+    setX(exact);
+    const big = r.prize.kind === 'card';
+    track.children[r.win]?.classList.add('is-winner');
+    wrap.classList.remove('is-spinning'); wrap.classList.add('is-landed'); skip.hidden = true;
+    if (!reduce) { fx?.burst(big); hero.classList.remove('is-cheer'); void hero.offsetWidth; hero.classList.add('is-cheer'); }
+    chord(big);
+    setTimeout(() => {
+      track.style.transition = 'none';
+      render(r.data); tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
+      showResult(r.prize, r.data.result.replay); busy = false; spin = null;
+    }, reduce ? 0 : big ? 1100 : 800);
+  }
+  function startRun(r) {
+    const { data } = r; const prize = resultPrize(data.result);
+    r.prize = prize; r.data = data;
+    // The stored result goes in the winning slot (well ahead of the visible window, so the swap is never seen).
+    r.items[r.win] = prize;
+    const near = pool(tier).find((p) => p.kind === 'card');
+    if (near && prize.kind !== 'card') r.items[r.win + (Math.random() < 0.5 ? 1 : -1)] = near;
+    [r.win - 1, r.win, r.win + 1].forEach((i) => { const n = track.children[i]; if (n) n.replaceWith(tile(r.items[i])); });
+    const jitter = (Math.random() - 0.5) * (r.w - 44);
+    r.end = r.center - (r.w * r.win + (r.w - 12) / 2) + jitter;
+    if (reduce || r.skipped) { r.phase = 'land'; r.x = r.end; setX(r.end); land(r); return; }
+    r.phase = 'push'; r.t0 = performance.now(); r.v0 = r.v; r.pushMs = 380;
+    // Pick a top speed so the push + ease-out lasts about 5 s whatever the distance left.
+    const left = r.x - r.end; r.vmax = Math.max(1.6, Math.min(6, (left * 4.4) / 5200));
+  }
+
   go.addEventListener('click', async () => {
     if (busy || !tier) return; busy = true;
     go.disabled = true; go.textContent = 'Spinning…'; mstatus.textContent = '';
-    // Start moving right away; the stop position is set once the server returns the prize.
-    const items = shuffle(pool(tier).concat(pool(tier), pool(tier), pool(tier))).slice(0, 56);
-    while (items.length < 56) items.push(...pool(tier));
-    const WIN = 48;
+    const items = shuffle(pool(tier).concat(pool(tier), pool(tier), pool(tier), pool(tier))).slice(0, 64);
+    while (items.length < 64) items.push(...pool(tier));
+    track.style.transition = 'none';
+    track.replaceChildren(...items.slice(0, 64).map(tile));
+    const w = TILE(), center = wrap.clientWidth / 2;
+    const r = spin = { items, win: 56, w, center, x: center - w * 2, v: 0, travelled: 0, total: 0, idx: null, phase: 'creep', last: 0, skipped: false };
+    setX(r.x); void track.offsetWidth;
+    wrap.classList.add('is-spinning'); go.hidden = true; skip.hidden = false;
+    finish = () => { r.skipped = true; if (r.phase !== 'creep') { cancelAnimationFrame(r.raf); r.x = r.end; setX(r.end); land(r); } };
+    if (!reduce) r.raf = requestAnimationFrame(() => runReel(r));
     let data;
     try { data = await call({ action: 'spin', tier: tier.id }); }
-    catch (e) { mstatus.textContent = friendly(e, "Spins Aren't Available Right Now. Please Try Again Later."); go.disabled = false; go.textContent = 'Spin'; busy = false; return; }
-    const prize = resultPrize(data.result);
-    items[WIN] = prize;
-    const near = pool(tier).find((p) => p.kind === 'card');
-    if (near && prize.kind !== 'card') items[WIN + (Math.random() < 0.5 ? 1 : -1)] = near;
-    track.style.transition = 'none';
-    track.replaceChildren(...items.slice(0, 56).map(tile));
-    const w = TILE(), center = wrap.clientWidth / 2;
-    const jitter = (Math.random() - 0.5) * (w - 40);
-    track.style.transform = 'translateX(' + (center - w * 2) + 'px)';
-    void track.offsetWidth;
-    const end = center - (w * WIN + (w - 12) / 2) + jitter;
-    const ms = reduce ? 0 : 6200;
-    wrap.classList.add('is-spinning'); skip.hidden = false; go.hidden = true;
-    track.style.transition = 'transform ' + ms + 'ms cubic-bezier(.08,.6,.12,1)';
-    track.style.transform = 'translateX(' + end + 'px)';
-    const after = () => {
-      if (!finish) return; finish = null;
-      track.style.transition = 'transform 250ms ease-out';
-      track.style.transform = 'translateX(' + (center - (w * WIN + (w - 12) / 2)) + 'px)';
-      track.children[WIN]?.classList.add('is-winner');
-      setTimeout(() => { render(data); tier = (data.spins || []).find((t) => t.id === tier.id) || tier; showResult(prize, data.result.replay); busy = false; }, reduce ? 0 : 450);
-    };
-    finish = after;
-    setTimeout(after, ms + 30);
+    catch (e) {
+      cancelAnimationFrame(r.raf); spin = null; finish = null; fx?.motion(0);
+      wrap.classList.remove('is-spinning'); skip.hidden = true; go.hidden = false;
+      mstatus.textContent = friendly(e, "Spins Aren't Available Right Now. Please Try Again Later."); go.disabled = false; go.textContent = 'Spin'; busy = false; idleReel(tier); return;
+    }
+    r.data = data;
+    startRun(r);
   });
-  skip.addEventListener('click', () => { if (finish) { track.style.transition = 'none'; finish(); } });
+  skip.addEventListener('click', () => { if (finish) finish(); });
 
   /* ---------- Load ---------- */
   async function load() {

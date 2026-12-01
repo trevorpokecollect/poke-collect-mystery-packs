@@ -11,6 +11,7 @@ import { loader as splat } from "../routes/$";
 import { loader as policies } from "../routes/policies";
 import { loader as rules } from "../routes/official-rules";
 import { storefrontShell } from "./shell.server";
+import { rewardsPage } from "./pages.server";
 import manifest from "./assets-manifest.json";
 
 const args = (path: string) =>
@@ -156,6 +157,16 @@ describe("link previews and reveal rewards", () => {
     expect(store).toContain("sparksPill()");
     expect(media).toContain("if (root.CardbitStore?.site) return backs['ja-modern'];");
     expect(store).toContain("https://discord.gg/F9Z6jbgj4Y");
+  });
+  it("Daily Spins: themed GPU stage per spin, reel lands on the stored result, skip and reduced motion", () => {
+    const fx = readFileSync(new URL("../../public/site/assets/cardbit-spin-fx.js", import.meta.url), "utf8");
+    const rewards = readFileSync(new URL("../../public/site/assets/cardbit-rewards.js", import.meta.url), "utf8");
+    for (const id of ["basic", "bronze", "silver", "gold", "cobalt", "holo"]) expect(fx).toContain(id + ":");
+    expect(fx).toContain("window.CardbitSpinFx");
+    expect(rewards).toContain("r.items[r.win] = prize;");
+    expect(rewards).toContain("if (reduce || r.skipped) { r.phase = 'land';");
+    expect(rewards).toContain("if (tier.result) showResult(resultPrize(tier.result), true);");
+    expect(rewardsPage({ name: "T", email: "t@example.com" })).toContain("cardbit-spin-fx.js");
   });
   it("round 5: Live Pulls title, streak copy, icon-save flash, live level badge, player card, photo fallback, launcher image", () => {
     const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
