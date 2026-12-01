@@ -1520,7 +1520,7 @@
       const perks = '<ul class="cbs-perks">'+
         '<li>'+icon('binder',20)+'<div><b>Goes Straight to My Vault</b><span>Hold it, sell it back or ship it whenever you like.</span></div></li>'+
         '<li>'+icon('ship',20)+'<div><b>Ships From Our Vault</b><span>600 Cardbits per shipment, free with 30+ cards or 10,000+ Cardbits of cards. US only, processed within 48 hours.</span></div></li>'+
-        '<li>'+icon('single',20)+'<div><b>The Exact Card Pictured</b><span>Checked by our team and graded '+esc(c.condition||'Near Mint')+'.</span></div></li></ul>';
+        '<li>'+icon('single',20)+'<div><b>Condition Checked by Our Team</b><span>Your copy is graded '+esc(c.condition||'Near Mint')+'. The picture is a stock image, so centering and wear on your copy may differ.</span></div></li></ul>';
       const more = (state.singles||[]).filter(x=>String(x.id)!==String(c.id)&&x.available>0&&x.name!==c.name);
       const fromSet = more.filter(x=>x.set&&x.set===c.set);
       const picks = (fromSet.length?fromSet:more).slice(0,5);
