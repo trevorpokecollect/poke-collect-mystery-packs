@@ -307,8 +307,8 @@
   function core(g, x, y, r, a, color, T) {
     if (a <= 0 || r <= 0) return; const rr = r * (1 + .07 * Math.sin(T * 9));
     g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a;
-    const rg = g.createRadialGradient(x, y, 0, x, y, rr * 3.2); rg.addColorStop(0, '#fff'); rg.addColorStop(.12, hexA(color, .95)); rg.addColorStop(.4, hexA(color, .25)); rg.addColorStop(1, hexA(color, 0)); g.fillStyle = rg; g.beginPath(); g.arc(x, y, rr * 3.2, 0, TAU); g.fill();
-    g.strokeStyle = hexA(color, .7); g.lineWidth = 1.4; for (let i = 0; i < 3; i++) { const an = T * 2 * (i % 2 ? -1 : 1) * (1 + i * .4) + i; g.beginPath(); g.ellipse(x, y, rr * (1.5 + i * .35), rr * (1.5 + i * .35) * .42, an, 0, Math.PI * 1.4); g.stroke(); }
+    const rg = g.createRadialGradient(x, y, 0, x, y, rr * 3.2); rg.addColorStop(0, '#fff'); rg.addColorStop(.12, hexA(color, .85)); rg.addColorStop(.4, hexA(color, .18)); rg.addColorStop(1, hexA(color, 0)); g.fillStyle = rg; g.beginPath(); g.arc(x, y, rr * 3.2, 0, TAU); g.fill();
+    g.strokeStyle = hexA(color, .7); g.lineWidth = 1.4; for (let i = 0; i < 3; i++) { const an = T * 2 * (i % 2 ? -1 : 1) * (1 + i * .4) + i; g.beginPath(); g.ellipse(x, y, rr * (1.5 + i * .35), rr * (1.5 + i * .35) * .42, an, 0, TAU); g.stroke(); } // full orbit loops, like the opening
     g.restore();
   }
   /* Lock ring: segs segments. colorOf(k) gives a lit segment's colour; state {locked, flicker, final, shatter, seek} */
@@ -318,12 +318,13 @@
     const ticks = segs > 8 ? 0 : 60;
     for (let i = 0; i < ticks; i++) { const an = i / ticks * TAU + T * .15, l = i % 6 === 0 ? lw * .9 : lw * .4; g.beginPath(); g.moveTo(x + Math.cos(an) * (R + lw * 1.1), y + Math.sin(an) * (R + lw * 1.1)); g.lineTo(x + Math.cos(an) * (R + lw * 1.1 + l), y + Math.sin(an) * (R + lw * 1.1 + l)); g.stroke(); }
     const gap = segs > 8 ? .05 : .07;
+    if (!s.shatter) { g.save(); g.globalAlpha = a * .8; g.strokeStyle = 'rgba(2,9,13,.85)'; g.lineWidth = lw * 3.2; g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke(); g.restore(); } // dark track: tier colours read on the nebula
     for (let k = 0; k < segs; k++) {
       const a0 = -Math.PI / 2 + k * (TAU / segs) + gap, a1 = a0 + TAU / segs - gap * 2; let col = s.off || '#15323a', gl = 0;
       if (s.final) { col = s.final; gl = 1; } else if (k < s.locked) { col = colorOf(k); gl = 1; } else if (k === s.flicker && Math.floor(T * 14) % 2) { col = s.flickerColor || colorOf(k); gl = .5; }
       const sh = s.shatter || 0, ox = Math.cos((a0 + a1) / 2) * sh * R * .8, oy = Math.sin((a0 + a1) / 2) * sh * R * .8;
       g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(x + ox, y + oy, R, a0, a1); g.stroke();
-      if (gl) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a * .32 * gl * (1 - sh); g.lineWidth = lw * 2.6; g.beginPath(); g.arc(x + ox, y + oy, R, a0, a1); g.stroke(); g.restore(); }
+      if (gl) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a * .22 * gl * (1 - sh); g.lineWidth = lw * 1.9; g.beginPath(); g.arc(x + ox, y + oy, R, a0, a1); g.stroke(); g.restore(); }
     }
     if (s.seek != null) { g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 8; i++) { g.globalAlpha = a * (1 - i / 8) * .85; g.strokeStyle = '#fff'; g.lineWidth = lw * .45; const an = s.seek - i * .05; g.beginPath(); g.arc(x, y, R - lw * .95, an - .05, an); g.stroke(); } }
     g.restore();
@@ -475,8 +476,7 @@
       fx.step(dt);
 
       // ---- draw ----
-      glow(g, Ly.bx, Ly.by, Math.max(W, H) * .55, st.revealed ? tc : PACK_COLORS[p.pack], .12 + (st.revealed ? .06 : 0));
-      floorGrid(g, W, H, Ly.floor, T, CY, Ly.bx); dust(g, W, H, T, Ly.m ? 18 : 36);
+      if (!ctx.gpu) { glow(g, Ly.bx, Ly.by, Math.max(W, H) * .55, st.revealed ? tc : PACK_COLORS[p.pack], .12 + (st.revealed ? .06 : 0)); floorGrid(g, W, H, Ly.floor, T, CY, Ly.bx); dust(g, W, H, T, Ly.m ? 18 : 36); }
       const bayY = Ly.by + Ly.ph * .56;
       bay(g, Ly.bx, bayY, Math.min(W * .3, Ly.ph * .66), T, smooth(.9, 1.3, t) * (1 - smooth(st.reveal, st.reveal + .8, t) * .5));
       beamCone(g, Ly.bx, bayY, Math.min(W * .3, Ly.ph * .66), Ly.by - Ly.ph * .7, smooth(.6, 1.0, t) * (1 - implodeK));
@@ -520,7 +520,10 @@
       fx.draw(g);
       if (st.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = hexA(tc, st.flash * .25); g.fillRect(0, 0, W, H); g.restore(); }
     }
-    return { frame, reset: adv => { reset(shown < 0 ? 0 : adv ? shown + 1 : shown); shown = cyc; st.formed = 1; fx.clear(); L.reset(); }, duration: CYCLE, stillAt: 6.2, lay: () => lastLay };
+    // Nebula + floor behind the scene (CardbitStage.backdrop): the bay sits on the floor, tinted like the opening.
+    function stage(W, H, ctx) { const Ly = lay(W, H, ctx), p = st.pull, t = lt; const col = st.revealed ? TIER[p.tier][1] : st.locks ? TIER[st.locks - 1][1] : PACK_COLORS[p.pack];
+      return { cx: Ly.bx, cy: Ly.by, platY: Ly.by + Ly.ph * .56, ratio: .22, color: col, energy: Math.max(st.coreA * .6, smooth(.9, 1.3, t) * .4), burst: st.flash }; }
+    return { frame, stage, reset: adv => { reset(shown < 0 ? 0 : adv ? shown + 1 : shown); shown = cyc; st.formed = 1; fx.clear(); L.reset(); }, duration: CYCLE, stillAt: 6.2, lay: () => lastLay };
   }
 
   /* ================= Scene 2: Daily giveaway (Jackpot Core) ================= */
@@ -602,8 +605,7 @@
       fx.step(dt);
 
       // ---- draw: back coins, jackpot core, floor coins, Latch, front coins ----
-      glow(g, Ly.gx, Ly.gy, Math.max(W, H) * .6, BLUE, .13);
-      floorGrid(g, W, H, Ly.floor, T, CY, Ly.gx); dust(g, W, H, T, Ly.m ? 14 : 30);
+      if (!ctx.gpu) { glow(g, Ly.gx, Ly.gy, Math.max(W, H) * .6, BLUE, .13); floorGrid(g, W, H, Ly.floor, T, CY, Ly.gx); dust(g, W, H, T, Ly.m ? 14 : 30); }
       const sorted = coins.filter(c => !c.surge).sort((a, b) => a.z - b.z);
       for (const c of sorted) if (c.z < .55) token(g, E, c.x, c.y, c.r * 2, c.spin, { rot: c.rot, alpha: .35 + c.z });
       // jackpot ring: 24 hour segments, lit for each hour since the last draw
@@ -623,7 +625,8 @@
       for (const c of coins) if (c.surge) token(g, E, c.x, c.y, c.r * 2, c.spin, { glint: .7, alpha: 1 - smooth(1.0, 1.5, c.age || 0) });
       fx.draw(g);
     }
-    return { frame, reset: () => { coins = []; flats = []; spawnAt = 0; surgeAt = 3; nFlip = -1; stars = 0; fx.clear(); L.reset(); }, duration: 9.6, stillAt: 3.0, lay: () => lastLay };
+    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx); return { cx: Ly.gx, cy: Ly.gy, platY: Ly.floor, ratio: .2, color: BLUE, energy: .3 }; };
+    return { frame, stage, reset: () => { coins = []; flats = []; spawnAt = 0; surgeAt = 3; nFlip = -1; stars = 0; fx.clear(); L.reset(); }, duration: 9.6, stillAt: 3.0, lay: () => lastLay };
   }
 
   /* ================= Scene 3: Levels (Tier Climb) ================= */
@@ -669,8 +672,7 @@
       // ---- draw ----
       const fade = 1 - smooth(CYCLE - .5, CYCLE, t);
       g.save(); g.globalAlpha = fade;
-      glow(g, pads[N - 1].x, pads[N - 1].y - Ly.bo * .6, Math.max(W, H) * .5, '#4057f5', .14);
-      dust(g, W, H, T, Ly.m ? 16 : 32);
+      if (!ctx.gpu) { glow(g, pads[N - 1].x, pads[N - 1].y - Ly.bo * .6, Math.max(W, H) * .5, '#4057f5', .14); dust(g, W, H, T, Ly.m ? 16 : 32); }
       // conduit
       g.lineCap = 'round'; g.lineJoin = 'round';
       g.strokeStyle = 'rgba(64,87,245,.22)'; g.lineWidth = Ly.m ? 5 : 7; g.beginPath(); g.moveTo(0, pads[0].y + 3); pads.forEach(p => g.lineTo(p.x, p.y + 3)); g.stroke();
@@ -721,7 +723,8 @@
       fx.draw(g);
       g.restore();
     }
-    return { frame, reset, duration: CYCLE, stillAt: END + 1.6, lay: () => lastLay };
+    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx), a = Ly.pads[0], b = Ly.pads[N - 1]; return { cx: (a.x + b.x) / 2, cy: b.y - Ly.bo * .6, platY: a.y, ratio: .2, color: '#4057f5', energy: .25 }; };
+    return { frame, stage, reset, duration: CYCLE, stillAt: END + 1.6, lay: () => lastLay };
   }
 
   /* ================= Scene 4: How It Works (interactive) ================= */
@@ -766,7 +769,7 @@
       L.step = sw; L.lift = Math.abs(Math.sin(phase)) * 5 * moving; L.lean.t = clamp(v / W * .5, -.15, .15);
       L.face.squint = 0;
 
-      floorGrid(g, W, H, floor, T, CY, W * .7); dust(g, W, H, T, m ? 14 : 28);
+      if (!ctx.gpu) { floorGrid(g, W, H, floor, T, CY, W * .7); dust(g, W, H, T, m ? 14 : 28); }
       xs.forEach((x, i) => { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = i === active ? 'rgba(69,227,236,.2)' : 'rgba(255,255,255,.04)'; g.beginPath(); g.ellipse(x + lh * .1, floor, lh * .55, lh * .09, 0, 0, TAU); g.fill(); g.restore(); });
       const E = art.emblem, nido = art.img(HOW_CARD), tc = TIER[HOW_TIER][1];
       if (active === 0) {
@@ -863,7 +866,8 @@
       L.draw(g, art.latch, lx, floor, lh, T);
       fx.draw(g);
     }
-    return { frame, reset: () => { select(0, false, now); fx.clear(); L.reset(); lx = null; }, duration: 17.6, stillAt: 2.5, lay: () => lastLay };
+    const stage = (W, H) => { const m = W < 560, floor = H * (m ? .74 : .84); return { cx: W * .7, cy: H * .45, platY: floor, ratio: .16, color: CY, energy: .2 }; };
+    return { frame, stage, reset: () => { select(0, false, now); fx.clear(); L.reset(); lx = null; }, duration: 17.6, stillAt: 2.5, lay: () => lastLay };
   }
 
   /* ---------- mounting ---------- */
@@ -877,7 +881,7 @@
     const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(asset(f)).then(i => imgs[f] = i); } return imgs[f]; } };
     const pre = kind === 'packs' ? [0, 1].flatMap(i => ['latch-pack-' + PULLS[i].pack + '.webp', PULLS[i].card]) : kind === 'how' ? ['latch-pack-mystery.webp', HOW_CARD] : [];
     const scene = { packs: packsScene, giveaway: giveawayScene, levels: levelsScene, how: howScene }[kind](art, slide, opts);
-    let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false;
+    let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const reduced = () => opts.reduced ? opts.reduced() : motion.matches;
     function size() {
@@ -891,7 +895,10 @@
       const dpr = canvas._dpr || 1; rect = host.getBoundingClientRect();
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const inner = slide.querySelector('.cbh-inner')?.getBoundingClientRect(); const colL = inner?.width ? inner.left - rect.left : 0, colR = inner?.width ? inner.right - rect.left : W;
-      try { scene.frame(g, W, H, dt, T, { first, resized, rect, colL, colR }); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
+      const ctx = { first, resized, rect, colL, colR, gpu: false };
+      // GPU nebula sky + see-through digital floor, the same backdrop as the pack opening (Trevor, Nov 30). Falls back to the 2D look.
+      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, Wd: W, Ht: H, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
+      try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
       first = false; resized = false;
     }
     function frame(now) {
