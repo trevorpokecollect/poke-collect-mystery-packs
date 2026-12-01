@@ -1,14 +1,16 @@
 // cardbit.com/links: the Instagram bio link page (Trevor, Nov 25 2026). The new @cardbitshop account can't add
 // bio links, so this one page holds them all. Never gated by coming-soon mode; ad pixels stay consent-gated
 // through pulseTag(). Styling reuses the waitlist sheet (tokens, buttons, brand colors).
-import { createHash } from "node:crypto";
 import { assetUrl, pulseTag, shareMeta, SITE_SECURITY_HEADERS } from "../shell.server";
 import { robotsTags } from "../seo.server";
+import { fastUrl } from "../fast-assets";
 import { FOUNDING_TOTAL } from "./waitlist.server";
 import { SOCIALS } from "./page.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 
-const CSS_V = createHash("sha256").update(cssSource).digest("hex").slice(0, 10);
+// Speed pass (Dec 1 2026): the waitlist sheet is inlined (no render-blocking request) and images/fonts use the
+// right-sized copies in public/site/fast/.
+const CSS_INLINE = cssSource.replace(/<\//g, "<\\/");
 const n = (x: number) => x.toLocaleString("en-US");
 
 const STYLE = `
@@ -51,21 +53,22 @@ export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
   <meta name="referrer" content="same-origin">
   <title>cardbit · Links</title>
   ${shareMeta(share, env)}
-  <link rel="icon" type="image/png" href="${assetUrl("cardbit-brand-emblem.png")}">
+  <link rel="icon" type="image/webp" href="${fastUrl("brand-emblem.webp")}">
   <link rel="preload" as="font" type="font/woff2" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" crossorigin>
+  <link rel="preload" as="image" href="${fastUrl("latch-cheer.webp")}" fetchpriority="high">
   <style>
     @font-face{font-family:'Cardbit Outfit';src:url('${assetUrl("cardbit-outfit-800-latin.woff2")}') format('woff2');font-weight:800;font-display:swap}
-    @font-face{font-family:'Cardbit Atkinson';src:url('${assetUrl("cardbit-type-atkinson.woff")}') format('woff');font-weight:200 800;font-display:swap}
+    @font-face{font-family:'Cardbit Atkinson';src:url('${fastUrl("atkinson.woff2")}') format('woff2');font-weight:200 800;font-display:swap}
   </style>
-  <link rel="stylesheet" href="/site/waitlist/waitlist.css?v=${CSS_V}">
+  <style>${CSS_INLINE}</style>
   <style>${STYLE}</style>
   ${pulseTag()}
 </head>
 <body class="wl lk">
   <div class="wl-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
   <main>
-    <a href="/" class="lk-logo" aria-label="cardbit home"><img src="${assetUrl("cardbit-brand-lockup.webp")}" alt="cardbit" width="150" height="30"></a>
-    <img class="lk-latch" src="/site/waitlist/latch-cheer.webp?v=1" alt="" width="150" height="159">
+    <a href="/" class="lk-logo" aria-label="cardbit home"><img src="${fastUrl("brand-lockup.webp")}" alt="cardbit" width="150" height="30"></a>
+    <img class="lk-latch" src="${fastUrl("latch-cheer.webp")}" alt="" width="150" height="159" fetchpriority="high">
     <h1>Buy Real Pokémon Cards Online</h1>
     <p class="lk-lede">Founding Collectors get <b>${n(FOUNDING_TOTAL)} Cardbits</b> at launch.</p>
     <ul class="lk-list">

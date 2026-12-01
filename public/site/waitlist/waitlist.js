@@ -6,6 +6,7 @@
  * Everything respects prefers-reduced-motion.
  * Starts once waitlist.css has applied (the stylesheet loads without blocking paint; see loader.server.ts). */
 const wlBoot = () => {
+  window.wlBooted = 1; // the page's inline fallback shows everything if this script never runs
   const d = document;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = d) => r.querySelector(s);
@@ -15,7 +16,7 @@ const wlBoot = () => {
 
   /* ---------- headline split ---------- */
   const h1 = $('[data-wl-split]');
-  if (h1 && !reduce) {
+  if (h1 && !reduce && !h1.querySelector('.w')) {
     const words = h1.textContent.trim().split(/\s+/);
     h1.setAttribute('aria-label', h1.textContent.trim());
     h1.innerHTML = words.map((w, i) => `<span class="w" aria-hidden="true"><span style="--d:${i}">${w}</span></span>`).join(' ');
@@ -39,14 +40,13 @@ const wlBoot = () => {
     const ctx = cv.getContext('2d');
     let w, h, dots = [];
     const size = () => {
-      const r = Math.min(devicePixelRatio || 1, 2);
+      const r = Math.min(devicePixelRatio || 1, fine ? 2 : 1.5);
       w = cv.width = innerWidth * r; h = cv.height = innerHeight * r;
       dots = Array.from({ length: Math.round(Math.min(70, innerWidth / 18)) }, () => ({
         x: Math.random() * w, y: Math.random() * h, r: (Math.random() * 1.6 + .4) * r, s: Math.random() * .35 + .08, t: Math.random() * 6.28,
         c: ['0,230,225', '255,182,92', '139,92,255', '255,255,255'][Math.floor(Math.random() * 4)],
       }));
     };
-    size();
     addEventListener('resize', size);
     let raf;
     const tick = () => {
@@ -61,8 +61,9 @@ const wlBoot = () => {
       }
       raf = requestAnimationFrame(tick);
     };
-    tick();
-    d.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!d.hidden) tick(); });
+    // Starts after the page has loaded so it never competes with the first paint (speed pass, Dec 1 2026).
+    const go = () => { size(); tick(); d.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!d.hidden) tick(); }); };
+    if (d.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
   }
 
   /* ---------- hero pack: tilt + holo ---------- */
@@ -292,7 +293,7 @@ const wlBoot = () => {
     const c = d.createElement('canvas');
     c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';
     d.body.appendChild(c);
-    const r = Math.min(devicePixelRatio || 1, 2);
+    const r = Math.min(devicePixelRatio || 1, fine ? 2 : 1.5);
     c.width = innerWidth * r; c.height = innerHeight * r;
     const g = c.getContext('2d');
     const box = from.getBoundingClientRect();

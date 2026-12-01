@@ -6,13 +6,13 @@ import { assetUrl, pulseTag, shareMeta, SITE_SECURITY_HEADERS } from "../shell.s
 import { robotsTags } from "../seo.server";
 import { helpTags } from "../help/tag.server";
 import { fastUrl } from "../fast-assets";
-import { LOADER_HEAD, loaderMarkup } from "../loader.server";
 import { FOUNDING, FOUNDING_TOTAL } from "./waitlist.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 import jsSource from "../../../public/site/waitlist/waitlist.js?raw";
 
 const v = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 10);
-const CSS_V = v(cssSource);
+// Inlined in <style>; "</" is escaped so the stylesheet can never close the tag early.
+const CSS_INLINE = cssSource.replace(/<\//g, "<\\/");
 const JS_V = v(jsSource);
 const n = (x: number) => x.toLocaleString("en-US");
 
@@ -112,6 +112,11 @@ function form(id: string, compact = false) {
   </div>`;
 }
 
+// Headline words are split on the server so the reveal animation starts with the first paint (no swap when the
+// script arrives). Screen readers read the aria-label.
+const H1 = "Buy Real Pokémon Cards Online.";
+const splitWords = (t: string) => t.split(/\s+/).map((w, i) => `<span class="w" aria-hidden="true"><span style="--d:${i}">${w}</span></span>`).join(" ");
+
 const tags = (t: string[]) => t.map((x) => `<span>${x}</span>`).join("");
 
 export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
@@ -145,20 +150,16 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
     @font-face{font-family:'Cardbit Outfit';src:url('${assetUrl("cardbit-outfit-800-latin.woff2")}') format('woff2');font-weight:800;font-display:swap}
     @font-face{font-family:'Cardbit Atkinson';src:url('${fastUrl("atkinson.woff2")}') format('woff2');font-weight:200 800;font-display:swap}
   </style>
-  <style>body.wl{margin:0;background:#0b1114;color:#f6faf9}html:not(.cb-css) body.wl{visibility:hidden}html:not(.cb-css) .cbl{visibility:visible}</style>
-  <noscript><style>html:not(.cb-css) body.wl{visibility:visible}</style></noscript>
-  ${LOADER_HEAD}
-  <script>function cbCssIn(){if(window.cbCssReady)return;window.cbCssReady=1;document.documentElement.classList.add('cb-css');cbLoaderReady('css');dispatchEvent(new Event('cb:css'))}setTimeout(cbCssIn,6000)</script>
-  <!-- The stylesheet loads without blocking the first paint; the branded loader covers the page until it is in. -->
-  <link rel="preload" as="style" href="/site/waitlist/waitlist.css?v=${CSS_V}" onload="this.onload=null;this.rel='stylesheet';cbCssIn()" onerror="this.rel='stylesheet';cbCssIn()">
-  <noscript><link rel="stylesheet" href="/site/waitlist/waitlist.css?v=${CSS_V}"></noscript>
+  <!-- Signup speed pass (Dec 1 2026): the stylesheet is inlined (about 10 KB compressed) so the page and the
+       signup form paint with the first response. No second round trip, no hidden page, no loader on this page. -->
+  <style>${CSS_INLINE}</style>
+  <script>window.cbCssReady=1;document.documentElement.classList.add('cb-css');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.remove('no-js');addEventListener('load',function(){setTimeout(function(){if(!window.wlBooted)document.documentElement.classList.add('no-js')},4000)});</script>
   <script>window.CardbitWaitlist = ${JSON.stringify({ packs: PACKS.map((p) => pack(p.id)), rips: PACKS.map((p) => RIPS[p.id].map(cardUrl)), backs: PACKS.map((p) => fastUrl(BACK[p.id] || "card-back-en.webp")) }).replace(/</g, "\\u003c")};</script>
   <script src="/site/waitlist/waitlist.js?v=${JS_V}" defer></script>
   ${helpTags("waitlist", fastUrl("latch-cheer-icon.webp"), env, { lazy: true })}
   ${pulseTag()}
 </head>
 <body class="wl">
-  ${loaderMarkup({ wait: ["dom", "css"], maxMs: 5000 })}
   <a class="wl-skip" href="#join">Skip to the Waitlist</a>
   <canvas class="wl-sparks" data-wl-sparks aria-hidden="true"></canvas>
   <header class="wl-top" data-wl-top>
@@ -172,7 +173,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
       <div class="wl-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="wl-hero__copy">
         <p class="wl-eyebrow" data-wl-rise>Founding Collectors Wanted</p>
-        <h1 id="wl-h1" class="wl-h1" data-wl-split>Buy Real Pokémon Cards Online.</h1>
+        <h1 id="wl-h1" class="wl-h1" data-wl-split aria-label="${H1}">${splitWords(H1)}</h1>
         <p class="wl-lede" data-wl-rise>Open a pack in seconds, see your pull instantly, and own the real card. Keep it in your Vault, ship it to your door, or sell it back for Cardbits.</p>
         <div class="wl-offer" data-wl-rise>
           <div class="wl-offer__coin" aria-hidden="true"><img src="${fastUrl("bits-card-emblem.webp")}" alt="" width="60" height="70"></div>
