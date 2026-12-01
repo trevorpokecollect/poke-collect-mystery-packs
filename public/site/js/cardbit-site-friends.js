@@ -70,7 +70,7 @@
       '<div class="cbfr-acts"><button type="button" class="cb-primary" data-dm="' + esc(f.id) + '">Message' + (f.unread ? ' <b class="cbfr-pill">' + f.unread + '</b>' : '') + '</button>' +
       (S.trades.on ? '<button type="button" class="cb-secondary" data-trade-with="' + esc(f.id) + '">Trade</button>' : '') +
       (f.profile ? '<a class="cb-secondary" href="' + esc(f.profile) + '">Profile</a>' : '') +
-      '<details class="cbfr-more"><summary aria-label="More for ' + esc(f.name) + '">⋯</summary><div><button type="button" data-remove="' + esc(f.id) + '">Remove Friend</button><button type="button" data-block-friend="' + esc(f.id) + '">Block</button></div></details></div></li>';
+      '<details class="cbfr-more"><summary aria-label="More for ' + esc(f.name) + '">•••</summary><div><button type="button" data-remove="' + esc(f.id) + '">Remove Friend</button><button type="button" data-block-friend="' + esc(f.id) + '">Block</button></div></details></div></li>';
   }
 
   function friendsTab() {

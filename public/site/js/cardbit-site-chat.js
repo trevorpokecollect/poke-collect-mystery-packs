@@ -285,7 +285,7 @@
     if (ni) { ni.value = draft; if (focused) ni.focus(); }
     const nl = rail.querySelector('.cb-chat-list');
     if (nl) {
-      if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; rail.querySelector('.cb-chat-jump').hidden = true; } else nl.scrollTop = top;
+      if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; } else nl.scrollTop = top;
       nl.addEventListener('scroll', onScroll, { passive: true });
     }
   }

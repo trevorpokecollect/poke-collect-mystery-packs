@@ -12,8 +12,8 @@
 .cbfr .cbfr-me b{color:var(--cb-text,#f6faf9)}
 .cbfr-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;border-bottom:1px solid var(--fr-line);scrollbar-width:none}
 .cbfr-tabs::-webkit-scrollbar{display:none}
-.cbfr-tabs button{flex:none;display:flex;align-items:center;gap:6px;padding:10px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--fr-muted);font:800 15px 'Cardbit Outfit',system-ui,sans-serif;cursor:pointer}
-.cbfr-tabs button[aria-selected="true"]{color:var(--cb-text,#f6faf9);border-bottom-color:var(--fr-cyan)}
+:is(#cardbit-store,html) .cbfr-tabs button{flex:none;display:flex;align-items:center;gap:6px;padding:10px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--fr-muted);font:800 15px 'Cardbit Outfit',system-ui,sans-serif;cursor:pointer}
+:is(#cardbit-store,html) .cbfr-tabs button[aria-selected="true"]{color:var(--cb-text,#f6faf9);border-bottom-color:var(--fr-cyan)}
 .cbfr-tabs small{font:700 12px 'Atkinson Hyperlegible Next',system-ui,sans-serif;color:var(--fr-muted)}
 .cbfr-pill{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--fr-cyan);color:#062022;font:800 12px 'Cardbit Outfit',system-ui,sans-serif}
 .cbfr-dot{display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--fr-ok);box-shadow:0 0 6px var(--fr-ok);vertical-align:1px}
@@ -26,12 +26,12 @@
 .cbfr-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #cardbit-store .cbfr-acts .cb-primary,#cardbit-store .cbfr-acts .cb-secondary{min-width:0;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
 .cbfr-more{position:relative}
-.cbfr-more summary{list-style:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--fr-line);cursor:pointer;font-size:20px;color:var(--fr-muted)}
+.cbfr-more summary{list-style:none;line-height:1;letter-spacing:1px;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--fr-line);cursor:pointer;font-size:10px;color:var(--fr-muted)}
 .cbfr-more summary::-webkit-details-marker{display:none}
 .cbfr-more>div{position:absolute;right:0;top:46px;z-index:5;display:grid;min-width:170px;padding:6px;border:1px solid var(--fr-line);border-radius:12px;background:var(--fr-high);box-shadow:0 16px 40px #000a}
-.cbfr-more>div button{padding:10px 12px;border:0;border-radius:8px;background:none;color:inherit;font:700 14px 'Atkinson Hyperlegible Next',system-ui,sans-serif;text-align:left;cursor:pointer}
-.cbfr-more>div button:hover{background:#ffffff10}
-.cbfr-more>div button[data-block-friend]{color:#ffb4a8}
+:is(#cardbit-store,html) .cbfr-more>div button{padding:10px 12px;border:0;border-radius:8px;background:none;color:inherit;font:700 14px 'Atkinson Hyperlegible Next',system-ui,sans-serif;text-align:left;cursor:pointer}
+:is(#cardbit-store,html) .cbfr-more>div button:hover{background:#ffffff10}
+:is(#cardbit-store,html) .cbfr-more>div button[data-block-friend]{color:#ffb4a8}
 .cbfr-empty{margin:20px 0;padding:28px 18px;border:1px dashed var(--fr-line);border-radius:18px;text-align:center}
 .cbfr-empty h2{margin-top:0!important}
 .cbfr-uname,.cbfr-search,.cbfr-new{margin:16px 0;padding:16px;border:1px solid var(--fr-line);border-radius:16px;background:var(--fr-panel)}
@@ -68,9 +68,9 @@
 .cbfr-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
 .cbfr-cards.is-small{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .cbfr-card{position:relative;border-radius:12px;background:var(--fr-high);border:1.5px solid color-mix(in srgb,var(--t),transparent 45%);overflow:hidden}
-.cbfr-card>button{all:unset;box-sizing:border-box;display:block;width:100%;height:100%;cursor:pointer}
-.cbfr-card>button:focus-visible{outline:3px solid #FFB65C;outline-offset:-3px;border-radius:12px}
-.cbfr-card>button:disabled{cursor:not-allowed;opacity:.5}
+:is(#cardbit-store,html) .cbfr-card>button{all:unset;box-sizing:border-box;display:block;width:100%;height:100%;cursor:pointer}
+:is(#cardbit-store,html) .cbfr-card>button:focus-visible{outline:3px solid #FFB65C;outline-offset:-3px;border-radius:12px}
+:is(#cardbit-store,html) .cbfr-card>button:disabled{cursor:not-allowed;opacity:.5}
 .cbfr-card img,.cbfr-noimg{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;background:#0b1214}
 .cbfr-card-t{display:block;padding:7px 8px 9px}
 .cbfr-card-t i{display:inline-block;margin-bottom:3px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--t),transparent 78%);color:var(--t);font:800 10px 'Cardbit Outfit',system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em}
@@ -137,6 +137,7 @@
 .cbcp-dexrow li{text-align:center;font-size:12px;color:var(--fr-muted)}
 .cbcp-dexrow img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:8px;margin-bottom:4px}
 .cbcp-colls{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+@media (max-width:560px){.cbcp-colls{grid-template-columns:1fr 1fr;gap:8px}.cbcp-colls li{padding:10px 11px}.cbcp-colls b{font-size:13px}}
 .cbcp-colls li{padding:12px 14px;border:1px solid var(--fr-line);border-radius:14px;background:var(--fr-panel)}
 .cbcp-colls b{display:block;font:800 15px 'Cardbit Outfit',system-ui,sans-serif}
 .cbcp-colls small{color:var(--fr-muted)}

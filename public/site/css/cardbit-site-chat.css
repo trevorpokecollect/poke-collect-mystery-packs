@@ -194,7 +194,8 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-friends{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .cb-chat-friends button{width:100%;display:flex;align-items:center;gap:10px;padding:8px;border:1px solid transparent;border-radius:12px;background:var(--ch-card);cursor:pointer;text-align:left}
 .cb-chat-friends button:hover{border-color:var(--ch-line)}
-.cb-chat-friends span,.cb-chat-dmhead span{flex:1;min-width:0}
+.cb-chat-friends span:not(.cb-chat-av),.cb-chat-dmhead span:not(.cb-chat-av){flex:1;min-width:0}
+.cb-chat-friends .cb-chat-av,.cb-chat-dmhead .cb-chat-av{flex:none}
 .cb-chat-friends b,.cb-chat-dmhead span b{display:block;font:800 .92rem "Cardbit Outfit",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb-chat-friends small,.cb-chat-dmhead small{display:flex;align-items:center;gap:5px;color:var(--ch-faint);font-size:.76rem}
 .cb-chat-friends .cb-chat-dot,.cb-chat-dmhead .cb-chat-dot{display:inline-block}
