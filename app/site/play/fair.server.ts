@@ -215,10 +215,10 @@ export async function rotateSeed(db: PrismaClient, customerId: string) {
 }
 
 /** What the Verified Shuffle page shows the signed-in customer. Server seeds only once revealed. */
-export async function fairView(db: Db, customerId: string, take = 50) {
+export async function fairView(db: Db, customerId: string, take = 50, packId?: string) {
   const seed = await activeSeed(db, customerId);
   const rows = await db.siteOpeningFair.findMany({
-    where: { opening: { customerId } },
+    where: { opening: packId ? { customerId, packId } : { customerId } },
     orderBy: { createdAt: "desc" },
     take,
     include: { seed: true, opening: { select: { packId: true, createdAt: true, sealed: true } } },
@@ -247,5 +247,34 @@ export async function fairView(db: Db, customerId: string, take = 50) {
       picks: r.opening.sealed ? [] : (r.pickIds as string[]).map((id) => title.get(id) ?? "Card"),
       sealed: r.opening.sealed,
     })),
+  };
+}
+
+/**
+ * Public proof for one pack (Provably Fair badge on pack pages, Trevor Nov 30 2026): the draw rule, the
+ * current published pool version with its SHA-256 hash, and how many paid openings carry a Verified Shuffle
+ * record. No customer data, no card values. null when the pack doesn't exist or isn't a sold pack.
+ */
+export async function packProof(db: Db, packId: string) {
+  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, title: true, cardsPerPack: true, kind: true } });
+  if (!pack || pack.kind !== "pack") return null;
+  const [latest, versions, openings] = await Promise.all([
+    db.siteRestock.findFirst({
+      where: { packId, status: "LIVE" },
+      orderBy: { version: "desc" },
+      select: { version: true, liveAt: true, poolHash: true, poolSize: true },
+    }),
+    db.siteRestock.count({ where: { packId, status: "LIVE" } }),
+    db.siteOpeningFair.count({ where: { opening: { packId } } }),
+  ]);
+  return {
+    packId: pack.id,
+    title: pack.title,
+    cardsPerPack: pack.cardsPerPack,
+    versions,
+    openings,
+    latest: latest && latest.version && latest.poolHash
+      ? { version: latest.version, at: latest.liveAt?.toISOString() ?? null, poolHash: latest.poolHash, poolSize: latest.poolSize ?? 0 }
+      : null,
   };
 }

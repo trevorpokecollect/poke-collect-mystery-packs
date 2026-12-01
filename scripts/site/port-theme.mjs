@@ -357,6 +357,9 @@ for (const name of ['cardbit-storefront.js', 'cardbit-collector-pages.js']) (PAT
 // sold-back copy as held. Applied after the multi-pack pairs.
 const HELD_ONLY = JSON.parse(readFileSync(join(here, 'patches/held-only.json'), 'utf8'));
 for (const name of Object.keys(HELD_ONLY)) (PATCHES[name] ||= []).push(...HELD_ONLY[name]);
+// Provably Fair badge on every pack page (Trevor, Nov 30 2026), linking to /verified-shuffle?pack=<id>. Applied after the held-only pairs.
+const PROVABLY_FAIR = JSON.parse(readFileSync(join(here, 'patches/provably-fair.json'), 'utf8'));
+for (const name of Object.keys(PROVABLY_FAIR)) (PATCHES[name] ||= []).push(...PROVABLY_FAIR[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
@@ -378,6 +381,8 @@ const PAGE_COPY = {
     ["When someone pulls a big card, it leaves the pool and the odds update for everyone.", "When someone pulls a big card, it leaves the pool and the odds update for everyone. Booster odds count only packs of five different cards, the same way the draw does."],
     // Verified Shuffle (site only).
     ["still waiting to be pulled.</p>", "still waiting to be pulled.</p>\n      <h3>Verified Shuffle</h3>\n      <p>Every paid opening is drawn with a locked secret seed whose fingerprint you can see before you open, plus a client seed you can set yourself. Reveal the seed any time on the <a href=\"/verified-shuffle\">Verified Shuffle</a> page and check that it picked exactly your cards.</p>"],
+    // Provably Fair badge on every pack page (Trevor, Nov 30 2026).
+    ["check that it picked exactly your cards.</p>", "check that it picked exactly your cards. Every pack page also has a <strong>Provably Fair</strong> badge that opens that pack’s proof: its current pool version, the SHA-256 fingerprint of every card in it, and a button that checks the fingerprint right in your browser.</p>"],
     ['<b>Free Shipping</b> on Vault shipments of more than 30 cards.', '<b>Free Shipping</b> on Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value.'],
     ['Vault shipments of more than 30 cards ship free.', 'Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value, ship free.'],
     // Welcome Rewards on the site: text-alert Cardbits are credited after the number confirms (Trevor, Nov 25).

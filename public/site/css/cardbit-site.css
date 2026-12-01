@@ -408,3 +408,10 @@
   html.cb-chat-open #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
   html.cb-chat-open #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
 }
+
+/* Provably Fair badge on pack pages (Trevor, Nov 30 2026): links to this pack's proof on /verified-shuffle. */
+#cardbit-store .cb-fair-badge { display:inline-flex; align-items:center; gap:7px; min-height:36px; margin:0 0 14px; padding:6px 12px 6px 10px; border:1px solid var(--cb-accent); border-radius:999px; background:color-mix(in srgb, var(--cb-accent) 12%, transparent); color:var(--cb-text); font-family:var(--cb-display); font-weight:800; font-size:.86rem; line-height:1; text-decoration:none; }
+#cardbit-store .cb-fair-badge svg:first-child { color:var(--cb-accent); flex:none; }
+#cardbit-store .cb-fair-badge small { color:var(--cb-muted); font-family:var(--cb-sans); font-weight:700; font-size:.76rem; }
+#cardbit-store .cb-fair-badge:hover, #cardbit-store .cb-fair-badge:focus-visible { background:color-mix(in srgb, var(--cb-accent) 22%, transparent); }
+#cardbit-store .cb-fair-badge:focus-visible { outline:2px solid var(--cb-accent); outline-offset:3px; }

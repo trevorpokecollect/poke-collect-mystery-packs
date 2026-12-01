@@ -79,6 +79,15 @@ describe("Cardbit site pages", () => {
     expect(html).not.toMatch(/pullFeed|data-pull-ticker/);
   });
 
+  it("shows a Provably Fair badge on pack pages that links to that pack's proof", () => {
+    const sf = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    expect(sf).toContain("site() && !walkthrough ? fairBadge(pack) : ''");
+    expect(sf).toContain("/verified-shuffle?pack=' + enc(pack.id) + '#pack-proof");
+    const patch = JSON.parse(readFileSync(new URL("../../scripts/site/patches/provably-fair.json", import.meta.url), "utf8"));
+    for (const [, to] of patch["cardbit-storefront.js"]) expect(sf).toContain(to);
+    expect(readFileSync(new URL("../../public/site/css/cardbit-site.css", import.meta.url), "utf8")).toContain(".cb-fair-badge");
+  });
+
   it("keeps the site patches in the vendored storefront", () => {
     const js = readFileSync("public/site/assets/cardbit-storefront.js", "utf8");
     expect(js).toContain("/* SITE */ const site =");

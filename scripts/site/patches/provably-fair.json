@@ -1,0 +1,12 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "'</h1>' + categoryTags(pack.id) + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup",
+   "'</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup"
+  ],
+  [
+   "  /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.\n",
+   "  /* SITE */ // Provably Fair badge (Trevor, Nov 30 2026): every pack page links to this pack's proof on Verified Shuffle\n  // (draw rule, published pool version + SHA-256, browser hash check, and the customer's own openings of this pack).\n  function fairBadge(pack){\n    return '<a class=\"cb-fair-badge\" href=\"/verified-shuffle?pack=' + enc(pack.id) + '#pack-proof\" aria-label=\"Provably Fair: see the proof for this pack\">' +\n      '<svg aria-hidden=\"true\" focusable=\"false\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z\"/><path d=\"m8.5 12 2.5 2.5 4.5-5\"/></svg>' +\n      '<span>Provably Fair</span><small>See the Proof</small>' + icon('arrow',14) + '</a>';\n  }\n  /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.\n"
+  ]
+ ]
+}

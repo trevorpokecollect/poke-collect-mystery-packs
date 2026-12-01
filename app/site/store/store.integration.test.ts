@@ -8,7 +8,7 @@ import { sitePortfolio } from "./portfolio.server";
 import { giveDemoPacks, wipeDemo } from "../core/demo.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { setLimit, startCoolOff } from "../play/limits.server";
-import { distinctDraw, fairView, rotateSeed, setClientSeed, sha256 } from "../play/fair.server";
+import { distinctDraw, fairView, packProof, rotateSeed, setClientSeed, sha256 } from "../play/fair.server";
 import { DEFAULT_TIERS, drawCopies, recentPulls, singleKey, storeAction, storeState, StoreError, tierFor, tierRules } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -187,6 +187,24 @@ describe.skipIf(!url)("site store", () => {
     expect(new Set(revealed.pickIds.map((id) => keyOf.get(id))).size).toBe(2);
     expect(v.active.serverSeedHash).not.toBe(before.active.serverSeedHash);
     expect(v.active.nonce).toBe(0);
+  });
+
+  it("pack proof: draw rule, latest published pool version, opening count, and openings filtered to one pack", async () => {
+    for (const [i, name] of ["Mew", "Mewtwo", "Ditto"].entries())
+      await receiveSiteIntake(db, { ...card(`st:pp${i}`, 1, name), title: `${name} - ${i + 1}/100`, number: `${i + 1}/100` });
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 2 } });
+    expect(await packProof(db, "cobalt")).toMatchObject({ packId: "cobalt", cardsPerPack: 2, versions: 0, openings: 0, latest: null });
+    const ids = (await db.siteCopy.findMany({ select: { id: true } })).map((c) => c.id).sort();
+    const hash = sha256(ids.join("\n"));
+    await db.siteRestock.create({ data: { packId: "cobalt", status: "LIVE", version: 1, poolIds: ids, poolHash: hash, poolSize: ids.length, addIds: ids, liveAt: new Date() } });
+    await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
+    const p = (await packProof(db, "cobalt"))!;
+    expect(p).toMatchObject({ versions: 1, openings: 1, latest: { version: 1, poolHash: hash, poolSize: 3 } });
+    expect(JSON.stringify(p)).not.toMatch(/retail|serverSeed|customer/i);
+    expect(await packProof(db, "no-such-pack")).toBeNull();
+    expect((await fairView(db, customer.id, 50, "cobalt")).openings).toHaveLength(1);
+    expect((await fairView(db, customer.id, 50, "other-pack")).openings).toHaveLength(0);
   });
 
   it("never puts the same card twice in a multi-card pack; extra copies wait for a restock", async () => {

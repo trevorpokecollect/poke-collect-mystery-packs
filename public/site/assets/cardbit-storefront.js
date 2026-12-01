@@ -1377,7 +1377,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + categoryTags(pack.id) + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool','View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool','View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
@@ -1412,6 +1412,13 @@
     return '<details class="cg-guide cb-cond-guide"><summary><span>Condition Guide <small class="cb-cond-summary">' + esc(summary) + '</small></span>' + icon('chevron',18) + '</summary><div>' +
       '<p class="cb-sub">' + esc(lead) + ' Every card shows its condition tag (NM, LP, MP, HP or DMG) on its card in the pool, when you pull it and in My Vault. Each card\'s Cardbit value and sell-back offer use the price for its condition.</p>' +
       '<ul class="cb-cond-list">' + rows + '</ul></div></details>';
+  }
+  /* SITE */ // Provably Fair badge (Trevor, Nov 30 2026): every pack page links to this pack's proof on Verified Shuffle
+  // (draw rule, published pool version + SHA-256, browser hash check, and the customer's own openings of this pack).
+  function fairBadge(pack){
+    return '<a class="cb-fair-badge" href="/verified-shuffle?pack=' + enc(pack.id) + '#pack-proof" aria-label="Provably Fair: see the proof for this pack">' +
+      '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>' +
+      '<span>Provably Fair</span><small>See the Proof</small>' + icon('arrow',14) + '</a>';
   }
   /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.
   function restockHistory(pack){

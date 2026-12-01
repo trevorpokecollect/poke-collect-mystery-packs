@@ -78,6 +78,7 @@ export function siteFacts(plansOpen: boolean): string {
     "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
     htmlToText(SHUFFLE_HOW),
+    "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",
   ];
   if (plansOpen) {
     lines.push(
