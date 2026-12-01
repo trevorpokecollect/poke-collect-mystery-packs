@@ -1,15 +1,17 @@
-// GET /api/recent?limit=12: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
+// GET /api/recent?limit=12[&hit=1]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
 // never sealed or unopened packs, never customer data.
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { siteOn } from "../site/store/http.server";
-import { recentPulls } from "../site/store/store.server";
+import { latestHit, recentPulls } from "../site/store/store.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
-  const limit = Number(new URL(request.url).searchParams.get("limit") || 12);
-  const pulls = await recentPulls(db, limit);
-  return new Response(JSON.stringify({ pulls }), {
+  const params = new URL(request.url).searchParams;
+  const limit = Number(params.get("limit") || 12);
+  // ?hit=1 adds latestHit: the newest Epic or Legendary pull, for the home page's Latest Hit tile.
+  const [pulls, hit] = await Promise.all([recentPulls(db, limit), params.get("hit") === "1" ? latestHit(db) : Promise.resolve(undefined)]);
+  return new Response(JSON.stringify(hit === undefined ? { pulls } : { pulls, latestHit: hit }), {
     headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" },
   });
 }

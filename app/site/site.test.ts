@@ -56,7 +56,7 @@ describe("Cardbit site pages", () => {
     expect(home).toContain('data-endpoint="/api/giveaway"');
     expect(home).toContain('data-cardbit-welcome data-endpoint="/api/welcome"');
     expect(home).not.toContain("cbg-referral");
-    // Live Pulls presentation layer (flip-in, tier glows, Big Hit spotlight, Biggest Hit Today).
+    // Live Pulls presentation layer (flip-in, tier glows, Big Hit spotlight, Latest Hit).
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-live-pulls\.js\?v=\w+" data-back="\/site\/assets\/cardbit-card-back-en\.webp\?v=\w+" defer>/);
     expect(home).toContain("/site/css/cardbit-site-live-pulls.css?v=");
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-decode\.js\?v=\w+" data-bits="[^"]*cardbit-bits-card-emblem[^"]*" data-music="(\/site\/audio\/opening\/[a-z-]+\.mp3\?v=\w+ ?){6}" defer>/);

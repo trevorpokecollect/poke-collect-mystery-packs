@@ -4,9 +4,11 @@
    - new pulls slide in face down and flip over, with a glow in their tier color
    - Epic and Legendary pulls get a "Big Hit" badge and, at most once every 20 seconds, a short
      spotlight over the section (only while it is on screen; never with reduced motion)
-   - a "Biggest Hit Today" tile from /api/recent (revealed, paid pulls only). Without a Rare or better
-     pull today it shows the highest-Cardbits card in the packs' Top Chases as "Top Hit Right Now", so the
-     tile never drops out (Trevor, Nov 27).
+   - a "Latest Hit" tile (Trevor, Dec 1: was "Biggest Hit Today"): the most recent Epic or Legendary pull, from
+     /api/recent?hit=1 (revealed, paid pulls only). With no Epic or Legendary pull yet it shows the
+     highest-Cardbits card in the packs' Top Chases as "Top Hit Right Now", so the tile never drops out (Nov 27).
+   - the tile and the spotlight play over a live stage like the pack opening: GPU nebula tinted to the tier,
+     turning light rays, shockwaves and rising sparks, with a foil card that flips in when a new hit lands.
    It shows nothing the feed doesn't already show: no customer names, no retail values. */
 (() => {
   'use strict';
@@ -18,6 +20,64 @@
   const BACK = script?.dataset.back || '';
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const reduced = () => motion.matches;
+
+  /* Live stage behind the Latest Hit tile and the spotlight: nebula sky (CardbitStage.backdrop, own small canvas),
+     rays, shockwaves and sparks drawn in 2D on top. Runs only while on screen and visible; reduced motion = one still frame. */
+  function hitStage(host) {
+    const cv = document.createElement('canvas'); cv.className = 'cbx-fx'; cv.setAttribute('aria-hidden', 'true'); host.prepend(cv);
+    const g = cv.getContext('2d'), bgSt = { own: true }, P = [], waves = [];
+    let W = 0, H = 0, raf = 0, want = false, seen = false, last = 0, T = 0, nextWave = 1.4, burst = 0, color = COLORS[4], rank = 4, gpu = true;
+    function size() { const r = host.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); if (!r.width) return; W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); if (!raf) draw(0, performance.now()); }
+    new ResizeObserver(size).observe(host);
+    new IntersectionObserver(es => { seen = es[0].isIntersecting; tick(); }, { threshold: 0.05 }).observe(host);
+    document.addEventListener('visibilitychange', () => tick());
+    const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + Math.max(0, Math.min(1, a)) + ')'; };
+    function card() {
+      const im = host.querySelector('img'), b = host.getBoundingClientRect();
+      if (!im || !b.width) return [W / 2, H * .42, H * .4];
+      const a = im.getBoundingClientRect(); return [a.left - b.left + a.width / 2, a.top - b.top + a.height / 2, a.height || H * .4];
+    }
+    function spark(x, y, out) { const a = out ? Math.random() * Math.PI * 2 : -Math.PI / 2 + (Math.random() - .5) * 1.2, v = out ? 60 + Math.random() * 220 : 18 + Math.random() * 40; P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 1.2 + Math.random() * 1.4, s: 1.4 + Math.random() * 2.4, c: Math.random() < .3 ? '#ffffff' : color }); }
+    function draw(dt, now) {
+      if (!W) return; const [cx, cy, ch] = card();
+      g.clearRect(0, 0, W, H);
+      let sky = false;
+      if (gpu && window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx, cy, color, energy: .45 + .2 * Math.sin(T * 1.3) + burst * .5, burst, floor: false, res: 520, reduced: reduced(), state: bgSt }); } catch { sky = false; } if (!sky) gpu = false; }
+      if (!sky) { const bg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .8); bg.addColorStop(0, hexA(color, .22)); bg.addColorStop(1, '#061015'); g.fillStyle = bg; g.fillRect(0, 0, W, H); }
+      g.save(); g.globalCompositeOperation = 'lighter';
+      // turning light rays from behind the card
+      const len = Math.max(W, H) * 1.05, n = 16, ra = (rank >= 4 ? .26 : .17) * (1 + burst * 1.4);
+      g.save(); g.translate(cx, cy); g.rotate(T * .22);
+      for (let i = 0; i < n; i++) { g.rotate(Math.PI * 2 / n); const w = i % 2 ? .05 : .09, gr = g.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, hexA(color, ra)); gr.addColorStop(.6, hexA(color, ra * .25)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(len, -len * w); g.lineTo(len, len * w); g.fill(); }
+      g.restore();
+      // bloom behind the card
+      const br = ch * (.85 + .08 * Math.sin(T * 2.1)), bl = g.createRadialGradient(cx, cy, 0, cx, cy, br); bl.addColorStop(0, hexA(color, .42 + burst * .4)); bl.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = bl; g.fillRect(cx - br, cy - br, br * 2, br * 2);
+      // shockwaves
+      if (dt) { nextWave -= dt; if (nextWave <= 0) { nextWave = rank >= 4 ? 2.6 : 3.4; waves.push({ r: ch * .32, a: .8 }); } }
+      for (let i = waves.length - 1; i >= 0; i--) { const w = waves[i]; w.r += (Math.max(W, H) * .75 - w.r) * Math.min(1, dt * 1.6) + dt * 40; w.a -= dt * .55; if (w.a <= 0) { waves.splice(i, 1); continue; }
+        g.strokeStyle = hexA(color, w.a * .35); g.lineWidth = 9 * w.a + 2; g.beginPath(); g.arc(cx, cy, w.r, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = hexA('#ffffff', w.a * .7); g.lineWidth = 1.4; g.beginPath(); g.arc(cx, cy, w.r, 0, Math.PI * 2); g.stroke(); }
+      // rising sparks around the card
+      if (dt) { let k = (rank >= 4 ? 26 : 16) * dt; for (; k > 0; k--) if (k >= 1 || Math.random() < k) spark(cx + (Math.random() - .5) * ch * .9, cy + (Math.random() - .3) * ch * .7, false); }
+      const sprite = window.CardbitStage?.glow;
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.life += dt; if (p.life >= p.max) { P.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.2, dt); p.vy = p.vy * Math.pow(.35, dt) - 14 * dt;
+        const a = Math.sin(Math.PI * p.life / p.max); g.globalAlpha = a; const gs = p.s * 6;
+        if (sprite) g.drawImage(sprite(p.c), p.x - gs / 2, p.y - gs / 2, gs, gs); else { g.fillStyle = p.c; g.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); } }
+      g.globalAlpha = 1; g.restore();
+      // keep the text readable: darken under the card
+      const sc = g.createLinearGradient(0, cy + ch * .35, 0, H); sc.addColorStop(0, 'rgba(3,9,11,0)'); sc.addColorStop(1, 'rgba(3,9,11,.82)'); g.fillStyle = sc; g.fillRect(0, cy + ch * .35, W, H);
+      burst = Math.max(0, burst - dt * 1.1);
+    }
+    function frame(now) { raf = 0; if (!running()) return; const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt, now); raf = requestAnimationFrame(frame); }
+    const running = () => want && seen && !document.hidden && !reduced();
+    function tick() { if (running()) { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } } else if (raf) { cancelAnimationFrame(raf); raf = 0; } if (!running() && W) draw(0, performance.now()); }
+    return {
+      set(c, r) { color = c; rank = r; },
+      reveal() { burst = 1; waves.push({ r: 10, a: 1 }, { r: 4, a: .7 }); const [cx, cy] = card(); if (!reduced()) for (let i = 0; i < 46; i++) spark(cx, cy, true); },
+      start() { want = true; host.classList.add('cbx-fx-on'); tick(); },
+      stop() { want = false; tick(); }
+    };
+  }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeSrc = v => { try { const u = new URL(String(v || ''), location.href); return /^(?:https?|blob):$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
 
@@ -55,7 +115,7 @@
     const hit = document.createElement('aside');
     hit.className = 'cbx-hit';
     hit.hidden = true;
-    hit.setAttribute('aria-label', 'Biggest Hit Today');
+    hit.setAttribute('aria-label', 'Latest Hit');
     const rail = document.createElement('div');
     rail.className = 'cbx-rail';
     heading.after(body);
@@ -68,6 +128,7 @@
     section.append(spot);
 
     let seen = null, lastSpot = 0, onScreen = false, spotTimer = 0;
+    const hitFx = hitStage(hit), spotStage = hitStage(spot);
     new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }, { threshold: 0.35 }).observe(section);
 
     function decorate(li, fresh) {
@@ -119,26 +180,33 @@
       spot.style.setProperty('--cbx-tc', COLORS[r]);
       spot.innerHTML = '<i class="cbx-rays"></i><div class="cbx-spot-in"><strong>' + esc(NAMES[r]) + ' Pull!</strong><img alt="" src="' + esc(src) + '"><span>' + esc([name, pack].filter(Boolean).join(' · ')) + '</span></div>';
       spot.classList.add('on');
+      spotStage.set(COLORS[r], r); spotStage.start(); spotStage.reveal();
       clearTimeout(spotTimer);
-      spotTimer = setTimeout(() => spot.classList.remove('on'), 2300);
+      spotTimer = setTimeout(() => { spot.classList.remove('on'); setTimeout(() => spotStage.stop(), 350); }, 2600);
     }
-    spot.addEventListener('click', () => spot.classList.remove('on'));
+    spot.addEventListener('click', () => { spot.classList.remove('on'); spotStage.stop(); });
 
-    // Biggest Hit Today
+    // Latest Hit
     let liveHit = null;
     function drawHit(h) {
-      if (!h) { hit.hidden = true; section.classList.remove('cbx-has-hit'); return; }
+      if (!h) { hit.hidden = true; section.classList.remove('cbx-has-hit'); hitFx.stop(); return; }
       const key = [h.label, h.name, h.src, h.meta, h.when].join('|');
       if (hit.dataset.key === key) return;
-      hit.dataset.key = key;
-      hit.style.setProperty('--cbx-tc', h.color || COLORS[Math.max(0, h.r)]);
+      const card = [h.name, h.src].join('|'), isNew = hit.dataset.card !== undefined && hit.dataset.card !== card;
+      hit.dataset.key = key; hit.dataset.card = card;
+      const tc = h.color || COLORS[Math.max(0, h.r)];
+      hit.style.setProperty('--cbx-tc', tc);
+      const chip = h.r >= 0 ? '<span class="cbx-hit-tier">' + esc(NAMES[h.r]) + '</span>' : '';
       const inner = '<i class="cbx-rays" aria-hidden="true"></i><span class="cbx-hit-label">' + esc(h.label) + '</span>' +
-        '<img alt="' + esc(h.name) + '" src="' + esc(h.src) + '" loading="lazy" decoding="async">' +
+        '<span class="cbx-hit-card"><img alt="' + esc(h.name) + '" src="' + esc(h.src) + '" loading="lazy" decoding="async"></span>' + chip +
         '<strong class="cbx-hit-name">' + esc(h.name) + '</strong><span class="cbx-hit-meta">' + esc(h.meta) + '</span>' +
         (h.when ? '<span class="cbx-hit-when">' + esc(h.when) + '</span>' : '');
-      hit.innerHTML = h.href ? '<a href="' + esc(h.href) + '">' + inner + '</a>' : inner;
+      [...hit.children].forEach(n => { if (!n.classList.contains('cbx-fx')) n.remove(); });
+      hit.insertAdjacentHTML('beforeend', h.href ? '<a href="' + esc(h.href) + '">' + inner + '</a>' : inner);
       hit.hidden = false;
       section.classList.add('cbx-has-hit');
+      hitFx.set(tc, h.r < 0 ? 4 : h.r); hitFx.start();
+      if (isNew && !reduced()) { hit.classList.remove('cbx-hit-in'); void hit.offsetWidth; hit.classList.add('cbx-hit-in'); hitFx.reveal(); }
     }
     // Highest Cardbits offer among the pack tiles' Top Chases (same cards and amounts the page already shows).
     function poolHit() {
@@ -169,29 +237,22 @@
       if (!Number.isFinite(s)) return '';
       if (s < 60) return 'Just Now';
       if (s < 3600) return Math.floor(s / 60) + 'm Ago';
-      return Math.floor(s / 3600) + 'h Ago';
+      if (s < 172800) return Math.floor(s / 3600) + 'h Ago';
+      return Math.floor(s / 86400) + 'd Ago';
     }
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
-        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24') : '/api/recent?limit=24';
+        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1') : '/api/recent?limit=24&hit=1';
         const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
-        const day = Date.now() - 86400000;
-        let best = null;
-        for (const p of Array.isArray(data?.pulls) ? data.pulls : []) {
-          // Biggest = highest Cardbits value today (Trevor, Nov 30 2026, U11), not the pool tier: a cheap pack's
-          // "Legendary" can be worth less than another pack's "Rare". Tier breaks ties; older feeds without a value
-          // fall back to tier only.
-          const at = Date.parse(p?.at), r = rankOf(p?.tier), src = safeSrc(p?.image), v = Number(p?.value) || 0;
-          if (!src || !(at >= day) || (r < 2 && !v)) continue;
-          if (!best || v > best.v || (v === best.v && (r > best.r || (r === best.r && at > best.at)))) best = { r, at, src, p, v };
-        }
-        if (!best) { liveHit = null; process(); return; }
-        const pack = document.querySelector('[data-edition-info="' + CSS.escape(String(best.p.packId || '')) + '"] h3')?.textContent || '';
-        const match = [...list.querySelectorAll('.cb-feed-card')].find(a => a.querySelector('.cb-pull-name')?.textContent === best.p.name);
-        liveHit = { label: 'Biggest Hit Today', r: best.r, src: best.src, name: best.p.name, meta: pack || NAMES[best.r] || '', when: ago(best.p.at), href: match?.getAttribute('href') || '' };
+        // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
+        const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
+        if (!p || !src || r < 3) { liveHit = null; process(); return; }
+        const pack = document.querySelector('[data-edition-info="' + CSS.escape(String(p.packId || '')) + '"] h3')?.textContent || '';
+        const match = [...list.querySelectorAll('.cb-feed-card')].find(a => a.querySelector('.cb-pull-name')?.textContent === p.name);
+        liveHit = { label: 'Latest Hit', r, src, name: p.name, meta: pack, when: ago(p.at), href: match?.getAttribute('href') || '' };
         drawHit(liveHit);
       } catch { /* the feed still works without the tile */ }
     }

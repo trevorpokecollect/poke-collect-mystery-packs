@@ -512,6 +512,32 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
   );
 }
 
+/** Home page "Latest Hit" (Trevor, Dec 1 2026): the most recent Epic or Legendary pull from a revealed, paid,
+ *  non-demo, non-reversed opening. Uses the tier the card had when it was pulled. Card fields only. */
+export async function latestHit(db: PrismaClient) {
+  const openings = await db.siteOpening.findMany({
+    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null },
+    orderBy: { revealedAt: "desc" },
+    take: 300,
+    select: { id: true, packId: true, revealedAt: true },
+  });
+  if (!openings.length) return null;
+  const hits = await db.siteCopy.findMany({
+    where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Epic", "Legendary"] } },
+    orderBy: { position: "asc" },
+  });
+  if (!hits.length) return null;
+  const order = new Map(openings.map((o, i) => [o.id, i]));
+  const rank = (t: string | null) => (t === "Legendary" ? 1 : 0);
+  // Newest opening first; inside one opening the Legendary wins over an Epic.
+  hits.sort((a, b) => order.get(a.openingId!)! - order.get(b.openingId!)! || rank(b.pulledTier) - rank(a.pulledTier));
+  const c = hits[0], o = openings[order.get(c.openingId!)!];
+  const pack = await db.sitePack.findUnique({ where: { id: o.packId }, select: { tierRules: true } });
+  const prices = await pricesFor(db, [pk(c)]);
+  const v = cardView(c, prices.get(pk(c)), c.id, pack ? tierRules(pack.tierRules) : DEFAULT_TIERS);
+  return { id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: c.pulledTier, packId: o.packId, at: o.revealedAt!.toISOString() };
+}
+
 /** Live Pulls feed: recent revealed, paid, non-demo pack pulls. Card fields only, no customer data. */
 export async function recentPulls(db: PrismaClient, limit = 12) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);

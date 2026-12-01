@@ -235,10 +235,13 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
   /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
   function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560) {
-    if (bg === undefined) bg = program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
-    if (!bg || !bg.ok) return false;
-    const { gl, U } = bg; govern(t);
-    const [w, h] = size(bg, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * dpr() * quality); // opening: about half resolution (the soft shader upscales cleanly); banners ask for more
+    const mk = () => program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
+    // st.own: a second, small canvas on the same page (home Latest Hit tile) gets its own program, so the banner's
+    // shared canvas isn't resized back and forth every frame.
+    let P; if (st.own) { if (st.prog === undefined) st.prog = mk(); P = st.prog; } else { if (bg === undefined) bg = mk(); P = bg; }
+    if (!P || !P.ok) return false;
+    const { gl, U } = P; if (!st.own) govern(t);
+    const [w, h] = size(P, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * dpr() * quality); // opening: about half resolution (the soft shader upscales cleanly); banners ask for more
     const dt = Math.max(0, Math.min(64, t - (st.lastT || t))); st.lastT = t; // clock can jump back (banner restart, seek)
     target = nearWhite(target);
     if (!st.mood) st.mood = target; st.mood = mixc(st.mood, target, 1 - Math.pow(.992, dt));
@@ -248,7 +251,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
     gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); // null: sky only, no floor or label scrim
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    g.imageSmoothingQuality = 'high'; g.drawImage(bg.cv, 0, 0, Wd, Ht);
+    g.imageSmoothingQuality = 'high'; g.drawImage(P.cv, 0, 0, Wd, Ht);
     return true;
   }
   function background(g, t, o) {
