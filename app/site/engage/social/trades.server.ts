@@ -26,6 +26,7 @@ import { addNotice } from "../notices.server";
 import { registerCopies } from "../dex.server";
 import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
+import { priceKey } from "../../core/stock.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -93,9 +94,28 @@ async function vaultedAt(db: Db | Tx, copies: Pick<SiteCopy, "id" | "updatedAt">
   return at;
 }
 
-type Card = { id: string; name: string; set: string; number: string; condition: string; finish: string; language: string; image: string | null; tier: string | null; kind: string; tradable: boolean; holdUntil: string | null; note: string | null };
+type Card = { id: string; name: string; set: string; number: string; condition: string; finish: string; language: string; image: string | null; tier: string | null; kind: string; tradable: boolean; holdUntil: string | null; note: string | null; sellBack: number | null };
 
-/** A person's cards as trade tiles: name, set, condition, picture, pulled tier. Never values. */
+/**
+ * Cardbit's current standard Sell Back offer (Cardbits) per copy, as a value reference on trade sheets (Trevor, Dec 1
+ * 2026: "include the buyback prices on the trade sheets so people have reference of value when trading"). Same base
+ * offer the vault uses, without any Pack Pass bonus so both sides see the same number. null = no current offer (or
+ * an offer above the selling price, which the vault refuses too). Never retail or market values.
+ */
+async function sellBackOffers(db: Db | Tx, copies: { id: string; printingKey: string; condition: string; retailBits: number | null }[]) {
+  const keys = [...new Set(copies.map((c) => priceKey(c.printingKey, c.condition)))];
+  const prices = new Map((keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } }, select: { printingKey: true, retailBits: true, buybackBits: true } }) : []).map((r) => [r.printingKey, r]));
+  const out = new Map<string, number | null>();
+  for (const c of copies) {
+    const p = prices.get(priceKey(c.printingKey, c.condition));
+    const base = p?.buybackBits ?? null;
+    const retail = c.retailBits ?? p?.retailBits ?? null;
+    out.set(c.id, base && base > 0 && !(retail != null && base > retail) ? base : null);
+  }
+  return out;
+}
+
+/** A person's cards as trade tiles: name, set, condition, picture, pulled tier and current Sell Back offer. */
 async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.ProcessEnv, onlyIds?: string[]): Promise<Card[]> {
   const copies = await db.siteCopy.findMany({
     where: { ownerId, status: "VAULTED", demo: false, ...(onlyIds ? { id: { in: onlyIds } } : {}) },
@@ -106,6 +126,7 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
   const sealed = new Set(openings.length ? (await db.siteOpening.findMany({ where: { id: { in: openings }, sealed: true }, select: { id: true } })).map((o) => o.id) : []);
   const at = await vaultedAt(db, copies);
   const hold = tradeHoldHours(env) * HOUR;
+  const offers = await sellBackOffers(db, copies);
   return copies
     .filter((c) => !(c.openingId && sealed.has(c.openingId)))
     .map((c) => {
@@ -125,6 +146,7 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
         tradable: !held,
         holdUntil: held ? until.toISOString() : null,
         note: held ? "Trade Hold" : null,
+        sellBack: offers.get(c.id) ?? null,
       };
     });
 }
@@ -278,18 +300,19 @@ export async function expireTrades(db: Db | Tx, now = new Date()) {
 
 const STATUS_LABEL: Record<string, string> = { pending: "Waiting", completed: "Completed", declined: "Declined", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't Complete", reversed: "Reversed by Cardbit" };
 
-/** The customer's trades: incoming and outgoing offers plus history (newest first). Cards shown without values. */
+/** The customer's trades: incoming and outgoing offers plus history (newest first), with current Sell Back offers. */
 export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   await expireTrades(db, now);
   const rows = await db.siteTrade.findMany({ where: { OR: [{ fromId: v.id }, { toId: v.id }] }, orderBy: { createdAt: "desc" }, take: 100 });
   const ids = [...new Set(rows.flatMap((t) => [...t.fromCopyIds, ...t.toCopyIds]))];
-  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, setName: true, number: true, condition: true, image: true, pulledTier: true, status: true, ownerId: true } }) : [];
+  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, setName: true, number: true, condition: true, image: true, pulledTier: true, status: true, ownerId: true, printingKey: true, retailBits: true } }) : [];
+  const offers = await sellBackOffers(db, copies);
   const people = [...new Set(rows.map((t) => (t.fromId === v.id ? t.toId : t.fromId)))];
   const names = new Map((await db.siteCustomer.findMany({ where: { id: { in: people } }, select: { id: true, username: true } })).map((c) => [c.id, c.username]));
   const tile = (id: string, owner: string, pending: boolean) => {
     const c = copies.find((x) => x.id === id);
-    if (!c) return { name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false };
-    return { name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: c.pulledTier, available: !pending || (c.ownerId === owner && c.status === "VAULTED") };
+    if (!c) return { name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false, sellBack: null };
+    return { name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: c.pulledTier, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
   };
   const list = rows.map((t) => {
     const mineSent = t.fromId === v.id;

@@ -1,3 +1,4 @@
+import { priceKey } from "../../core/stock.server";
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -141,7 +142,16 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
     const a1 = await card(a.id, "Pikachu"), a2 = await card(a.id, "Fresh Pull", 1), b1 = await card(b.id, "Charmander");
     const builder = await tradeBuilder(db, a, fid, env);
     expect(builder.mine.find((x) => x.id === a2)?.tradable).toBe(false); // trade hold
-    expect(JSON.stringify(builder)).not.toMatch(/retail|Bits|value/i);
+    // Trade sheets show Cardbit's current Sell Back offer as a value reference (never retail or market).
+    expect(JSON.stringify(builder)).not.toMatch(/retail|market/i);
+    expect(builder.mine.find((x) => x.id === a1)?.sellBack).toBeNull(); // no price yet
+    const a1Copy = await db.siteCopy.findUniqueOrThrow({ where: { id: a1 } });
+    const b1Copy = await db.siteCopy.findUniqueOrThrow({ where: { id: b1 } });
+    await db.sitePrice.create({ data: { printingKey: priceKey(a1Copy.printingKey, "NM"), retailBits: 1000, buybackBits: 800 } });
+    await db.sitePrice.create({ data: { printingKey: priceKey(b1Copy.printingKey, "NM"), retailBits: 500, buybackBits: 600 } }); // above retail: refused like the vault
+    const priced = await tradeBuilder(db, a, fid, env);
+    expect(priced.mine.find((x) => x.id === a1)?.sellBack).toBe(800);
+    expect(priced.theirs.find((x) => x.id === b1)?.sellBack).toBeNull();
     await expect(proposeTrade(db, a, { friendId: fid, give: [a1], get: [] }, { env })).rejects.toMatchObject({ code: "empty" });
     await expect(proposeTrade(db, a, { friendId: fid, give: [a2], get: [b1] }, { env })).rejects.toMatchObject({ code: "unavailable" });
     await expect(proposeTrade(db, a, { friendId: fid, give: [b1], get: [a1] }, { env })).rejects.toMatchObject({ code: "unavailable" });
@@ -162,6 +172,7 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
     expect((await tradeBuilder(db, b, fid, env)).mine.find((x) => x.id === a1)?.tradable).toBe(false);
     // history on both sides
     expect((await tradesView(db, a)).history[0]).toMatchObject({ status: "completed", direction: "sent" });
+    expect((await tradesView(db, b)).history[0].youGet[0]).toMatchObject({ name: "Pikachu", sellBack: 800 });
     expect((await tradesView(db, b)).history[0]).toMatchObject({ status: "completed", direction: "received" });
     // staff undo
     await staffUndoTrade(db, "staff@cardbit.com", t.id, "fraud check");

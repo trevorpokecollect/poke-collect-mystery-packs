@@ -78,6 +78,7 @@
 .cbfr-card-t small{display:block;font-size:11px;color:var(--fr-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cbfr-card-t em{display:inline-block;margin-top:4px;padding:0 6px;border-radius:6px;background:#ffffff12;font-size:11px;font-style:normal;font-weight:700}
 .cbfr-hold{display:block;margin-top:4px;font-size:11px;font-weight:700;color:#ffc89a}
+.cbfr-sb{display:block;margin-top:4px;font-size:11px;color:#c9d6d9}.cbfr-sb b{color:#7fe3f0;font-weight:800}.cbfr-bar small{opacity:.75;font-weight:600}.cbfr-sbnote{margin:6px 0 0;font-size:12px}
 .cbfr-check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#0009}
 .cbfr-card.is-picked{border-color:var(--fr-cyan);box-shadow:0 0 0 2px var(--fr-cyan),0 0 18px #00e6e144}
 .cbfr-card.is-picked .cbfr-check{background:var(--fr-cyan);border-color:var(--fr-cyan)}
