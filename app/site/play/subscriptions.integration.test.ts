@@ -29,9 +29,9 @@ const wipe = async () => {
 
 describe("tiers", () => {
   it("splits each month into paid and bonus Cardbits", () => {
-    expect(monthlyCredit(tierById("plus")!)).toEqual({ paid: 2499, bonus: 126 });
-    expect(monthlyCredit(tierById("pro")!)).toEqual({ paid: 4999, bonus: 376 });
-    expect(monthlyCredit(tierById("ultimate")!)).toEqual({ paid: 19999, bonus: 2001 });
+    expect(monthlyCredit(tierById("plus")!)).toEqual({ paid: 2499, bonus: 51 });
+    expect(monthlyCredit(tierById("pro")!)).toEqual({ paid: 4999, bonus: 151 });
+    expect(monthlyCredit(tierById("ultimate")!)).toEqual({ paid: 19999, bonus: 1001 });
     expect(TIERS.map((t) => t.xpBonusPct)).toEqual([15, 25, 50]);
   });
 });
@@ -64,9 +64,9 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect(await db.siteSubscription.count()).toBe(1);
     expect(await settled("pay_1")).toBe("credited");
     expect(await settled("pay_1")).toBe("replay");
-    expect(await balanceOf(db, customerId)).toBe(5375);
+    expect(await balanceOf(db, customerId)).toBe(5150);
     const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
-    expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 376]]);
+    expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 151]]);
     expect((await activeTier(db, customerId))?.id).toBe("pro");
     expect(await settled("pay_2")).toBe("credited");
     const s = await db.siteSubscription.findFirstOrThrow();

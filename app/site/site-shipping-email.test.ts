@@ -114,7 +114,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   },
   shipment_shipped: { shipmentId: "shp_1", cards: ["Aipom 026"], carrier: "usps", trackingNumber: "9400100000000000000000", trackingUrl: "https://tools.usps.com/x" },
   shipment_delivered: { shipmentId: "shp_1", cardCount: 2, trackingUrl: null },
-  plan_payment: { paymentId: "pay_1", first: true, tierName: "Pro", paidCents: 4999, bits: 4999, bonusBits: 376, balanceBits: 5375, renewsAt: "2026-12-25T18:00:00Z" },
+  plan_payment: { paymentId: "pay_1", first: true, tierName: "Pro", paidCents: 4999, bits: 4999, bonusBits: 151, balanceBits: 5150, renewsAt: "2026-12-25T18:00:00Z" },
   plan_canceled: { tierName: "Pro", perksUntil: "2026-12-25T18:00:00Z", byBreak: false },
   want_restock: { cards: [{ title: "Umbreon ex 161/131", href: "https://site.test/chase/x", where: "In the Gold pack pool" }] },
   referral_paid: { bits: 500, friend: false, balanceBits: 1700 },
