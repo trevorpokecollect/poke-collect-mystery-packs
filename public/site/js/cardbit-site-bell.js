@@ -16,6 +16,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; };
 
+  const FRIENDS = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>';
   let data = { unread: 0, notices: [], signedIn: false };
   let loaded = false, open = false, btn = null, panel = null, lastFocus = null;
 
@@ -92,7 +93,7 @@
 
   function mountButton() {
     const nav = document.querySelector('#cardbit-store .cb-account, .cb-account');
-    if (!nav || !data.signedIn) { if (btn && !data.signedIn) btn.remove(); return; }
+    if (!nav || !data.signedIn) { if (btn && !data.signedIn) { btn.remove(); const f = document.querySelector('.cbb-friends'); if (f) f.remove(); } return; }
     if (btn && btn.isConnected && nav.contains(btn)) return;
     if (!btn) {
       btn = document.createElement('button');
@@ -103,6 +104,14 @@
     }
     const before = nav.querySelector('.cb-binder-link');
     nav.insertBefore(btn, before || null);
+    // Friends & Trades link next to the bell (Trevor, Dec 1 2026: "Where do people see their friends?").
+    if (window.CardbitFriendsLink !== false && !nav.querySelector('.cbb-friends')) {
+      const f = document.createElement('a');
+      f.className = 'cbb-bell cbb-friends'; f.href = '/friends'; f.setAttribute('aria-label', 'Friends & Trades'); f.title = 'Friends & Trades';
+      f.innerHTML = FRIENDS;
+      if (location.pathname === '/friends') f.setAttribute('aria-current', 'page');
+      nav.insertBefore(f, btn);
+    }
     render();
   }
 
