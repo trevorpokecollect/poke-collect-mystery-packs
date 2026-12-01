@@ -238,7 +238,7 @@ const PATCHES = {
     ["    let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false;\n",
      "    let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};\n"],
     ["      try { scene.frame(g, W, H, dt, T, { first, resized, rect, colL, colR }); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }\n",
-     "      const ctx = { first, resized, rect, colL, colR, gpu: false };\n      // GPU nebula sky like the pack opening, sky only, calm and near full resolution (Trevor, Nov 30: no floor, higher quality). Falls back to the 2D look.\n      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: false, res: 1600, Wd: W, Ht: H, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }\n      try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }\n"],
+     "      const ctx = { first, resized, rect, colL, colR, gpu: false };\n      try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }\n"],
   ],
   'cardbit-rewards.js': [
     // Site: streak copy says what the boost is (card prizes N% more likely, relative), not "Card Odds".
