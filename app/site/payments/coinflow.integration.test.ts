@@ -74,15 +74,15 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
   });
 
   it("credits base + bonus once, even when Coinflow repeats or races the webhook", async () => {
-    const t = await newTopup();
+    const t = await newTopup(50000); // $500 → 50,000 + 2,500 bonus (5%)
     const receipts: number[] = [];
     const deps = { db, onCredited: async (_t: unknown, bal: number) => void receipts.push(bal) };
-    const results = await Promise.all([1, 2, 3].map(() => handleCoinflowEvent(deps, settled(t.id)).catch((e) => String(e))));
+    const results = await Promise.all([1, 2, 3].map(() => handleCoinflowEvent(deps, settled(t.id, 50000)).catch((e) => String(e))));
     expect(results.filter((r) => r === "credited")).toHaveLength(1);
-    expect(await balanceOf(db, customerId)).toBe(10500);
+    expect(await balanceOf(db, customerId)).toBe(52500);
     expect(await db.siteLedger.count({ where: { customerId } })).toBe(2);
-    expect(receipts).toEqual([10500]);
-    expect(await handleCoinflowEvent(deps, settled(t.id))).toBe("replay");
+    expect(receipts).toEqual([52500]);
+    expect(await handleCoinflowEvent(deps, settled(t.id, 50000))).toBe("replay");
   });
 
   it("refuses to credit when the paid amount doesn't match", async () => {

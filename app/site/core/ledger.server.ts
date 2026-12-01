@@ -84,6 +84,6 @@ export async function balanceOf(db: PrismaClient | Tx, customerId: string) {
 export const TOPUP_PACKAGES: Record<number, { cents: number; bonus: number }> = {
   1000: { cents: 1000, bonus: 0 },
   5000: { cents: 5000, bonus: 0 },
-  10000: { cents: 10000, bonus: 500 },
-  50000: { cents: 50000, bonus: 5000 },
+  10000: { cents: 10000, bonus: 0 },
+  50000: { cents: 50000, bonus: 2500 }, // only $500 has a bonus, capped at 5% (Trevor, Dec 1 2026)
 };

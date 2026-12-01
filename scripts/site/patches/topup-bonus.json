@@ -1,0 +1,74 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  const topupBonus=n=>n===10000?500:n===50000?5000:0;",
+   "  const topupBonus=n=>n===50000?2500:0; /* SITE */ // only the $500 package has a bonus, capped at 5% (Trevor, Dec 1 2026)"
+  ],
+  [
+   "'100 Cardbits = $1.00. Bigger Packages Include Bonus Cardbits.'",
+   "'100 Cardbits = $1.00. The $500 Package Includes 5% Bonus Cardbits.'"
+  ]
+ ],
+ "cardbit-how-it-works.js": [
+  [
+   "    [10, 1000], [50, 5000], [100, 10500], [500, 55000]",
+   "    [10, 1000], [50, 5000], [100, 10000], [500, 52500] /* SITE */ // only $500 has a bonus, 5% (Trevor, Dec 1 2026)"
+  ],
+  [
+   "Math.ceil(need / 55000)",
+   "Math.ceil(need / 52500)"
+  ],
+  [
+   "need - a * 55000",
+   "need - a * 52500"
+  ],
+  [
+   "Math.ceil(left1 / 10500)",
+   "Math.ceil(left1 / 10000)"
+  ],
+  [
+   "left1 - b * 10500",
+   "left1 - b * 10000"
+  ],
+  [
+   "a * 55000 + b * 10500 + c * 5000",
+   "a * 52500 + b * 10000 + c * 5000"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "Bigger packages include bonus Cardbits, so the $100 and $500 packages stretch further.",
+   "The $500 package includes 2,500 bonus Cardbits (5%), so it stretches furthest."
+  ],
+  [
+   "<div class=\"hiw-topup hiw-topup-bonus\" role=\"listitem\"><span class=\"hiw-badge\">+500 Bonus</span><span class=\"hiw-price\">$100</span><span class=\"hiw-stack hiw-stack-3\" aria-hidden=\"true\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"></span><b>10,500</b>",
+   "<div class=\"hiw-topup\" role=\"listitem\"><span class=\"hiw-price\">$100</span><span class=\"hiw-stack hiw-stack-3\" aria-hidden=\"true\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"></span><b>10,000</b>"
+  ],
+  [
+   "<span class=\"hiw-badge\">+5,000 Bonus</span><span class=\"hiw-price\">$500</span>",
+   "<span class=\"hiw-badge\">+2,500 Bonus</span><span class=\"hiw-price\">$500</span>"
+  ],
+  [
+   "<img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"></span><b>55,000</b>",
+   "<img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" loading=\"lazy\"></span><b>52,500</b>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "Larger packages and promo codes add bonus Cardbits,",
+   "The $500 package and promo codes add bonus Cardbits,"
+  ],
+  [
+   "<div class=\"is-hot\"><small>$100</small><b>10,500</b><span>+500 Bonus</span></div>",
+   "<div><small>$100</small><b>10,000</b><span>Cardbits</span></div>"
+  ],
+  [
+   "<div class=\"is-hot\"><small>$500</small><b>55,000</b><span>+5,000 Bonus</span></div>",
+   "<div class=\"is-hot\"><small>$500</small><b>52,500</b><span>+2,500 Bonus</span></div>"
+  ],
+  [
+   "<p class=\"cbp-meta\">Last Updated November 30, 2026 · ",
+   "<p class=\"cbp-meta\">Last Updated December 1, 2026 · "
+  ]
+ ]
+}

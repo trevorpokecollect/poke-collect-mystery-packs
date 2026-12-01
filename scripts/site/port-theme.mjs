@@ -518,6 +518,9 @@ const PAGE_COPY = {
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...PLAYED_CARDS[name]);
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(MULTI_PACK[name] || []));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(FEATURES[name] || []));
+// Top-up bonus: only the $500 package has a bonus, capped at 5% (Trevor, Dec 1 2026). Must run last (Last Updated date).
+const TOPUP_BONUS = JSON.parse(readFileSync(join(here, 'patches/topup-bonus.json'), 'utf8'));
+for (const name of Object.keys(TOPUP_BONUS)) (name.endsWith('.html') ? PAGE_COPY : PATCHES)[name].push(...TOPUP_BONUS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

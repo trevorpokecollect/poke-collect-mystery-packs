@@ -2,7 +2,7 @@
    The storefront app renders the page (cardbit-storefront.js helpPage) and leaves window.cardbitHowContext. */
 (() => {
   const TOPUPS = [ // [dollars, Cardbits]
-    [10, 1000], [50, 5000], [100, 10500], [500, 55000]
+    [10, 1000], [50, 5000], [100, 10000], [500, 52500] /* SITE */ // only $500 has a bonus, 5% (Trevor, Dec 1 2026)
   ];
   const fmt = n => Number(n).toLocaleString('en-US');
 
@@ -10,16 +10,16 @@
   function bestTopUp(need) {
     if (!(need > 0)) return null;
     let best = null;
-    const max500 = Math.ceil(need / 55000);
+    const max500 = Math.ceil(need / 52500);
     for (let a = 0; a <= max500; a++) {
-      const left1 = Math.max(0, need - a * 55000);
-      for (let b = 0; b <= Math.ceil(left1 / 10500); b++) {
-        const left2 = Math.max(0, left1 - b * 10500);
+      const left1 = Math.max(0, need - a * 52500);
+      for (let b = 0; b <= Math.ceil(left1 / 10000); b++) {
+        const left2 = Math.max(0, left1 - b * 10000);
         for (let c = 0; c <= Math.ceil(left2 / 5000); c++) {
           const left3 = Math.max(0, left2 - c * 5000);
           const d = Math.ceil(left3 / 1000);
           const dollars = a * 500 + b * 100 + c * 50 + d * 10;
-          const bits = a * 55000 + b * 10500 + c * 5000 + d * 1000;
+          const bits = a * 52500 + b * 10000 + c * 5000 + d * 1000;
           if (!best || dollars < best.dollars || (dollars === best.dollars && bits > best.bits)) best = { dollars, bits, mix: [a, b, c, d] };
         }
       }

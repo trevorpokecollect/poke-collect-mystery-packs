@@ -40,7 +40,7 @@ describe.skipIf(!url)("site stripe events", () => {
     const ev = { livemode: false, type: "checkout.session.completed", data: { object: { id: "cs_1" } } } as never;
     expect(await handleSiteStripeEvent({ db }, stripe, config, ev)).toBe("credited");
     expect(await handleSiteStripeEvent({ db }, stripe, config, ev)).toBe("replay");
-    expect(await balanceOf(db, customerId)).toBe(10500);
+    expect(await balanceOf(db, customerId)).toBe(10000); // $100 has no bonus since Dec 1 2026
     const refund = { livemode: false, type: "charge.refunded", data: { object: { payment_intent: "pi_1", amount_refunded: 10000 }, previous_attributes: { amount_refunded: 0 } } } as never;
     expect(await handleSiteStripeEvent({ db }, stripe, config, refund)).toBe("refunded");
     expect(await balanceOf(db, customerId)).toBe(0);
