@@ -129,7 +129,7 @@ void main(){
     // three orbit rings
     for(int i=0;i<3;i++){ float fi=float(i); float ra=r*(1.5+fi*.35); float sg=(i==1)?-1.:1.;
       vec2 e=rot(-(uT*2.*sg*(1.+fi*.4)+fi))*D; float ell=length(vec2(e.x,e.y/.42)); float th=atan(e.y/.42,e.x);
-      float am=mod(th+3.1416,6.2832)/6.2832; float arc=smoothstep(.0,.08,am)*smoothstep(.7,.62,am);
+      float am=mod(th+3.1416,6.2832)/6.2832; float arc=.55+.45*pow(.5+.5*cos(am*6.2832),2.); // full loops (Trevor, Nov 30), a brighter stretch shows the spin
       float ln=exp(-pow((ell-ra)/1.4,2.)); float gl=exp(-abs(ell-ra)/(r*.25));
       col+=(mix(cc,vec3(1),.5)*ln+cc*gl*.35)*arc*uCore.x*.9; }
   }
