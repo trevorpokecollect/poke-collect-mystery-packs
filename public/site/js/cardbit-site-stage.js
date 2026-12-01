@@ -31,6 +31,37 @@ vec3 gas(vec2 p,float t,out float d,out vec2 r){
   col+=APRICOT*.25*pow(smoothstep(.62,1.,r.x*d*1.5),3.);
   return col*(.55+.45*smoothstep(1.2,.0,length(p)));
 }
+// scattered star field: 3 parallax layers, random placement/size/colour, slow drift, soft twinkle, rare shooting star
+vec3 starField(vec2 p){
+  vec3 acc=vec3(0.);
+  for(int L=0;L<3;L++){
+    float fl=float(L), sc=55.+fl*50.;
+    vec2 q=(p+vec2(.9,.25)*uTime*(.0025+fl*.002))*sc+fl*37.1;
+    vec2 id=floor(q), f=fract(q);
+    float h=h21(id+fl*19.3);
+    if(h>.84){
+      vec2 o=.2+.6*vec2(h21(id+3.7+fl),h21(id+9.1-fl));
+      float h2=h21(id*1.37+11.3), h3=h21(id+5.9);
+      float sz=mix(.03,.16,pow(h2,5.))*(1.-fl*.18);
+      float px=fwidth(q.x)*.75, rad=max(sz,px);
+      float dd=length(f-o);
+      float core=smoothstep(rad,0.,dd)*(sz*sz)/(rad*rad);
+      float halo=step(.82,h2)*exp(-dd/(sz*1.6))*(1.-smoothstep(.06,.19,dd))*.25;
+      float tw=.72+.28*sin(uTime*(.5+h3*1.3)+h*61.);
+      vec3 c=h3<.18?vec3(1.,.82,.66):(h3>.7?vec3(.68,.82,1.):vec3(.92,.96,1.));
+      acc+=c*(.6+1.3*pow(h2,2.))*(1.-fl*.22)*tw*(core+halo);
+    }
+  }
+  float sp=floor(uTime/7.), ph=fract(uTime/7.)/.11;
+  if(ph<1.){
+    vec2 a=vec2(h21(vec2(sp,1.))*1.4-.7,.18+h21(vec2(sp,2.))*.25);
+    vec2 dv=normalize(vec2(h21(vec2(sp,3.))>.5?1.:-1.,-.5));
+    vec2 hd=a+dv*ph*.55, pa=p-hd;
+    float al=dot(pa,-dv), pr=length(pa+dv*al), w=fwidth(p.x)*1.2;
+    acc+=vec3(.85,.95,1.)*step(0.,al)*(1.-clamp(al/.16,0.,1.))*smoothstep(w,0.,pr)*sin(ph*3.1416)*1.1;
+  }
+  return acc;
+}
 void main(){
   vec2 uv=gl_FragCoord.xy/uRes; vec2 p=(gl_FragCoord.xy-uC*uRes)/uRes.y; float t=uTime*.03;
   TINT=mix(COBALT,uMood,.35+uE*.45);
@@ -41,7 +72,7 @@ void main(){
     vec2 dir=-p/24.; vec2 s=p; float acc=0.;
     for(int i=0;i<24;i++){ s+=dir; acc+=smoothstep(.45,.9,fbm(s*1.8+r*2.2))*(1.-float(i)/24.); }
     col+=mix(TINT,vec3(1),.2)*acc/12.*(.3+uE*.3)*exp(-length(p)*1.2)*1.1;
-    vec2 g=gl_FragCoord.xy/3.; vec2 id=floor(g); float st=h21(id); if(st>.996){ float tw=.5+.5*sin(uTime*(1.5+st*4.)+st*80.); col+=vec3(.85,.95,1.)*tw*smoothstep(.15,.6,length(p))*(1.-length(fract(g)-.5)*2.); }
+    col+=starField(p)*smoothstep(.12,.55,length(p));
     // haze settling on the horizon
   } else {
     // ---- digital floor: a dark glass plane, grid lines, travelling data, pulse rings, nebula reflection ----
