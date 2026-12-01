@@ -504,11 +504,13 @@
       // Same GPU reveal effects as the pack opening (plasma core, neon signal ring, rays, shockwaves, print laser); 2D fallback below.
       gpuOn = false;
       if (ctx.gpu && gpuFx && window.CardbitStage?.effects) {
+        // dark lens inside the ring so the orb and tier colours read crisply over the bright nebula
+        const lens = Math.max(ringA, st.coreA * .7); if (lens > 0) { const lg = g.createRadialGradient(Ly.bx, Ly.by, 0, Ly.bx, Ly.by, R * 1.12); lg.addColorStop(0, `rgba(2,9,13,${.62 * lens})`); lg.addColorStop(.8, `rgba(2,9,13,${.5 * lens})`); lg.addColorStop(1, 'rgba(2,9,13,0)'); g.fillStyle = lg; g.beginPath(); g.arc(Ly.bx, Ly.by, R * 1.12, 0, TAU); g.fill(); }
         const segs = []; for (let k = 0; k < 5; k++) { let c = '#15323a', gl = 0; if (k < st.locks) { c = TIER[k][1]; gl = 1; } else if (k === st.flicker && Math.floor(T * 14) % 2) { c = ringS.flickerColor || TIER[k][1]; gl = .5; } segs.push({ c, g: gl }); }
         const beams = p.tier >= 2 && st.revealed ? smooth(st.reveal, st.reveal + .3, t) * (1 - smooth(CYCLE - 1.2, CYCLE - .8, t)) * (p.tier === 4 ? .6 : .35) : 0; // softer than the opening so the banner copy stays readable
-        const cw = Ly.ch * 5 / 7, WS = { core: { a: st.coreA, r: coreR * 1.25, color: coreC }, ring: { a: ringA, scale: 1, shatter: st.shatter, seek: ringS.seek ?? 0, seekOn: ringS.seek != null }, beams, beamColor: tc, waves: fx.waves(), scanOn: false,
+        const cw = Ly.ch * 5 / 7, WS = { core: { a: st.coreA * 1.3, r: coreR * 1.25, color: coreC }, ring: { a: ringA, scale: 1, shatter: st.shatter, seek: ringS.seek ?? 0, seekOn: ringS.seek != null }, beams, beamColor: tc, waves: fx.waves(), scanOn: false,
           raster: st.revealed && line < 1 ? { line, color: tc } : null };
-        try { gpuOn = window.CardbitStage.effects(g, T * 1000, { Wd: W, Ht: H, L: { cx: Ly.bx, cy: Ly.by, R, ph: Ly.ph, pw: Ly.ph * .7, cw, ch: Ly.ch }, W: WS, S: { reduced: false }, segs }); } catch (e) { gpuOn = false; }
+        try { gpuOn = window.CardbitStage.effects(g, T * 1000, { Wd: W, Ht: H, L: { cx: Ly.bx, cy: Ly.by, R, ph: Ly.ph, pw: Ly.ph * .7, cw, ch: Ly.ch }, W: WS, S: { reduced: false }, segs, res: 2400 }); } catch (e) { gpuOn = false; }
         if (!gpuOn) gpuFx = false;
       }
       if (!gpuOn) {
