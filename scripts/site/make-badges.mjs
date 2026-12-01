@@ -1,46 +1,46 @@
-// Cardbit collectible badge art (Trevor, Dec 1 2026): one original SVG per Missions badge, written to
-// public/site/img/badges/<mission id>.svg. Original shapes and pictograms only: no Pokémon artwork, sprites,
-// Poké Ball or Pokédex device imagery. Run: node scripts/site/make-badges.mjs
+// Cardbit collectible badge art (Trevor, Dec 1 2026; premium medal pass Dec 1 PM): one original SVG per Missions
+// badge, written to public/site/img/badges/<mission id>.svg. Struck-metal medals: bevelled metal rim with a stepped
+// lip, guilloché or sunburst enamel face with inner shadow, embossed metal pictogram lit from the top left, gloss,
+// laurels (gold/holo milestones) or ribbon tails (collections), sparkles on gold and holo. Original shapes and
+// pictograms only: no Pokémon artwork, sprites, Poké Ball or Pokédex device imagery.
+// Run: node scripts/site/make-badges.mjs
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
 const OUT = path.resolve("public/site/img/badges");
+const C = 80; // 160x160 viewBox, medal centred at (80,80)
 
+// [highlight, mid, deep, reflection band]
 const METAL = {
-  bronze: ["#ffd2a1", "#d98d4f", "#7a4219"],
-  silver: ["#ffffff", "#b9c7cf", "#5d6d77"],
-  gold: ["#fff1c2", "#ffb65c", "#a35f12"],
-  holo: ["#e8fffe", "#00e6e1", "#2a3fd6"],
+  bronze: ["#ffe0bd", "#d4874a", "#5e2c0e", "#f7b783"],
+  silver: ["#ffffff", "#c5d0d8", "#4d5b66", "#eef4f8"],
+  gold: ["#fff6d2", "#f2b947", "#7a4608", "#ffe28c"],
+  holo: ["#f4fffe", "#7fe9f0", "#3b3fc9", "#ffd6f5"],
 };
+const HOLO_RIM = ["#b9fbff", "#8fd3ff", "#c9a6ff", "#ffb3e8", "#fff1a6", "#a8ffd8", "#8fd3ff", "#4a4fd6"];
 
-// Shapes by group, 120x120 viewBox. Each returns [outer rim path, inner face path].
-const poly = (n, r, rot = -90, cx = 60, cy = 60) =>
-  "M" + Array.from({ length: n }, (_, i) => {
-    const a = ((rot + (360 / n) * i) * Math.PI) / 180;
-    return (cx + r * Math.cos(a)).toFixed(2) + " " + (cy + r * Math.sin(a)).toFixed(2);
-  }).join("L") + "Z";
-const circle = (r) => `M${60 - r} 60a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 -${2 * r} 0Z`;
-const seal = (ro, ri, n) =>
-  "M" + Array.from({ length: n * 2 }, (_, i) => {
-    const r = i % 2 ? ri : ro, a = ((-90 + (180 / n) * i) * Math.PI) / 180;
-    return (60 + r * Math.cos(a)).toFixed(2) + " " + (60 + r * Math.sin(a)).toFixed(2);
-  }).join("L") + "Z";
+const pt = (r, deg, cx = C, cy = C) => { const a = (deg * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+const f2 = (n) => n.toFixed(2);
+const poly = (n, r, rot = -90) => "M" + Array.from({ length: n }, (_, i) => pt(r, rot + (360 / n) * i).map(f2).join(" ")).join("L") + "Z";
+const circle = (r) => `M${C - r} ${C}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 -${2 * r} 0Z`;
+const seal = (ro, ri, n) => "M" + Array.from({ length: n * 2 }, (_, i) => pt(i % 2 ? ri : ro, -90 + (180 / n) * i).map(f2).join(" ")).join("L") + "Z";
 const shield = (s) => {
-  const k = s / 50;
-  const p = (x, y) => `${(60 + (x - 60) * k).toFixed(2)} ${(60 + (y - 60) * k).toFixed(2)}`;
-  return `M${p(60, 8)}L${p(104, 22)}C${p(104, 64)} ${p(90, 94)} ${p(60, 112)}C${p(30, 94)} ${p(16, 64)} ${p(16, 22)}Z`;
+  const k = s / 50, p = (x, y) => `${f2(C + (x - 60) * k)} ${f2(C + 2 + (y - 60) * k)}`;
+  return `M${p(60, 10)}L${p(104, 23)}C${p(104, 64)} ${p(90, 94)} ${p(60, 111)}C${p(30, 94)} ${p(16, 64)} ${p(16, 23)}Z`;
 };
+// [outer rim, lip, face, studs?]
 const SHAPES = {
-  Collections: [poly(6, 54), poly(6, 45)],
-  "Pokédex": [seal(56, 50, 20), circle(43)],
-  Packs: [shield(50), shield(41)],
-  Daily: [circle(54), circle(45)],
-  Vault: [poly(8, 54, -67.5), poly(8, 45, -67.5)],
+  Collections: [poly(6, 64), poly(6, 57), poly(6, 51), false],
+  "Pokédex": [seal(66, 59, 24), circle(54), circle(48), true],
+  Packs: [shield(60), shield(53), shield(47), false],
+  Daily: [circle(63), circle(56), circle(50), true],
+  Vault: [poly(8, 64, -67.5), poly(8, 57, -67.5), poly(8, 51, -67.5), false],
 };
+const ICON_SCALE = { Collections: 1.08, "Pokédex": 1.05, Packs: 1.0, Daily: 1.08, Vault: 1.08 };
 
 // Original pictograms, drawn around (60,60) inside ~56px.
-const W = 'fill="#fff"';
+const W = 'fill="#fff"'; // #fff becomes the embossed metal paint (url(#ig)) in svg()
 const S = 'fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"';
 const St = (color = "#fff", w = 5) => `fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 const flame = (t = "") => `<path ${W} transform="${t}" d="M60 30c6 12 18 19 18 35a18 18 0 0 1-36 0c0-9 4-14 9-18 0 6 2 10 6 12-2-10 0-21 3-29z"/>`;
@@ -81,53 +81,112 @@ const ICONS = {
   "dex-250": `<path ${W} d="M60 32l36 14-36 14-36-14z"/><path ${W} d="M40 54v14c0 6 9 11 20 11s20-5 20-11V54l-20 8z"/><path ${St("#fff", 3)} d="M92 48v20"/><circle cx="92" cy="72" r="4" fill="#ffd84a"/>`,
 };
 
-// [id, group, metal, face colors]
+// [id, group, metal, enamel colors (light, deep)]
 const BADGES = [
-  ["first-pack", "Packs", "bronze", ["#3c4fe0", "#1a2370"]],
-  ["packs-10", "Packs", "silver", ["#3c4fe0", "#1a2370"]],
-  ["packs-50", "Packs", "gold", ["#3c4fe0", "#1a2370"]],
-  ["legendary-1", "Packs", "silver", ["#8a4fd8", "#2c1458"]],
-  ["legendary-5", "Packs", "gold", ["#8a4fd8", "#2c1458"]],
-  ["streak-7", "Daily", "silver", ["#ff8a3d", "#7a2410"]],
-  ["streak-30", "Daily", "gold", ["#ff8a3d", "#7a2410"]],
-  ["first-ship", "Vault", "bronze", ["#1fb59a", "#0b4a42"]],
-  ["sellback-10", "Vault", "silver", ["#1fb59a", "#0b4a42"]],
-  ["want-1", "Vault", "bronze", ["#ff5f8f", "#6e1634"]],
-  ["dex-25", "Pokédex", "bronze", ["#00c9c4", "#0a3d4a"]],
-  ["dex-100", "Pokédex", "silver", ["#00c9c4", "#0a3d4a"]],
-  ["dex-250", "Pokédex", "holo", ["#00c9c4", "#0a3d4a"]],
-  ["collection-eeveelutions", "Collections", "gold", ["#b07a4a", "#3e2414"]],
-  ["collection-kanto-starters", "Collections", "gold", ["#3fae6a", "#123c2a"]],
-  ["collection-pikachu-line", "Collections", "silver", ["#f2c21b", "#6b4a00"]],
-  ["collection-legendary-birds", "Collections", "gold", ["#3d8bff", "#0f2a66"]],
-  ["collection-legendary-beasts", "Collections", "gold", ["#c2563a", "#4a170c"]],
-  ["collection-tower-duo", "Collections", "silver", ["#e05a5a", "#3b1530"]],
-  ["collection-weather-trio", "Collections", "gold", ["#2fa3c9", "#0e2f4a"]],
-  ["collection-mew-mewtwo", "Collections", "holo", ["#d36bd8", "#3e1452"]],
-  ["collection-gengar-line", "Collections", "silver", ["#7b4fc9", "#1e1238"]],
-  ["collection-dragonite-line", "Collections", "gold", ["#e8913a", "#3d1f0a"]],
+  ["first-pack", "Packs", "bronze", ["#4d63ff", "#121a5c"]],
+  ["packs-10", "Packs", "silver", ["#4d63ff", "#121a5c"]],
+  ["packs-50", "Packs", "gold", ["#4d63ff", "#121a5c"]],
+  ["legendary-1", "Packs", "silver", ["#9a5cf0", "#22094d"]],
+  ["legendary-5", "Packs", "gold", ["#9a5cf0", "#22094d"]],
+  ["streak-7", "Daily", "silver", ["#ff8f45", "#6b1a06"]],
+  ["streak-30", "Daily", "gold", ["#ff8f45", "#6b1a06"]],
+  ["first-ship", "Vault", "bronze", ["#22c4a6", "#063d36"]],
+  ["sellback-10", "Vault", "silver", ["#22c4a6", "#063d36"]],
+  ["want-1", "Vault", "bronze", ["#ff6b98", "#5c0d2a"]],
+  ["dex-25", "Pokédex", "bronze", ["#12d3cd", "#06323f"]],
+  ["dex-100", "Pokédex", "silver", ["#12d3cd", "#06323f"]],
+  ["dex-250", "Pokédex", "holo", ["#12d3cd", "#06323f"]],
+  ["collection-eeveelutions", "Collections", "gold", ["#c28652", "#341b0b"]],
+  ["collection-kanto-starters", "Collections", "gold", ["#46c077", "#0d3321"]],
+  ["collection-pikachu-line", "Collections", "silver", ["#f5c724", "#5c3d00"]],
+  ["collection-legendary-birds", "Collections", "gold", ["#4796ff", "#0b2259"]],
+  ["collection-legendary-beasts", "Collections", "gold", ["#d4603f", "#3f1208"]],
+  ["collection-tower-duo", "Collections", "silver", ["#ec6464", "#33102a"]],
+  ["collection-weather-trio", "Collections", "gold", ["#33b3d9", "#0a2742"]],
+  ["collection-mew-mewtwo", "Collections", "holo", ["#e07ae4", "#360f48"]],
+  ["collection-gengar-line", "Collections", "silver", ["#8a5ce0", "#170c30"]],
+  ["collection-dragonite-line", "Collections", "gold", ["#f09a42", "#381a06"]],
 ];
 
+const sparkle = (x, y, r) => `<path fill="#fff" filter="url(#gl)" d="M${x} ${y - r}C${x + r * .14} ${y - r * .14} ${x + r * .14} ${y - r * .14} ${x + r} ${y}C${x + r * .14} ${y + r * .14} ${x + r * .14} ${y + r * .14} ${x} ${y + r}C${x - r * .14} ${y + r * .14} ${x - r * .14} ${y + r * .14} ${x - r} ${y}C${x - r * .14} ${y - r * .14} ${x - r * .14} ${y - r * .14} ${x} ${y - r}Z"/>`;
+
+// Laurel branches behind gold and holo milestone medals (not collections, which get ribbons): two curved stems
+// rising from the bottom, leaves alternating inside and outside the stem, mirrored for the right side.
+function laurel() {
+  const R = 70, leaves = [];
+  for (let i = 0; i < 6; i++) {
+    const deg = 104 + i * 19, out = i % 2 ? 1 : -1, [x, y] = pt(R + out * 3.2, deg);
+    const rot = deg + 90 - out * 32; // along the stem, tipped away from it
+    leaves.push(`<path d="M0 0C4 -4.2 11 -4.6 15 0C11 4.6 4 4.2 0 0Z" transform="translate(${f2(x)} ${f2(y)}) rotate(${f2(rot)})"/>`);
+  }
+  const [x0, y0] = pt(R, 98), [x1, y1] = pt(R, 210);
+  const branch = `<path fill="none" stroke="url(#mg)" stroke-width="2.6" stroke-linecap="round" d="M${f2(x0)} ${f2(y0)}A${R} ${R} 0 0 1 ${f2(x1)} ${f2(y1)}"/>${leaves.join("")}`;
+  return `<g fill="url(#mg)" stroke="${"url(#md)"}" stroke-width=".7" filter="url(#bv)"><g>${branch}</g><g transform="translate(160 0) scale(-1 1)">${branch}</g></g>`;
+}
+
+function ribbon(face, m) {
+  const tail = `<path fill="url(#rb)" stroke="${m[2]}" stroke-width="1" d="M60 112L80 120L62 158L53 147L41 152Z"/><path fill="none" stroke="url(#mg)" stroke-width="3.2" d="M70 116L52 154"/><path fill="#000" opacity=".22" d="M60 112L80 120L77 127L58 118Z"/>`;
+  return `<defs><linearGradient id="rb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${face[1]}"/><stop offset=".45" stop-color="${face[0]}"/><stop offset="1" stop-color="${face[1]}"/></linearGradient></defs>` +
+    `<g>${tail}</g><g transform="translate(160 0) scale(-1 1)">${tail}</g>`;
+}
+
 function svg([id, group, metal, face]) {
-  const [rim, inner] = SHAPES[group];
-  const [m0, m1, m2] = METAL[metal];
-  const icon = ICONS[id.replace(/^collection-/, "")];
-  if (!icon) throw new Error("no icon for " + id);
-  const ribbon = group === "Collections"
-    ? `<path fill="${face[1]}" stroke="${m2}" stroke-width="2" d="M36 92l-8 24 14-6 8 10 6-22zM84 92l8 24-14-6-8 10-6-22z"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  const [rim, lip, inner, studs] = SHAPES[group];
+  const m = METAL[metal];
+  const raw = ICONS[id.replace(/^collection-/, "")];
+  if (!raw) throw new Error("no icon for " + id);
+  const icon = raw.replace(/fill="#fff"/g, 'fill="url(#ig)"').replace(/stroke="#fff"/g, 'stroke="url(#ig)"');
+  const holo = metal === "holo";
+  const rimStops = holo
+    ? HOLO_RIM.map((c, i) => `<stop offset="${f2(i / (HOLO_RIM.length - 1))}" stop-color="${c}"/>`).join("")
+    : `<stop offset="0" stop-color="${m[0]}"/><stop offset=".22" stop-color="${m[1]}"/><stop offset=".46" stop-color="${m[2]}"/><stop offset=".6" stop-color="${m[3]}"/><stop offset=".78" stop-color="${m[1]}"/><stop offset="1" stop-color="${m[2]}"/>`;
+  const iconStops = holo
+    ? `<stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#d9fbff"/><stop offset=".7" stop-color="#f3d9ff"/><stop offset="1" stop-color="#a9b8ff"/>`
+    : `<stop offset="0" stop-color="${m[0]}"/><stop offset=".45" stop-color="${m[3]}"/><stop offset=".8" stop-color="${m[1]}"/><stop offset="1" stop-color="${m[1]}"/>`;
+  const sunburst = group === "Collections" || group === "Packs";
+  const pattern = sunburst
+    ? Array.from({ length: 18 }, (_, i) => { const a = i * 20; return `<path d="M${C} ${C}L${pt(90, a).map(f2).join(" ")}L${pt(90, a + 10).map(f2).join(" ")}Z"/>`; }).join("")
+    : Array.from({ length: 12 }, (_, i) => `<ellipse cx="${C}" cy="${C}" rx="40" ry="15" transform="rotate(${i * 15} ${C} ${C})"/>`).join("") + `<circle cx="${C}" cy="${C}" r="44"/><circle cx="${C}" cy="${C}" r="30"/>`;
+  const studRing = studs
+    ? Array.from({ length: 32 }, (_, i) => { const [x, y] = pt(group === "Daily" ? 59.5 : 56.5, i * 11.25); return `<circle cx="${f2(x)}" cy="${f2(y)}" r="1.15"/>`; }).join("") : "";
+  const gold = metal === "gold" || holo;
+  const s = ICON_SCALE[group];
+  const sparkles = gold ? (holo ? sparkle(124, 36, 7) + sparkle(36, 118, 5) + sparkle(130, 104, 4) : sparkle(122, 38, 6.5) + sparkle(38, 116, 4.5)) : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
 <defs>
-<linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m0}"/><stop offset=".45" stop-color="${m1}"/><stop offset="1" stop-color="${m2}"/></linearGradient>
-<radialGradient id="f" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="${face[0]}"/><stop offset="1" stop-color="${face[1]}"/></radialGradient>
-<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".35"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<clipPath id="c"><path d="${inner}"/></clipPath>
-<filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/></filter>
+<linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="22" y1="14" x2="138" y2="150">${rimStops}</linearGradient>
+<linearGradient id="ml" gradientUnits="userSpaceOnUse" x1="138" y1="150" x2="22" y2="14">${rimStops}</linearGradient>
+<linearGradient id="md" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="160"><stop offset="0" stop-color="${m[1]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient>
+<linearGradient id="ig" gradientUnits="userSpaceOnUse" x1="60" y1="40" x2="100" y2="124">${iconStops}</linearGradient>
+<radialGradient id="ef" gradientUnits="userSpaceOnUse" cx="66" cy="56" r="74"><stop offset="0" stop-color="${face[0]}"/><stop offset=".62" stop-color="${face[1]}"/><stop offset="1" stop-color="#05070f"/></radialGradient>
+<linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="sh" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="140" y2="140"><stop offset=".32" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity=".28"/><stop offset=".47" stop-color="#fff" stop-opacity=".06"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+${holo ? `<linearGradient id="hf" gradientUnits="userSpaceOnUse" x1="30" y1="40" x2="130" y2="120"><stop offset="0" stop-color="#7ff6ff"/><stop offset=".3" stop-color="#c9a6ff"/><stop offset=".55" stop-color="#ffb3e8"/><stop offset=".8" stop-color="#fff1a6"/><stop offset="1" stop-color="#7ff6ff"/></linearGradient>` : ""}
+<clipPath id="cf"><path d="${inner}"/></clipPath>
+<clipPath id="co"><path d="${rim}"/></clipPath>
+<filter id="ds" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2"/><feOffset dy="4" result="b"/><feFlood flood-color="#000" flood-opacity=".55"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="bv" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="1.8" result="b"/><feSpecularLighting in="b" surfaceScale="3.5" specularConstant="1" specularExponent="20" lighting-color="#fff" result="sp"><feDistantLight azimuth="225" elevation="42"/></feSpecularLighting><feComposite in="sp" in2="SourceAlpha" operator="in" result="spi"/><feComposite in="SourceGraphic" in2="spi" operator="arithmetic" k2="1" k3=".7"/></filter>
+<filter id="em" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feOffset in="SourceAlpha" dy="2.4" result="o"/><feGaussianBlur in="o" stdDeviation="1.5" result="ob"/><feFlood flood-color="#000" flood-opacity=".7"/><feComposite in2="ob" operator="in" result="shd"/><feGaussianBlur in="SourceAlpha" stdDeviation="1.1" result="b"/><feSpecularLighting in="b" surfaceScale="2.6" specularConstant="1.05" specularExponent="24" lighting-color="#fff" result="sp"><feDistantLight azimuth="225" elevation="46"/></feSpecularLighting><feComposite in="sp" in2="SourceAlpha" operator="in" result="spi"/><feComposite in="SourceGraphic" in2="spi" operator="arithmetic" k2="1" k3=".8" result="lit"/><feMerge><feMergeNode in="shd"/><feMergeNode in="lit"/></feMerge></filter>
+<filter id="is" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="3.4"/></filter>
+<filter id="gl" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
-${ribbon}<path d="${rim}" fill="url(#m)" stroke="${m2}" stroke-width="1.5"/>
-<path d="${inner}" fill="url(#f)" stroke="${m2}" stroke-width="2"/>
-<g clip-path="url(#c)"><circle cx="60" cy="60" r="34" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/></g>
-<g filter="url(#d)">${icon}</g>
-<path d="${inner}" fill="url(#s)"/>
+<g filter="url(#ds)">
+${group === "Collections" ? ribbon(face, m) : gold ? laurel() : ""}
+<path d="${rim}" fill="url(#mg)" stroke="${m[2]}" stroke-width="1.2" filter="url(#bv)"/>
+<path d="${lip}" fill="url(#ml)" stroke="${m[2]}" stroke-opacity=".7" stroke-width="1"/>
+<path d="${inner}" fill="url(#ef)"/>
+<g clip-path="url(#cf)">
+<g fill="#fff" fill-opacity=".055" stroke="#fff" stroke-opacity="${sunburst ? 0 : .09}" stroke-width=".7">${sunburst ? pattern : pattern.replace(/<(ellipse|circle)/g, '<$1 fill="none"')}</g>
+${holo ? `<path d="${inner}" fill="url(#hf)" opacity=".26"/>` : ""}
+<path d="${inner}" fill="none" stroke="#000" stroke-opacity=".75" stroke-width="9" filter="url(#is)"/>
+</g>
+<path d="${inner}" fill="none" stroke="${m[0]}" stroke-opacity=".55" stroke-width=".8"/>
+${studRing ? `<g fill="${m[0]}" opacity=".9">${studRing}</g>` : ""}
+<g filter="url(#em)"><g transform="translate(${C} ${C + (group === "Packs" ? 2 : 0)}) scale(${s}) translate(-60 -60)">${icon}</g></g>
+<g clip-path="url(#cf)"><ellipse cx="${C}" cy="${C - 30}" rx="50" ry="30" fill="url(#gs)"/></g>
+<g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+</g>
+${sparkles}
 </svg>
 `;
 }

@@ -669,7 +669,7 @@
 #cardbit-store .bcase-grid { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:12px; }
 #cardbit-store .bcase-slot { display:grid; justify-items:center; align-content:start; gap:4px; padding:12px 8px 12px; text-align:center; border-radius:16px;
   background:linear-gradient(180deg,#0b1226,#0e1630); box-shadow:inset 0 3px 8px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.04); }
-#cardbit-store .bcase-art { position:relative; width:76px; height:76px; display:block; }
+#cardbit-store .bcase-art { position:relative; width:88px; height:88px; display:block; }
 #cardbit-store .bcase-art img { width:100%; height:100%; display:block; }
 #cardbit-store .bcase-slot.is-earned .bcase-art img { filter:drop-shadow(0 6px 10px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,214,150,.25)); }
 #cardbit-store .bcase-slot.is-locked .bcase-art img { filter:grayscale(1) brightness(.42) contrast(1.1); opacity:.8; }
@@ -689,5 +689,5 @@
 @media (max-width:640px) {
   #cardbit-store .bcase { padding:14px; }
   #cardbit-store .bcase-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
-  #cardbit-store .bcase-art { width:60px; height:60px; }
+  #cardbit-store .bcase-art { width:68px; height:68px; }
 }
