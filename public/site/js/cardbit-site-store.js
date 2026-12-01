@@ -344,6 +344,9 @@
       const many = copies.length > 1;
       const total = copies.reduce((sum, c) => sum + offerFor(c).amount, 0);
       const balance = Number(ctx.state()?.account?.bits) || 0;
+      // Pack Pass Ultimate: the offers already include the bonus; show how much of the credit it is (Trevor, Dec 1 2026).
+      const bonus = copies.reduce((sum, c) => sum + (Number(c.passBonusBits) > 0 ? Number(c.passBonusBits) : 0), 0);
+      const bonusPct = Number(ctx.state()?.account?.buybackBonusPct) || 5;
       const rows = copies.slice(0, 8).map(c => [c.name || c.title || 'Card', fmt(offerFor(c).amount) + ' Cardbits']);
       if (copies.length > 8) rows.push(['+ ' + (copies.length - 8) + ' More ' + (copies.length - 8 === 1 ? 'Card' : 'Cards'), fmt(copies.slice(8).reduce((sum, c) => sum + offerFor(c).amount, 0)) + ' Cardbits']);
       const title = changed ? 'The Offer Changed' : many ? 'Sell ' + copies.length + ' Cards?' : 'Sell Back ' + (copies[0].name || 'This Card') + '?';
@@ -351,7 +354,7 @@
         ? 'Card prices moved since you looked. Review the current Cardbits offer before confirming.'
         : (many ? 'These Cards Will' : 'This Card Will') + ' Return to Cardbit and the Cardbits Will Be Added to Your Balance. Sold Cards Can’t Be Shipped, and Cardbits Can’t Be Cashed Out.';
       ctx.modal('<p class="cb-kicker">Instant Sell Back</p><h2>' + ctx.esc(title) + '</h2><p>' + ctx.esc(lead) + '</p>' +
-        ctx.facts([...(many ? rows : []), ['Current Balance', fmt(balance) + ' Cardbits'], ['Credit', '+' + fmt(total) + ' Cardbits'], ['Balance After', fmt(balance + total) + ' Cardbits']]) +
+        ctx.facts([...(many ? rows : []), ...(bonus > 0 ? [['Includes Ultimate Bonus (+' + bonusPct + '%)', '+' + fmt(bonus) + ' Cardbits']] : []), ['Current Balance', fmt(balance) + ' Cardbits'], ['Credit', '+' + fmt(total) + ' Cardbits'], ['Balance After', fmt(balance + total) + ' Cardbits']]) +
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +
         '<button type="button" class="cb-primary" data-sb-confirm>' + ctx.esc((many ? 'Sell ' + copies.length + ' for ' : 'Sell for ') + fmt(total)) + ' Cardbits</button></div>');
       const dialog = ctx.dialog();
