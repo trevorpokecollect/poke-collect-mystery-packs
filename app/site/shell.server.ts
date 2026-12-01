@@ -200,7 +200,7 @@ const SITE_FRIENDS_V = version(siteFriendsSource + siteFriendsCssSource);
  *  icon map, and the chat rail (friend chat opens in it). */
 export const communityTags = () =>
   `<script>window.CardbitRewardIcons=${rewardIcons()}</script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-friends.css?v=${SITE_FRIENDS_V}"><script src="/site/js/cardbit-site-friends.js?v=${SITE_FRIENDS_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-friends.css?v=${SITE_FRIENDS_V}"><script src="/site/js/cardbit-site-friends.js?v=${SITE_FRIENDS_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" defer></script>` +
   (chatOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}"><script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "");
 function rewardIcons(): string {
   // Latch & the BitBots icons for the header Rewards badge (same files as the Rewards page).

@@ -3,7 +3,8 @@
  * Trade buttons on collector profiles.
  * Tabs: Friends, Requests, Trades, Find Collectors, Settings. Data: GET/POST /api/social and /api/trades.
  * The server enforces every rule (usernames, friends only, blocks, trade hold, card-for-card, atomic swap);
- * this script only draws and asks. Card values are never shown.
+ * this script only draws and asks. Trade screens show each card's current Cardbits sell-back value as a
+ * reference (always with the Cardbits logo); profiles never show values.
  */
 (() => {
   'use strict';
@@ -14,10 +15,20 @@
   const TABS = [['friends', 'Friends'], ['requests', 'Requests'], ['trades', 'Trades'], ['find', 'Find Collectors'], ['settings', 'Settings']];
   const date = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const bits = n => Number(n || 0).toLocaleString('en-US');
-  // Current Sell Back offers as a value reference on trade sheets (Cardbits, never retail or market).
-  const sb = c => '<span class="cbfr-sb">' + (c.sellBack ? 'Sell Back <b>' + bits(c.sellBack) + '</b>' : 'No Sell Back Offer') + '</span>';
+  // Each card's current Cardbits sell-back value, as a reference on trade screens (never retail or market).
+  // Trevor, Dec 1 2026: keep it to Cardbits amounts, always with the Cardbits logo by the number.
+  const BITS_ICON = document.currentScript?.dataset.bits || '';
+  const cb = (n, cls = '') => '<span class="cbfr-bits' + (cls ? ' ' + cls : '') + '">' + (BITS_ICON ? '<img src="' + esc(BITS_ICON) + '" alt="Cardbits" width="14" height="14">' : '') + '<b>' + (n == null ? '—' : bits(n)) + '</b></span>';
   const total = list => list.reduce((n, c) => n + (c.sellBack || 0), 0);
-  const SB_NOTE = 'Sell Back is Cardbit’s current offer for each card in Cardbits, shown only as a guide to value. Offers change with the market.';
+  // What the trade does to your sell-back value: get minus give.
+  const delta = (give, get, short) => {
+    const d = get - give;
+    if (!give && !get) return '';
+    if (short) return '<p class="cbfr-delta ' + (d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-even') + '">Your Sell-Back Value ' + (d === 0 ? 'Stays the Same' : (d > 0 ? '+' : '−') + ' ' + cb(Math.abs(d))) + '</p>';
+    if (d === 0) return '<p class="cbfr-delta is-even">Even trade: your Cardbits sell-back value stays the same.</p>';
+    return '<p class="cbfr-delta ' + (d > 0 ? 'is-up' : 'is-down') + '">This trade ' + (d > 0 ? 'raises' : 'lowers') + ' your Cardbits sell-back value by ' + cb(Math.abs(d)) + '</p>';
+  };
+  const SB_NOTE = 'Cardbits amounts show what Cardbit would pay for each card today if sold back. They’re for reference and change with the market.';
   const when = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const initials = n => (/^Collector /.test(n || '') ? n.slice(-2) : String(n || '?').slice(0, 2).toUpperCase());
 
@@ -42,7 +53,7 @@
     const disabled = sel && !c.tradable;
     const tag = disabled ? '<span class="cbfr-hold">Trade Hold · ' + esc(date(c.holdUntil)) + '</span>' : c.available === false ? '<span class="cbfr-hold">No Longer Available</span>' : '';
     const inner = img + '<span class="cbfr-card-t">' + (c.tier ? '<i style="--t:' + color + '">' + esc(c.tier) + '</i>' : '') + '<b>' + esc(c.name) + '</b><small>' + esc(c.set || '') + (c.number ? ' · #' + esc(c.number) : '') + '</small>' +
-      (c.condition ? '<em>' + esc(c.condition) + '</em>' : '') + sb(c) + tag + '</span>';
+      (c.condition ? '<em>' + esc(c.condition) + '</em>' : '') + cb(c.sellBack, 'is-card') + tag + '</span>';
     if (!sel) return '<li class="cbfr-card" style="--t:' + color + '">' + inner + '</li>';
     return '<li class="cbfr-card' + (opts.picked ? ' is-picked' : '') + '" style="--t:' + color + '"><button type="button" data-pick="' + esc(opts.side) + ':' + esc(c.id) + '" aria-pressed="' + !!opts.picked + '"' + (disabled ? ' disabled' : '') +
       ' aria-label="' + esc(c.name + (c.condition ? ', ' + c.condition : '') + (disabled ? ', on trade hold' : '')) + '">' + inner + '<span class="cbfr-check" aria-hidden="true"></span></button></li>';
@@ -103,7 +114,7 @@
     return unameForm(false) +
       '<h2>Privacy</h2><div class="cbfr-switches">' +
       sw('profilePublic', S.me.profilePublic, 'Public Profile', 'Anyone can see your profile from chat, Live Pulls and the Leaderboard. Off: only friends can.') +
-      sw('vaultPublic', S.me.vaultPublic, 'Show My Vault Cards', 'Your vault cards appear on your profile (never values). Friends always see your cards and their current Sell Back offers when building a trade.') +
+      sw('vaultPublic', S.me.vaultPublic, 'Show My Vault Cards', 'Your vault cards appear on your profile (never values). Friends always see your cards and their Cardbits sell-back values when building a trade.') +
       sw('friendRequests', S.me.friendRequests, 'Friend Requests', 'Let collectors send you friend requests.') + '</div>' +
       '<p><a class="cb-secondary" href="' + esc(S.me.profile) + '">View My Profile</a></p>' +
       '<h2>Blocked</h2>' + (bl.length ? '<ul class="cbfr-blocked">' + bl.map(b => '<li><span>' + esc(b.name) + '</span><button type="button" class="cb-secondary" data-unblock="' + esc(b.ref) + '">Unblock</button></li>').join('') + '</ul>' : '<p class="cbfr-muted">You haven’t blocked anyone. Blocking hides their chat messages and stops friend requests, messages and trades.</p>');
@@ -111,7 +122,7 @@
 
   // ---------- Trades ----------
   function offer(t) {
-    const side = (label, list) => '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + ' Card' + (list.length === 1 ? '' : 's') + ' · Sell Back ' + bits(total(list)) + '</small></h4><ul class="cbfr-cards is-small">' + list.map(c => card(c)).join('') + '</ul></div>';
+    const side = (label, list) => '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + ' Card' + (list.length === 1 ? '' : 's') + '</small>' + cb(total(list), 'is-total') + '</h4><ul class="cbfr-cards is-small">' + list.map(c => card(c)).join('') + '</ul></div>';
     const acts = t.status === 'pending'
       ? (t.direction === 'received'
         ? '<button type="button" class="cb-primary" data-taccept="' + esc(t.id) + '">Accept Trade</button><button type="button" class="cb-secondary" data-tdecline="' + esc(t.id) + '">Decline</button>'
@@ -120,7 +131,7 @@
     const head = t.direction === 'received' ? 'From ' + esc(t.with) : 'To ' + esc(t.with);
     const meta = t.status === 'pending' ? 'Expires ' + esc(when(t.expiresAt)) : esc(t.label) + (t.decidedAt ? ' · ' + esc(when(t.decidedAt)) : '');
     return '<li class="cbfr-offer is-' + esc(t.status) + '"><header><b>' + head + '</b><span class="cbfr-tag">' + meta + '</span></header><div class="cbfr-sides">' + side('You Give', t.youGive) + '<span class="cbfr-swap" aria-hidden="true">⇄</span>' + side('You Get', t.youGet) + '</div>' +
-      (t.status === 'pending' ? '<p class="cbfr-muted cbfr-sbnote">Sell Back values are current offers in Cardbits.</p>' : '') + (acts ? '<div class="cbfr-acts">' + acts + '</div>' : '') + '</li>';
+      (t.status === 'pending' ? delta(total(t.youGive), total(t.youGet)) : '') + (acts ? '<div class="cbfr-acts">' + acts + '</div>' : '') + '</li>';
   }
   function tradesTab() {
     if (!S.trades.on) return '<p class="cbfr-muted">Trading is paused right now.</p>';
@@ -130,7 +141,7 @@
     const start = fr.length
       ? '<form class="cbfr-new" data-newtrade><label for="cbfr-with"><b>Start a Trade</b><small>Card for card with a friend. No Cardbits or money change hands.</small></label><div><select id="cbfr-with">' + fr.map(f => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join('') + '</select><button class="cb-primary" type="submit">Pick Cards</button></div></form>'
       : '<div class="cbfr-empty"><p>Add a friend to start trading.</p><button type="button" class="cb-primary" data-tab="find">Find Collectors</button></div>';
-    const how = '<details class="cbfr-how"><summary>How Trading Works</summary><ul><li>Trades are cards for cards between friends. Nobody can buy, sell or pay for cards with other collectors.</li><li>You confirm by sending an offer. Your friend confirms by accepting. The cards swap vaults instantly and both of you get them at the same moment.</li><li>Newly added cards have a short trade hold before they can be traded.</li><li>Each card shows Cardbit’s current Sell Back offer in Cardbits, with a total for each side, so you can compare. It’s a guide to value, not a price, and offers change with the market.</li><li>If a card is sold back, shipped or traded before the offer is accepted, the offer can’t complete and nothing moves.</li><li>Offers expire after 3 days. Completed trades are final, except that Cardbit support can reverse a trade for fraud or a mistake.</li></ul></details>';
+    const how = '<details class="cbfr-how"><summary>How Trading Works</summary><ul><li>Trades are cards for cards between friends. Nobody can buy, sell or pay for cards with other collectors.</li><li>You confirm by sending an offer. Your friend confirms by accepting. The cards swap vaults instantly and both of you get them at the same moment.</li><li>Newly added cards have a short trade hold before they can be traded.</li><li>Each card shows its current Cardbits sell-back value, with a total for each side, so you can see whether a trade raises or lowers your sell-back value. These amounts are for reference only and change with the market.</li><li>If a card is sold back, shipped or traded before the offer is accepted, the offer can’t complete and nothing moves.</li><li>Offers expire after 3 days. Completed trades are final, except that Cardbit support can reverse a trade for fraud or a mistake.</li></ul></details>';
     const sec = (title, list, empty) => '<h2>' + title + '</h2>' + (list.length ? '<ul class="cbfr-offers">' + list.map(offer).join('') + '</ul>' : '<p class="cbfr-muted">' + empty + '</p>');
     return start + how + sec('Offers for You', T.incoming, 'No offers right now.') + sec('Your Offers', T.outgoing, 'You have no open offers.') + sec('Trade History', T.history, 'No trades yet.');
   }
@@ -147,13 +158,13 @@
     const gv = total(B.mine.filter(c => picked.give.has(c.id))), rv = total(B.theirs.filter(c => picked.get.has(c.id)));
     const ok = g > 0 && r > 0;
     const confirm = confirmOpen
-      ? '<div class="cbfr-confirm" role="dialog" aria-modal="true" aria-labelledby="cbfr-confirm-h"><div><h3 id="cbfr-confirm-h">Send This Offer?</h3><p>You give <b>' + g + ' card' + (g === 1 ? '' : 's') + '</b> and get <b>' + r + ' card' + (r === 1 ? '' : 's') + '</b> from ' + esc(B.friend.name) + '. Current Sell Back: you give <b>' + bits(gv) + '</b>, you get <b>' + bits(rv) + '</b> Cardbits. If they accept, the cards swap vaults right away. Trades are cards only: no Cardbits or money change hands.</p>' +
+      ? '<div class="cbfr-confirm" role="dialog" aria-modal="true" aria-labelledby="cbfr-confirm-h"><div><h3 id="cbfr-confirm-h">Send This Offer?</h3><p>You give <b>' + g + ' card' + (g === 1 ? '' : 's') + '</b> and get <b>' + r + ' card' + (r === 1 ? '' : 's') + '</b> from ' + esc(B.friend.name) + '.</p>' + delta(gv, rv) + '<p>If they accept, the cards swap vaults right away. Trades are cards only: no Cardbits or money change hands.</p>' +
         '<div class="cbfr-acts"><button type="button" class="cb-primary" data-send-offer>Send Offer</button><button type="button" class="cb-secondary" data-confirm-close>Keep Editing</button></div></div></div>'
       : '';
     return '<div class="cbfr-builder"><p class="cbfr-back"><button type="button" class="cb-ghost" data-builder-close>← All Trades</button></p><h2>Trade With ' + esc(B.friend.name) + '</h2>' +
       '<p class="cbfr-muted">Pick at least one card on each side, up to ' + B.maxPerSide + '. New cards have a ' + B.holdHours + '-hour trade hold. ' + SB_NOTE + '</p>' +
       '<div class="cbfr-picks">' + side('give', 'You Give', B.mine) + side('get', 'You Get', B.theirs) + '</div>' +
-      '<div class="cbfr-bar"><span>You Give <b>' + g + '</b> <small>Sell Back ' + bits(gv) + '</small> · You Get <b>' + r + '</b> <small>Sell Back ' + bits(rv) + '</small></span><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>Review Offer</button></div>' + confirm + '</div>';
+      '<div class="cbfr-bar"><div class="cbfr-bar-t"><span>You Give <b>' + g + '</b> ' + cb(gv) + ' <i aria-hidden="true">⇄</i> You Get <b>' + r + '</b> ' + cb(rv) + '</span>' + delta(gv, rv, true) + '</div><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>Review Offer</button></div>' + confirm + '</div>';
   }
 
   function draw() {

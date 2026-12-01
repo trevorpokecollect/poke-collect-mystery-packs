@@ -78,7 +78,21 @@
 .cbfr-card-t small{display:block;font-size:11px;color:var(--fr-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cbfr-card-t em{display:inline-block;margin-top:4px;padding:0 6px;border-radius:6px;background:#ffffff12;font-size:11px;font-style:normal;font-weight:700}
 .cbfr-hold{display:block;margin-top:4px;font-size:11px;font-weight:700;color:#ffc89a}
-.cbfr-sb{display:block;margin-top:4px;font-size:11px;color:#c9d6d9}.cbfr-sb b{color:#7fe3f0;font-weight:800}.cbfr-bar small{opacity:.75;font-weight:600}.cbfr-sbnote{margin:6px 0 0;font-size:12px}
+.cbfr-bits{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;vertical-align:middle}
+.cbfr-bits img{width:14px;height:14px;flex:none;object-fit:contain}
+.cbfr-bits b,.cbfr-bar .cbfr-bits b{font:800 13px 'Cardbit Outfit',system-ui,sans-serif;color:#FAF8F3}
+.cbfr-bits.is-card{display:flex;margin-top:6px}
+.cbfr-bits.is-total{margin-left:8px;padding:2px 8px;border-radius:999px;background:#ffffff10;text-transform:none;letter-spacing:0}
+.cbfr-bits.is-total img{width:13px;height:13px}
+.cbfr-bar-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cbfr-bar-t>span{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cbfr-bar-t i{font-style:normal;color:var(--fr-muted);margin:0 4px}
+.cbfr-bar .cbfr-bits img{width:16px;height:16px}
+.cbfr-bar .cbfr-bits b{font-size:15px}
+.cbfr-delta{margin:8px 0 0;font-size:13px;font-weight:700;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cbfr-bar .cbfr-delta{margin:0;font-size:12px}
+.cbfr-delta.is-up{color:#3ad29f}.cbfr-delta.is-down{color:#ffc89a}.cbfr-delta.is-even{color:var(--fr-muted)}
+.cbfr-delta .cbfr-bits b{color:inherit}
 .cbfr-check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#0009}
 .cbfr-card.is-picked{border-color:var(--fr-cyan);box-shadow:0 0 0 2px var(--fr-cyan),0 0 18px #00e6e144}
 .cbfr-card.is-picked .cbfr-check{background:var(--fr-cyan);border-color:var(--fr-cyan)}
@@ -124,6 +138,9 @@
   .cbfr-person .cbfr-acts{width:100%}
   .cbfr-uname>div,.cbfr-search>div,.cbfr-new>div{flex-direction:column}
   .cbfr-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .cbfr-bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px}
+  .cbfr-bar-t>span{gap:4px;font-size:14px}
+  #cardbit-store .cbfr-bar .cb-primary{width:100%;min-height:42px;padding:8px 12px}
 }
 @media (prefers-reduced-motion:reduce){.cbfr-switch i,.cbfr-switch i::after{transition:none}}
 
