@@ -201,28 +201,41 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   /* ---------- Background: Nebula Vault sky over a see-through digital floor ---------- */
   let bg; const bs = { W: null, mood: null, energy: 0, burst: 0, lastFinal: null, lastT: 0, time: 0 };
   const mixc = (a, b2, k) => a.map((v, i) => v + (b2[i] - v) * k);
-  function background(g, t, o) {
+  const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
+  /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
+  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st) {
     if (bg === undefined) bg = program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     if (!bg || !bg.ok) return false;
-    const { Wd, Ht, L, W, S } = o, { gl, U } = bg; govern(t);
-    if (bs.W !== W) { bs.W = W; bs.mood = null; bs.energy = 0; bs.burst = 0; bs.lastFinal = null; bs.lastT = 0; } // a new opening starts calm
+    const { gl, U } = bg; govern(t);
     const [w, h] = size(bg, Wd, Ht, Math.min(1, 560 / Math.max(Wd, Ht)) * dpr() * quality); // about half resolution; the soft shader upscales cleanly
-    const dt = Math.min(64, t - (bs.lastT || t)); bs.lastT = t;
-    let target = rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor));
-    { const mx = Math.max(...target), mn = Math.min(...target); if (mx - mn < .25) target = mixc(target, [.42, .5, .72], .65); } // near-white (Common) would wash the nebula out: cool silver-blue instead
-    if (!bs.mood) bs.mood = target; bs.mood = mixc(bs.mood, target, 1 - Math.pow(.992, dt));
-    const e = Math.max(W.platform, W.beams, W.core.a * .6); bs.energy += (e - bs.energy) * (1 - Math.pow(.99, dt));
-    if (W.ring.final && W.ring.final !== bs.lastFinal) bs.burst = 1; bs.lastFinal = W.ring.final; bs.burst *= Math.pow(.96, dt / 16);
-    if (!S.reduced) bs.time += dt / 1000 * (1 + bs.energy * .6);
-    // Floor camera: the platform stands ON the floor. The horizon sits .2 of the height above it, so the platform's
-    // .2 ellipse is true perspective; platform() and the floor rings use the same camera (L.hzY, L.platY, L.k).
-    const platY = L.cy + L.ph * .53, hzY = Math.max(Ht * .3, platY - Ht * .2); L.hzY = hzY; L.platY = platY; L.k = .32;
-    gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + bs.time); gl.uniform2f(U.uC, L.cx / Wd, 1 - L.cy / Ht);
-    gl.uniform3f(U.uMood, bs.mood[0], bs.mood[1], bs.mood[2]); gl.uniform1f(U.uE, bs.energy); gl.uniform1f(U.uB, S.reduced ? 0 : bs.burst);
+    const dt = Math.max(0, Math.min(64, t - (st.lastT || t))); st.lastT = t; // clock can jump back (banner restart, seek)
+    target = nearWhite(target);
+    if (!st.mood) st.mood = target; st.mood = mixc(st.mood, target, 1 - Math.pow(.992, dt));
+    st.energy += (energy - st.energy) * (1 - Math.pow(.99, dt));
+    if (!reduced) st.time += dt / 1000 * (1 + st.energy * .6);
+    gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
+    gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
     gl.uniform1f(U.uFloor, 1 - hzY / Ht); gl.uniform1f(U.uPlat, 1 - platY / Ht);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     g.imageSmoothingQuality = 'high'; g.drawImage(bg.cv, 0, 0, Wd, Ht);
     return true;
+  }
+  function background(g, t, o) {
+    const { Wd, Ht, L, W, S } = o;
+    if (bs.W !== W) { bs.W = W; bs.mood = null; bs.energy = 0; bs.burst = 0; bs.lastFinal = null; bs.lastT = 0; } // a new opening starts calm
+    const dt = Math.min(64, t - (bs.lastT || t));
+    if (W.ring.final && W.ring.final !== bs.lastFinal) bs.burst = 1; bs.lastFinal = W.ring.final; bs.burst *= Math.pow(.96, dt / 16);
+    // Floor camera: the platform stands ON the floor. The horizon sits .2 of the height above it, so the platform's
+    // .2 ellipse is true perspective; platform() and the floor rings use the same camera (L.hzY, L.platY, L.k).
+    const platY = L.cy + L.ph * .53, hzY = Math.max(Ht * .3, platY - Ht * .2); L.hzY = hzY; L.platY = platY; L.k = .32;
+    return nebula(g, t, Wd, Ht, L.cx, L.cy, hzY, platY, rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor)), Math.max(W.platform, W.beams, W.core.a * .6), bs.burst, S.reduced, bs);
+  }
+  /* Same nebula + floor for other canvases (home page banners). o: {Wd, Ht, cx, cy, platY, ratio, color, energy, burst, reduced, state}.
+     ratio is the platform ellipse's height/width, so the floor's perspective matches what the caller draws on it. */
+  function backdrop(g, t, o) {
+    const st = o.state || (o.state = {}); if (st.energy == null) { st.energy = 0; st.time = 0; }
+    const hzY = Math.max(o.Ht * .12, o.platY - o.Ht * (o.ratio || .2));
+    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st);
   }
 
   /* ---------- Platform drawn with the floor camera (glow disc, solid ring, rotating dashes, light cone) ---------- */
@@ -270,5 +283,5 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const sprites = new Map();
   function glow(c) { if (!sprites.has(c)) { const s = document.createElement('canvas'); s.width = s.height = 32; const x = s.getContext('2d'); const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(c, s); } return sprites.get(c); }
 
-  window.CardbitStage = { background, platform, effects, glow };
+  window.CardbitStage = { background, backdrop, platform, effects, glow };
 })();
