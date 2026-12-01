@@ -2,6 +2,7 @@
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
 import { profileLinks } from "../engage/profiles.server";
+import { displayNames } from "../engage/social/usernames.server";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { SITE_REWARDS_SHOP, featureOn } from "../../lib/cardbit-flags.server";
@@ -156,6 +157,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   const tiers = await activeTiers(db, top.map((r) => r.customerId), at);
   const mine = viewerId ? ranked.findIndex((r) => r.customerId === viewerId) : -1;
   const links = await profileLinks(db, top.map((r) => r.customerId)).catch(() => new Map<string, string>());
+  const names = await displayNames(db, top.map((r) => r.customerId));
   return {
     start: start.toISOString(),
     end: end.toISOString(),
@@ -163,7 +165,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
     top: top.map((r, i) => {
       const p = profiles.find((x) => x.customerId === r.customerId);
       const tier = tiers.get(r.customerId)?.id ?? null;
-      return { rank: i + 1, name: alias(r.customerId), iconId: shownIcon(p?.iconId, tier), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
+      return { rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: shownIcon(p?.iconId, tier), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
     }),
     you: mine >= 0 ? { rank: mine + 1, score: ranked[mine].score } : null,
   };

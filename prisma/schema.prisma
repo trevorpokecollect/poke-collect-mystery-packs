@@ -1315,6 +1315,14 @@ model SiteCustomer {
   // "Collector XXXX" name as chat and the leaderboard. The customer can switch it off.
   profileSlug   String?  @unique
   profilePublic Boolean  @default(true)
+  // Usernames, friends and trades (Trevor, Dec 1 2026). username = shown everywhere "Collector XXXX" was; usernameKey =
+  // look-alike-proof key (case, 0/o, 1/l/i, underscores) that must be unique. Staff can clear it and lock changes.
+  username        String?
+  usernameKey     String?   @unique
+  usernameAt      DateTime?
+  usernameLocked  Boolean   @default(false)
+  friendRequests  Boolean   @default(true) // false = nobody can send this customer friend requests
+  vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -2057,4 +2065,71 @@ model SiteHelpMessage {
   createdAt       DateTime             @default(now())
   @@index([conversationId, createdAt])
   @@index([createdAt])
+}
+
+// Usernames, friends, friend chat and card-for-card trades (Trevor, Dec 1 2026). See app/site/engage/social/*.
+model SiteUsernameChange {
+  id         String   @id @default(cuid())
+  customerId String
+  oldName    String?
+  newName    String?
+  oldKey     String? // released key; nobody else may take it for 30 days (anti-impersonation)
+  actor      String // customer:<id> | staff:<email>
+  createdAt  DateTime @default(now())
+  @@index([customerId, createdAt])
+  @@index([oldKey, createdAt])
+}
+
+model SiteFriend {
+  id          String    @id @default(cuid()) // also the opaque handle the browser uses for this friend
+  aId         String // the two customers, aId < bId
+  bId         String
+  requesterId String
+  status      String    @default("pending") // pending | accepted
+  createdAt   DateTime  @default(now())
+  acceptedAt  DateTime?
+  @@unique([aId, bId])
+  @@index([bId, status])
+  @@index([requesterId, createdAt])
+}
+
+model SiteBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model SiteDirectMessage {
+  id          String    @id @default(cuid())
+  friendId    String // SiteFriend row (the pair)
+  senderId    String
+  recipientId String
+  body        String
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+  deletedAt   DateTime?
+  deletedBy   String?
+  @@index([friendId, createdAt])
+  @@index([recipientId, readAt])
+  @@index([senderId, createdAt])
+}
+
+model SiteTrade {
+  id          String    @id @default(cuid())
+  fromId      String // proposer (confirmed by sending)
+  toId        String // must accept for the swap to happen
+  friendId    String
+  fromCopyIds String[] // proposer's cards
+  toCopyIds   String[] // recipient's cards
+  status      String    @default("pending") // pending | completed | declined | cancelled | expired | failed
+  reason      String? // why a trade didn't complete
+  requestKey  String    @unique // proposer's idempotency key
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  decidedAt   DateTime?
+  @@index([toId, status])
+  @@index([fromId, status])
+  @@index([status, expiresAt])
 }

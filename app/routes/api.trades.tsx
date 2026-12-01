@@ -1,0 +1,51 @@
+// GET/POST /api/trades: card-for-card trades between friends (Dec 1 2026). Rules: app/site/engage/social/trades.server.ts.
+//   GET                       -> { incoming, outgoing, history }
+//   GET ?with=<friendId>      -> trade builder: { friend, mine, theirs, holdHours, maxPerSide }
+//   POST {action:"propose", friendId, give:[cardIds], get:[cardIds], requestId}
+//   POST {action:"accept"|"decline"|"cancel", id}
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import db from "../db.server";
+import { currentCustomer } from "../site/core/auth.server";
+import { json, sameOriginJson } from "../site/store/http.server";
+import { gateApi } from "../site/waitlist/gate.server";
+import { clientIp, geoLookupFor } from "../site/region.server";
+import { tradesOn } from "../site/engage/social/flags";
+import { SocialError } from "../site/engage/social/friends.server";
+import { acceptTrade, closeTrade, proposeTrade, tradeBuilder, tradesView } from "../site/engage/social/trades.server";
+
+const fail = (e: unknown) => {
+  if (e instanceof SocialError) return json({ error: e.message, code: e.code }, e.status);
+  throw e;
+};
+
+export async function loader({ request }: LoaderFunctionArgs) {
+  if (!tradesOn()) return new Response("Not found", { status: 404 });
+  { const gated = gateApi(request); if (gated) return gated; }
+  const c = await currentCustomer(db, request);
+  if (!c) return json({ error: "Sign In to trade.", code: "sign_in" }, 401);
+  const withId = new URL(request.url).searchParams.get("with");
+  try {
+    return json(withId ? await tradeBuilder(db, c, withId) : await tradesView(db, c));
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function action({ request }: ActionFunctionArgs) {
+  if (!tradesOn()) return new Response("Not found", { status: 404 });
+  { const gated = gateApi(request); if (gated) return gated; }
+  if (request.method !== "POST" || !sameOriginJson(request)) return json({ error: "Method not allowed." }, 405);
+  const c = await currentCustomer(db, request);
+  if (!c) return json({ error: "Sign In to trade.", code: "sign_in" }, 401);
+  const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const where = { ip: clientIp(request), geo: geoLookupFor(c.email) };
+  try {
+    if (b.action === "propose") return json({ ...(await proposeTrade(db, c, { friendId: b.friendId, give: b.give, get: b.get, requestId: b.requestId }, where)), ...(await tradesView(db, c)) });
+    if (b.action === "accept") return json({ ...(await acceptTrade(db, c, b.id, where)), ...(await tradesView(db, c)) });
+    if (b.action === "decline" || b.action === "cancel") return json({ ...(await closeTrade(db, c, b.id, b.action)), ...(await tradesView(db, c)) });
+    return json({ error: "Unknown action." }, 400);
+  } catch (e) {
+    if (e instanceof SocialError) return json({ error: e.message, code: e.code, ...(await tradesView(db, c).catch(() => ({}))) }, e.status);
+    return fail(e);
+  }
+}

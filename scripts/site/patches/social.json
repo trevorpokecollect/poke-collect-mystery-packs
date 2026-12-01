@@ -1,0 +1,58 @@
+{
+ "policies.html": [
+  [
+   "Chat is paused during a cool-off or self-exclusion. Messages are visible to other members and are not private.</p>",
+   "Chat is paused during a cool-off or self-exclusion. Messages in the public rooms are visible to other members. The live online count and Who&rsquo;s Here show collectors who are in chat right now; only collectors with public profiles are shown by name.</p>\n<p><strong>Usernames, friends and friend chat.</strong> You can pick a username, which shows in chat, Live Pulls, the Leaderboard, your profile, friends lists and trades. Until you pick one, an anonymous &ldquo;Collector&rdquo; name shows instead. Usernames must be 3 to 16 letters, numbers or underscores and are checked automatically, including by AI, before they are saved. A username may not be hateful, sexual, profane or insulting, contain contact details, or look like Cardbit, Cardbit staff, Poke-Collect, Pok&eacute;mon, Nintendo or another collector. You can change your username once every 30 days, and a name you give up is held for 30 days. Staff may remove a username that breaks these rules and stop you from choosing another. You can send and accept friend requests, remove friends and block anyone; blocking hides their chat messages from you and stops friend requests, friend chat and trades between you. You choose whether your profile is public, whether it shows your vault cards (never their values) and whether others can send you friend requests; friends can always see your profile and, when building a trade with you, the cards in your vault. Friend chat is between you and a friend, follows the same rules as chat and is checked by the same automatic moderation. It is not end-to-end encrypted: staff may read friend chat messages that are reported or flagged, or when needed to investigate fraud or a rule break.</p>"
+  ],
+  [
+   "<p><strong>7.1 Ownership.</strong> When a card is assigned to you from a pack or purchased as a single, ownership of that physical card passes to you, and Cardbit stores it for you as a bailee until you ship it or sell it back to Cardbit.",
+   "<p><strong>7.1 Ownership.</strong> When a card is assigned to you from a pack, purchased as a single or received in a trade, ownership of that physical card passes to you, and Cardbit stores it for you as a bailee until you ship it, sell it back to Cardbit or trade it to a friend."
+  ],
+  [
+   "cannot be shipped, sold back or used for anything else until the lock is released.</p>",
+   "cannot be shipped, sold back, traded or used for anything else until the lock is released.</p>\n<p><strong>7.5 Trades between friends.</strong> Where trading is offered, you may trade cards in your vault for cards in a friend&rsquo;s vault. <strong>Trades are cards for cards only.</strong> Collectors cannot buy cards from or sell cards to each other, and no Cardbits, Sparks, rewards, money or anything else of value may be offered, paid or promised for a trade, on or off the Service. Each side gives 1 to 10 cards. The collector who sends an offer confirms it by sending it, and the other collector confirms by accepting it; when an offer is accepted, ownership of every card in it changes at the same moment, the cards stay in Cardbit&rsquo;s custody, and nothing moves unless every card is still available. A card that was sold back, requested for shipping, locked or traded before an offer is accepted makes the offer fail. Offers expire after 3 days. Newly added cards, including cards you receive in a trade, have a short trade hold before they can be traded. Both collectors must be friends, 18 or older, not on a cool-off or self-exclusion, in good standing and located in a state where Cardbit sells; trading is not available in AL, HI, ID, MN, NV, NY, UT or WA. Cards keep any limits they already had (for example, Spark Shop cards still can&rsquo;t be sold back). Completed trades are final, except that Cardbit may reverse a trade, returning the cards to their earlier owners, to correct a mistake or respond to fraud, a payment dispute or a breach of these Terms. Cardbit does not value, appraise or guarantee the fairness of any trade; decide for yourself whether a trade is right for you. Cardbit may limit, pause or end trading at any time.</p>"
+  ],
+  [
+   "Cardbit is the only buyer. The Service does not let collectors buy from or sell to one another.",
+   "Cardbit is the only buyer. The Service does not let collectors buy from or sell to one another; collectors may only trade cards for cards with friends (section 7.5)."
+  ],
+  [
+   "<li>buy, sell, trade or transfer accounts, Cardbits, rewards or vaulted cards outside the Service;</li>",
+   "<li>buy, sell, trade or transfer accounts, Cardbits, rewards or vaulted cards outside the Service;</li>\n<li>offer, pay or accept money, Cardbits, gift cards or anything else of value for a trade, use trades to sell cards, or trade on behalf of someone else;</li>"
+  ],
+  [
+   "<p><strong>Last Updated: November 30, 2026</strong></p>",
+   "<p><strong>Last Updated: December 1, 2026</strong></p>"
+  ],
+  [
+   "<li><strong>Community chat:</strong> the messages you post in chat, messages our filters stop before they post, reports you make, and moderation records such as strikes and mutes, linked to your account.</li>",
+   "<li><strong>Community chat:</strong> the messages you post in chat, messages our filters stop before they post, reports you make, and moderation records such as strikes and mutes, linked to your account.</li>\n<li><strong>Usernames, friends and trades:</strong> your username and past usernames, your privacy choices, friend requests, friends and blocks, friend chat messages, and trade offers and completed trades, including which cards moved.</li>"
+  ],
+  [
+   "<li>To moderate community chat. Each message, with the message it replies to and a few recent messages in the room, is sent to our AI provider, Anthropic, to check it against the chat rules before it posts.",
+   "<li>To moderate community chat, friend chat and usernames. Each message, with the message it replies to and a few recent messages in the room or conversation, and each username you choose, is sent to our AI provider, Anthropic, to check it against the rules before it posts or is saved."
+  ],
+  [
+   "which processes Ask Latch chats to answer them and community chat messages to moderate them.</li>",
+   "which processes Ask Latch chats to answer them and community chat messages, friend chat messages and usernames to moderate them.</li>\n<li><strong>Other collectors:</strong> your username, icon, level, badges, Pok&eacute;dex progress and best pulls show on your profile and next to your chat messages and Live Pulls, and your vault cards (never their values) show on your profile unless you turn that off. If your profile is private, only your friends see it. Friends also see whether you are online and, when building a trade with you, the cards in your vault. We never show other collectors your name, email, balance or card values.</li>"
+  ],
+  [
+   "<p><strong>Last Updated: November 26, 2026</strong></p>",
+   "<p><strong>Last Updated: December 1, 2026</strong></p>"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "<a href=\"#hiw-trust\">Real Cards</a>",
+   "<a href=\"#hiw-community\">Friends &amp; Trades</a><a href=\"#hiw-trust\">Real Cards</a>"
+  ],
+  [
+   "  </section><section class=\"hiw-trust cb-wrap\" id=\"hiw-trust\" aria-labelledby=\"hiw-h-trust\">",
+   "  </section><section class=\"hiw-step hiw-wide cb-wrap\" id=\"hiw-community\" aria-labelledby=\"hiw-h-community\">\n    <div class=\"hiw-copy hiw-copy-center\">\n      <p class=\"hiw-num hiw-num-alt\"><img src=\"/site/assets/cardbit-bits-card-emblem.png\" alt=\"\" width=\"22\" height=\"22\" loading=\"lazy\">Community</p>\n      <h2 id=\"hiw-h-community\">Collect With Friends</h2>\n      <p>Pick a username, add the collectors you meet in chat, message them 1:1 and trade cards for cards. Find it all on <a href=\"/friends\">Friends &amp; Trades</a>.</p>\n    </div>\n    <div class=\"hiw-duo\">\n      <article class=\"hiw-panel\">\n        <h3>Usernames, Friends and Chat</h3>\n        <ul class=\"hiw-fine\">\n          <li>Your username shows in chat, Live Pulls, the Leaderboard and on your profile. Names are checked automatically.</li>\n          <li>Add friends from chat, Live Pulls, their profile or by username. See who&rsquo;s online and chat 1:1 in the Friends room.</li>\n          <li>The chat shows how many collectors are online right now. Tap it to see who&rsquo;s here.</li>\n          <li>Your profile shows your level, badges, Pok&eacute;dex, best pulls and vault cards (never values). Make it private or hide your vault anytime.</li>\n          <li>Block anyone to hide their messages and stop requests, chat and trades.</li>\n        </ul>\n      </article>\n      <article class=\"hiw-panel\">\n        <h3>Trade Cards for Cards</h3>\n        <ul class=\"hiw-fine\">\n          <li>Pick cards from your vault and your friend&rsquo;s vault, 1 to 10 on each side, and send the offer.</li>\n          <li>When your friend accepts, the cards swap vaults instantly. Both sides confirm, and nothing moves unless every card is still there.</li>\n          <li>Cards only: nobody can buy, sell or pay Cardbits or money for cards with other collectors.</li>\n          <li>New cards have a short trade hold. Offers expire after 3 days. Trading isn&rsquo;t available in AL, HI, ID, MN, NV, NY, UT or WA.</li>\n        </ul>\n      </article>\n    </div>\n  </section><section class=\"hiw-trust cb-wrap\" id=\"hiw-trust\" aria-labelledby=\"hiw-h-trust\">"
+  ],
+  [
+   "      <details><summary>Can Skipping or Replaying Change My Card?</summary>",
+   "      <details><summary>Can I Trade Cards With Other Collectors?</summary><p>Yes, with friends, cards for cards. Open <a href=\"/friends\">Friends &amp; Trades</a>, pick a friend and choose cards from both vaults. When they accept, the cards swap instantly. You can&rsquo;t buy or sell cards with other collectors, and no Cardbits or money change hands.</p></details>\n      <details><summary>Who Can See My Vault?</summary><p>Your profile shows your vault cards, never their values, unless you turn that off on the Friends page. A private profile is visible only to your friends. Friends always see your cards when building a trade with you.</p></details>\n      <details><summary>Can Skipping or Replaying Change My Card?</summary>"
+  ]
+ ]
+}

@@ -4,6 +4,8 @@
  * down from it along the LEFT side (wide screens shift the page over). Phones: the toggle sits bottom-left just
  * above the Daily Giveaway button and the panel covers the page.
  * Rooms: Everyone and Pass (Pack Pass members), picked from the room dropdown with live "online" counts.
+ * Community (Dec 1 2026): a live "N Online" pill that opens Who's Here (faces of collectors in the room), a Friends
+ * room with 1:1 friend chat (GET/POST /api/social), Add Friend and Block on messages, and an inline username picker.
  * Extras: replies, author levels, big pulls (Epic/Legendary) dropped into the Everyone room, chat rules,
  * settings (big pulls on/off, hidden users), hide a user, jump to latest, unread count on the toggle.
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
@@ -16,7 +18,7 @@
   const PLAN = Object.assign({ name: 'Pack Pass', short: 'Pass', path: '/pass' }, window.cardbitPlan || {});
   const BADGE = { staff: 'Staff', plus: PLAN.short + ' Plus', pro: PLAN.short + ' Pro', ultimate: PLAN.short + ' Ultimate' };
   const PASS_TIERS = { plus: 1, pro: 1, ultimate: 1 };
-  const ROOM_NAME = { main: 'Everyone', club: PLAN.short };
+  const ROOM_NAME = { main: 'Everyone', club: PLAN.short, friends: 'Friends' };
   const BIG = { Legendary: 1, Epic: 1 };
   const REASON = {
     sign_in: 'Sign In to join the chat.',
@@ -46,7 +48,9 @@
   };
 
   let open = false, room = store.get('room', 'main'), data = null, timer = 0, busy = false, stopPeek = false;
-  let menu = null; // 'rooms' | 'emoji' | 'rules' | 'settings' | null
+  let menu = null; // 'rooms' | 'emoji' | 'rules' | 'settings' | 'here' | null
+  let social = null; // /api/social state while the Friends room is open
+  let dm = null, dmWith = null; // open friend chat { friend, messages } and its friend handle
   let replyTo = null; // { id, name, body }
   let reportTarget = null; // { id, name, body } while the Report sheet is open
   let notice = ''; // short confirmation under the composer (e.g. after a report)
@@ -55,10 +59,10 @@
   let showPulls = store.get('pulls', true);
   let hidden = store.get('hidden', []);
   if (!Array.isArray(hidden)) hidden = [];
-  if (room !== 'main' && room !== 'club') room = 'main';
+  if (room !== 'main' && room !== 'club' && room !== 'friends') room = 'main';
 
   const time = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const initials = n => (/^Collector /.test(n || '') ? n.slice(-2) : (n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+  const initials = n => (/^Collector /.test(n || '') ? n.slice(-2) : /\s/.test(n || '') ? n.split(' ').map(w => w[0]).join('').slice(0, 2) : (n || '?').slice(0, 2).toUpperCase());
   const svg = (d, s = 18) => '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>';
   const I = {
     chat: 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
@@ -71,6 +75,10 @@
     down: 'M11 4h2v12l5.5-5.5 1.4 1.4L12 19.8 4.1 11.9l1.4-1.4L11 16z',
     lock: 'M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3z',
     flag: 'M5 3h2v18H5zm3 1h10l-2 4 2 4H8z',
+    addf: 'M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2zm9 4c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z',
+    block: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4 12a8 8 0 0 1 12.9-6.3L5.7 16.9A7.9 7.9 0 0 1 4 12zm8 8a7.9 7.9 0 0 1-4.9-1.7L18.3 7.1A8 8 0 0 1 12 20z',
+    people: 'M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z',
+    swap: 'M7 7h11l-3-3 1.4-1.4L22.8 9l-6.4 6.4L15 14l3-3H7zm10 10H6l3 3-1.4 1.4L1.2 15l6.4-6.4L9 10l-3 3h11z',
     smile: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-3.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7 14a5.5 5.5 0 0 0 10 0z',
   };
   const EMOJI = ['🔥', '😍', '😂', '🙌', '👏', '💎', '⚡', '🎉', '😭', '👀', '🤞', '❤️'];
@@ -94,7 +102,9 @@
     const acts = '<span class="cb-chat-acts">' +
       (canReply ? '<button type="button" data-chat-reply="' + esc(m.id) + '" aria-label="Reply to ' + esc(m.name) + '" title="Reply">' + svg(I.reply, 15) + '</button>' : '') +
       (m.badge !== 'staff' && !m.mine && data && data.access && data.access.canRead ? '<button type="button" data-chat-report="' + esc(m.id) + '" aria-label="Report message from ' + esc(m.name) + '" title="Report">' + svg(I.flag, 15) + '</button>' : '') +
-      (m.badge !== 'staff' ? '<button type="button" data-chat-hide="' + esc(m.name) + '" aria-label="Hide messages from ' + esc(m.name) + '" title="Hide this user">' + svg(I.hide, 15) + '</button>' : '') +
+      (m.badge !== 'staff' && !m.mine && socialOn() ? '<button type="button" data-chat-addf="' + esc(m.id) + '" aria-label="Add ' + esc(m.name) + ' as a friend" title="Add Friend">' + svg(I.addf, 15) + '</button>' : '') +
+      (m.badge !== 'staff' && !m.mine && socialOn() ? '<button type="button" data-chat-block="' + esc(m.id) + '" aria-label="Block ' + esc(m.name) + '" title="Block">' + svg(I.block, 15) + '</button>' : '') +
+      (m.badge !== 'staff' && !socialOn() ? '<button type="button" data-chat-hide="' + esc(m.name) + '" aria-label="Hide messages from ' + esc(m.name) + '" title="Hide this user">' + svg(I.hide, 15) + '</button>' : '') +
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
@@ -122,12 +132,70 @@
   const count = n => (typeof n === 'number' ? '<span class="cb-chat-dot" aria-hidden="true"></span>' + n.toLocaleString('en-US') : '');
   function roomsMenu(a) {
     const online = (data && data.online) || {};
-    return '<div class="cb-chat-pop cb-chat-rooms" role="menu">' + ['main', 'club'].map(r => {
+    const rooms = socialOn() ? ['main', 'club', 'friends'] : ['main', 'club'];
+    const unreadDm = dmUnread();
+    return '<div class="cb-chat-pop cb-chat-rooms" role="menu">' + rooms.map(r => {
       const locked = r === 'club' && !(a && a.club);
+      const sub = r === 'main' ? 'Every Collector' : r === 'club' ? esc(PLAN.name) + ' Members' : 'Chat 1:1 With Friends';
+      const right = r === 'friends' ? (unreadDm ? '<b class="cb-chat-pill">' + unreadDm + '</b>' : '') : count(online[r]);
       return '<button type="button" role="menuitemradio" aria-checked="' + (room === r) + '" data-chat-room="' + r + '">' +
-        '<span>' + esc(ROOM_NAME[r]) + (locked ? ' ' + svg(I.lock, 13) : '') + '<small>' + (r === 'main' ? 'Every Collector' : esc(PLAN.name) + ' Members') + '</small></span>' +
-        '<em>' + count(online[r]) + '</em></button>';
+        '<span>' + esc(ROOM_NAME[r]) + (locked ? ' ' + svg(I.lock, 13) : '') + '<small>' + sub + '</small></span>' +
+        '<em>' + right + '</em></button>';
     }).join('') + '</div>';
+  }
+  const socialOn = () => !!(data && data.social && data.social.on);
+  const dmUnread = () => (data && data.social && data.social.dmUnread) || 0;
+  function face(p, size) {
+    const url = p.iconId && icons()[p.iconId];
+    const st = ' style="background:' + esc(p.bg) + ';color:' + esc(p.fg) + '"';
+    const f = url ? '<img class="cb-chat-av" alt="" width="' + size + '" height="' + size + '"' + st + ' src="' + esc(url) + '">' : '<span class="cb-chat-av"' + st + '>' + esc(initials(p.name)) + '</span>';
+    return PASS_TIERS[p.tier] && window.CardbitPass ? window.CardbitPass.wrap(f, p.tier, true) : f;
+  }
+  // Who's Here: everyone in the room right now. Public profiles show by name; the rest are counted.
+  function herePop() {
+    const h = data && data.here;
+    const n = data && data.online ? (room === 'club' ? data.online.club : data.online.main) : 0;
+    const list = h && h.shown.length
+      ? '<ul class="cb-chat-here">' + h.shown.map(p => '<li><a href="' + esc(p.profile) + '">' + face(p, 30) + '<span><b>' + esc(p.name) + (p.you ? ' <small>(You)</small>' : '') + '</b><small>Level ' + esc(p.level) + '</small></span></a></li>').join('') + '</ul>'
+      : '<p class="cb-chat-muted">Just you right now. Say hi!</p>';
+    const more = h && h.more ? '<p class="cb-chat-muted">+' + h.more.toLocaleString('en-US') + ' more with private profiles</p>' : '';
+    return '<div class="cb-chat-pop cb-chat-sheet" role="dialog" aria-label="Who\u2019s here"><header><h3><span class="cb-chat-live"></span>' + (n || 0).toLocaleString('en-US') + ' Online Now</h3><button type="button" data-chat-menu="" aria-label="Close">×</button></header>' +
+      list + more + (socialOn() ? '<p><a class="cb-chat-link" href="/friends">Find Friends</a></p>' : '') + '</div>';
+  }
+  // Friends room: the friends list, or a 1:1 conversation with one friend.
+  function friendsBody(a) {
+    if (!social) return '<p class="cb-chat-note">Loading Friends…</p>';
+    if (dmWith && dm) {
+      const f = dm.friend;
+      const msgs = dm.messages.length
+        ? dm.messages.map(m => '<li class="cb-chat-dm' + (m.mine ? ' is-mine' : '') + '"><p class="cb-chat-text">' + esc(m.body) + '</p><time>' + esc(time(m.createdAt)) + (m.mine && m.read ? ' · Seen' : '') + '</time>' +
+            (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
+        : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
+      const form = a.mutedUntil
+        ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
+        : '<form class="cb-chat-form" data-chat-dmform><label class="cb-chat-sr" for="cb-chat-input">Message ' + esc(f.name) + '</label>' +
+          '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Message ' + esc(f.name) + '…" required>' +
+          '<button type="button" class="cb-chat-emo-btn" data-chat-menu="emoji" aria-label="Add emoji" aria-expanded="' + (menu === 'emoji') + '">' + svg(I.smile, 20) + '</button>' +
+          '<button type="submit" class="cb-chat-send">Send</button></form>' +
+          (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '');
+      return '<div class="cb-chat-dmhead"><button type="button" data-chat-dmback aria-label="Back to friends">' + svg(I.left, 18) + '</button>' + face(f, 28) +
+        '<span><b>' + esc(f.name) + '</b><small>' + (f.online ? '<i class="cb-chat-dot"></i>Online' : 'Level ' + esc(f.level)) + '</small></span>' +
+        (f.profile ? '<a href="' + esc(f.profile) + '" title="View Profile">Profile</a>' : '') + '<a href="/friends?tab=trades&amp;with=' + encodeURIComponent(f.id) + '" title="Trade cards">' + svg(I.swap, 15) + 'Trade</a></div>' +
+        '<ol class="cb-chat-list" aria-live="polite">' + msgs + '</ol><p class="cb-chat-err" role="alert" hidden></p>' + form;
+    }
+    if (!social.me.username) return usernameForm('Pick a username to add friends and chat 1:1.');
+    const fr = social.friends;
+    const req = fr.incoming.length ? '<a class="cb-chat-reqs" href="/friends?tab=requests">' + svg(I.addf, 16) + fr.incoming.length + ' Friend Request' + (fr.incoming.length === 1 ? '' : 's') + '</a>' : '';
+    const list = fr.friends.length
+      ? '<ul class="cb-chat-friends">' + fr.friends.map(f => '<li><button type="button" data-chat-dm="' + esc(f.id) + '">' + face(f, 32) + '<span><b>' + esc(f.name) + '</b><small>' + (f.online ? '<i class="cb-chat-dot"></i>Online' : 'Level ' + esc(f.level)) + '</small></span>' +
+          (f.unread ? '<b class="cb-chat-pill">' + f.unread + '</b>' : '') + '</button></li>').join('') + '</ul>'
+      : '<p class="cb-chat-note">No friends yet. Add collectors from chat with ' + svg(I.addf, 14) + ' or find them on the Friends page.</p>';
+    return '<div class="cb-chat-fbody">' + req + list + '<a class="cb-chat-cta" href="/friends">' + svg(I.people, 16) + ' Friends &amp; Trades</a></div>';
+  }
+  function usernameForm(lead) {
+    return '<form class="cb-chat-uname" data-chat-uname><p>' + esc(lead) + '</p><label class="cb-chat-sr" for="cb-chat-uname">Username</label>' +
+      '<div><input id="cb-chat-uname" name="username" minlength="3" maxlength="16" pattern="[A-Za-z][A-Za-z0-9_]{2,15}" autocomplete="off" placeholder="Username" required><button type="submit" class="cb-chat-send">Save</button></div>' +
+      '<small>3–16 letters, numbers or underscores. Checked automatically.</small><p class="cb-chat-err" role="alert" hidden></p></form>';
   }
   function rulesPop() {
     return '<div class="cb-chat-pop cb-chat-sheet"><header><h3>Chat Rules</h3><button type="button" data-chat-menu="" aria-label="Close rules">×</button></header><ul>' +
@@ -157,7 +225,8 @@
     const online = data && data.online;
     const head = '<header class="cb-chat-head"><h2 id="cb-chat-title">Chat</h2>' +
       '<button type="button" class="cb-chat-room" data-chat-menu="rooms" aria-haspopup="menu" aria-expanded="' + (menu === 'rooms') + '">' +
-      '<span>' + esc(ROOM_NAME[room]) + '</span><em>' + count(online && online[room]) + '</em>' + svg(I.chev, 18) + '</button>' +
+      '<span>' + esc(ROOM_NAME[room]) + '</span>' + (room === 'friends' && dmUnread() ? '<b class="cb-chat-pill">' + dmUnread() + '</b>' : '') + svg(I.chev, 18) + '</button>' +
+      (online && room !== 'friends' ? '<button type="button" class="cb-chat-online" data-chat-menu="here" aria-expanded="' + (menu === 'here') + '" title="Who\u2019s here"><span class="cb-chat-live" aria-hidden="true"></span><b>' + (online[room] || 0).toLocaleString('en-US') + '</b> Online</button>' : '') +
       '<button type="button" class="cb-chat-x" aria-label="Close chat" title="Close chat">' + svg(I.left, 22) + '</button></header>' +
       (menu === 'rooms' ? roomsMenu(a) : '');
     let body;
@@ -167,6 +236,8 @@
         (a.reason === 'sign_in' ? '<a class="cb-chat-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname) + '">Sign In</a>' : '') +
         (a.reason === 'age' ? '<a class="cb-chat-cta" href="/rewards">Go to Rewards</a>' : '') +
         (a.reason === 'paused' ? '<a class="cb-chat-cta" href="/account/limits">Limits &amp; Breaks</a>' : '') + '</div>';
+    } else if (room === 'friends') {
+      body = friendsBody(a);
     } else if (room === 'club' && !a.club) {
       body = '<div class="cb-chat-gate"><p class="cb-chat-note">The ' + esc(PLAN.short) + ' room is for ' + esc(PLAN.name) + ' members.</p><a class="cb-chat-cta" href="' + esc(PLAN.path) + '">See ' + esc(PLAN.name) + '</a></div>';
     } else {
@@ -176,6 +247,8 @@
         : '';
       const form = a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
+        : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())
+        ? usernameForm('Pick a username before you chat. It shows on your messages, Live Pulls and the Leaderboard.') + '<button type="button" class="cb-chat-later" data-chat-later>Not Now</button>'
         : reply + '<form class="cb-chat-form"><label class="cb-chat-sr" for="cb-chat-input">Message</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Say something nice…" required>' +
           '<button type="button" class="cb-chat-emo-btn" data-chat-menu="emoji" aria-label="Add emoji" aria-expanded="' + (menu === 'emoji') + '">' + svg(I.smile, 20) + '</button>' +
@@ -185,7 +258,7 @@
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
-    const pop = menu === 'rules' ? rulesPop() : menu === 'settings' ? settingsPop() : menu === 'report' ? reportPop() : '';
+    const pop = menu === 'rules' ? rulesPop() : menu === 'settings' ? settingsPop() : menu === 'report' ? reportPop() : menu === 'here' ? herePop() : '';
     const tools = '<footer class="cb-chat-tools">' +
       '<button type="button" data-chat-menu="rules" aria-expanded="' + (menu === 'rules') + '" title="Chat rules">' + svg(I.rules, 16) + 'Rules</button>' +
       '<button type="button" data-chat-menu="settings" aria-expanded="' + (menu === 'settings') + '" title="Chat settings">' + svg(I.gear, 16) + 'Settings</button></footer>';
@@ -224,8 +297,9 @@
   function badge() {
     const b = document.querySelector('.cb-chat-unread');
     if (!b) return;
-    b.textContent = unread > 99 ? '99+' : String(unread);
-    b.hidden = open || !unread;
+    const total = unread + dmUnread();
+    b.textContent = total > 99 ? '99+' : String(total);
+    b.hidden = open || !total;
     const on = document.querySelector('.cb-chat-btn-online');
     const n = data && data.online && data.online.main;
     if (on) on.innerHTML = typeof n === 'number' && n > 0 ? count(n) : '';
@@ -259,9 +333,20 @@
       if (r.ok) pulls = ((await r.json()).pulls || []).filter(p => BIG[p.tier]);
     } catch (_) { /* next time */ }
   }
+  async function loadSocial() {
+    try {
+      const r = await fetch('/api/social' + (dmWith ? '?dm=' + encodeURIComponent(dmWith) : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { if (dmWith) { dmWith = null; dm = null; } return; }
+      if (dmWith) dm = d; else social = d;
+    } catch (_) { /* next tick */ }
+  }
   async function load() {
     if (busy) return;
-    const r0 = open ? room : 'main';
+    if (open && room === 'friends') {
+      await Promise.all([loadSocial(), dmWith && !social ? (async () => { const k = dmWith; dmWith = null; await loadSocial(); dmWith = k; })() : null]);
+    }
+    const r0 = open && room !== 'friends' ? room : 'main';
     try {
       const [r] = await Promise.all([
         fetch('/api/chat?room=' + r0, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }),
@@ -292,6 +377,28 @@
       return false;
     } finally { busy = false; }
   }
+
+  async function socialPost(body) {
+    busy = true;
+    try {
+      const r = await fetch('/api/social', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+      return d;
+    } catch (err) {
+      showError(err.message);
+      return null;
+    } finally { busy = false; }
+  }
+  function flash(msg) { notice = msg; paint(); setTimeout(() => { if (notice === msg) { notice = ''; paint(); } }, 5000); }
+  async function openDm(id) {
+    if (!open) setOpen(true, false);
+    room = 'friends'; store.set('room', room); dmWith = id; dm = null; menu = null; paint();
+    await load(); paint();
+    const i = document.querySelector('#cb-chat-input'); if (i) i.focus();
+    const l = document.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight;
+  }
+  window.CardbitChat = { openDm };
 
   function poll() {
     clearInterval(timer);
@@ -371,7 +478,7 @@
       const tab = t.closest('[data-chat-room]');
       if (tab) {
         menu = null; replyTo = null;
-        if (tab.dataset.chatRoom !== room) { room = tab.dataset.chatRoom; store.set('room', room); data = data && { ...data, messages: [] }; lastId = null; unseenBelow = 0; }
+        if (tab.dataset.chatRoom !== room) { room = tab.dataset.chatRoom; store.set('room', room); dmWith = null; dm = null; if (room !== 'friends') { data = data && { ...data, messages: [] }; lastId = null; } unseenBelow = 0; }
         paint(); return load();
       }
       const rep = t.closest('[data-chat-reply]');
@@ -394,6 +501,31 @@
         if (await post({ action: 'report', id, reason: why.dataset.chatReason })) { notice = 'Thanks. Staff will take a look.'; paint(); setTimeout(() => { notice = ''; paint(); }, 5000); }
         return;
       }
+      const addf = t.closest('[data-chat-addf]');
+      if (addf) {
+        const d = await socialPost({ action: 'request', messageId: addf.dataset.chatAddf });
+        if (d) flash(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.');
+        return;
+      }
+      const blk = t.closest('[data-chat-block]');
+      if (blk) {
+        const msg = data && data.messages.find(x => x.id === blk.dataset.chatBlock);
+        if (await socialPost({ action: 'block', messageId: blk.dataset.chatBlock })) {
+          if (msg) data.messages = data.messages.filter(x => x.name !== msg.name);
+          flash('Blocked. You won’t see their messages. Unblock anytime on your Friends page.');
+          load();
+        }
+        return;
+      }
+      const dmb = t.closest('[data-chat-dm]');
+      if (dmb) return openDm(dmb.dataset.chatDm);
+      if (t.closest('[data-chat-dmback]')) { dmWith = null; dm = null; paint(); return load(); }
+      const dmr = t.closest('[data-chat-dmreport]');
+      if (dmr) {
+        if (await socialPost({ action: 'dm_report', id: dmr.dataset.chatDmreport, reason: 'other' })) flash('Thanks. Staff will take a look. You can also block them on your Friends page.');
+        return;
+      }
+      if (t.closest('[data-chat-later]')) { store.set('uname-later', Date.now() + 864e5); return paint(); }
       const hide = t.closest('[data-chat-hide]');
       if (hide) { const n = hide.dataset.chatHide; if (!hidden.includes(n)) hidden = hidden.concat(n).slice(-200); store.set('hidden', hidden); return paint(); }
       const un = t.closest('[data-chat-unhide]');
@@ -406,6 +538,21 @@
     });
     root.addEventListener('submit', async e => {
       e.preventDefault();
+      if (e.target.matches('[data-chat-uname]')) {
+        const v = e.target.querySelector('input').value.trim();
+        const d = await socialPost({ action: 'username', username: v });
+        if (d) { social = d; if (data && data.social) data.social.username = d.me.username; flash('You’re ' + d.me.username + ' now!'); }
+        else { const er = e.target.querySelector('.cb-chat-err'); const g = document.querySelector('.cb-chat-err'); if (er && g && g !== er) { er.textContent = g.textContent; er.hidden = false; } }
+        return;
+      }
+      if (e.target.matches('[data-chat-dmform]')) {
+        const input = root.querySelector('#cb-chat-input');
+        const text = input.value.trim();
+        if (!text || !dmWith) return;
+        const d = await socialPost({ action: 'dm', id: dmWith, body: text });
+        if (d) { dm = d; input.value = ''; paint(); const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; }
+        return;
+      }
       const input = root.querySelector('#cb-chat-input');
       const text = input.value.trim();
       if (!text) return;

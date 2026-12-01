@@ -299,6 +299,17 @@
       const f = window.CardbitRewardsNav.face(72);
       if (f) { face.innerHTML = f; face.dataset.filled = '1'; }
     }
+    // Friends & Trades (Dec 1 2026): first row of the Settings list when community features are on.
+    const list = window.cardbitSocial && document.querySelector('[data-cc-settings] ul');
+    if (list && !list.querySelector('[data-cc-friends]') && list.firstElementChild) {
+      const li = list.firstElementChild.cloneNode(true);
+      li.setAttribute('data-cc-friends', '');
+      const a = li.querySelector('a');
+      a.href = '/friends';
+      a.querySelector('b').textContent = 'Friends, Username & Trades';
+      a.querySelector('small').textContent = 'Find Collectors, Chat 1:1 and Trade Cards';
+      list.prepend(li);
+    }
     const tag = document.querySelector('[data-cc-founding]');
     if (tag && founding) tag.hidden = false;
     if (!foundingAsked) {

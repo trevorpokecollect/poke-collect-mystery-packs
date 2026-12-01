@@ -12,6 +12,10 @@ import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { ChatError, MUTE_HOURS, chatAccess, chatOn, deleteMessage, isRoom, listMessages, markSeen, muteAuthor, onlineCounts, sendMessage } from "../site/play/chat.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { ReportError, reportMessage } from "../site/play/chat-moderation.server";
+import { onlineIn } from "../site/play/chat.server";
+import { socialOn } from "../site/engage/social/flags";
+import { whoIsHere } from "../site/engage/social/presence.server";
+import { unreadDirect } from "../site/engage/social/friends.server";
 
 const off = () => !siteOn() || !chatOn();
 
@@ -20,9 +24,16 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   const access = await chatAccess(db, customer);
   const messages = await listMessages(db, access, r, customer?.id);
   if (access.canRead && customer) markSeen(customer.id, r);
+  // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
+  const here = access.canRead && customer ? await whoIsHere(db, onlineIn(r), customer.id).catch(() => null) : null;
+  const social = access.canRead && customer && socialOn()
+    ? { on: true, username: (await db.siteCustomer.findUnique({ where: { id: customer.id }, select: { username: true } }))?.username ?? null, dmUnread: await unreadDirect(db, customer.id) }
+    : { on: false };
   return {
     room: r,
     online: access.canRead ? onlineCounts() : null,
+    here,
+    social,
     access: access.canRead
       ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined }
       : access,

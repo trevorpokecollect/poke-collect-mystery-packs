@@ -43,6 +43,8 @@ import siteExchangeSource from "../../public/site/js/cardbit-site-exchange.js?ra
 import siteMissionsSource from "../../public/site/js/cardbit-site-missions.js?raw";
 import siteMissionsCssSource from "../../public/site/css/cardbit-site-missions.css?raw";
 import siteBellCssSource from "../../public/site/css/cardbit-site-bell.css?raw";
+import siteFriendsSource from "../../public/site/js/cardbit-site-friends.js?raw";
+import siteFriendsCssSource from "../../public/site/css/cardbit-site-friends.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
 import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
@@ -193,6 +195,13 @@ export function rewardIconUrl(id: string | null | undefined): string | null {
   if (ICON_IDS.includes(id)) return assetUrl(`cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`);
   return PASS_ICON_URLS[id] ?? null;
 }
+const SITE_FRIENDS_V = version(siteFriendsSource + siteFriendsCssSource);
+/** Friends & Trades page (Dec 1 2026) and the profile page's Add Friend / Message / Trade buttons: the friends script,
+ *  icon map, and the chat rail (friend chat opens in it). */
+export const communityTags = () =>
+  `<script>window.CardbitRewardIcons=${rewardIcons()}</script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-friends.css?v=${SITE_FRIENDS_V}"><script src="/site/js/cardbit-site-friends.js?v=${SITE_FRIENDS_V}" defer></script>` +
+  (chatOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}"><script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "");
 function rewardIcons(): string {
   // Latch & the BitBots icons for the header Rewards badge (same files as the Rewards page).
   const map: Record<string, string> = {};
@@ -292,6 +301,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
+    (chatOn() && process.env.SITE_SOCIAL !== "off" ? `\n    <script>window.cardbitSocial=1</script>` : "") +
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");
 
   return `<!doctype html>

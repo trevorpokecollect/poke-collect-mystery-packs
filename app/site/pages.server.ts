@@ -4,7 +4,7 @@
 import policies from "./partials/policies.html?raw";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, missionsTag, rewardIconUrl, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
@@ -123,6 +123,14 @@ export function pokedexPage(): string {
   return page("My Pokédex", "Your Cardbit Pokédex: every Pokémon species you've collected, plus themed collections.", body, STYLES, "/pokedex");
 }
 
+/** Friends & Trades (cardbit.com/friends, Dec 1 2026): drawn by cardbit-site-friends.js from /api/social and /api/trades. */
+export function friendsPage(): string {
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
+    `<main id="cbp-main" class="cb-wrap cbfr" data-friends tabindex="-1"><p class="cb-kicker">Community</p><h1>Friends &amp; Trades</h1><p class="cbfr-status" role="status">Loading…</p></main>` +
+    `${siteFooter()}</div>${walletScript}<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}${communityTags()}`;
+  return page("Friends & Trades", "Find collectors, add friends, chat 1:1 and trade cards for cards on Cardbit.", body, STYLES, "/friends");
+}
+
 type CollectorView = NonNullable<Awaited<ReturnType<typeof collectorProfile>>>;
 const TIER_COLOR: Record<string, string> = { Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
 /** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
@@ -133,12 +141,29 @@ export function collectorPage(p: CollectorView | null): string {
     main = `<h1>Collector Not Found</h1><p class="cbcp-muted">This profile is private or doesn't exist.</p><p><a class="cb-secondary" href="/packs">Browse Packs</a></p>`;
   } else {
     const icon = rewardIconUrl(p.iconId);
-    const initials = p.name.replace(/^Collector\s*/, "").slice(0, 2);
+    const initials = /^Collector\s/.test(p.name) ? p.name.replace(/^Collector\s*/, "").slice(0, 2) : p.name.slice(0, 2).toUpperCase();
     const since = new Date(p.since).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Chicago" });
     const own = p.own
-      ? `<div class="cbcp-own"><p><strong>This Is Your Public Profile.</strong> ${p.public ? "Anyone can see it from chat and the Leaderboard. It never shows your name, email, balance or card values." : "It's private right now. Only you can see it."}</p>` +
-        `<button type="button" class="cb-secondary" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button><p role="status" class="cbcp-muted" data-profile-status></p></div>`
+      ? `<div class="cbcp-own"><p><strong>This Is Your ${p.public ? "Public " : ""}Profile.</strong> ${p.public ? "Anyone can see it from chat, Live Pulls and the Leaderboard. It never shows your name, email, balance or card values." : "It's private right now. Only you and your friends can see it."}${p.hasUsername ? "" : " Pick a username on the Friends page so collectors can find you."}</p>` +
+        `<button type="button" class="cb-secondary" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button> <a class="cb-secondary" href="/friends?tab=settings">Username &amp; Privacy</a><p role="status" class="cbcp-muted" data-profile-status></p></div>`
       : "";
+    // Community row (Dec 1 2026): Add Friend / Accept / Message / Trade, by friendship state. Handles are the profile slug or friendship id.
+    const social =
+      p.friend === "friends" && p.friendId
+        ? `<button type="button" class="cb-primary" data-dm="${e(p.friendId)}">Message</button><a class="cb-secondary" href="/friends?tab=trades&amp;with=${encodeURIComponent(p.friendId)}">Trade</a>`
+        : p.friend === "incoming" && p.friendId
+          ? `<button type="button" class="cb-primary" data-accept="${e(p.friendId)}">Accept Friend Request</button>`
+          : p.friend === "outgoing"
+            ? `<button type="button" class="cb-secondary" disabled>Request Sent</button>`
+            : p.friend === "none" && p.takesRequests && p.hasUsername
+              ? `<button type="button" class="cb-primary" data-add="${e(p.slug)}">Add Friend</button>`
+              : p.friend === "no_username"
+                ? `<a class="cb-secondary" href="/friends">Pick a Username to Add Friends</a>`
+                : p.friend === "signed_out"
+                  ? `<a class="cb-secondary" href="/sign-in?return_to=${encodeURIComponent("/collector/" + p.slug)}">Sign In to Add Friend</a>`
+                  : "";
+    const block = p.friend !== "self" && p.friend !== "signed_out" ? `<button type="button" class="cb-ghost" data-block="${e(p.slug)}">Block</button>` : "";
+    const socialRow = social || block ? `<div class="cbcp-social" data-profile-social>${social}${block}<p data-social-status role="status"></p></div>` : "";
     // Badge Case (Trevor, Dec 1 2026): every badge has its own collectible art; earned ones shine, the rest wait as locked silhouettes.
     const earned = new Map(p.badges.map((b) => [b.id, b]));
     const caseGroups = [["Themed Collections", ["Collections"]], ["Pokédex Milestones", ["Pokédex"]], ["Achievements", ["Packs", "Daily", "Vault"]]] as const;
@@ -155,13 +180,23 @@ export function collectorPage(p: CollectorView | null): string {
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
     main = own +
       `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}" style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
-      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}</p></div></section>` +
+      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
+      (p.vault
+        ? `<section><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
+          (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t">${c.tier ? `<i style="--t:${TIER_COLOR[c.tier] ?? "#9aa7b3"}">${e(c.tier)}</i>` : ""}<b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +
+          (p.own && !p.vaultPublic ? `<p class="cbcp-muted">Only you can see your vault here. Friends still see your cards when building a trade.</p>` : "") + `</section>`
+        : "") +
+      `<section><div class="bcase-head"><h2>Pokédex</h2><p class="cbcp-muted"><b>${p.dex.count.toLocaleString("en-US")}</b> of ${p.dex.size.toLocaleString("en-US")} Species</p></div>` +
+        `<div class="cbcp-bar" role="img" aria-label="${p.dex.count} of ${p.dex.size} species"><i style="width:${Math.min(100, Math.round((p.dex.count / Math.max(1, p.dex.size)) * 1000) / 10)}%"></i></div>` +
+        (p.dex.recent.length ? `<h3 class="cbcp-sub">Newest Entries</h3><ul class="cbcp-dexrow">${p.dex.recent.map((d) => `<li><img src="${e(d.image ?? "")}" alt="" loading="lazy" decoding="async">#${d.dex} ${e(d.name)}</li>`).join("")}</ul>` : "") +
+        (p.dex.progress.length ? `<h3 class="cbcp-sub">Collections</h3><ul class="cbcp-colls">${p.dex.progress.map((x) => `<li class="${x.have >= x.total ? "is-done" : ""}"><b>${e(x.title)}</b><small>${x.have} of ${x.total}${x.have >= x.total ? " · Complete" : ""}</small><div class="cbcp-bar"><i style="width:${Math.round((x.have / Math.max(1, x.total)) * 100)}%"></i></div></li>`).join("")}</ul>` : "") +
+      `</section>` +
       `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.length}</b> of ${BADGE_CASE.length} Collected</p></div>${badges}</section>`;
   }
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
-    passTag() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(t&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t)}if(document.readyState==='complete')f();else addEventListener('load',f);` +
+    passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(t&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t)}if(document.readyState==='complete')f();else addEventListener('load',f);` +
     `var b=document.querySelector('[data-profile-public]');if(b)b.addEventListener('click',function(){b.disabled=true;fetch('/api/profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({public:b.dataset.profilePublic==='1'})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'');location.reload()})}).catch(function(e){b.disabled=false;document.querySelector('[data-profile-status]').textContent=e.message||'Something Went Wrong. Try Again.'})})})()</script>`;
   return page(p ? p.name : "Collector", "A Cardbit collector's profile: level, badges, best pulls and Pokédex.", body, [...STYLES, "cardbit-rewards.css"], "");
 }

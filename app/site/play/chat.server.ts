@@ -19,6 +19,7 @@ import { staffEmails } from "../shipping/staff.server";
 import { PLAN } from "./plan-brand";
 import { shownIcon } from "./pass-icons";
 import { profileLinks } from "../engage/profiles.server";
+import { displayNames } from "../engage/social/usernames.server";
 import { type FilterHit, filterMessage } from "./chat-filter.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
 
@@ -41,6 +42,14 @@ const seen = new Map<string, { room: Room; at: number }>();
 export function markSeen(customerId: string, room: Room, now = Date.now()) {
   seen.set(customerId, { room, at: now });
   if (seen.size > 5_000) for (const [k, v] of seen) if (now - v.at > ONLINE_MS) seen.delete(k);
+}
+/** Which of these customers were seen in the last minute (friends list "Online" dots). */
+export function onlineSet(customerIds: string[], now = Date.now()) {
+  return new Set(customerIds.filter((id) => { const v = seen.get(id); return !!v && now - v.at <= ONLINE_MS; }));
+}
+/** Customers seen in a room in the last minute, newest first ("Who's Here" in the chat header). */
+export function onlineIn(room: Room, now = Date.now(), limit = 60) {
+  return [...seen].filter(([, v]) => now - v.at <= ONLINE_MS && (room === "main" || v.room === room)).sort((a, b) => b[1].at - a[1].at).slice(0, limit).map(([k]) => k);
 }
 export function onlineCounts(now = Date.now()) {
   let main = 0, club = 0;
@@ -116,8 +125,14 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     quoted.length ? (await db.siteChatMessage.findMany({ where: { id: { in: quoted }, deletedAt: null }, select: { id: true } })).map((r) => r.id) : [],
   );
   // F4: names link to public collector profiles (staff and private profiles get no link).
-  const links = await profileLinks(db, rows.filter((r) => r.badge !== "staff").map((r) => r.customerId)).catch(() => new Map<string, string>());
-  return rows.reverse().map(({ customerId, iconColor, replyToId, replyName, replyBody, ...r }) => {
+  const authors = rows.filter((r) => r.badge !== "staff").map((r) => r.customerId);
+  const links = await profileLinks(db, authors).catch(() => new Map<string, string>());
+  // Usernames (Dec 1 2026): show each author's current name, so a rename or a staff reset applies to old messages too.
+  const names = await displayNames(db, authors).catch(() => new Map<string, string>());
+  // Blocked collectors' messages are hidden from the person who blocked them.
+  const blocked = viewerId ? new Set((await db.siteBlock.findMany({ where: { blockerId: viewerId }, select: { blockedId: true } })).map((b) => b.blockedId)) : new Set<string>();
+  return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, ...r }) => {
+    if (r.badge !== "staff" && names.has(customerId)) r.name = names.get(customerId)!;
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
     const profile = r.badge === "staff" ? null : links.get(customerId) ?? null;
     const reply = replyToId ? (live.has(replyToId) ? { id: replyToId, name: replyName, body: replyBody } : { id: replyToId, name: null, body: null, removed: true }) : null;
@@ -191,7 +206,7 @@ export async function sendMessage(
       data: {
         room,
         customerId: v.id,
-        name: access.staff ? "Cardbit Staff" : alias(v.id),
+        name: access.staff ? "Cardbit Staff" : (await displayNames(tx, [v.id])).get(v.id) ?? alias(v.id),
         iconId,
         iconColor: profile?.iconColor ?? defaultColor(v.id),
         badge: access.staff ? "staff" : access.tier,

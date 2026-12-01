@@ -518,6 +518,9 @@ const PAGE_COPY = {
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...PLAYED_CARDS[name]);
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(MULTI_PACK[name] || []));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(FEATURES[name] || []));
+// Usernames, friends, friend chat and card-for-card trades (Trevor, Dec 1 2026): Terms 7.1/7.5/8.1, chat rules, Privacy, How It Works.
+const SOCIAL = JSON.parse(readFileSync(join(here, 'patches/social.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(SOCIAL[name] || []));
 // Top-up bonus: only the $500 package has a bonus, capped at 5% (Trevor, Dec 1 2026). Must run last (Last Updated date).
 const TOPUP_BONUS = JSON.parse(readFileSync(join(here, 'patches/topup-bonus.json'), 'utf8'));
 for (const name of Object.keys(TOPUP_BONUS)) (name.endsWith('.html') ? PAGE_COPY : PATCHES)[name].push(...TOPUP_BONUS[name]);
