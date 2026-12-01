@@ -544,14 +544,23 @@
     setTimeout(place, 600);
     root.querySelector('.cb-chat-btn').addEventListener('click', () => setOpen(!open, true));
     document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !open) return;
+      if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
+      // Escape belongs to whatever is on top: a modal, a spin, the bell or account menu, Ask Latch. Only close the
+      // chat when focus is in the chat (or nowhere) and nothing else is open (Dec 1 2026 chat-open audit).
+      // e.target = what had focus when Escape was pressed (another handler may already have moved focus).
+      const a = e.target;
+      if (a && a !== document.body && a !== document.documentElement && !root.contains(a)) return;
+      if (document.querySelector('dialog[open],html.cbr-lock-scroll,.cbfr-confirm,.cbb-panel:not([hidden]),.cb-help.is-open,.cb-launch.is-open')) return;
       if (menu) { menu = null; paint(); } else setOpen(false, true);
-    });
+    }, true); // capture: look before the menu/modal's own Escape handler closes it
     root.addEventListener('change', e => {
       if (e.target.matches('[data-chat-pulls]')) { showPulls = e.target.checked; store.set('pulls', showPulls); pullsAt = 0; load(); }
     });
     root.addEventListener('click', async e => {
       const t = e.target;
+      // Tablets and small laptops: the open chat floats over the page with a dimmed backdrop (the root's ::before).
+      // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
+      if (t === root && open) return setOpen(false, false);
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
       const jump = t.closest('.cb-chat-jump');
       if (jump) { const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; unseenBelow = 0; jump.hidden = true; return; }

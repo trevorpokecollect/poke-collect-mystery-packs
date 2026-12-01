@@ -344,7 +344,14 @@
     if (s < 86400) return Math.floor(s / 3600) + 'h Ago';
     return Math.floor(s / 86400) + 'd Ago';
   }
-  function packId() {
+  // The pack's id (cobalt, prism, gold, ember, amethyst) from the page itself. The address uses the friendly name
+  // (/packs/mystery), which is not the id the feed stores, so ?pack=mystery found nothing and the box stayed hidden
+  // on every pack but Gold (Dec 1 2026).
+  function packId(detail) {
+    const fromPage = detail?.querySelector('[data-cbm-qty]')?.getAttribute('data-cbm-qty') ||
+      (detail?.querySelector('a[data-cb-route^="packs/"][data-cb-route*="/pool"]')?.getAttribute('data-cb-route') || '').split('/')[1] ||
+      detail?.querySelector('a[data-cb-route^="demo/"]')?.getAttribute('data-cb-route')?.split('/')[1] || '';
+    if (fromPage) return decodeURIComponent(fromPage);
     const m = location.pathname.match(/^\/packs\/([^/]+)\/?$/);
     return m ? decodeURIComponent(m[1]) : '';
   }
@@ -357,30 +364,52 @@
     if (wide.matches && stage) { if (box.parentElement !== detail) detail.appendChild(box); }
     else if (box.previousElementSibling !== detail) detail.after(box);
   }
+  // Staff only: "Demo Pulls" fills the box with pretend pulls to test the layout. The server decides who is staff and
+  // only then sends demo rows; they are labeled "Demo — no purchase" and never shown to customers.
+  const DEMO_KEY = 'cbr-pp-demo';
+  const demoWanted = () => { try { return /[?&]demo-pulls=1\b/.test(location.search) || sessionStorage.getItem(DEMO_KEY) === '1'; } catch { return false; } };
+  const setDemo = on => { try { if (on) sessionStorage.setItem(DEMO_KEY, '1'); else sessionStorage.removeItem(DEMO_KEY); } catch { /* private mode */ } };
+  async function fillPackPulls(box) {
+    const id = box.dataset.pack;
+    const wantDemo = demoWanted();
+    try {
+      const res = await fetch('/api/recent?limit=12&staff=1&pack=' + encodeURIComponent(id) + (wantDemo ? '&demo=1' : ''), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!res.ok || !box.isConnected) return;
+      const data = await res.json();
+      const staff = data?.staff === true, demo = staff && data?.demo === true;
+      const pulls = (Array.isArray(data?.pulls) ? data.pulls : []).filter(p => safeSrc(p?.image) && (demo ? p.demo === true : !p.demo)).slice(0, 12);
+      // Customers: nothing until there is a real pull. Staff: always shown, so the empty state can be checked too.
+      if (!pulls.length && !staff) { box.hidden = true; return; }
+      const toggle = staff ? '<button type="button" class="cbr-pp-demo-btn" data-cbr-pp-demo aria-pressed="' + demo + '">' + (demo ? 'Show Real Pulls' : 'Demo Pulls') + '</button>' : '';
+      const ribbon = demo ? '<p class="cbr-pp-demo-note" role="note"><b>Demo — no purchase.</b> Pretend pulls for staff layout testing. Customers never see these.</p>' : '';
+      box.classList.toggle('is-demo', demo);
+      box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">Recent Pulls' + (demo ? ' <span class="cbr-pp-demo-tag">Demo</span>' : '') + '</h2>' + toggle + '</div>' + ribbon +
+        (pulls.length ? '<ul class="cbr-pp-list">' + pulls.map(p => {
+          const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
+          return '<li class="cbr-pp-item" style="--cbr-pp-tier:' + color + '"><img src="' + esc(safeSrc(p.image)) + '" alt="" loading="lazy" decoding="async" width="72" height="100">' +
+            '<span class="cbr-pp-name">' + esc(p.name) + '</span><span class="cbr-pp-meta"><b>' + esc(NAMES[r] || p.tier || '') + '</b> · ' + esc(demo ? 'Demo' : agoText(p.at)) + '</span></li>';
+        }).join('') + '</ul>' : '<p class="cbr-pp-empty">No Pulls From This Pack Yet.</p>');
+      box.hidden = false;
+      box.querySelector('[data-cbr-pp-demo]')?.addEventListener('click', () => {
+        setDemo(!demo);
+        if (demo && /[?&]demo-pulls=1\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('demo-pulls'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+        fillPackPulls(box);
+      });
+    } catch { /* nothing shows without the feed */ }
+  }
   async function mountPackPulls(detail) {
     if (detail.dataset.cbPackPulls) return;
-    const id = packId();
+    const id = packId(detail);
     if (!id) return;
     detail.dataset.cbPackPulls = '1';
     const box = document.createElement('section');
     box.className = 'cbr-pack-pulls';
     box.setAttribute('aria-label', 'Recent Pulls From This Pack');
     box.hidden = true;
+    box.dataset.pack = id;
     box.__detail = detail;
     placePackPulls(box);
-    try {
-      const res = await fetch('/api/recent?limit=12&pack=' + encodeURIComponent(id), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      if (!res.ok) return;
-      const data = await res.json();
-      const pulls = (Array.isArray(data?.pulls) ? data.pulls : []).filter(p => safeSrc(p?.image)).slice(0, 12);
-      if (!pulls.length) return;
-      box.innerHTML = '<h2 class="cbr-pp-title">Recent Pulls</h2><ul class="cbr-pp-list">' + pulls.map(p => {
-        const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
-        return '<li class="cbr-pp-item" style="--cbr-pp-tier:' + color + '"><img src="' + esc(safeSrc(p.image)) + '" alt="" loading="lazy" decoding="async" width="72" height="100">' +
-          '<span class="cbr-pp-name">' + esc(p.name) + '</span><span class="cbr-pp-meta"><b>' + esc(NAMES[r] || p.tier || '') + '</b> · ' + esc(agoText(p.at)) + '</span></li>';
-      }).join('') + '</ul>';
-      box.hidden = false;
-    } catch { /* nothing shows without the feed */ }
+    fillPackPulls(box);
   }
   wide.addEventListener?.('change', () => document.querySelectorAll('.cbr-pack-pulls').forEach(placePackPulls));
 

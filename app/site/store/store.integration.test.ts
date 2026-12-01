@@ -9,7 +9,7 @@ import { giveDemoPacks, wipeDemo } from "../core/demo.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { setLimit, startCoolOff } from "../play/limits.server";
 import { distinctDraw, fairView, packProof, rotateSeed, setClientSeed, sha256 } from "../play/fair.server";
-import { DEFAULT_TIERS, drawCopies, recentPulls, singleKey, storeAction, storeState, StoreError, tierFor, tierRules } from "./store.server";
+import { DEFAULT_TIERS, demoPackPulls, drawCopies, recentPulls, singleKey, storeAction, storeState, StoreError, tierFor, tierRules } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -368,6 +368,24 @@ describe.skipIf(!url)("site store", () => {
     await db.siteOpening.updateMany({ data: { demo: true } });
     expect(await recentPulls(db)).toHaveLength(0); // demo never shows
     expect(r).toBeTruthy();
+  });
+
+  it("pack page Recent Pulls: filters by pack id; staff demo pulls are labeled and write nothing", async () => {
+    for (const [i, name] of ["Mew", "Mewtwo", "Ditto"].entries())
+      await receiveSiteIntake(db, { ...card(`st:dp${i}`, 1, name), title: `${name} - ${i + 1}/100`, number: `${i + 1}/100`, image: "https://img.test/x.jpg", priceBits: 500 * (i + 1), buybackBits: 400 * (i + 1) });
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1 } });
+    await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
+    expect(await recentPulls(db, 12, "cobalt")).toHaveLength(1);
+    expect(await recentPulls(db, 12, "mystery")).toHaveLength(0); // the page's friendly name is not the pack id
+    const before = { openings: await db.siteOpening.count(), copies: await db.siteCopy.findMany({ orderBy: { id: "asc" } }) };
+    const demo = await demoPackPulls(db, "cobalt");
+    expect(demo).toHaveLength(2); // one per printing still in the pool
+    expect(demo.every((p) => p.demo === true && p.collector === null && p.id.startsWith("demo-") && p.packId === "cobalt")).toBe(true);
+    expect(await demoPackPulls(db, "nope")).toEqual([]);
+    expect(await db.siteOpening.count()).toBe(before.openings); // nothing written
+    expect(await db.siteCopy.findMany({ orderBy: { id: "asc" } })).toEqual(before.copies);
+    expect(await recentPulls(db, 12, "cobalt")).toHaveLength(1); // the real feed never includes demo rows
   });
 
   it("portfolio: held copies grouped by identity key, buyback bits, market only when approved", async () => {

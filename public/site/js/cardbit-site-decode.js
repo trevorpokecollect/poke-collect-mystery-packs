@@ -426,7 +426,9 @@
     }
     // Taps count anywhere on the page (not just the stage, which can sit partly off screen), except on
     // controls, links, form fields, the header and the chat. Only while the opening is mostly in view.
-    const IGNORE = 'button,a,input,textarea,select,label,summary,[role=button],[contenteditable],header,nav,dialog,.cb-chat,[class*="cb-chat"]';
+    // Never a [class*=...] match here: an open chat puts "cb-chat-open" on <html>, which matched every tap on the
+    // page, so "Tap for Next Card / Results" did nothing while chat was open (Trevor, Dec 1 2026).
+    const IGNORE = 'button,a,input,textarea,select,label,summary,[role=button],[contenteditable],header,nav,dialog,.cb-chat,.cb-chat-btn,.cb-chat-rail,.cb-help,.cb-launch,.cbb-panel';
     const inView = () => { if (!root.isConnected) return false; const r = stage.getBoundingClientRect(); const vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); return vis > Math.min(r.height, innerHeight) * .35; };
     const pageTap = e => !S.destroyed && !e.target.closest?.(IGNORE) && (stage.contains(e.target) || inView());
     on(document, 'click', e => { if (tapRes && e.button === 0 && pageTap(e)) tapRes(); });

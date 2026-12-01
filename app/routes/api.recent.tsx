@@ -1,10 +1,23 @@
 // GET /api/recent?limit=12[&hit=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
 // never sealed or unopened packs. Each pull carries the anonymous "Collector XXXX" badge (icon, frame, profile link)
 // for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails, real names or values.
+// Staff only (Dec 1 2026): &demo=1 with &pack= returns pretend pulls ({ demo: true }) so the pack page's Recent Pulls
+// layout can be tested; the page labels them "Demo — no purchase". Everyone else gets the real feed, demo ignored.
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
+import { currentStaffCandidate } from "../site/core/auth.server";
+import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
-import { latestHit, recentPulls } from "../site/store/store.server";
+import { demoPackPulls, latestHit, recentPulls } from "../site/store/store.server";
+
+/** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
+async function isStaff(request: Request) {
+  try {
+    return !!(await staffUser(request, (r) => currentStaffCandidate(db, r)));
+  } catch {
+    return false;
+  }
+}
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -12,6 +25,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const limit = Number(params.get("limit") || 12);
   // F9: ?pack=<id> narrows the feed to one pack (the pack page's Recent Pulls).
   const pack = (params.get("pack") || "").slice(0, 80) || undefined;
+  if (pack && params.get("staff") === "1") {
+    // The pack page asks once whether to show the staff-only Demo Pulls switch. Private: never cached.
+    const staff = await isStaff(request);
+    const body = staff && params.get("demo") === "1" ? { pulls: await demoPackPulls(db, pack), demo: true, staff } : { pulls: await recentPulls(db, limit, pack), staff };
+    return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" } });
+  }
   // ?hit=1 adds latestHit: the newest Epic or Legendary pull, for the home page's Latest Hit tile.
   const [pulls, hit] = await Promise.all([recentPulls(db, limit, pack), params.get("hit") === "1" ? latestHit(db) : Promise.resolve(undefined)]);
   return new Response(JSON.stringify(hit === undefined ? { pulls } : { pulls, latestHit: hit }), {

@@ -43,6 +43,14 @@ html.cb-chat-open .cb-chat-btn{display:none}
   10%{transform:none;box-shadow:0 10px 30px #000a,0 0 0 12px #00e6e100}
 }
 @media (prefers-reduced-motion:reduce){.cb-chat-rail{animation:none}.cb-chat-btn>svg{transition:none}.cb-chat-btn{animation:none!important}}
+/* 641-1179px: the panel floats over the page, so dim the rest and make a click there close the chat (the script
+   treats a click on .cb-chat itself, i.e. this backdrop, as Close). Before this, controls under the panel, like the
+   reveal's Sound button and the header links, looked clickable but did nothing (Dec 1 2026 chat-open audit). */
+@media (min-width:641px) and (max-width:1179px){
+  html.cb-chat-open .cb-chat::before{content:"";position:fixed;inset:0;z-index:940;background:#03080acc;cursor:pointer;animation:cb-chat-dim .2s ease-out}
+  @keyframes cb-chat-dim{from{opacity:0}to{opacity:1}}
+}
+@media (min-width:641px) and (max-width:1179px) and (prefers-reduced-motion:reduce){html.cb-chat-open .cb-chat::before{animation:none}}
 @media (min-width:1180px){
   html.cb-chat-open body{margin-left:calc(340px + 24px)!important;transition:margin-left .22s ease-out}
   html.cb-chat-open .cbg-shortcut{left:calc(340px + 24px + 15px)!important}

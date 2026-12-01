@@ -568,6 +568,38 @@ export async function latestHit(db: PrismaClient) {
   return { id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: c.pulledTier, packId: o.packId, at: o.revealedAt!.toISOString() };
 }
 
+/**
+ * Staff-only layout test for a pack page's Recent Pulls (Trevor, Dec 1 2026). Builds pretend pulls from cards that
+ * are in this pack's pool right now (any stock if the pool is empty), with made-up times. Writes nothing, owns
+ * nothing, and every row carries demo: true so the page labels it "Demo — no purchase". Never call this for a
+ * customer: api.recent only does after the staff gate.
+ */
+export async function demoPackPulls(db: PrismaClient, packId: string, count = 12) {
+  const take = Math.min(Math.max(Math.floor(count) || 12, 1), 12);
+  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, tierRules: true } });
+  if (!pack) return [];
+  const rules = tierRules(pack.tierRules);
+  let copies = await db.siteCopy.findMany({ where: { packId, status: "POOLED", image: { not: null } }, take: 80 });
+  if (!copies.length) copies = await db.siteCopy.findMany({ where: { image: { not: null }, kind: "card" }, orderBy: { updatedAt: "desc" }, take: 80 });
+  if (!copies.length) return [];
+  const prices = await pricesFor(db, copies.map(pk));
+  const views = copies.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
+  // One of each printing, spread across tiers (best first) so every tier color shows up in the layout.
+  const seen = new Set<string>();
+  const uniq = views.filter((v) => { const k = `${v.name}|${v.set}|${v.number}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const byTier = new Map<string, typeof uniq>();
+  for (const v of uniq) { const t = v.tier || "Common"; byTier.set(t, [...(byTier.get(t) ?? []), v]); }
+  const order = [...rules].sort((a, b) => b.min - a.min).map((r) => r.name);
+  const picks: typeof uniq = [];
+  while (picks.length < take && [...byTier.values()].some((l) => l.length)) {
+    for (const t of order) { const l = byTier.get(t); if (l?.length && picks.length < take) picks.push(l.shift()!); }
+    for (const [t, l] of byTier) if (!order.includes(t) && l.length && picks.length < take) picks.push(l.shift()!);
+  }
+  const mins = [1, 4, 9, 17, 26, 38, 55, 80, 125, 190, 300, 460];
+  const now = Date.now();
+  return picks.map((v, i) => ({ id: `demo-${i}`, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, packId, at: new Date(now - mins[i] * 60_000).toISOString(), collector: null, reactions: null, demo: true as const }));
+}
+
 /** Live Pulls feed: recent revealed, paid, non-demo pack pulls. Card fields only, no customer data. */
 export async function recentPulls(db: PrismaClient, limit = 12, packId?: string) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);
