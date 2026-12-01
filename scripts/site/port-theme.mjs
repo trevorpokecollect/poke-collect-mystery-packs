@@ -387,6 +387,9 @@ for (const name of Object.keys(HELD_ONLY)) (PATCHES[name] ||= []).push(...HELD_O
 // Provably Fair badge on every pack page (Trevor, Nov 30 2026), linking to /verified-shuffle?pack=<id>. Applied after the held-only pairs.
 const PROVABLY_FAIR = JSON.parse(readFileSync(join(here, 'patches/provably-fair.json'), 'utf8'));
 for (const name of Object.keys(PROVABLY_FAIR)) (PATCHES[name] ||= []).push(...PROVABLY_FAIR[name]);
+// Pre-launch UI polish (Trevor, Dec 1 2026: U1–U3, U5–U13, U16), applied after every earlier patch.
+const UI_POLISH = JSON.parse(readFileSync(join(here, 'patches/ui-polish.json'), 'utf8'));
+for (const name of Object.keys(UI_POLISH)) (PATCHES[name] ||= []).push(...UI_POLISH[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [

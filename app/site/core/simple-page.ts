@@ -9,8 +9,10 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 const backBar = (href: string) =>
   `<nav class="sp-top" aria-label="Back"><a class="sp-back" href="${esc(href)}" onclick="try{if(history.length>1&&document.referrer&&new URL(document.referrer).origin===location.origin&&new URL(document.referrer).pathname!==location.pathname){history.back();return false}}catch(e){}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span></a></nav>`;
 
-export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false } = {}) {
-  const back = opts.back === false ? "" : backBar(opts.back || "/");
+/** `chrome`: the full site header (pages.server.ts siteHeader) in place of the Back bar and the logo in the card
+ *  (Trevor, Dec 1 2026, U9: Pack Pass should feel like part of the site). The caller adds its stylesheets. */
+export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false; chrome?: string; footer?: string } = {}) {
+  const back = opts.chrome ? `<div id="cardbit-store" data-mode="site" class="cb-standalone sp-chrome">${opts.chrome}</div>` : opts.back === false ? "" : backBar(opts.back || "/");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Cardbit</title><meta name="robots" content="noindex">${protectionScript()}${pulseTag()}${extraHead}
 <style>
@@ -33,7 +35,8 @@ label{display:block;font-weight:700;font-size:.875rem;margin:14px 0 6px;color:#d
 .sp-back{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px 0 10px;border-radius:999px;border:1px solid #2b4448;background:#13262a;color:var(--ink);font:800 1rem 'Cardbit Outfit',system-ui,sans-serif;text-decoration:none}
 .sp-back svg{color:var(--accent)}.sp-back:hover,.sp-back:focus-visible{border-color:var(--accent)}.sp-back:active{transform:scale(.96)}
 body:has(.sp-top){padding-top:calc(72px + env(safe-area-inset-top,0px))}
-</style></head><body>${back}<main><a href="/" aria-label="Cardbit Home"><img class="brand" alt="cardbit" src="/site/assets/cardbit-brand-lockup.webp" width="130" height="26"></a>${inner}</main></body></html>`;
+body:has(.sp-chrome){display:block;padding:0 0 48px}body:has(.sp-chrome) main{margin:24px auto 0;width:calc(100% - 32px)}#cardbit-store.sp-chrome,#cardbit-store.sp-foot{width:100%;min-height:0;margin:0}#cardbit-store.sp-chrome{position:sticky;top:0;z-index:50}#cardbit-store.sp-foot{margin-top:48px}
+</style></head><body>${back}<main id="cbp-main" tabindex="-1">${opts.chrome ? "" : `<a href="/" aria-label="Cardbit Home"><img class="brand" alt="cardbit" src="/site/assets/cardbit-brand-lockup.webp" width="130" height="26"></a>`}${inner}</main>${opts.footer ? `<div id="cardbit-store" data-mode="site" class="cb-standalone sp-foot">${opts.footer}</div>` : ""}</body></html>`;
 }
 
 export const htmlResponse = (s: string, status = 200, headers: Record<string, string> = {}) =>

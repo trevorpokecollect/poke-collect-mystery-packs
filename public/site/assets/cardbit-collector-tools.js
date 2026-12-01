@@ -2,8 +2,8 @@
 (function(root) {
   'use strict';
   const normalize = root.CardbitCollectorRules.normalize;
-  const fields = {availability:'Availability', edition:'Pack edition', tier:'Pool tier', set:'Set',
-    rarity:'Printed rarity', language:'Language', finish:'Finish', condition:'Condition', kind:'Format'};
+  const fields = {availability:'Availability', edition:'Pack Edition', tier:'Pool Tier', set:'Set',
+    rarity:'Printed Rarity', language:'Language', finish:'Finish', condition:'Condition', kind:'Format'};
   const languages = {en:'English',ja:'Japanese',jp:'Japanese'};
   const tierOrder = ['Legendary','Epic','Rare','Uncommon','Common'];
   const bands = [['Under 500','','499'],['500–2,499','500','2499'],['2,500–9,999','2500','9999'],['10,000+','10000','']];
@@ -12,7 +12,7 @@
 
   function listing(card,price,extra={}) {
     const values = {set:card.set || card.setName, rarity:card.rarity, language:languages[card.language] || card.language,
-      finish:card.printing, condition:card.condition, kind:card.kind==='slab'?'Graded slabs':'Singles', ...extra};
+      finish:card.printing, condition:card.condition, kind:card.kind==='slab'?'Graded Slabs':'Singles', ...extra};
     return {card,price:Number.isSafeInteger(price) && price>=0 ? price : null,values,
       text:normalize([card.name,card.title,card.number,card.language,...Object.values(values)].filter(Boolean).join(' '))};
   }
@@ -57,7 +57,7 @@
     const {esc,icon}=ctx, chase=mode==='chase', key='cardbit:catalog-filters:v2:'+mode;
     const keys=Object.keys(fields).filter(k=>chase ? /* SITE */ !['kind','tier'].includes(k) : !['edition','tier'].includes(k));
     /* SITE */ const start=()=>({...defaults(),sort:chase?'high':'featured'});
-    const state=start(), size=chase?12:20;
+    const state=start(), size=chase?12:20, showAll=new Set(); /* SITE U16 */
     let expanded=false;
     function persist(){try{sessionStorage.setItem(key,JSON.stringify(state));}catch{}}
     try {
@@ -67,8 +67,8 @@
         if(old) {
           saved={...old,selected:{}};
           for(const k of ['set','finish','language'])if(old[k])saved.selected[k]=[k==='language' ? languages[old[k]]||old[k] : old[k]];
-          if(old.kind==='slab'||old.kind==='single')saved.selected.kind=[old.kind==='slab'?'Graded slabs':'Singles'];
-          if(old.stock)saved.selected.availability=['In stock'];
+          if(old.kind==='slab'||old.kind==='single')saved.selected.kind=[old.kind==='slab'?'Graded Slabs':'Singles'];
+          if(old.stock)saved.selected.availability=['In Stock'];
         }
       }
       if(saved) {
@@ -82,14 +82,14 @@
     const attr=(k,v)=>' data-'+k+'="'+esc(v)+'"';
     const cmd=(k,label,attrs='',cls='')=>'<button type="button" class="'+cls+'" data-cb-do="cf-'+k+'"'+attrs+'>'+label+'</button>';
     const panel=()=>ctx.root()?.querySelector('[data-catalog="'+mode+'"]');
-    const priceLabel=chase?'Sell-back value':'Purchase price';
+    const priceLabel=chase?'Sell-Back Value':'Purchase Price';
     function entries(){return Object.entries(state.selected).flatMap(([k,values])=>values.map(value=>[k,value]));}
     function activeCount(){return entries().length+Number(!!(state.min||state.max))+Number(state.wanted);}
     function chips(){
       const out=entries().map(([k,v])=>cmd('remove',esc(v)+' ×',attr('group',k)+attr('value',v)+' aria-label="Remove '+esc(fields[k]+' '+v)+'"','cf-chip'));
       if(state.min||state.max)out.push(cmd('unprice',esc((state.min||'0')+'–'+(state.max||'any')+' Cardbits')+' ×','','cf-chip'));
-      if(state.wanted)out.push(cmd('unwant','My want list ×','','cf-chip'));
-      if(out.length||state.q)out.push(cmd('clear','Clear all','','cf-clear'));
+      if(state.wanted)out.push(cmd('unwant','My Want List ×','','cf-chip'));
+      if(out.length||state.q)out.push(cmd('clear','Clear All','','cf-clear'));
       return out.join('');
     }
     function group(k,options) {
@@ -97,23 +97,25 @@
         k==='tier' && tierOrder.includes(a) && tierOrder.includes(b) ? tierOrder.indexOf(a)-tierOrder.indexOf(b) : a.localeCompare(b));
       if(!values.length && k!=='availability')return '';
       const selected=state.selected[k]||[], title=fields[k];
-      return '<details class="cf-group"'+(['availability','set','edition'].includes(k)||selected.length?' open':'')+'><summary>'+title+'</summary>'+
+      const all=showAll.has(k), many=['set','rarity'].includes(k)&&values.length>8; /* SITE U16 */
+      return '<details class="cf-group'+(all?' cf-all':'')+'"'+(['availability','set','edition'].includes(k)||selected.length?' open':'')+'><summary>'+title+'</summary>'+
         (['set','rarity'].includes(k)?'<input class="cf-find" type="search" data-cf-find="'+k+'" aria-label="Search '+title.toLowerCase()+' options" placeholder="Search '+title.toLowerCase()+'">':'')+
         '<div class="cf-options">'+values.map(v=>'<label><input type="checkbox" data-cf-group="'+k+'" value="'+esc(v)+'"'+
           (selected.includes(v)?' checked':'')+'><span>'+esc(v)+'</span><small aria-hidden="true">'+(options.get(v)?.size||0)+'</small></label>').join('')+'</div>'+
-        (k==='availability'&&chase?'<label class="cf-wanted"><input type="checkbox" data-cf-wanted'+(state.wanted?' checked':'')+'>My want list</label>':'')+
+        (many?'<button type="button" class="cf-showall" data-cb-do="cf-showall" data-group="'+k+'" data-count="'+values.length+'" aria-expanded="'+all+'">'+(all?'Show Fewer':'Show All '+values.length)+'</button>':'')+
+        (k==='availability'&&chase?'<label class="cf-wanted"><input type="checkbox" data-cf-wanted'+(state.wanted?' checked':'')+'>My Want List</label>':'')+
         '</details>';
     }
     function results(model) {
       const n=model.hits.length,last=Math.max(1,Math.ceil(n/size));state.page=Math.min(state.page,last);
-      if(!n)return '<p role="status" class="cf-count">0 results</p><section class="cf-empty"><h2>No matching cards</h2><p>'+
+      if(!n)return '<p role="status" class="cf-count">0 results</p><section class="cf-empty"><h2>No Matching Cards</h2><p>'+
         (model.invalid?'Enter a valid Cardbits range. The minimum must be less than or equal to the maximum.':'Try another search or clear a filter.')+
-        '</p>'+cmd('clear','Clear filters','','cb-secondary')+'</section>';
+        '</p>'+cmd('clear','Clear Filters','','cb-secondary')+'</section>';
       const start=chase?0:(state.page-1)*size, end=Math.min(n,state.page*size);
       const unit=chase?'printing':'card';
       return '<p class="cf-count" role="status">'+(start+1)+'–'+end+' of '+n.toLocaleString('en-US')+' '+unit+(n===1?'':'s')+'</p><div class="'+
         (chase?'ct-chase-grid':'cb-card-grid')+'">'+model.hits.slice(start,end).map(tile).join('')+'</div>'+
-        (chase ? end<n?cmd('more','Show more printings','','cb-secondary ct-more'):'' : last>1?'<div class="cb-pager">'+
+        (chase ? end<n?cmd('more','Show More Printings','','cb-secondary ct-more'):'' : last>1?'<div class="cb-pager">'+
         cmd('prev','Previous',state.page===1?' disabled':'','cb-secondary')+'<span>Page '+state.page+' of '+last+'</span>'+
         cmd('next','Next',state.page===last?' disabled':'','cb-secondary')+'</div>':'');
     }
@@ -125,9 +127,9 @@
       return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1><div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
         '<input type="search" data-cf-query aria-label="Search cards" placeholder="Search cards, numbers, or sets" value="'+esc(state.q)+'"></label>'+
         cmd('toggle','Filters'+(count?' ('+count+')':''),' aria-controls="cf-sidebar" aria-expanded="'+expanded+'"','cf-toggle')+
-        '<label class="cf-sort">Sort<select data-cf-sort>'+/* SITE */(chase?[['high','Cardbits: High to Low'],['low','Cardbits: Low to High'],['featured','Featured'],['az','Name A–Z']]:[['featured','Featured'],['az','Name A–Z'],['low','Price: low to high'],['high','Price: high to low']]).map(([k,v])=>'<option value="'+k+'"'+(state.sort===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
+        '<label class="cf-sort">Sort<select data-cf-sort>'+/* SITE */(chase?[['high','Cardbits: High to Low'],['low','Cardbits: Low to High'],['featured','Featured'],['az','Name A–Z']]:[['featured','Featured'],['az','Name A–Z'],['low','Price: Low to High'],['high','Price: High to Low']]).map(([k,v])=>'<option value="'+k+'"'+(state.sort===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
         '<div class="cf-layout"><aside id="cf-sidebar" class="cf-sidebar" data-expanded="'+expanded+'" aria-label="'+title+' filters"><h2>Filters</h2>'+range+
-        keys.map(k=>group(k,model.options[k])).join('')+cmd('done','Show results','','cb-primary cf-done')+'</aside>'+
+        keys.map(k=>group(k,model.options[k])).join('')+cmd('done','Show Results','','cb-primary cf-done')+'</aside>'+
         '<section class="cf-list" aria-label="Card results"><div class="cf-chips" data-cf-chips>'+chips()+'</div><div data-cf-results>'+results(model)+'</div></section></div></div>';
     }
     function update() {
@@ -168,6 +170,11 @@
     function click(el) {
       const box=panel();if(!box||!box.contains(el)||!el.dataset.cbDo.startsWith('cf-'))return false;
       const action=el.dataset.cbDo.slice(3),toggle=box.querySelector('.cf-toggle');
+      if(action==='showall'){ /* SITE U16: list every option instead of a short scroll box */
+        const k=el.dataset.group,on=!showAll.has(k);if(on)showAll.add(k);else showAll.delete(k);
+        el.closest('.cf-group')?.classList.toggle('cf-all',on);el.setAttribute('aria-expanded',String(on));
+        el.textContent=on?'Show Fewer':'Show All '+el.dataset.count;return true;
+      }
       if(action==='toggle'||action==='done'){
         expanded=action==='toggle'&&!expanded;box.querySelector('.cf-sidebar').dataset.expanded=String(expanded);
         toggle.setAttribute('aria-expanded',String(expanded));if(!expanded)toggle.focus();return true;
@@ -243,7 +250,7 @@
           const variants=(sources.length?sources:[{card:row.card}]).map(({card,pack})=>{
             const available=sources.length>0;
             return catalog.listing(card,available ? ctx.cardBuyback(card).amount : null,{
-              availability:available ? pack?'In a pack':'Available single' : 'Unavailable',
+              availability:available ? pack?'In a Pack':'Available Single' : 'Unavailable',
               edition:pack?packTitle(pack):'',tier:pack?card.tier:''
             });
           });
@@ -265,7 +272,7 @@
     }
     /* SITE */ function siteChaseTile(row,variants,price,c,index){
       const editions=[...new Set(variants.map(v=>v.values.edition).filter(Boolean))];
-      const single=variants.some(v=>v.values.availability==='Available single');
+      const single=variants.some(v=>v.values.availability==='Available Single');
       const where=[editions.length===1?editions[0]:editions.length?'In '+editions.length+' Packs':'',single?'Single Available':''].filter(Boolean).join(' · ')||'Unavailable';
       const lang=language(c), details=[c.set,c.number,c.printing,lang!=='English'?lang:''].filter(Boolean).join(' · ');
       if(ctx.productCard)return ctx.productCard(c,{route:'chase/'+enc(row.key),value:price==null?null:price,valueNote:'Offer Unavailable',eager:index<15,cls:'ct-chase-tile',

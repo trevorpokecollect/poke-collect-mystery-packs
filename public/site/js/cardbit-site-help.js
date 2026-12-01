@@ -233,8 +233,11 @@
   // Stack above the Daily Rewards launcher (or anything else fixed in the bottom-right corner).
   function dock() {
     const launch = document.querySelector('.cb-launch');
+    // Measured from the launcher's own size and resting offset (not its live position), so the footer lift that
+    // moves both widgets together (cardbit-site-play.js, --cb-foot-lift) never counts twice.
     const r = launch && launch.getClientRects().length ? launch.getBoundingClientRect() : null;
-    const lift = r && r.height ? Math.max(0, window.innerHeight - r.top) + 12 : 0;
+    const base = r && r.height ? parseFloat(getComputedStyle(launch).bottom) || 16 : 0;
+    const lift = r && r.height ? Math.round(base + r.height + 12) : 0;
     root.style.setProperty('--cb-help-lift', lift + 'px');
   }
 

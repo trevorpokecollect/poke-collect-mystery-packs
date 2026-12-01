@@ -221,6 +221,42 @@
       focusId = null;
     }
     if (data.style) stylePanel(panel, data.style, icons, data.avatar.iconId);
+    tabs(root, !!data.style);
+  }
+
+  /* One picker with tabs (Trevor, Dec 1 2026, U10): Icon / Emote / Sleeve / Reveal instead of the BitBot grid,
+     the emote grid and the opening style stacked one after another. The pieces stay where they are; the
+     section's data-rw-tab picks which one shows (CSS in cardbit-site.css). The tab is remembered per browser. */
+  const TABS = [['icon', 'Icon'], ['emote', 'Emote'], ['sleeve', 'Sleeve'], ['reveal', 'Reveal']];
+  function tabs(root, hasStyle) {
+    const sec = root.querySelector('[data-rw-icon-panel]');
+    if (!sec) return;
+    const list = TABS.filter(([id]) => hasStyle || (id !== 'sleeve' && id !== 'reveal'));
+    let bar = sec.querySelector('.cbp-tabs');
+    if (!bar) {
+      bar = document.createElement('div'); bar.className = 'cbp-tabs'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Customize');
+      const h = sec.querySelector('h2'); if (h) h.textContent = 'Customize Your Look';
+      (sec.querySelector('.cbr-muted') || h).after(bar);
+      let saved = null; try { saved = localStorage.getItem('cbRewardsTab'); } catch (e) {}
+      sec.dataset.rwTab = list.some(([id]) => id === saved) ? saved : 'icon';
+      bar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tab]'); if (!b) return;
+        sec.dataset.rwTab = b.dataset.tab; try { localStorage.setItem('cbRewardsTab', b.dataset.tab); } catch (err) {}
+        paint();
+      });
+      bar.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const bs = [...bar.querySelectorAll('[data-tab]')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+        e.preventDefault(); bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus();
+      });
+    }
+    function paint() {
+      bar.innerHTML = list.map(([id, name]) => '<button type="button" data-tab="' + id + '" aria-pressed="' + (sec.dataset.rwTab === id) + '">' + name + '</button>').join('');
+      const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest('.cbp-tabs');
+      if (keep) bar.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+    if (!list.some(([id]) => id === sec.dataset.rwTab)) sec.dataset.rwTab = 'icon';
+    paint();
   }
 
   // My Opening Style: sleeve + reveal effect, with a live preview of both. Saves straight to /api/rewards

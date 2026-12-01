@@ -6,6 +6,7 @@ import db from "../db.server";
 import { TERMS_VERSION, clientIp, currentCustomer, siteOrigin } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { appNavTags } from "../site/shell.server";
+import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError } from "../site/payments/coinflow.server";
 import { cancelAtCoinflow, createSubscriptionLink, subscriptionsReady } from "../site/payments/coinflow-subscriptions.server";
@@ -92,11 +93,11 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     `<style>${PASS_CSS}</style>
      <header class="hero">
        <div class="orbit" aria-hidden="true">${["latch-hype", "latch-holo-love", "latch-gold-legend", "zappix-hype", "blazebit-lol"].map((i, n) => `<img class="o o${n}" src="/site/img/pass/emotes/${i}.svg" alt="" width="64" height="64">`).join("")}</div>
-       <p class="kicker">${ready ? "Monthly Plan" : "Coming Soon"}</p>
+       <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
        <ul class="steps" aria-label="How it works">
-         <li><span>1</span>Pick a plan</li><li><span>2</span>Cardbits land every month</li><li><span>3</span>Cancel any time</li>
+         <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
      </header>${msg}${status}
      ${customerId && ready && !live ? `<form method="post" id="join" class="joinbox"><input type="hidden" name="op" value="join"><div class="bill"><div><label for="state">Billing State</label><select id="state" name="state" required><option value="">Choose…</option>${allowedStates.map((st) => `<option>${st}</option>`).join("")}</select></div>
@@ -106,8 +107,9 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
      ${soundtrackBox(ready && soundtrackReady(), !!v.perksTier && soundtrackReady(), !!customerId)}
      <p class="free">${ICON.gift}<span>Daily Spins, giveaway entries and the leaderboard stay <b>free for everyone</b>. A plan never adds spins, entries or points.</span></p>
      <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. Plan charges count toward your Top-Up Limits.
-     Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a> · <a href="/">Back to Cardbit</a></p>`,
-    appNavTags(), // phones: the site's bottom tab bar, with Pack Pass lit
+     Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}`,
+    siteChromeHead() + appNavTags(), // phones: the site's bottom tab bar, with Pack Pass lit
+    { chrome: siteHeader("pass"), footer: siteFooter() }, // U9: the normal site header and footer
   );
 }
 

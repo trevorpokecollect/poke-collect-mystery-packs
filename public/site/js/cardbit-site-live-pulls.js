@@ -181,14 +181,17 @@
         const day = Date.now() - 86400000;
         let best = null;
         for (const p of Array.isArray(data?.pulls) ? data.pulls : []) {
-          const at = Date.parse(p?.at), r = rankOf(p?.tier), src = safeSrc(p?.image);
-          if (!src || !(at >= day) || r < 2) continue;
-          if (!best || r > best.r || (r === best.r && at > best.at)) best = { r, at, src, p };
+          // Biggest = highest Cardbits value today (Trevor, Nov 30 2026, U11), not the pool tier: a cheap pack's
+          // "Legendary" can be worth less than another pack's "Rare". Tier breaks ties; older feeds without a value
+          // fall back to tier only.
+          const at = Date.parse(p?.at), r = rankOf(p?.tier), src = safeSrc(p?.image), v = Number(p?.value) || 0;
+          if (!src || !(at >= day) || (r < 2 && !v)) continue;
+          if (!best || v > best.v || (v === best.v && (r > best.r || (r === best.r && at > best.at)))) best = { r, at, src, p, v };
         }
         if (!best) { liveHit = null; process(); return; }
         const pack = document.querySelector('[data-edition-info="' + CSS.escape(String(best.p.packId || '')) + '"] h3')?.textContent || '';
         const match = [...list.querySelectorAll('.cb-feed-card')].find(a => a.querySelector('.cb-pull-name')?.textContent === best.p.name);
-        liveHit = { label: 'Biggest Hit Today', r: best.r, src: best.src, name: best.p.name, meta: [NAMES[best.r], pack].filter(Boolean).join(' · '), when: ago(best.p.at), href: match?.getAttribute('href') || '' };
+        liveHit = { label: 'Biggest Hit Today', r: best.r, src: best.src, name: best.p.name, meta: pack || NAMES[best.r] || '', when: ago(best.p.at), href: match?.getAttribute('href') || '' };
         drawHit(liveHit);
       } catch { /* the feed still works without the tile */ }
     }

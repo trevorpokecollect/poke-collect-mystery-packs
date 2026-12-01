@@ -89,8 +89,11 @@
   const escText = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   window.CardbitPlayerPanel = Object.freeze({
     html(pack) {
-      const gain = packXp(pack?.priceBits);
       const acct = lastAccount;
+      // Pack Pass members earn their plan's XP bonus on paid packs (same math as subscriberBonusForOpening).
+      const bonus = acct && acct.passBonus && acct.passBonus.xpPct > 0 ? acct.passBonus : null;
+      const baseXp = packXp(pack?.priceBits);
+      const gain = baseXp + (bonus ? Math.floor((baseXp * bonus.xpPct) / 100) : 0);
       if (!acct) {
         return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><b>Earn XP With Every Pack</b>' +
           '<span class="cbpp-gain">+' + ppNum(gain) + ' XP</span></div><p class="cbpp-note">Sign In to Level Up, Unlock Daily Spins and Collect Sparks.</p></section>';
@@ -108,6 +111,7 @@
       else if (after > lv.level) note = 'Opening This Pack Takes You to Level ' + after + '.';
       else note = ppNum(lv.toNext) + ' XP to Level ' + (lv.level + 1) + '.';
       if (unlock) note += ' Reach Level ' + unlock[0] + ' to Unlock the ' + unlock[1] + '.';
+      const passNote = bonus ? '<p class="cbpp-pass">Includes Your ' + escText(bonus.name) + ' Pack Pass Bonus: +' + bonus.xpPct + '% XP and +' + bonus.sparksPct + '% Sparks.</p>' : '';
       return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><span class="cbpp-level"><small>Level</small>' + lv.level + '</span>' +
         '<div class="cbpp-who"><b>' + escText(acct.name) + '</b><small>' + rank + '</small></div></div>' +
         '<div class="cbpp-bar" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '">' +
@@ -115,7 +119,7 @@
         (lv.nextLevelXp ? Math.max(0, Math.min(100 - pct, gain / lv.nextLevelXp * 100)) : 0) + '%"></i></div>' +
         '<p class="cbpp-xp">' + ppNum(lv.levelXp) + (lv.nextLevelXp ? ' / ' + ppNum(lv.nextLevelXp) + ' XP · Lighter Bar Shows This Pack' : ' XP') + '</p>' +
         '<div class="cbpp-stats">' + bits + sparks + '<div><small>This Pack Earns</small><b>+' + ppNum(gain) + ' XP</b></div></div>' +
-        '<p class="cbpp-note">' + note + '</p></section>';
+        '<p class="cbpp-note">' + note + '</p>' + passNote + '</section>';
     },
   });
 

@@ -15,6 +15,7 @@ import { linksResponse } from "../site/waitlist/links.server";
 const PAGES: Record<string, string> = {
   packs: "Shop Packs",
   chase: "Chase",
+  card: "Card", // readable card links (U12): /card/<set>-<name>-<number>-<finish>
   shop: "Shop Singles",
   "ship-together": "Ship Together",
   account: "My Account",

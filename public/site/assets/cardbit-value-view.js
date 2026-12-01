@@ -2,7 +2,7 @@
   'use strict';
   const src=root.cardbitValueIcon || root.cardbitAssets?.['bits-card-emblem.png'];
   if(!src)return;
-  function badge(amount,label='Cardbit value'){
+  function badge(amount,label='Cardbit Value'){
     const node=document.createElement('span');
     node.className='cb-reference';
     const icon=document.createElement('img'); icon.src=src;icon.alt='';icon.width=18;icon.height=20;

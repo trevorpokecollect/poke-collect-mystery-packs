@@ -4,7 +4,7 @@
 // non-canonical host and lists the sitemap. CARDBIT_SITE_INDEXING=off turns indexing off everywhere.
 
 /** First path segments that are public storefront pages. */
-export const PUBLIC_BASES = new Set(["", "packs", "chase", "shop", "help", "welcome", "rewards", "leaderboard", "policies", "official-rules"]);
+export const PUBLIC_BASES = new Set(["", "packs", "chase", "card", "shop", "help", "welcome", "rewards", "leaderboard", "policies", "official-rules"]);
 
 export function siteOrigin(env: NodeJS.ProcessEnv = process.env) {
   try {

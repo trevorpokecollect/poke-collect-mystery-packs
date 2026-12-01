@@ -37,6 +37,15 @@
       if (!view.enabled) { this.innerHTML = ''; return; }
       const account = this.dataset.placement === 'account', total = earned(view);
       const started = channels.some(k => view[k]?.status);
+      // U7 (Trevor, Dec 1 2026): signed-in members get a one-line band; once both rewards are earned it leaves Home.
+      if (view.signedIn) {
+        if (!account && total >= maxReward) { this.innerHTML = ''; return; }
+        const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
+        this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
+          '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') + '</span></p>' +
+          '<a class="cb-secondary" href="/welcome" data-cb-route="welcome">' + (total >= maxReward ? 'View' : started ? 'View Rewards' : 'Earn ' + (maxReward - total)) + '</a></section>';
+        return;
+      }
       const title = account || started ? 'Welcome Rewards' : 'Get Up to ' + maxReward + ' Free Cardbits';
       const items = channels.map(k => '<li><strong>' + methods[k].amount + '</strong><span>' + methods[k].name +
         (account && view.signedIn ? '<small>' + statusText(view[k]) + '</small>' : '') + '</span></li>').join('');

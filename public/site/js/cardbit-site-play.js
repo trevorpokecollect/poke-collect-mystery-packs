@@ -33,7 +33,7 @@
   }
   function addFooterLink() {
     const foot = document.querySelector('footer');
-    if (!foot || foot.querySelector('.cb-play-foot')) return;
+    if (!foot || foot.querySelector('.cb-play-foot, .cb-foot-groups')) return; // grouped footer already lists them
     const policies = [...foot.querySelectorAll('a')].find(a => /policies/i.test(a.getAttribute('href') || '') || a.textContent.trim() === 'Policies');
     if (!policies) return;
     const a = document.createElement('a');
@@ -260,7 +260,54 @@
   let lastPath = location.pathname;
   setInterval(() => { if (location.pathname !== lastPath) { lastPath = location.pathname; render(); } }, 500);
 
-  const tick = () => { addAccountLink(); addFooterLink(); };
+  // ---- Floating button dock (desktop) ------------------------------------------------------------
+  // Trevor, Nov 30 2026 (U1): the corner buttons (Daily Rewards, Ask Latch, Daily Giveaway) must never sit on the
+  // footer or cover page text. On desktop they lift above the footer as it scrolls into view, and once the page
+  // is scrolled past the top they shrink to their round icons (the label comes back on hover or keyboard focus).
+  // Phones keep the app nav's quick-action row, which already sits in its own strip.
+  const DESK = window.matchMedia('(min-width: 641px)');
+  let dockQueued = false;
+  function dockFloaters() {
+    dockQueued = false;
+    const html = document.documentElement;
+    if (!DESK.matches) { html.style.removeProperty('--cb-foot-lift'); html.classList.remove('cb-scrolled'); return; }
+    const foot = document.querySelector('footer.cb-footer, footer');
+    const top = foot ? foot.getBoundingClientRect().top : Infinity;
+    const lift = Math.max(0, Math.round(window.innerHeight - top + 12));
+    html.style.setProperty('--cb-foot-lift', lift + 'px');
+    html.classList.toggle('cb-scrolled', window.scrollY > 240);
+  }
+  const queueDock = () => { if (!dockQueued) { dockQueued = true; requestAnimationFrame(dockFloaters); } };
+  window.addEventListener('scroll', queueDock, { passive: true });
+  window.addEventListener('resize', queueDock, { passive: true });
+  DESK.addEventListener?.('change', queueDock);
+
+  // U7: the member hero slide and the compact member band show the live streak and spins ready.
+  function fillMember() {
+    if (!rw || rw.signedIn === false) return;
+    const streak = Number(rw.streak || 0), ready = readySpins(rw).length;
+    document.querySelectorAll('[data-member-streak]').forEach(n => { if (n.textContent !== String(streak)) n.textContent = String(streak); });
+    document.querySelectorAll('[data-member-spins]').forEach(n => { if (n.textContent !== String(ready)) n.textContent = String(ready); });
+  }
+  // U8: My Account profile card. The framed icon comes from the header Rewards badge; the Founding Collector
+  // badge from /api/welcome (fetched once, only on My Account).
+  let founding = null, foundingAsked = false;
+  function fillProfile() {
+    const face = document.querySelector('[data-cc-face]');
+    if (!face) return;
+    if (!face.dataset.filled && window.CardbitRewardsNav) {
+      const f = window.CardbitRewardsNav.face(72);
+      if (f) { face.innerHTML = f; face.dataset.filled = '1'; }
+    }
+    const tag = document.querySelector('[data-cc-founding]');
+    if (tag && founding) tag.hidden = false;
+    if (!foundingAsked) {
+      foundingAsked = true;
+      fetch('/api/welcome', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(r => (r.ok ? r.json() : null)).then(d => { founding = !!(d && d.founding); fillProfile(); }).catch(() => {});
+    }
+  }
+  const tick = () => { addAccountLink(); addFooterLink(); queueDock(); fillMember(); fillProfile(); };
   new MutationObserver(tick).observe(document.documentElement, { childList: true, subtree: true });
   tick();
 })();

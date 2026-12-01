@@ -54,7 +54,28 @@
       const key = poolKey(parts[1]);
       if (editions[key]) parts[1] = publicLink ? editions[key].slug : key;
     }
+    /* SITE U12 */ if (site() && parts[1] && parts[0] === 'chase' && publicLink) { cardSlugs(); let k = ''; try { k = decodeURIComponent(parts[1]); } catch {} const s = slugByKey.get(k); if (s) return 'card/' + s; }
+    /* SITE U12 */ if (site() && parts[1] && parts[0] === 'card' && !publicLink) { cardSlugs(); const k = keyBySlug.get(parts[1]); if (k) return 'chase/' + encodeURIComponent(k); }
     return parts.join('/');
+  }
+  /* SITE U12 (Trevor, Dec 1 2026): readable card links. Public links read /card/<set>-<name>-<number>-<finish>
+     [-<language>]; the app still routes on the exact printing key, so card/<slug> maps back to chase/<key> once
+     the store state is loaded, and an old /chase/<key> address is swapped for the readable one in place. */
+  let slugState, slugByKey = new Map(), keyBySlug = new Map();
+  const slugify = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  function cardSlugs() {
+    if (!state || slugState === state || !window.CardbitCollectorRules) return;
+    slugState = state; slugByKey = new Map(); keyBySlug = new Map();
+    for (const c of [...(state.packs || []).flatMap(p => p.cards || []), ...(state.singles || [])]) {
+      const key = window.CardbitCollectorRules.printingKey(c);
+      if (slugByKey.has(key)) continue;
+      const lang = String(c.language || '').toLowerCase();
+      const name = String(c.name || c.title || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+[-·]\s+.*$/, '');
+      let s = [c.set || c.setName, name, c.number, c.printing, lang && lang !== 'english' ? lang : ''].map(slugify).filter(Boolean).join('-').slice(0, 120) || 'card';
+      let extra = 0; try { extra = JSON.parse(key).length > 4; } catch {}
+      if (extra || keyBySlug.has(s)) s += '-' + slugify(c.tcgplayerId || c.catalogId || keyBySlug.size);
+      slugByKey.set(key, s); keyBySlug.set(s, key);
+    }
   }
   const iconPaths = {
     arrow:'M5 12h14m-5-5 5 5-5 5',back:'M19 12H5m5-5-5 5 5 5',chevron:'m9 5 7 7-7 7',
@@ -235,7 +256,7 @@
   }
   function footer(){
     const welcomeLink = window.CardbitWelcome ? link('welcome','Welcome Rewards') : '';
-    return '<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" src="'+esc(asset('brand-lockup.webp'))+'"><p>Hosted by Poke-Collect</p></div><nav aria-label="Footer">'+link('packs','Browse Packs')+link('chase','Chase')+link('ship-together','Ship Together')+link('shop','Card Shop')+link('help','How It Works')+/* SITE */(site() ? '<a href="/pass">Pack Pass</a>' : '')+welcomeLink+/* SITE */(site() ? '<a href="'+esc(root.dataset.policyView || '/policies')+'">Policies</a>' : policyLink('Policies'))+'<a href="mailto:Support@cardbit.com">Contact Us</a></nav></div><div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>'+/* SITE */(site() ? '<div class="cb-foot-socials"><a class="cb-foot-social" href="https://discord.gg/F9Z6jbgj4Y" target="_blank" rel="noopener" aria-label="Join Our Discord (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18.2 18.2 0 0 0-5.6 0L8.6 3a19.5 19.5 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4a12.8 12.8 0 0 1-2 1l1.3 2.1a19.6 19.6 0 0 0 6-3c.5-5.2-.9-9.7-3.6-13.7ZM8 15.4c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.6 8 10.6s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg><span>Join Our Discord</span></a><a class="cb-foot-social cb-foot-facebook" href="https://www.facebook.com/cardbitshop" target="_blank" rel="noopener" aria-label="Follow Cardbit on Facebook (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"/></svg><span>Facebook</span></a><a class="cb-foot-social cb-foot-instagram" href="https://www.instagram.com/cardbitshop" target="_blank" rel="noopener" aria-label="Follow Cardbit on Instagram (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/></svg><span>Instagram</span></a><a class="cb-foot-social cb-foot-whatnot" href="https://whatnot.com/invite/pokecollectcards" target="_blank" rel="noopener" aria-label="Join Whatnot and Get a $25 Credit (opens in a new tab)"><img class="cb-foot-logo" alt="" width="18" height="18" src="'+esc(asset('giveaway-whatnot.png'))+'"><span>Whatnot</span><b class="cb-foot-badge">Get $25 Credit</b></a></div>' : '')+'</div></div></footer>';
+    return '<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" src="'+esc(asset('brand-lockup.webp'))+'"><p>Hosted by Poke-Collect</p></div>'+/* SITE */(site() ? '<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a>'+welcomeLink+'</div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav>' : '<nav aria-label="Footer">'+link('packs','Browse Packs')+link('chase','Chase')+link('ship-together','Ship Together')+link('shop','Card Shop')+link('help','How It Works')+/* SITE */(site() ? '<a href="/pass">Pack Pass</a>' : '')+welcomeLink+/* SITE */(site() ? '<a href="'+esc(root.dataset.policyView || '/policies')+'">Policies</a>' : policyLink('Policies'))+'<a href="mailto:Support@cardbit.com">Contact Us</a></nav>')+'</div><div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>'+/* SITE */(site() ? '<div class="cb-foot-socials"><a class="cb-foot-social" href="https://discord.gg/F9Z6jbgj4Y" target="_blank" rel="noopener" aria-label="Join Our Discord (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18.2 18.2 0 0 0-5.6 0L8.6 3a19.5 19.5 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4a12.8 12.8 0 0 1-2 1l1.3 2.1a19.6 19.6 0 0 0 6-3c.5-5.2-.9-9.7-3.6-13.7ZM8 15.4c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.6 8 10.6s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg><span>Join Our Discord</span></a><a class="cb-foot-social cb-foot-facebook" href="https://www.facebook.com/cardbitshop" target="_blank" rel="noopener" aria-label="Follow Cardbit on Facebook (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"/></svg><span>Facebook</span></a><a class="cb-foot-social cb-foot-instagram" href="https://www.instagram.com/cardbitshop" target="_blank" rel="noopener" aria-label="Follow Cardbit on Instagram (opens in a new tab)"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/></svg><span>Instagram</span></a><a class="cb-foot-social cb-foot-whatnot" href="https://whatnot.com/invite/pokecollectcards" target="_blank" rel="noopener" aria-label="Join Whatnot and Get a $25 Credit (opens in a new tab)"><img class="cb-foot-logo" alt="" width="18" height="18" src="'+esc(asset('giveaway-whatnot.png'))+'"><span>Whatnot</span><b class="cb-foot-badge">Get $25 Credit</b></a></div>' : '')+'</div></div></footer>';
   }
   function displayTitle(value) {
     const minor = /^(?:a|an|the|and|as|at|but|by|for|from|in|into|nor|of|on|or|per|to|via|with|without)$/i;
@@ -289,7 +310,7 @@
     const tier = window.CardbitOpening?.tierFor(card);
     const tierLabel = tier?.name || (typeof card.tier === 'string' ? card.tier.trim() : '');
     const color = /^#[\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';
-    const meta = [tierMarkup(card), condBadge(card), esc(isChase ? card.number || cardSet(card) : packTitle(pack))]
+    const meta = (/* SITE U11: pack first, tier only as the outline */ site() && !isChase ? [esc(packTitle(pack)), condBadge(card)] : [tierMarkup(card), condBadge(card), (isChase ? '<span class="cb-pull-num">'+esc(card.number || cardSet(card))+'</span>' : esc(packTitle(pack)))])
       .filter(Boolean).join('<span aria-hidden="true"> · </span>');
     const content = miniature(card)+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName(card))+
       '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote">'+
@@ -478,7 +499,7 @@
       const tier=typeof p.tier==='string'?p.tier:'';
       const color=window.CardbitOpening?.tierFor?.({tier})?.color;
       const when=timeAgo(p.at);
-      const meta=[tier?tierMarkup({tier}):'',condBadge(p),esc(packTitle({id:p.packId}))].filter(Boolean).join('<span aria-hidden="true"> · </span>');
+      const meta=[/* SITE */ esc(packTitle({id:p.packId})),condBadge(p)].filter(Boolean).join('<span aria-hidden="true"> · </span>');
       return link(route,miniature({image:p.image,name:p.name})+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName({name:p.name}))+
         '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote"><span class="cb-offer-unavailable">'+esc(when)+'</span></span>',
         'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
@@ -641,7 +662,13 @@
     const external = /^https:\/\//i.test(howURL);
     const rewards = root.dataset.rewardsView ? '<a class="cb-primary" href="'+esc(root.dataset.rewardsView)+'">See Your Level'+icon('arrow',17)+'</a>' : '';
     const step = (n, label, short) => '<button type="button" class="cbh-how-step" data-how-step aria-pressed="'+(n===1)+'"><b>'+n+'</b><span>'+label+'</span><span class="cbh-how-short" aria-hidden="true">'+short+'</span></button>';
-    return [
+    /* SITE U7: signed-in members open on their own slide (streak and spins filled by cardbit-site-play.js). */
+    const acct = site() && state && state.account;
+    const memberSlide = acct ? [{name:'Welcome Back', kind:'member', html:
+      '<div class="cbh-copy"><p class="cbh-kicker">Welcome Back</p><h2>Hi, '+esc(String(acct.name||'Collector').trim().split(/\s+/)[0])+'</h2>'+
+      '<ul class="cbh-member-stats"><li><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li><b data-member-spins>0</b><span>Spins Ready</span></li>'+(acct.level&&acct.level.level?'<li><b>'+esc(acct.level.level)+'</b><span>Level</span></li>':'')+'</ul>'+
+      '<div class="cb-actions"><a class="cb-primary" href="/rewards">Claim Daily Rewards'+icon('arrow',17)+'</a>'+link('packs','Browse Packs','cb-secondary')+'</div></div>'}] : [];
+    return [...memberSlide,
       {name:'Digital Packs, Real Cards', kind:'packs', html:
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},
@@ -936,7 +963,7 @@
   }
   function poolQuote(card) {
     const {amount} = cardBuyback(card);
-    return '<span class="cb-art-value">'+(amount === null ? 'Offer unavailable' : money(amount))+'</span>';
+    return '<span class="cb-art-value">'+(amount === null ? 'Offer Unavailable' : money(amount))+'</span>';
   }
   function seriesCardTiles(cards, odds, /* SITE */ pack) {
     /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,odds:odds ? oddsValue(odds.card?.(card)) : '',
@@ -1461,7 +1488,7 @@
   const catalog=window.CardbitCatalogFilters;
   const singlesFilters=catalog.create(context,'shop',()=> (state.singles||[]).map(card=>({
     key:card.id,name:cardName(card),variants:[catalog.listing(card,retailAmount(card),{
-      availability:card.available>0?'In stock':'Sold out'
+      availability:card.available>0?'In Stock':'Sold Out'
     })]
   })),({variants},index)=>shopTile(variants[0].card,pages.metadata(variants[0].card),/* SITE */ site() && index<15));
   const option=(v,l,current)=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(l)+'</option>';
@@ -1717,7 +1744,9 @@
       else if(base==='collector-profiles' && inBrowser() && !root.hasAttribute('data-member-signed-in')){
         body='<div class="cb-wrap cb-page cb-narrow">'+loginForm('Choose a Collector Profile',true)+'</div>';title='Collector Profiles';
       }
-      else if(base==='chase'){body=collectors.chasePage(id);title='Chase';}
+      else if(base==='chase'){body=collectors.chasePage(id);title='Chase';
+        /* SITE U12 */ if(site()&&id){const pub=href(path);if(pub!==location.href&&new URL(pub).pathname.startsWith('/card/'))try{history.replaceState(history.state,'',pub);}catch{}}}
+      else if(/* SITE U12 */ site()&&base==='card'){body=collectors.chasePage('\u0000missing');title='Card';}
       else if(base==='ship-together'){body=collectors.shipPage(id,sub);title='Ship Together';}
       else if(base==='shop'&&!id){body=shop();title='Shop Singles';}
       else if(base==='shop'&&id){const c=known(state.singles,id);body=c?single(c):missing();title=c?cardName(c):'Unavailable Single';}

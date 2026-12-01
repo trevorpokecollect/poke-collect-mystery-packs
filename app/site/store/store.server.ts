@@ -2,6 +2,7 @@
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
+
 import { createHash, randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
@@ -11,7 +12,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { allowedConditions, currentPoolVersion, restockHistory } from "../core/restock.server";
-import { subscriberBonusForOpening } from "../play/subscriptions.server";
+import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
@@ -27,6 +28,12 @@ export class StoreError extends Error {
     super(message);
     this.name = "StoreError";
   }
+}
+
+/** Pack Pass XP/Sparks bonus for the pack page's player card (Trevor, Nov 30 2026, U3); null without a plan. */
+async function passBonusView(db: PrismaClient, customerId: string) {
+  const t = await activeTier(db, customerId);
+  return t ? { tier: t.id, name: t.name, xpPct: t.xpBonusPct, sparksPct: t.sparksBonusPct } : null;
 }
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -183,7 +190,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play: await playStateFor(db, customer.id), passFreeShip: await passFreeShip(db, customer.id) },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play: await playStateFor(db, customer.id), passFreeShip: await passFreeShip(db, customer.id), passBonus: await passBonusView(db, customer.id) },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -525,7 +532,8 @@ export async function recentPulls(db: PrismaClient, limit = 12) {
   for (const o of openings) {
     for (const c of copies.filter((x) => x.openingId === o.id)) {
       const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
-      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, packId: o.packId, at: o.revealedAt!.toISOString() });
+      // value: the card's Cardbits value, only so the home page can pick the Biggest Hit Today (never displayed).
+      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString() });
     }
   }
   return pulls.slice(0, take);

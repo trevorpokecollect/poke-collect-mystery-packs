@@ -44,9 +44,9 @@
       const ref = o => 'Order ' + o.id.slice(0,8).toUpperCase();
       if (!id) return page(nav('orders') + start('My Orders') + (list.length ? '<div class="cc-ledger">' +
         list.map(o=>accordionLink('orders/'+enc(o.id),ref(o),o.label+' · '+date(o.at),o.amount.toLocaleString()+' Cardbits')).join('')+'</div>' :
-        empty('No orders yet','Your pack and single purchases will appear here.','Browse Packs','packs')));
+        empty('No Orders Yet','Your pack and single purchases will appear here.','Browse Packs','packs')));
       const order=byId(list,id);
-      if(!order) return page(nav('orders')+empty('Order unavailable','Choose an order from your history.','My Orders','orders'));
+      if(!order) return page(nav('orders')+empty('Order Unavailable','Choose an order from your history.','My Orders','orders'));
       const lines=order.lines.map(l=>{
         const path=l.openingId?'openings/'+enc(l.openingId):'vault/'+enc(l.copyId);
         if(l.kind==='single' && !inventory().some(c=>c.id===l.copyId)) return '<div class="cc-line"><span><b>'+esc(l.title || 'Card')+'</b><small>Sold Back</small></span><span>'+esc(l.price.toLocaleString())+' Cardbits</span></div>';
@@ -131,6 +131,30 @@
           action('packs','Explore Packs'),cover({id:'cobalt'}));
       }
       const stats = [['account/openings',openings().filter(o => o.sealed).length,'Unopened Packs'],['vault/held',held().length,'Held Cards'],['shipments',parcels.length,'Shipments']];
+      /* SITE U8 (Trevor, Dec 1 2026): profile card (icon + frame, level, plan, Founding Collector), a Settings list
+         and Recently Opened thumbnails. The icon and the Founding badge are filled by cardbit-site-play.js. */
+      if (root.CardbitStore?.site) {
+        const a = get().account, plan = a.passBonus ? a.passBonus.name + ' Pack Pass' : '';
+        const lvl = a.level && a.level.level, tags = (lvl ? '<span class="cc-tag">Level ' + esc(lvl) + '</span>' : '') + (plan ? '<span class="cc-tag is-plan">' + esc(plan) + '</span>' : '') + '<span class="cc-tag is-founding" data-cc-founding hidden>Founding Collector</span>';
+        const set = (href, label, sub) => '<li><a href="' + href + '"><span><b>' + label + '</b><small>' + sub + '</small></span>' + icon('chevron',16) + '</a></li>';
+        const recents = openings().filter(o => !o.sealed).slice(0, 6);
+        return page(nav('account') + '<section class="cc-profile" aria-label="Your Profile"><div class="cc-face" data-cc-face aria-hidden="true"><span>' + esc(String(a.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()) + '</span></div>' +
+          '<div class="cc-profile-id"><p class="cb-kicker">My Account</p><h1>' + esc(a.name === 'Collector' ? 'Welcome Back' : a.name) + '</h1><p class="cc-tags">' + tags + '</p></div>' +
+          '<a class="cb-secondary cc-profile-edit" href="/rewards">Change Icon</a></section>' + hero +
+          '<div class="cc-stats">' + stats.map(([route,n,label]) => link(route,'<strong>' + n + '</strong><span>' + label + next + '</span>','cc-stat')).join('') + '</div>' +
+          (ctx.welcomeAccount?.() || '') +
+          (recents.length ? '<section class="cb-separated">' + sectionHd('Recently Opened','account/openings','All Packs') + '<div class="cc-recent">' +
+            recents.map(o => link('openings/' + enc(o.id), cover({id:o.packId},'cc-recent-art') + '<b>' + esc(packTitle({id:o.packId})) + '</b><small>' + esc(date(o.at)) + '</small>','cc-recent-tile')).join('') + '</div></section>' : '') +
+          '<section class="cb-separated cc-settings" data-cc-settings aria-labelledby="cc-settings-h"><h2 id="cc-settings-h">Settings</h2><ul>' +
+            set('/rewards','Icon, Emotes &amp; Opening Style','Your Icon, Frame, Sleeve and Reveal Effect') +
+            set('/pass','Pack Pass', plan ? 'Your Plan: ' + esc(plan) : 'Monthly Cardbits and Member Perks') +
+            set('/welcome','Email &amp; Text Alerts','Welcome Rewards and Alerts') +
+            set('/account/discord','Discord','Link Your Discord Account') +
+            set('/redeem','Redeem a Code','Promo and Gift Codes') +
+            set('/account/limits','Limits &amp; Breaks','Spending Limits, Cool-Offs and Self-Exclusion') +
+            set('mailto:Support@cardbit.com','Contact Support','Support@cardbit.com') +
+          '</ul>' + btn('logout','Sign Out','cb-ghost cc-signout') + '</section>');
+      }
       return page(nav('account') + '<div class="cc-intro"><div>' + start('My Account',get().account.name === 'Collector' ? 'Welcome Back.' : 'Welcome, ' + get().account.name + '.') +
         '</div>' + btn('logout','Sign Out','cb-ghost') + '</div>' + hero +
         '<div class="cc-stats">' + stats.map(([route,n,label]) => link(route,'<strong>' + n + '</strong><span>' + label + next + '</span>','cc-stat')).join('') + '</div>' +
@@ -304,13 +328,13 @@
       const basics = [Number.isInteger(pool.cardsPerPack) ? plural(pool.cardsPerPack,'card')+' per pack' : ''].filter(Boolean);
       if (d.languages && !d.languages.split(' / ').every(lang => basics.join(' ').includes(lang))) basics.push(d.languages);
       const info = '<p class="cg-basics">'+basics.map(esc).join('<span aria-hidden="true"> · </span>')+'</p>';
-      if (d.sold || !d.valid) return info+'<p class="cg-note">'+(d.sold ? 'Sold out' : 'Current pool details are unavailable.')+'</p>'+compareLink(p);
+      if (d.sold || !d.valid) return info+'<p class="cg-note">'+(d.sold ? 'Sold Out' : 'Current pool details are unavailable.')+'</p>'+compareLink(p);
       const stats = '<dl class="cg-metrics">'+[
-        /* SITE */ ['Cardbits per card',d.range],['Packs remaining',format(d.stock)],['Distinct printings',format(d.count)]
+        /* SITE */ ['Cardbits per Card',d.range],['Packs Remaining',format(d.stock)],['Distinct Printings',format(d.count)]
       ].map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
       const odds = new Map((model?.tiers || []).map(t => [t.name,t.odds]));
       const names = [...new Set([...odds.keys(),...d.available.map(c => ctx.tierName(c) || 'Unassigned')])].sort(ctx.compareTiers);
-      const header = '<div class="cg-tier-head" aria-hidden="true"><span>Tier</span><span>Pull odds</span><span>Cardbits</span><span>Printings</span></div>';
+      const header = '<div class="cg-tier-head" aria-hidden="true"><span>Tier</span><span>Pull Odds</span><span>Cardbits</span><span>Printings</span></div>';
       const rows = names.map(name => {
         const cards = d.available.filter(c => (ctx.tierName(c) || 'Unassigned') === name);
         const chance = odds.get(name) ?? '—', range = valueRange(cards), count = printingCount(cards);
@@ -344,11 +368,11 @@
         const d = editionStats(pack);
         const slug = skin(pack.id).slug;
         const metrics = [
-          ['Pack price',Number.isSafeInteger(pack.priceBits) ? money(pack.priceBits) : 'Unavailable'],
-          ['Cards per pack',pack.cardsPerPack ?? 'Unavailable'],
+          ['Pack Price',Number.isSafeInteger(pack.priceBits) ? money(pack.priceBits) : 'Unavailable'],
+          ['Cards per Pack',pack.cardsPerPack ?? 'Unavailable'],
           ['Language',d.languages || ({cobalt:'English',prism:'English',ember:'Japanese',gold:'English / Japanese',amethyst:'English / Japanese'})[pack.id] || 'Unlisted'],
-          /* SITE */ ['Cardbits per card',d.range],
-          ['Packs remaining',d.sold ? 'Sold out' : d.valid ? format(d.stock) : 'Unavailable']
+          /* SITE */ ['Cardbits per Card',d.range],
+          ['Packs Remaining',d.sold ? 'Sold Out' : d.valid ? format(d.stock) : 'Unavailable']
         ];
         const chase = d.top;
         const src = chase && ctx.artURL(chase);
@@ -356,9 +380,9 @@
           '<span class="cb-odds-sr">'+(i===0?'First':'Second')+' edition</span><select data-compare="'+i+'" data-previous="'+esc(slug)+'">'+
           packs.map(p => option(skin(p.id).slug,packTitle(p),slug)).join('')+'</select></label>'+cover(pack)+'</div>'+
           metrics.map(([label,value]) => '<div class="cg-spec"><span>'+label+'</span><strong>'+esc(value)+'</strong></div>').join('')+
-          '<div class="cg-chase"><span>Top chase</span>'+(chase ? (src ? '<img loading="lazy" src="'+esc(src)+'" alt="">' : '')+
+          '<div class="cg-chase"><span>Top Chase</span>'+(chase ? (src ? '<img loading="lazy" src="'+esc(src)+'" alt="">' : '')+
           '<strong>'+esc(chase.name || chase.title)+'</strong>'+ctx.tierMarkup(chase)+'<small>'+esc(money(chase.buybackBits))+'</small>' :
-          '<strong>'+ (d.sold ? 'Sold out' : 'Unavailable')+'</strong>')+'</div>'+
+          '<strong>'+ (d.sold ? 'Sold Out' : 'Unavailable')+'</strong>')+'</div>'+
           action('packs/'+slug,'View Pack','cb-secondary')+'</section>';
       }
       return page(bread('packs','Packs')+start('Compare Editions')+'<div class="cg-compare" data-compare-pools>'+
