@@ -16,7 +16,6 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; };
 
-  const FRIENDS = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>';
   let data = { unread: 0, notices: [], signedIn: false };
   let loaded = false, open = false, btn = null, panel = null, lastFocus = null;
 
@@ -81,7 +80,27 @@
 
   // ---- Bell ---------------------------------------------------------------------------------------
   const BELL = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>';
-  const KIND_ICON = { want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡' };
+  const ME = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
+  const MI = { vault: '<path d="M4 7h16v13H4zM8 7V4h8v3M9 13h6"/>', friends: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>', rewards: '<path d="M4 11h16v9H4zM2 7h20v4H2zM12 7v13M12 7c-2-4-6-4-6-1.5S10 7 12 7c2 0 6-1 6-1.5S14 3 12 7"/>', limits: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>' };
+  const mi = k => '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MI[k] + '</svg>';
+  let friendReqs = 0;
+  function menuHtml() {
+    const acct = document.querySelector('.cb-account .cb-binder-link');
+    const href = (acct && acct.getAttribute('href')) || '/account';
+    const item = (k, h, label, extra = '') => '<a class="cbb-mi" href="' + esc(h) + '"' + (location.pathname === h ? ' aria-current="page"' : '') + '>' + mi(k) + '<span>' + label + '</span>' + extra + '</a>';
+    return '<nav class="cbb-menu" aria-label="Account">' + item('vault', href, 'My Account &amp; Vault') +
+      item('friends', '/friends', 'Friends &amp; Trades', friendReqs ? '<b class="cbb-mi-n">' + (friendReqs > 9 ? '9+' : friendReqs) + '</b>' : '') +
+      item('rewards', '/rewards', 'Rewards') + item('limits', '/account/limits', 'Limits &amp; Breaks') +
+      '<form method="post" action="/sign-out" class="cbb-out"><button type="submit" class="cbb-mi">' + mi('out') + '<span>Sign Out</span></button></form></nav>';
+  }
+  async function loadFriendReqs() {
+    try {
+      const r = await fetch('/api/social', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!r.ok) return;
+      const d = await r.json(); friendReqs = (d.friends && d.friends.incoming && d.friends.incoming.length) || 0; render();
+    } catch (e) { /* social off or offline */ }
+  }
+  const KIND_ICON = { friend: '👋', trade: '⇄',  want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡' };
 
   function ago(iso) {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -93,25 +112,19 @@
 
   function mountButton() {
     const nav = document.querySelector('#cardbit-store .cb-account, .cb-account');
-    if (!nav || !data.signedIn) { if (btn && !data.signedIn) { btn.remove(); const f = document.querySelector('.cbb-friends'); if (f) f.remove(); } return; }
+    if (!nav || !data.signedIn) { if (btn && !data.signedIn) { btn.remove(); nav && nav.classList.remove('cbb-merged'); } return; }
     if (btn && btn.isConnected && nav.contains(btn)) return;
     if (!btn) {
       btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'cbb-bell';
+      btn.type = 'button'; btn.className = 'cbb-bell cbb-me';
       btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false');
-      btn.innerHTML = BELL + '<span class="cbb-count" hidden></span>';
+      btn.innerHTML = ME + '<span class="cbb-count" hidden></span>';
       btn.addEventListener('click', () => (open ? close() : show()));
     }
     const before = nav.querySelector('.cb-binder-link');
     nav.insertBefore(btn, before || null);
-    // Friends & Trades link next to the bell (Trevor, Dec 1 2026: "Where do people see their friends?").
-    if (window.CardbitFriendsLink !== false && !nav.querySelector('.cbb-friends')) {
-      const f = document.createElement('a');
-      f.className = 'cbb-bell cbb-friends'; f.href = '/friends'; f.setAttribute('aria-label', 'Friends & Trades'); f.title = 'Friends & Trades';
-      f.innerHTML = FRIENDS;
-      if (location.pathname === '/friends') f.setAttribute('aria-current', 'page');
-      nav.insertBefore(f, btn);
-    }
+    // One account menu (Trevor, Dec 1 2026: header was cluttered): this button replaces My Account and the bell.
+    nav.classList.add('cbb-merged');
     render();
   }
 
@@ -119,7 +132,7 @@
     if (btn) {
       const c = btn.querySelector('.cbb-count'), n = data.unread;
       c.hidden = !n; c.textContent = n > 9 ? '9+' : String(n);
-      btn.setAttribute('aria-label', n ? 'Notifications, ' + n + ' Unread' : 'Notifications');
+      btn.setAttribute('aria-label', n ? 'Account Menu, ' + n + ' New Notifications' : 'Account Menu');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
     if (!panel || !open) return;
@@ -131,7 +144,7 @@
       }).join('') + '</ul>'
       : '<p class="cbb-empty">' + (loaded ? 'No Updates Yet. Restock alerts, shipments and rewards show up here.' : 'Loading…') + '</p>';
     const add = canInstall() ? '<button type="button" class="cbb-add" data-cbb-add><img src="/site/img/app/icon-192.png" alt="" width="28" height="28"><span><strong>Add Cardbit to Your Home Screen</strong><span>Open packs in one tap, like an app.</span></span></button>' : '';
-    panel.innerHTML = '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2><button type="button" class="cbb-x" data-cbb-close aria-label="Close">×</button></div>' + list + add +
+    panel.innerHTML = menuHtml() + '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2><button type="button" class="cbb-x" data-cbb-close aria-label="Close">×</button></div>' + list + add +
       '<a class="cbb-foot" href="/chase">Manage Your Want List on Chase</a>';
   }
 
@@ -157,7 +170,8 @@
     }
     lastFocus = document.activeElement;
     open = true; panel.hidden = false; place(); render();
-    panel.querySelector('[data-cbb-close]')?.focus();
+    loadFriendReqs();
+    panel.querySelector('.cbb-mi')?.focus();
     await refresh();
     const unreadIds = data.notices.filter(n => !n.read).map(n => n.id);
     if (unreadIds.length) markRead(unreadIds);

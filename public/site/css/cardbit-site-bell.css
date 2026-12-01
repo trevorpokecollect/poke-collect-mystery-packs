@@ -41,3 +41,15 @@
 html.cb-app-immersive .cbb-tip { display:none; }
 @media (prefers-reduced-motion: no-preference) { .cbb-panel:not([hidden]) { animation:cbb-in .14s ease-out; } @keyframes cbb-in { from { opacity:0; transform:translateY(-4px); } } }
 .cbb-friends{text-decoration:none}.cbb-friends[aria-current="page"]{border-color:var(--cb-cyan,#00e6e1);color:var(--cb-cyan,#00e6e1)}
+/* One account menu (Dec 1 2026): the account button replaces My Account and the bell for signed-in collectors. */
+.cb-account.cbb-merged .cb-binder-link { display:none !important; }
+.cbb-me { border-radius:999px !important; width:40px; }
+.cbb-me .cbb-count { top:-5px; right:-5px; }
+.cbb-menu { display:grid; padding:8px; border-bottom:1px solid #2c3850; }
+.cbb-mi { box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; padding:10px 10px; border:0; border-radius:10px; background:none; color:#f6faf9 !important; font:700 14px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; text-align:left; text-decoration:none !important; cursor:pointer; }
+.cbb-mi:hover, .cbb-mi[aria-current="page"] { background:#1d2632; }
+.cbb-mi svg { flex:none; color:#00e6e1; }
+.cbb-mi span { flex:1; }
+.cbb-mi-n { min-width:20px; padding:1px 6px; border-radius:999px; background:#FFB65C; color:#17213B; font:800 12px/18px 'Cardbit Outfit',system-ui,sans-serif; text-align:center; }
+.cbb-out { margin:0; }
+.cbb-panel .cbb-head { padding-top:12px; }
