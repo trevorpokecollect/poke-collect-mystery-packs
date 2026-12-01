@@ -99,3 +99,24 @@
   #cardbit-store .cbr-pp-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:96px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
   #cardbit-store .cbr-pp-item{scroll-snap-align:start}
 }
+
+/* Who pulled it (Trevor, Dec 1 2026): the collector's icon, Pack Pass frame and anonymous name under each live pull. */
+#cardbit-store .cbx-lp .cb-feed-items li.cbx-has-who{display:flex;flex-direction:column;gap:6px}
+#cardbit-store .cbx-lp .cb-feed-items li.cbx-has-who > .cb-feed-card{flex:1 1 auto;height:auto}
+#cardbit-store .cbx-who{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:30px;padding:0 4px;border-radius:999px;color:#c9d8d9;text-decoration:none;font:600 .74rem/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif}
+#cardbit-store a.cbx-who:hover .cbx-who-name{color:#fff;text-decoration:underline}
+#cardbit-store a.cbx-who:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}
+#cardbit-store .cbx-who-av{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;object-fit:cover;font:800 .6rem/1 "Outfit",system-ui,sans-serif;text-transform:uppercase;overflow:hidden}
+#cardbit-store .cbx-who .cbpf-mini{margin:0 3px}
+#cardbit-store .cbx-who-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cardbit-store .cbx-who.is-private{color:#8fa2a4}
+#cardbit-store .cbx-who.is-private .cbx-who-av{background:#202b2e;color:#8fa2a4}
+
+/* Pack page Recent Pulls (fix, Dec 1 2026): on computers the panel is its own grid item under the pack art (left
+   column, row 2) instead of sitting inside the art box, where it covered the wrapper and was cut off. */
+@media (min-width:731px){
+  #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])){grid-template-rows:auto minmax(0,1fr);row-gap:18px}
+  #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])) > .cb-detail-stage{grid-column:1;grid-row:1}
+  #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])) > .cb-detail-copy{grid-column:2;grid-row:1 / span 2}
+  #cardbit-store .cb-detail > .cbr-pack-pulls{grid-column:1;grid-row:2;align-self:start;justify-self:start;width:100%;max-width:563px;box-sizing:border-box;margin:0}
+}

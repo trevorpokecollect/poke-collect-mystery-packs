@@ -2,6 +2,7 @@
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { registerCopies } from "../engage/dex.server";
+import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -573,9 +574,11 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string)
     where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}) },
     orderBy: { revealedAt: "desc" },
     take,
-    select: { id: true, packId: true, revealedAt: true },
+    select: { id: true, packId: true, revealedAt: true, customerId: true },
   });
   if (!openings.length) return [];
+  // Who pulled it (public profiles only; null = private, shown as an anonymous badge). Never blocks the feed.
+  const collectors = await pullCollectors(db, openings.map((o) => o.customerId)).catch(() => new Map<string, PullCollector>());
   const [copies, packs] = await Promise.all([
     db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false }, orderBy: { position: "asc" } }),
     db.sitePack.findMany({ where: { id: { in: [...new Set(openings.map((o) => o.packId))] } }, select: { id: true, tierRules: true } }),
@@ -587,7 +590,7 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string)
     for (const c of copies.filter((x) => x.openingId === o.id)) {
       const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
       // value: the card's Cardbits value, only so the home page can pick the Biggest Hit Today (never displayed).
-      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString() });
+      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null });
     }
   }
   return pulls.slice(0, take);

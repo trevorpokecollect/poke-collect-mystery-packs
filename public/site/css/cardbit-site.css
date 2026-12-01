@@ -438,6 +438,15 @@
   #cardbit-store .cb-chase-link .cb-pull-meta > [aria-hidden]:has(+ .cb-pull-num){display:none}
   #cardbit-store .cb-chase-link .cb-pull-num{flex-basis:100%;color:#9fb0b2;font-variant-numeric:tabular-nums}
 }
+/* Top Chases rows (Trevor, Dec 1 2026): the card name is always one line (long names end in "…"), and the rows are
+   tighter, so every pack tile's chase list is the same height. The full name is on the chase page. */
+@media (min-width:601px){
+  #cardbit-store .cb-chase-link{padding:6px 3px;row-gap:2px;align-content:center}
+  #cardbit-store .cb-chase-link .cb-pull-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;line-height:1.2}
+  #cardbit-store .cb-chase-link .cb-pull-meta{margin-top:1px;line-height:1.3}
+  #cardbit-store .cb-chase-link .cb-pull-quote{line-height:1.2}
+  #cardbit-store .cb-pack-info .cb-chase-heading{margin-bottom:2px}
+}
 #cardbit-store .cbpp-pass { margin:8px 0 0; padding:8px 10px; border-radius:10px; background:rgba(255,182,92,.08); border:1px solid rgba(255,182,92,.35); color:#ffd9a8; font-size:13px; }
 
 /* Pack page (Trevor, Nov 30 2026, U2): the pack art stays in view while the buy column scrolls past it, so the

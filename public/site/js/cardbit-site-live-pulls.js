@@ -9,7 +9,9 @@
      highest-Cardbits card in the packs' Top Chases as "Top Hit Right Now", so the tile never drops out (Nov 27).
    - the tile and the spotlight play over a live stage like the pack opening: GPU nebula tinted to the tier,
      turning light rays, shockwaves and rising sparks, with a foil card that flips in when a new hit lands.
-   It shows nothing the feed doesn't already show: no customer names, no retail values. */
+   - who pulled it (Trevor, Dec 1 2026): under each live pull, the collector's icon (with their Pack Pass frame) and the
+     same anonymous "Collector XXXX" name chat and the Leaderboard use, linking to their public profile. Private
+     profiles show an anonymous "Private Collector" badge. Never real names, emails or retail values. */
 (() => {
   'use strict';
   const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, master: 4 };
@@ -81,6 +83,25 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeSrc = v => { try { const u = new URL(String(v || ''), location.href); return /^(?:https?|blob):$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
 
+  // Collector badge under a live pull. Colors match the Leaderboard and chat initials.
+  const FACE = { cobalt: ['#4057F5', '#FAF8F3'], apricot: ['#FFB65C', '#17213B'], navy: ['#17213B', '#FAF8F3'], mint: ['#3DD6A3', '#17213B'],
+    berry: ['#C2417A', '#FAF8F3'], sky: ['#5FC3F2', '#17213B'], violet: ['#7A52E0', '#FAF8F3'], ember: ['#E8553B', '#FAF8F3'] };
+  const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3z"/></svg>';
+  function whoHtml(c) {
+    if (!c) return '<span class="cbx-who is-private"><span class="cbx-who-av">' + LOCK + '</span><span class="cbx-who-name">Private Collector</span></span>';
+    const name = String(c.name || 'Collector');
+    const url = c.iconId && (window.CardbitRewardIcons || {})[c.iconId];
+    const [bg, fg] = FACE[c.color] || ['#202b2e', '#b6c4c5'];
+    const face = url
+      ? '<img class="cbx-who-av" alt="" width="22" height="22" style="background:#17213B" src="' + esc(url) + '">'
+      : '<span class="cbx-who-av" style="background:' + bg + ';color:' + fg + '">' + esc(name.replace(/^Collector\s*/, '').slice(-2)) + '</span>';
+    const framed = c.tier && window.CardbitPass?.wrap ? window.CardbitPass.wrap(face, c.tier, true) : face;
+    const href = /^\/collector\/[a-f0-9]+$/.test(c.profile || '') ? c.profile : '';
+    const inner = framed + '<span class="cbx-who-name">' + esc(name) + '</span>';
+    return href ? '<a class="cbx-who" href="' + esc(href) + '" aria-label="Pulled by ' + esc(name) + ', view profile">' + inner + '</a>'
+      : '<span class="cbx-who">' + inner + '</span>';
+  }
+
   function rankOf(text) {
     const k = String(text || '').trim().toLowerCase();
     return Object.hasOwn(RANK, k) ? RANK[k] : -1;
@@ -131,9 +152,33 @@
     const hitFx = hitStage(hit), spotStage = hitStage(spot);
     new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }, { threshold: 0.35 }).observe(section);
 
+    // Who pulled each live card, keyed by the feed ref (the pull id). Unknown refs trigger one extra read.
+    const who = new Map(), asked = new Set();
+    let whoAt = 0, whoTimer = 0;
+    function drawWho(li) {
+      const ref = li.dataset.feedRef;
+      if (!who.has(ref)) { li.querySelector(':scope > .cbx-who')?.remove(); li.classList.remove('cbx-has-who'); return; }
+      const html = whoHtml(who.get(ref));
+      const old = li.querySelector(':scope > .cbx-who');
+      if (old && old.dataset.html === html) return;
+      old?.remove();
+      li.insertAdjacentHTML('beforeend', html);
+      li.lastElementChild.dataset.html = html;
+      li.classList.add('cbx-has-who');
+    }
+    function learn(pulls) {
+      for (const p of Array.isArray(pulls) ? pulls : []) if (p && typeof p.id === 'string' && 'collector' in p) who.set(p.id, p.collector && typeof p.collector === 'object' ? p.collector : null);
+    }
+    function askWho(items) {
+      const missing = items.filter(li => !who.has(li.dataset.feedRef) && !asked.has(li.dataset.feedRef));
+      if (!missing.length || whoTimer) return;
+      whoTimer = setTimeout(() => { whoTimer = 0; missing.forEach(li => asked.add(li.dataset.feedRef)); readHit(); }, Math.max(800, 15000 - (Date.now() - whoAt)));
+    }
+
     function decorate(li, fresh) {
       const a = li.querySelector('.cb-feed-card');
       if (!a) return -1;
+      drawWho(li);
       const r = tierOfCard(a);
       li.classList.remove('cbx-r0', 'cbx-r1', 'cbx-r2', 'cbx-r3', 'cbx-r4');
       if (r >= 0) { li.classList.add('cbx-r' + r); li.style.setProperty('--cbx-tc', COLORS[r]); }
@@ -165,6 +210,7 @@
         if (fresh && r >= 3 && (!best || r > best.r)) best = { li, r };
       }
       if (best) spotlight(best.li, best.r);
+      if (whoAt) askWho(items);
       seen = refs;
       if (!liveHit) feedHit(items);
     }
@@ -247,6 +293,8 @@
         const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
+        whoAt = Date.now(); learn(data?.pulls);
+        list.querySelectorAll(':scope > li[data-feed-ref]').forEach(drawWho);
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }
@@ -285,7 +333,9 @@
     const detail = box.__detail;
     if (!detail?.isConnected) return;
     const stage = detail.querySelector(':scope > .cb-detail-stage');
-    if (wide.matches && stage) { if (box.parentElement !== stage) stage.appendChild(box); }
+    // Computers: its own grid item under the pack art (CSS puts it in the left column, row 2). It used to go inside
+    // the art box, which is a fixed-ratio, overflow-hidden frame, so it covered the wrapper and was cut off.
+    if (wide.matches && stage) { if (box.parentElement !== detail) detail.appendChild(box); }
     else if (box.previousElementSibling !== detail) detail.after(box);
   }
   async function mountPackPulls(detail) {

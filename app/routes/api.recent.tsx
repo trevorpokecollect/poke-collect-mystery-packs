@@ -1,5 +1,6 @@
 // GET /api/recent?limit=12[&hit=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
-// never sealed or unopened packs, never customer data.
+// never sealed or unopened packs. Each pull carries the anonymous "Collector XXXX" badge (icon, frame, profile link)
+// for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails, real names or values.
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { siteOn } from "../site/store/http.server";

@@ -88,3 +88,29 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     best: pulls.slice(0, 8).map((p) => ({ name: p.name, set: p.setName, number: p.number, image: p.image, tier: p.pulledTier, condition: p.condition })),
   };
 }
+
+/** Who pulled each card in Live Pulls (Trevor, Dec 1 2026): the same anonymous "Collector XXXX" name, icon, color and
+ *  Pack Pass frame that chat and the Leaderboard show, plus the profile link. Private profiles and closed accounts
+ *  are left out, so their pulls show an anonymous "Private Collector" badge. Never an email, real name or value. */
+export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string };
+export async function pullCollectors(db: PrismaClient, customerIds: string[], at = new Date()): Promise<Map<string, PullCollector>> {
+  const ids = [...new Set(customerIds.filter((id) => id && !id.startsWith("staff:")))];
+  const out = new Map<string, PullCollector>();
+  if (!ids.length) return out;
+  const rows = await db.siteCustomer.findMany({ where: { id: { in: ids }, closedAt: null, profilePublic: true }, select: { id: true } });
+  const shown = rows.map((r) => r.id);
+  if (!shown.length) return out;
+  const [profiles, tiers, links] = await Promise.all([
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true } }),
+    activeTiers(db, shown, at),
+    profileLinks(db, shown),
+  ]);
+  for (const id of shown) {
+    const href = links.get(id);
+    if (!href) continue;
+    const p = profiles.find((x) => x.customerId === id);
+    const tier = tiers.get(id)?.id ?? null;
+    out.set(id, { name: alias(id), iconId: shownIcon(p?.iconId, tier), color: p?.iconColor ?? defaultColor(id), tier, profile: href });
+  }
+  return out;
+}

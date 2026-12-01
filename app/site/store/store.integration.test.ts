@@ -353,7 +353,13 @@ describe.skipIf(!url)("site store", () => {
     // Auto tiers (ranked within the pool): two equal-value cards are both the top tier.
     expect(pulls[0]).toMatchObject({ name: "Snorlax", packId: "cobalt", tier: "Legendary" });
     // value: Cardbits value used only to pick the home page's Biggest Hit Today (never displayed).
-    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "condition", "id", "image", "name", "number", "packId", "set", "tier", "value"]);
+    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "collector", "condition", "id", "image", "name", "number", "packId", "set", "tier", "value"]);
+    // Who pulled it: the anonymous collector badge for a public profile, never an email or real name.
+    expect(pulls[0].collector).toMatchObject({ name: expect.stringMatching(/^Collector /), profile: expect.stringMatching(/^\/collector\/[a-f0-9]+$/) });
+    expect(JSON.stringify(pulls[0])).not.toContain(customer.email);
+    await db.siteCustomer.update({ where: { id: customer.id }, data: { profilePublic: false } });
+    expect((await recentPulls(db))[0].collector).toBeNull(); // private profile: anonymous badge
+    await db.siteCustomer.update({ where: { id: customer.id }, data: { profilePublic: true } });
     const state = await storeState(db, customer);
     expect(state.binder[0].tier).toBeNull(); // tiers stay in the pools
     expect(state.openings[0].cards[0].tier).toBe("Legendary");
