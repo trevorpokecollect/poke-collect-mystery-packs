@@ -177,7 +177,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const buybackBonus = await buybackBonusFor(db, customer.id); // Pack Pass Ultimate: +5% Cardbits on buyback offers
   const withBonus = (v: ReturnType<typeof cardView>) => {
     const offer = memberBuyback(v.buybackBits, buybackBonus, v.retailBits);
-    return offer === v.buybackBits ? v : { ...v, buybackBits: offer, cardbitValue: offer ?? v.cardbitValue };
+    // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
+    return offer === v.buybackBits ? v : { ...v, buybackBits: offer, cardbitValue: offer ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0) };
   };
   const copyView = (c: SiteCopy, p: Prices) => ({
     ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c))),
@@ -193,7 +194,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play: await playStateFor(db, customer.id), passFreeShip: await passFreeShip(db, customer.id), passBonus: await passBonusView(db, customer.id) },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play: await playStateFor(db, customer.id), passFreeShip: await passFreeShip(db, customer.id), passBonus: await passBonusView(db, customer.id), buybackBonusPct: Math.round(buybackBonus * 100) },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),

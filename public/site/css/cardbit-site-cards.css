@@ -189,3 +189,4 @@
 #cardbit-store .cb-pcard .cb-pcard-name { min-height: 2.4em; }
 #cardbit-store .sv-tile > .cb-pcard { display: flex; }
 #cardbit-store .sv-tile > :is(.sv-sell, .sv-sell-off) { margin-top: auto; }
+#cardbit-store .sv-passnote { margin: 4px 0 10px; font-size: .9rem; color: var(--cb-accent, #5fe3ff); }
