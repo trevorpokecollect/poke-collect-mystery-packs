@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { marketPrintings, vaultMarketHistory } from "./vault-market.server";
 afterEach(() => vi.unstubAllEnvs());
-it("selects unique keyed near-mint English and Japanese printings", () => {
+it("selects unique keyed English and Japanese printings in every condition", () => {
   const good = "99|ja|reverse holofoil|near mint";
+  const played = "99|ja|reverse holofoil|lightly played";
   expect(
     marketPrintings([
       good,
       good,
-      "99|ja|reverse holofoil|played",
+      played,
       "99|bad|normal|near mint",
       "invalid",
       "4000000000|en|normal|near mint",
@@ -15,6 +16,12 @@ it("selects unique keyed near-mint English and Japanese printings", () => {
   ).toEqual([
     {
       key: good,
+      product: 99,
+      game: "pokemon-japan",
+      finish: "reverse holofoil",
+    },
+    {
+      key: played,
       product: 99,
       game: "pokemon-japan",
       finish: "reverse holofoil",

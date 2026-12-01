@@ -177,3 +177,17 @@ it("ignores a missing, zero or stale catalog market", async () => {
   expect(catalogPoint({ market: { market: "1.20", fetchedAt: "2026-11-01T00:00:00Z" } }, now)).toEqual([]);
   expect(catalogPoint({ market: { market: "1.205", fetchedAt: "2026-11-25T17:00:00Z" } }, now)).toEqual([["2026-11-25", 121]]);
 });
+
+it("gives played copies their printing's market with one lookup per printing", async () => {
+  const fetchedAt = new Date().toISOString();
+  const base = { product: 700002, game: "pokemon", finish: "holofoil" };
+  const nm = { ...base, key: "700002|en|holofoil|near mint" };
+  const lp = { ...base, key: "700002|en|holofoil|lightly played" };
+  vi.mocked(site).mockResolvedValue({
+    items: [{ id: "lp-id", game: "pokemon", printing: "Holofoil", tcgplayerId: 700002, market: { market: "8.05", fetchedAt } }],
+  });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  const point = [[fetchedAt.slice(0, 10), 805]];
+  expect(await marketChartHistory([nm, lp])).toEqual({ [nm.key]: point, [lp.key]: point });
+  expect(site).toHaveBeenCalledTimes(1);
+});

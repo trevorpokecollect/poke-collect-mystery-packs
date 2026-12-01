@@ -6,9 +6,11 @@ type MarketRow = { key: string; day: string; cents: number };
 export type VaultSeries = Record<string, [string, number][]>;
 let market: PrismaClient | undefined;
 
+// TCGplayer Market (and Card Broker Market's history) is per printing, not per condition, so every held condition
+// (NM, LP, MP, HP, DMG; played cards are in packs since Nov 30) is matched to its printing's market.
 export function marketPrintings(keys: string[]) {
   return [...new Set(keys)].flatMap((key) => {
-    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|near mint$/.exec(key);
+    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|[^|]+$/.exec(key);
     if (!match || Number(match[1]) > 2147483647 || Number(match[1]) < 1)
       return [];
     return [

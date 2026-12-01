@@ -201,15 +201,17 @@ async function chartRows(p: Printing, card: CatalogCard): Promise<Prices> {
 }
 
 async function cachedPrinting(p: Printing) {
-  const item = cache.get(p.key);
+  // One entry per printing: held copies in different conditions share the printing's market.
+  const id = [p.product, p.game, p.finish].join("|");
+  const item = cache.get(id);
   if (item && item.expires > Date.now()) return item.data;
   if (cache.size >= 4096) cache.delete(cache.keys().next().value!);
   const data = loadPrinting(p);
-  cache.set(p.key, { expires: Date.now() + 3600000, data });
+  cache.set(id, { expires: Date.now() + 3600000, data });
   try {
     return await data;
   } catch (error) {
-    if (cache.get(p.key)?.data === data) cache.delete(p.key);
+    if (cache.get(id)?.data === data) cache.delete(id);
     throw error;
   }
 }
