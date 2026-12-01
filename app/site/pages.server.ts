@@ -203,6 +203,9 @@ const SPARK_CSS = `<style>
 .sx-body h3{margin:0;font:800 .98rem/1.2 'Cardbit Outfit',system-ui,sans-serif}.sx-body small{color:#8fa0a3}
 .sx-price{display:flex;align-items:center;gap:6px;font:800 1.05rem 'Cardbit Outfit',system-ui,sans-serif}.sx-left{margin-top:auto;padding-top:4px}
 .sx-card .sx-btn{margin-top:8px;width:100%}
+/* Dec 1 2026: the storefront's #cardbit-store a{color:inherit} outranked .sx-btn and turned button text white on cyan (1.5:1). Re-assert dark text at ID specificity (about 11:1). */
+#cardbit-store .sx-btn{color:#092022}#cardbit-store .sx-btn.alt{color:#f6faf9}#cardbit-store .sx-btn[aria-disabled=true]{color:#8fa0a3}
+.sx-btn.sx-cost{gap:6px;white-space:nowrap}.sx-card .sx-btn.sx-cost{padding:0 8px;font-size:.98rem}.sx-btn.sx-cost img{flex:none;filter:drop-shadow(0 1px 1px #0009)}.sx-short{color:#ffb65c}
 .sx-tier{align-self:flex-start;font-size:.75rem;font-weight:800;letter-spacing:.02em;color:var(--pc-tier,#73e6dc)}
 .sx-empty{padding:40px 16px;text-align:center;border:1px dashed #2b4448;border-radius:18px;color:#b6c4c5}
 p.sx-fine{margin:28px 0 0;color:#8fa0a3;font-size:.85rem}p.sx-fine a{color:#5fe3ec}
@@ -225,16 +228,19 @@ export function sparkShopPage(v: SparkShopView): string {
   const spark = (size: number) => `<img alt="" width="${size}" height="${size}" src="${assetUrl("cardbit-sparks.svg")}">`;
   const card = (c: SparkCard) => {
     const short = v.signedIn && v.balance != null && v.balance < c.sparks;
+    // The button carries the price (Trevor, Dec 1 2026): "⚡ 1,375 Sparks". No separate price line on the card.
+    const cost = `${spark(20)}${fmtN(c.sparks)} Sparks`;
+    const need = short ? fmtN(c.sparks - (v.balance ?? 0)) : "";
     const action = !v.signedIn
-      ? `<a class="sx-btn alt" href="/sign-in?return_to=${encodeURIComponent("/sparks")}">Sign In to Redeem</a>`
+      ? `<a class="sx-btn sx-cost alt" href="/sign-in?return_to=${encodeURIComponent("/sparks")}" aria-label="Sign in to redeem ${escapeHtml(c.title)} for ${fmtN(c.sparks)} Sparks">${cost}</a>`
       : short
-        ? `<span class="sx-btn" aria-disabled="true">Need ${fmtN(c.sparks - (v.balance ?? 0))} More</span>`
-        : `<a class="sx-btn" href="/sparks?card=${c.key}#sx-confirm" aria-label="Redeem ${escapeHtml(c.title)} for ${fmtN(c.sparks)} Sparks">Redeem</a>`;
+        ? `<span class="sx-btn sx-cost" aria-disabled="true" aria-label="${fmtN(c.sparks)} Sparks. You need ${need} more Sparks">${cost}</span>`
+        : `<a class="sx-btn sx-cost" href="/sparks?card=${c.key}#sx-confirm" aria-label="Redeem ${escapeHtml(c.title)} for ${fmtN(c.sparks)} Sparks">${cost}</a>`;
     const color = c.tier ? SX_TIER_COLORS[c.tier] : undefined;
     const cond = SX_COND[String(c.condition || "").toLowerCase()];
     return `<li class="sx-card${color ? " has-tier" : ""}"${color ? ` style="--pc-tier:${color}"` : ""}>${cond ? `<span class="sx-cond" title="${escapeHtml(c.condition)}">${cond}</span>` : ""}<div class="sx-art">${c.image ? `<img src="${escapeHtml(c.image)}" alt="${escapeHtml(c.title)}" loading="lazy" width="245" height="342">` : `<span class="sx-ph">${escapeHtml(c.title)}</span>`}</div>` +
-      `<div class="sx-body"><div class="sx-price">${spark(20)}${fmtN(c.sparks)} Sparks</div><h3>${escapeHtml(sxName(c))}</h3><small>${escapeHtml([c.set, c.number, c.finish, c.language !== "English" ? c.language : ""].filter(Boolean).join(" · "))}</small>` +
-      `${c.tier ? `<span class="sx-tier">${escapeHtml(c.tier)}</span>` : ""}<small class="sx-left">${c.left === 1 ? "1 Left" : fmtN(c.left) + " Left"}</small>${action}</div></li>`;
+      `<div class="sx-body"><h3>${escapeHtml(sxName(c))}</h3><small>${escapeHtml([c.set, c.number, c.finish, c.language !== "English" ? c.language : ""].filter(Boolean).join(" · "))}</small>` +
+      `${c.tier ? `<span class="sx-tier">${escapeHtml(c.tier)}</span>` : ""}<small class="sx-left">${c.left === 1 ? "1 Left" : fmtN(c.left) + " Left"}${short ? ` · <span class="sx-short">Need ${need} More</span>` : ""}</small>${action}</div></li>`;
   };
   const notice = v.notice
     ? `<p class="sx-note${v.notice.kind === "err" ? " err" : ""}" role="${v.notice.kind === "err" ? "alert" : "status"}">${escapeHtml(v.notice.text)}${v.notice.link ? ` <a href="${escapeHtml(v.notice.link.href)}">${escapeHtml(v.notice.link.label)}</a>` : ""}</p>`

@@ -593,3 +593,6 @@
 #cardbit-store .cbx-offer { font:800 13px/1 'Cardbit Outfit',var(--cb-sans); color:#ffd59a; white-space:nowrap; }
 #cardbit-store .cbx-note { margin:8px 0; color:#FFB65C; font-weight:700; }
 #cardbit-store .cbx-empty { margin:12px 0; color:#b6c4c5; }
+
+/* Dec 1 2026: #cardbit-store a{color:inherit} outranked the Rewards/Leaderboard active tab and made its text white on cyan (1.5:1). */
+#cardbit-store .cbr .cbr-tabs a[aria-current=page]{color:#092022}
