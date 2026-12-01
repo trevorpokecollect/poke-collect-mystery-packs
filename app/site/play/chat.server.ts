@@ -129,10 +129,17 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   const links = await profileLinks(db, authors).catch(() => new Map<string, string>());
   // Usernames (Dec 1 2026): show each author's current name, so a rename or a staff reset applies to old messages too.
   const names = await displayNames(db, authors).catch(() => new Map<string, string>());
+  // Staff (Trevor, Dec 1 2026): a staff member who picked a username shows it, still with the Staff badge; without one,
+  // "Cardbit Staff". Never the anonymous alias for staff.
+  const staffIds = [...new Set(rows.filter((r) => r.badge === "staff").map((r) => r.customerId))];
+  const staffNames = new Map(
+    (staffIds.length ? await db.siteCustomer.findMany({ where: { id: { in: staffIds }, username: { not: null } }, select: { id: true, username: true } }).catch(() => []) : []).map((c) => [c.id, c.username!]),
+  );
   // Blocked collectors' messages are hidden from the person who blocked them.
   const blocked = viewerId ? new Set((await db.siteBlock.findMany({ where: { blockerId: viewerId }, select: { blockedId: true } })).map((b) => b.blockedId)) : new Set<string>();
   return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, ...r }) => {
     if (r.badge !== "staff" && names.has(customerId)) r.name = names.get(customerId)!;
+    if (r.badge === "staff") r.name = staffNames.get(customerId) ?? "Cardbit Staff";
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
     const profile = r.badge === "staff" ? null : links.get(customerId) ?? null;
     const reply = replyToId ? (live.has(replyToId) ? { id: replyToId, name: replyName, body: replyBody } : { id: replyToId, name: null, body: null, removed: true }) : null;
@@ -206,7 +213,9 @@ export async function sendMessage(
       data: {
         room,
         customerId: v.id,
-        name: access.staff ? "Cardbit Staff" : (await displayNames(tx, [v.id])).get(v.id) ?? alias(v.id),
+        name: access.staff
+          ? ((await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? "Cardbit Staff")
+          : (await displayNames(tx, [v.id])).get(v.id) ?? alias(v.id),
         iconId,
         iconColor: profile?.iconColor ?? defaultColor(v.id),
         badge: access.staff ? "staff" : access.tier,

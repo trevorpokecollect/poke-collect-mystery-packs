@@ -115,6 +115,16 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
     expect(msgs).toHaveLength(0);
   });
 
+  it("staff show their username with the Staff badge, or Cardbit Staff without one", async () => {
+    const senv = { ...env, SITE_STAFF_EMAILS: "c@social.test" } as NodeJS.ProcessEnv;
+    await sendMessage(db, c, "main", "hi from staff", senv);
+    let msgs = await listMessages(db, await chatAccess(db, b, senv), "main", b.id);
+    expect(msgs[0]).toMatchObject({ name: "Cardbit Staff", badge: "staff" });
+    await setUsername(db, c.id, "TrevorT", allow, senv);
+    msgs = await listMessages(db, await chatAccess(db, b, senv), "main", b.id);
+    expect(msgs[0]).toMatchObject({ name: "TrevorT", badge: "staff" });
+  });
+
   it("friend requests, accept, friend chat with filter and report, block ends everything", async () => {
     await expect(sendRequest(db, c, { username: "AshK" }, env)).rejects.toMatchObject({ code: "username" });
     await expect(sendRequest(db, a, { username: "ashk" }, env)).rejects.toMatchObject({ code: "self" });

@@ -275,14 +275,16 @@
   function paint() {
     const rail = document.querySelector('.cb-chat-rail');
     if (!rail || !open) return;
-    const input = rail.querySelector('#cb-chat-input');
-    const draft = input ? input.value : '', focused = document.activeElement === input;
+    // Keep what people are typing (message, username, DM, search) across repaints from polling.
+    const drafts = {}; rail.querySelectorAll('input[id]').forEach((el) => { if (el.type !== 'checkbox' && el.type !== 'radio') drafts[el.id] = el.value; });
+    const act = document.activeElement && rail.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null;
+    const caret = act && typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null;
     const list = rail.querySelector('.cb-chat-list');
     const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
     const top = list ? list.scrollTop : 0;
     rail.innerHTML = railHtml();
-    const ni = rail.querySelector('#cb-chat-input');
-    if (ni) { ni.value = draft; if (focused) ni.focus(); }
+    for (const id in drafts) { const el = rail.querySelector('#' + CSS.escape(id)); if (el && drafts[id] && !el.value) el.value = drafts[id]; }
+    if (act) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el) { el.focus(); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) {} } }
     const nl = rail.querySelector('.cb-chat-list');
     if (nl) {
       if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; } else nl.scrollTop = top;
