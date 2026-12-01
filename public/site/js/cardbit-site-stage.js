@@ -150,10 +150,12 @@ void main(){
   if(uCore.x>0.){
     float r=uCore.y*(1.+.06*sin(uT*9.)); float d=dist/max(r,1.);
     vec3 cc=uCoreCol;
-    if(d<1.){ float z=sqrt(1.-d*d); vec2 q=D/max(r,1.)/(z+.35); q=rot(uT*.6)*q;
-      float tb=fbm(q*2.6+uT*1.3)*.7+fbm(q*5.3-uT*2.)*.3;
+    float aa=uPx*1.5/max(r,1.);                       // about 1.5 screen pixels, in core radii
+    if(d<1.+aa){ float z=sqrt(max(0.,1.-d*d)); vec2 q=D/max(r,1.)/(z+.6); q=rot(uT*.6)*q;
+      // the noise squeezes toward the rim; fade its detail there so small cores (home banners) don't speckle
+      float detail=smoothstep(0.,.45,z), tb=fbm(q*2.6+uT*1.3)*.7+mix(.5,fbm(q*5.3-uT*2.),detail)*.3; tb=mix(.5,tb,.35+.65*detail);
       vec3 orb=mix(cc,vec3(1),pow(z,2.5)*.5)*(.45+.7*tb); orb+=cc*pow(1.-z,2.)*1.6;
-      col+=orb*uCore.x; }
+      col+=orb*uCore.x*smoothstep(1.+aa,1.-aa,d); }
     col+=cc*exp(-max(d-1.,0.)*2.)*.3*uCore.x*step(1.,d) + mix(cc,vec3(1),.3)*exp(-d*d*.9)*.15*uCore.x;
     // anamorphic flare
     col+=mix(cc,vec3(.75,.9,1.),.4)*exp(-abs(D.y)/(r*.07+1.))*exp(-abs(D.x)/(r*5.))*.5*uCore.x;
@@ -300,7 +302,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (fx === undefined) fx = program(FX_FRAG, FX_U, { premultipliedAlpha: true, antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!fx || !fx.ok) return false;
     const { gl, U, cv } = fx;
-    const [w, h] = size(fx, Wd, Ht, Math.min(1, 1100 / Math.max(Wd, Ht)) * dpr() * .85 * quality);
+    // o.res: home banners ask for near full resolution (their ring and core are small, so the opening's ~half-res pass looks soft).
+    const [w, h] = size(fx, Wd, Ht, Math.min(1, (o.res || 1100) / Math.max(Wd, Ht)) * dpr() * (o.res ? 1 : .85) * quality);
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uPx, Wd / w); gl.uniform1f(U.uH, Ht); gl.uniform1f(U.uT, (S.reduced ? 0 : t) / 1000); gl.uniform2f(U.uC, L.cx, L.cy);
     gl.uniform4f(U.uCore, W.core.a, W.core.r, 0, 0); gl.uniform3fv(U.uCoreCol, rgb(W.core.color));
     const R = L.R * W.ring.scale; gl.uniform4f(U.uRing, W.ring.a, R, Math.max(6, R * .085), W.ring.shatter); gl.uniform4f(U.uRing2, W.ring.seek, W.ring.seekOn ? 1 : 0, 0, 0);
