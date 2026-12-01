@@ -114,6 +114,9 @@
         '<button type="button" class="cb-textlink" data-sv="unpick">Clear Selection</button>' : '') +
       '<button type="button" class="cb-secondary sv-btn" data-sv="sell-all">Sell All ' + sellableAll.length + (F.pack || F.set || F.condition || F.language ? ' Matching' : '') + ' · ' + fmt(allTotal) + ' Cardbits</button>' +
       '</div>' : '';
+    // Pack Pass Ultimate (Trevor, Dec 1 2026): say the Sell Back offers already include the bonus.
+    const passPct = Number(api.ctx.state()?.account?.buybackBonusPct) || 0;
+    const passNote = seller && sellableAll.length && passPct > 0 ? '<p class="sv-passnote">Ultimate Pack Pass: Sell Back Offers Include +' + passPct + '% Cardbits.</p>' : '';
     const status = '<p class="sv-note" role="status" aria-live="polite">' + a.esc(note) + '</p>';
     note = '';
     const all = scoped;
@@ -123,7 +126,7 @@
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
-    return dex + filterBar(all) + status + head + sellBar + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
   }
 
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
