@@ -131,4 +131,8 @@ export const EMOTES = [
   { id: "lol", name: "LOL", note: "Laughing so hard it shakes; tears of joy." },
   { id: "shock", name: "Shocked", note: "Jolts, wide eyes, alert pops over its head." },
   { id: "legend", name: "Legendary", note: "Ultimate only. Crowned, star eyes, gold coins rain down.", ultimate: true },
+  // Dec 1 2026 (Trevor: emotes become reactions for chat and pack openings): three more so every pull has one.
+  { id: "sad", name: "Unlucky", note: "Droops under its own little rain cloud; a tear rolls down." },
+  { id: "cool", name: "Cool", note: "Slides on pixel shades with a glint and nods along." },
+  { id: "think", name: "Hmm", note: "Tilts its head, eyes drift, a thought bubble of dots pops up." },
 ];

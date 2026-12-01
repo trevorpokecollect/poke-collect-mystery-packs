@@ -83,6 +83,20 @@ function eyes(kind, c, cls = "") {
 <g class="beat" style="transform-origin:${R}px ${y}px"><path d="${HEART}" transform="translate(${R},${y + 1}) scale(${w / 20})" fill="#FF4D8D" stroke="#fff" stroke-width="1.6"/></g>`);
     case "star":
       return g([L, R].map((x) => `<g class="beat" style="transform-origin:${x}px ${y}px"><polygon transform="translate(${x},${y}) scale(${w / 20})" points="0,-11 3,-3.5 11,-3.5 4.5,1.5 7,10 0,5 -7,10 -4.5,1.5 -11,-3.5 -3,-3.5" fill="#FFD24D" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></g>`).join(""));
+    case "sad": // closed, drooping arcs
+      return g(`<path d="M${L - 10},${y - 2} Q${L},${y + 8} ${L + 10},${y - 2}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" transform="rotate(-12 ${L} ${y})"/>
+<path d="M${R - 10},${y - 2} Q${R},${y + 8} ${R + 10},${y - 2}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" transform="rotate(12 ${R} ${y})"/>`);
+    case "shades": { // pixel sunglasses with a sliding glint
+      const gw = w + 16, h = w * 0.95, top = y - h / 2 - 1;
+      const lens = (x) => `<path d="M${x - gw / 2},${top} H${x + gw / 2} V${top + h * 0.55} Q${x + gw / 2},${top + h} ${x + gw * 0.15},${top + h} H${x - gw * 0.15} Q${x - gw / 2},${top + h} ${x - gw / 2},${top + h * 0.55} Z"/>`;
+      return g(`<g class="shades" style="transform-origin:${cx}px ${y}px"><path d="M${L - gw / 2 - 6},${top + 2} H${R + gw / 2 + 6}" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+<g fill="#07080c" stroke="#fff" stroke-width="3" stroke-linejoin="round">${lens(L)}${lens(R)}</g>
+<clipPath id="shade-clip">${lens(L)}${lens(R)}</clipPath>
+<g clip-path="url(#shade-clip)"><g class="glint"><path d="M${L - gw},${top + h + 4} L${L - gw / 2 + 4},${top - 4}" stroke="#fff" stroke-width="6" opacity=".9"/><path d="M${L - gw + 11},${top + h + 4} L${L - gw / 2 + 15},${top - 4}" stroke="#fff" stroke-width="2.5" opacity=".6"/></g></g></g>`);
+    }
+    case "side": // looking up and to the side, pupils drifting
+      return g(`<circle cx="${L}" cy="${y}" r="${w / 2}" fill="#fff"/><circle cx="${R}" cy="${y}" r="${w / 2}" fill="#fff"/>
+<g class="look"><circle cx="${L + 3}" cy="${y - 3}" r="4" fill="#141820"/><circle cx="${R + 3}" cy="${y - 3}" r="4" fill="#141820"/></g>`);
     case "wide":
       return g(`<circle cx="${L}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/><circle cx="${R}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/>
 <circle class="pupil" cx="${L}" cy="${y}" r="3.6" fill="#141820"/><circle class="pupil" cx="${R}" cy="${y}" r="3.6" fill="#141820"/>`);
@@ -96,6 +110,12 @@ function mouth(kind, c, cls = "") {
 <path d="M${cx - 6},${y + 10} Q${cx},${y + 4} ${cx + 6},${y + 10} Q${cx},${y + 14} ${cx - 6},${y + 10} Z" fill="#FF6F91"/></g>`;
     case "smile":
       return `<path d="M${cx - 8},${y - 1} Q${cx},${y + 8} ${cx + 8},${y - 1}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+    case "frown":
+      return `<path d="M${cx - 8},${y + 6} Q${cx},${y - 2} ${cx + 8},${y + 6}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+    case "smirk":
+      return `<path d="M${cx - 9},${y + 2} Q${cx + 2},${y + 6} ${cx + 10},${y - 3}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+    case "flat":
+      return `<path d="M${cx - 7},${y + 3} H${cx + 5}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
     case "o":
       return `<g class="${cls}" style="transform-origin:${cx}px ${y + 3}px"><ellipse cx="${cx}" cy="${y + 3}" rx="6" ry="8" fill="#141820" stroke="#fff" stroke-width="3.5"/></g>`;
   }
@@ -196,7 +216,7 @@ function happySignature(c) {
 
 // fit = { cx, cy, s }: re-centers the character (its measured visible center cx,cy) in the circle and scales it by s.
 // Used by the Rewards spin art; Pack Pass emotes pass nothing and are unchanged.
-function emoteSvg(c, emote, fit) {
+function emoteSvg(c, emote, fit, freeze = false) {
   const still = emote === "still"; // the starter icon's own face, no motion (locked spins)
   const base = baseParts(still ? { ...c, strip: [] } : c);
   const cx = c.face.cx;
@@ -231,6 +251,32 @@ function emoteSvg(c, emote, fit) {
         [0, 1].map((i) => `<g transform="translate(${cx - c.face.dx - 26 + i * 6},${c.face.eyeY - 18 + i * 14})"><g class="sweat" style="animation-delay:-${i * 0.5}s"><path d="M0,-7 C4,-1 6,2 6,5 A6,6 0 0 1 -6,5 C-6,2 -4,-1 0,-7 Z" fill="#7FD3FF" stroke="#fff" stroke-width="1"/></g></g>`).join("");
       back = burst(c, { n: 7, ox: cx, oy: 150, dist: 104, spread: 160, start: -90, cls: "zing", size: 1.05, delayStep: 0 });
       break;
+    case "sad": { // Unlucky: droops under its own rain cloud, one tear rolls down
+      bodyCls = "droop";
+      face = eyes("sad", c) + mouth("frown", c) +
+        `<g transform="translate(${cx + c.face.dx + 4},${c.face.eyeY + 8})"><g class="tear slow" style="--tx:4px"><path d="M0,-9 C4.5,-1.5 7.5,3 7.5,6 A7.5,7.5 0 0 1 -7.5,6 C-7.5,3 -4.5,-1.5 0,-9 Z" fill="#7FD3FF" stroke="#fff" stroke-width="1.4"/></g></g>`;
+      const cy0 = Math.max(18, c.face.crownY - 14);
+      const drop = () => `<path d="M0,-6 C3,-1 5,2 5,4 A5,5 0 0 1 -5,4 C-5,2 -3,-1 0,-6 Z" fill="#7FD3FF"/>`;
+      front = `<g class="cloud" style="transform-origin:${cx}px ${cy0}px"><g transform="translate(${cx},${cy0})">
+<ellipse cx="0" cy="4" rx="40" ry="14" fill="#5d6678"/><circle cx="-18" cy="-2" r="15" fill="#6f7a8e"/><circle cx="6" cy="-8" r="19" fill="#7c879b"/><circle cx="26" cy="0" r="12" fill="#6f7a8e"/>
+<ellipse cx="0" cy="8" rx="38" ry="9" fill="#525a6b"/></g></g>` +
+        rise(c, { n: 4, xs: [cx - 26, cx - 6, cx + 14, cx + 30], y0: cy0 + 14, h: 70, size: 1, cls: "drip", shape: drop });
+      break;
+    }
+    case "cool": { // Cool: shades with a glint, nodding along, a few sparkles
+      bodyCls = "nod";
+      face = eyes("shades", c) + mouth("smirk", c);
+      back = burst(c, { n: 5, ox: cx, oy: 128, dist: 100, cls: "twinkle", size: 0.9, delayStep: 0.48, shape: () => sparkle(c.colors.accent) });
+      break;
+    }
+    case "think": { // Hmm: head tilt, eyes drift, thought bubble of dots
+      bodyCls = "tilt";
+      face = eyes("side", c) + mouth("flat", c);
+      const bx = Math.min(214, cx + 62), by = Math.max(40, c.face.crownY + 8);
+      front = `<g transform="translate(${bx},${by})"><circle cx="-30" cy="34" r="5" fill="#fff" class="bub b0"/><circle cx="-18" cy="20" r="8" fill="#fff" class="bub b1"/>
+<g class="bub b2"><ellipse cx="6" cy="-4" rx="30" ry="20" fill="#fff"/>${[-12, 0, 12].map((x, i) => `<circle cx="${6 + x}" cy="-4" r="4" fill="#141820" class="dot d${i}"/>`).join("")}</g></g>`;
+      break;
+    }
     case "still":
       break;
     case "happy": {
@@ -339,8 +385,32 @@ function emoteSvg(c, emote, fit) {
 @keyframes aura{0%,100%{opacity:.1}50%{opacity:.26}}
 .rain{animation:rain ${LOOP}s linear infinite;opacity:0}
 @keyframes rain{0%{transform:translate(0,0) rotate(0);opacity:0}10%{opacity:1}85%{opacity:1}100%{transform:translate(var(--sway),calc(var(--h) * -1)) rotate(360deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain{opacity:0!important}}
-${extraCss}`;
+.droop{animation:droop ${LOOP}s ease-in-out infinite}
+@keyframes droop{0%,100%{transform:translateY(2px) rotate(-2deg) scale(1,.98)}50%{transform:translateY(6px) rotate(2deg) scale(1.02,.95)}}
+.tear.slow{animation:tear ${LOOP}s ease-in infinite}
+.cloud{animation:cloud ${LOOP}s ease-in-out infinite}
+@keyframes cloud{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+.drip{animation:drip ${LOOP / 2}s linear infinite;opacity:0}
+@keyframes drip{0%{transform:translate(0,0);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translate(0,calc(var(--h) * -1));opacity:0}}
+.nod{animation:nod ${LOOP / 2}s ease-in-out infinite}
+@keyframes nod{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(5px) rotate(3deg)}60%{transform:translateY(0) rotate(-1deg)}}
+.shades{animation:shades ${LOOP}s cubic-bezier(.2,1.4,.4,1) infinite}
+@keyframes shades{0%{transform:translateY(-40px);opacity:0}12%{transform:translateY(4px);opacity:1}18%,100%{transform:translateY(0);opacity:1}}
+.glint{animation:glint ${LOOP}s ease-in-out infinite}
+@keyframes glint{0%,30%{transform:translateX(0)}55%,100%{transform:translateX(${70}px)}}
+.tilt{animation:tilt ${LOOP}s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(0)}30%,70%{transform:rotate(-7deg)}}
+.look{animation:look ${LOOP}s ease-in-out infinite}
+@keyframes look{0%,100%{transform:translate(0,0)}40%{transform:translate(-5px,-1px)}70%{transform:translate(2px,-2px)}}
+.bub{animation:bub ${LOOP}s ease-out infinite;opacity:0}
+.bub.b1{animation-delay:.12s}.bub.b2{animation-delay:.24s}
+@keyframes bub{0%{opacity:0;transform:scale(.4)}12%,88%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.dot{animation:dotb ${LOOP / 2}s ease-in-out infinite}
+.dot.d1{animation-delay:.15s}.dot.d2{animation-delay:.3s}
+@keyframes dotb{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
+.bub,.dot,.shades,.glint{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}}
+${extraCss}${freeze ? "\n*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}" : ""}`;
   const bodyInner = `${base.body}${still ? "" : patch(c)}<g class="face">${face}</g>`;
   let bodyBlock = `<g class="body ${bodyCls}${ghost ? " ghost-a" : ""}">${bodyInner}</g>`;
   if (glitch && emote === "hype") {
@@ -362,13 +432,15 @@ ${front}${fit ? "</g>" : ""}
 
 import { pathToFileURL } from "node:url";
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, "still"), { recursive: true });
 const only = process.argv.slice(2);
 let n = 0;
 for (const c of CHARACTERS) {
   if (only.length && !only.includes(c.id)) continue;
   for (const e of EMOTES) {
     writeFileSync(join(OUT, `${c.id}-${e.id}.svg`), emoteSvg(c, e.id));
+    // Still pose (Dec 1 2026): reactions animate once, then rest on this frame (chat pills, tray, Live Pulls).
+    writeFileSync(join(OUT, "still", `${c.id}-${e.id}.svg`), emoteSvg(c, e.id, undefined, true));
     n++;
   }
 }

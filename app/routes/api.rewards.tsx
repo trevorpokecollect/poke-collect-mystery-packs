@@ -10,12 +10,12 @@ import { SpinError, dailySpin } from "../lib/cardbit-spinner.server";
 import { AGE_REQUIRED, ageConfirmed, confirmAge } from "../lib/cardbit-age.server";
 import { PlayPaused, assertNotPaused } from "../site/play/limits.server";
 import { activeTier } from "../site/play/subscriptions.server";
-import { isPassIcon, passIconLock, passPicker, shownIcon } from "../site/play/pass-icons";
+import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
+import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
-import { levelProgress } from "../lib/cardbit-levels";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -40,7 +40,8 @@ async function viewWithClub(customerId: string) {
     where: { shop_customerId: { shop: SITE_SHOP, customerId } },
     select: { sleeveId: true, revealFx: true },
   });
-  return { ...view, pass: passPicker(tier?.id, true, view.level), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
+  return { ...view, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -72,15 +73,9 @@ export async function action({ request }: ActionFunctionArgs) {
         ...(await viewWithClub(customer.id)),
       });
     }
+    // Old emote icon ids (from a cached page) save as the same BitBot's still icon: characters are idle by default.
     if (input?.action === "avatar" && isPassIcon(input.iconId)) {
-      const tier = await activeTier(db, customer.id);
-      const profile = await db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, select: { xp: true } });
-      const lock = passIconLock(input.iconId, tier?.id, levelProgress(profile?.xp ?? 0).level);
-      if (lock?.code === "ultimate") return json({ error: `Legendary Emotes Are for ${PLAN.name} Ultimate Members.`, code: "pass_ultimate" }, 403);
-      if (lock?.code === "pro" || lock?.code === "unknown") return json({ error: `Emotes Are for ${PLAN.name} Pro and Ultimate Members.`, code: "pass_pro" }, 403);
-      if (lock?.code === "level") return json({ error: `Unlock ${lock.character} First. Reach Level ${lock.minLevel} to Use Its Emotes.`, code: "level" }, 409);
-      await setAvatar(db, SITE_SHOP, customer.id, { color: input.color ?? undefined });
-      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { iconId: input.iconId } });
+      await setAvatar(db, SITE_SHOP, customer.id, { iconId: passIcon(input.iconId)!.character, color: input.color });
       return json(await viewWithClub(customer.id));
     }
     // My Opening Style: card sleeve and reveal effect (Pro and Ultimate; Gold Legendary sleeve is Ultimate only).

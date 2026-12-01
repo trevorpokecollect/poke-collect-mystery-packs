@@ -22,11 +22,12 @@ describe("Pack Pass emotes", () => {
     expect(isPassIcon("latch-holo-club")).toBe(true);
     expect(PASS_ICON_URLS["latch-holo-club"]).toBe("/site/img/pass/emotes/latch-holo-hype.svg");
   });
-  it("falls back to the regular character once a plan stops covering the emote", () => {
+  it("always shows the still character: emotes are reactions now, not icons (Dec 1 2026)", () => {
     expect(shownIcon("mossbit-lol", null)).toBe("mossbit");
     expect(shownIcon("mossbit-legend", "pro")).toBe("mossbit");
     expect(shownIcon("mossbit-love", "plus")).toBe("mossbit");
-    expect(shownIcon("mossbit-legend", "ultimate")).toBe("mossbit-legend");
+    expect(shownIcon("mossbit-legend", "ultimate")).toBe("mossbit");
+    expect(shownIcon("latch-holo-club", "ultimate")).toBe("latch-holo");
     expect(shownIcon("latch-gold-hype", null, () => false)).toBeNull();
     expect(shownIcon("blazebit", null)).toBe("blazebit");
     expect(shownIcon(null, "pro")).toBeNull();

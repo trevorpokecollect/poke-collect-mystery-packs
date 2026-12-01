@@ -21,6 +21,7 @@
     const bits = [];
     if (m.xp) bits.push('+' + fmt(m.xp) + ' XP');
     if (m.sparks) bits.push('+' + fmt(m.sparks) + ' Sparks');
+    if (m.emote) bits.push(m.emote + ' Emote');
     bits.push('Badge: ' + esc(m.badge));
     return bits.join(' · ');
   }

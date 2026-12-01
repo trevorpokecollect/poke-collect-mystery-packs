@@ -1,5 +1,5 @@
 // Cardbit Club subscriptions (standalone site). Trevor, Nov 24 2026: Boxed.gg-style monthly plans that
-// give guaranteed Cardbits + a bonus each month, faster XP, bonus Sparks, portrait frames (all tiers), animated emotes (Pro+; Legendary on Ultimate) and a chat perk.
+// give guaranteed Cardbits + a bonus each month, faster XP, bonus Sparks, portrait frames (all tiers), every emote unlocked for chat and pack reactions (Pro+; Legendary on Ultimate) and a chat perk.
 //
 // Guardrails:
 // - OFF unless SITE_SUBSCRIPTIONS=on. Sign-ups also need Coinflow plans (SITE_COINFLOW_PLAN_<TIER>)

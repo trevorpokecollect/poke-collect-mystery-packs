@@ -120,3 +120,9 @@
   #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])) > .cb-detail-copy{grid-column:2;grid-row:1 / span 2}
   #cardbit-store .cb-detail > .cbr-pack-pulls{grid-column:1;grid-row:2;align-self:start;justify-self:start;width:100%;max-width:563px;box-sizing:border-box;margin:0}
 }
+/* Emote reaction on a live pull (Dec 1 2026): top-right corner of the card, tap to play. */
+#cardbit-store .cbx-lp .cb-feed-items li[data-feed-ref]{position:relative}
+#cardbit-store .cbx-rx{position:absolute;top:-8px;right:-8px;z-index:3;display:grid;place-items:center;width:34px;height:34px;padding:0;border:2px solid #0b1517;border-radius:50%;background:#10262b;box-shadow:0 4px 12px #0009;cursor:pointer;line-height:0}
+#cardbit-store .cbx-rx img{width:30px;height:30px;border-radius:50%}
+#cardbit-store .cbx-rx b{position:absolute;right:-6px;bottom:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#2EE6F0;color:#06272b;font:800 .62rem/18px "Outfit",system-ui,sans-serif}
+#cardbit-store .cbx-rx:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}

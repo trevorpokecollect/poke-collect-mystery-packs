@@ -699,6 +699,8 @@
         acts.before(row);
         extra[0].focus({ preventScroll: true });
       } else primary.focus({ preventScroll: true });
+      // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
+      try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); }
       fitSummary(box);
     }
 
@@ -709,7 +711,7 @@
       const rew = box.querySelector(':scope > .cbd-rewards');
       const dock = document.createElement('div'); dock.className = 'cbd-dock';
       rew.before(dock);
-      [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew].forEach(n => n && dock.append(n));
+      [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew, box.querySelector(':scope > .cbem-bar')].forEach(n => n && dock.append(n));
       const rows = box.querySelectorAll(':scope > .cbd-acts');
       if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); }
       const pulls = box.querySelector('.cbd-pulls');

@@ -77,7 +77,31 @@
 @keyframes aura{0%,100%{opacity:.1}50%{opacity:.26}}
 .rain{animation:rain 2.4s linear infinite;opacity:0}
 @keyframes rain{0%{transform:translate(0,0) rotate(0);opacity:0}10%{opacity:1}85%{opacity:1}100%{transform:translate(var(--sway),calc(var(--h) * -1)) rotate(360deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain{opacity:0!important}}
+.droop{animation:droop 2.4s ease-in-out infinite}
+@keyframes droop{0%,100%{transform:translateY(2px) rotate(-2deg) scale(1,.98)}50%{transform:translateY(6px) rotate(2deg) scale(1.02,.95)}}
+.tear.slow{animation:tear 2.4s ease-in infinite}
+.cloud{animation:cloud 2.4s ease-in-out infinite}
+@keyframes cloud{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+.drip{animation:drip 1.2s linear infinite;opacity:0}
+@keyframes drip{0%{transform:translate(0,0);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translate(0,calc(var(--h) * -1));opacity:0}}
+.nod{animation:nod 1.2s ease-in-out infinite}
+@keyframes nod{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(5px) rotate(3deg)}60%{transform:translateY(0) rotate(-1deg)}}
+.shades{animation:shades 2.4s cubic-bezier(.2,1.4,.4,1) infinite}
+@keyframes shades{0%{transform:translateY(-40px);opacity:0}12%{transform:translateY(4px);opacity:1}18%,100%{transform:translateY(0);opacity:1}}
+.glint{animation:glint 2.4s ease-in-out infinite}
+@keyframes glint{0%,30%{transform:translateX(0)}55%,100%{transform:translateX(70px)}}
+.tilt{animation:tilt 2.4s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(0)}30%,70%{transform:rotate(-7deg)}}
+.look{animation:look 2.4s ease-in-out infinite}
+@keyframes look{0%,100%{transform:translate(0,0)}40%{transform:translate(-5px,-1px)}70%{transform:translate(2px,-2px)}}
+.bub{animation:bub 2.4s ease-out infinite;opacity:0}
+.bub.b1{animation-delay:.12s}.bub.b2{animation-delay:.24s}
+@keyframes bub{0%{opacity:0;transform:scale(.4)}12%,88%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.dot{animation:dotb 1.2s ease-in-out infinite}
+.dot.d1{animation-delay:.15s}.dot.d2{animation-delay:.3s}
+@keyframes dotb{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
+.bub,.dot,.shades,.glint{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}}
 </style>
 <defs><radialGradient id="bg-nimbyte" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#1f5a8a"/><stop offset="1" stop-color="#0f1526"/></radialGradient>
 <linearGradient id="face-nimbyte" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b303b"/><stop offset="1" stop-color="#17191f"/></linearGradient>

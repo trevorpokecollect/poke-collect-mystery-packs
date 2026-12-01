@@ -11,6 +11,7 @@ import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server
 import { addNotice } from "./notices.server";
 import { COLLECTIONS, dexView, syncDex } from "./dex.server";
 import { badgeArt } from "./badge-art";
+import { EMOTES } from "../play/emotes";
 
 type Metric = "packs" | "streak" | "shipped" | "sellbacks" | "legendary" | "dex" | "wants" | `collection:${string}`;
 export type Mission = { id: string; title: string; detail: string; metric: Metric; goal: number; xp: number; sparks: number; badge: string; group: "Packs" | "Daily" | "Vault" | "Pokédex" | "Collections" };
@@ -73,6 +74,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
     return {
       id: m.id, group: m.group, title: m.title, detail: m.detail, goal: m.goal, progress,
       xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
+      emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
       claimedAt: c ? c.claimedAt.toISOString() : null,
     };

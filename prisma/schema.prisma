@@ -1778,6 +1778,7 @@ model SiteChatMessage {
   replyToId  String? // quoted message; snapshot below, hidden once the original is removed
   replyName  String?
   replyBody  String?
+  emote      String? // emote reaction message (Dec 1 2026): the art id "<character>-<emote>"; body is empty
   createdAt  DateTime  @default(now())
   deletedAt  DateTime?
   deletedBy  String?
@@ -2132,4 +2133,39 @@ model SiteTrade {
   @@index([toId, status])
   @@index([fromId, status])
   @@index([status, expiresAt])
+}
+
+// Emotes as reactions (Trevor, Dec 1 2026). Characters stay idle; emotes are used in chat and on pulls.
+// One reaction per person per chat message (changing it replaces it). art = "<character>-<emote>" when sent.
+model SiteChatReaction {
+  messageId  String
+  customerId String
+  emote      String // emote id (hype, love, ...)
+  art        String
+  createdAt  DateTime @default(now())
+  @@id([messageId, customerId])
+  @@index([customerId, createdAt])
+}
+
+// Reactions on Live Pulls (one per person per pulled copy). The pull's owner reacts from the results screen.
+model SitePullReaction {
+  copyId     String
+  customerId String
+  emote      String
+  art        String
+  owner      Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  @@id([copyId, customerId])
+  @@index([customerId, createdAt])
+}
+
+// Emotes unlocked for good by a one-time action (Spark Shop purchase). Starter, level, mission and Pack Pass
+// emotes are worked out live and never stored here.
+model SiteEmoteUnlock {
+  customerId String
+  emote      String
+  via        String // sparks
+  sparks     Int      @default(0)
+  createdAt  DateTime @default(now())
+  @@id([customerId, emote])
 }

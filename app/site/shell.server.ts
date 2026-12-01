@@ -22,6 +22,7 @@ import sitePlaySource from "../../public/site/js/cardbit-site-play.js?raw";
 import sitePlayCssSource from "../../public/site/css/cardbit-site-play.css?raw";
 import siteChatSource from "../../public/site/js/cardbit-site-chat.js?raw";
 import sitePassSource from "../../public/site/js/cardbit-site-pass.js?raw";
+import siteEmotesSource from "../../public/site/js/cardbit-site-emotes.js?raw";
 import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js?raw";
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
@@ -67,8 +68,12 @@ const SITE_PLAY_V = version(sitePlaySource);
 const SITE_PLAY_CSS_V = version(sitePlayCssSource);
 const SITE_CHAT_V = version(siteChatSource);
 const SITE_PASS_V = version(sitePassSource);
-/** Pack Pass frames + emote picker helper (public/site/js/cardbit-site-pass.js). Loads before the scripts that draw avatars. */
-export const passTag = () => `<script>window.cardbitPass=${passClientJson()}</script><script src="/site/js/cardbit-site-pass.js?v=${SITE_PASS_V}" defer></script>`;
+const SITE_EMOTES_V = version(siteEmotesSource);
+/** Pack Pass frames (public/site/js/cardbit-site-pass.js) and emote reactions (cardbit-site-emotes.js, Dec 1 2026).
+ *  Loads before the scripts that draw avatars, chat and the pack results. */
+export const passTag = () =>
+  `<script>window.cardbitPass=${passClientJson()}</script><script src="/site/js/cardbit-site-pass.js?v=${SITE_PASS_V}" defer></script>` +
+  `<script src="/site/js/cardbit-site-emotes.js?v=${SITE_EMOTES_V}" defer></script>`;
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_DECODE_V = version(siteDecodeSource);

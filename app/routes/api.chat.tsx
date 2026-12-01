@@ -5,11 +5,14 @@
 //   POST {action:"delete", id}               (staff)
 //   POST {action:"mute", id, hours}          (staff; mutes the message's author)
 //   POST {action:"report", id, reason}       (any reader, someone else's message; see chat-moderation.server.ts)
+//   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
+//   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
-import { ChatError, MUTE_HOURS, chatAccess, chatOn, deleteMessage, isRoom, listMessages, markSeen, muteAuthor, onlineCounts, sendMessage } from "../site/play/chat.server";
+import { ChatError, MUTE_HOURS, chatAccess, chatOn, deleteMessage, isRoom, listMessages, markSeen, muteAuthor, onlineCounts, reactToMessage, sendEmote, sendMessage } from "../site/play/chat.server";
+import { emoteView } from "../site/play/emotes.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { ReportError, reportMessage } from "../site/play/chat-moderation.server";
 import { onlineIn } from "../site/play/chat.server";
@@ -29,8 +32,11 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   const social = access.canRead && customer && socialOn()
     ? { on: true, username: (await db.siteCustomer.findUnique({ where: { id: customer.id }, select: { username: true } }))?.username ?? null, dmUnread: await unreadDirect(db, customer.id) }
     : { on: false };
+  // Emote picker (Dec 1 2026): the viewer's BitBot and which emotes they've unlocked.
+  const emotes = access.canRead && customer ? await emoteView(db, customer.id).catch(() => null) : null;
   return {
     room: r,
+    emotes,
     online: access.canRead ? onlineCounts() : null,
     here,
     social,
@@ -54,11 +60,21 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !sameOriginJson(request)) return json({ error: "Method not allowed." }, 405);
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to chat.", code: "sign_in" }, 401);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown } | null;
   try {
     if (input?.action === "send") {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
       await sendMessage(db, customer, input.room, input.body, process.env, input.replyTo);
+      return json(await view(customer, input.room));
+    }
+    if (input?.action === "emote") {
+      if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
+      await sendEmote(db, customer, input.room, input.emote);
+      return json(await view(customer, input.room));
+    }
+    if (input?.action === "react") {
+      if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
+      await reactToMessage(db, customer, input.room, input.id, input.emote === null ? null : input.emote);
       return json(await view(customer, input.room));
     }
     if (input?.action === "delete") {

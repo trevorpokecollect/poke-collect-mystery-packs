@@ -353,7 +353,8 @@ describe.skipIf(!url)("site store", () => {
     // Auto tiers (ranked within the pool): two equal-value cards are both the top tier.
     expect(pulls[0]).toMatchObject({ name: "Snorlax", packId: "cobalt", tier: "Legendary" });
     // value: Cardbits value used only to pick the home page's Biggest Hit Today (never displayed).
-    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "collector", "condition", "id", "image", "name", "number", "packId", "set", "tier", "value"]);
+    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "collector", "condition", "id", "image", "name", "number", "packId", "reactions", "set", "tier", "value"]);
+    expect(pulls[0].reactions).toBeNull(); // emote reactions (Dec 1 2026): none yet
     // Who pulled it: the anonymous collector badge for a public profile, never an email or real name.
     expect(pulls[0].collector).toMatchObject({ name: expect.stringMatching(/^Collector /), profile: expect.stringMatching(/^\/collector\/[a-f0-9]+$/) });
     expect(JSON.stringify(pulls[0])).not.toContain(customer.email);

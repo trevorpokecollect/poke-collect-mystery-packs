@@ -9,6 +9,8 @@
      highest-Cardbits card in the packs' Top Chases as "Top Hit Right Now", so the tile never drops out (Nov 27).
    - the tile and the spotlight play over a live stage like the pack opening: GPU nebula tinted to the tier,
      turning light rays, shockwaves and rising sparks, with a foil card that flips in when a new hit lands.
+   - reactions (Dec 1 2026): the collector's own emote reaction from their results screen (or the top reaction) sits
+     on the card's corner with the reaction count; tap it to play it. Reacting happens in chat's big-pull cards.
    - who pulled it (Trevor, Dec 1 2026): under each live pull, the collector's icon (with their Pack Pass frame) and the
      same anonymous "Collector XXXX" name chat and the Leaderboard use, linking to their public profile. Private
      profiles show an anonymous "Private Collector" badge. Never real names, emails or retail values. */
@@ -166,8 +168,25 @@
       li.lastElementChild.dataset.html = html;
       li.classList.add('cbx-has-who');
     }
+    const rx = new Map();
     function learn(pulls) {
-      for (const p of Array.isArray(pulls) ? pulls : []) if (p && typeof p.id === 'string' && 'collector' in p) who.set(p.id, p.collector && typeof p.collector === 'object' ? p.collector : null);
+      for (const p of Array.isArray(pulls) ? pulls : []) {
+        if (p && typeof p.id === 'string' && 'collector' in p) who.set(p.id, p.collector && typeof p.collector === 'object' ? p.collector : null);
+        if (p && typeof p.id === 'string' && 'reactions' in p) rx.set(p.id, p.reactions && typeof p.reactions === 'object' ? p.reactions : null);
+      }
+    }
+    function drawRx(li) {
+      const r = rx.get(li.dataset.feedRef);
+      const top = r && (r.owner || (Array.isArray(r.pills) && r.pills[0])) || null;
+      const art = top && typeof top.art === 'string' && /^[a-z-]+$/.test(top.art) ? top.art : '';
+      const html = art ? '<button type="button" class="cbem-replay cbx-rx" title="' + (r.owner ? 'Their Reaction' : 'Reactions') + '" aria-label="' + (r.owner ? 'The Collector Reacted' : 'Reactions') + (r.total > 1 ? ', ' + r.total + ' Reactions' : '') + '. Play It">' +
+        '<img class="cbem-img" alt="" width="30" height="30" data-cbem-art="' + art + '" src="/site/img/pass/emotes/still/' + art + '.svg" loading="lazy">' + (r.total > 1 ? '<b>' + Math.min(99, r.total | 0) + '</b>' : '') + '</button>' : '';
+      const old = li.querySelector(':scope > .cbx-rx');
+      if (old && old.dataset.html === html) return;
+      old?.remove();
+      if (!html) return;
+      li.insertAdjacentHTML('beforeend', html);
+      li.lastElementChild.dataset.html = html;
     }
     function askWho(items) {
       const missing = items.filter(li => !who.has(li.dataset.feedRef) && !asked.has(li.dataset.feedRef));
@@ -178,7 +197,7 @@
     function decorate(li, fresh) {
       const a = li.querySelector('.cb-feed-card');
       if (!a) return -1;
-      drawWho(li);
+      drawWho(li); drawRx(li);
       const r = tierOfCard(a);
       li.classList.remove('cbx-r0', 'cbx-r1', 'cbx-r2', 'cbx-r3', 'cbx-r4');
       if (r >= 0) { li.classList.add('cbx-r' + r); li.style.setProperty('--cbx-tc', COLORS[r]); }
@@ -294,7 +313,7 @@
         if (!res.ok) return;
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
-        list.querySelectorAll(':scope > li[data-feed-ref]').forEach(drawWho);
+        list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); });
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }

@@ -2,7 +2,7 @@
    window.cardbitPass = { frames, framesSm } comes from the server (app/site/play/pass-icons.ts).
    - CardbitPass.frame(node, tier): puts the member's frame around an avatar element (any size).
    - CardbitPass.html(tier, small): frame <img> markup for code that builds HTML strings (chat, header).
-   - CardbitPass.picker(root, data, choose): the "Pack Pass Emotes" panel on the Rewards page, followed by
+   - CardbitPass.picker(root, data): the Emote Tray on the Rewards page (Dec 1 2026; was the emote-as-icon picker), followed by
      "My Opening Style" (card sleeve + reveal effect for the member's own openings; data.style from /api/rewards). */
 (() => {
   if (window.CardbitPass) return;
@@ -76,6 +76,11 @@
     '.cbr .cbr-icon.is-locked{cursor:not-allowed}.cbr .cbr-icon.is-locked img{filter:grayscale(1) brightness(.45)}',
     '.cbp-shake{animation:cbp-shake .35s}@keyframes cbp-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}',
     '.cbp-emote[aria-busy="true"]{opacity:.7}',
+    '.cbp-tray{cursor:default}.cbp-tray .cbem-replay{position:relative;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;line-height:0}',
+    '.cbp-tray .cbem-replay:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
+    '.cbp-tray.is-locked img{filter:grayscale(.85) brightness(.55)}.cbp-tray.is-locked small{color:#FFB65C}',
+    ':is(#cardbit-store,body) .cbp-panel button.cbp-buy{margin-top:2px;padding:6px 10px;border:0;border-radius:999px;background:#FFB65C;color:#2a1700;font:800 .72rem "Cardbit Outfit",system-ui,sans-serif;cursor:pointer}',
+    ':is(#cardbit-store,body) .cbp-panel button.cbp-buy:disabled{opacity:.6;cursor:wait}',
     '.cbp-pv{display:flex;gap:16px;align-items:center;margin:4px 0 6px;padding:12px;border:1px solid #2b3d42;border-radius:14px;background:#081214}',
     '.cbp-pv-stage{position:relative;flex:none;width:240px;height:260px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 55%,#12343a,#081214 70%);overflow:hidden}',
     '.cbp-pv-stage canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none}',
@@ -141,93 +146,71 @@
   // pick shows Saving / Saved / the error right under the grid (Trevor, Nov 30).
   const LOCK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3z"/></svg>';
   const CHECK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>';
-  let current = null, status = null, focusId = null;
-  function emoteLock(c, e, tier) {
-    if (!e.planUnlocked && e.ultimate) return { short: 'Ultimate Only', why: 'Legendary Emotes Are for ' + plan().name + ' Ultimate Members.', join: true };
-    if (!e.planUnlocked) return { short: 'Pro and Ultimate', why: plan().name + ' Pro or Ultimate Unlocks Emotes.' + (tier === 'plus' ? ' Your Plus Plan Includes the Frame Only.' : ''), join: true };
-    if (!c.levelUnlocked) return { short: 'Unlock ' + c.name + ' First', why: 'Unlock ' + c.name + ' First. Reach Level ' + c.minLevel + ' to Use Its Emotes.' };
-    return null;
-  }
+  let status = null;
   function setStatus(panel, st) {
     status = st;
     const n = panel.querySelector('.cbp-status'); if (!n) return;
     n.className = 'cbp-status' + (st ? ' is-' + st.kind : '');
     n.innerHTML = st ? (st.kind === 'ok' ? CHECK_SVG : st.kind === 'lock' ? LOCK_SVG : '') + '<span>' + esc(st.text) + '</span>' + (st.join ? ' <a href="' + esc(plan().path) + '">See ' + esc(plan().name) + '</a>' : '') : '';
   }
-  function picker(root, data, choose) {
+  /* Emote Tray (Trevor, Dec 1 2026): emotes are reactions now, not icons. The member's BitBot (their icon's
+     character) performs every emote; this tray shows all of them, what each one needs, and plays a preview on tap.
+     Spark Shop emotes unlock here for Sparks. data.emotes comes from /api/rewards (app/site/play/emotes.server.ts). */
+  function picker(root, data) {
     const grid = root.querySelector('[data-rw-icons]');
-    const pass = data && data.pass;
-    if (!grid || !pass) return;
-    const icons = JSON.parse(root.dataset.icons || '{}');
+    const t = data && data.emotes;
+    if (!grid || !t) return;
+    if (window.CardbitEmotes) window.CardbitEmotes.setTray(t);
     let panel = root.querySelector('.cbp-panel');
-    if (!panel) { panel = document.createElement('section'); panel.className = 'cbp-panel'; panel.setAttribute('aria-labelledby', 'cbp-title'); (root.querySelector('[data-rw-icon-status]') || grid).after(panel); } // under the regular icons' status line, so that line stays next to its grid
-    const chosen = pass.characters.find((c) => c.emotes.some((e) => e.id === data.avatar.iconId));
-    if (!current || !pass.characters.some((c) => c.id === current)) current = chosen ? chosen.id : pass.characters[0].id;
+    if (!panel) { panel = document.createElement('section'); panel.className = 'cbp-panel'; panel.setAttribute('aria-labelledby', 'cbp-title'); (root.querySelector('[data-rw-icon-status]') || grid).after(panel); }
     const p = plan();
-    const unlocked = pass.tier === 'pro' || pass.tier === 'ultimate';
-    const intro = unlocked
-      ? 'Pick an Animated Emote as Your Icon. It Shows in Chat, on the Leaderboard and in the Header. Each BitBot\'s Emotes Unlock With the BitBot.' + (pass.tier === 'ultimate' ? ' Legendary Emotes Are Yours as an Ultimate Member.' : ' Legendary Emotes Are for Ultimate Members.')
-      : p.name + ' Pro Unlocks 4 Animated Emotes for Each BitBot You\'ve Unlocked. Ultimate Adds Legendary Emotes.' + (pass.tier ? ' Your Plus Frame Already Shows Around Your Icon.' : ' Every Plan Puts a Frame Around Your Icon.');
-    const now = pass.characters.flatMap((c) => c.emotes.map((e) => [e.id, c.name + ' ' + e.name])).find(([id]) => id === data.avatar.iconId);
-    panel.innerHTML = '<h3 id="cbp-title">' + esc(p.name) + ' Emotes</h3><p>' + esc(intro) + '</p>' +
-      (now ? '<p class="cbp-current">' + CHECK_SVG + '<span>Your Icon: <b>' + esc(now[1]) + '</b></span></p>' : '') +
-      '<div class="cbp-chars" role="group" aria-label="BitBots"></div><p class="cbp-charnote" hidden></p><div class="cbp-emotes" role="group" aria-label="Emotes"></div>' +
-      '<p class="cbp-status" role="status" aria-live="polite"></p>' +
-      (unlocked ? '' : '<a class="cb-primary cbp-join" href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>');
+    const pass = data.pass || {};
+    const all = pass.tier === 'pro' || pass.tier === 'ultimate';
+    const n = t.emotes.filter((e) => e.unlocked).length;
+    panel.innerHTML = '<h3 id="cbp-title">Emote Tray</h3><p>Emotes Are Reactions for Chat and Your Pack Results. ' + esc(t.characterName) + ' Performs Them: Change Your Icon to Switch BitBots. Your Icon Stays Still Until You React. Tap an Emote to Preview It.</p>' +
+      '<p class="cbp-current">' + CHECK_SVG + '<span><b>' + n + ' of ' + t.emotes.length + '</b> Unlocked' + (t.sparksOn && t.sparks != null ? ' · ' + Number(t.sparks).toLocaleString('en-US') + ' Sparks' : '') + '</span></p>' +
+      '<div class="cbp-emotes" role="group" aria-label="Emotes"></div><p class="cbp-status" role="status" aria-live="polite"></p>' +
+      '<p class="cbp-note">' + (all ? 'Your ' + esc(p.name) + ' Unlocks Every Emote Right Away' + (pass.tier === 'ultimate' ? ', Legendary Included.' : '. Legendary Is for Ultimate Members.') : esc(p.name) + ' Pro and Ultimate Unlock Every Emote Right Away, and Ultimate Adds Legendary.') + '</p>' +
+      (all ? '' : '<a class="cb-primary cbp-join" href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>');
     setStatus(panel, status);
-    const chars = panel.querySelector('.cbp-chars');
-    for (const c of pass.characters) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'cbp-char' + (c.levelUnlocked === false ? ' is-locked' : '');
-      b.dataset.char = c.id;
-      b.setAttribute('aria-pressed', String(c.id === current));
-      b.setAttribute('aria-label', c.name + (c.levelUnlocked === false ? ', Unlocks at Level ' + c.minLevel : ''));
-      b.innerHTML = '<span class="cbp-char-art"><img alt="" src="' + esc(icons[c.id + '-hype'] || '') + '" loading="lazy">' + (c.levelUnlocked === false ? '<i class="cbp-char-lock">' + LOCK_SVG + 'Lv ' + c.minLevel + '</i>' : '') + '</span><span>' + esc(c.name) + '</span>';
-      b.addEventListener('click', () => { current = c.id; focusId = 'char:' + c.id; status = null; picker(root, data, choose); });
-      chars.append(b);
-    }
-    const char = pass.characters.find((c) => c.id === current);
-    const cn = panel.querySelector('.cbp-charnote');
-    if (char.levelUnlocked === false) { cn.hidden = false; cn.innerHTML = LOCK_SVG + '<span>Unlock ' + esc(char.name) + ' at Level ' + char.minLevel + ' to Use Its Emotes. You\'re Level ' + esc(data.level) + '.</span>'; }
     const list = panel.querySelector('.cbp-emotes');
-    for (const e of char.emotes) {
-      const on = data.avatar.iconId === e.id;
-      // An icon picked before this rule (or before a level change) stays theirs; it just shows as current.
-      const lock = on ? null : emoteLock(char, e, pass.tier);
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'cbp-emote' + (e.ultimate ? ' is-ult' : '') + (lock ? ' is-locked' : '');
-      b.dataset.id = e.id;
-      if (lock) b.setAttribute('aria-disabled', 'true');
-      b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', char.name + ' ' + e.name + (lock ? ', Locked: ' + lock.short : on ? ', Your Icon' : ''));
-      b.innerHTML = '<span class="cbp-emote-art"><img alt="" src="' + esc(icons[e.id] || '') + '" loading="lazy">' + (lock ? '<i class="cbp-lock">' + LOCK_SVG + '</i>' : on ? '<i class="cbp-on">' + CHECK_SVG + '</i>' : '') + '</span><span>' + esc(e.name) + '</span><small>' + esc(lock ? lock.short : on ? 'Your Icon' : e.ultimate ? 'Ultimate' : '') + '</small>';
-      b.addEventListener('click', async () => {
-        focusId = e.id;
-        if (lock) { setStatus(panel, { kind: 'lock', text: lock.why, join: lock.join }); b.classList.remove('cbp-shake'); void b.offsetWidth; b.classList.add('cbp-shake'); return; }
-        if (on) { setStatus(panel, { kind: 'ok', text: char.name + ' ' + e.name + ' Is Already Your Icon.' }); return; }
-        setStatus(panel, { kind: 'wait', text: 'Saving…' });
-        b.setAttribute('aria-busy', 'true');
-        const r = await choose(e.id);
-        // choose() re-renders this panel on success; on failure it doesn't, so write to whichever panel is live.
-        const live = root.querySelector('.cbp-panel') || panel;
-        if (r && r.ok) setStatus(live, { kind: 'ok', text: 'Saved. ' + char.name + ' ' + e.name + ' Is Now Your Icon.' });
-        else if (r && r.busy) setStatus(live, { kind: 'wait', text: 'Still Saving Your Last Pick…' });
-        else setStatus(live, { kind: 'err', text: (r && r.error) || 'We Couldn\'t Save Your Icon. Please Try Again.' });
-        b.removeAttribute('aria-busy');
+    for (const e of t.emotes) {
+      const card = document.createElement('div'); card.className = 'cbp-emote cbp-tray' + (e.id === 'legend' ? ' is-ult' : '') + (e.unlocked ? '' : ' is-locked');
+      const tag = e.unlocked ? (e.viaPass ? 'With ' + p.name : e.source === 'Starter' ? 'Starter' : 'Unlocked') : e.source;
+      card.innerHTML = '<button type="button" class="cbem-replay cbp-emote-art" aria-label="Preview ' + esc(e.name) + (e.unlocked ? '' : ', Locked: ' + esc(e.how)) + '">' +
+        '<img alt="" width="84" height="84" data-cbem-art="' + esc(e.art) + '" src="' + esc(e.still) + '" loading="lazy">' + (e.unlocked ? '<i class="cbp-on">' + CHECK_SVG + '</i>' : '<i class="cbp-lock">' + LOCK_SVG + '</i>') + '</button>' +
+        '<span>' + esc(e.name) + '</span><small>' + esc(tag) + '</small>';
+      if (!e.unlocked && e.lockCode === 'sparks' && t.sparksOn) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbp-buy'; b.textContent = 'Unlock · ' + Number(e.sparks).toLocaleString('en-US') + ' Sparks';
+        b.addEventListener('click', () => buy(root, data, e, b));
+        card.append(b);
+      }
+      card.querySelector('.cbem-replay').addEventListener('click', () => {
+        if (!e.unlocked) setStatus(panel, { kind: 'lock', text: e.how + ' to Unlock ' + e.name + '. Preview Only.', join: e.lockCode === 'ultimate' });
+        else setStatus(panel, { kind: 'ok', text: t.characterName + ' ' + e.name + '. Use It in Chat or on Your Pack Results.' });
       });
-      list.append(b);
+      list.append(card);
     }
-    if (focusId) {
-      const f = focusId.startsWith('char:') ? panel.querySelector('.cbp-char[data-char="' + focusId.slice(5) + '"]') : panel.querySelector('.cbp-emote[data-id="' + focusId + '"]');
-      if (f) f.focus({ preventScroll: true });
-      focusId = null;
-    }
-    if (data.style) stylePanel(panel, data.style, icons, data.avatar.iconId);
+    if (data.style) stylePanel(panel, data.style, JSON.parse(root.dataset.icons || '{}'), data.avatar.iconId);
     tabs(root, !!data.style);
+  }
+  async function buy(root, data, e, btn) {
+    const panel = root.querySelector('.cbp-panel');
+    btn.disabled = true; setStatus(panel, { kind: 'wait', text: 'Unlocking…' });
+    const requestId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9_-]/g, '');
+    try {
+      const r = await fetch('/api/emotes', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'buy', emote: e.id, expected: e.sparks, requestId }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.tray) throw new Error(d.error || 'We Couldn\u2019t Unlock It. Try Again.');
+      data.emotes = d.tray; status = { kind: 'ok', text: 'Unlocked! ' + e.name + ' Is Yours for Good.' };
+      picker(root, data);
+    } catch (err) { btn.disabled = false; setStatus(panel, { kind: 'err', text: err.message }); }
   }
 
   /* One picker with tabs (Trevor, Dec 1 2026, U10): Icon / Emote / Sleeve / Reveal instead of the BitBot grid,
      the emote grid and the opening style stacked one after another. The pieces stay where they are; the
      section's data-rw-tab picks which one shows (CSS in cardbit-site.css). The tab is remembered per browser. */
-  const TABS = [['icon', 'Icon'], ['emote', 'Emote'], ['sleeve', 'Sleeve'], ['reveal', 'Reveal']];
+  const TABS = [['icon', 'Icon'], ['emote', 'Emotes'], ['sleeve', 'Sleeve'], ['reveal', 'Reveal']];
   function tabs(root, hasStyle) {
     const sec = root.querySelector('[data-rw-icon-panel]');
     if (!sec) return;
@@ -238,6 +221,7 @@
       const h = sec.querySelector('h2'); if (h) h.textContent = 'Customize Your Look';
       (sec.querySelector('.cbr-muted') || h).after(bar);
       let saved = null; try { saved = localStorage.getItem('cbRewardsTab'); } catch (e) {}
+      try { const q = new URLSearchParams(location.search).get('tab'); if (q) saved = q; } catch (e) {} // ?tab=emote from chat and the results screen
       sec.dataset.rwTab = list.some(([id]) => id === saved) ? saved : 'icon';
       bar.addEventListener('click', (e) => {
         const b = e.target.closest('[data-tab]'); if (!b) return;
@@ -263,6 +247,8 @@
   // and redraws this part only. Locked choices still preview (preview only, nothing saved).
   const ELEMENT = { card: 'Card Sparks', gold: 'Gold Coins', holo: 'Holo Prisms', fire: 'Flames', water: 'Splash', grass: 'Leaves', electric: 'Bolts', ice: 'Snowflakes', crystal: 'Crystal Shards', ghost: 'Ghost Wisps', wind: 'Gusts', dragon: 'Dragon Fire' };
   const RARITIES = [['Common', 0], ['Rare', 2], ['Epic', 3], ['Legendary', 4]];
+  // Still BitBot faces (characters are idle by default; Dec 1 2026).
+  const STILL = (id) => '/site/img/pass/emotes/still/' + id + '-hype.svg';
   const pv = { sleeve: undefined, reveal: undefined, rk: 2, player: null };
   function stylePanel(panel, st, icons, iconId) {
     let box = panel.querySelector('.cbp-style');
@@ -303,7 +289,7 @@
     const current = (rest) => {
       const c = shownReveal();
       const s = pv.sleeve && st.sleeves.find((x) => x.id === pv.sleeve);
-      return { rest, sleeve: s ? s.url : null, reveal: c ? { element: c.element, colors: c.colors || [] } : null, rk: pv.rk, face: icons[(c ? c.id : 'latch') + '-hype'] || icons.latch || '' };
+      return { rest, sleeve: s ? s.url : null, reveal: c ? { element: c.element, colors: c.colors || [] } : null, rk: pv.rk, face: icons[c ? c.id : 'latch'] || STILL(c ? c.id : 'latch') };
     };
     function play() {
       describe();
@@ -354,7 +340,7 @@
     const auto = opt('fx:auto', 'Match My Icon', 'Match My Icon' + (autoName ? ' (' + esc(autoName) + ')' : ''), fxLock, st.unlocked && st.reveal === null, 'cbp-fx');
     pick(auto, fxLock, () => { pv.reveal = null; }, { reveal: null }, 'Saved. Your Reveal Effect Matches Your Icon.'); fx.append(auto);
     for (const c of st.characters) {
-      const b = opt('fx:' + c.id, c.name + ' ' + (ELEMENT[c.element] || ''), '<img alt="" src="' + esc(icons[c.id + '-hype'] || '') + '" loading="lazy">' + esc(c.name) + ' · ' + esc(ELEMENT[c.element] || ''), fxLock, st.unlocked && st.reveal === c.id, 'cbp-fx');
+      const b = opt('fx:' + c.id, c.name + ' ' + (ELEMENT[c.element] || ''), '<img alt="" src="' + esc((icons[c.id] || STILL(c.id))) + '" loading="lazy">' + esc(c.name) + ' · ' + esc(ELEMENT[c.element] || ''), fxLock, st.unlocked && st.reveal === c.id, 'cbp-fx');
       pick(b, fxLock, () => { pv.reveal = c.id; }, { reveal: c.id }, 'Saved. Your Reveal Effect Is ' + c.name + ' ' + (ELEMENT[c.element] || '') + '.'); fx.append(b);
     }
     const off = opt('fx:off', 'Off', 'Off', fxLock, st.unlocked && st.reveal === 'off', 'cbp-fx');

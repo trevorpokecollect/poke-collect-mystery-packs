@@ -217,3 +217,26 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-uname small{display:block;margin-top:6px;color:var(--ch-faint);font-size:.74rem}
 .cb-chat-later{align-self:flex-start;margin:-4px 0 10px;border:0;background:none;color:var(--ch-dim);font-size:.8rem;text-decoration:underline;cursor:pointer}
 @media (max-width:380px){.cb-chat-online{padding:0 8px}.cb-chat-head h2{display:none}}
+/* Emote reactions (Dec 1 2026) */
+.cb-chat-emote-btn{width:42px;height:42px;flex:none;display:grid;place-items:center;padding:0;border-radius:11px;border:1px solid var(--ch-line);background:#0b1214;cursor:pointer}
+.cb-chat-emote-btn img{width:28px;height:28px;border-radius:50%}
+.cb-chat-emote-btn[aria-expanded="true"]{border-color:var(--ch-cyan)}
+.cb-chat-emote-btn:focus-visible{outline:2px solid var(--ch-cyan);outline-offset:2px}
+.cb-chat-emotes .cbem-grid{margin:8px 0}
+.cb-chat-emonote:empty{display:none}
+.cb-chat-emote{display:flex;align-items:center;gap:8px;margin:4px 0 0!important}
+.cb-chat-emote span{font:800 .78rem "Cardbit Outfit",system-ui,sans-serif;color:var(--ch-dim);letter-spacing:.04em;text-transform:uppercase}
+.cb-chat-emote .cbem-img{width:72px;height:72px}
+.cb-chat-reactpop{right:6px;top:18px;width:min(272px,calc(100% - 12px));padding:8px;z-index:6}
+.cb-chat-pull{position:relative;flex-wrap:wrap}
+.cb-chat-pull .cbem-img,.cb-chat-pull .cbem-pill img,.cb-chat-pull .cbem-opt img{width:26px;height:26px;object-fit:contain;border-radius:50%;box-shadow:none;transform:none}
+.cb-chat-pull .cbem-opt img{width:44px;height:44px}
+.cb-chat-pull .cbem-pill img{width:20px;height:20px}
+.cb-chat-pull-rx{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.cb-chat-pull-rx .cbem-pills{margin:0}
+.cb-chat-pull-own{display:inline-flex;align-items:center;gap:4px;font-size:.7rem;color:var(--ch-dim)}
+.cb-chat-pull-react{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid #ffffff22;border-radius:999px;background:#0b1214aa;color:var(--ch-dim);font:700 .72rem "Cardbit Outfit",system-ui,sans-serif;cursor:pointer}
+.cb-chat-pull-react:hover,.cb-chat-pull-react[aria-expanded="true"]{border-color:var(--ch-cyan);color:var(--ch-text)}
+.cb-chat-pull .cb-chat-reactpop{top:auto;bottom:calc(100% - 8px)}
+@media (max-width:420px){.cb-chat-form{flex-wrap:nowrap}.cb-chat-emo-btn,.cb-chat-emote-btn{width:38px}}
+.cb-chat-msg.has-emote .cb-chat-row{align-items:flex-start}

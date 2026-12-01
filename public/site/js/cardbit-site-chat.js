@@ -8,6 +8,9 @@
  * room with 1:1 friend chat (GET/POST /api/social), Add Friend and Block on messages, and an inline username picker.
  * Extras: replies, author levels, big pulls (Epic/Legendary) dropped into the Everyone room, chat rules,
  * settings (big pulls on/off, hidden users), hide a user, jump to latest, unread count on the toggle.
+ * Emotes (Dec 1 2026): an Emotes button by the composer sends your BitBot reacting (it plays once, then rests);
+ * React on any message or big pull adds one emote reaction (tap your pill again to remove it). Locked emotes say how
+ * to unlock them. Server rules: same access, mute and pace limits as messages.
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
  * the tab is visible. The server enforces every rule (18+, breaks, links, rate limits, mutes, Pass room).
  */
@@ -34,6 +37,7 @@
     ['18+ Only', 'Chat is for verified adults. Staff will never ask for your password.'],
     ['Automatic Moderation', 'Messages are checked automatically, including by AI, before they post. Breaking the rules can get you muted automatically.'],
     ['See Something? Report It', 'Use the flag on a message to report it to staff.'],
+    ['Emotes', 'Emotes and reactions follow the same rules and limits as messages. Spamming them can get you muted.'],
   ];
   const REPORT_REASONS = [['harassment', 'Harassment or Bullying'], ['hate', 'Hate Speech'], ['scam', 'Scam or Off-Site Trade'], ['spam', 'Spam'], ['personal_info', 'Personal Info'], ['sexual', 'Sexual Content'], ['other', 'Something Else']];
 
@@ -54,7 +58,10 @@
   let replyTo = null; // { id, name, body }
   let reportTarget = null; // { id, name, body } while the Report sheet is open
   let notice = ''; // short confirmation under the composer (e.g. after a report)
-  let pulls = [], pullsAt = 0;
+  let pulls = [], pullsAt = 0, pullReacts = {};
+  // Emote messages play once when they arrive, then rest. playing: message key -> end time.
+  const playing = new Map(), played = new Set();
+  const EM = () => window.CardbitEmotes;
   let seenId = session.get('seen') || null, unread = 0, unseenBelow = 0, lastId = null;
   let showPulls = store.get('pulls', true);
   let hidden = store.get('hidden', []);
@@ -80,6 +87,7 @@
     people: 'M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z',
     swap: 'M7 7h11l-3-3 1.4-1.4L22.8 9l-6.4 6.4L15 14l3-3H7zm10 10H6l3 3-1.4 1.4L1.2 15l6.4-6.4L9 10l-3 3h11z',
     smile: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-3.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7 14a5.5 5.5 0 0 0 10 0z',
+    react: 'M11 3a8 8 0 1 0 7.7 10.2h-2.1A6 6 0 1 1 11 5zm-3 5.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm5.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM6.8 13a4.6 4.6 0 0 0 8.4 0zM19 2v3h3v2h-3v3h-2V7h-3V5h3V2z',
   };
   const EMOJI = ['🔥', '😍', '😂', '🙌', '👏', '💎', '⚡', '🎉', '😭', '👀', '🤞', '❤️'];
 
@@ -100,6 +108,7 @@
       : '';
     const canReply = data && data.access && data.access.canRead && !data.access.mutedUntil;
     const acts = '<span class="cb-chat-acts">' +
+      (canReply ? '<button type="button" data-chat-menu="react:' + esc(m.id) + '" aria-label="React to ' + esc(m.name) + '" title="React" aria-expanded="' + (menu === 'react:' + m.id) + '">' + svg(I.react, 15) + '</button>' : '') +
       (canReply ? '<button type="button" data-chat-reply="' + esc(m.id) + '" aria-label="Reply to ' + esc(m.name) + '" title="Reply">' + svg(I.reply, 15) + '</button>' : '') +
       (m.badge !== 'staff' && !m.mine && data && data.access && data.access.canRead ? '<button type="button" data-chat-report="' + esc(m.id) + '" aria-label="Report message from ' + esc(m.name) + '" title="Report">' + svg(I.flag, 15) + '</button>' : '') +
       (m.badge !== 'staff' && !m.mine && socialOn() ? '<button type="button" data-chat-addf="' + esc(m.id) + '" aria-label="Add ' + esc(m.name) + ' as a friend" title="Add Friend">' + svg(I.addf, 15) + '</button>' : '') +
@@ -108,15 +117,44 @@
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
-    return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
+    return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
       '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
-      '<p class="cb-chat-text">' + esc(m.body) + '</p></div></div>' + acts + '</li>';
+      (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') +
+      (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
+      (menu === 'react:' + m.id ? reactPop('chat-react', m.id) : '') + '</li>';
+  }
+  // An emote message: the sender's BitBot, 72px. New ones play once (kept playing across repaints), then rest.
+  function emoteBody(m) {
+    const key = 'm:' + m.id;
+    if (!played.has(key)) {
+      played.add(key);
+      if (Date.now() - new Date(m.createdAt).getTime() < 20000) playing.set(key, Date.now() + ((EM() && EM().PLAY_MS) || 4800));
+    }
+    const live = (playing.get(key) || 0) > Date.now();
+    const im = EM() ? EM().img(m.emote.art, 72, { play: live, key: live ? key : '', alt: m.name + ' reacted ' + m.emote.name }) : '';
+    return '<p class="cb-chat-emote"><button type="button" class="cbem-replay" title="Play Again" aria-label="Play ' + esc(m.emote.name) + ' Again">' + im + '</button><span>' + esc(m.emote.name) + '</span></p>';
+  }
+  // Pick an emote to react with (messages and big pulls). Locked ones explain themselves.
+  function reactPop(attr, target) {
+    const t = EM() && EM().tray();
+    return '<div class="cb-chat-pop cb-chat-reactpop" role="dialog" aria-label="React">' + (EM() ? EM().pickerHtml(t, attr, ' data-cbem-target="' + esc(target) + '"') : '') +
+      '<p class="cb-chat-muted cb-chat-emonote" data-chat-emonote></p></div>';
   }
   function pullHtml(p) {
     const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
     return '<li class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + esc(p.tier) + ' Pull!</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + '</p>' +
-      '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p></div>' + img + '</li>';
+      '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
+      (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
+  }
+  // Big pulls carry the collector's own reaction (from their results screen) and everyone's reactions.
+  function pullReactHtml(p) {
+    const r = pullReacts[p.id] || p.reactions || null;
+    const can = data && data.access && data.access.canRead && !data.access.mutedUntil;
+    const own = r && r.owner ? '<span class="cb-chat-pull-own"><button type="button" class="cbem-replay" title="Play Again" aria-label="Play the Collector\u2019s Reaction">' + (EM() ? EM().img(r.owner.art, 26, { alt: '' }) : '') + '</button>Their Reaction</span>' : '';
+    const pills = r && EM() ? EM().pillsHtml(r.pills, 'chat-preact', p.id, !can) : '';
+    const btn = can ? '<button type="button" class="cb-chat-pull-react" data-chat-menu="preact:' + esc(p.id) + '" aria-expanded="' + (menu === 'preact:' + p.id) + '">' + svg(I.react, 14) + 'React</button>' : '';
+    return own || pills || btn ? '<div class="cb-chat-pull-rx">' + own + pills + btn + '</div>' : '';
   }
   function feedHtml() {
     const msgs = data.messages.filter(m => !hidden.includes(m.name));
@@ -197,6 +235,21 @@
       '<div><input id="cb-chat-uname" name="username" minlength="3" maxlength="16" pattern="[A-Za-z][A-Za-z0-9_]{2,15}" autocomplete="off" placeholder="Username" required><button type="submit" class="cb-chat-send">Save</button></div>' +
       '<small>3–16 letters, numbers or underscores. Choose carefully: usernames are permanent.</small><p class="cb-chat-err" role="alert" hidden></p></form>';
   }
+  // Emotes button: your BitBot's face. Its sheet sends an emote reaction to the room.
+  function emoteBtn() {
+    const t = data && data.emotes;
+    if (!t || !EM()) return '';
+    return '<button type="button" class="cb-chat-emote-btn" data-chat-menu="emotes" aria-label="Send an emote" title="Emotes" aria-expanded="' + (menu === 'emotes') + '"><img alt="" width="26" height="26" src="' + esc(EM().still(t.character + '-hype')) + '"></button>';
+  }
+  function emotesPop() {
+    const t = data && data.emotes;
+    if (!t || !EM()) return '';
+    const n = t.emotes.filter(e => e.unlocked).length;
+    return '<div class="cb-chat-pop cb-chat-sheet cb-chat-emotes" role="dialog" aria-label="Emotes"><header><h3>Send an Emote</h3><button type="button" data-chat-menu="" aria-label="Close emotes">×</button></header>' +
+      '<p class="cb-chat-muted">' + esc(t.characterName) + ' Reacts for You. ' + n + ' of ' + t.emotes.length + ' Unlocked.</p>' +
+      EM().pickerHtml(t, 'chat-sendemote') + '<p class="cb-chat-muted cb-chat-emonote" data-chat-emonote></p>' +
+      '<p><a class="cb-chat-link" href="/rewards?tab=emote">Emote Tray</a></p></div>';
+  }
   function rulesPop() {
     return '<div class="cb-chat-pop cb-chat-sheet"><header><h3>Chat Rules</h3><button type="button" data-chat-menu="" aria-label="Close rules">×</button></header><ul>' +
       RULES.map(([t, d]) => '<li><b>' + esc(t) + '</b>' + esc(d) + '</li>').join('') +
@@ -252,8 +305,10 @@
         : reply + '<form class="cb-chat-form"><label class="cb-chat-sr" for="cb-chat-input">Message</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Say something nice…" required>' +
           '<button type="button" class="cb-chat-emo-btn" data-chat-menu="emoji" aria-label="Add emoji" aria-expanded="' + (menu === 'emoji') + '">' + svg(I.smile, 20) + '</button>' +
+          emoteBtn() +
           '<button type="submit" class="cb-chat-send">Send</button></form>' +
-          (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '');
+          (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '') +
+          (menu === 'emotes' ? emotesPop() : '');
       body = '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
@@ -282,7 +337,9 @@
     const list = rail.querySelector('.cb-chat-list');
     const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
     const top = list ? list.scrollTop : 0;
+    const liveImgs = {}; rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { if ((playing.get(n.dataset.cbeKey) || 0) > Date.now()) liveImgs[n.dataset.cbeKey] = n; });
     rail.innerHTML = railHtml();
+    rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { const o = liveImgs[n.dataset.cbeKey]; if (o) n.replaceWith(o); else if (!n.cbeT && EM()) EM().play(n, Math.max(400, playing.get(n.dataset.cbeKey) - Date.now())); });
     for (const id in drafts) { const el = rail.querySelector('#' + CSS.escape(id)); if (el && drafts[id] && !el.value) el.value = drafts[id]; }
     if (act) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el) { el.focus(); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) {} } }
     const nl = rail.querySelector('.cb-chat-list');
@@ -333,7 +390,31 @@
     try {
       const r = await fetch('/api/recent?limit=24', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (r.ok) pulls = ((await r.json()).pulls || []).filter(p => BIG[p.tier]);
+      await loadPullReacts();
     } catch (_) { /* next time */ }
+  }
+  // The viewer's own reactions on big pulls (the public feed is cached and can't say which pill is yours).
+  async function loadPullReacts() {
+    const ids = pulls.map(p => p.id).slice(0, 40);
+    if (!ids.length) return;
+    try {
+      const r = await fetch('/api/emotes?pulls=' + ids.join(','), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (r.ok) pullReacts = (await r.json()).reactions || {};
+    } catch (_) { /* keep the feed's copy */ }
+  }
+  async function emotePost(body) {
+    busy = true;
+    try {
+      const r = await fetch('/api/emotes', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+      return d;
+    } catch (err) { showError(err.message); return null; } finally { busy = false; }
+  }
+  function emoteLockNote(btn, id) {
+    const t = EM() && EM().tray(); const e = t && t.emotes.find(x => x.id === id);
+    const n = btn.closest('.cb-chat-pop') && btn.closest('.cb-chat-pop').querySelector('[data-chat-emonote]');
+    if (n && e) n.innerHTML = esc(EM().lockText(e)) + ' <a class="cb-chat-link" href="/rewards?tab=emote">Emote Tray</a>';
   }
   async function loadSocial() {
     try {
@@ -357,6 +438,7 @@
       if (!r.ok) { if (!open) stopPeek = true; return; }
       const prev = lastId;
       data = await r.json();
+      if (data.emotes && EM()) EM().setTray(data.emotes);
       // Signed-out or blocked visitors: no background polling while chat is closed.
       if (!open && (!data.access || !data.access.canRead)) stopPeek = true;
       track(prev);
@@ -473,6 +555,35 @@
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
       const jump = t.closest('.cb-chat-jump');
       if (jump) { const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; unseenBelow = 0; jump.hidden = true; return; }
+      const se = t.closest('[data-chat-sendemote]');
+      if (se) {
+        if (se.dataset.cbeLocked) return emoteLockNote(se, se.dataset.chatSendemote);
+        menu = null; paint();
+        if (await post({ action: 'emote', emote: se.dataset.chatSendemote })) { unseenBelow = 0; paint(); const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; }
+        return;
+      }
+      const rx = t.closest('[data-chat-react]');
+      if (rx) {
+        if (rx.dataset.cbeLocked) return emoteLockNote(rx, rx.dataset.chatReact);
+        const id = rx.dataset.cbeTarget, msg = data && data.messages.find(x => x.id === id);
+        const mineNow = msg && (msg.reactions || []).find(g => g.mine);
+        const clear = rx.classList.contains('cbem-pill') && mineNow && mineNow.emote === rx.dataset.chatReact;
+        menu = null;
+        if (await post({ action: 'react', id, emote: clear ? null : rx.dataset.chatReact })) paint(); else paint();
+        return;
+      }
+      const prx = t.closest('[data-chat-preact]');
+      if (prx) {
+        if (prx.dataset.cbeLocked) return emoteLockNote(prx, prx.dataset.chatPreact);
+        const id = prx.dataset.cbeTarget, cur = pullReacts[id] || (pulls.find(p => p.id === id) || {}).reactions;
+        const mineNow = cur && (cur.pills || []).find(g => g.mine);
+        const clear = prx.classList.contains('cbem-pill') && mineNow && mineNow.emote === prx.dataset.chatPreact;
+        menu = null; paint();
+        const d = await emotePost({ action: 'pull', ids: [id], emote: clear ? null : prx.dataset.chatPreact });
+        if (d && d.reactions) { pullReacts = Object.assign({}, pullReacts, d.reactions); if (!d.reactions[id]) pullReacts[id] = { owner: null, pills: [], total: 0 }; }
+        paint();
+        return;
+      }
       const m = t.closest('[data-chat-menu]');
       if (m) { const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; return paint(); }
       const em = t.closest('[data-chat-emoji]');

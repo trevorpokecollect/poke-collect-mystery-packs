@@ -3,6 +3,7 @@
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { registerCopies } from "../engage/dex.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
+import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -593,5 +594,13 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string)
       pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null });
     }
   }
-  return pulls.slice(0, take);
+  const shown = pulls.slice(0, take);
+  // Emote reactions (Dec 1 2026): the collector's own reaction from their results screen, plus everyone's reactions.
+  const reacts = shown.length ? await db.sitePullReaction.findMany({ where: { copyId: { in: shown.map((p) => p.id) } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } }).catch(() => []) : [];
+  return shown.map((p) => {
+    const rows = reacts.filter((r) => r.copyId === p.id);
+    if (!rows.length) return { ...p, reactions: null };
+    const own = rows.find((r) => r.owner);
+    return { ...p, reactions: { owner: own ? { emote: own.emote, art: own.art, url: emoteUrl(own.art), still: emoteStillUrl(own.art) } : null, pills: groupReactions(rows.filter((r) => !r.owner)), total: rows.length } };
+  });
 }

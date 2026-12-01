@@ -1,6 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { EMOTES, sourceLabel } from "../play/emotes";
 import type { PrismaClient } from "@prisma/client";
 import { ICONS, MAX_LEVEL, RANKS, SPINNER_TIERS, XP_RULES, xpForLevel } from "../../lib/cardbit-levels";
 import { SPARK_RATE_PERCENT, SPARKS_PER_CARDBIT } from "../../lib/cardbit-sparks";
@@ -25,7 +26,12 @@ export function siteFacts(plansOpen: boolean): string {
     "- XP has no cash value and never turns into Cardbits.",
     `- Levels go from 1 to ${MAX_LEVEL}. Total XP needed: ${levelSteps}.`,
     `- Ranks shown beside the level: ${RANKS.map((r) => `${r.name} (Level ${r.minLevel})`).join(", ")}.`,
-    `- BitBot icons (the characters are called BitBots; the set is "Latch & the BitBots", formerly "Latch & Friends"): ${ICONS.map((i) => `${i.name} (Level ${i.minLevel})`).join(", ")}. Members can also pick a color for their initials instead.`,
+    `- BitBot icons (the characters are called BitBots; the set is "Latch & the BitBots", formerly "Latch & Friends"): ${ICONS.map((i) => `${i.name} (Level ${i.minLevel})`).join(", ")}. Members can also pick a color for their initials instead. Icons are still (idle); the BitBot only animates when its owner uses an emote.`,
+    "",
+    "## Emotes (reactions, since December 1, 2026)",
+    `- Emotes are animated reactions performed by the member's icon BitBot (Latch for initials). Use them in chat (the Emotes button next to the message box), to react to a chat message or a big pull in chat, and on the pack results screen ("React"), where the reaction then shows on those pulls in Live Pulls. Demo Openings play the emote but don't post it.`,
+    `- Unlocks: ${EMOTES.map((e) => `${e.name} (${sourceLabel(e)})`).join(", ")}. ${PLAN.name} Pro and Ultimate unlock every emote except Legendary right away; Legendary is Ultimate only. A Spark Shop emote is bought in the Emote Tray (Rewards page, Emotes tab) and is kept for good. Missions are on the Rewards page.`,
+    "- Emotes are cosmetic: they never change odds, prices, XP, Sparks, spins, giveaway entries or the Leaderboard. They follow the chat rules and limits.",
     "",
     "## Daily Spins (cardbit.com/rewards)",
     `- Every spin you've unlocked is free once per Cardbit day. Spins unlock by level: ${SPINNER_TIERS.map((t) => `${t.name} (Level ${t.minLevel})`).join(", ")}. Leveling up adds more free spins each day; higher spins have better prizes.`,
@@ -88,7 +94,7 @@ export function siteFacts(plansOpen: boolean): string {
         (t) =>
           `- ${t.name}: $${(t.cents / 100).toFixed(2)}/month. Each paid month adds ${n(t.monthlyBits)} Cardbits + ${n(t.bonusBits)} bonus Cardbits, +${t.xpBonusPct}% XP from packs and +${t.sparksBonusPct}% Sparks.`,
       ),
-      `- Cosmetic perks: every plan puts a ${PLAN.name} portrait frame (Plus, Pro or Ultimate) around the member's icon and opens the members' chat room. Pro and Ultimate unlock 4 animated emotes (Hype, Love, LOL, Shocked) for every BitBot, picked on the Rewards page. Ultimate also gets Legendary emotes. Emotes switch back to the regular icon when the plan ends.`,
+      `- Cosmetic perks: every plan puts a ${PLAN.name} portrait frame (Plus, Pro or Ultimate) around the member's icon and opens the members' chat room. Pro and Ultimate unlock every everyday emote right away; Ultimate also gets the Legendary emote. Emotes are reactions (see Emotes below), never the icon.`,
       `- Opening style (Pro and Ultimate, Rewards page "My Opening Style"): a card sleeve (Neon, Holo, Midnight, Pro Circuit; Gold Legendary is Ultimate only) covers each card until it prints, and a reveal effect in a BitBot's element (default: the member's icon) plays behind the card. Only in the member's own openings; looks only, never changes what is pulled.`,
       `- Other perks: Pro ships one Ship Together shipment free each calendar month (Central time); Ultimate ships two free each calendar month. Ultimate gets +5% Cardbits on all buyback offers (never above the card's price); never quote a buyback percentage. Linking Discord on the account page gives members the ${PLAN.name} Discord role. Perks never add spins, entries, points or better odds.`,
       `- ${PLAN.name} never adds Daily Spins, giveaway entries or leaderboard points. Cancel any time; perks last until the paid month ends. A break (cool-off or self-exclusion) stops renewal.`,

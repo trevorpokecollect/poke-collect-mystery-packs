@@ -1,6 +1,9 @@
 // Cardbit site live chat. Two rooms: "main" for every signed-in 18+ account and "club" for Cardbit
 // Club members. Off unless SITE_CHAT=on. Clients poll GET /api/chat while the panel is open.
 //
+// Emotes (Dec 1 2026): a message can be an emote reaction (sendEmote) and anyone can react to a message with one
+// emote (reactToMessage). Both use the same access, mute and pace rules; emotes are a fixed list, never free text.
+//
 // Safety rules (kept server-side so the UI can't skip them):
 // - Signed in, 18+ confirmed, not frozen/closed, not on a cool-off or self-exclusion (a break hides chat).
 // - Plain text, 1-280 characters, through the instant filter (chat-filter.server.ts: slurs, threats, links, contact
@@ -22,6 +25,8 @@ import { profileLinks } from "../engage/profiles.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { type FilterHit, filterMessage } from "./chat-filter.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
+import { EmoteError, assertReactPace, emoteArtFor } from "./emotes.server";
+import { emoteById, groupReactions, isEmoteId, emoteUrl, emoteStillUrl } from "./emotes";
 
 type Db = PrismaClient;
 export const ROOMS = ["main", "club"] as const;
@@ -117,8 +122,10 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     where: { room, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take: HISTORY,
-    select: { id: true, customerId: true, name: true, iconId: true, iconColor: true, badge: true, level: true, body: true, replyToId: true, replyName: true, replyBody: true, createdAt: true },
+    select: { id: true, customerId: true, name: true, iconId: true, iconColor: true, badge: true, level: true, body: true, emote: true, replyToId: true, replyName: true, replyBody: true, createdAt: true },
   });
+  // Emote reactions on messages (Dec 1 2026), grouped per emote with the viewer's own pick marked.
+  const reactRows = rows.length ? await db.siteChatReaction.findMany({ where: { messageId: { in: rows.map((r) => r.id) } } }).catch(() => []) : [];
   // A quote of a message staff removed shows as removed, never the removed text.
   const quoted = [...new Set(rows.map((r) => r.replyToId).filter((x): x is string => !!x))];
   const live = new Set(
@@ -137,13 +144,17 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   );
   // Blocked collectors' messages are hidden from the person who blocked them.
   const blocked = viewerId ? new Set((await db.siteBlock.findMany({ where: { blockerId: viewerId }, select: { blockedId: true } })).map((b) => b.blockedId)) : new Set<string>();
-  return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, ...r }) => {
+  return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, emote, ...r }) => {
+    r.iconId = shownIcon(r.iconId); // idle by default: old messages that saved an emote icon show the still character
     if (r.badge !== "staff" && names.has(customerId)) r.name = names.get(customerId)!;
     if (r.badge === "staff") r.name = staffNames.get(customerId) ?? "Cardbit Staff";
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
     const profile = r.badge === "staff" ? null : links.get(customerId) ?? null;
     const reply = replyToId ? (live.has(replyToId) ? { id: replyToId, name: replyName, body: replyBody } : { id: replyToId, name: null, body: null, removed: true }) : null;
-    return { ...r, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile };
+    const em = emote ? emoteById(emote.slice(emote.lastIndexOf("-") + 1)) : null;
+    const emoteOut = emote && em ? { id: em.id, name: em.name, art: emote, url: emoteUrl(emote), still: emoteStillUrl(emote) } : null;
+    const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
+    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile };
   });
 }
 
@@ -186,8 +197,9 @@ export async function sendMessage(
   // Cheap pace check first so spam never reaches the AI check; repeated inside the locked transaction below.
   assertPace(await recentFor(db, v.id, Date.now()), body, Date.now());
   const target = typeof replyTo === "string" && replyTo
-    ? await db.siteChatMessage.findFirst({ where: { id: replyTo, room, deletedAt: null }, select: { id: true, name: true, body: true } })
+    ? await db.siteChatMessage.findFirst({ where: { id: replyTo, room, deletedAt: null }, select: { id: true, name: true, body: true, emote: true } })
     : null;
+  if (target && !target.body && target.emote) target.body = `${emoteById(target.emote.slice(target.emote.lastIndexOf("-") + 1))?.name ?? "An"} Emote`;
   if (replyTo && !target) throw new ChatError("reply_gone", "That message is gone.", 404);
 
   const verdict = access.staff || !aiOn(env)
@@ -196,7 +208,7 @@ export async function sendMessage(
         body,
         room,
         replyTo: target ? { name: target.name, body: target.body } : null,
-        context: (await db.siteChatMessage.findMany({ where: { room, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 4, select: { name: true, body: true } })).reverse(),
+        context: (await db.siteChatMessage.findMany({ where: { room, deletedAt: null, emote: null }, orderBy: { createdAt: "desc" }, take: 4, select: { name: true, body: true } })).reverse(),
       });
   if (verdict?.action === "hide") {
     const until = await recordAiHide(db, v.id, room, body, verdict);
@@ -257,4 +269,74 @@ export async function muteAuthor(db: Db, staff: Viewer, id: unknown, hours: unkn
     data: { deletedAt: new Date(), deletedBy: staff.email },
   });
   return until;
+}
+
+/**
+ * Send an emote reaction as a chat message (Dec 1 2026): the sender's BitBot performs it once, then rests. Same access
+ * and mute rules and the same pace limit as typed messages (sending the same emote twice is fine; it's still paced).
+ * Emotes are a fixed list, so there's nothing for the filter or the AI check to read.
+ */
+export async function sendEmote(db: Db, v: Viewer, room: Room, emote: unknown, env: NodeJS.ProcessEnv = process.env) {
+  const access = await chatAccess(db, v, env);
+  if (!access.canRead) throw new ChatError(access.reason, "You can't use chat right now.", 403);
+  if (!roomAllowed(access, room)) throw new ChatError("club_only", `The ${PLAN.short} room is for ${PLAN.name} members.`, 403);
+  if (access.mutedUntil) throw new ChatError("muted", "You're muted in chat for now.", 403);
+  if (!isEmoteId(emote)) throw new ChatError("emote", "Pick an emote.");
+  let art: string;
+  try {
+    art = (await emoteArtFor(db, v.id, emote)).art;
+  } catch (e) {
+    if (e instanceof EmoteError) throw new ChatError(e.code, e.message, e.status);
+    throw e;
+  }
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-chat:" + v.id}, 0))`;
+    const now = Date.now();
+    assertPace((await recentFor(tx, v.id, now)).map((r) => ({ ...r, body: r.body || "\u0000emote" })), "\u0001", now);
+    const profile = await tx.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: v.id } } });
+    return tx.siteChatMessage.create({
+      data: {
+        room,
+        customerId: v.id,
+        name: access.staff
+          ? ((await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? "Cardbit Staff")
+          : (await displayNames(tx, [v.id])).get(v.id) ?? alias(v.id),
+        iconId: shownIcon(profile?.iconId),
+        iconColor: profile?.iconColor ?? defaultColor(v.id),
+        badge: access.staff ? "staff" : access.tier,
+        level: access.staff ? null : levelForXp(profile?.xp ?? 0),
+        body: "",
+        emote: art,
+      },
+      select: { id: true },
+    });
+  });
+}
+
+/** Add (or change, or clear with emote null) the viewer's emote reaction on a message in this room. */
+export async function reactToMessage(db: Db, v: Viewer, room: Room, id: unknown, emote: unknown, env: NodeJS.ProcessEnv = process.env) {
+  const access = await chatAccess(db, v, env);
+  if (!access.canRead) throw new ChatError(access.reason, "You can't use chat right now.", 403);
+  if (!roomAllowed(access, room)) throw new ChatError("club_only", `The ${PLAN.short} room is for ${PLAN.name} members.`, 403);
+  if (access.mutedUntil) throw new ChatError("muted", "You're muted in chat for now.", 403);
+  const msg = typeof id === "string" ? await db.siteChatMessage.findFirst({ where: { id, room, deletedAt: null }, select: { id: true } }) : null;
+  if (!msg) throw new ChatError("bad_id", "That message is gone.", 404);
+  if (emote === null) {
+    await db.siteChatReaction.deleteMany({ where: { messageId: msg.id, customerId: v.id } });
+    return { cleared: true };
+  }
+  if (!isEmoteId(emote)) throw new ChatError("emote", "Pick an emote.");
+  try {
+    await assertReactPace(db, v.id);
+    const { art } = await emoteArtFor(db, v.id, emote);
+    await db.siteChatReaction.upsert({
+      where: { messageId_customerId: { messageId: msg.id, customerId: v.id } },
+      create: { messageId: msg.id, customerId: v.id, emote, art },
+      update: { emote, art, createdAt: new Date() },
+    });
+  } catch (e) {
+    if (e instanceof EmoteError) throw new ChatError(e.code, e.message, e.status);
+    throw e;
+  }
+  return { cleared: false };
 }
