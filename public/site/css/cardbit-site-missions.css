@@ -71,3 +71,8 @@
 .cbr .cbms a, .cbr .cbms .cbms-link { color:#9fb0ff; text-decoration:underline; text-underline-offset:2px; }
 .cbr .cbms-group h3 .cbms-link { text-decoration:none; }
 .cbr .cbms-group h3 .cbms-link:hover { text-decoration:underline; }
+/* Pokédex pictures (Trevor, Dec 1 2026): the collector's own card scan; unregistered = our blank card outline. */
+#cardbit-store .cbdx-pic { display:grid; place-items:center; aspect-ratio:63/88; margin:0 0 8px; border-radius:9px; background:radial-gradient(ellipse at 50% 110%,#24343a,transparent 72%),#0e1619; overflow:hidden; }
+#cardbit-store .cbdx-pic img { display:block; width:88%; height:auto; border-radius:4.8%/3.4%; box-shadow:0 6px 16px -8px #000c; }
+#cardbit-store .cbdx-blank { display:grid; place-items:center; width:70%; aspect-ratio:63/88; border:2px dashed #2b3f44; border-radius:8px; color:#3d5359; font:800 1.6rem/1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx-entry.is-have .cbdx-blank { border-color:rgba(0,230,225,.45); color:#5fe3ec; }

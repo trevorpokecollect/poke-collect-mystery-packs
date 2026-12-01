@@ -1504,10 +1504,38 @@
     const price = retail == null ? 'Price Pending' : money(retail);
     const buy = canBuy ? purchaseControl('buy',c.id,retail,c.available>0,'Buy This Card') :
       '<button class="cb-primary" type="button" disabled>Price Unavailable</button>';
+    /* SITE card page (Trevor, Dec 1 2026): Buy and Trade side by side, chips, stock, sell-back offer, what you get, card details, more from the set. */
+    if (site()) {
+      const num = String(c.number || '').split('/')[0].trim();
+      const safe = num.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      const full = cardName(c);
+      const title = (num && full.replace(new RegExp('\\s+[-\u2013]\\s+#?'+safe+'(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))'),'').trim()) || full;
+      const condShort = {'near mint':'NM','lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'}[String(c.condition||'').toLowerCase()];
+      const chip = (t,cls='') => t ? '<span class="cbs-chip'+cls+'">'+esc(t)+'</span>' : '';
+      const chips = '<div class="cbs-chips">'+(c.tier?'<span class="cbs-chip cbs-tier" data-tier="'+esc(c.tier)+'">'+esc(c.tier)+'</span>':'')+chip(condShort?condShort+' · '+c.condition:c.condition)+chip(c.printing)+chip(pages.language(c.language))+chip(c.rarity)+'</div>';
+      const left = Number(c.available)||0;
+      const stock = left<=0 ? '<span class="cbs-stock out">Sold Out</span>' : '<span class="cbs-stock">'+(left===1?'Only 1 Left':number(left)+' In Stock')+'</span>';
+      const trade = canBuy&&left>0&&account() ? '<button type="button" class="cb-secondary cbx-open" data-exchange="'+esc(c.id)+'" data-price="'+retail+'" data-name="'+esc(full)+'">Trade In Vault Cards</button>' : '';
+      const sell = c.canBuyback && c.buybackBits>0 ? '<p class="cbs-sell">'+icon('check',16)+'<span>Sell It Back Anytime. <b>Today\u2019s Offer: '+money(c.buybackBits)+'</b>. Offers Change Daily With the Market.</span></p>' : '';
+      const perks = '<ul class="cbs-perks">'+
+        '<li>'+icon('binder',20)+'<div><b>Goes Straight to My Vault</b><span>Hold it, sell it back or ship it whenever you like.</span></div></li>'+
+        '<li>'+icon('ship',20)+'<div><b>Ships From Our Vault</b><span>600 Cardbits per shipment, free with 30+ cards or 10,000+ Cardbits of cards. US only, processed within 48 hours.</span></div></li>'+
+        '<li>'+icon('single',20)+'<div><b>The Exact Card Pictured</b><span>Checked by our team and graded '+esc(c.condition||'Near Mint')+'.</span></div></li></ul>';
+      const more = (state.singles||[]).filter(x=>String(x.id)!==String(c.id)&&x.available>0&&x.name!==c.name);
+      const fromSet = more.filter(x=>x.set&&x.set===c.set);
+      const picks = (fromSet.length?fromSet:more).slice(0,5);
+      const related = picks.length ? '<section class="cb-separated cbs-more">'+sectionHd(fromSet.length?'More From '+c.set:'More Singles','shop','View All')+'<div class="cb-card-grid cb-featured">'+picks.map(x=>shopTile(x,cardSet(x))).join('')+'</div></section>' : '';
+      return '<div class="cb-wrap cb-page cbs-page">'+bread('shop','Shop Singles')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+
+        cardViewer(c,zoom)+'</div><div class="cb-detail-copy cbs-copy">'+chips+'<h1>'+esc(title)+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+(c.number?' <span>· #'+esc(c.number)+'</span>':'')+'</p>'+
+        '<div class="cbs-buy"><div class="cbs-price-row"><h2 class="cb-price">'+price+'</h2>'+stock+'</div>'+
+        '<div class="cbs-actions'+(trade?'':' solo')+'">'+buy+trade+'</div>'+(trade?'<p class="cbx-hint">Trade In Vault Cards sells back cards from your vault toward this card in one step.</p>':'')+sell+'</div>'+
+        perks+'<h2 class="cbs-h">Card Details</h2>'+facts([['Set',c.set],['Card Number',c.number],['Printing',c.printing],['Language',pages.language(c.language)],['Condition',c.condition],['Rarity',c.rarity]])+
+        '</div></div>'+pages.variantList(c)+related+'</div>';
+    }
     return '<div class="cb-wrap cb-page">'+bread('shop','Shop Singles')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+
       cardViewer(c,zoom)+'</div><div class="cb-detail-copy"><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+
       '<h2 class="cb-price">'+price+'</h2>'+facts([['Printing',c.printing],['Language',pages.language(c.language)],['Condition',c.condition],['Card Number',c.number]])+
-      buy+/* SITE F8 */(site()&&canBuy&&c.available>0&&account()?'<button type="button" class="cb-secondary cbx-open" data-exchange="'+esc(c.id)+'" data-price="'+retail+'" data-name="'+esc(cardName(c))+'">Trade In Vault Cards</button><p class="cbx-hint">Sell back cards from your vault toward this card in one step.</p>':'')+'</div></div>'+pages.variantList(c)+'</div>';
+      buy+'</div></div>'+pages.variantList(c)+'</div>';
   }
   function facts(pairs){return '<dl class="cb-data">'+pairs.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';}
   function memberEntry(forWallet=false) {

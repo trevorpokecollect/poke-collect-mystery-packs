@@ -99,12 +99,15 @@ export async function registerCopies(db: Db, customerId: string, copies: { id: s
 
 /** The customer's Pokédex: registered Dex numbers and each themed collection's progress. */
 export async function dexView(db: Db, customerId: string) {
-  const entries = await db.siteDexEntry.findMany({ where: { customerId }, select: { dex: true, createdAt: true }, orderBy: { dex: "asc" } });
+  const entries = await db.siteDexEntry.findMany({ where: { customerId }, select: { dex: true, createdAt: true, copyId: true }, orderBy: { dex: "asc" } });
   const have = new Set(entries.map((e) => e.dex));
+  // Entry pictures (Trevor, Dec 1 2026): the customer's own card scan for that species, never official Pokémon artwork.
+  // Prefer the highest-value copy they hold now; else the copy that first registered it. Only the image is returned, never a value.
+  const pics = await entryImages(db, customerId, entries.map((e) => e.copyId).filter((id): id is string => !!id));
   return {
     size: DEX_SIZE,
     count: have.size,
-    entries: entries.map((e) => ({ dex: e.dex, name: speciesName(e.dex), at: e.createdAt.toISOString() })),
+    entries: entries.map((e) => ({ dex: e.dex, name: speciesName(e.dex), at: e.createdAt.toISOString(), image: pics.held.get(e.dex) ?? (e.copyId ? pics.first.get(e.copyId) : undefined) ?? null })),
     collections: COLLECTIONS.map((c) => ({
       id: c.id,
       title: c.title,
@@ -114,4 +117,24 @@ export async function dexView(db: Db, customerId: string) {
       members: c.dex.map((d) => ({ dex: d, name: speciesName(d), have: have.has(d) })),
     })),
   };
+}
+
+const HELD = ["VAULTED", "SHIP_LOCKED", "SHIPPED"];
+async function entryImages(db: Db, customerId: string, firstCopyIds: string[]) {
+  const copies = await db.siteCopy.findMany({
+    where: { demo: false, image: { not: null }, OR: [{ ownerId: customerId, status: { in: HELD } }, { id: { in: firstCopyIds } }] },
+    select: { id: true, name: true, image: true, status: true, ownerId: true, retailBits: true },
+    take: 20000,
+  });
+  const held = new Map<number, string>(), best = new Map<number, number>(), first = new Map<string, string>();
+  for (const c of copies) {
+    if (!c.image) continue;
+    first.set(c.id, c.image);
+    if (c.ownerId !== customerId || !HELD.includes(c.status)) continue;
+    for (const dex of speciesOf(c.name)) {
+      const v = c.retailBits ?? 0;
+      if (!held.has(dex) || v > (best.get(dex) ?? -1)) { held.set(dex, c.image); best.set(dex, v); }
+    }
+  }
+  return { held, first };
 }

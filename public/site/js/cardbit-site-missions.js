@@ -132,7 +132,9 @@
       if (!showAll && !e) continue;
       const name = e ? e.name : (filter.names?.[n - 1] || '???');
       if (q && !(e && e.name.toLowerCase().includes(q)) && !String(n).includes(q)) continue;
-      rows.push('<li class="cbdx-entry' + (e ? ' is-have' : '') + '"><span class="cbdx-no">#' + String(n).padStart(4, '0') + '</span><span class="cbdx-name">' + (e ? esc(name) : '???') + '</span></li>');
+      // Pictures are the collector's own card scans (Trevor, Dec 1 2026); unregistered entries get our own blank card, never official artwork.
+      const pic = e && e.image ? '<img src="' + esc(e.image) + '" alt="" loading="lazy" decoding="async" width="245" height="342">' : '<span class="cbdx-blank" aria-hidden="true">' + (e ? '✓' : '?') + '</span>';
+      rows.push('<li class="cbdx-entry' + (e ? ' is-have' : '') + '"><span class="cbdx-pic">' + pic + '</span><span class="cbdx-no">#' + String(n).padStart(4, '0') + '</span><span class="cbdx-name">' + (e ? esc(name) : '???') + '</span></li>');
     }
     root.innerHTML = '<p class="cbr-kicker">My Vault</p><h1>My Pokédex</h1>' +
       '<p class="cb-lead">Every Pokémon you pull or buy registers here, one entry per species. Entries never go away, even after you sell back or ship the card.</p>' +

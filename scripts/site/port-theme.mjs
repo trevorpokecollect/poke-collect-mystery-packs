@@ -425,6 +425,9 @@ for (const name of Object.keys(UI_POLISH)) (PATCHES[name] ||= []).push(...UI_POL
 // Pre-launch features (F1-F12, Trevor Nov 30 2026): collector profile links on the Leaderboard.
 const FEATURES = JSON.parse(readFileSync(join(here, 'patches/features.json'), 'utf8'));
 for (const name of Object.keys(FEATURES)) if (!name.endsWith('.html')) (PATCHES[name] ||= []).push(...FEATURES[name]);
+// Card page cleanup (Trevor, Dec 1 2026): Buy and Trade side by side, chips, stock, sell-back offer, what you get, more from the set.
+const CARD_PAGE = JSON.parse(readFileSync(join(here, 'patches/card-page.json'), 'utf8'));
+for (const name of Object.keys(CARD_PAGE)) (PATCHES[name] ||= []).push(...CARD_PAGE[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
