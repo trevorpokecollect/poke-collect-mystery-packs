@@ -37,6 +37,7 @@
 .cbfr-uname,.cbfr-search,.cbfr-new{margin:16px 0;padding:16px;border:1px solid var(--fr-line);border-radius:16px;background:var(--fr-panel)}
 .cbfr-uname label,.cbfr-search label,.cbfr-new label{display:block;margin-bottom:10px}
 .cbfr-uname label b,.cbfr-search label b,.cbfr-new label b{display:block;font:800 17px 'Cardbit Outfit',system-ui,sans-serif}
+.cbfr-uname.is-set b{display:block;font:800 17px 'Cardbit Outfit',system-ui,sans-serif}.cbfr-uname-v{margin:6px 0;font:800 22px 'Cardbit Outfit',system-ui,sans-serif;color:var(--fr-cyan)}.cbfr-uname.is-set small{color:var(--fr-muted)}.cbfr-uname.is-set a{color:var(--fr-cyan)}
 .cbfr-uname label small,.cbfr-search label small,.cbfr-new label small{color:var(--fr-muted)}
 .cbfr-uname>div,.cbfr-search>div,.cbfr-new>div{display:flex;gap:8px}
 .cbfr input[type="search"],.cbfr-uname input,.cbfr-search input,.cbfr-new select{flex:1;min-width:0;height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--fr-line);background:#0b1214;color:var(--cb-text,#f6faf9);font:inherit;font-size:16px}

@@ -195,7 +195,7 @@
   function usernameForm(lead) {
     return '<form class="cb-chat-uname" data-chat-uname><p>' + esc(lead) + '</p><label class="cb-chat-sr" for="cb-chat-uname">Username</label>' +
       '<div><input id="cb-chat-uname" name="username" minlength="3" maxlength="16" pattern="[A-Za-z][A-Za-z0-9_]{2,15}" autocomplete="off" placeholder="Username" required><button type="submit" class="cb-chat-send">Save</button></div>' +
-      '<small>3–16 letters, numbers or underscores. Checked automatically.</small><p class="cb-chat-err" role="alert" hidden></p></form>';
+      '<small>3–16 letters, numbers or underscores. Choose carefully: usernames are permanent.</small><p class="cb-chat-err" role="alert" hidden></p></form>';
   }
   function rulesPop() {
     return '<div class="cb-chat-pop cb-chat-sheet"><header><h3>Chat Rules</h3><button type="button" data-chat-menu="" aria-label="Close rules">×</button></header><ul>' +

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { confirmAge } from "../../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
 import { listMessages, chatAccess, sendMessage } from "../../play/chat.server";
-import { alias, checkUsername, displayNames, setUsername, staffResetUsername, usernameKey } from "./usernames.server";
+import { alias, checkUsername, displayNames, setUsername, staffResetUsername, usernameKey, usernameState } from "./usernames.server";
 import { answerRequest, block, friendsView, listDirect, reportDirect, sendDirect, sendRequest } from "./friends.server";
 import { acceptTrade, closeTrade, proposeTrade, staffUndoTrade, tradeBuilder, tradesView } from "./trades.server";
 import { collectorProfile, ensureSlug } from "../profiles.server";
@@ -95,8 +95,12 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
     await expect(setUsername(db, c.id, "Bad1", async () => ({ allow: false, reason: "x" }), { ANTHROPIC_API_KEY: "k" } as NodeJS.ProcessEnv)).rejects.toMatchObject({ code: "ai" });
     await setUsername(db, c.id, "Misty_W", allow, env);
     expect((await displayNames(db, [c.id, a.id])).get(c.id)).toBe("Misty_W");
-    // second change within 30 days is refused
-    await expect(setUsername(db, c.id, "MistyTwo", allow, env)).rejects.toMatchObject({ code: "too_soon" });
+    // usernames are permanent: any later change is refused (support handles change requests with a staff reset)
+    await expect(setUsername(db, c.id, "MistyTwo", allow, env)).rejects.toMatchObject({ code: "permanent" });
+    expect((await usernameState(db, c.id)).permanent).toBe(true);
+    // a staff reset without a lock lets them pick once more
+    await staffResetUsername(db, "staff@cardbit.com", c.id, false);
+    await setUsername(db, c.id, "Misty_W", allow, env);
     // staff reset: back to the anonymous name, locked
     await staffResetUsername(db, "staff@cardbit.com", c.id, true);
     expect((await displayNames(db, [c.id])).get(c.id)).toBe(alias(c.id));

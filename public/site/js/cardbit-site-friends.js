@@ -74,8 +74,10 @@
   function status(text, isErr) { msg = isErr ? '' : text; err = isErr ? text : ''; draw(); }
 
   function unameForm(first) {
+    // Usernames are permanent once picked (Trevor, Dec 1 2026); changes go through support.
+    if (!first && S.me.username) return '<div class="cbfr-uname is-set"><b>Your Username</b><p class="cbfr-uname-v">' + esc(S.me.username) + '</p><small>Usernames are permanent. To request a change, email <a href="mailto:support@cardbit.com">Support@cardbit.com</a>.</small></div>';
     return '<form class="cbfr-uname" data-uname><label for="cbfr-uname"><b>' + (first ? 'Pick Your Username' : 'Change Username') + '</b><small>3–16 letters, numbers or underscores, starting with a letter. It shows in chat, Live Pulls, the Leaderboard, your profile and trades. ' +
-      (first ? 'You can change it once every 30 days.' : (S.me.canChangeAt ? 'Next change available ' + esc(date(S.me.canChangeAt)) + '.' : 'You can change it once every 30 days.')) + '</small></label>' +
+      'Choose carefully: usernames are permanent.' + '</small></label>' +
       '<div><input id="cbfr-uname" name="username" minlength="3" maxlength="16" autocomplete="off" spellcheck="false" value="' + esc(S.me.username || '') + '" placeholder="Username" required' + (S.me.locked ? ' disabled' : '') + '>' +
       '<button class="cb-primary" type="submit"' + (S.me.locked ? ' disabled' : '') + '>Save</button></div><p class="cbfr-hint" data-uname-hint aria-live="polite"></p>' +
       (S.me.locked ? '<p class="cbfr-err">Cardbit staff reset your username. Contact Support@cardbit.com to pick a new one.</p>' : '') + '</form>';

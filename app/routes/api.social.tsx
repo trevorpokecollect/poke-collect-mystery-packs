@@ -1,6 +1,6 @@
 // GET/POST /api/social: usernames, friends, blocks and friend chat on cardbit.com (Dec 1 2026).
 // 404 unless chat is on (app/site/engage/social/flags.ts). Every rule lives in app/site/engage/social/*.server.ts.
-//   GET                      -> { me:{username, shown, locked, canChangeAt, friendRequests, vaultPublic, profilePublic, profile},
+//   GET                      -> { me:{username, shown, locked, permanent, friendRequests, vaultPublic, profilePublic, profile},
 //                                 friends:{friends, incoming, outgoing, blocked, unread}, suggestions, trades:{open, on} }
 //   GET ?dm=<friendId>       -> { friend, messages }   (marks them read)
 //   POST {action:"username", username}           POST {action:"check", username} -> {ok, message}

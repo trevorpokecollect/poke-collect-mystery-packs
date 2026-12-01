@@ -9,7 +9,9 @@
 //    and impersonation. Fails open, because staff can clear any name.
 // 4. Unique by a look-alike-proof key: case, underscores and 0/O, 1/l/I, 5/S... collapse, so "Tr3v0r" = "trevor".
 //    A released name is held for 30 days so nobody can grab it to pose as its old owner.
-// 5. Rate limits: one change every 30 days after a name is set (staff resets don't count). 10 tries a minute per account.
+// 5. Permanent (Trevor, Dec 1 2026: "I'd like for them to keep their username"; "They can email us to request a username
+//    change"): once set, only staff can clear it (Reset on /staff/community), which lets the customer pick once more.
+//    10 tries a minute per account.
 // Staff (Card Broker or SITE_STAFF_EMAILS) can clear a name and lock changes; every change is kept in SiteUsernameChange.
 import Anthropic from "@anthropic-ai/sdk";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -21,7 +23,6 @@ type Db = PrismaClient | Prisma.TransactionClient;
 const DAY = 86_400_000;
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 16;
-export const CHANGE_DAYS = 30;
 export const HOLD_DAYS = 30;
 
 export class UsernameError extends Error {
@@ -170,15 +171,14 @@ export async function displayName(db: Db, customerId: string) {
 }
 
 /** What the username settings show the customer. */
-export async function usernameState(db: Db, customerId: string, now = new Date()) {
+export async function usernameState(db: Db, customerId: string) {
   const c = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { username: true, usernameAt: true, usernameLocked: true, friendRequests: true } });
-  // One change every 30 days, counted from when they last set it (a staff reset clears usernameAt, so they can pick again).
-  const nextAt = c?.username && c.usernameAt ? new Date(c.usernameAt.getTime() + CHANGE_DAYS * DAY) : null;
+  // Usernames are permanent once picked; a staff reset clears it so they can pick again.
   return {
     username: c?.username ?? null,
     shown: c?.username ?? alias(customerId),
     locked: !!c?.usernameLocked,
-    canChangeAt: nextAt && nextAt > now ? nextAt.toISOString() : null,
+    permanent: !!c?.username,
     friendRequests: c?.friendRequests ?? true,
   };
 }
@@ -186,7 +186,7 @@ export async function usernameState(db: Db, customerId: string, now = new Date()
 // ---------- Writes ----------
 
 /**
- * Sets the customer's username after every check. The first pick is free; then one change every 30 days.
+ * Sets the customer's username after every check. Only when they have none: usernames are permanent once picked.
  * Returns the saved name. Throws UsernameError with a customer-facing reason.
  */
 export async function setUsername(db: PrismaClient, customerId: string, raw: unknown, check: NameClassifier = claudeNameCheck, env: NodeJS.ProcessEnv = process.env, now = new Date()) {
@@ -200,9 +200,7 @@ export async function setUsername(db: PrismaClient, customerId: string, raw: unk
   if (me.frozenAt) throw new UsernameError("on_hold", "This account is on hold. Contact Support@cardbit.com.", 403);
   if (me.usernameLocked) throw new UsernameError("locked", "Your username was reset by Cardbit staff and can't be changed right now. Contact Support@cardbit.com.", 403);
   if (me.username === name) return { username: name };
-  const state = await usernameState(db, customerId, now);
-  if (state.canChangeAt && me.usernameKey !== key)
-    throw new UsernameError("too_soon", `You can change your username again on ${new Date(state.canChangeAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}.`, 429);
+  if (me.username) throw new UsernameError("permanent", "Usernames are permanent. To request a change, email Support@cardbit.com.", 409);
   await assertKeyFree(db, customerId, key, now);
   if (aiOn(env)) {
     const v = await check(name);
@@ -215,7 +213,7 @@ export async function setUsername(db: PrismaClient, customerId: string, raw: unk
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-username:" + key}, 0))`;
       await assertKeyFree(tx, customerId, key, now);
-      const n = await tx.siteCustomer.updateMany({ where: { id: customerId, usernameLocked: false }, data: { username: name, usernameKey: key, usernameAt: now } });
+      const n = await tx.siteCustomer.updateMany({ where: { id: customerId, usernameLocked: false, username: null }, data: { username: name, usernameKey: key, usernameAt: now } });
       if (!n.count) throw new UsernameError("locked", "Your username can't be changed right now.", 403);
       await tx.siteUsernameChange.create({ data: { customerId, oldName: me.username, newName: name, oldKey: me.usernameKey !== key ? me.usernameKey : null, actor: "customer:" + customerId, createdAt: now } });
     });
