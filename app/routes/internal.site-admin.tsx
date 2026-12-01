@@ -10,6 +10,10 @@
 // POST {op:"erase", customerId, reason, requestId, confirmEmail}             → privacy erase (account must be closed)
 // POST {op:"staff-actions", customerId}                                      → staff actions on that customer
 // POST {op:"cancel-plan", customerId, reason, requestId}                     → stop Pack Pass renewal {processorCanceled, perksUntil}
+// POST {op:"events"}                                                         → recent and scheduled events (F11)
+// POST {op:"event-create", kind:"double_xp"|"double_sparks", multiplier?, title?, startsAt, endsAt} → event
+// POST {op:"event-end", id}                                                  → ends a live event / removes a scheduled one
+// POST {op:"pack-limited", packId, until|null, label?}                       → marks a pack Limited until a date (or clears it)
 // POST {op:"nexus"}                                                          → sales tax economic nexus report
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -18,6 +22,7 @@ import {
   AdminError, addOrderNote, adjustBalance, cancelPlan, closeAccount, customerStaffActions, eraseCustomer, exportCustomer, orderDetail, reopenAccount, reversePack, reverseSingle,
 } from "../site/core/admin-desk.server";
 import { nexusReport } from "../site/core/nexus.server";
+import { EventError, createEvent, endEvent, listEvents, setPackLimited } from "../site/engage/events.server";
 import { cancelAtCoinflow } from "../site/payments/coinflow-subscriptions.server";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 
@@ -56,6 +61,14 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await exportCustomer(db, actor, { customerId: b.customerId, reason: b.reason, requestId: b.requestId }));
       case "erase":
         return ok(await eraseCustomer(db, actor, { customerId: b.customerId, reason: b.reason, requestId: b.requestId, confirmEmail: b.confirmEmail }));
+      case "events":
+        return ok({ events: await listEvents(db) });
+      case "event-create":
+        return ok(await createEvent(db, actor, b));
+      case "event-end":
+        return ok(await endEvent(db, b.id));
+      case "pack-limited":
+        return ok(await setPackLimited(db, b));
       case "staff-actions":
         return ok({ actions: await customerStaffActions(db, b.customerId) });
       case "cancel-plan": {
@@ -69,6 +82,7 @@ export async function action({ request }: ActionFunctionArgs) {
     }
   } catch (e) {
     if (e instanceof AdminError) return Response.json({ error: e.message }, { status: e.status, headers });
+    if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422, headers });
     throw e;
   }
   return Response.json({ error: "Unknown op." }, { status: 422, headers });

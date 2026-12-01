@@ -489,6 +489,8 @@ model CardbitProfile {
   revealFx       String? // Pack Pass reveal effect: character id, "off", or null = icon's character
   streak         Int      @default(0)
   lastCheckInDay String?
+  saverUsedDay   String? // F10 streak saver: the missed day it last covered (Central date), one per 7 days
+  bestStreak     Int      @default(0) // F1 missions: longest streak reached (streak missions never go backward)
   updatedAt      DateTime @updatedAt
   @@id([shop, customerId])
 }
@@ -1309,6 +1311,10 @@ model SiteCustomer {
   staffNote       String? // staff-only note about the customer (Card Broker Customers)
   frozenAt  DateTime?
   closedAt  DateTime?
+  // F4 public collector profile (Trevor, Nov 30 2026): /collector/<profileSlug>, shown under the same anonymous
+  // "Collector XXXX" name as chat and the leaderboard. The customer can switch it off.
+  profileSlug   String?  @unique
+  profilePublic Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -1530,6 +1536,9 @@ model SitePack {
   // "sparks" is the Spark Shop. Prize pools are never sold for Cardbits and have no EV.
   kind         String   @default("pack")
   fillTargets  Json? // prize pools: [{minBits, maxBits, count}] keep about `count` cards in each value range (auto-fill)
+  // F11 limited editions: a short-run pack shows a Limited badge and its end time; it stops selling after limitedUntil.
+  limitedUntil DateTime?
+  limitedLabel String? // e.g. "Holiday Edition", "Launch Week"
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -1564,7 +1573,80 @@ model SiteWant {
   customerId String
   cardKey    String
   createdAt  DateTime @default(now())
+  // F2 restock alerts: whether the printing was in a pack pool or the Card Shop at the last check, and when the
+  // customer was last told it came back (an alert fires only on a change from unavailable to available).
+  available  Boolean  @default(false)
+  alertedAt  DateTime?
   @@id([customerId, cardKey])
+  @@index([cardKey])
+}
+
+// F12 notification bell: one row per customer notice. dedupeKey makes every notice idempotent.
+model SiteNotice {
+  id         String    @id @default(cuid())
+  customerId String
+  kind       String // shipped | want | spins | giveaway | sellback | mission | referral | event
+  title      String
+  body       String?
+  href       String?
+  dedupeKey  String    @unique
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  @@index([customerId, createdAt])
+}
+
+// F1 Missions and Achievements: one row per claimed mission (claims are idempotent by the primary key).
+model SiteMissionClaim {
+  customerId String
+  missionId  String
+  xp         Int      @default(0)
+  sparks     Int      @default(0)
+  claimedAt  DateTime @default(now())
+  @@id([customerId, missionId])
+}
+
+// F3 Pokédex: one row per species (National Dex number) a customer has ever held. Never removed, so selling
+// back or shipping a card never takes a Pokédex entry away.
+model SiteDexEntry {
+  customerId String
+  dex        Int
+  copyId     String? // the first copy that registered it
+  createdAt  DateTime @default(now())
+  @@id([customerId, dex])
+}
+
+// F6 Referrals: each customer's share code, and one referral per referred customer.
+model SiteReferralCode {
+  customerId String   @id
+  code       String   @unique
+  createdAt  DateTime @default(now())
+}
+
+model SiteReferral {
+  id          String    @id @default(cuid())
+  referrerId  String
+  refereeId   String    @unique // a customer can be referred once
+  status      String    @default("PENDING") // PENDING | QUALIFIED (first top-up waiting out the hold) | PAID | VOID | REVERSED
+  topupId     String? // the referee's first qualifying paid top-up
+  qualifiedAt DateTime?
+  paidAt      DateTime?
+  voidReason  String?
+  createdAt   DateTime  @default(now())
+  @@index([referrerId, createdAt])
+  @@index([status])
+}
+
+// F11 events (Double Sparks Weekend, Double XP...) set by staff. Packs can also be marked Limited (SitePack.limitedUntil).
+model SiteEvent {
+  id         String   @id @default(cuid())
+  kind       String // double_xp | double_sparks
+  title      String
+  multiplier Float    @default(2)
+  startsAt   DateTime
+  endsAt     DateTime
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  @@index([startsAt, endsAt])
 }
 
 // Idempotent store actions: one row per (customer, client requestId).

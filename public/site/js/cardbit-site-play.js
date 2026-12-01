@@ -282,12 +282,12 @@
   window.addEventListener('resize', queueDock, { passive: true });
   DESK.addEventListener?.('change', queueDock);
 
-  // U7: the member hero slide and the compact member band show the live streak and spins ready.
+  // U7: the member Welcome strip and the compact member band show the live streak and spins ready.
   function fillMember() {
     if (!rw || rw.signedIn === false) return;
     const streak = Number(rw.streak || 0), ready = readySpins(rw).length;
     document.querySelectorAll('[data-member-streak]').forEach(n => { if (n.textContent !== String(streak)) n.textContent = String(streak); });
-    document.querySelectorAll('[data-member-spins]').forEach(n => { if (n.textContent !== String(ready)) n.textContent = String(ready); });
+    document.querySelectorAll('[data-member-spins]').forEach(n => { if (n.textContent !== String(ready)) n.textContent = String(ready); n.closest('.cbm-spins')?.classList.toggle('is-ready', ready > 0); });
   }
   // U8: My Account profile card. The framed icon comes from the header Rewards badge; the Founding Collector
   // badge from /api/welcome (fetched once, only on My Account).
@@ -307,7 +307,22 @@
         .then(r => (r.ok ? r.json() : null)).then(d => { founding = !!(d && d.founding); fillProfile(); }).catch(() => {});
     }
   }
-  const tick = () => { addAccountLink(); addFooterLink(); queueDock(); fillMember(); fillProfile(); };
+  // F10 (Trevor, Nov 30 2026): Streak Saver status under the streak on the Rewards page. Earned by level only.
+  function fillSaver() {
+    const note = document.querySelector('[data-rw-streak-note]');
+    const sv = rw && rw.signedIn !== false ? rw.streakSaver : null;
+    let line = note && note.parentElement.querySelector('.cbr-saver');
+    if (!note || !sv) { line?.remove(); return; }
+    if (!line) { line = document.createElement('p'); line.className = 'cbr-saver'; note.after(line); }
+    const day = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch { return d; } };
+    const text = !sv.unlocked ? 'Reach Level ' + sv.level + ' to Earn a Streak Saver: Miss One Day Every ' + sv.everyDays + ' Days Without Losing Your Streak.'
+      : sv.protecting ? 'Your Streak Saver Is Covering Yesterday. Check In Today to Keep Your Streak.'
+      : sv.ready ? 'Streak Saver Ready: Miss One Day and Your Streak Stays.'
+      : 'Streak Saver Used. Ready Again ' + day(sv.readyDay) + '.';
+    line.classList.toggle('is-ready', !!(sv.unlocked && (sv.ready || sv.protecting)));
+    if (line.textContent !== text) line.textContent = text;
+  }
+  const tick = () => { addAccountLink(); addFooterLink(); queueDock(); fillMember(); fillProfile(); fillSaver(); };
   new MutationObserver(tick).observe(document.documentElement, { childList: true, subtree: true });
   tick();
 })();

@@ -15,6 +15,9 @@ import {
   packXp,
   previousDay,
   rankFor,
+  saverCovers,
+  saverReadyDay,
+  STREAK_SAVER,
   spinnerFor,
   type AvatarColor,
 } from "./cardbit-levels";
@@ -115,10 +118,12 @@ export async function dailyCheckIn(db: PrismaClient, shop: string, customerId: s
     const profile = await ensureProfile(tx, shop, customerId, true);
     if (profile.lastCheckInDay === day)
       return { day, streak: profile.streak, xp: 0, already: true };
-    const streak = profile.lastCheckInDay === previousDay(day) ? profile.streak + 1 : 1;
+    // F10: a level-earned streak saver covers one missed day every 7 days.
+    const saved = saverCovers(levelProgress(profile.xp).level, profile.lastCheckInDay, profile.saverUsedDay, day);
+    const streak = profile.lastCheckInDay === previousDay(day) || saved ? profile.streak + 1 : 1;
     await tx.cardbitProfile.update({
       where: { shop_customerId: { shop, customerId } },
-      data: { streak, lastCheckInDay: day },
+      data: { streak, bestStreak: Math.max(profile.bestStreak, streak), lastCheckInDay: day, ...(saved ? { saverUsedDay: previousDay(day) } : {}) },
     });
     await awardXp(tx, {
       shop,
@@ -127,7 +132,7 @@ export async function dailyCheckIn(db: PrismaClient, shop: string, customerId: s
       kind: "checkin",
       xp: XP_RULES.dailyCheckIn,
     });
-    return { day, streak, xp: XP_RULES.dailyCheckIn, already: false };
+    return { day, streak, xp: XP_RULES.dailyCheckIn, already: false, saverUsed: saved };
   });
 }
 
@@ -165,7 +170,9 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
   const xp = profile?.xp ?? 0;
   const progress = levelProgress(xp);
   const day = cardbitDay(at);
-  const streakAlive = profile?.lastCheckInDay === day || profile?.lastCheckInDay === previousDay(day);
+  // F10: a streak that missed one day is still alive (shown as protected) when a saver can cover it.
+  const protectedBySaver = saverCovers(progress.level, profile?.lastCheckInDay, profile?.saverUsedDay, day);
+  const streakAlive = profile?.lastCheckInDay === day || profile?.lastCheckInDay === previousDay(day) || protectedBySaver;
   const streak = streakAlive ? (profile?.streak ?? 0) : 0;
   const monthStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
   const month = await db.cardbitXpEvent.aggregate({
@@ -188,6 +195,14 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     monthXp,
     spinner: { current: spinnerFor(progress.level), tiers: SPINNER_TIERS },
     streakBonus: { perDay: STREAK_CARD_BONUS.perDay, maxDays: STREAK_CARD_BONUS.maxDays },
+    streakSaver: {
+      level: STREAK_SAVER.level,
+      everyDays: STREAK_SAVER.everyDays,
+      unlocked: progress.level >= STREAK_SAVER.level,
+      protecting: protectedBySaver,
+      readyDay: progress.level >= STREAK_SAVER.level ? saverReadyDay(profile?.saverUsedDay, day) : null,
+      ready: progress.level >= STREAK_SAVER.level && saverReadyDay(profile?.saverUsedDay, day) === day,
+    },
     rules: XP_RULES,
     features,
     spins: features.spinner ? await spinsView(db, shop, customerId, progress.level, streak, at) : null,

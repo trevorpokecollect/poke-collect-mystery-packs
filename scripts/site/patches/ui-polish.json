@@ -33,12 +33,16 @@
    "      else if(base==='chase'){body=collectors.chasePage(id);title='Chase';\n        /* SITE U12 */ if(site()&&id){const pub=href(path);if(pub!==location.href&&new URL(pub).pathname.startsWith('/card/'))try{history.replaceState(history.state,'',pub);}catch{}}}\n      else if(/* SITE U12 */ site()&&base==='card'){body=collectors.chasePage('\\u0000missing');title='Card';}"
   ],
   [
-   "    return [\n      {name:'Digital Packs, Real Cards', kind:'packs', html:",
-   "    /* SITE U7: signed-in members open on their own slide (streak and spins filled by cardbit-site-play.js). */\n    const acct = site() && state && state.account;\n    const memberSlide = acct ? [{name:'Welcome Back', kind:'member', html:\n      '<div class=\"cbh-copy\"><p class=\"cbh-kicker\">Welcome Back</p><h2>Hi, '+esc(String(acct.name||'Collector').trim().split(/\\s+/)[0])+'</h2>'+\n      '<ul class=\"cbh-member-stats\"><li><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li><b data-member-spins>0</b><span>Spins Ready</span></li>'+(acct.level&&acct.level.level?'<li><b>'+esc(acct.level.level)+'</b><span>Level</span></li>':'')+'</ul>'+\n      '<div class=\"cb-actions\"><a class=\"cb-primary\" href=\"/rewards\">Claim Daily Rewards'+icon('arrow',17)+'</a>'+link('packs','Browse Packs','cb-secondary')+'</div></div>'}] : [];\n    return [...memberSlide,\n      {name:'Digital Packs, Real Cards', kind:'packs', html:"
-  ],
-  [
    "    const meta = [tierMarkup(card), condBadge(card), (isChase ? '<span class=\"cb-pull-num\">'+esc(card.number || cardSet(card))+'</span>' : esc(packTitle(pack)))]",
    "    const meta = (/* SITE U11: pack first, tier only as the outline */ site() && !isChase ? [esc(packTitle(pack)), condBadge(card)] : [tierMarkup(card), condBadge(card), (isChase ? '<span class=\"cb-pull-num\">'+esc(card.number || cardSet(card))+'</span>' : esc(packTitle(pack)))])"
+  ],
+  [
+   "  function home() {\n    const counter = shelfOrder();",
+   "  /* SITE U7 (Trevor, Nov 30): signed-in members get a slim Welcome strip under the header (streak and spins filled by cardbit-site-play.js). */\n  function memberStrip() {\n    const acct = site() && state && state.account;\n    if (!acct) return '';\n    const first = esc(String(acct.name||'Collector').trim().split(/\\s+/)[0]);\n    const lvl = acct.level && acct.level.level ? '<li class=\"cbm-chip\"><b>'+esc(acct.level.level)+'</b><span>Level</span></li>' : '';\n    return '<section class=\"cbm-strip\" aria-label=\"Welcome Back\"><div class=\"cb-wrap cbm-inner\"><p class=\"cbm-hi\">Welcome back, <strong>'+first+'</strong></p>'+\n      '<ul class=\"cbm-chips\"><li class=\"cbm-chip\"><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li class=\"cbm-chip cbm-spins\"><b data-member-spins>0</b><span>Spins Ready</span></li>'+lvl+'</ul>'+\n      '<a class=\"cbm-go\" href=\"/rewards\">Daily Rewards'+icon('arrow',14)+'</a></div></section>';\n  }\n  function home() {\n    const counter = shelfOrder();"
+  ],
+  [
+   "    return heroCarousel()+'<div class=\"cb-wrap cb-stack cb-home-stack\">'",
+   "    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class=\"cb-wrap cb-stack cb-home-stack\">'"
   ]
  ],
  "cardbit-collector-pages.js": [

@@ -415,6 +415,9 @@ for (const name of Object.keys(PROVABLY_FAIR)) (PATCHES[name] ||= []).push(...PR
 // Pre-launch UI polish (Trevor, Dec 1 2026: U1–U3, U5–U13, U16), applied after every earlier patch.
 const UI_POLISH = JSON.parse(readFileSync(join(here, 'patches/ui-polish.json'), 'utf8'));
 for (const name of Object.keys(UI_POLISH)) (PATCHES[name] ||= []).push(...UI_POLISH[name]);
+// Pre-launch features (F1-F12, Trevor Nov 30 2026): collector profile links on the Leaderboard.
+const FEATURES = JSON.parse(readFileSync(join(here, 'patches/features.json'), 'utf8'));
+for (const name of Object.keys(FEATURES)) if (!name.endsWith('.html')) (PATCHES[name] ||= []).push(...FEATURES[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
@@ -504,6 +507,7 @@ const PAGE_COPY = {
 
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...PLAYED_CARDS[name]);
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(MULTI_PACK[name] || []));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...(FEATURES[name] || []));
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

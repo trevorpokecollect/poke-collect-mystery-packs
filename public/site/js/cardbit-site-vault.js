@@ -117,11 +117,13 @@
     const status = '<p class="sv-note" role="status" aria-live="polite">' + a.esc(note) + '</p>';
     note = '';
     const all = scoped;
+    // F3: the Pokédex (every species ever collected) lives on its own page.
+    const dex = openingId ? '' : '<a class="sv-dex" href="/pokedex"><span class="sv-dex-ic" aria-hidden="true">◉</span><span><strong>My Pokédex</strong><span>Every Pokémon You\'ve Collected, Plus Themed Collections</span></span><span aria-hidden="true">→</span></a>';
     if (!list.length) {
-      return filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
+      return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
-    return filterBar(all) + status + head + sellBar + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + sellBar + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
   }
 
   function refocus(sel) {

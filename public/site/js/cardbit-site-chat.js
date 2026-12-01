@@ -99,7 +99,7 @@
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
     return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
-      '<div class="cb-chat-main"><p class="cb-chat-who"><b>' + esc(m.name) + '</b>' + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
+      '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
       '<p class="cb-chat-text">' + esc(m.body) + '</p></div></div>' + acts + '</li>';
   }
   function pullHtml(p) {

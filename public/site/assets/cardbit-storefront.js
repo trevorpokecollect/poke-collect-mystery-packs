@@ -223,7 +223,7 @@
     esc, enc, link, btn, art, /* SITE */ frontScan, productCard, displayName, setLine, tierColor, languageName, condBadge, wrapper, cardViewer, money, plural, asset, artURL, icon, tierMarkup, cardBuyback, bread, empty, packTitle, facts, loginForm, vaultStatusIcon,
     date:describeDate, shipmentStatus:p=>pages.parcelState(p), modal, dialog:()=>dialog, close:closeDialog, render, refresh, go:navigate, error:errorNote, requestId
   };
-  const collectors = window.CardbitCollectors.create(context);
+  const collectors = window.CardbitCollectors.create(context);/* SITE F8 */if (site()) window.CardbitStoreContext = context;
   const pages = window.CardbitCollectorPages.create({...context, skin, wrapper, plural, money, cardViewer, cardTile, sectionHd,
     shelf:shelfOrder, tierName, tierSymbol, compareTiers, cardBuyback, option:(...args)=>option(...args), purchaseControl,
     welcomeAccount:()=>window.CardbitWelcome?.teaser('account') || ''});
@@ -662,13 +662,7 @@
     const external = /^https:\/\//i.test(howURL);
     const rewards = root.dataset.rewardsView ? '<a class="cb-primary" href="'+esc(root.dataset.rewardsView)+'">See Your Level'+icon('arrow',17)+'</a>' : '';
     const step = (n, label, short) => '<button type="button" class="cbh-how-step" data-how-step aria-pressed="'+(n===1)+'"><b>'+n+'</b><span>'+label+'</span><span class="cbh-how-short" aria-hidden="true">'+short+'</span></button>';
-    /* SITE U7: signed-in members open on their own slide (streak and spins filled by cardbit-site-play.js). */
-    const acct = site() && state && state.account;
-    const memberSlide = acct ? [{name:'Welcome Back', kind:'member', html:
-      '<div class="cbh-copy"><p class="cbh-kicker">Welcome Back</p><h2>Hi, '+esc(String(acct.name||'Collector').trim().split(/\s+/)[0])+'</h2>'+
-      '<ul class="cbh-member-stats"><li><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li><b data-member-spins>0</b><span>Spins Ready</span></li>'+(acct.level&&acct.level.level?'<li><b>'+esc(acct.level.level)+'</b><span>Level</span></li>':'')+'</ul>'+
-      '<div class="cb-actions"><a class="cb-primary" href="/rewards">Claim Daily Rewards'+icon('arrow',17)+'</a>'+link('packs','Browse Packs','cb-secondary')+'</div></div>'}] : [];
-    return [...memberSlide,
+    return [
       {name:'Digital Packs, Real Cards', kind:'packs', html:
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},
@@ -813,11 +807,21 @@
     signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearInterval(countTimer); io.disconnect(); scenes.forEach(sc => sc?.stop()); }, {once:true});
     syncPause(); place(); scenes[0]?.start(); raf = requestAnimationFrame(tick);
   }
+  /* SITE U7 (Trevor, Nov 30): signed-in members get a slim Welcome strip under the header (streak and spins filled by cardbit-site-play.js). */
+  function memberStrip() {
+    const acct = site() && state && state.account;
+    if (!acct) return '';
+    const first = esc(String(acct.name||'Collector').trim().split(/\s+/)[0]);
+    const lvl = acct.level && acct.level.level ? '<li class="cbm-chip"><b>'+esc(acct.level.level)+'</b><span>Level</span></li>' : '';
+    return '<section class="cbm-strip" aria-label="Welcome Back"><div class="cb-wrap cbm-inner"><p class="cbm-hi">Welcome back, <strong>'+first+'</strong></p>'+
+      '<ul class="cbm-chips"><li class="cbm-chip"><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li class="cbm-chip cbm-spins"><b data-member-spins>0</b><span>Spins Ready</span></li>'+lvl+'</ul>'+
+      '<a class="cbm-go" href="/rewards">Daily Rewards'+icon('arrow',14)+'</a></div></section>';
+  }
   function home() {
     const counter = shelfOrder();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
-    return heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE */(site() ? pullFeed() : '')+
+    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE */(site() ? pullFeed() : '')+
       '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
@@ -1503,7 +1507,7 @@
     return '<div class="cb-wrap cb-page">'+bread('shop','Shop Singles')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+
       cardViewer(c,zoom)+'</div><div class="cb-detail-copy"><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+
       '<h2 class="cb-price">'+price+'</h2>'+facts([['Printing',c.printing],['Language',pages.language(c.language)],['Condition',c.condition],['Card Number',c.number]])+
-      buy+'</div></div>'+pages.variantList(c)+'</div>';
+      buy+/* SITE F8 */(site()&&canBuy&&c.available>0&&account()?'<button type="button" class="cb-secondary cbx-open" data-exchange="'+esc(c.id)+'" data-price="'+retail+'" data-name="'+esc(cardName(c))+'">Trade In Vault Cards</button><p class="cbx-hint">Sell back cards from your vault toward this card in one step.</p>':'')+'</div></div>'+pages.variantList(c)+'</div>';
   }
   function facts(pairs){return '<dl class="cb-data">'+pairs.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';}
   function memberEntry(forWallet=false) {

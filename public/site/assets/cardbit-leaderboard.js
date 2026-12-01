@@ -38,12 +38,14 @@
   function render(board) {
     const top = (board && board.top) || [];
     const prizes = (board && board.prizes) || PRIZES;
+    /* SITE F4: names link to public collector profiles */
+    function profileLink(node, r) { if (!r || !r.profile || !/^\/collector\/[a-f0-9]+$/.test(r.profile)) return; const a = document.createElement('a'); a.href = r.profile; a.className = 'cbr-profile-link'; a.textContent = node.textContent; node.replaceChildren(a); }
     $('[data-lb-podium]').replaceChildren(...[0, 1, 2].map((i) => {
       const r = top[i];
       const a = el('article', 'is-' + (i + 1));
       if (i === 0) a.append(el('span', 'cbr-crown', '👑'));
       const av = el('div', 'cbr-pod-avatar'); face(av, r);
-      const name = el('p', 'cbr-pod-name', r ? (r.you ? 'You' : r.name) : 'Open Spot');
+      const name = el('p', 'cbr-pod-name', r ? (r.you ? 'You' : r.name) : 'Open Spot');/* SITE F4 */profileLink(name, r);
       const score = el('p', 'cbr-pod-score'); score.append(r ? fmt(r.score) : '0', el('small', null, 'pts'));
       a.append(av, el('span', 'cbr-pod-rank', String(i + 1)), name, score, el('p', 'cbr-pod-prize', fmt(prizes[i]) + ' Cardbits'));
       return a;
@@ -53,7 +55,8 @@
       const r = top[i];
       const li = el('li', r && r.you ? 'is-you' : null);
       const who = el('span', 'cbr-row-who'); const dot = el('i'); face(dot, r);
-      who.append(dot, el('span', r ? null : 'cbr-open', r ? (r.you ? 'You' : r.name) : 'Open Spot'));
+      const nm = el('span', r ? null : 'cbr-open', r ? (r.you ? 'You' : r.name) : 'Open Spot');/* SITE F4 */profileLink(nm, r);
+      who.append(dot, nm);
       const score = el('span', 'cbr-row-score'); score.append(r ? fmt(r.score) : '–', el('small', null, r ? 'pts' : ''));
       li.append(el('span', 'cbr-row-rank', '#' + (i + 1)), who, score,
         el('span', 'cbr-row-prize' + (prizes[i] ? '' : ' is-none'), prizes[i] ? fmt(prizes[i]) + ' Cardbits' : '–'));

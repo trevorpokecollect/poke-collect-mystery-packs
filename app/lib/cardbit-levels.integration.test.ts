@@ -81,6 +81,26 @@ describe.skipIf(!url)("Cardbit levels integration", () => {
     expect((await rewardsView(db, shop, other, new Date("2026-11-27T18:00:00Z"))).xp).toBe(15);
   });
 
+  it("lets a Level 5+ streak survive one missed day every 7 days (F10 streak saver)", async () => {
+    const saver = "gid://shopify/Customer/303";
+    await db.cardbitProfile.upsert({
+      where: { shop_customerId: { shop, customerId: saver } },
+      create: { shop, customerId: saver, xp: 600, streak: 4, lastCheckInDay: "2026-11-20" },
+      update: { xp: 600, streak: 4, lastCheckInDay: "2026-11-20", saverUsedDay: null },
+    });
+    // Missed Nov 21: protected before checking in, then kept.
+    expect((await rewardsView(db, shop, saver, new Date("2026-11-22T18:00:00Z"))).streakSaver.protecting).toBe(true);
+    const a = await dailyCheckIn(db, shop, saver, new Date("2026-11-22T18:00:00Z"));
+    expect([a.streak, a.saverUsed]).toEqual([5, true]);
+    // A second miss three days later isn't covered.
+    const b = await dailyCheckIn(db, shop, saver, new Date("2026-11-25T18:00:00Z"));
+    expect([b.streak, b.saverUsed]).toEqual([1, false]);
+    const view = await rewardsView(db, shop, saver, new Date("2026-11-25T18:00:00Z"));
+    expect(view.streakSaver).toMatchObject({ unlocked: true, ready: false, readyDay: "2026-11-28" });
+    await db.cardbitXpEvent.deleteMany({ where: { shop, customerId: saver } });
+    await db.cardbitProfile.delete({ where: { shop_customerId: { shop, customerId: saver } } });
+  });
+
   it("only lets a customer pick unlocked icons and listed colors", async () => {
     await setAvatar(db, shop, other, { iconId: "blazebit", color: "mint" });
     await expect(setAvatar(db, shop, other, { iconId: "latch-holo" })).rejects.toThrow("Reach Level 30");

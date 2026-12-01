@@ -1,10 +1,13 @@
 // Rewards on the standalone site: Levels/XP, daily check-in, Latch & the BitBots icons, Daily Spins,
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
+import { profileLinks } from "../engage/profiles.server";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { SITE_REWARDS_SHOP, featureOn } from "../../lib/cardbit-flags.server";
-import { awardPackXp, levelsEnabled, reverseXp } from "../../lib/cardbit-levels.server";
+import { awardPackXp, awardXp, levelsEnabled, reverseXp } from "../../lib/cardbit-levels.server";
+import { packXp } from "../../lib/cardbit-levels";
+import { eventMultiplier } from "../engage/events.server";
 import { defaultColor, levelProgress } from "../../lib/cardbit-levels";
 import { sparksForOpening } from "../../lib/cardbit-sparks";
 import { WEEKLY_PRIZES, weekWindow } from "../../lib/cardbit-leaderboard.server";
@@ -33,19 +36,26 @@ export async function siteRewardsForOpening(
 ) {
   if (!Number.isSafeInteger(paidBits) || paidBits <= 0) return { xp: 0, sparks: 0 };
   const key = "site-open:" + openingId;
-  const xp = (await awardPackXp(tx, SITE_SHOP, customerId, key, paidBits))?.xp ?? 0;
+  // F11 events: a live Double XP / Double Sparks event multiplies this paid opening's pack XP / Sparks (same event keys,
+  // so a replay never awards twice and staff reversals still find them).
+  const xpMult = await eventMultiplier(tx, "double_xp");
+  const xp =
+    xpMult > 1 && levelsEnabled(SITE_SHOP, customerId)
+      ? (await awardXp(tx, { shop: SITE_SHOP, customerId, eventKey: "pack:" + key, kind: "pack", xp: Math.round(packXp(paidBits) * xpMult), source: key }))?.xp ?? 0
+      : (await awardPackXp(tx, SITE_SHOP, customerId, key, paidBits))?.xp ?? 0;
   let sparks = 0;
   if (siteSparksOn()) {
     const eventKey = "spark:" + key;
     const existing = await tx.cardbitSparkTxn.findUnique({ where: { shop_eventKey: { shop: SITE_SHOP, eventKey } } });
     if (existing) sparks = existing.delta;
     else {
-      const amount = sparksForOpening(paidBits, Math.max(0, Math.floor(pulledBuybackBits || 0)));
+      const sparkMult = await eventMultiplier(tx, "double_sparks");
+      const amount = Math.round(sparksForOpening(paidBits, Math.max(0, Math.floor(pulledBuybackBits || 0))) * sparkMult);
       if (amount > 0) {
         await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${SITE_SHOP}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;
         await tx.$queryRaw`SELECT "customerId" FROM "CardbitSparkWallet" WHERE shop=${SITE_SHOP} AND "customerId"=${customerId} FOR UPDATE`;
         await tx.cardbitSparkTxn.create({
-          data: { shop: SITE_SHOP, customerId, eventKey, kind: "award", delta: amount, source: openingId, note: `paid ${paidBits}, pulled value ${pulledBuybackBits}` },
+          data: { shop: SITE_SHOP, customerId, eventKey, kind: "award", delta: amount, source: openingId, note: `paid ${paidBits}, pulled value ${pulledBuybackBits}${sparkMult > 1 ? `, event x${sparkMult}` : ""}` },
         });
         await tx.cardbitSparkWallet.update({
           where: { shop_customerId: { shop: SITE_SHOP, customerId } },
@@ -145,6 +155,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   // Pack Pass: frame for members, and an emote whose plan ended shows as the regular character right away.
   const tiers = await activeTiers(db, top.map((r) => r.customerId), at);
   const mine = viewerId ? ranked.findIndex((r) => r.customerId === viewerId) : -1;
+  const links = await profileLinks(db, top.map((r) => r.customerId)).catch(() => new Map<string, string>());
   return {
     start: start.toISOString(),
     end: end.toISOString(),
@@ -152,7 +163,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
     top: top.map((r, i) => {
       const p = profiles.find((x) => x.customerId === r.customerId);
       const tier = tiers.get(r.customerId)?.id ?? null;
-      return { rank: i + 1, name: alias(r.customerId), iconId: shownIcon(p?.iconId, tier), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId };
+      return { rank: i + 1, name: alias(r.customerId), iconId: shownIcon(p?.iconId, tier), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
     }),
     you: mine >= 0 ? { rank: mine + 1, score: ranked[mine].score } : null,
   };

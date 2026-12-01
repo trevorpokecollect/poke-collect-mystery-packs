@@ -26,3 +26,11 @@ startNexusClock(db);
 // Each is off until its keys are set; SITE_DISCORD_ROLES=off / SITE_DISCORD_PULLS=off disable them.
 import { startDiscordClocks } from "./community/discord.server";
 startDiscordClocks(db);
+
+// Pre-launch features (Trevor, Nov 30 2026): Want List restock alerts every 10 minutes (SITE_WANT_ALERTS=off disables)
+// and referral payouts hourly (SITE_REFERRALS=off disables).
+import { mailerFromEnv } from "./email/mailer.server";
+import { startWantAlertClock } from "./engage/wants.server";
+startWantAlertClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+import { startReferralClock } from "./engage/referrals.server";
+startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));

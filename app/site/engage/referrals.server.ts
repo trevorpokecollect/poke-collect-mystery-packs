@@ -1,0 +1,175 @@
+// F6 Referrals (Trevor approved Nov 30 2026: "All that sounds good").
+//
+// - Each customer has a share code (cardbit.com/?ref=CODE). A new account claims it once, within 7 days of
+//   signing up and before its first top-up. Nobody can refer themselves, and an account is referred only once.
+// - When the friend's first paid top-up of $10 (1,000 Cardbits) or more is past the hold (REFERRAL_HOLD_DAYS,
+//   default 14), both get 500 bonus Cardbits (ledger kind BONUS, ref "referral:<id>").
+// - A chargeback on the friend's account, or a frozen or closed account, voids it before payout. A chargeback
+//   after payout takes both bonuses back (only as far as each balance allows).
+// - At most REFERRAL_MONTHLY_CAP (default 25) paid referrals per referrer per calendar month (Central).
+// - Bonus Cardbits are promotional: kept apart from paid funds in the ledger.
+import { randomInt } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { applyLedger, balanceOf } from "../core/ledger.server";
+import { addNotice } from "./notices.server";
+import { sendEmail, type EmailDeps } from "../email/outbox.server";
+
+export const REFERRAL_BITS = 500;
+export const REFERRAL_MIN_TOPUP = 1000;
+const CLAIM_DAYS = 7;
+const holdDays = (env = process.env) => Math.max(0, Number(env.REFERRAL_HOLD_DAYS ?? 14) || 14);
+const monthlyCap = (env = process.env) => Math.max(1, Number(env.REFERRAL_MONTHLY_CAP ?? 25) || 25);
+export const referralsOn = (env = process.env) => env.SITE_REFERRALS !== "off";
+const DAY = 86_400_000;
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+
+export class ReferralError extends Error {
+  constructor(public code: string, message: string, public status = 409) { super(message); }
+}
+
+export async function referralCode(db: PrismaClient, customerId: string) {
+  const have = await db.siteReferralCode.findUnique({ where: { customerId } });
+  if (have) return have.code;
+  for (let i = 0; i < 6; i++) {
+    const code = Array.from({ length: 7 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+    try {
+      return (await db.siteReferralCode.create({ data: { customerId, code } })).code;
+    } catch (err) {
+      if ((err as { code?: string }).code !== "P2002") throw err;
+      const again = await db.siteReferralCode.findUnique({ where: { customerId } });
+      if (again) return again.code;
+    }
+  }
+  throw new Error("Could not create a referral code.");
+}
+
+/** A newly signed-up customer claims a friend's code (from the ?ref= link). Idempotent. */
+export async function claimReferral(db: PrismaClient, customer: { id: string; createdAt: Date }, rawCode: string, now = new Date()) {
+  if (!referralsOn()) throw new ReferralError("off", "Referrals aren't open yet.", 404);
+  const code = String(rawCode || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{5,10}$/.test(code)) throw new ReferralError("invalid", "That invite code isn't valid.", 400);
+  const existing = await db.siteReferral.findUnique({ where: { refereeId: customer.id } });
+  if (existing) return { already: true, status: existing.status };
+  const owner = await db.siteReferralCode.findUnique({ where: { code } });
+  if (!owner) throw new ReferralError("invalid", "That invite code isn't valid.", 400);
+  if (owner.customerId === customer.id) throw new ReferralError("self", "You can't use your own invite link.");
+  if (now.getTime() - customer.createdAt.getTime() > CLAIM_DAYS * DAY) throw new ReferralError("too_late", "Invite links work for new accounts only.");
+  if (await db.siteLedger.count({ where: { customerId: customer.id, kind: "TOPUP" } })) throw new ReferralError("too_late", "Invite links work before your first purchase only.");
+  const referrer = await db.siteCustomer.findUnique({ where: { id: owner.customerId }, select: { closedAt: true, frozenAt: true } });
+  if (!referrer || referrer.closedAt || referrer.frozenAt) throw new ReferralError("invalid", "That invite code isn't valid.", 400);
+  try {
+    await db.siteReferral.create({ data: { referrerId: owner.customerId, refereeId: customer.id } });
+  } catch (err) {
+    if ((err as { code?: string }).code !== "P2002") throw err;
+  }
+  return { already: false, status: "PENDING" };
+}
+
+/** The customer's invite link and their referrals (friends shown only as counts). */
+export async function referralView(db: PrismaClient, customerId: string, origin: string) {
+  const code = await referralCode(db, customerId);
+  const [mine, invitedBy] = await Promise.all([
+    db.siteReferral.findMany({ where: { referrerId: customerId }, select: { status: true } }),
+    db.siteReferral.findUnique({ where: { refereeId: customerId }, select: { status: true } }),
+  ]);
+  const count = (s: string[]) => mine.filter((r) => s.includes(r.status)).length;
+  return {
+    on: referralsOn(),
+    code,
+    link: `${origin.replace(/\/$/, "")}/?ref=${code}`,
+    bits: REFERRAL_BITS,
+    minTopupBits: REFERRAL_MIN_TOPUP,
+    holdDays: holdDays(),
+    joined: count(["PENDING", "QUALIFIED", "PAID"]),
+    waiting: count(["PENDING", "QUALIFIED"]),
+    paid: count(["PAID"]),
+    invitedBy: invitedBy ? invitedBy.status : null,
+  };
+}
+
+const monthStart = (at: Date) => {
+  const ct = new Date(at.toLocaleString("en-US", { timeZone: "America/Chicago" }));
+  const offset = at.getTime() - ct.getTime();
+  return new Date(new Date(ct.getFullYear(), ct.getMonth(), 1).getTime() + offset);
+};
+
+/**
+ * Move referrals along: PENDING -> QUALIFIED (first top-up of $10+), QUALIFIED -> PAID after the hold,
+ * VOID on chargeback/freeze, PAID -> REVERSED on a later chargeback. Safe to run repeatedly and concurrently.
+ */
+export async function runReferrals(deps: EmailDeps, now = new Date()) {
+  const { db } = deps;
+  const out = { qualified: 0, paid: 0, voided: 0, reversed: 0 };
+  if (!referralsOn(deps.env)) return out;
+
+  for (const r of await db.siteReferral.findMany({ where: { status: "PENDING" }, take: 500 })) {
+    const first = await db.siteLedger.findFirst({ where: { customerId: r.refereeId, kind: "TOPUP" }, orderBy: { createdAt: "asc" } });
+    if (!first) continue;
+    if (first.delta < REFERRAL_MIN_TOPUP) {
+      await db.siteReferral.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "VOID", voidReason: "first top-up under $10" } });
+      out.voided++;
+      continue;
+    }
+    const n = await db.siteReferral.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "QUALIFIED", topupId: first.id, qualifiedAt: first.createdAt } });
+    out.qualified += n.count;
+  }
+
+  const due = new Date(now.getTime() - holdDays(deps.env) * DAY);
+  for (const r of await db.siteReferral.findMany({ where: { status: "QUALIFIED" }, take: 500 })) {
+    const [referee, referrer, chargebacks] = await Promise.all([
+      db.siteCustomer.findUnique({ where: { id: r.refereeId }, select: { frozenAt: true, closedAt: true } }),
+      db.siteCustomer.findUnique({ where: { id: r.referrerId }, select: { frozenAt: true, closedAt: true, email: true } }),
+      db.siteLedger.count({ where: { customerId: r.refereeId, kind: "CHARGEBACK" } }),
+    ]);
+    const bad = !referee || referee.closedAt || referee.frozenAt ? "friend's account on hold or closed" : chargebacks ? "chargeback on friend's account" : !referrer || referrer.closedAt ? "inviter's account closed" : null;
+    if (bad) {
+      const n = await db.siteReferral.updateMany({ where: { id: r.id, status: "QUALIFIED" }, data: { status: "VOID", voidReason: bad } });
+      out.voided += n.count;
+      continue;
+    }
+    if (!r.qualifiedAt || r.qualifiedAt > due || referrer?.frozenAt) continue; // still in the hold (or inviter on hold: wait)
+    const paidThisMonth = await db.siteReferral.count({ where: { referrerId: r.referrerId, status: "PAID", paidAt: { gte: monthStart(now) } } });
+    if (paidThisMonth >= monthlyCap(deps.env)) continue; // pays next month
+
+    const paid = await db.$transaction(async (tx) => {
+      const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "QUALIFIED" }, data: { status: "PAID", paidAt: now } });
+      if (!n.count) return false;
+      for (const [who, role] of [[r.referrerId, "referrer"], [r.refereeId, "referee"]] as const) {
+        await applyLedger(tx, { customerId: who, delta: REFERRAL_BITS, kind: "BONUS", idempotencyKey: `referral:${r.id}:${role}`, ref: `referral:${r.id}`, note: role === "referrer" ? "Referral bonus: a friend you invited joined" : "Referral bonus: joined through a friend" });
+        await addNotice(tx, who, { kind: "referral", title: `Referral Bonus: ${REFERRAL_BITS} Cardbits`, body: role === "referrer" ? "A friend you invited made their first purchase." : "Thanks for joining through a friend.", href: "/rewards#invite", dedupeKey: `referral:${r.id}` });
+      }
+      return true;
+    });
+    if (!paid) continue;
+    out.paid++;
+    for (const [who, friend] of [[r.referrerId, false], [r.refereeId, true]] as const) {
+      const c = await db.siteCustomer.findUnique({ where: { id: who }, select: { email: true } });
+      if (c?.email) await sendEmail(deps, "referral_paid", c.email, { bits: REFERRAL_BITS, friend, balanceBits: await balanceOf(db, who) }, `referral:${r.id}:${friend ? "referee" : "referrer"}`).catch((e) => console.error("[referrals] email failed", e));
+    }
+  }
+
+  // A chargeback after payout takes both bonuses back, as far as each balance allows.
+  for (const r of await db.siteReferral.findMany({ where: { status: "PAID", paidAt: { gte: new Date(now.getTime() - 180 * DAY) } }, take: 1000 })) {
+    if (!(await db.siteLedger.count({ where: { customerId: r.refereeId, kind: "CHARGEBACK" } }))) continue;
+    await db.$transaction(async (tx) => {
+      const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "PAID" }, data: { status: "REVERSED", voidReason: "chargeback after payout" } });
+      if (!n.count) return;
+      for (const [who, role] of [[r.referrerId, "referrer"], [r.refereeId, "referee"]] as const) {
+        const take = Math.min(REFERRAL_BITS, await balanceOf(tx, who));
+        if (take > 0) await applyLedger(tx, { customerId: who, delta: -take, kind: "ADJUST", idempotencyKey: `referral:${r.id}:${role}:reverse`, ref: `referral:${r.id}`, note: "Referral bonus reversed: chargeback" });
+      }
+    });
+    out.reversed++;
+  }
+  return out;
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+/** Hourly in production. SITE_REFERRALS=off turns referrals off entirely. */
+export function startReferralClock(depsFn: () => EmailDeps) {
+  if (timer || process.env.NODE_ENV !== "production" || !referralsOn()) return;
+  const tick = () => runReferrals(depsFn()).catch((e) => console.error("[referrals] run failed", e));
+  setTimeout(tick, 60_000);
+  timer = setInterval(tick, 60 * 60 * 1000);
+  timer.unref?.();
+}

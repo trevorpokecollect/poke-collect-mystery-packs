@@ -1,6 +1,7 @@
 // Store API for the standalone site: the server-side twin of the theme adapter's view()/actions.
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
+import { registerCopies } from "../engage/dex.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -131,6 +132,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       tierChance: odds ? Object.fromEntries(odds.tiers) : {},
       // Verified restocks: published pool versions, newest first (version 1 = starting pool).
       restocks: restocks.get(p.id) ?? [],
+      // F11 Limited edition: badge + countdown until this date (null once it passes).
+      limited: p.limitedUntil && p.limitedUntil > new Date() ? { label: p.limitedLabel || "Limited", until: p.limitedUntil.toISOString() } : null,
       // sameCard: short id shared by copies of one printing (the demo opening uses it to avoid repeats too).
       cards: views.map((v, i) => ({ ...v, remaining: 1, chanceInPack: odds ? odds.copy[i] : 0, sameCard: createHash("sha256").update(pool[i].printingKey).digest("hex").slice(0, 12) })),
     };
@@ -239,13 +242,15 @@ export type StoreAction = {
   openLater?: boolean;
   copyIds?: string[];
   quantity?: number;
+  /** F8 exchange: the Card Shop price the collector confirmed for the single they get. */
+  price?: number;
 };
 
 type Result = Record<string, unknown>;
 
 function fingerprintOf(a: StoreAction) {
   return createHash("sha256")
-    .update(JSON.stringify([a.action, a.id ?? null, a.amount ?? null, a.openLater === true, a.copyIds ? [...a.copyIds].sort() : null, ...(a.quantity !== undefined ? [a.quantity] : [])]))
+    .update(JSON.stringify([a.action, a.id ?? null, a.amount ?? null, a.openLater === true, a.copyIds ? [...a.copyIds].sort() : null, ...(a.quantity !== undefined ? [a.quantity] : []), ...(a.price !== undefined ? [a.price] : [])]))
     .digest("hex");
 }
 
@@ -274,11 +279,11 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   if (!a || typeof a.action !== "string" || typeof a.requestId !== "string" || !UUID.test(a.requestId))
     throw new StoreError("invalid", "Review this action again.", 400);
   if (a.id !== undefined && (typeof a.id !== "string" || a.id.length > 300)) throw new StoreError("invalid", "Review this action again.", 400);
-  const paid = ["open", "open-many", "buy", "buyback", "buyback-many"].includes(a.action);
+  const paid = ["open", "open-many", "buy", "buyback", "buyback-many", "exchange"].includes(a.action);
   if (paid && (customer.frozenAt || customer.closedAt))
     throw new StoreError("account_frozen", "This account is on hold. Contact Support@cardbit.com.", 403);
   // 18+ only: buying packs or singles needs a recorded age confirmation (sign-up checkbox or prompt).
-  if ((a.action === "open" || a.action === "open-many" || a.action === "buy") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
+  if ((a.action === "open" || a.action === "open-many" || a.action === "buy" || a.action === "exchange") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
     throw new StoreError(AGE_REQUIRED.code, AGE_REQUIRED.error, 403);
   const reqId = `${customer.id}:${a.requestId}`;
   const fingerprint = fingerprintOf(a);
@@ -371,6 +376,9 @@ async function openOnePack(
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customerId}`, reason: `pack opening ${opening.id}` } });
   }
+  // F3 Pokédex: register the species pulled (entries are permanent; a staff reversal doesn't remove them here,
+  // but syncDex never re-adds species from reversed openings).
+  await registerCopies(tx, customerId, drawn.filter((c) => !c.demo));
   // XP + Sparks for a paid pack, in this transaction, keyed by opening id (demo openings never come through here).
   const pulledBuyback = drawn.reduce((sum, c) => sum + (prices.get(pk(c))?.buybackBits ?? 0), 0);
   const rewards = await siteRewardsForOpening(tx, customerId, opening.id, pack.priceBits, pulledBuyback);
@@ -390,7 +398,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       }
       let result: Result = {};
       // Responsible play: no pack or single purchases during a cool-off or self-exclusion.
-      if (a.action === "open" || a.action === "open-many" || a.action === "buy") await playGuard(() => assertNotPaused(tx, customer.id));
+      if (a.action === "open" || a.action === "open-many" || a.action === "buy" || a.action === "exchange") await playGuard(() => assertNotPaused(tx, customer.id));
       const debit = async (bits: number, kind: "PACK" | "SINGLE", ref: string, note: string, ledgerKey = key) => {
         try {
           await applyLedger(tx, { customerId: customer.id, delta: -bits, kind, idempotencyKey: ledgerKey, ref, note });
@@ -400,6 +408,33 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
       };
 
+      // Card Shop single: claim one Active copy, then charge its price (shared by Buy and the F8 Exchange).
+      const buySingle = async (singleId: string | undefined, expected: number | undefined, ledgerKey: string, note?: string) => {
+        // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
+        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
+        const group = forSale.filter((c) => singleKey(c) === singleId);
+        if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
+        // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool
+        // restock, another buyer or a shipment swap that took a copy a moment ago makes us move to the next one.
+        let pick: (typeof group)[number] | null = null;
+        for (const c of group) {
+          const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "FOR_SALE", restockId: null, ownerId: null }, data: { status: "VAULTED", ownerId: customer.id, orderId: ledgerKey.slice(0, 190) } });
+          if (n.count === 1) {
+            pick = c;
+            break;
+          }
+        }
+        if (!pick) throw new StoreError("sold_out", "This single is no longer available.");
+        if (!pick.demo) await registerCopies(tx, customer.id, [pick]);
+        const price = pick.retailBits ?? (await pricesFor(tx, [pk(pick)])).get(pk(pick))?.retailBits ?? null;
+        if (!price || price <= 0) throw new StoreError("unpriced", "Price Unavailable.");
+        if (typeof expected === "number" && expected !== price) throw new StoreError("catalog_changed", "The price changed. Review it again.");
+        await playGuard(() => assertWithinLimits(tx, customer.id, "spend", price));
+        // Any throw from here on rolls the whole transaction back, claim included.
+        await debit(price, "SINGLE", pick.id, note ?? `Purchased ${pick.title}`, ledgerKey);
+        await tx.siteCopyEvent.create({ data: { copyId: pick.id, fromStatus: "FOR_SALE", toStatus: "VAULTED", actor: `customer:${customer.id}`, reason: `bought for ${price} Cardbits` } });
+        return { copyId: pick.id, price };
+      };
       if (a.action === "open") {
         const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
@@ -451,29 +486,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
         result = { openingId: o.id, rewards: (await openingRewards(tx, customer.id, [o.id])).get(o.id) ?? { xp: 0, sparks: 0 } };
       } else if (a.action === "buy") {
-        // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
-        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
-        const group = forSale.filter((c) => singleKey(c) === a.id);
-        if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
-        // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool
-        // restock, another buyer or a shipment swap that took a copy a moment ago makes us move to the next one.
-        let pick: (typeof group)[number] | null = null;
-        for (const c of group) {
-          const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "FOR_SALE", restockId: null, ownerId: null }, data: { status: "VAULTED", ownerId: customer.id, orderId: key.slice(0, 190) } });
-          if (n.count === 1) {
-            pick = c;
-            break;
-          }
-        }
-        if (!pick) throw new StoreError("sold_out", "This single is no longer available.");
-        const price = pick.retailBits ?? (await pricesFor(tx, [pk(pick)])).get(pk(pick))?.retailBits ?? null;
-        if (!price || price <= 0) throw new StoreError("unpriced", "Price Unavailable.");
-        if (typeof a.amount === "number" && a.amount !== price) throw new StoreError("catalog_changed", "The price changed. Review it again.");
-        await playGuard(() => assertWithinLimits(tx, customer.id, "spend", price));
-        // Any throw from here on rolls the whole transaction back, claim included.
-        await debit(price, "SINGLE", pick.id, `Purchased ${pick.title}`);
-        await tx.siteCopyEvent.create({ data: { copyId: pick.id, fromStatus: "FOR_SALE", toStatus: "VAULTED", actor: `customer:${customer.id}`, reason: `bought for ${price} Cardbits` } });
-        result = { copyId: pick.id };
+        result = { copyId: (await buySingle(a.id, a.amount, key)).copyId };
       } else if (a.action === "buyback") {
         // Vault Sell Back and the per-card Sell Back on the opening results screen.
         const bonus = await buybackBonusFor(tx, customer.id);
@@ -495,6 +508,21 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // One BUYBACK ledger row per copy (ref = copy id), so staff reversals and reports see each card.
         for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:${q.copy.id}`);
         result = { copyIds: ids, credited: total };
+      } else if (a.action === "exchange") {
+        // F8 One-step Exchange (Trevor, Nov 30 2026): sell back vault cards and buy one Card Shop single in a single
+        // confirmation, all or nothing, at the normal rates. amount = the sell-back total, price = the single's
+        // price, both as the collector saw them; any change asks them to review again.
+        const ids = Array.isArray(a.copyIds) ? a.copyIds : [];
+        if (!ids.length || ids.length > 50 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300) || !a.id)
+          throw new StoreError("invalid", "Review this exchange again.", 400);
+        const bonus = await buybackBonusFor(tx, customer.id);
+        const quotes = [];
+        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
+        const total = quotes.reduce((sum, q) => sum + q.offer, 0);
+        if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
+        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:sell:${q.copy.id}`);
+        const bought = await buySingle(a.id, a.price, `${key}:buy`, "Exchange: purchased single");
+        result = { copyIds: ids, credited: total, copyId: bought.copyId, charged: bought.price, net: total - bought.price };
       } else if (a.action === "want-add" || a.action === "want-remove") {
         if (!a.id) throw new StoreError("invalid", "Choose a printing.", 400);
         if (a.action === "want-add")
@@ -539,10 +567,10 @@ export async function latestHit(db: PrismaClient) {
 }
 
 /** Live Pulls feed: recent revealed, paid, non-demo pack pulls. Card fields only, no customer data. */
-export async function recentPulls(db: PrismaClient, limit = 12) {
+export async function recentPulls(db: PrismaClient, limit = 12, packId?: string) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);
   const openings = await db.siteOpening.findMany({
-    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null },
+    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}) },
     orderBy: { revealedAt: "desc" },
     take,
     select: { id: true, packId: true, revealedAt: true },

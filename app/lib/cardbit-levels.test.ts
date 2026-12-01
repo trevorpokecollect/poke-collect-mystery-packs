@@ -66,3 +66,21 @@ describe("Cardbit levels", () => {
     expect(previousDay("2026-03-01")).toBe("2026-02-28");
   });
 });
+
+describe("Streak saver (F10)", async () => {
+  const { saverCovers, saverReadyDay, daysBetween, STREAK_SAVER } = await import("./cardbit-levels");
+  it("covers exactly one missed day from the unlock level, once per 7 days", () => {
+    expect(daysBetween("2026-11-28", "2026-11-30")).toBe(2);
+    expect(saverCovers(STREAK_SAVER.level - 1, "2026-11-28", null, "2026-11-30")).toBe(false); // locked below the level
+    expect(saverCovers(STREAK_SAVER.level, "2026-11-28", null, "2026-11-30")).toBe(true); // missed Nov 29
+    expect(saverCovers(STREAK_SAVER.level, "2026-11-27", null, "2026-11-30")).toBe(false); // two missed days
+    expect(saverCovers(STREAK_SAVER.level, "2026-11-29", null, "2026-11-30")).toBe(false); // nothing missed
+    expect(saverCovers(10, "2026-11-28", "2026-11-25", "2026-11-30")).toBe(false); // used 4 days earlier
+    expect(saverCovers(10, "2026-11-28", "2026-11-22", "2026-11-30")).toBe(true); // used 7 days before the miss
+  });
+  it("says when the next saver is ready", () => {
+    expect(saverReadyDay(null, "2026-11-30")).toBe("2026-11-30");
+    expect(saverReadyDay("2026-11-29", "2026-11-30")).toBe("2026-12-06");
+    expect(saverReadyDay("2026-11-20", "2026-11-30")).toBe("2026-11-30");
+  });
+});

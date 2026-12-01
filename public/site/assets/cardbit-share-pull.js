@@ -13,72 +13,92 @@
       im.onload = () => settle(im); im.onerror = () => settle(null); im.src = src;
     });
   }
-  function poster({edition, cards, faces, wrap, logo, index}) {
+  /* SITE F5 (Trevor, Nov 30 2026): a 9:16 Story image of the hit, in the cardbit look: nebula tinted to the
+     featured card's tier, the card big and centered with its tier and condition, Latch cheering, the edition, the
+     rest of the pull underneath and cardbit.com. No values. */
+  const TIER = {common:['Common','#e8eefc'],uncommon:['Uncommon','#62e987'],rare:['Rare','#538fff'],epic:['Epic','#b47aff'],legendary:['Legendary','#ff9b3c'],master:['Legendary','#ff9b3c']};
+  const RANK = ['common','uncommon','rare','epic','legendary'];
+  const tierOf = c => TIER[String(c.tier||'').toLowerCase()] || null;
+  const rankOf = c => { const k=String(c.tier||'').toLowerCase(); return k==='master'?4:RANK.indexOf(k); };
+  const FONT = "'Cardbit Outfit','Outfit',system-ui,sans-serif", BODY = "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif";
+  function poster({edition, cards, faces, wrap, logo, latch, index}) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     if (!g) throw Error('Image Export Is Unavailable in This Browser.');
-    const face = cards[index];
-    function type(str,x,y,size,weight,color,max) {
-      g.fillStyle=color; g.font=weight+' '+size+'px system-ui, sans-serif';
-      while (size>17 && g.measureText(str).width>max) {size--;g.font=weight+' '+size+'px system-ui, sans-serif';}
-      g.fillText(str,x,y,max);
+    const face = cards[index], t = tierOf(face), accent = t ? t[1] : '#3fd6e8';
+    function type(str,x,y,size,weight,color,max,font=FONT,align='left') {
+      g.textAlign=align; g.fillStyle=color; g.font=weight+' '+size+'px '+font;
+      while (size>17 && g.measureText(str).width>max) {size--;g.font=weight+' '+size+'px '+font;}
+      g.fillText(str,x,y,max); g.textAlign='left';
     }
     function frame(x,y,w,h,r) {
       g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
       g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
     }
+    function fit(im,x,y,w,h){const s=Math.min(w/im.naturalWidth,h/im.naturalHeight),iw=im.naturalWidth*s,ih=im.naturalHeight*s;return [x+(w-iw)/2,y+(h-ih)/2,iw,ih];}
     function image(im,x,y,w,h,r=0) {
-      if (!im) return;
-      const scale=Math.min(w/im.naturalWidth,h/im.naturalHeight),iw=im.naturalWidth*scale,ih=im.naturalHeight*scale;
-      const left=x+(w-iw)/2,top=y+(h-ih)/2;
+      if (!im) return null;
+      const [left,top,iw,ih]=fit(im,x,y,w,h);
       g.save();if(r){frame(left,top,iw,ih,r);g.clip();}g.drawImage(im,left,top,iw,ih);g.restore();
+      return [left,top,iw,ih];
     }
     function card(im,c,x,y,w,h,large) {
-      if(im){image(im,x,y,w,h,large?23:9);return;}
-      const bg=g.createLinearGradient(x,y,x+w,y+h);bg.addColorStop(0,'#29374d');bg.addColorStop(1,'#101a28');
-      g.fillStyle=bg;frame(x,y,w,h,large?24:10);g.fill();
-      type(c.name,x+w*.08,y+h*.51,large?48:16,720,'#f6f8fa',w*.84);
-      type(c.number||'',x+w*.08,y+h*.57,large?26:13,550,'#a7ced2',w*.84);
+      const r=large?26:10;
+      if(im){const box=image(im,x,y,w,h,r);const tc=tierOf(c);if(box&&tc){g.save();g.lineWidth=large?8:4;g.strokeStyle=tc[1];frame(box[0],box[1],box[2],box[3],r);g.stroke();g.restore();}return;}
+      const bg=g.createLinearGradient(x,y,x+w,y+h);bg.addColorStop(0,'#1b2c33');bg.addColorStop(1,'#0b1417');
+      g.fillStyle=bg;frame(x,y,w,h,r);g.fill();
+      type(c.name,x+w*.08,y+h*.51,large?48:16,800,'#f6f8fa',w*.84);
+      type(c.number||'',x+w*.08,y+h*.57,large?26:13,600,'#a7ced2',w*.84,BODY);
     }
-    const bg=g.createLinearGradient(100,0,950,1700);bg.addColorStop(0,'#19283b');bg.addColorStop(.52,'#101424');bg.addColorStop(1,'#0a121b');g.fillStyle=bg;g.fillRect(0,0,W,H);
-    const glow=g.createRadialGradient(675,755,50,675,755,740);glow.addColorStop(0,'rgba(100,90,193,.6)');glow.addColorStop(.57,'rgba(48,134,150,.16)');glow.addColorStop(1,'rgba(17,20,34,0)');g.fillStyle=glow;g.fillRect(0,130,W,1240);
-    if(logo)image(logo,70,69,265,85);else type('cardbit',70,135,74,850,'#effcfc',300);
-    type('PACK OPENING',630,126,24,750,'#92eee7',385);
-    g.fillStyle='#38505c';g.fillRect(68,176,944,2);
-    type(edition,70,282,72,750,'#f5f8f7',946);
-    type('Featured Pull',72,340,31,550,'#91e3dd',450);
-    if(wrap){g.save();g.translate(850,770);g.rotate(.19);image(wrap,-128,-290,256,580);g.restore();}
-    g.save();g.shadowColor='rgba(0,0,0,.66)';g.shadowBlur=38;g.shadowOffsetY=24;
-    card(faces[index],face,130,398,655,915,true);g.restore();
-    type(face.name,70,1405,68,790,'#fbfcfa',940);
-    type([face.set,face.number].filter(Boolean).join('  ·  '),72,1464,33,500,'#bcc9d1',940);
-    g.fillStyle='#38505c';g.fillRect(68,1519,944,2);
-    type('The Full Spread',70,1580,32,690,'#e1eeed',710);
-    const gap=17, slot=(944-(cards.length-1)*gap)/cards.length, h=207, y=1610;
-    cards.forEach((c,i)=>{const x=68+i*(slot+gap);card(faces[i],c,x,y,slot,h,false);
-      if(i===index){g.fillStyle='#5ce6df';g.fillRect(x+slot*.25,y+h+11,slot*.5,5);}
-    });
-    type('Hosted by Poke-Collect',70,1886,25,550,'#9fadb9',760);
+    // Sky: deep teal-navy with a nebula tinted to the tier.
+    const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#071114');bg.addColorStop(.55,'#0a1820');bg.addColorStop(1,'#050b0d');g.fillStyle=bg;g.fillRect(0,0,W,H);
+    const neb=(x,y,r,c,a)=>{const n=g.createRadialGradient(x,y,0,x,y,r);n.addColorStop(0,c);n.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=a;g.fillStyle=n;g.fillRect(0,0,W,H);g.globalAlpha=1;};
+    neb(540,900,760,accent,.32);neb(180,420,520,'#3fd6e8',.16);neb(930,1380,560,'#4057f5',.18);
+    for(let i=0;i<140;i++){const x=(i*733%W),y=(i*1291%H),s=(i%7===0)?2.4:1.2;g.fillStyle='rgba(255,255,255,'+(.15+(i%5)*.08)+')';g.fillRect(x,y,s,s);}
+    // Header: logo and edition.
+    if(logo)image(logo,70,72,300,96);else type('cardbit',70,140,78,800,'#effcfc',320);
+    type('Pulled on cardbit.com',1010,128,30,700,'#9eeef6',520,FONT,'right');
+    type(edition,70,262,64,800,'#ffffff',940);
+    // Tier pill.
+    if(t){g.font='800 34px '+FONT;const label=t[0].toUpperCase()+' PULL',pw=g.measureText(label).width+64;g.fillStyle=accent;frame(70,292,pw,58,29);g.fill();type(label,102,333,34,800,'#081014',pw);}
+    // The card, with a tier glow.
+    g.save();g.shadowColor=accent;g.shadowBlur=90;g.fillStyle='rgba(0,0,0,.01)';frame(205,400,670,936,30);g.fill();g.restore();
+    g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=40;g.shadowOffsetY=24;card(faces[index],face,205,400,670,936,true);g.restore();
+    if(latch){g.save();g.translate(860,1290);g.rotate(.08);image(latch,-10,-150,230,260);g.restore();}
+    if(wrap&&!latch){g.save();g.translate(900,820);g.rotate(.19);image(wrap,-110,-250,220,500);g.restore();}
+    // Name line.
+    type(face.name,540,1430,64,800,'#ffffff',940,FONT,'center');
+    type([face.set,face.number,face.condition].filter(Boolean).join('  ·  '),540,1486,32,600,'#bcd2d6',940,BODY,'center');
+    // The rest of the pull.
+    if(cards.length>1){
+      const gap=18, n=Math.min(cards.length,6), slot=Math.min(150,(860-(n-1)*gap)/n), h=slot*1.4, total=n*slot+(n-1)*gap, x0=(W-total)/2, y=1550;
+      cards.slice(0,n).forEach((c,i)=>{const x=x0+i*(slot+gap);card(faces[i],c,x,y,slot,h,false);if(i===index){g.fillStyle=accent;g.fillRect(x+slot*.25,y+h+12,slot*.5,6);}});
+    }
+    // Footer call to action.
+    g.fillStyle='rgba(63,214,232,.14)';frame(270,1790,540,74,37);g.fill();g.strokeStyle='#3fd6e8';g.lineWidth=2;frame(270,1790,540,74,37);g.stroke();
+    type('Open Yours at cardbit.com',540,1839,34,800,'#e9fdff',500,FONT,'center');
+    type('Hosted by Poke-Collect',540,1898,22,600,'#8fa4ab',600,BODY,'center');
     return canvas;
   }
   function open(ctx, edition, input, wrapper) {
-    const cards=input.map(c=>({name:c.name||c.title||'Card',number:c.number||'',set:c.set||c.setName||'',
+    const cards=input.map(c=>({name:c.name||c.title||'Card',number:c.number||'',set:c.set||c.setName||'',tier:c.tier||c.tierLabel||'',condition:c.condition||'',
       src:c.faceURL||(c.file?ctx.asset(c.file):ctx.artURL(c))}));
     if(!cards.length)return;
+    /* SITE F5: feature the best pull first */ let best=0; cards.forEach((c,i)=>{if(rankOf(c)>rankOf(cards[best]))best=i;});
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
-      cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===0?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
+      cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
       '</fieldset><p data-export-note role="status">Preparing the Image…</p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button></div></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
-    let index=0,token=0,file=null,pictures=null;
-    const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo(ctx.asset('brand-lockup.webp'))]);
+    let index=best,token=0,file=null,pictures=null;
+    const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo(ctx.asset('brand-lockup.webp')),photo(ctx.asset('cardbit-latch-cheer.webp'))]);
     async function draw() {
       const id=++token;file=null;save.disabled=true;send.hidden=true;stage.setAttribute('aria-busy','true');
       try{
-        const [faces,wrap,logo]=await pictures;
+        const [faces,wrap,logo,latch]=await pictures;
         if(!dialog.isConnected || id!==token)return;
-        const canvas=poster({edition,cards,faces,wrap,logo,index});
+        const canvas=poster({edition,cards,faces,wrap,logo,latch,index});
         canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Share Image Featuring '+cards[index].name+' with '+cards.length+' pulls');stage.replaceChildren(canvas);
         const blob=await new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG Export Failed.')),'image/png'));
         if(!dialog.isConnected || id!==token)return;

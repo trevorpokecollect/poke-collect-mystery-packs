@@ -18,6 +18,7 @@ import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { staffEmails } from "../shipping/staff.server";
 import { PLAN } from "./plan-brand";
 import { shownIcon } from "./pass-icons";
+import { profileLinks } from "../engage/profiles.server";
 import { type FilterHit, filterMessage } from "./chat-filter.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
 
@@ -114,10 +115,13 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   const live = new Set(
     quoted.length ? (await db.siteChatMessage.findMany({ where: { id: { in: quoted }, deletedAt: null }, select: { id: true } })).map((r) => r.id) : [],
   );
+  // F4: names link to public collector profiles (staff and private profiles get no link).
+  const links = await profileLinks(db, rows.filter((r) => r.badge !== "staff").map((r) => r.customerId)).catch(() => new Map<string, string>());
   return rows.reverse().map(({ customerId, iconColor, replyToId, replyName, replyBody, ...r }) => {
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
+    const profile = r.badge === "staff" ? null : links.get(customerId) ?? null;
     const reply = replyToId ? (live.has(replyToId) ? { id: replyToId, name: replyName, body: replyBody } : { id: replyToId, name: null, body: null, removed: true }) : null;
-    return { ...r, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId };
+    return { ...r, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile };
   });
 }
 

@@ -1,0 +1,73 @@
+/* Missions (F1) on /rewards and the Pokédex page (F3). Script: public/site/js/cardbit-site-missions.js */
+.cbms, .cbdx { --ms-cyan:#00e6e1; --ms-cobalt:#4057F5; --ms-apricot:#FFB65C; --ms-line:var(--cb-border,#344145); --ms-panel:var(--cb-panel,#161e21); --ms-high:var(--cb-high,#202b2e); --ms-muted:var(--cb-muted,#b6c4c5); }
+.cbms .cbr-section-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+.cbms-tally { margin:0; color:var(--ms-muted); font:800 14px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbms-tally b { color:var(--ms-apricot); font-size:20px; }
+.cbms-status { margin:0; min-height:1.2em; color:var(--ms-apricot); font-weight:700; }
+.cbms-group h3 { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 8px; font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--ms-cyan); }
+.cbms-link { font:700 13px/1 'Atkinson Hyperlegible Next',system-ui,sans-serif; letter-spacing:0; text-transform:none; color:#9fb0ff; }
+.cbms-list { list-style:none; margin:0 0 6px; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px; }
+.cbms-item { display:grid; grid-template-columns:44px 1fr auto; gap:12px; align-items:center; padding:12px; border:1px solid var(--ms-line); border-radius:14px; background:var(--ms-high); }
+.cbms-item.is-ready { border-color:var(--ms-apricot); box-shadow:0 0 0 1px rgba(255,182,92,.35), 0 0 22px rgba(255,182,92,.15); }
+.cbms-item.is-claimed { opacity:.78; }
+.cbms-badge { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; background:radial-gradient(circle at 35% 30%,#2b3a6e,#151c33); border:2px solid #34407a; font-size:20px; color:#cfd7ff; }
+.cbms-item.is-claimed .cbms-badge { background:radial-gradient(circle at 35% 30%,#ffd39a,#c27a1f); border-color:#ffd59a; color:#2a1700; }
+.cbms-item.is-open .cbms-badge { filter:grayscale(.6); }
+.cbms-copy { min-width:0; }
+.cbms-copy h4 { margin:0; font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbms-copy p { margin:2px 0 0; color:var(--ms-muted); font-size:13px; }
+.cbms-copy .cbms-reward { color:#d9e2ee; font-size:12.5px; }
+.cbms-bar { height:8px; margin-top:6px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; }
+.cbms-bar span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--ms-cobalt),var(--ms-cyan)); }
+.cbms-item.is-claimed .cbms-bar span { background:linear-gradient(90deg,#c27a1f,var(--ms-apricot)); }
+.cbms-act { text-align:right; }
+.cbms-count { color:var(--ms-muted); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; white-space:nowrap; }
+.cbms-done { color:var(--ms-apricot); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; white-space:nowrap; }
+.cbms-claim { min-height:36px; padding:8px 14px; }
+@media (max-width:640px) { .cbms-list { grid-template-columns:1fr; } .cbms-item { grid-template-columns:40px 1fr; } .cbms-act { grid-column:2; text-align:left; } }
+
+#cardbit-store .cbdx { padding-top:24px; padding-bottom:48px; }
+#cardbit-store .cbdx h1 { margin:4px 0 6px; font:800 clamp(28px,4vw,40px)/1.1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx h2 { margin:28px 0 6px; font:800 22px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx .cbr-kicker { margin:0; font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--ms-cyan); }
+#cardbit-store .cbdx .cbr-muted, #cardbit-store .cbdx .cb-lead { color:var(--ms-muted); margin:0; }
+#cardbit-store .cbdx-summary { display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; margin-top:18px; padding:18px; border:1px solid var(--ms-line); border-radius:18px; background:var(--ms-panel); }
+#cardbit-store .cbdx-big { display:flex; flex-direction:column; }
+#cardbit-store .cbdx-big b { font:800 40px/1 'Cardbit Outfit',system-ui,sans-serif; color:var(--ms-apricot); }
+#cardbit-store .cbdx-big span { color:var(--ms-muted); font-size:13px; }
+#cardbit-store .cbdx-mainbar { height:14px; margin:0; }
+#cardbit-store .cbdx-cols { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+#cardbit-store .cbdx-col { padding:14px; border:1px solid var(--ms-line); border-radius:16px; background:var(--ms-panel); display:grid; gap:8px; align-content:start; }
+#cardbit-store .cbdx-col.is-done { border-color:var(--ms-apricot); }
+#cardbit-store .cbdx-col-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+#cardbit-store .cbdx-col-head h3 { margin:0; font:800 16px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx-col-head span { color:var(--ms-muted); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx-members { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+#cardbit-store .cbdx-members li { padding:4px 8px; border-radius:99px; background:var(--ms-high); color:var(--ms-muted); font-size:12.5px; }
+#cardbit-store .cbdx-members li.is-have { background:rgba(0,230,225,.12); color:#e9fffe; box-shadow:inset 0 0 0 1px rgba(0,230,225,.35); }
+#cardbit-store .cbdx-members .cbdx-no { display:none; }
+#cardbit-store .cbdx-check { color:var(--ms-cyan); font-weight:800; }
+#cardbit-store .cbdx-col-badge { margin:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:#d9e2ee; font-size:13px; }
+#cardbit-store .cbdx-list-head { margin-top:28px; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+#cardbit-store .cbdx-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+#cardbit-store .cbdx-search input { min-height:38px; width:min(260px,70vw); padding:8px 12px; border:1px solid var(--ms-line); border-radius:10px; background:var(--ms-high); color:#f6faf9; font:inherit; }
+#cardbit-store .cbdx-seg { display:inline-flex; border:1px solid var(--ms-line); border-radius:10px; overflow:hidden; }
+#cardbit-store .cbdx-seg button { min-height:38px; padding:8px 14px; white-space:nowrap; border:0; background:transparent; color:var(--ms-muted); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; cursor:pointer; }
+#cardbit-store .cbdx-seg button[aria-pressed="true"] { background:var(--ms-cobalt); color:#fff; }
+#cardbit-store .cbdx-grid { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+#cardbit-store .cbdx-entry { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border:1px solid var(--ms-line); border-radius:12px; background:var(--ms-panel); }
+#cardbit-store .cbdx-entry.is-have { border-color:rgba(0,230,225,.4); background:linear-gradient(180deg,rgba(0,230,225,.08),transparent),var(--ms-panel); }
+#cardbit-store .cbdx-entry .cbdx-no { color:var(--ms-muted); font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbdx-name { font-weight:700; }
+#cardbit-store .cbdx-entry:not(.is-have) .cbdx-name { color:#5f6d73; }
+#cardbit-store .cbdx-empty { margin:14px 0; color:var(--ms-muted); }
+#cardbit-store .cbdx-empty a, #cardbit-store .cbdx a { color:#9fb0ff; }
+#cardbit-store .cbdx :focus-visible, .cbms :focus-visible { outline:3px solid var(--ms-apricot); outline-offset:2px; }
+@media (max-width:640px) { .cbdx-summary { grid-template-columns:1fr; } .cbdx-grid { grid-template-columns:repeat(2,1fr); } }
+.cbms-side { display:flex; flex-direction:column; align-items:flex-end; gap:6px; } @media (max-width:640px){ .cbms-side { align-items:flex-start; } }
+.cbms-invite-row { display:flex; gap:8px; flex-wrap:wrap; }
+.cbms-invite-row input { flex:1 1 260px; min-height:42px; padding:8px 12px; border:1px solid var(--ms-line); border-radius:10px; background:var(--ms-high); color:#f6faf9; font:700 14px/1 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+.cbms-invite a { color:#9fb0ff; }
+.cbr .cbms a, .cbr .cbms .cbms-link { color:#9fb0ff; text-decoration:underline; text-underline-offset:2px; }
+.cbr .cbms-group h3 .cbms-link { text-decoration:none; }
+.cbr .cbms-group h3 .cbms-link:hover { text-decoration:underline; }

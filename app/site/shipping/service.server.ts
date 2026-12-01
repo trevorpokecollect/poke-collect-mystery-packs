@@ -1,6 +1,7 @@
 // Vault shipping for the standalone site: quote -> create (lock copies + take fee) -> buy label
 // (staff) -> tracking webhooks -> delivered. Shopify is not involved.
 
+import { addNotice } from "../engage/notices.server";
 import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
 import type { FreeShip } from "../play/pass-perks.server";
 import { assertAllowedRegion, US_STATES, zipStateMismatch, type GeoLookup } from "../region.server";
@@ -614,7 +615,20 @@ export async function shippingQueue(db: PrismaClient, now = new Date()) {
 
 // ---------- helpers ----------
 
+const BELL: Record<ShipEmailKind, { title: string; body: (n: number) => string }> = {
+  shipment_created: { title: "Shipping Request Received", body: (n) => `We'll pack your ${n === 1 ? "card" : `${n} cards`} within 48 hours.` },
+  shipment_shipped: { title: "Your Cards Shipped", body: (n) => `${n === 1 ? "Your card is" : `Your ${n} cards are`} on the way. Tracking is on your shipment page.` },
+  shipment_delivered: { title: "Your Cards Were Delivered", body: () => "The carrier marked your package delivered." },
+};
+
 async function safeNotify(deps: ShippingDeps, kind: ShipEmailKind, s: SiteShipment & { items: { title: string }[] }) {
+  // F12 header bell: one notice per shipment step (deduped, so retries never add a second).
+  try {
+    const b = BELL[kind];
+    await addNotice(deps.db, s.customerId, { kind: "shipment", title: b.title, body: b.body(s.cardCount), href: `/shipments/${encodeURIComponent(s.id)}`, dedupeKey: `${kind}:${s.id}` });
+  } catch (err) {
+    console.error(`[site-shipping] ${kind} bell notice for ${s.id} failed`, err);
+  }
   if (!deps.notify) return;
   try {
     await deps.notify(kind, s);

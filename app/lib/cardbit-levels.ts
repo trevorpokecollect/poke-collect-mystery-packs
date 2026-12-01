@@ -139,6 +139,33 @@ export function cardbitDay(at = new Date()) {
     day: "2-digit",
   }).format(at);
 }
+/** Whole days from day a to day b (Central dates, YYYY-MM-DD). */
+export function daysBetween(a: string, b: string) {
+  return Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+}
+
+/**
+ * F10 streak saver (Trevor, Nov 30 2026): from this level, one missed day every 7 days doesn't break the
+ * check-in streak. Earned by level only: never sold, never a Pack Pass perk (streaks raise Daily Spin odds).
+ */
+export const STREAK_SAVER = { level: 5, everyDays: 7 } as const;
+
+/** Can a saver cover a miss of exactly one day (last check-in two days before `day`)? */
+export function saverCovers(level: number, lastCheckInDay: string | null | undefined, saverUsedDay: string | null | undefined, day: string) {
+  if (level < STREAK_SAVER.level || !lastCheckInDay || daysBetween(lastCheckInDay, day) !== 2) return false;
+  const missed = previousDay(day);
+  return !saverUsedDay || daysBetween(saverUsedDay, missed) >= STREAK_SAVER.everyDays;
+}
+
+/** When the next saver is ready (Central date), or today if it's ready now. */
+export function saverReadyDay(saverUsedDay: string | null | undefined, day: string) {
+  if (!saverUsedDay) return day;
+  const d = new Date(saverUsedDay + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + STREAK_SAVER.everyDays);
+  const ready = d.toISOString().slice(0, 10);
+  return daysBetween(day, ready) <= 0 ? day : ready;
+}
+
 export function previousDay(day: string) {
   const d = new Date(day + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() - 1);

@@ -84,3 +84,18 @@
   #cardbit-store .cbx-lp *,#cardbit-store .cbx-lp *::before,#cardbit-store .cbx-lp *::after,#cardbit-store .cbx-live::before{animation:none!important;transition:none!important}
 }
 @media (max-width:760px){#cardbit-store .cbx-lp .cb-feed-items{grid-template-columns:none;grid-auto-columns:clamp(140px,40vw,164px)}}
+
+/* F9 (Nov 30 2026): Recent Pulls on each pack page. */
+#cardbit-store .cbr-pack-pulls{margin:18px 0 0;padding:14px;border:1px solid #1f3337;border-radius:14px;background:#0b1416cc}
+#cardbit-store .cbr-pp-title{margin:0 0 10px;font:800 16px/1.2 'Cardbit Outfit',var(--cb-sans,sans-serif);color:#fff}
+#cardbit-store .cbr-pp-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
+#cardbit-store .cbr-pp-item{display:flex;flex-direction:column;gap:4px;min-width:0}
+#cardbit-store .cbr-pp-item img{width:100%;height:auto;aspect-ratio:5/7;object-fit:cover;border-radius:6px;border:2px solid var(--cbr-pp-tier);background:#081012}
+#cardbit-store .cbr-pp-name{font-size:12px;line-height:1.25;color:#e8f0f1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#cardbit-store .cbr-pp-meta{font-size:11px;color:#9fb1b3}
+#cardbit-store .cbr-pp-meta b{color:var(--cbr-pp-tier);font-weight:700}
+@media (max-width:730px){
+  #cardbit-store .cbr-pack-pulls{margin:16px 0 0}
+  #cardbit-store .cbr-pp-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:96px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+  #cardbit-store .cbr-pp-item{scroll-snap-align:start}
+}

@@ -1,0 +1,218 @@
+// Pre-launch features (Trevor, Nov 30 2026): F1 missions, F2 Want List alerts + F12 bell, F3 Pokédex,
+// F4 profiles, F6 referrals, F8 exchange, F11 events. Runs against TEST_DATABASE_URL.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { balanceOf, postLedger } from "../core/ledger.server";
+import { priceKey, receiveSiteIntake } from "../core/stock.server";
+import { confirmAge } from "../../lib/cardbit-age.server";
+import { storeAction, storeState } from "../store/store.server";
+import { claimMission, missionsView } from "./missions.server";
+import { dexView, syncDex } from "./dex.server";
+import { listNotices, markNoticesRead } from "./notices.server";
+import { checkWantAlerts, wantKeyParts } from "./wants.server";
+import { claimReferral, referralCode, runReferrals } from "./referrals.server";
+import { clearEventCache, createEvent } from "./events.server";
+import { collectorProfile, ensureSlug, profileLinks, setProfilePublic } from "./profiles.server";
+import type { Mailer } from "../email/mailer.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const card = (eventKey: string, quantity: number, name: string) => ({
+  eventKey, quantity, title: `${name} - 1/100`, game: "pokemon", setName: "Test Set", number: "1/100",
+  name, finish: "Holofoil", language: "English", condition: "Near Mint",
+});
+const sent: string[] = [];
+const mailer: Mailer = { live: false, send: async (m) => { sent.push(m.to + ":" + m.subject); return { id: null }; } };
+const deps = { db, mailer, env: { ...process.env, SITE_REFERRALS: "on" } };
+const wipe = async () => {
+  for (const t of ["siteNotice", "siteMissionClaim", "siteDexEntry", "siteReferral", "siteReferralCode", "siteEvent", "siteEmail"] as const)
+    await (db[t] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
+  await db.siteRequest.deleteMany();
+  await db.siteOpeningFair.deleteMany();
+  await db.siteFairSeed.deleteMany();
+  await db.siteWant.deleteMany();
+  await db.siteOpening.deleteMany();
+  await db.sitePrice.deleteMany();
+  await db.siteCopyEvent.deleteMany();
+  await db.siteCopy.deleteMany();
+  await db.siteIntakeReceipt.deleteMany();
+  await db.siteLedger.deleteMany();
+  await db.siteWallet.deleteMany();
+  await db.cardbitXpEvent.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.cardbitSparkTxn.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.cardbitSparkWallet.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.cardbitProfile.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@feat.test" } } });
+  clearEventCache();
+};
+
+describe.skipIf(!url)("pre-launch features", () => {
+  let me: Awaited<ReturnType<typeof db.siteCustomer.create>>;
+  const env: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+    for (const k of ["CARDBIT_SITE", "CARDBIT_SPARKS", "CARDBIT_LEVELS"]) env[k] = process.env[k];
+    process.env.CARDBIT_SITE = "on";
+    process.env.CARDBIT_SPARKS = "on";
+    process.env.CARDBIT_LEVELS = "on";
+  });
+  beforeEach(async () => {
+    await wipe();
+    sent.length = 0;
+    me = await db.siteCustomer.create({ data: { email: "me@feat.test" } });
+    await postLedger(db, { customerId: me.id, delta: 5000, kind: "ADJUST", idempotencyKey: `seed:${me.id}` });
+    await confirmAge(db, "cardbit-site", me.id, "signup");
+  });
+  afterAll(async () => {
+    await wipe();
+    await db.sitePack.updateMany({ data: { active: false, limitedUntil: null, limitedLabel: null } });
+    await db.$disconnect();
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  });
+
+  const openOne = async (name: string, key: string) => {
+    await receiveSiteIntake(db, { ...card(key, 1, name), priceBits: 300, buybackBits: 200 });
+    await db.siteCopy.updateMany({ where: { status: { in: ["FOR_SALE", "DRAFT"] }, ownerId: null }, data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 1000, cardsPerPack: 1 } });
+    return storeAction(db, me, { action: "open", requestId: randomUUID(), id: "cobalt" });
+  };
+
+  it("F8 exchange: sells vault cards and buys a single in one step, all or nothing, idempotent", async () => {
+    await receiveSiteIntake(db, card("fx:mine", 2, "Mew"));
+    const mine = await db.siteCopy.findMany({ orderBy: { id: "asc" } });
+    await db.sitePrice.create({ data: { printingKey: priceKey(mine[0].printingKey, mine[0].condition), retailBits: 300, buybackBits: 240 } });
+    await db.siteCopy.updateMany({ data: { status: "VAULTED", ownerId: me.id } });
+    await receiveSiteIntake(db, { ...card("fx:shop", 1, "Charizard"), number: "4/102", title: "Charizard - 4/102" });
+    const shopCopy = await db.siteCopy.findFirstOrThrow({ where: { status: "FOR_SALE" } });
+    await db.sitePrice.create({ data: { printingKey: priceKey(shopCopy.printingKey, shopCopy.condition), retailBits: 5400, buybackBits: 4000 } });
+    const single = (await storeState(db, me)).singles[0];
+    const ids = mine.map((c) => c.id);
+    // wrong credit or price: nothing moves
+    await expect(storeAction(db, me, { action: "exchange", requestId: randomUUID(), id: single.id, copyIds: ids, amount: 400, price: 5400 })).rejects.toMatchObject({ code: "catalog_changed" });
+    await expect(storeAction(db, me, { action: "exchange", requestId: randomUUID(), id: single.id, copyIds: ids, amount: 480, price: 5300 })).rejects.toMatchObject({ code: "catalog_changed" });
+    expect(await db.siteCopy.count({ where: { ownerId: me.id, status: "VAULTED" } })).toBe(2);
+    // short: 5000 + 480 covers 5400, but 5000 + 240 would not
+    await expect(storeAction(db, me, { action: "exchange", requestId: randomUUID(), id: single.id, copyIds: [ids[0]], amount: 240, price: 5400 })).rejects.toMatchObject({ code: "insufficient_bits" });
+    expect(await balanceOf(db, me.id)).toBe(5000);
+    expect(await db.siteCopy.count({ where: { ownerId: me.id, status: "VAULTED" } })).toBe(2);
+    const requestId = randomUUID();
+    const a = { action: "exchange", requestId, id: single.id, copyIds: ids, amount: 480, price: 5400 };
+    const [r1, r2] = await Promise.all([storeAction(db, me, a), storeAction(db, me, a)]);
+    expect(r1).toEqual(r2);
+    expect(r1).toMatchObject({ credited: 480, charged: 5400, net: -4920, copyId: shopCopy.id });
+    expect(await balanceOf(db, me.id)).toBe(5000 + 480 - 5400);
+    expect(await db.siteLedger.count({ where: { customerId: me.id, kind: "BUYBACK" } })).toBe(2);
+    expect(await db.siteLedger.count({ where: { customerId: me.id, kind: "SINGLE" } })).toBe(1);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: shopCopy.id } })).ownerId).toBe(me.id);
+  });
+
+  it("F3 + F1: a pull registers its species for good; missions claim once and pay XP + Sparks", async () => {
+    await expect(claimMission(db, me.id, "first-pack")).rejects.toMatchObject({ code: "not_done" });
+    const r = await openOne("Charizard ex", "fx:dex");
+    let dex = await dexView(db, me.id);
+    expect(dex.entries.map((e) => e.name)).toEqual(["Charizard"]);
+    expect(dex.collections.find((c) => c.id === "kanto-starters")?.have).toBe(1);
+    // sell it back: the Pokédex keeps the entry
+    const copyId = (await db.siteCopy.findFirstOrThrow({ where: { openingId: String(r.openingId) } })).id;
+    const offer = (await storeState(db, me)).binder.find((c) => c.id === copyId)!.buybackBits as number;
+    await storeAction(db, me, { action: "buyback", requestId: randomUUID(), id: copyId, amount: offer });
+    await syncDex(db, me.id);
+    dex = await dexView(db, me.id);
+    expect(dex.count).toBe(1);
+    const view = await missionsView(db, me.id);
+    expect(view.missions.find((m) => m.id === "first-pack")).toMatchObject({ state: "ready", progress: 1 });
+    expect(view.missions.find((m) => m.id === "packs-10")).toMatchObject({ state: "open", progress: 1 });
+    const sparksBefore = (await db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop: "cardbit-site", customerId: me.id } } }))?.balance ?? 0;
+    const [a, b] = await Promise.all([claimMission(db, me.id, "first-pack"), claimMission(db, me.id, "first-pack")]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect(await db.siteMissionClaim.count({ where: { customerId: me.id } })).toBe(1);
+    expect(await db.cardbitXpEvent.count({ where: { shop: "cardbit-site", eventKey: `mission:${me.id}:first-pack` } })).toBe(1);
+    const sparksAfter = (await db.cardbitSparkWallet.findUniqueOrThrow({ where: { shop_customerId: { shop: "cardbit-site", customerId: me.id } } })).balance;
+    expect(sparksAfter - sparksBefore).toBe(100);
+    const notices = await listNotices(db, me.id);
+    expect(notices.notices[0]).toMatchObject({ kind: "mission", title: "Badge Earned: First Rip" });
+    // someone else can't read or mark my notices
+    const other = await db.siteCustomer.create({ data: { email: "o@feat.test" } });
+    expect(await markNoticesRead(db, other.id, notices.notices.map((n) => n.id))).toBe(0);
+    expect((await listNotices(db, other.id)).notices).toHaveLength(0);
+    expect(await markNoticesRead(db, me.id)).toBe(1);
+  });
+
+  it("F2: a want that comes into stock gets one bell notice and one email, not repeats", async () => {
+    await receiveSiteIntake(db, card("fx:want", 1, "Gengar"));
+    const c = await db.siteCopy.findFirstOrThrow();
+    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)) } });
+    await db.siteCopy.update({ where: { id: c.id }, data: { status: "DRAFT" } });
+    await checkWantAlerts(deps);
+    expect((await listNotices(db, me.id)).unread).toBe(0);
+    await db.siteCopy.update({ where: { id: c.id }, data: { status: "FOR_SALE" } });
+    await checkWantAlerts(deps);
+    await checkWantAlerts(deps);
+    const n = await listNotices(db, me.id);
+    expect(n.notices.filter((x) => x.kind === "want")).toHaveLength(1);
+    expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
+  });
+
+  it("F6 referrals: claim rules, payout after the hold, void on chargeback", async () => {
+    const inviter = await db.siteCustomer.create({ data: { email: "inv@feat.test" } });
+    const code = await referralCode(db, inviter.id);
+    expect(await referralCode(db, inviter.id)).toBe(code);
+    await expect(claimReferral(db, inviter, code)).rejects.toMatchObject({ code: "self" });
+    const old = await db.siteCustomer.create({ data: { email: "old@feat.test", createdAt: new Date(Date.now() - 10 * 86_400_000) } });
+    await expect(claimReferral(db, old, code)).rejects.toMatchObject({ code: "too_late" });
+    expect(await claimReferral(db, me, code)).toMatchObject({ already: false });
+    expect(await claimReferral(db, me, code)).toMatchObject({ already: true });
+    // first top-up $10 -> qualified, then paid 14 days later (both 500), once
+    await postLedger(db, { customerId: me.id, delta: 1000, kind: "TOPUP", idempotencyKey: `tu:${me.id}` });
+    await runReferrals(deps);
+    expect((await db.siteReferral.findFirstOrThrow()).status).toBe("QUALIFIED");
+    const later = new Date(Date.now() + 15 * 86_400_000);
+    await Promise.all([runReferrals(deps, later), runReferrals(deps, later)]);
+    expect((await db.siteReferral.findFirstOrThrow()).status).toBe("PAID");
+    expect(await balanceOf(db, inviter.id)).toBe(500);
+    expect(await balanceOf(db, me.id)).toBe(5000 + 1000 + 500);
+    expect(await db.siteLedger.count({ where: { kind: "BONUS", ref: { startsWith: "referral:" } } })).toBe(2);
+    // chargeback after payout takes both back (as far as balances allow)
+    await postLedger(db, { customerId: me.id, delta: -1000, kind: "CHARGEBACK", idempotencyKey: `cb:${me.id}` });
+    await runReferrals(deps, later);
+    expect((await db.siteReferral.findFirstOrThrow()).status).toBe("REVERSED");
+    expect(await balanceOf(db, inviter.id)).toBe(0);
+    // a second friend whose top-up is charged back during the hold is voided, nothing paid
+    const friend2 = await db.siteCustomer.create({ data: { email: "f2@feat.test" } });
+    await claimReferral(db, friend2, code);
+    await postLedger(db, { customerId: friend2.id, delta: 5000, kind: "TOPUP", idempotencyKey: `tu:${friend2.id}` });
+    await runReferrals(deps);
+    await postLedger(db, { customerId: friend2.id, delta: -5000, kind: "CHARGEBACK", idempotencyKey: `cb:${friend2.id}` });
+    await runReferrals(deps, later);
+    expect((await db.siteReferral.findUniqueOrThrow({ where: { refereeId: friend2.id } })).status).toBe("VOID");
+    expect(await balanceOf(db, inviter.id)).toBe(0);
+  });
+
+  it("F11: a live Double Sparks event doubles a paid opening's Sparks", async () => {
+    const base = await openOne("Ditto", "fx:ev1");
+    const baseSparks = (base.rewards as { sparks: number }).sparks;
+    expect(baseSparks).toBeGreaterThan(0);
+    await createEvent(db, "test", { kind: "double_sparks", startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const boosted = await openOne("Ditto", "fx:ev2");
+    expect((boosted.rewards as { sparks: number }).sparks).toBe(baseSparks * 2);
+    await expect(createEvent(db, "test", { kind: "double_odds", startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 1000).toISOString() })).rejects.toThrow();
+  });
+
+  it("F4: profiles show the alias only, can be made private, and link only when public", async () => {
+    await openOne("Pikachu", "fx:pf");
+    const slug = await ensureSlug(db, me.id);
+    expect(await ensureSlug(db, me.id)).toBe(slug);
+    const p = await collectorProfile(db, slug, null);
+    expect(p).toMatchObject({ own: false, packs: 1, dex: { count: 1 } });
+    expect(p!.name).toMatch(/^Collector [0-9A-F]{4}$/);
+    expect(JSON.stringify(p)).not.toContain("me@feat.test");
+    expect((await profileLinks(db, [me.id])).get(me.id)).toBe("/collector/" + slug);
+    await setProfilePublic(db, me.id, false);
+    expect(await collectorProfile(db, slug, null)).toBeNull();
+    expect(await collectorProfile(db, slug, me.id)).toMatchObject({ own: true, public: false });
+    expect((await profileLinks(db, [me.id])).has(me.id)).toBe(false);
+  });
+});

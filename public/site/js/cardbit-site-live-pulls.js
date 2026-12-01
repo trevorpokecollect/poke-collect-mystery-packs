@@ -263,8 +263,61 @@
     const poll = setInterval(() => { if (!section.isConnected) { clearInterval(poll); return; } readHit(); }, 60000);
   }
 
+  // F9 (Trevor, Nov 30 2026): Recent Pulls on each pack page. The last real, paid pulls from that pack only, with
+  // tier outline and how long ago. Same /api/recent feed as the home page, narrowed with ?pack=. On computers it fills
+  // the column under the pack art; on phones it sits after the buy area. No names, no values.
+  const wide = window.matchMedia('(min-width: 731px)');
+  function agoText(iso) {
+    const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+    if (!Number.isFinite(s)) return '';
+    if (s < 60) return 'Just Now';
+    if (s < 3600) return Math.floor(s / 60) + 'm Ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h Ago';
+    return Math.floor(s / 86400) + 'd Ago';
+  }
+  function packId() {
+    const m = location.pathname.match(/^\/packs\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function placePackPulls(box) {
+    const detail = box.__detail;
+    if (!detail?.isConnected) return;
+    const stage = detail.querySelector(':scope > .cb-detail-stage');
+    if (wide.matches && stage) { if (box.parentElement !== stage) stage.appendChild(box); }
+    else if (box.previousElementSibling !== detail) detail.after(box);
+  }
+  async function mountPackPulls(detail) {
+    if (detail.dataset.cbPackPulls) return;
+    const id = packId();
+    if (!id) return;
+    detail.dataset.cbPackPulls = '1';
+    const box = document.createElement('section');
+    box.className = 'cbr-pack-pulls';
+    box.setAttribute('aria-label', 'Recent Pulls From This Pack');
+    box.hidden = true;
+    box.__detail = detail;
+    placePackPulls(box);
+    try {
+      const res = await fetch('/api/recent?limit=12&pack=' + encodeURIComponent(id), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const pulls = (Array.isArray(data?.pulls) ? data.pulls : []).filter(p => safeSrc(p?.image)).slice(0, 12);
+      if (!pulls.length) return;
+      box.innerHTML = '<h2 class="cbr-pp-title">Recent Pulls</h2><ul class="cbr-pp-list">' + pulls.map(p => {
+        const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
+        return '<li class="cbr-pp-item" style="--cbr-pp-tier:' + color + '"><img src="' + esc(safeSrc(p.image)) + '" alt="" loading="lazy" decoding="async" width="72" height="100">' +
+          '<span class="cbr-pp-name">' + esc(p.name) + '</span><span class="cbr-pp-meta"><b>' + esc(NAMES[r] || p.tier || '') + '</b> · ' + esc(agoText(p.at)) + '</span></li>';
+      }).join('') + '</ul>';
+      box.hidden = false;
+    } catch { /* nothing shows without the feed */ }
+  }
+  wide.addEventListener?.('change', () => document.querySelectorAll('.cbr-pack-pulls').forEach(placePackPulls));
+
   // The storefront renders client-side and re-renders on navigation, so watch for the feed.
-  function scan() { document.querySelectorAll('#cardbit-store .cb-pull-feed').forEach(mount); }
+  function scan() {
+    document.querySelectorAll('#cardbit-store .cb-pull-feed').forEach(mount);
+    document.querySelectorAll('#cardbit-store .cb-detail.cb-detail-with-odds').forEach(mountPackPulls);
+  }
   const start = () => {
     scan();
     const root = document.getElementById('cardbit-store') || document.body;

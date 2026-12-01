@@ -172,3 +172,4 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-reasons button:hover,.cb-chat-reasons button:focus-visible{border-color:var(--ch-cyan);background:#00e6e114}
 .cb-chat-ok{color:#8ff0c8}
 @media (max-width:380px){.cb-chat-reasons{grid-template-columns:1fr}}
+#cardbit-store .cb-chat-name, .cb-chat-name { color:inherit; text-decoration:none; } .cb-chat-name:hover b, .cb-chat-name:focus-visible b { text-decoration:underline; }

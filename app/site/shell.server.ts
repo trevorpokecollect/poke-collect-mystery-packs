@@ -36,6 +36,13 @@ import sitePulseSource from "../../public/site/js/cardbit-site-pulse.js?raw";
 import siteAdsSource from "../../public/site/js/cardbit-site-ads.js?raw";
 import siteAppNavSource from "../../public/site/js/cardbit-site-appnav.js?raw";
 import siteAppNavCssSource from "../../public/site/css/cardbit-site-appnav.css?raw";
+import siteBellSource from "../../public/site/js/cardbit-site-bell.js?raw";
+import siteEventsSource from "../../public/site/js/cardbit-site-events.js?raw";
+import siteEventsCssSource from "../../public/site/css/cardbit-site-events.css?raw";
+import siteExchangeSource from "../../public/site/js/cardbit-site-exchange.js?raw";
+import siteMissionsSource from "../../public/site/js/cardbit-site-missions.js?raw";
+import siteMissionsCssSource from "../../public/site/css/cardbit-site-missions.css?raw";
+import siteBellCssSource from "../../public/site/css/cardbit-site-bell.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
 import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
@@ -84,10 +91,20 @@ const SITE_CHAT_CSS_V = version(siteChatCssSource);
 const SITE_PULSE_V = version(sitePulseSource);
 const SITE_ADS_V = version(siteAdsSource);
 const SITE_APPNAV_V = version(siteAppNavSource + siteAppNavCssSource);
+// Header bell inbox + Add to Home Screen (F12); rides along with the app nav on every page with the site header.
+const SITE_BELL_V = version(siteBellSource + siteBellCssSource);
+const SITE_EVENTS_V = version(siteEventsSource + siteEventsCssSource); // F11 event banner + Limited badges
+const SITE_EXCHANGE_V = version(siteExchangeSource); // F8 One-step Exchange on Card Shop singles
+const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
+/** Missions on /rewards (F1) and the Pokédex page (F3). */
+export const missionsTag = () =>
+  `<link rel="stylesheet" href="/site/css/cardbit-site-missions.css?v=${SITE_MISSIONS_V}"><script src="/site/js/cardbit-site-missions.js?v=${SITE_MISSIONS_V}" defer></script>`;
 
 /** Phones: bottom tab bar + small quick-action row (Trevor, Nov 26 2026). Every customer page with the site header. */
 export const appNavTags = () =>
-  `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>`;
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {
@@ -170,6 +187,12 @@ function assetMap(): string {
 }
 
 const ICON_IDS = ["latch", "blazebit", "driplink", "mossbit", "zappix", "cryobyte", "glitchog", "phantab", "nimbyte", "wyrmware", "latch-gold", "latch-holo"];
+/** One icon's URL (BitBots, Latch, or a Pack Pass emote), or null. */
+export function rewardIconUrl(id: string | null | undefined): string | null {
+  if (!id) return null;
+  if (ICON_IDS.includes(id)) return assetUrl(`cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`);
+  return PASS_ICON_URLS[id] ?? null;
+}
 function rewardIcons(): string {
   // Latch & the BitBots icons for the header Rewards badge (same files as the Rewards page).
   const map: Record<string, string> = {};
@@ -254,7 +277,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
   ].join("\n    ");
   const scripts = SCRIPTS.map((name) =>
     name === "SITE_STORE"
-      ? `<script src="/site/js/cardbit-site-store.js?v=${SITE_STORE_V}" defer></script>`
+      ? `<script src="/site/js/cardbit-site-store.js?v=${SITE_STORE_V}" defer></script><script src="/site/js/cardbit-site-exchange.js?v=${SITE_EXCHANGE_V}" defer></script>`
       : name === "WELCOME"
         ? `<script src="${assetUrl("cardbit-welcome.js")}" data-cardbit-welcome data-endpoint="/api/welcome" data-policies="/policies" defer></script>`
         : name === "PORTFOLIO"
@@ -282,6 +305,9 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     <link rel="icon" type="image/png" href="${assetUrl("cardbit-brand-emblem.png")}">
+    <link rel="manifest" href="/site/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/site/img/app/icon-180.png">
+    <meta name="apple-mobile-web-app-title" content="Cardbit">
     ${LOADER_HEAD}
     ${styles}
     <style>

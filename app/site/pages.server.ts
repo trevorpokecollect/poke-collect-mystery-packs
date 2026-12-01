@@ -4,7 +4,8 @@
 import policies from "./partials/policies.html?raw";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, missionsTag, rewardIconUrl, shareMeta, pulseTag, passTag } from "./shell.server";
+import type { collectorProfile } from "./engage/profiles.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
 import { planClientJson, withPlanCopy } from "./play/plan-brand";
@@ -109,8 +110,52 @@ const rewardStyles = [...STYLES, "cardbit-rewards.css"];
 const script = (name: string) => `<script src="${assetUrl(name)}" defer></script>`;
 
 export function rewardsPage(customer: { name: string | null; email: string } | null): string {
-  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + script("cardbit-rewards.js") : "");
+  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + script("cardbit-rewards.js") + missionsTag() : "");
   return page("Rewards", "Cardbit Rewards: levels, XP, daily check-in streaks, free Daily Spins and BitBot icons.", body, rewardStyles, "/rewards");
+}
+
+/** F3 My Pokédex (cardbit.com/pokedex): drawn by cardbit-site-missions.js from /api/missions. */
+export function pokedexPage(): string {
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
+    `<main id="cbp-main" class="cb-wrap cbdx" data-pokedex tabindex="-1"><h1>My Pokédex</h1><p class="cbdx-empty" role="status">Loading Your Pokédex…</p></main>` +
+    `${siteFooter()}</div>${walletScript}${missionsTag()}`;
+  return page("My Pokédex", "Your Cardbit Pokédex: every Pokémon species you've collected, plus themed collections.", body, STYLES, "/pokedex");
+}
+
+type CollectorView = NonNullable<Awaited<ReturnType<typeof collectorProfile>>>;
+const TIER_COLOR: Record<string, string> = { Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
+/** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
+export function collectorPage(p: CollectorView | null): string {
+  const e = escapeHtml;
+  let main: string;
+  if (!p) {
+    main = `<h1>Collector Not Found</h1><p class="cbcp-muted">This profile is private or doesn't exist.</p><p><a class="cb-secondary" href="/packs">Browse Packs</a></p>`;
+  } else {
+    const icon = rewardIconUrl(p.iconId);
+    const initials = p.name.replace(/^Collector\s*/, "").slice(0, 2);
+    const since = new Date(p.since).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Chicago" });
+    const own = p.own
+      ? `<div class="cbcp-own"><p><strong>This Is Your Public Profile.</strong> ${p.public ? "Anyone can see it from chat and the Leaderboard. It never shows your name, email, balance or card values." : "It's private right now. Only you can see it."}</p>` +
+        `<button type="button" class="cb-secondary" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button><p role="status" class="cbcp-muted" data-profile-status></p></div>`
+      : "";
+    const badges = p.badges.length
+      ? `<ul class="cbcp-badges">${p.badges.map((b) => `<li><span aria-hidden="true">★</span>${e(b.badge)}</li>`).join("")}</ul>`
+      : `<p class="cbcp-muted">No badges yet.</p>`;
+    const best = p.best.length
+      ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
+      : `<p class="cbcp-muted">No big pulls yet.</p>`;
+    main = own +
+      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}" style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
+      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}</p></div></section>` +
+      `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
+      `<section><h2>Best Pulls</h2>${best}</section>` +
+      `<section><h2>Badges</h2>${badges}</section>` +
+      (p.dex.collections.length ? `<section><h2>Finished Collections</h2><ul class="cbcp-badges">${p.dex.collections.map((t) => `<li><span aria-hidden="true">◉</span>${e(t)}</li>`).join("")}</ul></section>` : "");
+  }
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
+    passTag() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(t&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t)}if(document.readyState==='complete')f();else addEventListener('load',f);` +
+    `var b=document.querySelector('[data-profile-public]');if(b)b.addEventListener('click',function(){b.disabled=true;fetch('/api/profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({public:b.dataset.profilePublic==='1'})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'');location.reload()})}).catch(function(e){b.disabled=false;document.querySelector('[data-profile-status]').textContent=e.message||'Something Went Wrong. Try Again.'})})})()</script>`;
+  return page(p ? p.name : "Collector", "A Cardbit collector's profile: level, badges, best pulls and Pokédex.", body, [...STYLES, "cardbit-rewards.css"], "");
 }
 
 export function leaderboardPage(customer: { name: string | null; email: string } | null): string {

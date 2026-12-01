@@ -352,7 +352,8 @@ describe.skipIf(!url)("site store", () => {
     expect(pulls).toHaveLength(1);
     // Auto tiers (ranked within the pool): two equal-value cards are both the top tier.
     expect(pulls[0]).toMatchObject({ name: "Snorlax", packId: "cobalt", tier: "Legendary" });
-    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "condition", "id", "image", "name", "number", "packId", "set", "tier"]);
+    // value: Cardbits value used only to pick the home page's Biggest Hit Today (never displayed).
+    expect(Object.keys(pulls[0]).sort()).toEqual(["at", "condition", "id", "image", "name", "number", "packId", "set", "tier", "value"]);
     const state = await storeState(db, customer);
     expect(state.binder[0].tier).toBeNull(); // tiers stay in the pools
     expect(state.openings[0].cards[0].tier).toBe("Legendary");

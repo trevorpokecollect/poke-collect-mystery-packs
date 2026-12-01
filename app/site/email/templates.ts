@@ -52,6 +52,10 @@ export type EmailData = {
     renewsAt: string;
   };
   plan_canceled: { tierName: string; perksUntil: string | null; byBreak: boolean };
+  /** F2: a Want List card is back in a pack pool or the Card Shop. */
+  want_restock: { cards: { title: string; href: string; where: string; image?: string | null }[] };
+  /** F6: referral reward paid (both sides). */
+  referral_paid: { bits: number; friend: boolean; balanceBits: number };
 };
 
 export type EmailKind = keyof EmailData;
@@ -331,6 +335,49 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           cta: d.byBreak ? undefined : { label: "See Plans", href: `${base}${PLAN.path}` },
         }),
         text: `Renewal canceled\n\n${intro}\nCardbits already added stay in your balance.${textFooter}`,
+      };
+    }
+    case "want_restock": {
+      const d = data as EmailData["want_restock"];
+      const n = d.cards.length;
+      const first = d.cards[0]?.title ?? "A card";
+      const preheader = n === 1 ? `${first} is back on Cardbit.` : `${n} cards from your Want List are back.`;
+      const rows = d.cards
+        .slice(0, 8)
+        .map((c) => `<tr><td style="padding:8px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-size:15px;color:${BRAND.ink}"><a href="${esc(c.href)}" style="color:${BRAND.navy};font-weight:700;text-decoration:none">${esc(c.title)}</a><br><span style="color:${BRAND.muted};font-size:13px">${esc(c.where)}</span></td></tr>`)
+        .join("");
+      return {
+        subject: n === 1 ? `Back on Cardbit: ${first}` : `${n} Want List Cards Are Back`,
+        preheader,
+        html: layout({
+          preheader,
+          heading: n === 1 ? "A Card You Want Is Back" : "Cards You Want Are Back",
+          intro: "A card on your Want List was just added to a pack or the Card Shop. Copies can go quickly.",
+          body: table(rows) + (n > 8 ? `<p style="margin:8px 0 0;color:${BRAND.muted}">and ${n - 8} more</p>` : ""),
+          cta: { label: n === 1 ? "See the Card" : "See My Want List", href: n === 1 ? d.cards[0].href : `${base}/account/wants` },
+          footnote: "You get this because you added these cards to your Want List. Remove a card from your Want List to stop its alerts.",
+        }),
+        text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${textFooter}`,
+      };
+    }
+    case "referral_paid": {
+      const d = data as EmailData["referral_paid"];
+      const intro = d.friend
+        ? `Thanks for joining through a friend. We added ${bits(d.bits)} to your balance.`
+        : `A friend you invited made their first purchase. We added ${bits(d.bits)} to your balance.`;
+      const preheader = `${bits(d.bits)} added as a referral bonus.`;
+      return {
+        subject: `Referral Bonus: ${bits(d.bits)} Added`,
+        preheader,
+        html: layout({
+          preheader,
+          heading: "Referral Bonus Added",
+          intro: esc(intro),
+          body: table(row("Balance", bits(d.balanceBits), true)),
+          cta: { label: "Open a Pack", href: `${base}/packs` },
+          footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
+        }),
+        text: `${intro}\nBalance: ${bits(d.balanceBits)}${textFooter}`,
       };
     }
   }
