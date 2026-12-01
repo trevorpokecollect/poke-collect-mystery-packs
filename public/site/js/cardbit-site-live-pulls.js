@@ -261,6 +261,8 @@
     process();
     readHit();
     const poll = setInterval(() => { if (!section.isConnected) { clearInterval(poll); return; } readHit(); }, 60000);
+    // a tab opened in the background skips the first read; read as soon as it's shown
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && section.isConnected && !liveHit) readHit(); });
   }
 
   // F9 (Trevor, Nov 30 2026): Recent Pulls on each pack page. The last real, paid pulls from that pack only, with
