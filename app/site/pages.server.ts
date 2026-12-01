@@ -6,6 +6,7 @@ import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, missionsTag, rewardIconUrl, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
+import { BADGE_CASE } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
 import { planClientJson, withPlanCopy } from "./play/plan-brand";
@@ -138,9 +139,17 @@ export function collectorPage(p: CollectorView | null): string {
       ? `<div class="cbcp-own"><p><strong>This Is Your Public Profile.</strong> ${p.public ? "Anyone can see it from chat and the Leaderboard. It never shows your name, email, balance or card values." : "It's private right now. Only you can see it."}</p>` +
         `<button type="button" class="cb-secondary" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button><p role="status" class="cbcp-muted" data-profile-status></p></div>`
       : "";
-    const badges = p.badges.length
-      ? `<ul class="cbcp-badges">${p.badges.map((b) => `<li><span aria-hidden="true">★</span>${e(b.badge)}</li>`).join("")}</ul>`
-      : `<p class="cbcp-muted">No badges yet.</p>`;
+    // Badge Case (Trevor, Dec 1 2026): every badge has its own collectible art; earned ones shine, the rest wait as locked silhouettes.
+    const earned = new Map(p.badges.map((b) => [b.id, b]));
+    const caseGroups = [["Themed Collections", ["Collections"]], ["Pokédex Milestones", ["Pokédex"]], ["Achievements", ["Packs", "Daily", "Vault"]]] as const;
+    const slot = (b: (typeof BADGE_CASE)[number]) => {
+      const got = earned.get(b.id);
+      const when = got ? new Date(got.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) : "";
+      return `<li class="bcase-slot${got ? " is-earned" : " is-locked"}"><span class="bcase-art">${b.art ? `<img src="${e(b.art)}" alt="" width="120" height="120" loading="lazy" decoding="async">` : ""}${got ? "" : `<span class="bcase-lock" aria-hidden="true"></span>`}</span>` +
+        `<span class="bcase-name">${e(b.badge)}</span><span class="bcase-sub">${got ? "Earned " + e(when) : "Locked"}</span></li>`;
+    };
+    const badges = `<div class="bcase" role="group" aria-label="Badge Case">` +
+      caseGroups.map(([label, groups]) => { const list = BADGE_CASE.filter((b) => (groups as readonly string[]).includes(b.group)); return list.length ? `<div class="bcase-row"><h3>${label}</h3><ul class="bcase-grid">${list.map(slot).join("")}</ul></div>` : ""; }).join("") + `</div>`;
     const best = p.best.length
       ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
@@ -149,8 +158,7 @@ export function collectorPage(p: CollectorView | null): string {
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}</p></div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
-      `<section><h2>Badges</h2>${badges}</section>` +
-      (p.dex.collections.length ? `<section><h2>Finished Collections</h2><ul class="cbcp-badges">${p.dex.collections.map((t) => `<li><span aria-hidden="true">◉</span>${e(t)}</li>`).join("")}</ul></section>` : "");
+      `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.length}</b> of ${BADGE_CASE.length} Collected</p></div>${badges}</section>`;
   }
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
     passTag() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(t&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t)}if(document.readyState==='complete')f();else addEventListener('load',f);` +

@@ -1,5 +1,5 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
-// GET -> {missions, ready, badges, dex}. POST {action:"claim", id} claims a finished mission once.
+// GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. POST {action:"claim", id} claims a finished mission once.
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -7,12 +7,15 @@ import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { MissionError, claimMission, missionsView } from "../site/engage/missions.server";
 import { ensureSlug } from "../site/engage/profiles.server";
+import { dexSummary } from "../site/engage/dex.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
+  // ?summary=1: the My Vault Pokédex tile (count, newest scans, badges) without the full missions view.
+  if (new URL(request.url).searchParams.get("summary") === "1") return json(await dexSummary(db, customer.id));
   return json({ ...(await missionsView(db, customer.id)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }
 

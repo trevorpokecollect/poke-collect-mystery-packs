@@ -7,6 +7,7 @@
 // - Pack openings and Card Shop buys register as they happen. The catch-up sync skips staff-reversed openings.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { SPECIES } from "./species";
+import { badgeArt } from "./badge-art";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -137,4 +138,22 @@ async function entryImages(db: Db, customerId: string, firstCopyIds: string[]) {
     }
   }
   return { held, first };
+}
+
+/**
+ * Light Pokédex summary for the My Vault entry tile (no catch-up sync, no per-species list): the count, the
+ * three newest entries that have one of the customer's own card scans, and their badges (count + newest five pictures).
+ */
+export async function dexSummary(db: Db, customerId: string) {
+  const [count, recent, badges] = await Promise.all([
+    db.siteDexEntry.count({ where: { customerId } }),
+    db.siteDexEntry.findMany({ where: { customerId, copyId: { not: null } }, select: { dex: true, copyId: true }, orderBy: { createdAt: "desc" }, take: 12 }),
+    db.siteMissionClaim.findMany({ where: { customerId }, select: { missionId: true }, orderBy: { claimedAt: "desc" } }),
+  ]);
+  const ids = recent.map((r) => r.copyId).filter((id): id is string => !!id);
+  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids }, demo: false, image: { not: null } }, select: { id: true, image: true } }) : [];
+  const img = new Map(copies.map((c) => [c.id, c.image as string]));
+  const pics = recent.flatMap((r) => (r.copyId && img.has(r.copyId) ? [{ name: speciesName(r.dex), image: img.get(r.copyId)! }] : [])).slice(0, 3);
+  const shelf = badges.flatMap((b) => { const art = badgeArt(b.missionId); return art ? [art] : []; }).slice(0, 5);
+  return { count, size: DEX_SIZE, recent: pics, badges: badges.length, badgeArt: shelf };
 }

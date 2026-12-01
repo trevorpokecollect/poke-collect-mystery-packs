@@ -555,13 +555,41 @@
 /* F10 (Nov 30 2026): Streak Saver line under the streak on Rewards. */
 #cardbit-store .cbr-saver{margin:8px 0 0;padding:6px 10px;border:1px dashed #2b4448;border-radius:10px;font-size:13px;color:#9fb1b3}
 #cardbit-store .cbr-saver.is-ready{border-style:solid;border-color:#3fd6e866;color:#bdf3f9}
-/* F3: Pokédex link at the top of My Vault */
-#cardbit-store .sv-dex { display:flex; align-items:center; gap:12px; margin:0 0 14px; padding:12px 14px; border:1px solid rgba(0,230,225,.35); border-radius:14px; background:linear-gradient(90deg,rgba(0,230,225,.10),rgba(64,87,245,.08)); color:#f6faf9; text-decoration:none; }
-#cardbit-store .sv-dex:hover { border-color:#00e6e1; }
-#cardbit-store .sv-dex > span:nth-child(2) { display:flex; flex-direction:column; flex:1; min-width:0; }
-#cardbit-store .sv-dex strong { font:800 15px/1.2 'Cardbit Outfit',var(--cb-sans); }
-#cardbit-store .sv-dex > span:nth-child(2) span { color:#b6c4c5; font-size:13px; }
-#cardbit-store .sv-dex-ic { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:#1b2a30; color:#00e6e1; font-size:18px; }
+/* F3: Pokédex entry tile at the top of My Vault (bigger + themed, Trevor Dec 1 2026) */
+#cardbit-store .sv-dex { position:relative; display:grid; grid-template-columns:auto auto 1fr auto auto; align-items:center; gap:18px; margin:0 0 16px; padding:16px 20px; min-height:116px; overflow:hidden;
+  border:1px solid rgba(0,230,225,.45); border-radius:18px; color:#f6faf9; text-decoration:none;
+  background:linear-gradient(rgba(0,230,225,.06) 1px,transparent 1px) 0 0/20px 20px, linear-gradient(90deg,rgba(0,230,225,.06) 1px,transparent 1px) 0 0/20px 20px,
+    radial-gradient(ellipse 50% 120% at 0% 50%,rgba(0,230,225,.22),transparent 70%), radial-gradient(ellipse 40% 120% at 100% 50%,rgba(64,87,245,.25),transparent 70%), #0c1417;
+  box-shadow:0 14px 34px -22px rgba(0,230,225,.55); transition:border-color .15s, box-shadow .15s, transform .15s; }
+#cardbit-store .sv-dex:hover { border-color:#00e6e1; box-shadow:0 18px 40px -20px rgba(0,230,225,.7); transform:translateY(-1px); }
+#cardbit-store .sv-dex:focus-visible { outline:3px solid #FFB65C; outline-offset:3px; }
+#cardbit-store .sv-dex-ring { --p:0; width:84px; height:84px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:radial-gradient(closest-side,#0c1417 82%,transparent 84%), conic-gradient(#00e6e1 calc(var(--p) * 1%),rgba(255,255,255,.08) 0); box-shadow:0 0 18px rgba(0,230,225,.25); }
+#cardbit-store .sv-dex-ring b { font:800 24px/1 'Cardbit Outfit',var(--cb-sans); color:#fff; }
+#cardbit-store .sv-dex-ring small { margin-top:2px; color:#8fb3b6; font:800 9px/1 'Cardbit Outfit',var(--cb-sans); letter-spacing:.08em; text-transform:uppercase; }
+#cardbit-store .sv-dex-copy { display:flex; flex-direction:column; gap:3px; min-width:0; }
+#cardbit-store .sv-dex-kicker { color:#00e6e1; font:800 11px/1 'Cardbit Outfit',var(--cb-sans); letter-spacing:.16em; text-transform:uppercase; }
+#cardbit-store .sv-dex strong { font:800 26px/1.05 'Cardbit Outfit',var(--cb-sans); }
+#cardbit-store .sv-dex-line { color:#b6c4c5; font-size:14px; }
+#cardbit-store .sv-dex-shelf { display:flex; justify-content:center; gap:6px; min-width:0; }
+#cardbit-store .sv-dex-shelf img { width:44px; height:44px; filter:drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+#cardbit-store .sv-dex-fan { position:relative; width:120px; height:84px; }
+#cardbit-store .sv-dex-fan > span { position:absolute; top:0; left:50%; width:58px; height:81px; margin-left:-29px; border-radius:5px; overflow:hidden; border:1.5px solid rgba(0,230,225,.5); background:#101b1e;
+  transform:translateX(calc((var(--i) - 1) * 28px)) rotate(calc((var(--i) - 1) * 9deg)); transform-origin:50% 120%; box-shadow:0 8px 16px -8px #000; }
+#cardbit-store .sv-dex-fan > span:nth-child(2) { z-index:2; }
+#cardbit-store .sv-dex-fan img { width:100%; height:100%; object-fit:cover; display:block; }
+#cardbit-store .sv-dex-fan .is-blank { display:grid; place-items:center; border-style:dashed; color:#3d5359; font:800 22px/1 'Cardbit Outfit',var(--cb-sans); }
+#cardbit-store .sv-dex-go { padding:11px 16px; border-radius:12px; background:#00e6e1; color:#05211f; font:800 14px/1 'Cardbit Outfit',var(--cb-sans); white-space:nowrap; }
+@media (max-width:760px) {
+  #cardbit-store .sv-dex { grid-template-columns:auto 1fr; gap:12px 14px; padding:14px; }
+  #cardbit-store .sv-dex-ring { width:70px; height:70px; } #cardbit-store .sv-dex-ring b { font-size:20px; }
+  #cardbit-store .sv-dex strong { font-size:22px; }
+  #cardbit-store .sv-dex-fan { display:none; }
+  #cardbit-store .sv-dex-shelf { grid-column:1 / -1; justify-content:flex-start; }
+  #cardbit-store .sv-dex-shelf:empty { display:none; }
+  #cardbit-store .sv-dex-shelf img { width:36px; height:36px; }
+  #cardbit-store .sv-dex-go { grid-column:1 / -1; text-align:center; padding:12px; }
+}
 /* F4: public collector profile (/collector/<slug>) */
 #cardbit-store .cbcp { padding-top:28px; padding-bottom:56px; display:grid; gap:22px; }
 #cardbit-store .cbcp h1 { margin:0; font:800 clamp(28px,4vw,40px)/1.1 'Cardbit Outfit',var(--cb-sans); }
@@ -630,3 +658,36 @@
 #cardbit-store .cbs-h{margin:24px 0 0;font:800 1.1rem 'Cardbit Outfit',system-ui,sans-serif}
 #cardbit-store .cbs-copy .cb-data{margin:6px 0 0;display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
 @media (max-width:560px){#cardbit-store .cbs-actions>*{padding-left:8px;padding-right:8px;font-size:.92rem}#cardbit-store .cbs-copy .cb-data{grid-template-columns:1fr}#cardbit-store .cbs-buy{padding:14px}}
+/* Badge Case (Trevor, Dec 1 2026): collectible badges on the Pokédex page and the collector profile.
+   Art: public/site/img/badges/<mission id>.svg (scripts/site/make-badges.mjs). */
+#cardbit-store .bcase-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
+#cardbit-store .bcase-head b { color:#FFB65C; font:800 18px/1 'Cardbit Outfit',var(--cb-sans); }
+#cardbit-store .bcase { position:relative; display:grid; gap:18px; padding:20px; border-radius:22px; border:1px solid #2a3a63;
+  background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(64,87,245,.22),transparent 70%), radial-gradient(circle at 1px 1px,rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/14px 14px, #111a33;
+  box-shadow:inset 0 2px 12px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.03), 0 18px 40px -26px #000; }
+#cardbit-store .bcase-row h3 { margin:0 0 10px; color:#9fb0ff; font:800 12px/1 'Cardbit Outfit',var(--cb-sans); letter-spacing:.14em; text-transform:uppercase; }
+#cardbit-store .bcase-grid { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:12px; }
+#cardbit-store .bcase-slot { display:grid; justify-items:center; align-content:start; gap:4px; padding:12px 8px 12px; text-align:center; border-radius:16px;
+  background:linear-gradient(180deg,#0b1226,#0e1630); box-shadow:inset 0 3px 8px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.04); }
+#cardbit-store .bcase-art { position:relative; width:76px; height:76px; display:block; }
+#cardbit-store .bcase-art img { width:100%; height:100%; display:block; }
+#cardbit-store .bcase-slot.is-earned .bcase-art img { filter:drop-shadow(0 6px 10px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,214,150,.25)); }
+#cardbit-store .bcase-slot.is-locked .bcase-art img { filter:grayscale(1) brightness(.42) contrast(1.1); opacity:.8; }
+#cardbit-store .bcase-slot.is-ready { box-shadow:inset 0 3px 8px rgba(0,0,0,.6), 0 0 0 1.5px #FFB65C, 0 0 22px rgba(255,182,92,.25); }
+#cardbit-store .bcase-slot.is-ready .bcase-art img { filter:grayscale(.2) drop-shadow(0 0 10px rgba(255,182,92,.6)); }
+#cardbit-store .bcase-lock { position:absolute; right:-2px; bottom:-2px; width:24px; height:24px; border-radius:50%; background:#1b2547 center/12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%239fb0ff' d='M3 5V4a3 3 0 0 1 6 0v1h.5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5v-5a.5.5 0 0 1 .5-.5zm1.3 0h3.4V4a1.7 1.7 0 0 0-3.4 0z'/%3E%3C/svg%3E"); border:1px solid #34407a; }
+#cardbit-store .bcase-slot.is-ready .bcase-lock { display:none; }
+#cardbit-store .bcase-name { margin-top:4px; font:800 13px/1.15 'Cardbit Outfit',var(--cb-sans); color:#f2f5ff; }
+#cardbit-store .bcase-slot.is-locked .bcase-name { color:#8692b8; }
+#cardbit-store .bcase-sub { color:#8692b8; font:700 11.5px/1.2 'Atkinson Hyperlegible Next',var(--cb-sans); }
+#cardbit-store .bcase-slot.is-earned .bcase-sub { color:#FFB65C; }
+#cardbit-store .bcase-slot .cbms-claim { margin-top:4px; min-height:32px; padding:6px 10px; font-size:12.5px; }
+@media (prefers-reduced-motion:no-preference) {
+  #cardbit-store .bcase-slot.is-ready .bcase-art { animation:bcase-bob 2.4s ease-in-out infinite; }
+  @keyframes bcase-bob { 50% { transform:translateY(-3px) scale(1.04); } }
+}
+@media (max-width:640px) {
+  #cardbit-store .bcase { padding:14px; }
+  #cardbit-store .bcase-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
+  #cardbit-store .bcase-art { width:60px; height:60px; }
+}

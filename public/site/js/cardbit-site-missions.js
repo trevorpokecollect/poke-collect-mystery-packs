@@ -30,10 +30,14 @@
       ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Earned</span>'
       : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
-    return '<li class="cbms-item is-' + m.state + '"><span class="cbms-badge" aria-hidden="true">' + badgeGlyph(m) + '</span>' +
+    return '<li class="cbms-item is-' + m.state + '"><span class="cbms-badge" aria-hidden="true">' + badgeImg(m) + '</span>' +
       '<div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
       '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>' +
       '<p class="cbms-reward">' + reward(m) + '</p></div><div class="cbms-act">' + action + '</div></li>';
+  }
+  // Collectible badge art (Trevor, Dec 1 2026): public/site/img/badges/<id>.svg, URL from the server (m.art).
+  function badgeImg(m) {
+    return m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : badgeGlyph(m);
   }
   function badgeGlyph(m) {
     const g = { Packs: '✦', Daily: '🔥', Vault: '📦', 'Pokédex': '◉', Collections: '★' }[m.group] || '★';
@@ -113,49 +117,117 @@
   }
 
   // ---- /pokedex ----
+  // Redesign (Trevor, Dec 1 2026): a field-research dex in Cardbit's own style. Pictures are only the collector's own
+  // card scans; everything else is our own original art. Never official Pokémon artwork, sprites, Poké Ball or
+  // Pokédex device imagery.
+  const GENS = [[1, 151], [152, 251], [252, 386], [387, 493], [494, 649], [650, 721], [722, 809], [810, 905], [906, 1025]];
+  const no = n => String(n).padStart(4, '0');
+  const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
+  function ring(count, size) {
+    const r = 52, c = 2 * Math.PI * r, p = size ? count / size : 0;
+    return '<svg class="dx-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="' + r + '" class="dx-ring-track"/>' +
+      '<circle cx="60" cy="60" r="' + r + '" class="dx-ring-fill" stroke-dasharray="' + (c * p).toFixed(1) + ' ' + c.toFixed(1) + '"/>' +
+      Array.from({ length: 36 }, (_, i) => '<line x1="60" y1="3" x2="60" y2="' + (i % 9 ? 6 : 9) + '" transform="rotate(' + i * 10 + ' 60 60)"/>').join('') + '</svg>';
+  }
+  function scan(e, cls) {
+    return e && e.image ? '<img class="' + (cls || '') + '" src="' + esc(e.image) + '" alt="" loading="lazy" decoding="async" width="245" height="342">' : '';
+  }
+  function caseSlot(m, label) {
+    const st = m ? m.state : 'open';
+    const sub = st === 'claimed' ? '<span class="bcase-sub">Earned</span>'
+      : st === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim Badge</button>'
+      : '<span class="bcase-sub">' + fmt(m ? m.progress : 0) + ' / ' + fmt(m ? m.goal : 0) + '</span>';
+    return '<li class="bcase-slot is-' + (st === 'claimed' ? 'earned' : st === 'ready' ? 'ready' : 'locked') + '"><span class="bcase-art">' +
+      (m && m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : '') +
+      (st === 'claimed' ? '' : '<span class="bcase-lock" aria-hidden="true"></span>') + '</span>' +
+      '<span class="bcase-name">' + esc(label || (m && m.badge) || '') + '</span>' + sub + '</li>';
+  }
   function renderDex(root, filter) {
     const d = data.dex;
     const have = new Map(d.entries.map(e => [e.dex, e]));
+    const mission = id => data.missions.find(x => x.id === id);
+    const recent = d.entries.filter(e => e.image).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 3);
+    const latest = d.entries.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+    const dexMissions = data.missions.filter(m => m.group === 'Pokédex' || m.group === 'Collections');
+    const earned = dexMissions.filter(m => m.state === 'claimed').length;
+    const ready = dexMissions.filter(m => m.state === 'ready').length;
+
+    const gens = GENS.map(([a, b], i) => {
+      let n = 0;
+      for (const e of d.entries) if (e.dex >= a && e.dex <= b) n++;
+      return '<li><span class="dx-gen-l">Gen ' + (i + 1) + '</span><span class="dx-gen-bar"><span style="width:' + Math.max(n ? 3 : 0, pct(n, b - a + 1)) + '%"></span></span><span class="dx-gen-n">' + n + '<small>/' + (b - a + 1) + '</small></span></li>';
+    }).join('');
+    const fan = recent.length
+      ? '<div class="dx-fan" aria-hidden="true">' + recent.map((e, i) => '<span class="dx-fan-card" style="--i:' + i + '">' + scan(e) + '</span>').join('') + '</div>'
+      : '<div class="dx-fan is-empty" aria-hidden="true"><span class="dx-fan-card" style="--i:1"><span class="dx-qmark">?</span></span></div>';
+    const hero = '<section class="dx-hero" aria-labelledby="dx-title"><span class="dx-corner tl"></span><span class="dx-corner tr"></span><span class="dx-corner bl"></span><span class="dx-corner br"></span>' +
+      '<div class="dx-hero-main"><div class="dx-meter">' + ring(d.count, d.size) + '<div class="dx-meter-n"><b>' + fmt(d.count) + '</b><span>of ' + fmt(d.size) + '</span><small>' + pct(d.count, d.size) + '% Complete</small></div></div>' +
+      '<div class="dx-hero-copy"><p class="dx-kicker">My Vault · Field Research</p><h1 id="dx-title">My Pokédex</h1>' +
+      '<p class="dx-lead">Every Pokémon you pull or buy registers here, one entry per species, pictured with your own card. Entries never go away, even after you sell back or ship the card.</p>' +
+      '<ul class="dx-chips"><li><b>' + earned + '</b> / ' + dexMissions.length + ' Badges</li>' + (ready ? '<li class="is-ready"><b>' + ready + '</b> Ready to Claim</li>' : '') +
+      (latest ? '<li>Latest: <b>' + esc(latest.name) + '</b></li>' : '') + '</ul></div>' + fan + '</div>' +
+      '<ol class="dx-gens" aria-label="Registered by generation">' + gens + '</ol></section>';
+
+    const caseHtml = '<section class="dx-sec" aria-labelledby="dx-case"><div class="dx-sec-head"><div><h2 id="dx-case">Badge Case</h2><p class="cbr-muted">Finish a collection or hit a milestone, then claim its badge. Badges show on your Collector Profile.</p></div>' +
+      (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' +
+      '<div class="bcase"><div class="bcase-row"><h3>Themed Collections</h3><ul class="bcase-grid">' + d.collections.map(c => caseSlot(mission('collection-' + c.id), c.badge)).join('') + '</ul></div>' +
+      '<div class="bcase-row"><h3>Pokédex Milestones</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Pokédex').map(m => caseSlot(m)).join('') + '</ul></div></div></section>';
+
     const cols = d.collections.map(c => {
       const done = c.have >= c.total;
-      const m = data.missions.find(x => x.id === 'collection-' + c.id);
-      return '<li class="cbdx-col' + (done ? ' is-done' : '') + '"><div class="cbdx-col-head"><h3>' + esc(c.title) + '</h3><span>' + c.have + ' / ' + c.total + '</span></div>' +
+      const m = mission('collection-' + c.id);
+      const state = m ? m.state : 'open';
+      return '<li class="dx-col' + (done ? ' is-done' : '') + '"><div class="dx-col-head"><span class="dx-col-art' + (state === 'claimed' ? ' is-earned' : '') + '">' + (m && m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : '') + '</span>' +
+        '<div class="dx-col-title"><h3>' + esc(c.title) + '</h3><span class="dx-col-badge">Badge: ' + esc(c.badge) + '</span></div><span class="dx-col-n">' + c.have + '<small>/' + c.total + '</small></span></div>' +
         '<div class="cbms-bar" role="progressbar" aria-label="' + esc(c.title) + ' progress" aria-valuemin="0" aria-valuemax="' + c.total + '" aria-valuenow="' + c.have + '"><span style="width:' + Math.round(c.have / c.total * 100) + '%"></span></div>' +
-        '<ul class="cbdx-members">' + c.members.map(x => '<li class="' + (x.have ? 'is-have' : '') + '"><span class="cbdx-no">#' + String(x.dex).padStart(4, '0') + '</span>' + esc(x.name) + (x.have ? ' <span class="cbdx-check" aria-label="Registered">✓</span>' : '') + '</li>').join('') + '</ul>' +
-        '<p class="cbdx-col-badge">Badge: ' + esc(c.badge) + (m && m.state === 'ready' ? ' <button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>' : m && m.state === 'claimed' ? ' <span class="cbms-done">✓ Earned</span>' : '') + '</p></li>';
+        '<ul class="dx-slots">' + c.members.map(x => {
+          const e = have.get(x.dex);
+          return '<li class="dx-slot' + (x.have ? ' is-have' : '') + '"><span class="dx-slot-pic">' + (x.have ? (scan(e) || '<span class="dx-check" aria-hidden="true">✓</span>') : '<span class="dx-qmark" aria-hidden="true">?</span>') + '</span>' +
+            '<span class="dx-slot-no">No. ' + no(x.dex) + '</span><span class="dx-slot-name">' + esc(x.name) + (x.have ? '<span class="cb-sr"> (Registered)</span>' : '<span class="cb-sr"> (Not Registered)</span>') + '</span></li>';
+        }).join('') + '</ul>' +
+        (state === 'ready' ? '<button type="button" class="cb-primary cbms-claim dx-col-claim" data-claim="' + esc(m.id) + '">Claim ' + esc(c.badge) + ' Badge</button>' : state === 'claimed' ? '<p class="dx-col-earned">✓ Badge Earned</p>' : '') + '</li>';
     }).join('');
+
     const q = (filter.q || '').trim().toLowerCase();
     const showAll = filter.view === 'all';
+    const gen = filter.gen || 0;
+    const [lo, hi] = gen ? GENS[gen - 1] : [1, d.size];
     const rows = [];
-    for (let n = 1; n <= d.size; n++) {
+    for (let n = lo; n <= hi; n++) {
       const e = have.get(n);
       if (!showAll && !e) continue;
-      const name = e ? e.name : (filter.names?.[n - 1] || '???');
       if (q && !(e && e.name.toLowerCase().includes(q)) && !String(n).includes(q)) continue;
-      // Pictures are the collector's own card scans (Trevor, Dec 1 2026); unregistered entries get our own blank card, never official artwork.
-      const pic = e && e.image ? '<img src="' + esc(e.image) + '" alt="" loading="lazy" decoding="async" width="245" height="342">' : '<span class="cbdx-blank" aria-hidden="true">' + (e ? '✓' : '?') + '</span>';
-      rows.push('<li class="cbdx-entry' + (e ? ' is-have' : '') + '"><span class="cbdx-pic">' + pic + '</span><span class="cbdx-no">#' + String(n).padStart(4, '0') + '</span><span class="cbdx-name">' + (e ? esc(name) : '???') + '</span></li>');
+      const when = e ? new Date(e.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+      rows.push('<li class="dx-entry' + (e ? ' is-have' : '') + '"' + (e ? ' title="Registered ' + esc(when) + '"' : '') + '><span class="dx-entry-no">No. ' + no(n) + '</span>' +
+        '<span class="dx-entry-pic">' + (e ? (scan(e) || '<span class="dx-check" aria-hidden="true">✓</span>') : '<span class="dx-qmark" aria-hidden="true">?</span>') + '</span>' +
+        '<span class="dx-entry-name">' + (e ? esc(e.name) : '???') + '</span></li>');
     }
-    root.innerHTML = '<p class="cbr-kicker">My Vault</p><h1>My Pokédex</h1>' +
-      '<p class="cb-lead">Every Pokémon you pull or buy registers here, one entry per species. Entries never go away, even after you sell back or ship the card.</p>' +
-      '<div class="cbdx-summary"><div class="cbdx-big"><b>' + fmt(d.count) + '</b><span>of ' + fmt(d.size) + ' Registered</span></div>' +
-      '<div class="cbms-bar cbdx-mainbar" role="progressbar" aria-label="Pokédex progress" aria-valuemin="0" aria-valuemax="' + d.size + '" aria-valuenow="' + d.count + '"><span style="width:' + Math.max(0.5, d.count / d.size * 100).toFixed(1) + '%"></span></div></div>' +
-      '<p role="status" class="cbms-status">' + esc(filter.note || '') + '</p>' +
-      '<h2>Themed Collections</h2><p class="cbr-muted">Short collections you can actually finish. Any card of each Pokémon counts. Finish one to claim its badge.</p><ul class="cbdx-cols">' + cols + '</ul>' +
-      '<div class="cbdx-list-head"><h2 style="margin:0">Registered Pokémon</h2><div class="cbdx-tools"><label class="cbdx-search"><span class="cb-sr">Search</span><input type="search" placeholder="Search Pokémon" value="' + esc(filter.q || '') + '" data-dex-q></label>' +
-      '<div class="cbdx-seg" role="group" aria-label="Show"><button type="button" data-dex-view="mine" aria-pressed="' + !showAll + '">Registered</button><button type="button" data-dex-view="all" aria-pressed="' + showAll + '">All ' + fmt(d.size) + '</button></div></div></div>' +
-      (rows.length ? '<ol class="cbdx-grid">' + rows.join('') + '</ol>' : '<p class="cbdx-empty">' + (d.count ? 'No Matches.' : 'No Pokémon Registered Yet. Open a pack or buy a single to start your Pokédex.') + ' <a href="/packs">Browse Packs</a></p>');
+    const limit = filter.limit || 60;
+    const more = rows.length > limit ? '<button type="button" class="cb-secondary dx-more" data-dex-more>Show More (' + fmt(rows.length - limit) + ' Left)</button>' : '';
+    rows.length = Math.min(rows.length, limit);
+    const genTabs = '<div class="dx-gentabs" role="group" aria-label="Generation"><button type="button" data-dex-gen="0" aria-pressed="' + (gen === 0) + '">All Gens</button>' +
+      GENS.map((_, i) => '<button type="button" data-dex-gen="' + (i + 1) + '" aria-pressed="' + (gen === i + 1) + '">Gen ' + (i + 1) + '</button>').join('') + '</div>';
+    const list = '<section class="dx-sec" aria-labelledby="dx-entries"><div class="dx-sec-head"><h2 id="dx-entries">Entries</h2><div class="dx-tools"><label class="dx-search"><span class="cb-sr">Search</span><input type="search" placeholder="Search Name or Number" value="' + esc(filter.q || '') + '" data-dex-q></label>' +
+      '<div class="dx-seg" role="group" aria-label="Show"><button type="button" data-dex-view="mine" aria-pressed="' + !showAll + '">Registered</button><button type="button" data-dex-view="all" aria-pressed="' + showAll + '">All Entries</button></div></div></div>' + genTabs +
+      (rows.length ? '<ol class="dx-grid">' + rows.join('') + '</ol>' + more : '<p class="cbdx-empty">' + (d.count ? 'No Matches.' : 'No Pokémon Registered Yet. Open a pack or buy a single to start your Pokédex.') + ' <a href="/packs">Browse Packs</a></p>') + '</section>';
+
+    root.innerHTML = hero + '<p role="status" class="cbms-status">' + esc(filter.note || '') + '</p>' + caseHtml +
+      '<section class="dx-sec" aria-labelledby="dx-cols"><div class="dx-sec-head"><div><h2 id="dx-cols">Themed Collections</h2><p class="cbr-muted">Short collections you can actually finish. Any card of each Pokémon counts.</p></div></div><ul class="dx-cols">' + cols + '</ul></section>' + list;
   }
 
   async function start() {
     const dexRoot = document.querySelector('[data-pokedex]');
     if (dexRoot) {
-      const filter = { view: 'mine', q: '', note: '' };
+      const filter = { view: 'mine', q: '', note: '', gen: 0 };
+      const root_focus = v => dexRoot.querySelector('[data-dex-gen="' + v + '"]')?.focus();
       const draw = () => renderDex(dexRoot, filter);
-      try { await load(); draw(); } catch (e) { dexRoot.innerHTML = '<h1>My Pokédex</h1><p class="cbdx-empty">' + (String(e.message).includes('401') ? 'Sign In to See Your Pokédex. <a href="/sign-in?return_to=/pokedex">Sign In</a>' : 'We Couldn’t Load Your Pokédex. Refresh to Try Again.') + '</p>'; return; }
+      try { await load(); draw(); } catch (e) { dexRoot.innerHTML = '<p class="dx-kicker">My Vault · Field Research</p><h1>My Pokédex</h1><p class="cbdx-empty">' + (String(e.message).includes('401') ? 'Sign In to See Your Pokédex. <a href="/sign-in?return_to=/pokedex">Sign In</a>' : 'We Couldn’t Load Your Pokédex. Refresh to Try Again.') + '</p>'; return; }
       dexRoot.addEventListener('click', e => {
         const v = e.target.closest('[data-dex-view]');
-        if (v) { filter.view = v.dataset.dexView; draw(); return; }
+        if (e.target.closest('[data-dex-more]')) { filter.limit = (filter.limit || 60) + 120; draw(); return; }
+        if (v) { filter.limit = 60; filter.view = v.dataset.dexView; if (filter.view === 'all' && !filter.gen) filter.gen = 1; draw(); return; }
+        const g = e.target.closest('[data-dex-gen]');
+        if (g) { filter.limit = 60; filter.gen = Number(g.dataset.dexGen) || 0; draw(); root_focus(g.dataset.dexGen); return; }
         const c = e.target.closest('[data-claim]');
         if (c) claim(c.dataset.claim, note => { filter.note = note; draw(); });
       });
@@ -163,7 +235,7 @@
       dexRoot.addEventListener('input', e => {
         if (!e.target.matches('[data-dex-q]')) return;
         clearTimeout(t);
-        t = setTimeout(() => { filter.q = e.target.value; draw(); const i = dexRoot.querySelector('[data-dex-q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200);
+        t = setTimeout(() => { filter.q = e.target.value; filter.limit = 60; draw(); const i = dexRoot.querySelector('[data-dex-q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200);
       });
       return;
     }

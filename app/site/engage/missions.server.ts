@@ -10,6 +10,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 import { addNotice } from "./notices.server";
 import { COLLECTIONS, dexView, syncDex } from "./dex.server";
+import { badgeArt } from "./badge-art";
 
 type Metric = "packs" | "streak" | "shipped" | "sellbacks" | "legendary" | "dex" | "wants" | `collection:${string}`;
 export type Mission = { id: string; title: string; detail: string; metric: Metric; goal: number; xp: number; sparks: number; badge: string; group: "Packs" | "Daily" | "Vault" | "Pokédex" | "Collections" };
@@ -71,7 +72,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
     const c = claimed.get(m.id);
     return {
       id: m.id, group: m.group, title: m.title, detail: m.detail, goal: m.goal, progress,
-      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge,
+      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
       claimedAt: c ? c.claimedAt.toISOString() : null,
     };
@@ -79,7 +80,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
   return {
     missions,
     ready: missions.filter((m) => m.state === "ready").length,
-    badges: missions.filter((m) => m.state === "claimed").map((m) => ({ id: m.id, badge: m.badge, at: m.claimedAt })),
+    badges: missions.filter((m) => m.state === "claimed").map((m) => ({ id: m.id, badge: m.badge, art: m.art, at: m.claimedAt })),
     dex,
   };
 }
@@ -125,6 +126,9 @@ export async function badgesOf(db: PrismaClient, customerId: string) {
   const claims = await db.siteMissionClaim.findMany({ where: { customerId }, orderBy: { claimedAt: "asc" } });
   return claims.flatMap((c) => {
     const m = MISSIONS.find((x) => x.id === c.missionId);
-    return m ? [{ id: m.id, badge: m.badge, group: m.group, at: c.claimedAt.toISOString() }] : [];
+    return m ? [{ id: m.id, badge: m.badge, group: m.group, art: badgeArt(m.id), at: c.claimedAt.toISOString() }] : [];
   });
 }
+
+/** Every badge in display order, for the collector profile's Badge Case (earned ones are filled in from badgesOf). */
+export const BADGE_CASE = MISSIONS.map((m) => ({ id: m.id, badge: m.badge, group: m.group, art: badgeArt(m.id) }));

@@ -118,12 +118,35 @@
     note = '';
     const all = scoped;
     // F3: the Pokédex (every species ever collected) lives on its own page.
-    const dex = openingId ? '' : '<a class="sv-dex" href="/pokedex"><span class="sv-dex-ic" aria-hidden="true">◉</span><span><strong>My Pokédex</strong><span>Every Pokémon You\'ve Collected, Plus Themed Collections</span></span><span aria-hidden="true">→</span></a>';
+    const dex = openingId ? '' : dexTile();
     if (!list.length) {
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
     return dex + filterBar(all) + status + head + sellBar + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+  }
+
+  // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
+  // Data: GET /api/missions?summary=1 (fetched once per page view). Our own art only, never official Pokémon imagery.
+  let dexInfo = null, dexAsked = false;
+  function dexTile() {
+    if (!dexAsked) {
+      dexAsked = true;
+      fetch('/api/missions?summary=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(r => (r.ok ? r.json() : null)).then(j => { if (!j) return; dexInfo = j; document.querySelectorAll('.sv-dex').forEach(el => { el.outerHTML = dexTile(); }); })
+        .catch(() => {});
+    }
+    const d = dexInfo;
+    const p = d && d.size ? Math.max(d.count ? 1.5 : 0, d.count / d.size * 100) : 0;
+    const pics = d && d.recent && d.recent.length ? d.recent : null;
+    const fan = '<span class="sv-dex-fan" aria-hidden="true">' + (pics
+      ? pics.map((x, i) => '<span style="--i:' + i + '"><img src="' + api.esc(x.image) + '" alt="" loading="lazy" decoding="async"></span>').join('')
+      : '<span style="--i:1" class="is-blank">?</span>') + '</span>';
+    const line = d ? fmt(d.count) + ' of ' + fmt(d.size) + ' Pokémon Registered · ' + fmt(d.badges) + (d.badges === 1 ? ' Badge' : ' Badges') : 'Every Pokémon You\'ve Collected, Themed Collections and Badges';
+    return '<a class="sv-dex" href="/pokedex"><span class="sv-dex-ring" style="--p:' + p.toFixed(1) + '"><b>' + (d ? fmt(d.count) : '—') + '</b><small>Registered</small></span>' +
+      '<span class="sv-dex-copy"><span class="sv-dex-kicker">Field Research</span><strong>My Pokédex</strong><span class="sv-dex-line">' + line + '</span></span>' +
+      '<span class="sv-dex-shelf" aria-hidden="true">' + (d && d.badgeArt && d.badgeArt.length ? d.badgeArt.map(u => '<img src="' + api.esc(u) + '" alt="" width="44" height="44" loading="lazy">').join('') : '') + '</span>' +
+      fan + '<span class="sv-dex-go">Open Pokédex <span aria-hidden="true">→</span></span></a>';
   }
 
   function refocus(sel) {

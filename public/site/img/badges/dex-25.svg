@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+<defs>
+<linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd2a1"/><stop offset=".45" stop-color="#d98d4f"/><stop offset="1" stop-color="#7a4219"/></linearGradient>
+<radialGradient id="f" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#00c9c4"/><stop offset="1" stop-color="#0a3d4a"/></radialGradient>
+<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".35"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<clipPath id="c"><path d="M17 60a43 43 0 1 0 86 0a43 43 0 1 0 -86 0Z"/></clipPath>
+<filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/></filter>
+</defs>
+<path d="M60.00 4.00L67.82 10.62L77.30 6.74L82.70 15.45L92.92 14.70L95.36 24.64L105.30 27.08L104.55 37.30L113.26 42.70L109.38 52.18L116.00 60.00L109.38 67.82L113.26 77.30L104.55 82.70L105.30 92.92L95.36 95.36L92.92 105.30L82.70 104.55L77.30 113.26L67.82 109.38L60.00 116.00L52.18 109.38L42.70 113.26L37.30 104.55L27.08 105.30L24.64 95.36L14.70 92.92L15.45 82.70L6.74 77.30L10.62 67.82L4.00 60.00L10.62 52.18L6.74 42.70L15.45 37.30L14.70 27.08L24.64 24.64L27.08 14.70L37.30 15.45L42.70 6.74L52.18 10.62Z" fill="url(#m)" stroke="#7a4219" stroke-width="1.5"/>
+<path d="M17 60a43 43 0 1 0 86 0a43 43 0 1 0 -86 0Z" fill="url(#f)" stroke="#7a4219" stroke-width="2"/>
+<g clip-path="url(#c)"><circle cx="60" cy="60" r="34" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/></g>
+<g filter="url(#d)"><circle cx="54" cy="54" r="18" fill="none" stroke="#fff" stroke-width="7"/><path fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M68 68l16 16"/><circle cx="48" cy="48" r="5" fill="#ffffff80"/></g>
+<path d="M17 60a43 43 0 1 0 86 0a43 43 0 1 0 -86 0Z" fill="url(#s)"/>
+</svg>
