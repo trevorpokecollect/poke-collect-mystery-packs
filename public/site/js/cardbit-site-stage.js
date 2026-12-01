@@ -203,11 +203,11 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const mixc = (a, b2, k) => a.map((v, i) => v + (b2[i] - v) * k);
   const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
   /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
-  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st) {
+  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560) {
     if (bg === undefined) bg = program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     if (!bg || !bg.ok) return false;
     const { gl, U } = bg; govern(t);
-    const [w, h] = size(bg, Wd, Ht, Math.min(1, 560 / Math.max(Wd, Ht)) * dpr() * quality); // about half resolution; the soft shader upscales cleanly
+    const [w, h] = size(bg, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * dpr() * quality); // opening: about half resolution (the soft shader upscales cleanly); banners ask for more
     const dt = Math.max(0, Math.min(64, t - (st.lastT || t))); st.lastT = t; // clock can jump back (banner restart, seek)
     target = nearWhite(target);
     if (!st.mood) st.mood = target; st.mood = mixc(st.mood, target, 1 - Math.pow(.992, dt));
@@ -215,7 +215,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (!reduced) st.time += dt / 1000 * (1 + st.energy * .6);
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
-    gl.uniform1f(U.uFloor, 1 - hzY / Ht); gl.uniform1f(U.uPlat, 1 - platY / Ht);
+    gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); // null: sky only, no floor or label scrim
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     g.imageSmoothingQuality = 'high'; g.drawImage(bg.cv, 0, 0, Wd, Ht);
     return true;
@@ -234,9 +234,11 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
      ratio is the platform ellipse's height/width, so the floor's perspective matches what the caller draws on it. */
   function backdrop(g, t, o) {
     const st = o.state || (o.state = {}); if (st.energy == null) { st.energy = 0; st.time = 0; }
-    const hzY = Math.max(o.Ht * .12, o.platY - o.Ht * (o.ratio || .2));
-    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st);
+    // floor:false = nebula sky only (home banners, Trevor Nov 30), rendered at near full resolution (res 1600) for a crisp sky.
+    const sky = o.floor === false, hzY = sky ? null : Math.max(o.Ht * .12, o.platY - o.Ht * (o.ratio || .2));
+    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, sky ? null : o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st, o.res || 560);
   }
+
 
   /* ---------- Platform drawn with the floor camera (glow disc, solid ring, rotating dashes, light cone) ---------- */
   function platform(g, t, o) {
