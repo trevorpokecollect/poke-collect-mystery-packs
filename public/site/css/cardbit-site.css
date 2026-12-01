@@ -691,6 +691,3 @@
   #cardbit-store .bcase-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
   #cardbit-store .bcase-art { width:60px; height:60px; }
 }
-
-/* Plain nav text (Trevor, Dec 1 2026): no icons in the desktop header links; phones keep the tab bar icons. */
-#cardbit-store .cb-header .cb-nav .cb-nav-icon, .cb-header .cb-nav .cb-nav-icon { display:none !important; }
