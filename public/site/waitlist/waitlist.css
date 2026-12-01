@@ -334,11 +334,15 @@ main, .wl-top, .wl-foot { position: relative; z-index: 1; }
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
   .wl-hero { grid-template-columns: 1fr; padding-top: 90px; text-align: left; }
-  .wl-stage { order: -1; height: 50svh; min-height: 340px; margin: 0 -16px; padding-top: 60px; }
+  /* Phones (Trevor, Dec 1 2026): the signup form comes first, the pack animation follows under it, then the socials. */
+  .wl-hero { gap: 0; }
+  .wl-hero__copy { display: contents; }
+  .wl-hero__copy > * { position: relative; z-index: 2; }
+  .wl-stage { order: 1; height: 46svh; min-height: 320px; margin: 4px -16px 0; }
+  .wl-social { order: 2; }
   .wl-rip { width: min(40%, 210px); margin-top: 14%; }
   .wl-rip[data-phase="rise"] .wl-rip__card { transform: translateY(-48%) translateX(calc((var(--i) - 1) * 46%)) rotate(calc((var(--i) - 1) * 12deg)); }
   .wl-rip[data-phase="flip"] .wl-rip__card { transform: translateY(-50%) translateX(calc((var(--i) - 1) * 62%)) rotate(calc((var(--i) - 1) * 14deg)) scale(1.02); }
-  .wl-hero__copy { position: relative; z-index: 2; }
   .wl-scrollcue { display: none; }
   .wl-how { height: 420vh; }
   .wl-how__pin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-content: start; gap: 6px; padding-top: 72px; }
