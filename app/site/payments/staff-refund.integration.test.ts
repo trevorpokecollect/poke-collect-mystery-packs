@@ -24,6 +24,7 @@ function fakeStripe() {
       create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
         calls.push({ params, key: opts?.idempotencyKey });
         if (opts?.idempotencyKey && seen.has(opts.idempotencyKey)) return seen.get(opts.idempotencyKey);
+        if (params.payment_intent === "pi_refundtest_hold") throw Object.assign(new Error("This action requires human approval before it can be completed."), { type: "StripeInvalidRequestError", code: "approval_required" });
         if (params.payment_intent === "pi_refundtest_bad") throw Object.assign(new Error("Charge has already been refunded."), { type: "StripeInvalidRequestError" });
         const r = { id: `re_${calls.length}`, status: "succeeded" };
         if (opts?.idempotencyKey) seen.set(opts.idempotencyKey, r);
@@ -83,6 +84,10 @@ describe.skipIf(!url)("Refund Payment from Card Broker", () => {
     await expect(refundPayment(db, stripe, "a", { type: "TOPUP", id: ok.id, reason: "stripe says no", requestId: "req-refund-0105" })).rejects.toThrow(/Stripe refused the refund: Charge has already been refunded/);
     await expect(refundPayment(db, null, "a", { type: "TOPUP", id: ok.id, reason: "no stripe", requestId: "req-refund-0106" })).rejects.toThrow(/Stripe isn't set up/);
     await expect(refundPayment(db, stripe, "a", { type: "PACK", id: ok.id, reason: "wrong type", requestId: "req-refund-0107" })).rejects.toThrow(/Only top-ups and Pack Pass/);
+    const held = await topup({ paymentId: "stripe:pi_refundtest_hold" });
+    const hold = refundPayment(db, stripe, "a", { type: "TOPUP", id: held.id, reason: "agent key", requestId: "req-refund-0108" });
+    await expect(hold).rejects.toThrow(/holding this refund for an account admin to approve/);
+    await expect(refundPayment(db, stripe, "a", { type: "TOPUP", id: ok.id, reason: "status", requestId: "req-refund-0109" })).rejects.toMatchObject({ status: 422 });
     expect(await db.siteStaffAction.count({ where: { action: "refund_payment" } })).toBe(0);
   });
 
