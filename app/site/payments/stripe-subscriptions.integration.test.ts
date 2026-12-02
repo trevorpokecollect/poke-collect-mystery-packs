@@ -13,6 +13,7 @@ import {
   passReady,
   reverseStripePassPayment,
 } from "./stripe-subscriptions.server";
+import { changePlanAtRenewal, finishCardUpdate, resumeRenewal } from "./stripe-billing.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -280,5 +281,57 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     expect(f.created[0]).not.toHaveProperty("cancel_url");
     expect(f.created[0]).not.toHaveProperty("custom_text");
     expect(f.created[0]).not.toHaveProperty("success_url");
+  });
+  it("Manage Pack Pass: switch at renewal credits the new plan once paid; resume undoes cancel; new card becomes default", async () => {
+    const f = fakeStripe();
+    const { subId, inv } = f.complete(await join(f, "plus"));
+    await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: inv }));
+    const sub = f.subs.get(subId)!;
+    sub.items = { data: [{ id: "si_1", price: { lookup_key: "cardbit_pass_plus", unit_amount: 2499 }, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400 }] };
+    let row = (await db.siteSubscription.findFirstOrThrow({ where: { providerRef: subId } }));
+    // Not someone else's plan.
+    await expect(changePlanAtRenewal(f.stripe as never, config, { ...row, customerId: "someone-else" }, tierById("pro")!)).rejects.toThrow(/isn't on your account/);
+    expect(await changePlanAtRenewal(f.stripe as never, config, row, tierById("pro")!)).toBe("scheduled");
+    expect(sub).toMatchObject({ proration_behavior: "none", metadata: { tier: "pro" } });
+    expect(sub.items).toEqual([{ id: "si_1", price: expect.stringMatching(/^price_/) }]);
+    // Nothing changes locally until the renewal is paid at the new price.
+    expect((await activeTier(db, customerId))?.id).toBe("plus");
+    expect(await balanceOf(db, customerId)).toBe(2550);
+    const r = f.renew(subId, 4999);
+    expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
+    expect(await balanceOf(db, customerId)).toBe(2550 + 5150);
+    expect((await activeTier(db, customerId))?.id).toBe("pro");
+    // Cancel then resume.
+    await requestCancel(db, customerId, async () => {});
+    row = await db.siteSubscription.findFirstOrThrow({ where: { providerRef: subId } });
+    expect(row.status).toBe("CANCELED");
+    await expect(changePlanAtRenewal(f.stripe as never, config, row, tierById("ultimate")!)).rejects.toThrow(/Turn renewal back on/);
+    await resumeRenewal(db, f.stripe as never, row);
+    expect(sub.cancel_at_period_end).toBe(false);
+    expect((await db.siteSubscription.findFirstOrThrow({ where: { providerRef: subId } })).status).toBe("ACTIVE");
+    // New card: setup session completes -> default on the subscription and the customer.
+    const updates: Record<string, unknown>[] = [];
+    const stripe = {
+      ...f.stripe,
+      customers: { ...f.stripe.customers, update: async (_id: string, p: Record<string, unknown>) => (updates.push(p), p) },
+      checkout: { sessions: { retrieve: async () => ({ id: "cs_setup", mode: "setup", status: "complete", livemode: false, metadata: { site: "cardbit-site", kind: "pack_pass_card", customerId, subscription: subId }, setup_intent: { status: "succeeded", payment_method: "pm_new" } }) } },
+    };
+    expect(await finishCardUpdate(stripe as never, config, "cs_setup", "someone-else")).toBe("ignored:not_yours");
+    expect(await finishCardUpdate(stripe as never, config, "cs_setup", customerId)).toBe("card_updated");
+    expect(sub.default_payment_method).toBe("pm_new");
+    expect(updates[0]).toEqual({ invoice_settings: { default_payment_method: "pm_new" } });
+    // The webhook path does the same (tab closed before the page confirmed).
+    expect(await handleStripePassEvent(db, stripe as never, config, ev("checkout.session.completed", { id: "cs_setup", mode: "setup", metadata: { kind: "pack_pass_card" } }))).toBe("card_updated");
+  });
+
+  it("an old-price retry after a switch credits the old plan, not the new one", async () => {
+    const f = fakeStripe();
+    const { subId, inv } = f.complete(await join(f, "plus"));
+    await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: inv }));
+    f.subs.get(subId)!.metadata.tier = "pro"; // switch scheduled
+    const r = f.renew(subId, 2499); // but a Plus-priced invoice gets paid
+    expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
+    expect(await balanceOf(db, customerId)).toBe(5100);
+    expect((await activeTier(db, customerId))?.id).toBe("plus");
   });
 });

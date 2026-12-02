@@ -9,7 +9,7 @@
 //   subscription are re-read from Stripe; once per payment (creditSubscriptionPayment is idempotent).
 //   Payment ids are "stripe:<payment_intent>", the same shape as top-ups, so refunds and disputes match.
 // - Failed renewals mark the plan PAST_DUE (Stripe retries; perks keep a short grace, then stop).
-// - Customers manage cards, invoices and cancellation in Stripe's billing portal (cancel at period end).
+// - Customers manage cards, plan switches, receipts and cancellation on our own page, /pass/manage (stripe-billing.server.ts).
 // - A second plan paid in another tab is canceled and refunded automatically (one plan per account).
 import type Stripe from "stripe";
 import type { PrismaClient, SiteSubscription } from "@prisma/client";
@@ -26,6 +26,7 @@ import {
   type Tier,
 } from "../play/subscriptions.server";
 import { PLAN } from "../play/plan-brand";
+import { finishCardUpdate } from "./stripe-billing.server";
 
 type Env = NodeJS.ProcessEnv;
 const SITE = "cardbit-site";
@@ -291,6 +292,7 @@ export async function handleStripePassEvent(
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
       const obj = event.data.object;
+      if (obj.mode === "setup" && obj.metadata?.kind === "pack_pass_card") return finishCardUpdate(stripe as never, config, obj.id);
       if (obj.mode !== "subscription") return null;
       const s = await stripe.checkout.sessions.retrieve(obj.id);
       if (!isOurs(s.metadata)) return "ignored:not_site";
@@ -312,7 +314,7 @@ export async function handleStripePassEvent(
       const pi = await paymentIntentOfInvoice(stripe, inv);
       const paymentId = `stripe:${pi ?? inv.id}`;
       const paidAt = inv.status_transitions?.paid_at ? new Date(inv.status_transitions.paid_at * 1000) : undefined;
-      const r = await creditSubscriptionPayment(db, { providerRef: subId, paymentId, cents: inv.amount_paid, currency: inv.currency, paidAt });
+      const r = await creditSubscriptionPayment(db, { providerRef: subId, paymentId, cents: inv.amount_paid, currency: inv.currency, paidAt, tier: sub.metadata.tier });
       if (r === "credited") await hooks.onPaid?.(paymentId).catch((e) => console.error("[site] pass receipt failed", (e as Error).message));
       return r;
     }

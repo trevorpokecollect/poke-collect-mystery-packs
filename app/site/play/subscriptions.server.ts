@@ -127,12 +127,14 @@ const addMonth = (d: Date) => {
  */
 export async function creditSubscriptionPayment(
   db: PrismaClient,
-  input: { providerRef: string; paymentId: string; cents: number; currency?: string; paidAt?: Date },
+  input: { providerRef: string; paymentId: string; cents: number; currency?: string; paidAt?: Date; tier?: string | null },
 ): Promise<string> {
   return db.$transaction(async (tx) => {
     const s = await lockSub(tx, input.providerRef);
     if (!s) return "ignored:unknown_subscription";
-    const tier = tierById(s.tier);
+    // A plan switch scheduled on Manage Pack Pass takes effect with the first payment at the new price.
+    const switched = tierById(input.tier);
+    const tier = switched && switched.id !== s.tier && switched.cents === input.cents ? switched : tierById(s.tier);
     if (!tier) return "rejected:unknown_tier";
     const prior = await tx.siteSubscriptionPayment.findUnique({ where: { paymentId: input.paymentId } });
     if (prior) return "replay";
@@ -150,7 +152,7 @@ export async function creditSubscriptionPayment(
     await applyLedger(tx, { customerId: s.customerId, delta: paid, kind: "SUBSCRIPTION", idempotencyKey: `sub:${pay.id}:paid`, ref: input.paymentId, note: `${PLAN.name} ${tier.name} monthly Cardbits` });
     if (bonus > 0)
       await applyLedger(tx, { customerId: s.customerId, delta: bonus, kind: "BONUS", idempotencyKey: `sub:${pay.id}:bonus`, ref: input.paymentId, note: `${PLAN.name} ${tier.name} bonus` });
-    await tx.siteSubscription.update({ where: { id: s.id }, data: { status: s.status === "CANCELED" ? "CANCELED" : "ACTIVE", currentPeriodEnd: end } });
+    await tx.siteSubscription.update({ where: { id: s.id }, data: { status: s.status === "CANCELED" ? "CANCELED" : "ACTIVE", currentPeriodEnd: end, ...(tier.id !== s.tier ? { tier: tier.id } : {}) } });
     return "credited";
   });
 }

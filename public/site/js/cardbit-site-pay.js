@@ -8,7 +8,7 @@
  *   CardbitPay.mount(root, pay, hooks)
  *     root: element holding [data-cbx-express] > [data-cbx-express-el], [data-cbx-card] (with [data-cbx-loading])
  *           and the Pay button [data-cbx-pay]
- *     pay:  { clientSecret, publishableKey, returnUrl }
+ *     pay:  { clientSecret, publishableKey, returnUrl, mode? }  (mode 'setup' saves a card without charging)
  *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid() }
  */
 (() => {
@@ -76,7 +76,8 @@
     // page to read the total before confirming.
     const confirm = opts => {
       const session = actions.getSession();
-      if (!session?.total?.total?.amount) throw new Error('Checkout total unavailable');
+      // Setup mode (saving a new card on Manage Pack Pass) has a $0 total; payments must show a real one.
+      if (pay.mode !== 'setup' && !session?.total?.total?.amount) throw new Error('Checkout total unavailable');
       return actions.confirm({ ...opts, redirect: 'if_required' });
     };
     const finish = result => {

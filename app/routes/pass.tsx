@@ -1,7 +1,7 @@
 // Monthly plans page (standalone site; customer-facing name lives in site/play/plan-brand.ts). GET shows plans and the customer's plan; POST
 // subscribes (Stripe Billing when SITE_PASS_PROVIDER=stripe: paid right on this page with Stripe Elements when
 // SITE_STRIPE_PUBLISHABLE_KEY is set and JavaScript runs, else Stripe's hosted page; otherwise Coinflow), cancels
-// renewal, or opens Stripe's billing portal. 404 unless CARDBIT_SITE=on.
+// renewal (Coinflow plans); Stripe plans are managed on /pass/manage. 404 unless CARDBIT_SITE=on.
 // While SITE_SUBSCRIPTIONS is off (or the processor isn't set up) the page shows "Coming Soon".
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -93,9 +93,11 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     : live && v.current
     ? `<div class="mybox"><div class="sum"><span>Your Plan</span><b>${esc(tierById(v.current.tier)?.name || v.current.tier)} · ${esc(v.current.status === "PAST_DUE" ? "Payment Retrying" : v.current.status === "PENDING" ? "Activating" : "Active")}</b></div>
        ${v.current.currentPeriodEnd ? `<p class="fine">Renews ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>` : ""}
-       <form method="post"><button class="btn ghost" name="op" value="cancel">Cancel Renewal</button>${v.current.provider === "stripe" ? ` <button class="btn ghost" name="op" value="portal">Manage Billing</button>` : ""}</form><p class="fine">Perks last until the end of the month you paid for.${v.current.provider === "stripe" ? " Manage Billing opens Stripe's secure page to update your card or see receipts." : ""}</p></div>`
+       ${v.current.provider === "stripe"
+         ? `<a class="btn" href="${PATH}/manage">Manage Plan</a><p class="fine">Change your card or plan, see receipts, or cancel renewal.</p></div>`
+         : `<form method="post"><button class="btn ghost" name="op" value="cancel">Cancel Renewal</button></form><p class="fine">Perks last until the end of the month you paid for.</p></div>`}`
     : v.current?.status === "CANCELED" && v.perksTier && v.current.currentPeriodEnd
-      ? `<p class="note">Your ${esc(tierById(v.perksTier)?.name || "")} perks last until ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>${v.current.provider === "stripe" ? `<form method="post" class="mybox"><button class="btn ghost" name="op" value="portal">Manage Billing</button><p class="fine">Changed your mind? Renew from Manage Billing, or see past receipts.</p></form>` : ""}`
+      ? `<p class="note">Your ${esc(tierById(v.perksTier)?.name || "")} perks last until ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>${v.current.provider === "stripe" ? `<div class="mybox"><a class="btn ghost" href="${PATH}/manage">Manage Plan</a><p class="fine">Changed your mind? Turn renewal back on from Manage Plan, or see past receipts.</p></div>` : ""}`
       : "";
   return simplePage(
     PLAN.name,

@@ -30,7 +30,7 @@
     r.className = 'cb-play-link cb-ghost';
     r.textContent = 'Redeem a Code';
     d.insertAdjacentElement('beforebegin', r);
-    // Pack Pass: join, cancel renewal or Manage Billing (Stripe's billing portal) live on the plan page.
+    // Pack Pass: join, cancel renewal or Manage Plan (/pass/manage) live on the plan page.
     const plan = window.cardbitPlan || { name: 'Pack Pass', path: '/pass' };
     const p = document.createElement('a');
     p.href = plan.path;
