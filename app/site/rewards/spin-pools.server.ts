@@ -24,7 +24,7 @@ export const SPIN_CARD_CAP_BITS: Record<string, number> = {
   cobalt: 5000,
   holo: 10000,
 };
-/** Official Rules C4: total value of all card prizes during the Promotion Period ($4,900). */
+/** Official Rules C4: total value of all card prizes during the Program Period ($4,900). */
 export const SPIN_TOTAL_CAP_BITS = 490_000;
 
 async function lockPool(tx: Tx, packId: string) {
