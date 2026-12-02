@@ -177,13 +177,14 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const openingPack = new Map(openings.map((o) => [o.id, o.packId]));
   const rulesFor = (c: SiteCopy) => packRules.get((c.openingId && openingPack.get(c.openingId)) || c.packId || "") ?? DEFAULT_TIERS;
   const buybackBonus = await buybackBonusFor(db, customer.id); // Pack Pass Ultimate: +5% Cardbits on buyback offers
-  const withBonus = (v: ReturnType<typeof cardView>) => {
-    const offer = memberBuyback(v.buybackBits, buybackBonus, v.retailBits);
+  // Bonus cap = the higher of the copy's stored price and the current price, so an outdated stored price can't eat the bonus (Dec 1 2026).
+  const withBonus = (v: ReturnType<typeof cardView>, current?: number | null) => {
+    const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
     // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
     return offer === v.buybackBits ? v : { ...v, buybackBits: offer, cardbitValue: offer ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0) };
   };
   const copyView = (c: SiteCopy, p: Prices) => ({
-    ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c))),
+    ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c)), p.get(pk(c))?.retailBits),
     physicalCopyId: singleKey(c),
     cardId: singleKey(c),
     status: c.ownerId === customer.id ? (c.status === "VAULTED" ? "held" : c.status === "SHIP_LOCKED" ? "shipping" : c.status === "SHIPPED" ? "shipped" : "returned") : "returned",
@@ -319,7 +320,9 @@ async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: numb
     throw new StoreError("no_offer", "No current buyback offer for this copy.");
   }
   // Pack Pass Ultimate: +5% Cardbits on the offer (same rule the vault view shows).
-  return { copy: c, offer: memberBuyback(base, bonus, retailNow)! };
+  // Cap the bonus at the higher of the stored and current price (an outdated stored price must not cancel it; Dec 1 2026).
+  const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
+  return { copy: c, offer: memberBuyback(base, bonus, capAt)! };
 }
 
 async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number }, ledgerKey: string) {
