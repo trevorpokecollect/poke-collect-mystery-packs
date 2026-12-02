@@ -42,7 +42,7 @@ if (-not (Test-Path $envFile)) {
   $bytes = New-Object byte[] 36
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   $tok = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
-  @("SITE_URL=$SiteUrl", "SLAB_RENDER_WORKER_TOKEN=$tok", "WORKER_NAME=$WorkerName", "RENDER_SIZE=1080", "RENDER_SAMPLES=64",
+  @("SITE_URL=$SiteUrl", "SLAB_RENDER_WORKER_TOKEN=$tok", "WORKER_NAME=$WorkerName", "RENDER_SIZE=1080", "RENDER_SAMPLES=128",
     "RENDER_SECONDS=10", "RENDER_FPS=30", "RENDER_DEVICE=auto") | Set-Content -Encoding UTF8 $envFile
   # only this Windows user can read the token file
   icacls $envFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null

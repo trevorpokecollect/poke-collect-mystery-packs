@@ -8,7 +8,7 @@ Config: worker.env next to this file (KEY=VALUE lines):
     SITE_URL=https://cardbit.com
     SLAB_RENDER_WORKER_TOKEN=...      (same value as the app-site Railway variable; never share it)
     WORKER_NAME=trevor-pc
-    RENDER_SIZE=1080  RENDER_SAMPLES=64  RENDER_SECONDS=10  RENDER_FPS=30  RENDER_DEVICE=auto
+    RENDER_SIZE=1080  RENDER_SAMPLES=128  RENDER_SECONDS=10  RENDER_FPS=30  RENDER_DEVICE=auto
 Run: python worker.py            (or pythonw worker.py for no console window)
      python worker.py --once     (handle at most one job, then exit; for testing)
 """
@@ -30,11 +30,11 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2026-12-02"
+VERSION = "2026-12-02b"
 
 
 def load_env():
-    cfg = {"SITE_URL": "https://cardbit.com", "WORKER_NAME": "render-pc", "RENDER_SIZE": "1080", "RENDER_SAMPLES": "64",
+    cfg = {"SITE_URL": "https://cardbit.com", "WORKER_NAME": "render-pc", "RENDER_SIZE": "1080", "RENDER_SAMPLES": "128",
            "RENDER_SECONDS": "10", "RENDER_FPS": "30", "RENDER_DEVICE": "auto", "POLL_SECONDS": "20"}
     path = os.path.join(HERE, "worker.env")
     if os.path.exists(path):
@@ -200,7 +200,7 @@ def render(job):
         out = os.path.join(folder, "out")
         cmd = [sys.executable.replace("pythonw.exe", "python.exe"), os.path.join(HERE, "render_slab.py"), "--front", front, "--back", back, "--out", out,
                "--size", CFG["RENDER_SIZE"], "--samples", CFG["RENDER_SAMPLES"], "--seconds", CFG["RENDER_SECONDS"],
-               "--fps", CFG["RENDER_FPS"], "--device", CFG["RENDER_DEVICE"]]
+               "--fps", CFG["RENDER_FPS"], "--device", CFG["RENDER_DEVICE"], "--grader", job.get("grader") or "PSA"]
         log.info("rendering %s %s %s", job["grader"], job["cert"], job["id"])
         flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=flags)

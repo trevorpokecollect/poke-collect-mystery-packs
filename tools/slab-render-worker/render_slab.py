@@ -7,7 +7,7 @@ poster still.
 Run with Blender's Python (the `bpy` wheel or `blender -b -P render_slab.py -- ...`):
 
     python render_slab.py --front front.jpg --back back.jpg --out out_dir \
-        [--size 1080] [--seconds 10] [--fps 30] [--samples 64] [--device auto|optix|cuda|cpu]
+        [--size 1080] [--seconds 10] [--fps 30] [--samples 128] [--grader PSA|CGC|BGS|SGC|TAG] [--device auto|optix|cuda|cpu]
 
 Outputs in out_dir: turntable.mp4 (H.264, loops seamlessly), poster.jpg (front view).
 """
@@ -36,8 +36,9 @@ def parse_args():
     p.add_argument("--size", type=int, default=1080)
     p.add_argument("--seconds", type=float, default=10.0)
     p.add_argument("--fps", type=int, default=30)
-    p.add_argument("--samples", type=int, default=64)
+    p.add_argument("--samples", type=int, default=128)
     p.add_argument("--device", default="auto")
+    p.add_argument("--grader", default="PSA", help="PSA, CGC, BGS, SGC, TAG or OTHER: picks the holder size")
     p.add_argument("--still-only", action="store_true", help="render poster only (for quick checks)")
     p.add_argument("--frames", type=str, default="", help="comma list of frame numbers to render as PNGs (debug)")
     return p.parse_args(argv)
@@ -120,11 +121,12 @@ def acrylic_material():
     m, n, l = mat("Cardbit Acrylic")
     b = principled(n)
     b.inputs["Base Color"].default_value = (0.92, 0.97, 1.0, 1)
-    b.inputs["Roughness"].default_value = 0.02
+    # a touch of roughness: a perfect mirror turns the thin bevels into sparkling, flickering edges as the slab turns
+    b.inputs["Roughness"].default_value = 0.06
     b.inputs["IOR"].default_value = 1.49
     b.inputs["Transmission Weight"].default_value = 1.0
-    b.inputs["Coat Weight"].default_value = 0.35
-    b.inputs["Coat Roughness"].default_value = 0.03
+    b.inputs["Coat Weight"].default_value = 0.25
+    b.inputs["Coat Roughness"].default_value = 0.07
     return m
 
 
@@ -133,7 +135,7 @@ def edge_material():
     m, n, l = mat("Cardbit Slab Edge")
     b = principled(n)
     b.inputs["Base Color"].default_value = (0.35, 0.42, 0.46, 1)
-    b.inputs["Roughness"].default_value = 0.08
+    b.inputs["Roughness"].default_value = 0.2
     b.inputs["IOR"].default_value = 1.49
     b.inputs["Transmission Weight"].default_value = 0.85
     return m
@@ -266,12 +268,32 @@ def add_plane(name, size_x, size_y, location, rotation, material):
     return o
 
 
-def build_slab(front, back):
+# Outer holder sizes in metres (width, height, thickness, corner bevel), from the graders' published holder sizes,
+# rounded. The label and card come from the photos, so the shape only has to match the holder's proportions.
+SLAB_PROFILES = {
+    "PSA": (0.0841, 0.1365, 0.0068, 0.0036),
+    "CGC": (0.0889, 0.1397, 0.0076, 0.0048),
+    "BGS": (0.0889, 0.1410, 0.0090, 0.0030),
+    "SGC": (0.0857, 0.1403, 0.0070, 0.0036),
+    "TAG": (0.0857, 0.1384, 0.0072, 0.0044),
+}
+SLAB_PROFILES["OTHER"] = SLAB_PROFILES["PSA"]
+
+
+def slab_size(grader, photo_aspect):
+    W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
+    # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
+    # so the picture isn't stretched.
+    if abs(photo_aspect / (W / H) - 1) > 0.06:
+        W = H * photo_aspect
+    return W, H, T, R
+
+
+def build_slab(front, back, grader="PSA"):
     f_img, f_crop, f_aspect = front
     b_img, b_crop, _ = back
-    H = 0.1365  # PSA slab is about 136.5 mm tall; width follows the photo
-    W = H * f_aspect
-    T = 0.0075
+    W, H, T, R = slab_size(grader, f_aspect)
+    print(f"[cardbit-slab] holder {grader}: {W * 1000:.1f} x {H * 1000:.1f} x {T * 1000:.1f} mm", flush=True)
     root = bpy.data.objects.new("Slab", None)
     bpy.context.scene.collection.objects.link(root)
 
@@ -281,7 +303,7 @@ def build_slab(front, back):
     shell.name = "SlabShell"
     shell.scale = (W, T, H)
     bpy.ops.object.transform_apply(scale=True)
-    bev = shell.modifiers.new("bevel", "BEVEL"); bev.width = 0.0032; bev.segments = 6; bev.limit_method = "NONE"
+    bev = shell.modifiers.new("bevel", "BEVEL"); bev.width = R; bev.segments = 10; bev.limit_method = "NONE"
     shell.data.materials.append(acrylic_material())
     shell.visible_shadow = False  # let light reach the photos inside the acrylic
     bpy.ops.object.shade_smooth()
@@ -400,7 +422,13 @@ def setup_render(args):
     scene.render.engine = "CYCLES"
     cy = scene.cycles
     cy.samples = args.samples
+    cy.use_adaptive_sampling = True
+    cy.adaptive_threshold = 0.006
     cy.use_denoising = True
+    # tame fireflies on the acrylic edges (the main source of frame-to-frame shimmer)
+    cy.sample_clamp_direct = 12.0
+    cy.sample_clamp_indirect = 2.5
+    scene.render.filter_size = 1.8
     cy.max_bounces = 10
     cy.transmission_bounces = 10
     cy.glossy_bounces = 6
@@ -413,7 +441,14 @@ def setup_render(args):
     device = pick_device(args.device)
     cy.device = "GPU" if device != "CPU" else "CPU"
     if device != "CPU":
-        cy.denoiser = "OPTIX" if device == "OPTIX" else "OPENIMAGEDENOISE"
+        # OpenImageDenoise (on the GPU) is steadier from frame to frame than OptiX's denoiser
+        cy.denoiser = "OPENIMAGEDENOISE"
+        if hasattr(cy, "denoising_use_gpu"):
+            cy.denoising_use_gpu = True
+    cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    cy.denoising_prefilter = "ACCURATE"
+    if hasattr(cy, "denoising_quality"):
+        cy.denoising_quality = "HIGH"
     print(f"[cardbit-slab] device={device}", flush=True)
 
 
@@ -445,7 +480,7 @@ def main():
     reset()
     front = load_trimmed(args.front, "front")
     back = load_trimmed(args.back, "back")
-    root, W, H = build_slab(front, back)
+    root, W, H = build_slab(front, back, args.grader)
     build_world_and_stage(H)
     setup_camera(H, args.size)
     frames = int(round(args.seconds * args.fps))
