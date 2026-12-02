@@ -1405,7 +1405,7 @@ model SiteLedger {
   customerId     String
   delta          Int
   balanceAfter   Int
-  kind           String // TOPUP | BONUS | PACK | SINGLE | BUYBACK | SHIPPING | REFUND | CHARGEBACK | ADJUST | REWARD | SUBSCRIPTION
+  kind           String // TOPUP | BONUS | PACK | SINGLE | BUYBACK | SHIPPING | REFUND | CHARGEBACK | ADJUST | REWARD | SUBSCRIPTION | BUYLIST
   ref            String?
   idempotencyKey String   @unique
   note           String?

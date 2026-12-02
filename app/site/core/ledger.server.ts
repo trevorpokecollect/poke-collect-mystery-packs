@@ -14,7 +14,8 @@ export type LedgerKind =
   | "CHARGEBACK"
   | "ADJUST"
   | "REWARD"
-  | "SUBSCRIPTION";
+  | "SUBSCRIPTION"
+  | "BUYLIST"; // Cardbits paid out by Poke-Collect's buylist (app/site/payments/pc-buylist.server.ts)
 
 export class InsufficientCardbits extends Error {
   code = "insufficient_bits";

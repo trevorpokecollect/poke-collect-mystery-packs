@@ -16,6 +16,7 @@
 // POST {op:"pack-limited", packId, until|null, label?}                       → marks a pack Limited until a date (or clears it)
 // POST {op:"refund-payment", type:"TOPUP"|"PASS", id, cents?, reason, requestId} → Stripe refund {refundId, cents, status}; the webhook takes the Cardbits back
 // POST {op:"nexus"}                                                        → sales tax economic nexus report
+// POST {op:"pc-buylist-credits", from, to}                                   → Cardbits paid by Poke-Collect's buylist (invoice credits)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -23,6 +24,7 @@ import {
   AdminError, addOrderNote, adjustBalance, cancelPlan, closeAccount, customerStaffActions, eraseCustomer, exportCustomer, orderDetail, reopenAccount, reversePack, reverseSingle,
 } from "../site/core/admin-desk.server";
 import { nexusReport } from "../site/core/nexus.server";
+import { buylistCredits } from "../site/payments/pc-buylist.server";
 import { EventError, createEvent, endEvent, listEvents, setPackLimited } from "../site/engage/events.server";
 import { cancelAtProcessor } from "../site/payments/stripe-subscriptions.server";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
@@ -86,6 +88,11 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       case "nexus":
         return ok(await nexusReport(db));
+      case "pc-buylist-credits": {
+        const from = new Date(String(b.from)), to = new Date(String(b.to));
+        if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
+        return ok({ credits: await buylistCredits(db, from, to) });
+      }
     }
   } catch (e) {
     if (e instanceof AdminError) return Response.json({ error: e.message }, { status: e.status, headers });
