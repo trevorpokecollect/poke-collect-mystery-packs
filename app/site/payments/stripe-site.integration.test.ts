@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { balanceOf } from "../core/ledger.server";
 import { topupPackage } from "./coinflow.server";
-import { handleSiteStripeEvent, siteStripeConfig, topupProvider } from "./stripe-site.server";
+import { handleSiteStripeEvent, siteStripeConfig, syncStripeTopup, topupProvider } from "./stripe-site.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -44,6 +44,21 @@ describe.skipIf(!url)("site stripe events", () => {
     const refund = { livemode: false, type: "charge.refunded", data: { object: { payment_intent: "pi_1", amount_refunded: 10000 }, previous_attributes: { amount_refunded: 0 } } } as never;
     expect(await handleSiteStripeEvent({ db }, stripe, config, refund)).toBe("refunded");
     expect(await balanceOf(db, customerId)).toBe(0);
+  });
+
+  it("sync after paying in the window: credits only a paid session for this top-up, once", async () => {
+    const env = { SITE_STRIPE_SECRET_KEY: "sk_test_x", SITE_STRIPE_WEBHOOK_SECRET: "whsec_x" } as never;
+    const t = await db.siteTopup.create({ data: { customerId, ...topupPackage(1000)!, provider: "stripe", billingState: "TX", billingZip: "75001" } });
+    const other = await db.siteTopup.create({ data: { customerId, ...topupPackage(1000)!, provider: "stripe", billingState: "TX", billingZip: "75001" } });
+    const session: Record<string, unknown> = { id: "cs_test_9", livemode: false, status: "open", payment_status: "unpaid", mode: "payment", currency: "usd", amount_total: 1000, payment_intent: "pi_9", metadata: { topupId: t.id, customerId, site: "cardbit-site" } };
+    const stripe = { checkout: { sessions: { retrieve: async () => session } } } as never;
+    expect(await syncStripeTopup({ db }, "cs_test_9", t.id, env, stripe)).toBe(false); // not paid yet
+    Object.assign(session, { status: "complete", payment_status: "paid" });
+    expect(await syncStripeTopup({ db }, "cs_test_9", other.id, env, stripe)).toBe(false); // session is for another top-up
+    expect(await syncStripeTopup({ db }, "cs_test_9", t.id, env, stripe)).toBe(true);
+    expect(await syncStripeTopup({ db }, "cs_test_9", t.id, env, stripe)).toBe(true); // replay is harmless
+    expect(await balanceOf(db, customerId)).toBe(1000);
+    expect((await db.siteTopup.findUniqueOrThrow({ where: { id: other.id } })).status).toBe("PENDING");
   });
 
   it("ignores events from the other mode and unpaid sessions", async () => {

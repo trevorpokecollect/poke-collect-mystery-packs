@@ -199,7 +199,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       }
       if (d.webhookInfo?.customerId && d.webhookInfo.customerId !== t.customerId) return "rejected:customer_mismatch";
       await tx.siteTopup.update({ where: { id: t.id }, data: { status: "CREDITED", paymentId: d.id } });
-      await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: "Coinflow card top-up" });
+      await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: t.provider === "stripe" ? "Stripe top-up" : "Coinflow card top-up" });
       if (t.bonusBits > 0)
         await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits

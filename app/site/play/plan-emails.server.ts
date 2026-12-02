@@ -2,6 +2,7 @@
 // and renewal-canceled notice. Sent once each through the outbox's dedupe key; a failure never breaks
 // the webhook or the customer's cancel.
 import type { PrismaClient } from "@prisma/client";
+import { paymentLabelFor } from "../payments/receipts.server";
 import { balanceOf } from "../core/ledger.server";
 import { mailerFromEnv } from "../email/mailer.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
@@ -30,6 +31,7 @@ export async function sendPlanPaymentEmail(db: PrismaClient, paymentId: string, 
       bonusBits: p.bonusBits,
       balanceBits: balance,
       renewsAt: p.periodEnd.toISOString(),
+      paymentLabel: paymentLabelFor(p.subscription.provider),
     }, p.id);
   } catch (e) {
     console.error("[site] plan payment email failed", paymentId, e);

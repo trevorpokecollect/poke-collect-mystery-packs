@@ -193,6 +193,7 @@
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }
     if (await needsAge()) { agePrompt(() => buy(amount)); return; }
     if (PACKAGES.some(p => p.bits === Number(amount))) buyState.amount = Number(amount);
+    try { window.CardbitPay?.preload(); } catch {} // fetch Stripe.js while they pick an amount
     const billing = local.get(BILLING_KEY) || {};
     const bal = balance();
     const tiles = PACKAGES.map(p =>
@@ -280,7 +281,10 @@
     const me = open('Confirming Payment',
       head('Payment Received', 'Adding Your Cardbits…', 'This Takes a Few Seconds.', false) +
       '<p class="cbx-loading" role="status"><span class="cbx-spin" aria-hidden="true"></span>Confirming With Our Payment Processor…</p>', 'cbx-buy');
-    const url = '/checkout/cardbits/return?topup=' + encodeURIComponent(pay.topupId);
+    // cs = the Checkout Session id (public part of the client secret): lets the server ask Stripe directly
+    // instead of waiting for the webhook, so Cardbits land a few seconds sooner.
+    const cs = String(pay.clientSecret || '').split('_secret_')[0];
+    const url = '/checkout/cardbits/return?topup=' + encodeURIComponent(pay.topupId) + (cs.startsWith('cs_') ? '&cs=' + encodeURIComponent(cs) : '');
     const started = Date.now();
     let last = null;
     while (Date.now() - started < 60000 && dlg === me) {
@@ -289,7 +293,7 @@
         last = await res.json();
         if (last.status !== 'PENDING') break;
       } catch {}
-      await new Promise(r => setTimeout(r, 1500));
+      await new Promise(r => setTimeout(r, 1000));
     }
     if (dlg !== me) return; // closed while confirming: the webhook still adds the Cardbits
     if (last?.status === 'CREDITED') {

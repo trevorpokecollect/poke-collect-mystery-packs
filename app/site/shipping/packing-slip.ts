@@ -39,6 +39,6 @@ td.n{width:28px;color:${BRAND.muted}} td.img{width:44px} td.img img{display:bloc
 <div class="muted">Shipment ${esc(s.id)}<br>Requested ${esc(s.createdAt.toISOString().slice(0, 10))} · Ship by ${esc(shipBy)} UTC</div></div>
 <div class="addr"><strong>Ship To</strong><br>${esc(a.name)}<br>${esc(a.street1)}${a.street2 ? `<br>${esc(a.street2)}` : ""}<br>${esc(a.city)}, ${esc(a.state)} ${esc(a.zip)}</div></div>
 <table><thead><tr><th>#</th><th></th><th>Card</th><th>Location</th><th>✓</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="foot">${s.cardCount} card${s.cardCount === 1 ? "" : "s"} · Shipping: ${esc(fee)}${tracking}<br>Every card is guaranteed authentic. Questions: hello@cardbit.com</div>
+<div class="foot">${s.cardCount} card${s.cardCount === 1 ? "" : "s"} · Shipping: ${esc(fee)}${tracking}<br>Every card is guaranteed authentic. Questions: support@cardbit.com</div>
 </body></html>`;
 }

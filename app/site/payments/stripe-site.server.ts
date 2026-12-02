@@ -104,6 +104,23 @@ async function radarRisk(stripe: Partial<Pick<Stripe, "paymentIntents">>, paymen
 
 const pi = (v: string | { id: string } | null | undefined) => (typeof v === "string" ? v : v?.id) || null;
 
+/**
+ * Checks one Checkout Session with Stripe right after the shopper paid in the window, so Cardbits land without
+ * waiting for the webhook. Only credits when Stripe says the session belongs to this top-up and is paid; the
+ * credit itself is the webhook's once-only path. Returns true when it ran the credit path.
+ */
+export async function syncStripeTopup(deps: WebhookDeps, sessionId: string, topupId: string, env: Env = process.env, client?: Pick<Stripe, "checkout"> & Partial<Pick<Stripe, "paymentIntents">>) {
+  const config = siteStripeConfig(env);
+  if (!config) return false;
+  const stripe = client ?? siteStripe(config);
+  const s = await stripe.checkout.sessions.retrieve(sessionId);
+  if (s.metadata?.topupId !== topupId || s.livemode !== config.live) return false;
+  if (s.status !== "complete" || s.payment_status !== "paid") return false;
+  const event = { type: "checkout.session.completed", livemode: config.live, data: { object: { id: s.id } } } as unknown as Stripe.Event;
+  await handleSiteStripeEvent(deps, stripe, config, event);
+  return true;
+}
+
 /** Handles one signature-verified Stripe event for site top-ups. Safe to replay. */
 export async function handleSiteStripeEvent(
   deps: WebhookDeps,

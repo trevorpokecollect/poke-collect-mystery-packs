@@ -1,8 +1,8 @@
 // Transactional email transport for the standalone site. Resend over HTTP (same provider the
 // giveaway mailer uses), with its own keys so the site never shares the giveaway sender.
 //   CARDBIT_SITE_RESEND_API_KEY   re_…   (Resend → API Keys, "Sending access", domain cardbit.com)
-//   CARDBIT_SITE_MAIL_FROM        "Cardbit <hello@cardbit.com>"
-//   CARDBIT_SITE_MAIL_REPLY_TO    optional, defaults to hello@cardbit.com
+//   CARDBIT_SITE_MAIL_FROM        "Cardbit <support@cardbit.com>"
+//   CARDBIT_SITE_MAIL_REPLY_TO    optional, defaults to support@cardbit.com
 // Without a key the message is logged (local dev / tests).
 
 export type OutgoingMail = {
@@ -31,8 +31,8 @@ export interface Mailer {
 
 export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch): Mailer {
   const key = env.CARDBIT_SITE_RESEND_API_KEY;
-  const from = env.CARDBIT_SITE_MAIL_FROM || "Cardbit <hello@cardbit.com>";
-  const replyTo = env.CARDBIT_SITE_MAIL_REPLY_TO || "hello@cardbit.com";
+  const from = env.CARDBIT_SITE_MAIL_FROM || "Cardbit <support@cardbit.com>";
+  const replyTo = env.CARDBIT_SITE_MAIL_REPLY_TO || "support@cardbit.com";
   return key ? new ResendMailer(key, from, replyTo, fetcher) : new LogMailer();
 }
 

@@ -1,7 +1,26 @@
 // Cardbit transactional email templates. Table layout + inline styles for mail clients.
 // Copy rules: "Cardbits" in customer copy, Title Case headings and buttons, no retail values.
 
-import { BRAND, bits, esc, siteUrl, usd } from "../brand/html";
+import { bits, esc, siteUrl, usd } from "../brand/html";
+
+// Site-matched dark palette, same as the restyled Klaviyo emails (near-black teal, Latch cyan, apricot).
+// Keys mirror the site BRAND object so the templates below read the same.
+const BRAND = {
+  bg: "#0b1114",
+  panel: "#161e21",
+  chip: "#101619",
+  cobalt: "#00e6e1", // accent + button (cyan)
+  onAccent: "#062022",
+  apricot: "#FFB65C",
+  navy: "#f6faf9", // headings / strong text
+  ink: "#d4e0df", // body text
+  muted: "#8fa0a2",
+  label: "#b6c4c5",
+  line: "#2c3a3d",
+  ivory: "#101619", // inset boxes (sign-in code)
+  heading: "'Outfit','Trebuchet MS',Arial,sans-serif",
+  body: "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',Verdana,Arial,sans-serif",
+};
 import { PLAN } from "../play/plan-brand";
 import { trustpilotConfig } from "../engage/review-ask.server";
 
@@ -51,6 +70,7 @@ export type EmailData = {
     bonusBits: number;
     balanceBits: number;
     renewsAt: string;
+    paymentLabel?: string;
   };
   plan_canceled: { tierName: string; perksUntil: string | null; byBreak: boolean };
   /** F2: a Want List card is back in a pack pool or the Card Shop. */
@@ -73,28 +93,40 @@ function layout(opts: {
   cta?: { label: string; href: string };
   footnote?: string;
 }) {
+  const base = siteUrl();
   const cta = opts.cta
-    ? `<tr><td style="padding:8px 32px 28px"><a href="${esc(opts.cta.href)}" style="display:inline-block;background:${BRAND.cobalt};color:#fff;font-family:${BRAND.heading};font-weight:800;font-size:16px;text-decoration:none;padding:14px 26px;border-radius:999px">${esc(opts.cta.label)}</a></td></tr>`
-    : "";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(opts.heading)}</title></head>
-<body style="margin:0;padding:0;background:${BRAND.ivory}">
-<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden">${esc(opts.preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.ivory}"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:18px;overflow:hidden;border:1px solid ${BRAND.line}">
-<tr><td style="background:${BRAND.navy};padding:22px 32px">
-<span style="font-family:${BRAND.heading};font-weight:800;font-size:28px;letter-spacing:-0.5px;color:#fff">cardbit</span>
-<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${BRAND.apricot};margin-left:4px"></span>
-</td></tr>
-<tr><td style="padding:28px 32px 6px"><h1 style="margin:0;font-family:${BRAND.heading};font-weight:800;font-size:26px;line-height:1.2;color:${BRAND.navy}">${esc(opts.heading)}</h1></td></tr>
-<tr><td style="padding:10px 32px 14px;font-family:${BRAND.body};font-size:16px;line-height:1.55;color:${BRAND.ink}">${opts.intro}</td></tr>
-<tr><td style="padding:0 32px 14px;font-family:${BRAND.body};font-size:15px;line-height:1.5;color:${BRAND.ink}">${opts.body}</td></tr>
+    ? `<tr><td class="pad" style="padding:6px 32px 30px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="btn" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(opts.cta.href)}" style="display:inline-block;padding:15px 26px;font-family:${BRAND.heading};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${esc(opts.cta.label)}</a></td></tr></table></td></tr>`
+    : `<tr><td style="height:18px;font-size:0;line-height:0">&nbsp;</td></tr>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(opts.heading)}</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap');
+html,body{margin:0!important;padding:0!important;background:${BRAND.bg}}
+table{border-spacing:0;mso-table-lspace:0pt;mso-table-rspace:0pt}
+img{border:0;outline:none;display:block;height:auto}
+a{color:${BRAND.cobalt}}
+@media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:30px!important;line-height:34px!important}.btn,.btn a{display:block!important;text-align:center!important}}
+</style></head>
+<body style="margin:0;padding:0;background:${BRAND.bg}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(opts.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
+<tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td align="left"><a href="${esc(base)}/"><img src="${esc(base)}/site/assets/email/cardbit-email-logo-dark.png" width="150" height="30" alt="cardbit" style="width:150px;height:30px"></a></td>
+<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${BRAND.heading};font-weight:800;font-size:13px;text-decoration:none">Visit Cardbit</a></td>
+</tr></table></td></tr>
+<tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td class="pad" style="padding:30px 32px 0"><h1 class="h1" style="margin:0 0 12px;font-family:${BRAND.heading};font-weight:800;font-size:36px;line-height:40px;letter-spacing:-0.5px;color:${BRAND.navy}">${esc(opts.heading)}</h1></td></tr>
+<tr><td class="pad" style="padding:0 32px 18px;font-family:${BRAND.body};font-size:17px;line-height:27px;color:${BRAND.ink}">${opts.intro}</td></tr>
+<tr><td class="pad" style="padding:0 32px 14px;font-family:${BRAND.body};font-size:15px;line-height:23px;color:${BRAND.ink}">${opts.body}</td></tr>
 ${cta}
-<tr><td style="padding:18px 32px 26px;border-top:1px solid ${BRAND.line};font-family:${BRAND.body};font-size:12px;line-height:1.5;color:${BRAND.muted}">${opts.footnote ? `${opts.footnote}<br><br>` : ""}Cardbit LLC · Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:hello@cardbit.com" style="color:${BRAND.cobalt}">hello@cardbit.com</a>.</td></tr>
+</table></td></tr>
+<tr><td class="pad" align="center" style="padding:26px 28px 0;font-family:${BRAND.body};font-size:12px;line-height:19px;color:${BRAND.muted}">${opts.footnote ? `${opts.footnote}<br><br>` : ""}Cardbit LLC &middot; Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 const row = (left: string, right: string, strong = false) =>
-  `<tr><td style="padding:8px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-size:15px;color:${BRAND.ink}">${left}</td><td align="right" style="padding:8px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? BRAND.heading : BRAND.body};font-weight:${strong ? 800 : 400};font-size:15px;color:${BRAND.navy};white-space:nowrap">${right}</td></tr>`;
+  `<tr><td style="padding:11px 12px 11px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-weight:700;font-size:14px;color:${BRAND.label}">${left}</td><td align="right" style="padding:11px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? BRAND.heading : BRAND.body};font-weight:${strong ? 800 : 400};font-size:15px;color:${BRAND.navy};white-space:nowrap">${right}</td></tr>`;
 const table = (rows: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows}</table>`;
 const list = (items: string[], max = 40) => {
@@ -108,7 +140,7 @@ const addressText = (a: EmailAddress) =>
   `${a.name}\n${a.street1}${a.street2 ? `\n${a.street2}` : ""}\n${a.city}, ${a.state} ${a.zip}`;
 const carrierName = (c: string) =>
   ({ usps: "USPS", ups: "UPS", fedex: "FedEx", dhl_express: "DHL Express" })[c.toLowerCase()] ?? c.toUpperCase();
-const textFooter = "\n\n—\nCardbit LLC · Hosted by Poke-Collect.\nQuestions? Reply or write to hello@cardbit.com.";
+const textFooter = "\n\n—\nCardbit LLC · Hosted by Poke-Collect.\nQuestions? Reply or write to support@cardbit.com.";
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
     timeZone: "America/Chicago",
@@ -163,7 +195,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: "Cardbits Added",
           intro: `Thanks for topping up. Your Cardbits are ready to spend on packs and singles.`,
           body: table(
-            row("Paid", esc(`${usd(d.paidCents)} · ${d.paymentLabel}`)) +
+            row("Paid", esc(usd(d.paidCents))) +
+              row("Payment", esc(d.paymentLabel)) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
               row("New balance", esc(bits(d.balanceBits)), true),
@@ -310,7 +343,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: d.first ? `Welcome to ${plan}` : `${plan} Renewed`,
           intro: d.first ? "Thanks for joining. This month's Cardbits are in your balance and your member perks are on." : "Thanks for staying. This month's Cardbits are in your balance.",
           body: table(
-            row("Paid", esc(`${usd(d.paidCents)} · Card (Coinflow)`)) +
+            row("Paid", esc(usd(d.paidCents))) + row("Payment", esc(d.paymentLabel ?? "Paid Securely Through Stripe")) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
               row("New balance", esc(bits(d.balanceBits)), true) +
@@ -318,7 +351,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">${esc(terms)} Payment ${esc(d.paymentId)}.</p>`,
           cta: { label: "Manage My Plan", href: manage },
         }),
-        text: `${d.first ? `Welcome to ${plan}` : `${plan} renewed`}\n\nPaid: ${usd(d.paidCents)} (Card, Coinflow)\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\nNext renewal: ${renews}\n\n${terms}\nPayment ${d.paymentId}.${textFooter}`,
+        text: `${d.first ? `Welcome to ${plan}` : `${plan} renewed`}\n\nPaid: ${usd(d.paidCents)} (${d.paymentLabel ?? "Paid Securely Through Stripe"})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\nNext renewal: ${renews}\n\n${terms}\nPayment ${d.paymentId}.${textFooter}`,
       };
     }
     case "plan_canceled": {

@@ -127,7 +127,7 @@ describe("email templates", () => {
       expect(r.subject.length).toBeGreaterThan(5);
       expect(r.html).toContain("cardbit");
       expect(r.html).toContain("Hosted by Poke-Collect.");
-      expect(r.text).toContain("hello@cardbit.com");
+      expect(r.text).toContain("support@cardbit.com");
       expect(r.html).not.toMatch(/\$\d+\.\d\d.*retail/i);
       expect(r.html).not.toContain("<ex>");
     });
@@ -163,7 +163,7 @@ describe("Resend mailer", () => {
       calls.push(init);
       return new Response(JSON.stringify({ id: "em_1" }), { status: 200 });
     }) as unknown as typeof fetch;
-    const m = new ResendMailer("re_x", "Cardbit <hello@cardbit.com>", "hello@cardbit.com", ok);
+    const m = new ResendMailer("re_x", "Cardbit <support@cardbit.com>", "support@cardbit.com", ok);
     await expect(m.send({ to: "a@b.co", subject: "s", html: "h", text: "t", idempotencyKey: "k1" })).resolves.toEqual({ id: "em_1" });
     expect((calls[0].headers as Record<string, string>)["Idempotency-Key"]).toBe("k1");
     const bad = (async () => new Response(JSON.stringify({ message: "invalid to" }), { status: 422 })) as unknown as typeof fetch;

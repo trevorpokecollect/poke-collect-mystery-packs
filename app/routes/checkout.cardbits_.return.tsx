@@ -5,6 +5,8 @@ import db from "../db.server";
 import { currentCustomer, safeReturn } from "../site/core/auth.server";
 import { balanceOf } from "../site/core/ledger.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
+import { topupReceiptSender } from "../site/payments/receipts.server";
+import { syncStripeTopup } from "../site/payments/stripe-site.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (process.env.CARDBIT_SITE !== "on") return new Response("Not found", { status: 404 });
@@ -13,7 +15,17 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return new Response(null, { status: 303, headers: { Location: `/sign-in?return_to=${encodeURIComponent(url.pathname + url.search)}` } });
   const id = url.searchParams.get("topup") || "";
-  const t = id ? await db.siteTopup.findFirst({ where: { id, customerId: customer.id } }) : null;
+  let t = id ? await db.siteTopup.findFirst({ where: { id, customerId: customer.id } }) : null;
+  // Paid in the window: ask Stripe about this checkout now instead of waiting for the webhook. The session is
+  // re-read from Stripe with our secret key and credited through the same once-only path as the webhook.
+  const cs = url.searchParams.get("cs") || "";
+  if (t && t.status === "PENDING" && t.provider === "stripe" && /^cs_(live|test)_[A-Za-z0-9]+$/.test(cs)) {
+    try {
+      if (await syncStripeTopup({ db, onCredited: topupReceiptSender() }, cs, t.id)) t = await db.siteTopup.findFirst({ where: { id: t.id } });
+    } catch (e) {
+      console.warn("[site] stripe topup sync failed", (e as Error).message);
+    }
+  }
   // The Buy Cardbits window polls this as JSON after paying in place.
   if ((request.headers.get("accept") || "").includes("application/json")) {
     const body = !t
@@ -32,7 +44,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const adEvent = `<meta name="cb-ad-event" content="${esc(JSON.stringify({ event: "purchase", id: t.id, value: t.cents / 100 }))}">`;
     return htmlResponse(simplePage("Payment", `<h1>Cardbits Added</h1><p class="sub">${total.toLocaleString("en-US")} Cardbits were added. Your balance is ${bal.toLocaleString("en-US")} Cardbits.</p>${back}`, adEvent));
   }
-  if (t.status !== "PENDING") return htmlResponse(simplePage("Payment", `<h1>Payment Update</h1><p class="sub">This payment was reversed. Contact hello@cardbit.com with questions.</p>${back}`));
+  if (t.status !== "PENDING") return htmlResponse(simplePage("Payment", `<h1>Payment Update</h1><p class="sub">This payment was reversed. Contact support@cardbit.com with questions.</p>${back}`));
   const ageMin = (Date.now() - t.createdAt.getTime()) / 60000;
   const wait = ageMin < 15 ? `<meta http-equiv="refresh" content="3">` : "";
   const msg = ageMin < 15

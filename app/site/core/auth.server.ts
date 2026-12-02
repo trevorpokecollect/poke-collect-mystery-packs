@@ -139,7 +139,7 @@ export async function upsertCustomer(
   const email = normalizeEmail(p.email);
   const existing = await db.siteCustomer.findUnique({ where: { email } });
   if (existing) {
-    if (existing.closedAt) throw new SignInError("This account is closed. Contact hello@cardbit.com.");
+    if (existing.closedAt) throw new SignInError("This account is closed. Contact support@cardbit.com.");
     if (p.googleSub && existing.googleSub && existing.googleSub !== p.googleSub)
       throw new SignInError("This email is linked to a different Google account.");
     if ((p.googleSub && !existing.googleSub) || (p.name && !existing.name))

@@ -293,6 +293,7 @@ dialog.paydlg::backdrop{background:#050a0bcc}
         });
     })();
   }
+  window.addEventListener('load', function () { try { window.CardbitPay && window.CardbitPay.preload(); } catch (err) {} });
   form.addEventListener('submit', function (e) {
     if (native) return;
     e.preventDefault();

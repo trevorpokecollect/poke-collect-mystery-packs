@@ -106,5 +106,5 @@
     });
   }
 
-  window.CardbitPay = Object.freeze({ mount });
+  window.CardbitPay = Object.freeze({ mount, preload: () => { loadStripe().catch(() => {}); } });
 })();

@@ -88,7 +88,7 @@ export function fromAddressFromEnv(env: NodeJS.ProcessEnv = process.env): Addres
     zip: env.CARDBIT_SHIP_FROM_ZIP || "",
     country: "US",
     phone: env.CARDBIT_SHIP_FROM_PHONE || "",
-    email: env.CARDBIT_SHIP_FROM_EMAIL || "hello@cardbit.com",
+    email: env.CARDBIT_SHIP_FROM_EMAIL || "support@cardbit.com",
   };
 }
 

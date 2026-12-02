@@ -59,7 +59,7 @@ async function guard(request: Request, amountRaw: string | null, returnTo: strin
   const fail = (error: string, status = 400) => ({ res: blocked(error, returnTo, status), problem: { error, status } });
   const amount = Number(amountRaw);
   if (!topupPackage(amount)) return fail("Choose a Cardbits package.");
-  if (customer.frozenAt || customer.closedAt) return fail("This account can't buy Cardbits right now. Contact hello@cardbit.com.", 403);
+  if (customer.frozenAt || customer.closedAt) return fail("This account can't buy Cardbits right now. Contact support@cardbit.com.", 403);
   try {
     await assertNotPaused(db, customer.id);
     await assertWithinLimits(db, customer.id, "topup", topupPackage(amount)!.cents);
