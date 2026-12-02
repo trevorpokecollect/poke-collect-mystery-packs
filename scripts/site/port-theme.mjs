@@ -537,6 +537,10 @@ for (const name of Object.keys(TOPUP_BONUS)) (name.endsWith('.html') ? PAGE_COPY
 // Exact whole-line [from, to] pairs, applied after the top-up bonus pairs.
 const STRIPE_SHIP_HOLD = JSON.parse(readFileSync(join(here, 'patches/stripe-and-ship-hold.json'), 'utf8'));
 for (const name of Object.keys(STRIPE_SHIP_HOLD)) (name.endsWith('.html') ? PAGE_COPY : PATCHES)[name].push(...STRIPE_SHIP_HOLD[name]);
+// Sell Your Cards (Trevor, Dec 2 2026): cards collectors already own go to Poke-Collect's buylist (PayPal or store
+// credit); How It Works note + FAQ, Policies buyback note. Footer link is in ui-polish.json. Applied last (Last Updated date).
+const SELL_YOUR_CARDS = JSON.parse(readFileSync(join(here, 'patches/sell-your-cards.json'), 'utf8'));
+for (const name of Object.keys(SELL_YOUR_CARDS)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...SELL_YOUR_CARDS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

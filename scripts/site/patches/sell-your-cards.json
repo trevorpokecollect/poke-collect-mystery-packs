@@ -1,0 +1,32 @@
+{
+ "how-it-works.html": [
+  [
+   "      </article>\n    </div>\n  </section><section class=\"hiw-step cb-wrap\" id=\"hiw-sparks\"",
+   "      </article>\n    </div>\n    <div class=\"hiw-note hiw-sellown\" id=\"hiw-sell-own\">\n      <b>Have Cards of Your Own to Sell?</b>\n      <p>Sell Back is for cards in your Vault. To sell Pokémon cards you already own, use the buylist at Poke-Collect, the card shop that hosts Cardbit. You get an offer for each card, send them in, and Poke-Collect pays you by PayPal or Poke-Collect store credit. It's a separate store with its own terms, and it doesn't pay in Cardbits.</p>\n      <a class=\"cb-secondary\" href=\"https://poke-collect.com/apps/buylist\" target=\"_blank\" rel=\"noopener\">Sell on Poke-Collect<span class=\"cb-sr\"> (opens in a new tab)</span></a>\n    </div>\n  </section><section class=\"hiw-step cb-wrap\" id=\"hiw-sparks\""
+  ],
+  [
+   "      <details><summary>How Is a Buyback Offer Decided?</summary>",
+   "      <details><summary>Can I Sell Cards I Already Own?</summary><p>Not on Cardbit. Sell Back buys only cards in your Vault. For cards you already own, use the <a href=\"https://poke-collect.com/apps/buylist\" target=\"_blank\" rel=\"noopener\">Poke-Collect buylist</a>. Poke-Collect, the card shop that hosts Cardbit, makes the offers and pays by PayPal or Poke-Collect store credit under its own terms. Those sales don't pay in Cardbits.</p></details>\n      <details><summary>How Is a Buyback Offer Decided?</summary>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "        <p class=\"cbp-fine\">An offer is not an appraisal or a promise of future value. Cardbit may pause or limit buybacks.</p>",
+   "        <p class=\"cbp-fine\">An offer is not an appraisal or a promise of future value. Cardbit may pause or limit buybacks.</p>\n        <p class=\"cbp-fine\"><strong>Cards you already own.</strong> Cardbit buys back only cards in your vault. Cards you own outside Cardbit can be sold to Poke-Collect through its <a href=\"https://poke-collect.com/apps/buylist\" target=\"_blank\" rel=\"noopener\">buylist</a>. Poke-Collect is a separate business: it makes those offers and pays by PayPal or Poke-Collect store credit under its own terms, and Cardbit is not a party to those sales.</p>"
+  ],
+  [
+   "even if the offer later changes.</p>\n\n<h3>6. Shipments</h3>",
+   "even if the offer later changes. Cardbit buys back only cards held in your vault. Cards sold to Poke-Collect through its buylist are covered by Poke-Collect&rsquo;s own terms, not this policy.</p>\n\n<h3>6. Shipments</h3>"
+  ],
+  [
+   "<p class=\"cbp-meta\">Last Updated December 1, 2026 · ",
+   "<p class=\"cbp-meta\">Last Updated December 2, 2026 · "
+  ]
+ ],
+ "cardbit-how-it-works.css": [
+  [
+   "  #cardbit-store .hiw-give-art b { font-size:1.15rem; }\n}\n",
+   "  #cardbit-store .hiw-give-art b { font-size:1.15rem; }\n}\n#cardbit-store .hiw-sellown { max-width:760px; margin:clamp(20px,3vw,32px) auto 0; }\n#cardbit-store .hiw-sellown .cb-secondary { display:inline-flex; margin-top:12px; }\n"
+  ]
+ ]
+}
