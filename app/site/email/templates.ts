@@ -100,6 +100,8 @@ type Layout = {
   headingHtml?: string;
   kicker?: string;
   hero?: { src: string; alt: string; href?: string };
+  /** The customer's own cards shown big at the top instead of a stock hero image. */
+  showcase?: { image: string; title: string; href: string }[];
   intro: string;
   body?: string;
   cta?: Cta;
@@ -158,13 +160,30 @@ function footer(base: string, footnote?: string) {
 </td></tr>`;
 }
 
+// Up to five real card pictures in a row on the teal glow, sized so they fit a phone.
+function showcase(cards: { image: string; title: string; href: string }[]) {
+  const list = cards.slice(0, 5);
+  const n = list.length;
+  const max = n === 1 ? 210 : n === 2 ? 170 : n === 3 ? 150 : 104;
+  const cells = list
+    .map(
+      (c) =>
+        `<td width="${Math.floor(100 / n)}%" align="center" valign="bottom" style="padding:0 5px"><a href="${esc(c.href)}"><img src="${esc(c.image)}" width="${max}" alt="${esc(c.title)}" style="width:100%;max-width:${max}px;border-radius:${n > 3 ? 6 : 9}px;box-shadow:0 10px 24px rgba(0,0,0,.55)"></a></td>`,
+    )
+    .join("");
+  return `<tr><td align="center" bgcolor="#0d3b3d" style="border-radius:22px 22px 0 0;padding:34px 22px 30px;background:#0d3b3d;background-image:radial-gradient(70% 90% at 50% 60%,#0f5a5c 0%,#0b2a2c 55%,#0b1114 100%)"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${n === 1 ? 260 : 556}px"><tr>${cells}</tr></table></td></tr>`;
+}
+
 function layout(o: Layout) {
   const base = o.base;
   const hero = o.hero
     ? `<tr><td style="border-radius:22px 22px 0 0;font-size:0;line-height:0"><a href="${esc(o.hero.href ?? `${base}/`)}"><img src="${esc(o.hero.src)}" width="600" alt="${esc(o.hero.alt)}" style="width:100%;max-width:600px;border-radius:22px 22px 0 0"></a></td></tr>`
-    : "";
+    : o.showcase?.length
+      ? showcase(o.showcase)
+      : "";
+  const top = o.hero || o.showcase?.length;
   const kicker = o.kicker
-    ? `<tr><td class="pad" style="padding:${o.hero ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
+    ? `<tr><td class="pad" style="padding:${top ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
     : "";
   const topPad = o.kicker ? "0" : "30px";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
@@ -336,10 +355,12 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const d = data as EmailData["pack_opened"];
       const lead = d.cards[0]?.title ?? "your cards";
       const preheader = `You pulled ${lead}${d.cards.length > 1 ? ` and ${d.cards.length - 1} more` : ""}.`;
+      // Their actual pulls go up top; the list below then skips the small pictures.
+      const pics = d.cards.filter((c) => c.image);
       const cards = d.cards
         .map(
           (c) =>
-            `<tr>${c.image ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></td>` : ""}<td valign="middle" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:${BRAND.navy}">${esc(c.title)}${c.offerBits ? `<br><span style="font-family:${B};font-weight:400;font-size:13px;color:${BRAND.label}">Sell Back offer today: <b style="color:${BRAND.cobalt}">${esc(bits(c.offerBits))}</b></span>` : ""}</td></tr>`,
+            `<tr>${c.image && !pics.length ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></td>` : ""}<td valign="middle" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:${BRAND.navy}">${esc(c.title)}${c.offerBits ? `<br><span style="font-family:${B};font-weight:400;font-size:13px;color:${BRAND.label}">Sell Back offer today: <b style="color:${BRAND.cobalt}">${esc(bits(c.offerBits))}</b></span>` : ""}</td></tr>`,
         )
         .join("");
       return {
@@ -348,16 +369,18 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cards.jpg", "A fan of Pokémon cards on a glowing display stand.", `${base}/vault`),
+          ...(pics.length
+            ? { showcase: pics.map((c) => ({ image: c.image!, title: c.title, href: `${base}/vault` })) }
+            : { hero: hero("cb-hero-pulls.jpg", "A fan of cards from the Cardbit catalog.", `${base}/vault`) }),
           kicker: `${d.packName} Opened`,
-          heading: "Your Pulls Are In My Vault",
+          heading: "Your Pulls Are In Your Vault",
           intro: `Keep them, ship them home, or sell them back for Cardbits.`,
           body: table(cards),
           cta: { label: "Go To My Vault", href: `${base}/vault` },
           cta2: { label: "Open Another Pack", href: `${base}/packs` },
           footnote: "Sell Back offers change daily. You'll see the current offer before you confirm.",
         }),
-        text: `${d.packName} opened\n\n${d.cards.map((c) => `- ${c.title}${c.offerBits ? ` (Sell Back offer today: ${bits(c.offerBits)})` : ""}`).join("\n")}\n\nYour cards are in My Vault: ${base}/vault\nSell Back offers change daily.${tf}`,
+        text: `${d.packName} opened\n\n${d.cards.map((c) => `- ${c.title}${c.offerBits ? ` (Sell Back offer today: ${bits(c.offerBits)})` : ""}`).join("\n")}\n\nYour cards are in your vault: ${base}/vault\nSell Back offers change daily.${tf}`,
       };
     }
     case "buyback_confirmation": {
@@ -397,7 +420,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-card.jpg", "Latch holds up a Pokémon card.", view),
+          hero: hero("cb-hero-ship.jpg", "Latch next to a face-down stack of sleeved cards.", view),
           kicker: "Shipment Requested",
           heading: "We're Packing Your Cards",
           intro: `Your cards have left your vault and are reserved for this shipment. We'll ship by <strong style="color:${BRAND.navy}">${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
@@ -424,7 +447,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cards.jpg", "A fan of Pokémon cards on a glowing display stand.", d.trackingUrl ?? `${base}/shipments/${encodeURIComponent(d.shipmentId)}`),
+          hero: hero("cb-hero-ship.jpg", "Latch next to a face-down stack of sleeved cards.", d.trackingUrl ?? `${base}/shipments/${encodeURIComponent(d.shipmentId)}`),
           kicker: "Shipped",
           heading: "Your Cards Are On The Way",
           intro: `${carrierName(d.carrier)} has your package.`,
@@ -446,7 +469,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cheer.jpg", "Latch celebrates.", `${base}/packs`),
+          hero: hero("cb-hero-cheer.jpg", "Latch cheers with both arms up.", `${base}/packs`),
           kicker: "Delivered",
           heading: "Your Cards Are Home",
           intro: `Tracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived. Enjoy them.`,
@@ -480,7 +503,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-pass.jpg", "Latch levels up in a golden ring.", manage),
+          hero: hero("cb-hero-pass.jpg", "Latch in the Pack Pass Plus, Ultimate and Pro frames.", manage),
           kicker: d.first ? `${PLAN.name} Member` : `${PLAN.name} Renewal`,
           heading: d.first ? `Welcome To ${plan}` : `${plan} Renewed`,
           headingHtml: d.first ? `Welcome To ${accent(plan)}` : `${accent(plan)} Renewed`,
@@ -517,6 +540,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
+          hero: hero("cb-hero-pass.jpg", "Latch in the Pack Pass Plus, Ultimate and Pro frames.", `${base}${PLAN.path}`),
           kicker: PLAN.name,
           heading: "Renewal Canceled",
           intro: esc(intro),
@@ -531,11 +555,13 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const n = d.cards.length;
       const first = d.cards[0]?.title ?? "A card";
       const preheader = n === 1 ? `${first} is back on Cardbit.` : `${n} cards from your Want List are back.`;
+      // The wanted cards themselves go up top (no stock picture).
+      const pics = d.cards.filter((c) => c.image).slice(0, 5);
       const rows = d.cards
         .slice(0, 8)
         .map(
           (c) =>
-            `<tr>${c.image ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></a></td>` : ""}<td style="padding:12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}" style="font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none">${esc(c.title)}</a><br><span style="font-family:${B};color:${BRAND.label};font-size:13px">${esc(c.where)}</span></td></tr>`,
+            `<tr>${c.image && !pics.length ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></a></td>` : ""}<td style="padding:12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}" style="font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none">${esc(c.title)}</a><br><span style="font-family:${B};color:${BRAND.label};font-size:13px">${esc(c.where)}</span></td></tr>`,
         )
         .join("");
       return {
@@ -544,7 +570,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-shelf.jpg", "A wall of Pokémon cards.", n === 1 ? d.cards[0].href : `${base}/chase`),
+          ...(pics.length ? { showcase: pics.map((c) => ({ image: c.image!, title: c.title, href: c.href })) } : {}),
           kicker: "Want List Alert",
           heading: n === 1 ? "A Card You Want Is Back" : "Cards You Want Are Back",
           intro: `${n === 1 ? "A card" : "Cards"} on your Want List just landed in a pack or the Card Shop. Copies can go quickly.`,
