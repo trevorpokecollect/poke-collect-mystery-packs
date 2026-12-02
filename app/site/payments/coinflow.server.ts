@@ -174,7 +174,7 @@ async function clawBack(tx: Tx, t: SiteTopup, bits: number, kind: "REFUND" | "CH
   const balance = await balanceOf(tx, t.customerId);
   const taken = Math.max(0, Math.min(balance, bits));
   if (taken > 0)
-    await applyLedger(tx, { customerId: t.customerId, delta: -taken, kind, idempotencyKey: key, ref: t.id, note: `Coinflow ${kind.toLowerCase()}` });
+    await applyLedger(tx, { customerId: t.customerId, delta: -taken, kind, idempotencyKey: key, ref: t.id, note: `${t.provider === "stripe" ? "Stripe" : "Coinflow"} ${kind.toLowerCase()}` });
   return { taken, owed: bits - taken, replay: false };
 }
 
