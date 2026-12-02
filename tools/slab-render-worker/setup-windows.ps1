@@ -1,6 +1,6 @@
 # Cardbit slab render worker: one-time setup on the Windows render PC (RTX 4080 Super).
 # Installs into %USERPROFILE%\CardbitSlabWorker, makes a Python 3.13 venv with Blender's `bpy` module, writes
-# worker.env (asks for the worker token, which is never shown), test-renders a still on the GPU, then registers a
+# worker.env with a new random worker token (copied to the clipboard for Railway, never shown), test-renders a still on the GPU, then registers a
 # "Cardbit Slab Worker" scheduled task that starts at logon and restarts if it stops.
 #
 #   powershell -ExecutionPolicy Bypass -File setup-windows.ps1 [-Source <folder with worker.py etc>] [-SkipTask]
@@ -37,13 +37,22 @@ $vpy = "$venv\Scripts\python.exe"
 
 $envFile = Join-Path $Dest "worker.env"
 if (-not (Test-Path $envFile)) {
-  $sec = Read-Host "Paste the slab render worker token (input hidden)" -AsSecureString
-  $tok = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-  if ($tok.Length -lt 32) { throw "That token is too short." }
+  # A fresh random token made here, so it never passes through chat. It goes to the clipboard once: paste it into
+  # Railway (cardbit-mystery-packs / site / app-site / Variables) as SLAB_RENDER_WORKER_TOKEN.
+  $bytes = New-Object byte[] 36
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $tok = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
   @("SITE_URL=$SiteUrl", "SLAB_RENDER_WORKER_TOKEN=$tok", "WORKER_NAME=$WorkerName", "RENDER_SIZE=1080", "RENDER_SAMPLES=64",
     "RENDER_SECONDS=10", "RENDER_FPS=30", "RENDER_DEVICE=auto") | Set-Content -Encoding UTF8 $envFile
   # only this Windows user can read the token file
   icacls $envFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+  Set-Clipboard -Value $tok
+  Remove-Variable tok
+  Write-Host ""
+  Write-Host "NEW WORKER TOKEN COPIED TO THE CLIPBOARD." -ForegroundColor Cyan
+  Write-Host "Paste it in Railway: cardbit-mystery-packs > site > app-site > Variables > New Variable"
+  Write-Host "  name: SLAB_RENDER_WORKER_TOKEN   value: (paste)   then Deploy."
+  Write-Host ""
 }
 
 if (Test-Path "$Dest\fixtures\front.jpg") {

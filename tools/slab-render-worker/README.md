@@ -19,6 +19,6 @@ winget install -e --id Python.Python.3.13      # if Python 3.13 isn't installed
 powershell -ExecutionPolicy Bypass -File setup-windows.ps1
 ```
 
-It installs to `%USERPROFILE%\CardbitSlabWorker`, asks for the worker token (hidden), test-renders a still on the GPU, and registers the "Cardbit Slab Worker" scheduled task (starts at logon, restarts if it stops). Log: `%USERPROFILE%\CardbitSlabWorker\worker.log`.
+It installs to `%USERPROFILE%\CardbitSlabWorker`, makes a new worker token and copies it to the clipboard (paste it into Railway app-site as `SLAB_RENDER_WORKER_TOKEN`), test-renders a still on the GPU, and registers the "Cardbit Slab Worker" scheduled task (starts at logon, restarts if it stops). Log: `%USERPROFILE%\CardbitSlabWorker\worker.log`.
 
 Quick checks: `venv\Scripts\python render_slab.py --front fixtures\front.jpg --back fixtures\back.jpg --out test --still-only` and `venv\Scripts\python worker.py --once`.
