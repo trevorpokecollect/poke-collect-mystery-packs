@@ -6,6 +6,7 @@
 import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf, TOPUP_PACKAGES } from "../core/ledger.server";
+import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
@@ -229,15 +230,20 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const bits = typeof refundCents === "number" && refundCents < t.cents ? Math.round((full * refundCents) / t.cents) : full;
       const want = Math.max(0, Math.min(bits, full - t.clawedBits));
       if (want === 0) return "replay";
-      const r = await clawBack(tx, t, want, "REFUND", `refund:${d.refundId || paymentId}`);
+      const key = `refund:${d.refundId || paymentId}`;
+      const r = await clawBack(tx, t, want, "REFUND", key);
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
       await voidSiteFundEntries(tx, t.id);
+      // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
+      const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key, kind: "REFUND", ref: t.id, label: "Top-up refund" }) : null;
+      const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({
         where: { id: t.id },
-        data: { status: "REFUNDED", clawedBits: { increment: r.taken }, owedBits: { increment: r.owed } },
+        data: { status: "REFUNDED", clawedBits: { increment: r.taken + recovered }, owedBits: { increment: r.owed - recovered } },
       });
-      return r.owed ? `refunded:owed_${r.owed}` : "refunded";
+      const tail = back?.cards ? `:cards_${back.cards}` : "";
+      return r.owed - recovered ? `refunded:owed_${r.owed - recovered}${tail}` : `refunded${tail}`;
     });
   }
 
@@ -252,13 +258,16 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await voidSiteFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
+      const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;
+      const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({
         where: { id: t.id },
-        data: { status: "CHARGEBACK", clawedBits: { increment: r.taken }, owedBits: { increment: r.owed } },
+        data: { status: "CHARGEBACK", clawedBits: { increment: r.taken + recovered }, owedBits: { increment: r.owed - recovered } },
       });
       // Policy: freeze the account on any chargeback; staff reviews and unfreezes.
       await tx.siteCustomer.update({ where: { id: t.customerId }, data: { frozenAt: new Date() } });
-      return r.owed ? `chargeback:owed_${r.owed}` : "chargeback";
+      const tail = back?.cards ? `:cards_${back.cards}` : "";
+      return r.owed - recovered ? `chargeback:owed_${r.owed - recovered}${tail}` : `chargeback${tail}`;
     });
   }
 
@@ -274,9 +283,10 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         const taken = await tx.siteLedger.findUnique({ where: { idempotencyKey: `chargeback:${paymentId}` } });
         if (taken)
           await applyLedger(tx, { customerId: t.customerId, delta: -taken.delta, kind: "CHARGEBACK", idempotencyKey: `chargeback-won:${paymentId}`, ref: t.id, note: "Chargeback won: Cardbits returned" });
+        const cardValue = await returnReclaimedValue(tx, { customerId: t.customerId, key: `chargeback:${paymentId}`, ref: t.id });
         await tx.siteTopup.update({
           where: { id: t.id },
-          data: { status: "CHARGEBACK_WON", clawedBits: { decrement: taken ? -taken.delta : 0 }, owedBits: 0 },
+          data: { status: "CHARGEBACK_WON", clawedBits: { decrement: (taken ? -taken.delta : 0) + cardValue }, owedBits: 0 },
         });
         return "chargeback_won"; // account stays frozen until staff review
       }

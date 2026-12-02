@@ -10,6 +10,10 @@ const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://loc
 const SECRET = "test-validation-key-1234567890";
 
 const wipe = async () => {
+  await db.siteCopyEvent.deleteMany({ where: { actor: "system:refund" } });
+  await db.siteCopy.deleteMany({ where: { receiptKey: { startsWith: "reclaim-test:" } } });
+  await db.siteStaffAction.deleteMany({ where: { action: "auto_reclaim" } });
+  await db.sitePrice.deleteMany({ where: { printingKey: "reclaim-p2" } });
   await db.siteWebhookEvent.deleteMany();
   await db.siteTopup.deleteMany();
   await db.siteLedger.deleteMany();
@@ -111,5 +115,70 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: customerId } })).frozenAt).not.toBeNull();
     expect(await handleCoinflowEvent({ db }, { eventType: "Card Payment Chargeback Won", data: { id: "pay_c" } })).toBe("chargeback_won");
     expect(await balanceOf(db, customerId)).toBe(1000);
+  });
+
+  const vaultCard = (n: number, retailBits: number | null, extra: Record<string, unknown> = {}) =>
+    db.siteCopy.create({
+      data: {
+        receiptKey: `reclaim-test:${n}`, printingKey: `reclaim-p${n}`, title: `Card ${n}`, game: "pokemon", setName: "Set", number: String(n), name: `Card ${n}`,
+        finish: "Normal", language: "English", condition: "NM", lookKey: `l${n}`, faceKey: `f${n}`, status: "VAULTED", ownerId: customerId, retailBits,
+        updatedAt: new Date(Date.UTC(2026, 11, 2, 12, n)), ...extra,
+      },
+    });
+
+  it("refund after spending returns the newest vault cards to Draft to cover what's owed, once", async () => {
+    const t = await newTopup(1000);
+    await handleCoinflowEvent({ db }, settled(t.id, 1000, "pay_v"));
+    await db.$executeRaw`UPDATE "SiteWallet" SET balance = 100 WHERE "customerId" = ${customerId}`;
+    const old = await vaultCard(1, 500); // oldest: not needed
+    const mid = await vaultCard(2, 400);
+    await db.sitePrice.create({ data: { printingKey: "reclaim-p2", retailBits: 400, buybackBits: 350 } }); // today's offer wins
+    const unpriced = await vaultCard(3, null);
+    const shipping = await vaultCard(4, 900, { status: "SHIP_LOCKED" });
+    const demo = await vaultCard(6, 900, { demo: true });
+    const newest = await vaultCard(7, 300);
+    const ev = { eventType: "Refund", data: { refundId: "ref_v", paymentId: "pay_v", totals: { subtotal: { cents: 1000 } } } };
+    // 1,000 refunded: 100 from the balance, 900 owed. Buyback offers: newest 240 (80% of 300), then 350 (price feed), then 400 → 990, 90 extra back
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded:cards_3");
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("replay");
+    const st = async (id: string) => (await db.siteCopy.findUniqueOrThrow({ where: { id } }));
+    for (const c of [newest, mid, old]) expect([(await st(c.id)).status, (await st(c.id)).ownerId, (await st(c.id)).autoRestock]).toEqual(["DRAFT", null, true]);
+    for (const c of [unpriced]) expect((await st(c.id)).status).toBe("VAULTED");
+    expect((await st(shipping.id)).status).toBe("SHIP_LOCKED");
+    expect((await st(demo.id)).ownerId).toBe(customerId);
+    expect(await balanceOf(db, customerId)).toBe(90);
+    const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
+    expect([after.status, after.clawedBits, after.owedBits]).toEqual(["REFUNDED", 1000, 0]);
+    expect(await db.siteCopyEvent.count({ where: { actor: "system:refund", toStatus: "DRAFT" } })).toBe(3);
+    const log = await db.siteStaffAction.findMany({ where: { action: "auto_reclaim", customerId } });
+    expect(log).toHaveLength(1);
+    expect(log[0].detail).toMatchObject({ cards: 3, recoveredBits: 900, creditedBits: 90, owedLeft: 0 });
+  });
+
+  it("with too few vault cards the rest stays owed", async () => {
+    const t = await newTopup(1000);
+    await handleCoinflowEvent({ db }, settled(t.id, 1000, "pay_f"));
+    await db.$executeRaw`UPDATE "SiteWallet" SET balance = 0 WHERE "customerId" = ${customerId}`;
+    await vaultCard(1, 250);
+    const ev = { eventType: "Refund", data: { refundId: "ref_f", paymentId: "pay_f", totals: { subtotal: { cents: 1000 } } } };
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded:owed_800:cards_1");
+    const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
+    expect([after.clawedBits, after.owedBits]).toEqual([200, 800]);
+    expect(await balanceOf(db, customerId)).toBe(0);
+  });
+
+  it("chargeback after spending returns cards and freezes; a won chargeback gives their value back in Cardbits", async () => {
+    const t = await newTopup(1000);
+    await handleCoinflowEvent({ db }, settled(t.id, 1000, "pay_cv"));
+    await db.$executeRaw`UPDATE "SiteWallet" SET balance = 200 WHERE "customerId" = ${customerId}`;
+    const c = await vaultCard(1, 1000); // buyback 800
+    expect(await handleCoinflowEvent({ db }, { eventType: "Card Payment Chargeback Opened", data: { id: "pay_cv" } })).toBe("chargeback:cards_1");
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("DRAFT");
+    expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: customerId } })).frozenAt).not.toBeNull();
+    expect(await balanceOf(db, customerId)).toBe(0);
+    expect(await handleCoinflowEvent({ db }, { eventType: "Card Payment Chargeback Won", data: { id: "pay_cv" } })).toBe("chargeback_won");
+    expect(await balanceOf(db, customerId)).toBe(1000); // 200 clawed + 800 card value
+    const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
+    expect([after.status, after.clawedBits, after.owedBits]).toEqual(["CHARGEBACK_WON", 0, 0]);
   });
 });

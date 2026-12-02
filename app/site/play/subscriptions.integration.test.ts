@@ -14,6 +14,9 @@ const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 const env = { SITE_SUBSCRIPTIONS: "on", SITE_COINFLOW_PLAN_PLUS: "cb-plus", SITE_COINFLOW_PLAN_PRO: "cb-pro", SITE_COINFLOW_PLAN_ULTIMATE: "cb-ult" } as NodeJS.ProcessEnv;
 const wipe = async () => {
+  await db.siteCopyEvent.deleteMany({ where: { actor: "system:refund" } });
+  await db.siteCopy.deleteMany({ where: { receiptKey: { startsWith: "subtest-copy:" } } });
+  await db.siteStaffAction.deleteMany({ where: { action: "auto_reclaim" } });
   await db.siteEmail.deleteMany({ where: { to: { endsWith: "@sub.test" } } });
   await db.siteStaffAction.deleteMany({ where: { requestId: { startsWith: "subtest" } } });
   await db.siteSubscriptionPayment.deleteMany();
@@ -127,6 +130,23 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: customerId } })).frozenAt).not.toBeNull();
     expect((await db.siteSubscription.findFirstOrThrow()).status).toBe("CANCELED");
     expect((await activeTier(db, customerId))?.id).toBe("pro"); // paid month still running
+  });
+
+  it("a Pack Pass refund after spending returns vault cards to cover what's owed", async () => {
+    await created();
+    await settled("pay_v");
+    await postLedger(db, { customerId, delta: -5150, kind: "PACK", idempotencyKey: "spendv" });
+    const copy = await db.siteCopy.create({
+      data: {
+        receiptKey: "subtest-copy:1", printingKey: "p1", title: "Card", game: "pokemon", setName: "Set", number: "1", name: "Card",
+        finish: "Normal", language: "English", condition: "NM", lookKey: "l1", faceKey: "f1", status: "VAULTED", ownerId: customerId, retailBits: 7500,
+      },
+    });
+    expect(await handleCoinflowSubscriptionEvent(db, { eventType: "Refund", data: { paymentId: "pay_v" } }, env)).toBe("refund:cards_1");
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).status).toBe("DRAFT");
+    expect(await balanceOf(db, customerId)).toBe(850); // 6,000 buyback for 5,150 owed
+    const p = await db.siteSubscriptionPayment.findFirstOrThrow({ where: { paymentId: "pay_v" } });
+    expect([p.clawedBits, p.owedBits]).toEqual([5150, 0]);
   });
 
   it("cancels at the processor and marks renewal off; lifecycle events update status", async () => {

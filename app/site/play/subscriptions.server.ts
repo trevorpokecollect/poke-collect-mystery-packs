@@ -11,6 +11,7 @@
 // - A cool-off or self-exclusion cancels renewal at the processor and pauses perks' purchases.
 import type { Prisma, PrismaClient, SiteSubscription } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
+import { reclaimVaultCards } from "../payments/reclaim.server";
 import { PLAN } from "./plan-brand";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -183,12 +184,17 @@ export async function reverseSubscriptionPayment(db: PrismaClient, paymentId: st
     const balance = await balanceOf(tx, p.customerId);
     const taken = Math.max(0, Math.min(balance, want));
     if (taken > 0) await applyLedger(tx, { customerId: p.customerId, delta: -taken, kind, idempotencyKey: key, ref: p.id, note: `${PLAN.name} ${kind.toLowerCase()}` });
-    await tx.siteSubscriptionPayment.update({ where: { id: p.id }, data: { status: kind === "REFUND" ? "REFUNDED" : "CHARGEBACK", clawedBits: { increment: taken }, owedBits: { increment: want - taken } } });
+    // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
+    const back = want - taken > 0 ? await reclaimVaultCards(tx, { customerId: p.customerId, owedBits: want - taken, key, kind, ref: p.id, label: `${PLAN.name} ${kind === "REFUND" ? "refund" : "chargeback"}` }) : null;
+    const recovered = back?.recoveredBits ?? 0;
+    const owed = want - taken - recovered;
+    await tx.siteSubscriptionPayment.update({ where: { id: p.id }, data: { status: kind === "REFUND" ? "REFUNDED" : "CHARGEBACK", clawedBits: { increment: taken + recovered }, owedBits: { increment: owed } } });
     if (kind === "CHARGEBACK") {
       await tx.siteCustomer.update({ where: { id: p.customerId }, data: { frozenAt: new Date() } });
       await tx.siteSubscription.update({ where: { id: p.subscriptionId }, data: { status: "CANCELED", canceledAt: new Date(), cancelReason: "chargeback" } });
     }
-    return want - taken ? `${kind.toLowerCase()}:owed_${want - taken}` : kind.toLowerCase();
+    const tail = back?.cards ? `:cards_${back.cards}` : "";
+    return owed ? `${kind.toLowerCase()}:owed_${owed}${tail}` : `${kind.toLowerCase()}${tail}`;
   });
 }
 
