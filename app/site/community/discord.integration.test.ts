@@ -5,6 +5,7 @@ import { SITE_SHOP } from "../rewards/rewards.server";
 import {
   DiscordLinkError,
   discordStatus,
+  feedStats,
   linkFinish,
   linkStart,
   pendingFeedPulls,
@@ -14,8 +15,10 @@ import {
   roleConnectionBody,
   runPullsFeed,
   seal,
+  sendTestPost,
   setPullsFeed,
   syncLevels,
+  testPostMessage,
   unlink,
   unseal,
 } from "./discord.server";
@@ -199,5 +202,28 @@ describe.skipIf(!url)("Discord linked roles and pulls feed", () => {
   it("formats a pull without an image when the image isn't https", () => {
     const m = pullMessage({ copyId: "c", customerId: "x", openingId: "o", discordUserId: "1", name: "Mew", setName: "151", tier: "Epic", image: "http://x", packTitle: "Mystery" });
     expect(m.embeds[0]).not.toHaveProperty("image");
+  });
+
+  it("sends a clearly marked staff test post and reports Discord's answer", async () => {
+    const calls: string[] = [];
+    const ok = (async (u: RequestInfo | URL, init?: RequestInit) => { calls.push(String(u) + " " + String(init?.body)); return new Response("{}", { status: 200 }); }) as typeof fetch;
+    expect(await sendTestPost(ok, env)).toMatchObject({ ok: true });
+    expect(calls[0]).toContain("https://discord.com/api/webhooks/1/abc?wait=true");
+    expect(calls[0]).toContain("Test post, no card awarded");
+    const gone = (async () => new Response("{}", { status: 404 })) as typeof fetch;
+    expect(await sendTestPost(gone, env)).toMatchObject({ ok: false, detail: expect.stringContaining("HTTP 404") });
+    const down = (async () => { throw new Error("x"); }) as typeof fetch;
+    expect((await sendTestPost(down, env)).ok).toBe(false);
+    expect((await sendTestPost(ok, { ...env, DISCORD_PULLS_WEBHOOK_URL: "" })).ok).toBe(false);
+    const m = testPostMessage(new Date("2026-12-02T04:00:00Z"));
+    expect(m.allowed_mentions.parse).toEqual([]);
+    expect(JSON.stringify(m)).not.toMatch(/@|\$|value/i);
+  });
+
+  it("counts linked, sharing, posted and failed feed rows for staff", async () => {
+    const s = await feedStats(db, env);
+    expect(s.configured).toBe(true);
+    expect(s.tiers).toEqual(["Legendary", "Epic"]);
+    for (const k of ["linked", "sharing", "posted", "failed"] as const) expect(typeof s[k]).toBe("number");
   });
 });

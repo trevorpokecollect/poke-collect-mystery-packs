@@ -349,9 +349,60 @@ export async function runPullsFeed(db: PrismaClient, fetcher: typeof fetch = fet
       data: res?.ok ? { postedAt: now } : { error: res ? `HTTP ${res.status}` : "network error" },
     });
     if (res?.ok) posted++;
+    else console.error(`[site-discord] pulls feed post failed: ${res ? `HTTP ${res.status}` : "network error"}`);
     await new Promise((r) => setTimeout(r, 1000));
   }
   return { posted };
+}
+
+/** Staff view of the pulls feed: who can appear in it and how the last posts went. No customer details. */
+export async function feedStats(db: PrismaClient, env: Env = process.env) {
+  const [linked, sharing, posted, failed, lastPost, lastFail] = await Promise.all([
+    db.siteDiscordLink.count(),
+    db.siteDiscordLink.count({ where: { shareFeedAt: { not: null } } }),
+    db.siteDiscordPost.count({ where: { postedAt: { not: null } } }),
+    db.siteDiscordPost.count({ where: { postedAt: null, error: { not: null } } }),
+    db.siteDiscordPost.findFirst({ where: { postedAt: { not: null } }, orderBy: { postedAt: "desc" }, select: { postedAt: true } }),
+    db.siteDiscordPost.findFirst({ where: { postedAt: null, error: { not: null } }, orderBy: { createdAt: "desc" }, select: { createdAt: true, error: true } }),
+  ]);
+  return {
+    configured: pullsFeedConfigured(env),
+    tiers: feedTiers(env),
+    linked, sharing, posted, failed,
+    lastPostAt: lastPost?.postedAt ?? null,
+    lastFail: lastFail ? { at: lastFail.createdAt, error: lastFail.error } : null,
+  };
+}
+
+/** A test message through the pulls webhook, clearly marked: no card, no opening, nothing recorded or awarded. */
+export function testPostMessage(now = new Date()) {
+  const when = now.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return {
+    username: "Cardbit Pulls",
+    content: `**Test post, no card awarded.** Checking the live pulls feed (${when} CT).`,
+    embeds: [{
+      title: "Pulls Feed Test",
+      description: `Sent by Cardbit staff from the Community Desk. Real posts appear here when a collector who shares their pulls opens an ${feedTiers().join(" or ")} card.`.slice(0, 400),
+      url: `${siteOrigin()}/account/discord`,
+      color: 0x00e6e1,
+    }],
+    allowed_mentions: { parse: [] as string[] },
+  };
+}
+
+export async function sendTestPost(fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date()) {
+  if (!pullsFeedConfigured(env)) return { ok: false, detail: "The pulls feed is off (DISCORD_PULLS_WEBHOOK_URL missing or SITE_DISCORD_PULLS=off)." };
+  const res = await fetcher(`${env.DISCORD_PULLS_WEBHOOK_URL}?wait=true`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(testPostMessage(now)),
+  }).catch(() => null);
+  if (!res) return { ok: false, detail: "Couldn't reach Discord (network error)." };
+  if (!res.ok) {
+    const hint = res.status === 404 ? " The webhook was deleted or the URL is wrong." : res.status === 401 ? " The webhook token is wrong." : res.status === 429 ? " Discord is rate limiting; try again in a minute." : "";
+    return { ok: false, detail: `Discord answered HTTP ${res.status}.${hint}` };
+  }
+  return { ok: true, detail: "Discord accepted the test post. Check #pulls-showcase." };
 }
 
 // ---- Clocks -------------------------------------------------------------------------------------
