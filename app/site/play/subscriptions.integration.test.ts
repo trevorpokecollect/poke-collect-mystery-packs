@@ -153,14 +153,14 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => (sent.push(m.subject), { id: "m" }) }, env: {} };
     await sendPlanPaymentEmail(db, "pay_1", deps);
     await sendPlanPaymentEmail(db, "pay_1", deps);
-    expect(sent).toEqual([`Welcome to ${PLAN.name} Pro`]);
+    expect(sent).toEqual([`Welcome To ${PLAN.name} Pro`]);
     await handleCoinflowSubscriptionEvent(db, { eventType: "Subscription Canceled", data: { subscription: { id: "sub_1" } } }, env, hooks);
     await handleCoinflowSubscriptionEvent(db, { eventType: "Subscription Canceled", data: { subscription: { id: "sub_1" } } }, env, hooks);
     expect(canceled).toEqual(["sub_1"]);
     const s = await db.siteSubscription.findFirstOrThrow();
     await sendPlanCanceledEmail(db, s.id, deps);
     await sendPlanCanceledEmail(db, s.id, deps);
-    expect(sent).toEqual([`Welcome to ${PLAN.name} Pro`, `${PLAN.name} Pro Renewal Canceled`]);
+    expect(sent).toEqual([`Welcome To ${PLAN.name} Pro`, `${PLAN.name} Pro Renewal Canceled`]);
   });
 
   it("counts plan charges toward Top-Up Limits", async () => {

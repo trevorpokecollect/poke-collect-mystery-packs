@@ -199,7 +199,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
               row("Payment", esc(d.paymentLabel)) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
-              row("New balance", esc(bits(d.balanceBits)), true),
+              row("New Balance", esc(bits(d.balanceBits)), true),
           ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">Order ${esc(d.orderId)}. Top-ups are final sale. Purchased Cardbits never expire.</p>`,
           cta: { label: "Open A Pack", href: `${base}/packs` },
         }),
@@ -263,7 +263,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           body: table(
             d.cards.map((c) => row(esc(c.title), esc(bits(c.bits)))).join("") +
               row("Total", esc(bits(d.totalBits)), true) +
-              row("New balance", esc(bits(d.balanceBits))),
+              row("New Balance", esc(bits(d.balanceBits))),
           ),
           cta: { label: "Spend Cardbits", href: `${base}/packs` },
         }),
@@ -287,7 +287,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             `<p style="margin:16px 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">Shipping To</p><p style="margin:0 0 14px">${addressHtml(d.address)}</p>` +
             `<p style="margin:16px 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">Cards</p>${list(d.cards)}`,
           cta: { label: "View Shipment", href: `${base}/shipments/${encodeURIComponent(d.shipmentId)}` },
-          footnote: "We replace packages the carrier loses. If tracking shows delivered but the package was stolen or damaged, file a claim with the carrier.",
+          footnote: "If USPS or the carrier confirms a package lost, we refund the full value of the cards in Cardbits. If tracking shows delivered but the package was stolen or damaged, please file a claim with the carrier.",
         }),
         text: `We're packing your cards\n\nWe'll ship by ${fmtDate(d.processBy)}.\nShipping: ${fee}\n\nShipping to:\n${addressText(d.address)}\n\nCards:\n${d.cards.map((c) => `- ${c}`).join("\n")}\n\n${base}/shipments/${d.shipmentId}${textFooter}`,
       };
@@ -333,20 +333,20 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const total = d.bits + d.bonusBits;
       const renews = fmtDay(d.renewsAt);
       const manage = `${base}${PLAN.path}`;
-      const terms = `Your plan renews automatically every month at ${usd(d.paidCents)}, charged to the same card, until you cancel. Next renewal: ${renews}. Cancel any time at ${manage} or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge. Perks last through the month you paid for.`;
+      const terms = `Your plan renews automatically every month at ${usd(d.paidCents)}, charged to the same payment method, until you cancel. Next renewal: ${renews}. Cancel any time at ${manage} or by emailing support@cardbit.com, at least a day before your renewal date to avoid the next charge. Perks last through the month you paid for.`;
       const preheader = `${bits(total)} added. Renews ${renews}.`;
       return {
-        subject: d.first ? `Welcome to ${plan}` : `Receipt: ${plan} Renewed`,
+        subject: d.first ? `Welcome To ${plan}` : `Receipt: ${plan} Renewed`,
         preheader,
         html: layout({
           preheader,
-          heading: d.first ? `Welcome to ${plan}` : `${plan} Renewed`,
+          heading: d.first ? `Welcome To ${plan}` : `${plan} Renewed`,
           intro: d.first ? "Thanks for joining. This month's Cardbits are in your balance and your member perks are on." : "Thanks for staying. This month's Cardbits are in your balance.",
           body: table(
             row("Paid", esc(usd(d.paidCents))) + row("Payment", esc(d.paymentLabel ?? "Paid Securely Through Stripe")) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
-              row("New balance", esc(bits(d.balanceBits)), true) +
+              row("New Balance", esc(bits(d.balanceBits)), true) +
               row("Next renewal", esc(renews)),
           ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">${esc(terms)} Payment ${esc(d.paymentId)}.</p>`,
           cta: { label: "Manage My Plan", href: manage },
@@ -383,14 +383,14 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         .map((c) => `<tr><td style="padding:8px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-size:15px;color:${BRAND.ink}"><a href="${esc(c.href)}" style="color:${BRAND.navy};font-weight:700;text-decoration:none">${esc(c.title)}</a><br><span style="color:${BRAND.muted};font-size:13px">${esc(c.where)}</span></td></tr>`)
         .join("");
       return {
-        subject: n === 1 ? `Back on Cardbit: ${first}` : `${n} Want List Cards Are Back`,
+        subject: n === 1 ? `Back On Cardbit: ${first}` : `${n} Want List Cards Are Back`,
         preheader,
         html: layout({
           preheader,
           heading: n === 1 ? "A Card You Want Is Back" : "Cards You Want Are Back",
           intro: "A card on your Want List was just added to a pack or the Card Shop. Copies can go quickly.",
           body: table(rows) + (n > 8 ? `<p style="margin:8px 0 0;color:${BRAND.muted}">and ${n - 8} more</p>` : ""),
-          cta: { label: n === 1 ? "See the Card" : "See My Want List", href: n === 1 ? d.cards[0].href : `${base}/account/wants` },
+          cta: { label: n === 1 ? "See The Card" : "See My Want List", href: n === 1 ? d.cards[0].href : `${base}/account/wants` },
           footnote: "You get this because you added these cards to your Want List. Remove a card from your Want List to stop its alerts.",
         }),
         text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${textFooter}`,
@@ -410,7 +410,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: "Referral Bonus Added",
           intro: esc(intro),
           body: table(row("Balance", bits(d.balanceBits), true)),
-          cta: { label: "Open a Pack", href: `${base}/packs` },
+          cta: { label: "Open A Pack", href: `${base}/packs` },
           footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
         }),
         text: `${intro}\nBalance: ${bits(d.balanceBits)}${textFooter}`,

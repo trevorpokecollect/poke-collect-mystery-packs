@@ -139,7 +139,7 @@ describe("email templates", () => {
   });
   it("plan receipts carry the auto-renewal terms and how to cancel", () => {
     const r = renderEmail("plan_payment", samples.plan_payment, { CARDBIT_SITE_URL: "https://site.test" });
-    expect(r.subject).toBe("Welcome to Pack Pass Pro");
+    expect(r.subject).toBe("Welcome To Pack Pass Pro");
     for (const t of [r.html, r.text]) {
       expect(t).toContain("renews automatically every month at $49.99");
       expect(t).toContain("December 25, 2026");
