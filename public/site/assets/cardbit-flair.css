@@ -193,7 +193,7 @@
 /* Full-width hero scenes (cardbit-hero-scenes.js) */
 #cardbit-store .cbh-scene { position:absolute; inset:0; z-index:0; pointer-events:none; }
 #cardbit-store .cbh-scene canvas { display:block; width:100%; height:100%; }
-#cardbit-store .cbh-scene::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#0d1417f2 0%,#0d1417cc 26%,#0d141766 44%,#0d141700 60%); }
+#cardbit-store .cbh-scene::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#0d141759 0%,#0d141733 30%,#0d141700 52%); /* SITE: light scrim, the sky is already dark (Trevor, Dec 1) */ }
 #cardbit-store .cbh-slide .cbh-inner { position:relative; z-index:2; grid-template-columns:minmax(0,1fr); }
 #cardbit-store .cbh-copy { text-shadow:0 2px 14px #0009; }
 #cardbit-store .cbh-copy .cbh-clock { margin:0 0 12px; color:#ffd9a0; font-weight:700; letter-spacing:.02em; }
@@ -212,11 +212,11 @@
 #cardbit-store .cbh-how-toggle button { min-height:32px; padding:4px 12px; border:1px solid #3a4b4d; border-radius:999px; background:#0f1c1fd9; color:#c9d6d5; font:700 .78rem/1 inherit; cursor:pointer; }
 #cardbit-store .cbh-how-toggle button[aria-pressed="true"] { border-color:#ffb65c; color:#ffb65c; background:#2a2012; }
 @media (max-width: 720px) {
-  #cardbit-store .cbh-scene::after { background:linear-gradient(90deg,#0d1417e6 0%,#0d1417b3 40%,#0d141733 62%,#0d141700 75%); }
+  #cardbit-store .cbh-scene::after { background:linear-gradient(90deg,#0d141740 0%,#0d14171a 45%,#0d141700 65%); /* SITE */ }
   #cardbit-store .cbh-how .cbh-copy { max-width:100%; }
   #cardbit-store .cbh-levels .cbh-copy p:not(.cbh-kicker) { display:none; }
   #cardbit-store .cbh-how .cbh-copy :is(h1,h2) { font-size:1.6rem; margin-bottom:8px; }
-  #cardbit-store .cbh-how .cbh-scene::after { background:linear-gradient(180deg,#0d1417e6 0%,#0d1417aa 30%,#0d141700 48%); }
+  #cardbit-store .cbh-how .cbh-scene::after { background:linear-gradient(180deg,#0d141780 0%,#0d141740 28%,#0d141700 46%); /* SITE */ }
   #cardbit-store .cbh-how-steps { left:10px; right:10px; top:auto; bottom:54px; gap:5px; }
   #cardbit-store .cbh-how-step { min-height:34px; padding:4px 6px; gap:5px; font-size:.72rem; }
   #cardbit-store .cbh-how-step b { width:20px; height:20px; font-size:.75rem; }

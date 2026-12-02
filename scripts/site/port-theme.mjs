@@ -326,6 +326,12 @@ const PATCHES = {
     ["      extraLink.href = root + '?cb=cardbits';", "      extraLink.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/cardbits' : root + '?cb=cardbits';"],
     ["    if (key === 'email') preferences.href = root + '?cb=welcome';", "    if (key === 'email') preferences.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/welcome' : root + '?cb=welcome';"],
   ],
+  'cardbit-flair.css': [
+    // Home banners: much lighter left-side scrim; the nebula sky is already dark, the heavy one made the left look black on phones (Trevor, Dec 1).
+    ["#cardbit-store .cbh-scene::after { content:\"\"; position:absolute; inset:0; background:linear-gradient(90deg,#0d1417f2 0%,#0d1417cc 26%,#0d141766 44%,#0d141700 60%); }", "#cardbit-store .cbh-scene::after { content:\"\"; position:absolute; inset:0; background:linear-gradient(90deg,#0d141759 0%,#0d141733 30%,#0d141700 52%); /* SITE: light scrim, the sky is already dark (Trevor, Dec 1) */ }"],
+    ["  #cardbit-store .cbh-scene::after { background:linear-gradient(90deg,#0d1417e6 0%,#0d1417b3 40%,#0d141733 62%,#0d141700 75%); }", "  #cardbit-store .cbh-scene::after { background:linear-gradient(90deg,#0d141740 0%,#0d14171a 45%,#0d141700 65%); /* SITE */ }"],
+    ["  #cardbit-store .cbh-how .cbh-scene::after { background:linear-gradient(180deg,#0d1417e6 0%,#0d1417aa 30%,#0d141700 48%); }", "  #cardbit-store .cbh-how .cbh-scene::after { background:linear-gradient(180deg,#0d141780 0%,#0d141740 28%,#0d141700 46%); /* SITE */ }"],
+  ],
   'cardbit-flair.js': [
     // Holo shine sits on the pack image's own box and rotation, not the whole stage (pack page).
     ["    img.after(holo);\n  }\n", "    img.after(holo);\n    /* SITE */ fitHolo(img, holo);\n  }\n  /* SITE */ function fitHolo(img, holo) {\n    const sync = () => {\n      const host = img.parentElement;\n      if (!host || !holo.isConnected || !img.offsetWidth) return;\n      const t = getComputedStyle(img).transform;\n      const turned = t && t !== 'none';\n      if (!turned && img.offsetWidth >= host.clientWidth - 2 && img.offsetHeight >= host.clientHeight - 2) return;\n      Object.assign(holo.style, {inset:'auto', left:img.offsetLeft+'px', top:img.offsetTop+'px', width:img.offsetWidth+'px', height:img.offsetHeight+'px', transform:turned ? t : ''});\n    };\n    sync();\n    if (!img.complete) img.addEventListener('load', sync, {once:true});\n    if (window.ResizeObserver) new ResizeObserver(sync).observe(img);\n  }\n"],
