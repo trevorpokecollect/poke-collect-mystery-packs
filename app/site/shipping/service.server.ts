@@ -2,6 +2,7 @@
 // (staff) -> tracking webhooks -> delivered. Shopify is not involved.
 
 import { addNotice } from "../engage/notices.server";
+import { NO_HOLD, holdBlocker, type ShipHold } from "./hold.server";
 import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
 import type { FreeShip } from "../play/pass-perks.server";
 import { assertAllowedRegion, US_STATES, zipStateMismatch, type GeoLookup } from "../region.server";
@@ -44,7 +45,8 @@ export class ShippingError extends Error {
       | "PROVIDER_MISSING"
       | "DUPLICATE_COPY"
       | "BAD_PACKAGE"
-      | "PASS_SHIP_USED",
+      | "PASS_SHIP_USED"
+      | "ON_HOLD",
     public details: string[] = [],
   ) {
     super(message);
@@ -69,6 +71,8 @@ export type ShippingDeps = {
     available(customerId: string, now: Date): Promise<FreeShip>;
     claim(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, perk: NonNullable<FreeShip>, now: Date): Promise<boolean>;
   };
+  /** Targeted shipping hold (hold.server.ts). Left out, shipments are never held. */
+  hold?: (input: { customerId: string; valueBits: number; staff: boolean }, now: Date) => Promise<ShipHold>;
 };
 
 export const DEFAULT_SERVICES = ["usps_ground_advantage", "usps_priority", "ups_ground_saver", "ups_ground"];
@@ -168,7 +172,8 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   const copyIds = [...new Set(input.copyIds)];
   if (copyIds.length !== input.copyIds.length)
     throw new ShippingError("A card was picked twice.", "DUPLICATE_COPY");
-  let fee: ShippingFee = shippingFee(copyIds.length, input.method, await shipmentValueBits(db, input.customerId, copyIds));
+  const valueBits = await shipmentValueBits(db, input.customerId, copyIds);
+  let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
   const passPerk = fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
   if (passPerk) fee = { kind: "FREE", bits: 0, cents: 0 };
@@ -218,6 +223,9 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   }
 
   const now = deps.now?.() ?? new Date();
+  const hold = deps.hold ? await deps.hold({ customerId: input.customerId, valueBits, staff: !!input.staffTest }, now) : NO_HOLD;
+  // The 48-hour promise starts when a new-payment hold ends.
+  const promiseFrom = hold.holdUntil && hold.holdUntil > now ? hold.holdUntil : now;
   let shipment;
   try {
     shipment = await db.$transaction(async (tx) => {
@@ -235,7 +243,10 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
           feeCents: fee.cents,
           paymentRef: fee.kind === "USD" ? input.paymentRef ?? null : null,
           idempotencyKey: key,
-          processBy: processBy(now),
+          processBy: processBy(promiseFrom),
+          holdUntil: hold.holdUntil,
+          approvalNeeded: hold.approvalNeeded,
+          holdReason: hold.reasons.length ? hold.reasons.join(",") : null,
           createdAt: now,
         },
       });
@@ -272,7 +283,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
           fromStatus: null,
           toStatus: "PAID",
           actor: `customer:${input.customerId}`,
-          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}) },
+          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
         },
       });
       return tx.siteShipment.update({
@@ -419,6 +430,9 @@ export async function ratesForShipment(deps: ShippingDeps, shipmentId: string, c
 export async function buyLabel(deps: ShippingDeps, shipmentId: string, actor: string, rateId?: string, choice?: ParcelChoice & { service?: string }) {
   const { db } = deps;
   if (!deps.provider) throw new ShippingError("Connect a label provider first.", "PROVIDER_MISSING");
+  const pre = await db.siteShipment.findUnique({ where: { id: shipmentId }, select: { holdUntil: true, approvalNeeded: true, approvedAt: true, shippoTransactionId: true } });
+  const blocked = pre && !pre.shippoTransactionId ? holdBlocker(pre, deps.now?.() ?? new Date()) : null;
+  if (blocked) throw new ShippingError(blocked, "ON_HOLD");
   const claim = await db.siteShipment.updateMany({
     where: { id: shipmentId, status: "PAID", shippoTransactionId: null },
     data: { status: "LABEL_PENDING" },
@@ -600,6 +614,33 @@ async function refreshTracking(deps: ShippingDeps, number: string, carrier: stri
   return { ok: true, status: shipment.status };
 }
 
+// ---------- shipping hold ----------
+
+/** Staff release a held shipment (new-payment hold or big-shipment OK). The 48-hour promise restarts now if later. */
+export async function releaseShipmentHold(deps: ShippingDeps, shipmentId: string, actor: string) {
+  const { db } = deps;
+  const now = deps.now?.() ?? new Date();
+  const s = await db.siteShipment.findUnique({ where: { id: shipmentId } });
+  if (!s) throw new ShippingError("Shipment not found.", "NOT_FOUND");
+  if (s.approvedAt || (!s.approvalNeeded && !(s.holdUntil && s.holdUntil > now))) return s;
+  const updated = await db.siteShipment.update({
+    where: { id: shipmentId },
+    data: { approvedAt: now, approvedBy: actor.slice(0, 190), processBy: s.processBy < processBy(now) ? s.processBy : processBy(now) },
+  });
+  await db.siteShipmentEvent.create({
+    data: { shipmentId, kind: "hold_released", fromStatus: s.status, toStatus: s.status, actor, detail: { holdUntil: s.holdUntil?.toISOString() ?? null, approvalNeeded: s.approvalNeeded, reason: s.holdReason } },
+  });
+  return updated;
+}
+
+/** Customer-facing hold line for a shipment, or null. */
+export function holdView(s: { holdUntil: Date | null; approvalNeeded: boolean; approvedAt: Date | null; status: string }, now = new Date()) {
+  if (s.approvedAt || s.status !== "PAID") return null;
+  if (s.holdUntil && s.holdUntil > now) return { kind: "new_money" as const, until: s.holdUntil };
+  if (s.approvalNeeded) return { kind: "review" as const, until: null };
+  return null;
+}
+
 // ---------- staff queue ----------
 
 /** Paid shipments without a label, oldest first, with whether they've passed the 48h promise. */
@@ -610,13 +651,13 @@ export async function shippingQueue(db: PrismaClient, now = new Date()) {
     include: { items: true },
     take: 200,
   });
-  return rows.map((r) => ({ ...r, overdue: ["PAID", "LABEL_PENDING"].includes(r.status) && r.processBy < now }));
+  return rows.map((r) => ({ ...r, held: r.status === "PAID" ? holdBlocker(r, now) : null, overdue: ["PAID", "LABEL_PENDING"].includes(r.status) && r.processBy < now && !holdBlocker(r, now) }));
 }
 
 // ---------- helpers ----------
 
 const BELL: Record<ShipEmailKind, { title: string; body: (n: number) => string }> = {
-  shipment_created: { title: "Shipping Request Received", body: (n) => `We'll pack your ${n === 1 ? "card" : `${n} cards`} within 48 hours.` },
+  shipment_created: { title: "Shipping Request Received", body: (n) => `We'll pack your ${n === 1 ? "card" : `${n} cards`} soon. Your shipment page shows when it ships.` },
   shipment_shipped: { title: "Your Cards Shipped", body: (n) => `${n === 1 ? "Your card is" : `Your ${n} cards are`} on the way. Tracking is on your shipment page.` },
   shipment_delivered: { title: "Your Cards Were Delivered", body: () => "The carrier marked your package delivered." },
 };

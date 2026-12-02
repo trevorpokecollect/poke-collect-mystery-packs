@@ -1213,6 +1213,13 @@ model SiteShipment {
   packageId           String?
   weightOz            Float?
   parcel              Json?
+  // Targeted shipping hold (shipping/hold.server.ts): no label before holdUntil, and none while approvalNeeded
+  // until staff release it (approvedAt).
+  holdUntil           DateTime?
+  approvalNeeded      Boolean   @default(false)
+  holdReason          String?
+  approvedAt          DateTime?
+  approvedBy          String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   items               SiteShipmentItem[]

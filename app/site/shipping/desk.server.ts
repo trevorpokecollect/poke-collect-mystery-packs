@@ -3,10 +3,12 @@
 // (post → redirect → get), so it works without client JavaScript.
 
 import { shelfLabel } from "../core/stock.server";
+import { holdBlocker } from "./hold.server";
 import type { SiteShipment, SiteShipmentItem } from "@prisma/client";
 import { BRAND, esc, usd } from "../brand/html";
 import {
   buyLabel,
+  releaseShipmentHold,
   cancelShipment,
   fixShipmentCard,
   markShipped,
@@ -88,6 +90,9 @@ export async function deskAction(deps: ShippingDeps, form: FormData, actor: stri
       case "shipped":
         await markShipped(deps, id, actor);
         return back({ msg: "Marked shipped. The customer was emailed tracking." });
+      case "release":
+        await releaseShipmentHold(deps, id, actor);
+        return back({ msg: "Hold released. This shipment can ship now." });
       case "selftest-address": {
         if (!deps.provider) return back({ err: "No label provider is connected (SHIPPO_API_TOKEN, or EASYPOST_API_KEY with CARDBIT_LABEL_PROVIDER=easypost)." });
         const from = await deps.provider.validateAddress(deps.from);
@@ -148,7 +153,7 @@ function queueHtml(rows: QueueRow[], selectedId: string | null) {
   if (!rows.length) return `<p class="empty">Nothing to ship. New requests show up here.</p>`;
   return `<table class="queue"><thead><tr><th>Ship By (CT)</th><th>Status</th><th>Cards</th><th>Customer</th></tr></thead><tbody>${rows
     .map(
-      (r) => `<tr class="${r.id === selectedId ? "sel" : ""}${r.overdue ? " late" : ""}"><td><a href="${DESK_PATH}?id=${encodeURIComponent(r.id)}">${esc(ct(r.processBy))}</a>${r.overdue ? ' <span class="tag late">Overdue</span>' : ""}</td><td>${esc(STATUS_LABEL[r.status] ?? r.status)}</td><td>${r.cardCount}</td><td>${esc(r.toName)}</td></tr>`,
+      (r) => `<tr class="${r.id === selectedId ? "sel" : ""}${r.overdue ? " late" : ""}"><td><a href="${DESK_PATH}?id=${encodeURIComponent(r.id)}">${esc(ct(r.processBy))}</a>${r.overdue ? ' <span class="tag late">Overdue</span>' : ""}</td><td>${esc(STATUS_LABEL[r.status] ?? r.status)}${r.status === "PAID" && holdBlocker(r) ? ' <span class="tag late">On Hold</span>' : ""}</td><td>${r.cardCount}</td><td>${esc(r.toName)}</td></tr>`,
     )
     .join("")}</tbody></table>`;
 }
@@ -178,6 +183,11 @@ function pickListHtml(s: Shipment) {
 
 function labelHtml(s: Shipment, d: Awaited<ReturnType<typeof loadDesk>>) {
   const hidden = `<input type="hidden" name="shipmentId" value="${esc(s.id)}">`;
+  const held = s.status === "PAID" ? holdBlocker(s) : null;
+  if (held)
+    return `<p class="warn">${esc(held)}</p>
+<form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="release"><button>Release Hold</button></form>
+<details class="cancel"><summary>Cancel Shipment</summary><form method="post">${hidden}<input type="hidden" name="intent" value="cancel"><input name="reason" placeholder="Reason (customer asked, address problem…)" required><button class="danger">Cancel And Refund</button></form></details>`;
   if (s.status === "PAID") {
     if (!d.providerReady) return `<p class="warn">Connect a label provider (SHIPPO_API_TOKEN, or EASYPOST_API_KEY with CARDBIT_LABEL_PROVIDER=easypost) to buy labels.</p>`;
     const rates = d.rates

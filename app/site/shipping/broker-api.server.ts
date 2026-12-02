@@ -4,9 +4,11 @@
 // fee refunds and customer emails behave identically.
 
 import { shelfLabel } from "../core/stock.server";
+import { holdBlocker } from "./hold.server";
 import type { SiteShipPackage, SiteShipment, SiteShipmentItem } from "@prisma/client";
 import {
   buyLabel,
+  releaseShipmentHold,
   cancelShipment,
   fixShipmentCard,
   markShipped,
@@ -55,7 +57,13 @@ function view(s: Shipment, email: string | null, now: Date) {
     feeBits: s.feeBits,
     feeCents: s.feeCents,
     processBy: s.processBy.toISOString(),
-    overdue: ["PAID", "LABEL_PENDING"].includes(s.status) && s.processBy < now,
+    overdue: ["PAID", "LABEL_PENDING"].includes(s.status) && s.processBy < now && !holdBlocker(s, now),
+    // Targeted shipping hold: label buying is refused until holdUntil passes or staff release it.
+    hold: s.status === "PAID" && holdBlocker(s, now)
+      ? { until: iso(s.holdUntil), approvalNeeded: s.approvalNeeded && !s.approvedAt, reason: s.holdReason, message: holdBlocker(s, now) }
+      : null,
+    approvedAt: iso(s.approvedAt),
+    approvedBy: s.approvedBy,
     createdAt: s.createdAt.toISOString(),
     revision: s.updatedAt.toISOString(),
     carrier: s.carrier,
@@ -69,7 +77,8 @@ function view(s: Shipment, email: string | null, now: Date) {
     shippedAt: iso(s.shippedAt),
     deliveredAt: iso(s.deliveredAt),
     canFix: s.status === "PAID",
-    canBuyLabel: s.status === "PAID",
+    canBuyLabel: s.status === "PAID" && !holdBlocker(s, now),
+    canRelease: s.status === "PAID" && Boolean(holdBlocker(s, now)),
     canMarkShipped: s.status === "LABEL_PURCHASED",
     canCancel: s.status === "PAID" || s.status === "DRAFT",
     items: [...s.items]
@@ -126,7 +135,7 @@ const str = (b: Record<string, unknown>, k: string) => (typeof b[k] === "string"
 
 /**
  * intents: queue | detail {id, rates?, packageId?, weightOz?} | label {id, rateId?, service?, packageId?, weightOz?}
- * | swap|remove {id, copyId, revision?} | shipped {id} | cancel {id, reason?} | slip {id}
+ * | swap|remove {id, copyId, revision?} | shipped {id} | cancel {id, reason?} | slip {id} | release {id}
  * | packages | package-save {package} | package-delete {packageId} | settings-save {ozPerCard?, packingOz?}
  */
 export async function brokerShippingAction(deps: ShippingDeps, b: Record<string, unknown>, actor: string) {
@@ -200,6 +209,9 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
           shipment: await detail(deps, id),
         };
       }
+      case "release":
+        await releaseShipmentHold(deps, need(), actor);
+        return { ok: true, message: "Hold released. This shipment can ship now.", shipment: await detail(deps, id) };
       case "shipped":
         await markShipped(deps, need(), actor);
         return { ok: true, message: "Marked dropped off. The customer was emailed tracking.", shipment: await detail(deps, id) };

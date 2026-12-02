@@ -11,6 +11,7 @@ import {
   handleEasyPostWebhook,
   handleTrackingWebhook,
   markShipped,
+  releaseShipmentHold,
   shippingQueue,
   type ShippingDeps,
 } from "./service.server";
@@ -242,6 +243,31 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     await cancelShipment(deps, shipment.id, "staff:t", "double click");
     expect(await statusOf("c1")).toBe("VAULTED");
     expect(balances.get("u1")).toBe(1000);
+  });
+
+  it("shipping hold: no label until the new-payment hold ends or staff release it; big shipments need an OK", async () => {
+    const until = new Date("2026-11-27T00:00:00Z");
+    balances.set("u1", 5000); // two paid shipments in this test
+    const held = await createShipment({ ...deps, hold: async () => ({ holdUntil: until, approvalNeeded: false, reasons: ["new_money"] }) }, base());
+    expect(held.shipment).toMatchObject({ status: "PAID", holdReason: "new_money", approvalNeeded: false });
+    // The 48-hour promise starts when the hold ends.
+    expect(held.shipment.processBy.toISOString()).toBe("2026-11-29T00:00:00.000Z");
+    await expect(buyLabel(deps, held.shipment.id, "staff:a")).rejects.toMatchObject({ code: "ON_HOLD" });
+    expect(shippo.labels).toBe(0);
+    const q = await shippingQueue(db, new Date("2026-11-25T12:00:00Z"));
+    expect(q.find((r) => r.id === held.shipment.id)?.held).toMatch(/new-payment hold/);
+    // After the hold passes, the label goes through without a release.
+    const later = { ...deps, now: () => new Date("2026-11-27T00:00:01Z") };
+    await expect(buyLabel(later, held.shipment.id, "staff:a")).resolves.toMatchObject({ status: "LABEL_PURCHASED" });
+
+    const big = await createShipment({ ...deps, hold: async () => ({ holdUntil: null, approvalNeeded: true, reasons: ["big_shipment"] }) }, base({ copyIds: ["c3"], idempotencyKey: "click-big" }));
+    await expect(buyLabel(later, big.shipment.id, "staff:a")).rejects.toMatchObject({ code: "ON_HOLD" });
+    const released = await releaseShipmentHold(deps, big.shipment.id, "staff:trevor");
+    expect(released).toMatchObject({ approvedBy: "staff:trevor" });
+    expect(released.approvedAt).toBeTruthy();
+    const ev = await db.siteShipmentEvent.findFirst({ where: { shipmentId: big.shipment.id, kind: "hold_released" } });
+    expect(ev).toBeTruthy();
+    await expect(buyLabel(deps, big.shipment.id, "staff:a")).resolves.toMatchObject({ status: "LABEL_PURCHASED" });
   });
 
   it("buys exactly one label when staff double-click, picks Ground Advantage, then can't cancel", async () => {

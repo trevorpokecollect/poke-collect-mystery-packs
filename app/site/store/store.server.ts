@@ -2,6 +2,7 @@
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { registerCopies } from "../engage/dex.server";
+import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
@@ -229,6 +230,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
         feeKind: s.feeKind,
         copyIds: s.items.map((i) => i.copyId),
         tracking: s.trackingNumber ? { number: s.trackingNumber, url: s.trackingUrl, carrier: s.carrier } : null,
+        hold: (() => { const h = holdView(s); return h ? { kind: h.kind, until: h.until ? h.until.toISOString() : null } : null; })(),
       };
     }),
     history: ledger.map((l) => ({ id: l.id, at: l.createdAt.toISOString(), label: l.note || l.kind, delta: l.delta, kind: l.kind, ref: l.ref })), // ref = copy id on BUYBACK rows (My Account sold-back total)

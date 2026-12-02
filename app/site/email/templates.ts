@@ -247,7 +247,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           preheader,
           heading: "We're Packing Your Cards",
-          intro: `Your cards have left your vault and are reserved for this shipment. We ship within 48 hours, by <strong>${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
+          intro: `Your cards have left your vault and are reserved for this shipment. We'll ship by <strong>${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
           body:
             table(row("Shipping", esc(fee)) + row("Cards", String(n))) +
             `<p style="margin:16px 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">Shipping To</p><p style="margin:0 0 14px">${addressHtml(d.address)}</p>` +
@@ -255,7 +255,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           cta: { label: "View Shipment", href: `${base}/shipments/${encodeURIComponent(d.shipmentId)}` },
           footnote: "We replace packages the carrier loses. If tracking shows delivered but the package was stolen or damaged, file a claim with the carrier.",
         }),
-        text: `We're packing your cards\n\nWe ship within 48 hours, by ${fmtDate(d.processBy)}.\nShipping: ${fee}\n\nShipping to:\n${addressText(d.address)}\n\nCards:\n${d.cards.map((c) => `- ${c}`).join("\n")}\n\n${base}/shipments/${d.shipmentId}${textFooter}`,
+        text: `We're packing your cards\n\nWe'll ship by ${fmtDate(d.processBy)}.\nShipping: ${fee}\n\nShipping to:\n${addressText(d.address)}\n\nCards:\n${d.cards.map((c) => `- ${c}`).join("\n")}\n\n${base}/shipments/${d.shipmentId}${textFooter}`,
       };
     }
     case "shipment_shipped": {

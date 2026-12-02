@@ -64,7 +64,7 @@
     function parcelName(p) {
       return 'Parcel · ' + String(p.id).replace(/[^a-z0-9]/gi,'').slice(-6).toUpperCase();
     }
-    const parcelState = p => ({preparing:'Preparing',in_transit:'In Transit',requested:'Awaiting Tracking', pending:'Awaiting Tracking', shipped:'Shipped', delivered:'Delivered'})[String(p.status).toLowerCase()] || 'Shipment Requested';
+    const parcelState = p => /* SITE */ p.hold ? (p.hold.until ? 'Ships After ' + new Date(p.hold.until).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Quick Team Check Before Shipping') : ({preparing:'Preparing',in_transit:'In Transit',requested:'Awaiting Tracking', pending:'Awaiting Tracking', shipped:'Shipped', delivered:'Delivered'})[String(p.status).toLowerCase()] || 'Shipment Requested';
     function cover(p, css = '') {
       return '<div class="cc-pack-art ' + css + '" style="--cc-foil:' + skin(p.id).hue + '"><img src="' + esc(wrapper(p)) +
         '" width="842" height="1520" alt="' + esc(packTitle(p)) + ' wrapper"></div>';
