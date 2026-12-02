@@ -122,10 +122,9 @@ def photo_material(name, img, crop, flip_x):
 def acrylic_material():
     m, n, l = mat("Cardbit Acrylic")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (0.92, 0.97, 1.0, 1)
-    # crystal-clear faces (any roughness here blurs the photos behind them); the bevels are kept steady by
-    # their geometry and the render's clamping instead
-    b.inputs["Roughness"].default_value = 0.012
+    # clear but not invisible: a faint cool tint and a touch of haze so the holder reads as solid acrylic
+    b.inputs["Base Color"].default_value = (0.86, 0.91, 0.94, 1)
+    b.inputs["Roughness"].default_value = 0.02
     b.inputs["IOR"].default_value = 1.49
     b.inputs["Transmission Weight"].default_value = 1.0
     return m
@@ -135,10 +134,10 @@ def edge_material():
     """Inner frame seen through the clear side: pale frosted acrylic, like the welded inner wall of a slab."""
     m, n, l = mat("Cardbit Slab Inner Frame")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (0.78, 0.82, 0.85, 1)
+    b.inputs["Base Color"].default_value = (0.8, 0.84, 0.87, 1)
     b.inputs["Roughness"].default_value = 0.45
     b.inputs["IOR"].default_value = 1.49
-    b.inputs["Transmission Weight"].default_value = 0.55
+    b.inputs["Transmission Weight"].default_value = 0.4
     return m
 
 
@@ -296,10 +295,11 @@ def add_plane(name, size_x, size_y, location, rotation, material):
 # holder's outline: PSA holders are nearly square-cornered, CGC and TAG clearly rounded.
 SLAB_PROFILES = {
     "PSA": (0.0841, 0.1365, 0.0068, 0.0020),
-    "CGC": (0.0889, 0.1397, 0.0076, 0.0045),
-    "BGS": (0.0889, 0.1410, 0.0085, 0.0020),  # thicker holder (~8.5 mm, case makers' fit guides), near-square corners
-    "SGC": (0.0857, 0.1403, 0.0070, 0.0030),
-    "TAG": (0.0795, 0.1335, 0.0075, 0.0042),  # TAG: 5.25 x 3.125 in footprint; 7.5 mm over the raised lip
+    # CGC/BGS/SGC/TAG: measured bare-holder sizes (pregradecards.com slab dimensions, Nov 2026)
+    "CGC": (0.08025, 0.1350, 0.0075, 0.0045),
+    "BGS": (0.0830, 0.13075, 0.0085, 0.0020),
+    "SGC": (0.08625, 0.1385, 0.0085, 0.0030),
+    "TAG": (0.0800, 0.13475, 0.00725, 0.0042),
 }
 SLAB_PROFILES["OTHER"] = SLAB_PROFILES["PSA"]
 # CLEAR holders (CGC, BGS, SGC, TAG) are see-through plastic: only the label and the card come from the photo and
@@ -416,7 +416,9 @@ def choose_boxes(found, other_side, grader):
 
 
 def cut_out(img, crop, grader, name, boxes):
-    """Make an RGBA copy of the trimmed photo where only the label and the card are opaque."""
+    """Make an RGBA copy of the trimmed photo: the card (and label, except TAG's see-through label) opaque, the
+    holder's own moulded detail from the scan (inner rails, label window, embossed logo) kept faintly, and the plain
+    scanner background transparent."""
     sub = _sub_photo(img, crop)
     sh, sw = sub.shape[:2]
     how, (lbox, cbox) = boxes
@@ -433,7 +435,19 @@ def cut_out(img, crop, grader, name, boxes):
     qy = np.clip(py_, cy0 * sh + r, cy1 * sh - r)
     inside = (px_ > cx0 * sw) & (px_ < cx1 * sw) & (py_ > cy0 * sh) & (py_ < cy1 * sh)
     card = inside & (((px_ - qx) ** 2 + (py_ - qy) ** 2) <= r * r)
-    a = (lab | card).astype(np.float32)
+    # how far each pixel is from the scanner background seen through the plastic
+    side = np.concatenate([sub[int(sh * 0.35):int(sh * 0.85), int(sw * f), :3] for f in (0.055, 0.07, 0.085, 0.915, 0.93, 0.945)])
+    bg = np.median(side, axis=0)
+    dist = np.abs(sub[:, :, :3] - bg).max(axis=2)
+    detail = np.clip((dist - 0.06) / 0.30, 0, 1) * 0.7
+    edge = 0.012  # the outermost rim of the scan is the holder edge, which the model already has
+    detail[(fx < edge) | (fx > 1 - edge) | (fy < edge * 0.6) | (fy > 1 - edge * 0.6)] = 0
+    if grader == "TAG":
+        # TAG's label area is clear plastic printed in white: keep the printing, let the background show through
+        label_a = np.where(lab, np.clip((dist - 0.10) / 0.25, 0, 1), 0)
+    else:
+        label_a = lab.astype(np.float32)
+    a = np.maximum.reduce([card.astype(np.float32), label_a, detail])
     a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5  # soften the cut
     sub[:, :, 3] = a
     out = bpy.data.images.new(name, sw, sh, alpha=True)
@@ -445,6 +459,8 @@ def cut_out(img, crop, grader, name, boxes):
 
 def slab_size(grader, photo_aspect):
     W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
+    if (grader or "").upper() in CLEAR_HOLDERS:
+        return W, H, T, R  # measured holder sizes; a slightly skewed photo is stretched to fit, never the holder
     # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
     # so the picture isn't stretched.
     if abs(photo_aspect / (W / H) - 1) > 0.06:
