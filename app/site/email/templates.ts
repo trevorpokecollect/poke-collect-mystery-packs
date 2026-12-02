@@ -18,6 +18,7 @@ const BRAND = {
   label: "#b6c4c5",
   line: "#2c3a3d",
   ivory: "#101619", // inset boxes (sign-in code)
+  kicker: "#0f2a2b", // kicker chip background
   heading: "'Outfit','Trebuchet MS',Arial,sans-serif",
   body: "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',Verdana,Arial,sans-serif",
 };
@@ -84,63 +85,146 @@ export type EmailKind = keyof EmailData;
 export type Rendered = { subject: string; preheader: string; html: string; text: string };
 
 // ---------- layout ----------
+// Same structure as the restyled Klaviyo emails: logo row, hero panel (art, kicker chip, heading,
+// intro, buttons), optional extra panels, then the "Find Cardbit Online" footer. Every image lives on
+// cardbit.com/site/assets/email/ (built by design/site-email/make-assets.py from the site's own art).
 
-function layout(opts: {
+type Cta = { label: string; href: string };
+type Panel = { title: string; sub?: string; body?: string; cta?: Cta };
+type Layout = {
+  base: string;
   preheader: string;
+  /** Plain-text heading (also the <title>). */
   heading: string;
+  /** Optional HTML heading, e.g. with an accent span. Defaults to the escaped heading. */
+  headingHtml?: string;
+  kicker?: string;
+  hero?: { src: string; alt: string; href?: string };
   intro: string;
-  body: string;
-  cta?: { label: string; href: string };
+  body?: string;
+  cta?: Cta;
+  cta2?: Cta;
+  panels?: Panel[];
   footnote?: string;
-}) {
-  const base = siteUrl();
-  const cta = opts.cta
-    ? `<tr><td class="pad" style="padding:6px 32px 30px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="btn" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(opts.cta.href)}" style="display:inline-block;padding:15px 26px;font-family:${BRAND.heading};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${esc(opts.cta.label)}</a></td></tr></table></td></tr>`
-    : `<tr><td style="height:18px;font-size:0;line-height:0">&nbsp;</td></tr>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(opts.heading)}</title>
+};
+
+const H = BRAND.heading;
+const B = BRAND.body;
+const SOCIAL = {
+  instagram: "https://www.instagram.com/cardbitshop",
+  facebook: "https://www.facebook.com/cardbitshop",
+  discord: "https://discord.gg/F9Z6jbgj4Y",
+  whatnot: "https://www.whatnot.com/invite/pokecollectcards",
+};
+const ADDRESS = "181 Hughes Road, Suite 5, Madison, AL 35758";
+const img = (base: string, file: string) => `${base}/site/assets/email/${file}`;
+/** Accent a phrase inside a heading (cyan, like the Klaviyo emails). */
+const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</span>`;
+
+function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px") {
+  if (!primary && !secondary) return "";
+  const p = primary
+    ? `<td class="btn stack" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${esc(primary.label)}</a></td>`
+    : "";
+  const gap = primary && secondary ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : "";
+  const s = secondary
+    ? `<td class="btn stack" style="border-radius:14px;border:1px solid ${BRAND.cobalt}"><a href="${esc(secondary.href)}" style="display:inline-block;padding:14px 22px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${esc(secondary.label)}</a></td>`
+    : "";
+  return `<tr><td class="pad" style="padding:${pad}"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${p}${gap}${s}</tr></table></td></tr>`;
+}
+
+const spacer = `<tr><td style="height:16px;font-size:0;line-height:0">&nbsp;</td></tr>`;
+
+function panel(p: Panel) {
+  return `${spacer}<tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td class="pad" style="padding:26px 32px 0"><h2 class="h2" style="margin:0 0 6px;font-family:${H};font-weight:800;font-size:24px;line-height:29px;color:${BRAND.navy}">${esc(p.title)}</h2></td></tr>
+${p.sub ? `<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.label}">${p.sub}</p></td></tr>` : ""}
+${p.body ? `<tr><td class="pad" style="padding:10px 32px ${p.cta ? "0" : "26px"};font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${p.body}</td></tr>` : ""}
+${p.cta ? buttons(undefined, p.cta) : ""}
+</table></td></tr>`;
+}
+
+function footer(base: string, footnote?: string) {
+  const icon = (href: string, file: string, alt: string) =>
+    `<td style="padding:0 7px"><a href="${href}"><img src="${img(base, file)}" width="26" height="26" alt="${alt}" style="width:26px;height:26px"></a></td>`;
+  const link = (href: string, label: string) => `<a href="${href}" style="color:${BRAND.label};text-decoration:underline">${label}</a>`;
+  return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
+<div style="font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};margin-bottom:12px">Find Cardbit Online</div>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord.png", "Discord")}</tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b></a></td></tr></table>
+<p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>
+<p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
+<p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${BRAND.muted}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</p>
+</td></tr>`;
+}
+
+function layout(o: Layout) {
+  const base = o.base;
+  const hero = o.hero
+    ? `<tr><td style="border-radius:22px 22px 0 0;font-size:0;line-height:0"><a href="${esc(o.hero.href ?? `${base}/`)}"><img src="${esc(o.hero.src)}" width="600" alt="${esc(o.hero.alt)}" style="width:100%;max-width:600px;border-radius:22px 22px 0 0"></a></td></tr>`
+    : "";
+  const kicker = o.kicker
+    ? `<tr><td class="pad" style="padding:${o.hero ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
+    : "";
+  const topPad = o.kicker ? "0" : "30px";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap');
 html,body{margin:0!important;padding:0!important;background:${BRAND.bg}}
-table{border-spacing:0;mso-table-lspace:0pt;mso-table-rspace:0pt}
+table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt}
 img{border:0;outline:none;display:block;height:auto}
 a{color:${BRAND.cobalt}}
-@media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:30px!important;line-height:34px!important}.btn,.btn a{display:block!important;text-align:center!important}}
+@media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
 </style></head>
 <body style="margin:0;padding:0;background:${BRAND.bg}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(opts.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(o.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td align="left"><a href="${esc(base)}/"><img src="${esc(base)}/site/assets/email/cardbit-email-logo-dark.png" width="150" height="30" alt="cardbit" style="width:150px;height:30px"></a></td>
-<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${BRAND.heading};font-weight:800;font-size:13px;text-decoration:none">Visit Cardbit</a></td>
+<td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-dark.png")}" width="140" height="28" alt="cardbit" style="width:140px;height:28px"></a></td>
+<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;text-decoration:none">Visit Cardbit</a></td>
 </tr></table></td></tr>
-<tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td class="pad" style="padding:30px 32px 0"><h1 class="h1" style="margin:0 0 12px;font-family:${BRAND.heading};font-weight:800;font-size:36px;line-height:40px;letter-spacing:-0.5px;color:${BRAND.navy}">${esc(opts.heading)}</h1></td></tr>
-<tr><td class="pad" style="padding:0 32px 18px;font-family:${BRAND.body};font-size:17px;line-height:27px;color:${BRAND.ink}">${opts.intro}</td></tr>
-<tr><td class="pad" style="padding:0 32px 14px;font-family:${BRAND.body};font-size:15px;line-height:23px;color:${BRAND.ink}">${opts.body}</td></tr>
-${cta}
+<tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+${hero}${kicker}
+<tr><td class="pad" style="padding:${topPad} 32px 0"><h1 class="h1" style="margin:14px 0 12px;font-family:${H};font-weight:800;font-size:38px;line-height:42px;letter-spacing:-1px;color:${BRAND.navy}">${o.headingHtml ?? esc(o.heading)}</h1></td></tr>
+<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:17px;line-height:27px;color:${BRAND.ink}">${o.intro}</p></td></tr>
+${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${o.body}</td></tr>` : ""}
+${buttons(o.cta, o.cta2) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
 </table></td></tr>
-<tr><td class="pad" align="center" style="padding:26px 28px 0;font-family:${BRAND.body};font-size:12px;line-height:19px;color:${BRAND.muted}">${opts.footnote ? `${opts.footnote}<br><br>` : ""}Cardbit LLC &middot; Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</td></tr>
+${(o.panels ?? []).map(panel).join("")}
+${footer(base, o.footnote)}
 </table></td></tr></table></body></html>`;
 }
 
 const row = (left: string, right: string, strong = false) =>
-  `<tr><td style="padding:11px 12px 11px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-weight:700;font-size:14px;color:${BRAND.label}">${left}</td><td align="right" style="padding:11px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? BRAND.heading : BRAND.body};font-weight:${strong ? 800 : 400};font-size:15px;color:${BRAND.navy};white-space:nowrap">${right}</td></tr>`;
+  `<tr><td style="padding:11px 12px 11px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:14px;color:${BRAND.label}">${left}</td><td align="right" style="padding:11px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? H : B};font-weight:${strong ? 800 : 400};font-size:${strong ? 17 : 15}px;color:${strong ? BRAND.cobalt : BRAND.navy}">${right}</td></tr>`;
 const table = (rows: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows}</table>`;
+/** A highlighted tile (two side by side on desktop, stacked on phones), like the Klaviyo bonus tiles. */
+const tiles = (items: { big: string; title: string; text: string; color?: string }[]) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${items
+    .map(
+      (t, i) =>
+        `${i ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : ""}<td class="stack" valign="top" style="width:50%;background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:16px;padding:16px 18px"><div style="font-family:${H};font-weight:800;font-size:24px;line-height:28px;color:${t.color ?? BRAND.cobalt}">${t.big}</div><div style="margin-top:4px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy}">${t.title}</div><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:19px;color:${BRAND.label}">${t.text}</div></td>`,
+    )
+    .join("")}</tr></table>`;
 const list = (items: string[], max = 40) => {
-  const shown = items.slice(0, max).map((t) => `<li style="margin:0 0 4px">${esc(t)}</li>`).join("");
-  const more = items.length > max ? `<li style="color:${BRAND.muted}">and ${items.length - max} more</li>` : "";
-  return `<ul style="margin:0;padding-left:20px">${shown}${more}</ul>`;
+  const shown = items
+    .slice(0, max)
+    .map((t) => `<tr><td style="padding:9px 0;border-bottom:1px solid ${BRAND.line};font-family:${B};font-size:15px;color:${BRAND.ink}">${esc(t)}</td></tr>`)
+    .join("");
+  const more = items.length > max ? `<tr><td style="padding:9px 0;font-family:${B};font-size:14px;color:${BRAND.muted}">and ${items.length - max} more</td></tr>` : "";
+  return table(shown + more);
 };
+const small = (t: string) => `<p style="margin:14px 0 0;font-family:${B};font-size:13px;line-height:20px;color:${BRAND.muted}">${t}</p>`;
 const addressHtml = (a: EmailAddress) =>
   `${esc(a.name)}<br>${esc(a.street1)}${a.street2 ? `<br>${esc(a.street2)}` : ""}<br>${esc(a.city)}, ${esc(a.state)} ${esc(a.zip)}`;
 const addressText = (a: EmailAddress) =>
   `${a.name}\n${a.street1}${a.street2 ? `\n${a.street2}` : ""}\n${a.city}, ${a.state} ${a.zip}`;
 const carrierName = (c: string) =>
   ({ usps: "USPS", ups: "UPS", fedex: "FedEx", dhl_express: "DHL Express" })[c.toLowerCase()] ?? c.toUpperCase();
-const textFooter = "\n\n—\nCardbit LLC · Hosted by Poke-Collect.\nQuestions? Reply or write to support@cardbit.com.";
+const textFooter = (base: string) =>
+  `\n\n—\nMy Vault: ${base}/vault · How It Works: ${base}/help · Policies: ${base}/policies\nInstagram & Facebook: @cardbitshop · Discord: ${SOCIAL.discord}\nCardbit LLC · ${ADDRESS} · Hosted by Poke-Collect.\nQuestions? Reply or write to support@cardbit.com.`;
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
     timeZone: "America/Chicago",
@@ -154,10 +238,20 @@ const fmtDate = (iso: string) =>
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" });
 
+/** The five-edition shelf panel the Klaviyo emails end with. */
+const editionsPanel = (base: string): Panel => ({
+  title: "Meet The Five Editions",
+  sub: "Compare the pack artwork and see what each edition contains.",
+  body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-shelf.jpg")}" width="536" alt="Mystery, Booster, Gold, Japanese and Wildcard Edition packs" style="width:100%;max-width:536px;border-radius:14px"></a>`,
+  cta: { label: "Browse Pack Editions", href: `${base}/packs` },
+});
+
 // ---------- templates ----------
 
 export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], env: NodeJS.ProcessEnv = process.env): Rendered {
   const base = siteUrl(env);
+  const tf = textFooter(base);
+  const hero = (file: string, alt: string, href?: string) => ({ src: img(base, file), alt, href });
   switch (kind) {
     case "signin_code": {
       const d = data as EmailData["signin_code"];
@@ -171,16 +265,18 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: `${d.code} Is Your Cardbit Sign-In Code`,
         preheader,
         html: layout({
+          base,
           preheader,
+          kicker: "Secure Sign-In",
           heading: "Your Sign-In Code",
           intro: link
             ? `Tap the button to sign in, or enter this code. It expires in ${d.minutes} minutes.`
             : `Enter this code to sign in to Cardbit. It expires in ${d.minutes} minutes.`,
-          body: `<div style="font-family:${BRAND.heading};font-weight:800;font-size:40px;letter-spacing:10px;color:${BRAND.navy};background:${BRAND.ivory};border-radius:14px;padding:18px 0;text-align:center">${esc(d.code)}</div>`,
+          body: `<div style="font-family:${H};font-weight:800;font-size:42px;letter-spacing:12px;color:${BRAND.cobalt};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:20px 0 20px 12px;text-align:center">${esc(d.code)}</div>`,
           cta: link ? { label: "Sign In To Cardbit", href: link } : undefined,
           footnote: "Didn't ask for this? You can ignore it. Nobody can sign in without the code, and Cardbit will never ask you for it.",
         }),
-        text: `Your Cardbit sign-in code: ${d.code}\n\n${link ? `Or sign in with this link: ${link}\n\n` : ""}It expires in ${d.minutes} minutes. Didn't ask for this? Ignore this email. Cardbit will never ask you for the code.${textFooter}`,
+        text: `Your Cardbit sign-in code: ${d.code}\n\n${link ? `Or sign in with this link: ${link}\n\n` : ""}It expires in ${d.minutes} minutes. Didn't ask for this? Ignore this email. Cardbit will never ask you for the code.${tf}`,
       };
     }
     case "topup_receipt": {
@@ -191,8 +287,12 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: `Receipt: ${bits(total)} Added`,
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: "Cardbits Added",
+          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
+          kicker: "Top-Up Receipt",
+          heading: `${bits(total)} Added`,
+          headingHtml: `${accent(bits(total))} Added`,
           intro: `Thanks for topping up. Your Cardbits are ready to spend on packs and singles.`,
           body: table(
             row("Paid", esc(usd(d.paidCents))) +
@@ -200,10 +300,12 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
               row("New Balance", esc(bits(d.balanceBits)), true),
-          ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">Order ${esc(d.orderId)}. Top-ups are final sale. Purchased Cardbits never expire.</p>`,
+          ) + small(`Order ${esc(d.orderId)}. Top-ups are final sale. Purchased Cardbits never expire.`),
           cta: { label: "Open A Pack", href: `${base}/packs` },
+          cta2: { label: "Browse The Card Shop", href: `${base}/shop` },
+          panels: [editionsPanel(base)],
         }),
-        text: `Cardbits added\n\nPaid: ${usd(d.paidCents)} (${d.paymentLabel})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${textFooter}`,
+        text: `Cardbits added\n\nPaid: ${usd(d.paidCents)} (${d.paymentLabel})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${tf}`,
       };
     }
     case "pack_receipt": {
@@ -214,17 +316,20 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: `Receipt: ${count} Pack${count === 1 ? "" : "s"} Ready To Open`,
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: "Your Packs Are Ready",
-          intro: `Every pack holds real cards that are already set aside for you. Open them whenever you like.`,
+          hero: hero("cb-hero-pack.jpg", "Latch holds up a sealed Cardbit pack.", `${base}/vault`),
+          kicker: "Pack Receipt",
+          heading: count === 1 ? "Your Pack Is Ready" : "Your Packs Are Ready",
+          intro: `Every pack holds real cards that are already set aside for you. Open ${count === 1 ? "it" : "them"} whenever you like.`,
           body: table(
             d.lines.map((l) => row(esc(`${l.quantity} × ${l.name}`), esc(bits(l.bits)))).join("") +
-              row("Total", esc(bits(d.totalBits)), true) +
-              row("Balance", esc(bits(d.balanceBits))),
-          ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">Order ${esc(d.orderId)}.</p>`,
-          cta: { label: "Open My Packs", href: `${base}/openings` },
+              row("Total", esc(bits(d.totalBits))) +
+              row("Balance", esc(bits(d.balanceBits)), true),
+          ) + small(`Order ${esc(d.orderId)}.`),
+          cta: { label: count === 1 ? "Open My Pack" : "Open My Packs", href: `${base}/vault` },
         }),
-        text: `Your packs are ready\n\n${d.lines.map((l) => `${l.quantity} x ${l.name}: ${bits(l.bits)}`).join("\n")}\nTotal: ${bits(d.totalBits)}\nBalance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}.\nOpen them: ${base}/openings${textFooter}`,
+        text: `Your packs are ready\n\n${d.lines.map((l) => `${l.quantity} x ${l.name}: ${bits(l.bits)}`).join("\n")}\nTotal: ${bits(d.totalBits)}\nBalance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}.\nOpen them: ${base}/vault${tf}`,
       };
     }
     case "pack_opened": {
@@ -233,41 +338,51 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const preheader = `You pulled ${lead}${d.cards.length > 1 ? ` and ${d.cards.length - 1} more` : ""}.`;
       const cards = d.cards
         .map(
-          (c) => `<tr>${c.image ? `<td width="64" style="padding:8px 12px 8px 0"><img src="${esc(c.image)}" width="56" alt="" style="display:block;border-radius:6px"></td>` : ""}<td style="padding:8px 0;font-family:${BRAND.body};font-size:15px;color:${BRAND.ink}">${esc(c.title)}${c.offerBits ? `<br><span style="font-size:13px;color:${BRAND.muted}">Buyback offer today: ${esc(bits(c.offerBits))}</span>` : ""}</td></tr>`,
+          (c) =>
+            `<tr>${c.image ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></td>` : ""}<td valign="middle" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:${BRAND.navy}">${esc(c.title)}${c.offerBits ? `<br><span style="font-family:${B};font-weight:400;font-size:13px;color:${BRAND.label}">Sell Back offer today: <b style="color:${BRAND.cobalt}">${esc(bits(c.offerBits))}</b></span>` : ""}</td></tr>`,
         )
         .join("");
       return {
         subject: `You Pulled ${lead}`,
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: `${d.packName} Opened`,
-          intro: `Your cards are in My Vault. Keep them, ship them home, or sell them back for Cardbits.`,
+          hero: hero("cb-hero-cards.jpg", "A fan of Pokémon cards on a glowing display stand.", `${base}/vault`),
+          kicker: `${d.packName} Opened`,
+          heading: "Your Pulls Are In My Vault",
+          intro: `Keep them, ship them home, or sell them back for Cardbits.`,
           body: table(cards),
           cta: { label: "Go To My Vault", href: `${base}/vault` },
-          footnote: "Buyback offers change daily. You'll see the current offer before you confirm.",
+          cta2: { label: "Open Another Pack", href: `${base}/packs` },
+          footnote: "Sell Back offers change daily. You'll see the current offer before you confirm.",
         }),
-        text: `${d.packName} opened\n\n${d.cards.map((c) => `- ${c.title}${c.offerBits ? ` (buyback offer today: ${bits(c.offerBits)})` : ""}`).join("\n")}\n\nYour cards are in My Vault: ${base}/vault\nBuyback offers change daily.${textFooter}`,
+        text: `${d.packName} opened\n\n${d.cards.map((c) => `- ${c.title}${c.offerBits ? ` (Sell Back offer today: ${bits(c.offerBits)})` : ""}`).join("\n")}\n\nYour cards are in My Vault: ${base}/vault\nSell Back offers change daily.${tf}`,
       };
     }
     case "buyback_confirmation": {
       const d = data as EmailData["buyback_confirmation"];
       const preheader = `${bits(d.totalBits)} added to your balance.`;
       return {
-        subject: `Buyback Complete: ${bits(d.totalBits)} Added`,
+        subject: `Sell Back Complete: ${bits(d.totalBits)} Added`,
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: "Buyback Complete",
+          hero: hero("cb-hero-desk.jpg", "Latch at the desk holding three Cardbits.", `${base}/packs`),
+          kicker: "Sell Back Complete",
+          heading: `${bits(d.totalBits)} Added`,
+          headingHtml: `${accent(bits(d.totalBits))} Added`,
           intro: `You sold ${d.cards.length === 1 ? "a card" : `${d.cards.length} cards`} back to Cardbit. The Cardbits are already in your balance.`,
           body: table(
             d.cards.map((c) => row(esc(c.title), esc(bits(c.bits)))).join("") +
-              row("Total", esc(bits(d.totalBits)), true) +
-              row("New Balance", esc(bits(d.balanceBits))),
+              row("Total", esc(bits(d.totalBits))) +
+              row("New Balance", esc(bits(d.balanceBits)), true),
           ),
           cta: { label: "Spend Cardbits", href: `${base}/packs` },
+          cta2: { label: "Go To My Vault", href: `${base}/vault` },
         }),
-        text: `Buyback complete\n\n${d.cards.map((c) => `- ${c.title}: ${bits(c.bits)}`).join("\n")}\nTotal: ${bits(d.totalBits)}\nNew balance: ${bits(d.balanceBits)}${textFooter}`,
+        text: `Sell Back complete\n\n${d.cards.map((c) => `- ${c.title}: ${bits(c.bits)}`).join("\n")}\nTotal: ${bits(d.totalBits)}\nNew balance: ${bits(d.balanceBits)}${tf}`,
       };
     }
     case "shipment_created": {
@@ -275,21 +390,29 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const n = d.cards.length;
       const fee = d.feeKind === "FREE" ? "Free shipping" : d.feeKind === "CARDBITS" ? "600 Cardbits" : "$6.00";
       const preheader = `We'll ship ${n} card${n === 1 ? "" : "s"} by ${fmtDate(d.processBy)}.`;
+      const view = `${base}/shipments/${encodeURIComponent(d.shipmentId)}`;
       return {
         subject: `Shipment Requested: ${n} Card${n === 1 ? "" : "s"}`,
         preheader,
         html: layout({
+          base,
           preheader,
+          hero: hero("cb-hero-card.jpg", "Latch holds up a Pokémon card.", view),
+          kicker: "Shipment Requested",
           heading: "We're Packing Your Cards",
-          intro: `Your cards have left your vault and are reserved for this shipment. We'll ship by <strong>${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
-          body:
-            table(row("Shipping", esc(fee)) + row("Cards", String(n))) +
-            `<p style="margin:16px 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">Shipping To</p><p style="margin:0 0 14px">${addressHtml(d.address)}</p>` +
-            `<p style="margin:16px 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">Cards</p>${list(d.cards)}`,
-          cta: { label: "View Shipment", href: `${base}/shipments/${encodeURIComponent(d.shipmentId)}` },
+          intro: `Your cards have left your vault and are reserved for this shipment. We'll ship by <strong style="color:${BRAND.navy}">${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
+          body: tiles([
+            { big: String(n), title: n === 1 ? "Card" : "Cards", text: "Sleeved and top-loaded" },
+            { big: d.feeKind === "FREE" ? "Free" : esc(fee), title: "Shipping", text: d.feeKind === "FREE" ? "Free shipping" : "Paid when you requested it", color: BRAND.apricot },
+          ]),
+          cta: { label: "View Shipment", href: view },
+          panels: [
+            { title: "Shipping To", body: addressHtml(d.address) },
+            { title: n === 1 ? "The Card" : "The Cards", body: list(d.cards) },
+          ],
           footnote: "If USPS or the carrier confirms a package lost, we refund the full value of the cards in Cardbits. If tracking shows delivered but the package was stolen or damaged, please file a claim with the carrier.",
         }),
-        text: `We're packing your cards\n\nWe'll ship by ${fmtDate(d.processBy)}.\nShipping: ${fee}\n\nShipping to:\n${addressText(d.address)}\n\nCards:\n${d.cards.map((c) => `- ${c}`).join("\n")}\n\n${base}/shipments/${d.shipmentId}${textFooter}`,
+        text: `We're packing your cards\n\nWe'll ship by ${fmtDate(d.processBy)}.\nShipping: ${fee}\n\nShipping to:\n${addressText(d.address)}\n\nCards:\n${d.cards.map((c) => `- ${c}`).join("\n")}\n\n${view}${tf}`,
       };
     }
     case "shipment_shipped": {
@@ -299,13 +422,18 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: "Your Cards Have Shipped",
         preheader,
         html: layout({
+          base,
           preheader,
+          hero: hero("cb-hero-cards.jpg", "A fan of Pokémon cards on a glowing display stand.", d.trackingUrl ?? `${base}/shipments/${encodeURIComponent(d.shipmentId)}`),
+          kicker: "Shipped",
           heading: "Your Cards Are On The Way",
-          intro: `${carrierName(d.carrier)} has your package. Tracking number <strong>${esc(d.trackingNumber)}</strong>.`,
-          body: `<p style="margin:0 0 6px;font-family:${BRAND.heading};font-weight:800;color:${BRAND.navy}">In This Package</p>${list(d.cards)}`,
+          intro: `${carrierName(d.carrier)} has your package.`,
+          body: table(row("Carrier", esc(carrierName(d.carrier))) + row("Tracking", esc(d.trackingNumber), true)),
           cta: d.trackingUrl ? { label: "Track Package", href: d.trackingUrl } : undefined,
+          cta2: { label: "View Shipment", href: `${base}/shipments/${encodeURIComponent(d.shipmentId)}` },
+          panels: [{ title: "In This Package", body: list(d.cards) }],
         }),
-        text: `Your cards are on the way\n\n${carrierName(d.carrier)} tracking: ${d.trackingNumber}${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nIn this package:\n${d.cards.map((c) => `- ${c}`).join("\n")}${textFooter}`,
+        text: `Your cards are on the way\n\n${carrierName(d.carrier)} tracking: ${d.trackingNumber}${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nIn this package:\n${d.cards.map((c) => `- ${c}`).join("\n")}${tf}`,
       };
     }
     case "shipment_delivered": {
@@ -316,15 +444,25 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: "Your Cards Were Delivered",
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: "Delivered",
+          hero: hero("cb-hero-cheer.jpg", "Latch celebrates.", `${base}/packs`),
+          kicker: "Delivered",
+          heading: "Your Cards Are Home",
           intro: `Tracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived. Enjoy them.`,
-          // Same line for every delivery, no reward, no "how was it?" step first (Trustpilot + FTC rules).
-          body: `<p style="margin:0">How did we do? An honest review on <a href="${esc(review)}" style="color:${BRAND.cobalt};font-weight:700">Trustpilot</a>, good or bad, helps other collectors.</p>`,
           cta: { label: "Open Another Pack", href: `${base}/packs` },
+          cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
+          // Same line for every delivery, no reward, no "how was it?" step first (Trustpilot + FTC rules).
+          panels: [
+            {
+              title: "How Did We Do?",
+              sub: "An honest review on Trustpilot, good or bad, helps other collectors.",
+              cta: { label: "Review Us On Trustpilot", href: review },
+            },
+          ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nHow did we do? An honest review on Trustpilot, good or bad, helps other collectors: ${review}${textFooter}`,
+        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nHow did we do? An honest review on Trustpilot, good or bad, helps other collectors: ${review}${tf}`,
       };
     }
     case "plan_payment": {
@@ -335,23 +473,36 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const manage = `${base}${PLAN.path}`;
       const terms = `Your plan renews automatically every month at ${usd(d.paidCents)}, charged to the same payment method, until you cancel. Next renewal: ${renews}. Cancel any time at ${manage} or by emailing support@cardbit.com, at least a day before your renewal date to avoid the next charge. Perks last through the month you paid for.`;
       const preheader = `${bits(total)} added. Renews ${renews}.`;
+      const label = d.paymentLabel ?? "Paid Securely Through Stripe";
       return {
         subject: d.first ? `Welcome To ${plan}` : `Receipt: ${plan} Renewed`,
         preheader,
         html: layout({
+          base,
           preheader,
+          hero: hero("cb-hero-pass.jpg", "Latch levels up in a golden ring.", manage),
+          kicker: d.first ? `${PLAN.name} Member` : `${PLAN.name} Renewal`,
           heading: d.first ? `Welcome To ${plan}` : `${plan} Renewed`,
+          headingHtml: d.first ? `Welcome To ${accent(plan)}` : `${accent(plan)} Renewed`,
           intro: d.first ? "Thanks for joining. This month's Cardbits are in your balance and your member perks are on." : "Thanks for staying. This month's Cardbits are in your balance.",
-          body: table(
-            row("Paid", esc(usd(d.paidCents))) + row("Payment", esc(d.paymentLabel ?? "Paid Securely Through Stripe")) +
-              row("Cardbits", esc(bits(d.bits))) +
-              (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
-              row("New Balance", esc(bits(d.balanceBits)), true) +
-              row("Next renewal", esc(renews)),
-          ) + `<p style="margin:14px 0 0;font-size:13px;color:${BRAND.muted}">${esc(terms)} Payment ${esc(d.paymentId)}.</p>`,
+          body:
+            tiles([
+              { big: esc(bits(total)), title: "Added This Month", text: d.bonusBits ? `Includes +${esc(bits(d.bonusBits))} bonus` : "Ready to spend" },
+              { big: esc(renews.replace(/, \d{4}$/, "")), title: "Next Renewal", text: esc(usd(d.paidCents)), color: BRAND.apricot },
+            ]) +
+            `<div style="height:14px"></div>` +
+            table(
+              row("Paid", esc(usd(d.paidCents))) +
+                row("Payment", esc(label)) +
+                row("Cardbits", esc(bits(d.bits))) +
+                (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
+                row("New Balance", esc(bits(d.balanceBits)), true),
+            ) +
+            small(`${esc(terms)} Payment ${esc(d.paymentId)}.`),
           cta: { label: "Manage My Plan", href: manage },
+          cta2: { label: "Open A Pack", href: `${base}/packs` },
         }),
-        text: `${d.first ? `Welcome to ${plan}` : `${plan} renewed`}\n\nPaid: ${usd(d.paidCents)} (${d.paymentLabel ?? "Paid Securely Through Stripe"})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\nNext renewal: ${renews}\n\n${terms}\nPayment ${d.paymentId}.${textFooter}`,
+        text: `${d.first ? `Welcome to ${plan}` : `${plan} renewed`}\n\nPaid: ${usd(d.paidCents)} (${label})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\nNext renewal: ${renews}\n\n${terms}\nPayment ${d.paymentId}.${tf}`,
       };
     }
     case "plan_canceled": {
@@ -364,13 +515,15 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: `${plan} Renewal Canceled`,
         preheader,
         html: layout({
+          base,
           preheader,
+          kicker: PLAN.name,
           heading: "Renewal Canceled",
           intro: esc(intro),
-          body: `<p style="margin:0;font-size:14px;color:${BRAND.muted}">Cardbits already added stay in your balance. You can join again any time.</p>`,
+          body: `<p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.label}">Cardbits already added stay in your balance and never expire. You can join again any time.</p>`,
           cta: d.byBreak ? undefined : { label: "See Plans", href: `${base}${PLAN.path}` },
         }),
-        text: `Renewal canceled\n\n${intro}\nCardbits already added stay in your balance.${textFooter}`,
+        text: `Renewal canceled\n\n${intro}\nCardbits already added stay in your balance.${tf}`,
       };
     }
     case "want_restock": {
@@ -380,20 +533,26 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const preheader = n === 1 ? `${first} is back on Cardbit.` : `${n} cards from your Want List are back.`;
       const rows = d.cards
         .slice(0, 8)
-        .map((c) => `<tr><td style="padding:8px 0;border-bottom:1px solid ${BRAND.line};font-family:${BRAND.body};font-size:15px;color:${BRAND.ink}"><a href="${esc(c.href)}" style="color:${BRAND.navy};font-weight:700;text-decoration:none">${esc(c.title)}</a><br><span style="color:${BRAND.muted};font-size:13px">${esc(c.where)}</span></td></tr>`)
+        .map(
+          (c) =>
+            `<tr>${c.image ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></a></td>` : ""}<td style="padding:12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(c.href)}" style="font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none">${esc(c.title)}</a><br><span style="font-family:${B};color:${BRAND.label};font-size:13px">${esc(c.where)}</span></td></tr>`,
+        )
         .join("");
       return {
         subject: n === 1 ? `Back On Cardbit: ${first}` : `${n} Want List Cards Are Back`,
         preheader,
         html: layout({
+          base,
           preheader,
+          hero: hero("cb-hero-shelf.jpg", "A wall of Pokémon cards.", n === 1 ? d.cards[0].href : `${base}/chase`),
+          kicker: "Want List Alert",
           heading: n === 1 ? "A Card You Want Is Back" : "Cards You Want Are Back",
-          intro: "A card on your Want List was just added to a pack or the Card Shop. Copies can go quickly.",
-          body: table(rows) + (n > 8 ? `<p style="margin:8px 0 0;color:${BRAND.muted}">and ${n - 8} more</p>` : ""),
-          cta: { label: n === 1 ? "See The Card" : "See My Want List", href: n === 1 ? d.cards[0].href : `${base}/account/wants` },
+          intro: `${n === 1 ? "A card" : "Cards"} on your Want List just landed in a pack or the Card Shop. Copies can go quickly.`,
+          body: table(rows) + (n > 8 ? small(`and ${n - 8} more`) : ""),
+          cta: { label: n === 1 ? "See The Card" : "See My Want List", href: n === 1 ? d.cards[0].href : `${base}/chase` },
           footnote: "You get this because you added these cards to your Want List. Remove a card from your Want List to stop its alerts.",
         }),
-        text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${textFooter}`,
+        text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${tf}`,
       };
     }
     case "referral_paid": {
@@ -406,14 +565,19 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         subject: `Referral Bonus: ${bits(d.bits)} Added`,
         preheader,
         html: layout({
+          base,
           preheader,
-          heading: "Referral Bonus Added",
+          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
+          kicker: "Referral Bonus",
+          heading: `${bits(d.bits)} Added`,
+          headingHtml: `${accent(bits(d.bits))} Added`,
           intro: esc(intro),
-          body: table(row("Balance", bits(d.balanceBits), true)),
+          body: table(row("New Balance", esc(bits(d.balanceBits)), true)),
           cta: { label: "Open A Pack", href: `${base}/packs` },
+          cta2: d.friend ? undefined : { label: "Invite More Friends", href: `${base}/account` },
           footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
         }),
-        text: `${intro}\nBalance: ${bits(d.balanceBits)}${textFooter}`,
+        text: `${intro}\nBalance: ${bits(d.balanceBits)}${tf}`,
       };
     }
   }
