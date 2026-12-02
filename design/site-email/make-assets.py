@@ -53,9 +53,15 @@ def drop_shadow(bg, im, x, y, blur=16, alpha=150, off=10):
     bg.alpha_composite(sh)
     bg.alpha_composite(im, (x, y))
 
-# Delivered: Latch cheering (wildcard art), clean alpha, on the teal glow
+def latch_full(height):
+    # The complete standing Latch (waitlist art): whole arms, hands and feet
+    im = Image.open("public/site/waitlist/latch-full.webp").convert("RGBA")
+    im = im.crop(im.getbbox())
+    return im.resize((int(im.width * height / im.height), height), Image.LANCZOS)
+
+# Delivered: the complete Latch on the teal glow
 bg = gradient_bg().convert("RGBA")
-latch = latch_from("wildcard", 632, 1024, 470)
+latch = latch_full(470)
 floor_shadow(bg, W // 2, H - 92, 330)
 bg.alpha_composite(latch, (W // 2 - latch.width // 2, H - 92 - latch.height + 8))
 save(bg.convert("RGB"), "cb-hero-cheer.jpg")
@@ -67,8 +73,8 @@ floor_shadow(bg, W // 2, H - 88, 640)
 for i, (dx, ang) in enumerate([(-30, 9), (-8, 3), (14, -4), (34, -10)]):
     c = card("cardbit-card-back-en.webp", 250, ang)
     drop_shadow(bg, c, 300 + dx - c.width // 2 + 120, H - 92 - c.height + 10 - i * 6)
-latch = latch_from("gold", 632, 992, 440)
-bg.alpha_composite(latch, (640, H - 92 - latch.height + 8))
+latch = latch_full(430)
+bg.alpha_composite(latch, (620, H - 92 - latch.height + 8))
 save(bg.convert("RGB"), "cb-hero-ship.jpg")
 
 # Pulls fallback: a fan of cards from Cardbit's own catalog art

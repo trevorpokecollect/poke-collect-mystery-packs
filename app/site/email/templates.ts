@@ -469,7 +469,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cheer.jpg", "Latch cheers with both arms up.", `${base}/packs`),
+          hero: hero("cb-hero-cheer.jpg", "Latch stands ready.", `${base}/packs`),
           kicker: "Delivered",
           heading: "Your Cards Are Home",
           intro: `Tracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived. Enjoy them.`,
