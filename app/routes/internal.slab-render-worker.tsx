@@ -5,17 +5,10 @@
 // POST {op:"heartbeat", id, worker}                    → {ok}
 // POST {op:"fail", id, worker, error}                  → {ok}
 // POST ?op=complete&id=&worker=&renderMs=  multipart: video (mp4), poster (jpg) → {ok}
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
+import { workerAuthorized } from "../site/slabs/worker-auth.server";
 import { MAX_POSTER_BYTES, MAX_VIDEO_BYTES, SlabRenderError, claimJob, completeJob, failJob, heartbeat, jobPhoto } from "../site/slabs/renders.server";
-
-export function workerAuthorized(request: Request, env: NodeJS.ProcessEnv = process.env) {
-  const key = env.SLAB_RENDER_WORKER_TOKEN;
-  if (env.CARDBIT_SITE !== "on" || !key || key.length < 32) return false;
-  const hash = (v: string) => createHash("sha256").update(v).digest();
-  return timingSafeEqual(hash(request.headers.get("authorization") || ""), hash("Bearer " + key));
-}
 
 const noStore = { "Cache-Control": "no-store" };
 const deny = () => Response.json({ error: "Unavailable." }, { status: 403, headers: noStore });
