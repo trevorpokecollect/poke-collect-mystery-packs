@@ -226,7 +226,7 @@ describe.skipIf(!url)("site shipping (integration)", () => {
   });
 
   it("blocks excluded states and bad carrier addresses before touching copies", async () => {
-    await expect(createShipment(deps, base({ address: { ...toAddr, state: "NY" } }))).rejects.toMatchObject({ code: "EXCLUDED_STATE" });
+    await expect(createShipment(deps, base({ address: { ...toAddr, state: "WA" } }))).rejects.toMatchObject({ code: "EXCLUDED_STATE" });
     await expect(createShipment(deps, base({ billing: { country: "US", state: "UT" } }))).rejects.toMatchObject({ code: "EXCLUDED_STATE" });
     shippo.invalid = true;
     await expect(createShipment(deps, base())).rejects.toMatchObject({ code: "ADDRESS_INVALID", details: ["Address not found"] });
@@ -380,8 +380,8 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     await expect(createShipment(deps, base({ address: { ...toAddr, state: "FL", zip: "35758" } }))).rejects.toThrow("That ZIP code is in AL, not FL.");
     expect(await statusOf("c1")).toBe("VAULTED");
     shippo.carrierState = null;
-    const geoDeps = { ...deps, geo: async () => ({ country: "US", region: "AL" }) };
-    await expect(createShipment(geoDeps, base({ ip: "8.8.8.8" }))).rejects.toThrow(/internet connection looks like it's in AL/);
+    const geoDeps = { ...deps, geo: async () => ({ country: "US", region: "WA" }) };
+    await expect(createShipment(geoDeps, base({ ip: "8.8.8.8" }))).rejects.toThrow(/internet connection looks like it's in WA/);
     const { shipment } = await createShipment(geoDeps, base({ ip: "8.8.8.8", staffTest: true, idempotencyKey: "staff-1" }));
     expect(shipment.status).not.toBe("FAILED");
   });

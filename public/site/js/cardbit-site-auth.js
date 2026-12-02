@@ -21,7 +21,7 @@
     { bits: 10000, bonus: 0, cents: 10000 },
     { bits: 50000, bonus: 2500, cents: 50000 }, // only $500 has a bonus, capped at 5% (Trevor, Dec 1 2026)
   ];
-  const STATES = [['AK','Alaska'],['AR','Arkansas'],['AZ','Arizona'],['CA','California'],['CO','Colorado'],['CT','Connecticut'],['DC','District of Columbia'],['DE','Delaware'],['FL','Florida'],['GA','Georgia'],['IA','Iowa'],['IL','Illinois'],['IN','Indiana'],['KS','Kansas'],['KY','Kentucky'],['LA','Louisiana'],['MA','Massachusetts'],['MD','Maryland'],['ME','Maine'],['MI','Michigan'],['MO','Missouri'],['MS','Mississippi'],['MT','Montana'],['NC','North Carolina'],['ND','North Dakota'],['NE','Nebraska'],['NH','New Hampshire'],['NJ','New Jersey'],['NM','New Mexico'],['OH','Ohio'],['OK','Oklahoma'],['OR','Oregon'],['PA','Pennsylvania'],['RI','Rhode Island'],['SC','South Carolina'],['SD','South Dakota'],['TN','Tennessee'],['TX','Texas'],['VA','Virginia'],['VT','Vermont'],['WI','Wisconsin'],['WV','West Virginia'],['WY','Wyoming']];
+  const STATES = [['AK','Alaska'],['AL','Alabama'],['AR','Arkansas'],['AZ','Arizona'],['CA','California'],['CO','Colorado'],['CT','Connecticut'],['DC','District of Columbia'],['DE','Delaware'],['FL','Florida'],['GA','Georgia'],['IA','Iowa'],['IL','Illinois'],['IN','Indiana'],['KS','Kansas'],['KY','Kentucky'],['LA','Louisiana'],['MA','Massachusetts'],['MD','Maryland'],['ME','Maine'],['MI','Michigan'],['MN','Minnesota'],['MO','Missouri'],['MS','Mississippi'],['MT','Montana'],['NC','North Carolina'],['ND','North Dakota'],['NE','Nebraska'],['NH','New Hampshire'],['NJ','New Jersey'],['NM','New Mexico'],['NY','New York'],['OH','Ohio'],['OK','Oklahoma'],['OR','Oregon'],['PA','Pennsylvania'],['RI','Rhode Island'],['SC','South Carolina'],['SD','South Dakota'],['TN','Tennessee'],['TX','Texas'],['VA','Virginia'],['VT','Vermont'],['WI','Wisconsin'],['WV','West Virginia'],['WY','Wyoming']];
   const AFTER_KEY = 'cardbit:after-sign-in';
   const AGE_TICK_KEY = 'cardbit:age-ticked:v1';
   const AGE_OK_KEY = 'cardbit:age-ok:';
@@ -212,7 +212,7 @@
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
       '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
       errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>Continue to Payment</span></button></form>' +
-      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in AL, HI, ID, MN, NV, NY, UT or WA. <a href="/cardbits">Balance History</a></p>',
+      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a></p>',
       'cbx-buy');
     updateTotal();
   }

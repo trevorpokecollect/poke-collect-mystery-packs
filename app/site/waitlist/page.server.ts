@@ -332,7 +332,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
       <details data-wl-reveal><summary>How Do I Get the ${n(FOUNDING_TOTAL)} Cardbits?</summary><p>Join with your email (${n(FOUNDING.email)} Cardbits) and add a mobile number for text alerts (${n(FOUNDING.sms)} more). After launch, create your Cardbit account with the same email and make your first top-up of any amount. The bonus is added then. The text-alert part is added once your number is confirmed. One bonus per person, email and phone number. It replaces the regular signup rewards and has no cash value.</p></details>
       <details data-wl-reveal><summary>Are the Cards Real?</summary><p>Yes. Every card you pull is a real, authentic Pokémon card that we hold for you in secure, insured storage until you ship it or sell it back.</p></details>
       <details data-wl-reveal><summary>What Are Cardbits?</summary><p>Cardbits are Cardbit's store credit. 100 Cardbits equal $1.00 to spend on packs, singles and shipping. Selling a card back adds Cardbits to your balance instantly.</p></details>
-      <details data-wl-reveal><summary>Where Is Cardbit Available?</summary><p>Anyone can join the waitlist. Purchases and shipping are for US addresses outside AL, HI, ID, MN, NV, NY, UT and WA, for people 18 and older.</p></details>
+      <details data-wl-reveal><summary>Where Is Cardbit Available?</summary><p>Anyone can join the waitlist. Purchases and shipping are for US addresses outside HI, ID, NV, UT and WA, for people 18 and older.</p></details>
     </section>
   </main>
 

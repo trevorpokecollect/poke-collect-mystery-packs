@@ -34,7 +34,7 @@ function form(o: { amount: number; returnTo: string; state?: string; zip?: strin
      <label for="zip">Billing ZIP Code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" required value="${esc(o.zip || "")}">
      <label for="promo">Promo Code (Optional)</label><input id="promo" name="promo" autocomplete="off" autocapitalize="characters" maxlength="32" value="${esc(o.promo || "")}">
      <button class="btn" type="submit">Continue To Payment</button></form>
-     <p class="fine">Cardbits purchases are final sale. Not available in AL, HI, ID, MN, NV, NY, UT or WA. <a href="${esc(o.returnTo)}">Cancel</a></p>
+     <p class="fine">Cardbits purchases are final sale. Not available in HI, ID, NV, UT or WA. <a href="${esc(o.returnTo)}">Cancel</a></p>
      <script>document.getElementById("f").addEventListener("submit",function(){try{var d=window.nSureSDK&&window.nSureSDK.getDeviceId();if(d)document.getElementById("dev").value=d}catch(e){}});</script>`,
   );
 }

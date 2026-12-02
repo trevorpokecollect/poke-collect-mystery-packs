@@ -105,7 +105,7 @@ describe("Cardbit site pages", () => {
     expect(tools).toContain("art(c,/* SITE */ index<15)");
     // Ship Together sends a real address and pays the fee in Cardbits; excluded states can't be picked.
     expect(tools).toContain("action:'ship-group',copyIds:item.copyIds,address:item.address,method:'CARDBITS'");
-    expect(tools).toContain("const EXCLUDED = ['AL','HI','ID','MN','NV','NY','UT','WA'];");
+    expect(tools).toContain("const EXCLUDED = ['HI','ID','NV','UT','WA'];");
     expect(tools).toContain("SHIP_FEE_BITS = 600, FREE_CARDS = 30, FREE_VALUE = 10000");
     expect(tools).toContain("const freeShip = (n, v) => n >= FREE_CARDS || v >= FREE_VALUE;");
     // Live Pulls card feed on home (no text ticker), plain footer Policies link.

@@ -81,7 +81,7 @@ unsold Draft/Active copy to the right product (same set/number/finish/language),
 ## Published policy the site must enforce
 
 - Vault shipping: $6 or 600 Cardbits per shipment, free at 30 or more cards or 10,000 Cardbits of card value (copy retail, else Card Broker retail, else buyback). US addresses only.
-- Excluded states: AL, HI, ID, MN, NV, NY, UT, WA. Block top-ups, pack purchases and shipping
+- Excluded states: HI, ID, NV, UT, WA (AL, MN, NY reopened Dec 2 2026). Block top-ups, pack purchases and shipping
   when either the billing address or the request IP geolocates to one of them. Check on the server
   at each of those three actions, not only at sign-up.
 - Home page: no Just Pulled section or live pull ticker.

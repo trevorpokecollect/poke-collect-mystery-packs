@@ -175,7 +175,7 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
     // only the recipient can accept
     await expect(acceptTrade(db, a, t.id, { env })).rejects.toMatchObject({ code: "not_found" });
     // excluded-state IP blocks
-    await expect(acceptTrade(db, b, t.id, { env, ip: "8.8.8.8", geo: async () => ({ country: "US", region: "NY" }) })).rejects.toMatchObject({ code: "region" });
+    await expect(acceptTrade(db, b, t.id, { env, ip: "8.8.8.8", geo: async () => ({ country: "US", region: "WA" }) })).rejects.toMatchObject({ code: "region" });
     // concurrent accepts: exactly one swap
     const results = await Promise.allSettled([acceptTrade(db, b, t.id, { env }), acceptTrade(db, b, t.id, { env })]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2); // second is an idempotent replay

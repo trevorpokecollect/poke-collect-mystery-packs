@@ -117,7 +117,8 @@ describe("storefront shell", () => {
     expect(html).toMatch(/\/site\/css\/cardbit-site-auth\.css\?v=\w+/);
     const js = readFileSync("public/site/js/cardbit-site-auth.js", "utf8");
     // Excluded sale states can't be picked for billing.
-    for (const s of ["AL", "HI", "ID", "MN", "NV", "NY", "UT", "WA"]) expect(js).not.toContain(`['${s}',`);
+    for (const s of ["HI", "ID", "NV", "UT", "WA"]) expect(js).not.toContain(`['${s}',`);
+    for (const s of ["AL", "MN", "NY"]) expect(js).toContain(`['${s}',`); // reopened Dec 2 2026
   });
 });
 

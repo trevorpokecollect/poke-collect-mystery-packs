@@ -405,7 +405,7 @@
        (600, free at 30 cards or 10,000 Cardbits of card value), excluded states blocked. The server re-checks all of it. */
     const siteShip = () => root.CardbitStore?.site === true;
     const SHIP_FEE_BITS = 600, FREE_CARDS = 30, FREE_VALUE = 10000;
-    const EXCLUDED = ['AL','HI','ID','MN','NV','NY','UT','WA'];
+    const EXCLUDED = ['HI','ID','NV','UT','WA'];
     const STATES = [['AK','Alaska'],['AL','Alabama'],['AR','Arkansas'],['AZ','Arizona'],['CA','California'],['CO','Colorado'],['CT','Connecticut'],['DC','District of Columbia'],['DE','Delaware'],['FL','Florida'],['GA','Georgia'],['HI','Hawaii'],['IA','Iowa'],['ID','Idaho'],['IL','Illinois'],['IN','Indiana'],['KS','Kansas'],['KY','Kentucky'],['LA','Louisiana'],['MA','Massachusetts'],['MD','Maryland'],['ME','Maine'],['MI','Michigan'],['MN','Minnesota'],['MO','Missouri'],['MS','Mississippi'],['MT','Montana'],['NC','North Carolina'],['ND','North Dakota'],['NE','Nebraska'],['NH','New Hampshire'],['NJ','New Jersey'],['NM','New Mexico'],['NV','Nevada'],['NY','New York'],['OH','Ohio'],['OK','Oklahoma'],['OR','Oregon'],['PA','Pennsylvania'],['RI','Rhode Island'],['SC','South Carolina'],['SD','South Dakota'],['TN','Tennessee'],['TX','Texas'],['UT','Utah'],['VA','Virginia'],['VT','Vermont'],['WA','Washington'],['WI','Wisconsin'],['WV','West Virginia'],['WY','Wyoming']];
     const ADDRESS_FIELDS = [['name','Full Name','name',80,true],['street1','Street Address','address-line1',120,true],['street2','Apt, Suite or Unit (Optional)','address-line2',120,false],['city','City','address-level2',60,true],['zip','ZIP Code','postal-code',10,true],['phone','Phone (Optional)','tel',20,false]];
     const addressKey = 'cardbit:ship-address:v1';
@@ -450,7 +450,7 @@
       const state = '<label>State<select data-parcel-field="state" name="state" autocomplete="shipping address-level1" required><option value="">Choose a State</option>'+
         STATES.map(([c,n]) => EXCLUDED.includes(c) ? '<option value="'+c+'" disabled>'+esc(n)+' (Not Available)</option>' : '<option value="'+c+'"'+(address.state===c?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>';
       return '<fieldset class="ct-address"><legend>Ship To</legend>'+ADDRESS_FIELDS.slice(0,4).map(field).join('')+state+ADDRESS_FIELDS.slice(4).map(field).join('')+
-        '<p class="cb-micro">U.S. Addresses Only. Not Available in Alabama, Hawaii, Idaho, Minnesota, Nevada, New York, Utah or Washington.</p></fieldset>';
+        '<p class="cb-micro">U.S. Addresses Only. Not Available in Hawaii, Idaho, Nevada, Utah or Washington.</p></fieldset>';
     }
     function siteSummary() {
       const n = selected.size, v = valueOfIds([...selected]), cost = fee(n, v), balance = get().account?.bits ?? 0;

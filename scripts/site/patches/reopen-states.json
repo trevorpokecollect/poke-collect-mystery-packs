@@ -1,0 +1,55 @@
+{
+ "_note": "Reopen Alabama, Minnesota and New York for purchases, shipping and trades (Trevor, Dec 2 2026). Excluded states are now HI, ID, NV, UT, WA. Applied last.",
+ "policies.html": [
+  [
+   "Purchases are <strong>not available</strong> in Alabama, Hawaii, Idaho, Minnesota, Nevada, New York, Utah or Washington.",
+   "Purchases are <strong>not available</strong> in Hawaii, Idaho, Nevada, Utah or Washington."
+  ],
+  [
+   "aria-label=\"U.S. map. Available in all states and DC except Alabama, Hawaii, Idaho, Minnesota, Nevada, New York, Utah and Washington.\"",
+   "aria-label=\"U.S. map. Available in all states and DC except Hawaii, Idaho, Nevada, Utah and Washington.\""
+  ],
+  [
+   "<span class=\"is-off\" style=\"--c:5;--r:3;--d:108ms\" aria-hidden=\"true\">MN</span>",
+   "<span class=\"\" style=\"--c:5;--r:3;--d:108ms\" aria-hidden=\"true\">MN</span>"
+  ],
+  [
+   "<span class=\"is-off\" style=\"--c:9;--r:3;--d:144ms\" aria-hidden=\"true\">NY</span>",
+   "<span class=\"\" style=\"--c:9;--r:3;--d:144ms\" aria-hidden=\"true\">NY</span>"
+  ],
+  [
+   "<span class=\"is-off\" style=\"--c:7;--r:7;--d:552ms\" aria-hidden=\"true\">AL</span>",
+   "<span class=\"\" style=\"--c:7;--r:7;--d:552ms\" aria-hidden=\"true\">AL</span>"
+  ],
+  [
+   "<strong>Alabama, Hawaii, Idaho, Minnesota, Nevada, New York, Utah or Washington</strong> (the “Excluded States”)",
+   "<strong>Hawaii, Idaho, Nevada, Utah or Washington</strong> (the “Excluded States”)"
+  ],
+  [
+   "We do not ship to addresses in Alabama, Hawaii, Idaho, Minnesota, Nevada, New York, Utah or Washington,",
+   "We do not ship to addresses in Hawaii, Idaho, Nevada, Utah or Washington,"
+  ],
+  [
+   "<span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 1, 2026</strong>",
+   "<span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 2, 2026</strong>"
+  ],
+  [
+   "<span>Costs, Timing, Lost Packages</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: November 25, 2026</strong>",
+   "<span>Costs, Timing, Lost Packages</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 2, 2026</strong>"
+  ],
+  [
+   "trading is not available in AL, HI, ID, MN, NV, NY, UT or WA",
+   "trading is not available in HI, ID, NV, UT or WA"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "Trading isn&rsquo;t available in AL, HI, ID, MN, NV, NY, UT or WA.",
+   "Trading isn&rsquo;t available in HI, ID, NV, UT or WA."
+  ],
+  [
+   "Packs aren't available in Alabama, Washington, Hawaii, Utah, Idaho, Nevada, New York or Minnesota.",
+   "Purchases aren't available in Hawaii, Idaho, Nevada, Utah or Washington."
+  ]
+ ]
+}

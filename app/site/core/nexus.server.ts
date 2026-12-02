@@ -42,7 +42,7 @@ export const NEXUS: Record<string, Threshold> = {
 };
 export const NEXUS_REVIEWED = "2026-11-25";
 /** States where Cardbit blocks purchases (Trevor, Nov 24): tracked anyway, shown as blocked. */
-export const BLOCKED_STATES = ["AL", "HI", "ID", "MN", "NV", "NY", "UT", "WA"];
+export const BLOCKED_STATES = ["HI", "ID", "NV", "UT", "WA"];
 export const BANDS = [70, 90, 100] as const;
 
 type Measure = { cents: number; txns: number };

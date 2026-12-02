@@ -12,7 +12,7 @@ describe("region guard", () => {
   it("allows an ordinary US state", async () => {
     await expect(assertAllowedRegion({ action: "topup", billing: okBilling })).resolves.toEqual({ ipChecked: false, ipRegion: null });
   });
-  it.each(["AL", "HI", "ID", "MN", "NV", "NY", "UT", "WA", "ny"])("blocks billing in %s", async (st) => {
+  it.each(["HI", "ID", "NV", "UT", "WA", "wa"])("blocks billing in %s", async (st) => {
     await expect(assertAllowedRegion({ action: "pack_purchase", billing: { country: "US", state: st } })).rejects.toMatchObject({
       code: "EXCLUDED_STATE",
       source: "billing",

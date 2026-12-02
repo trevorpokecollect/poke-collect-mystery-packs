@@ -1,10 +1,10 @@
 // Where Cardbit may sell and ship. One check, used by top-ups, pack purchases and shipping.
-// Published policy: US only, never AL, HI, ID, MN, NV, NY, UT or WA. The billing address, the
+// Published policy: US only, never HI, ID, NV, UT or WA (AL, MN and NY reopened Dec 2 2026, Trevor). The billing address, the
 // delivery address (when there is one) and the request IP must all pass, checked on the server.
 
 import { staffEmails } from "./shipping/staff.server";
 
-export const EXCLUDED_STATES = ["AL", "HI", "ID", "MN", "NV", "NY", "UT", "WA"] as const;
+export const EXCLUDED_STATES = ["HI", "ID", "NV", "UT", "WA"] as const;
 
 export const US_STATES = new Set([
   "AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN",
@@ -49,7 +49,7 @@ export type RegionResult = { ipChecked: boolean; ipRegion: string | null };
 const norm = (v?: string | null) => (v ?? "").trim().toUpperCase();
 
 const customerMessage =
-  "Cardbit isn't available in your state yet. We can only sell and ship to US addresses outside AL, HI, ID, MN, NV, NY, UT and WA.";
+  "Cardbit isn't available in your state yet. We can only sell and ship to US addresses outside HI, ID, NV, UT and WA.";
 
 function checkAddress(source: "billing" | "shipping", addr: { country?: string | null; state?: string | null }) {
   const country = norm(addr.country);
@@ -100,7 +100,7 @@ export async function assertAllowedRegion(input: RegionInput, geo?: GeoLookup | 
     throw new RegionBlocked(
       "IP_EXCLUDED_STATE",
       "ip",
-      `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. We can only sell and ship to customers outside AL, HI, ID, MN, NV, NY, UT and WA.`,
+      `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. We can only sell and ship to customers outside HI, ID, NV, UT and WA.`,
     );
   return { ipChecked: true, ipRegion: region || null };
 }
