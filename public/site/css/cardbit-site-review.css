@@ -1,0 +1,18 @@
+/* Trustpilot review prompt + footer link (public/site/js/cardbit-site-review.js, Dec 2 2026). */
+.cbrv-card { position:fixed; z-index:2147480000; right:16px; bottom:16px; width:min(410px, calc(100vw - 32px)); box-sizing:border-box; display:flex; align-items:flex-start; gap:12px; padding:14px 10px 14px 14px; border:1px solid #2c3a3d; border-radius:14px; background:#161e21; color:#f6faf9; box-shadow:0 14px 40px rgba(0,0,0,.55); font:14px/1.4 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+.cbrv-star { flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:rgba(0,230,225,.12); color:#00e6e1; }
+.cbrv-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.cbrv-text strong { font:800 16px/1.2 'Cardbit Outfit','Outfit',system-ui,sans-serif; }
+.cbrv-text > span { color:#b9c7c9; font-size:13.5px; }
+.cbrv-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:8px; }
+.cbrv-btn { display:inline-flex; align-items:center; min-height:38px; padding:8px 14px; border-radius:999px; background:#00e6e1; color:#062022 !important; font:800 13.5px/1 'Cardbit Outfit','Outfit',system-ui,sans-serif; text-decoration:none !important; }
+.cbrv-btn:hover { background:#3ff0ec; }
+.cbrv-later { min-height:38px; padding:8px 10px; border:0; border-radius:8px; background:none; color:#b9c7c9; font:700 13px/1 'Atkinson Hyperlegible Next',system-ui,sans-serif; cursor:pointer; }
+.cbrv-later:hover { color:#fff; background:#223033; }
+.cbrv-x { flex:none; width:32px; height:32px; margin:-6px -2px 0 0; border:0; border-radius:8px; background:transparent; color:#b9c7c9; font-size:22px; line-height:1; cursor:pointer; }
+.cbrv-x:hover { background:#223033; color:#fff; }
+.cbrv-card :focus-visible, .cbrv-foot:focus-visible { outline:2px solid #FFB65C; outline-offset:2px; }
+@media (max-width:720px) { .cbrv-card { left:8px; right:8px; width:auto; bottom:calc(var(--cb-dock-bottom, 72px) + 12px); } }
+html.cb-app-immersive .cbrv-card { display:none; }
+@media (prefers-reduced-motion: no-preference) { .cbrv-card { animation:cbrv-in .22s ease-out; } @keyframes cbrv-in { from { opacity:0; transform:translateY(8px); } } }
+.cbrv-widget { width:100%; max-width:260px; margin:0 0 8px; }

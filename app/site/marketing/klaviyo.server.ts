@@ -9,6 +9,7 @@
 
 import { createHash } from "node:crypto";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
+import { trustpilotConfig } from "../engage/review-ask.server";
 
 export const METRICS = {
   viewed: "Viewed Item", // R01 Browse Reminder
@@ -18,6 +19,8 @@ export const METRICS = {
   opened: "Opened Pack", // conversion filter for W05, audience for R05
   restocked: "Pack Restocked", // R05 Pack Edition Restock
   backInStock: "Wanted Card Back In Stock", // R06 Exact Single Restock
+  // Trustpilot review email 2 days after delivery (Dec 2 2026). Every delivered shipment, no filter on what was in it.
+  delivered: "Shipment Delivered",
 } as const;
 
 const API = "https://a.klaviyo.com/api";
@@ -350,6 +353,12 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
       }
     }
   }
+
+  // Delivered shipments (trigger for the Trustpilot review email flow). Same event for every delivery.
+  const delivered = await db.siteShipment.findMany({ where: { status: "DELIVERED", deliveredAt: { gte: since } }, select: { id: true, customerId: true, cardCount: true, deliveredAt: true } });
+  const reviewUrl = trustpilotConfig(deps.env).reviewUrl;
+  for (const s of delivered)
+    events.push({ dedupeKey: `delivered:${s.id}`, customerId: s.customerId, metric: METRICS.delivered, properties: { shipment_id: s.id, card_count: s.cardCount, review_url: reviewUrl, shipment_url: `${cfg.origin}/shipments/${s.id}` }, time: s.deliveredAt! });
 
   return insert(db, events);
 }

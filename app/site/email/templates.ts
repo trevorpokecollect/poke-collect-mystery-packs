@@ -3,6 +3,7 @@
 
 import { BRAND, bits, esc, siteUrl, usd } from "../brand/html";
 import { PLAN } from "../play/plan-brand";
+import { trustpilotConfig } from "../engage/review-ask.server";
 
 export type EmailCard = { title: string; image?: string | null; offerBits?: number | null };
 export type EmailAddress = { name: string; street1: string; street2?: string; city: string; state: string; zip: string };
@@ -277,6 +278,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "shipment_delivered": {
       const d = data as EmailData["shipment_delivered"];
       const preheader = "Tracking shows your package was delivered.";
+      const review = trustpilotConfig(env).reviewUrl;
       return {
         subject: "Your Cards Were Delivered",
         preheader,
@@ -284,11 +286,12 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           preheader,
           heading: "Delivered",
           intro: `Tracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived. Enjoy them.`,
-          body: "",
+          // Same line for every delivery, no reward, no "how was it?" step first (Trustpilot + FTC rules).
+          body: `<p style="margin:0">How did we do? An honest review on <a href="${esc(review)}" style="color:${BRAND.cobalt};font-weight:700">Trustpilot</a>, good or bad, helps other collectors.</p>`,
           cta: { label: "Open Another Pack", href: `${base}/packs` },
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}${textFooter}`,
+        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nHow did we do? An honest review on Trustpilot, good or bad, helps other collectors: ${review}${textFooter}`,
       };
     }
     case "plan_payment": {
