@@ -101,8 +101,19 @@ export async function refundPayment(
       { idempotencyKey: `cardbit-staff-refund:${requestId}` },
     );
   } catch (e) {
-    const msg = (e as { message?: string }).message ?? "Stripe refused the refund.";
-    throw new AdminError(`Stripe refused the refund: ${msg}`.slice(0, 300), 502);
+    const err = e as { message?: string; code?: string; type?: string; raw?: { code?: string; message?: string } };
+    const code = err.code ?? err.raw?.code;
+    const msg = err.message ?? err.raw?.message ?? "Stripe refused the refund.";
+    console.error("[staff-refund] Stripe refused", { type: err.type, code, msg: msg.slice(0, 300), orderType: t.type, orderRef: t.id });
+    // Stripe's "Agent" keys hold refunds for a person to approve in the Stripe dashboard. Nothing is refunded
+    // until then; once approved Stripe runs it and the charge.refunded webhook takes the Cardbits back as usual.
+    if (code === "approval_required" || /approval request waiting/i.test(msg))
+      throw new AdminError(
+        "Stripe is holding this refund for an account admin to approve in the Stripe dashboard. Nothing has been refunded yet. Once it's approved there, the refund goes through and the Cardbits come back automatically. Don't press Refund again.",
+        409,
+      );
+    // 4xx so Card Broker shows Stripe's reason instead of "cardbit.com is unavailable".
+    throw new AdminError(`Stripe refused the refund: ${msg}`.slice(0, 300), 422);
   }
   const detail = { refundId: refund.id, cents, status: refund.status, paymentIntent };
   await db.siteStaffAction.create({
