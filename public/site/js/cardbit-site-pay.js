@@ -77,7 +77,7 @@
       fail(result?.error?.message || FAILED);
     };
     // Apple Pay / Google Pay / Link buttons, shown only when this device has one ready.
-    const exp = sdk.createExpressCheckoutElement({ buttonHeight: 48, buttonTheme: { applePay: 'white', googlePay: 'white' }, layout: { maxColumns: 1, overflow: 'never' } });
+    const exp = sdk.createExpressCheckoutElement({ buttonHeight: 48, buttonTheme: { applePay: 'white', googlePay: 'white' }, layout: { maxColumns: 1, overflow: 'never' }, paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' } });
     exp.on('ready', e => { express.hidden = !(e.availablePaymentMethods && Object.values(e.availablePaymentMethods).some(Boolean)); });
     exp.on('confirm', async event => {
       if (h.isBusy()) return;
@@ -86,7 +86,7 @@
       catch { fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbx-express-el]'));
-    const card = sdk.createPaymentElement({ layout: { type: 'tabs' } });
+    const card = sdk.createPaymentElement({ layout: { type: 'accordion', radios: true, spacedAccordionItems: true, defaultCollapsed: false } }); // Stacked rows: nothing gets cut off at 460px or on phones.
     card.on('ready', () => { loading(); button.disabled = false; });
     card.on('loaderror', e => { loading(); actions = null; fail(e.error?.message || 'The Secure Card Form Could Not Load. Please Try Again.'); });
     card.mount(root.querySelector('[data-cbx-card]'));
