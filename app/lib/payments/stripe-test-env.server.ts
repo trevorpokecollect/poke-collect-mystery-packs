@@ -1,3 +1,4 @@
+import { FAVICON_TAGS } from "../../site/core/favicon";
 // Helpers for the throwaway stripe-test Railway environment only. Every caller returns 404
 // unless this is that environment, the Stripe keys are test keys, and the customer is one of
 // the configured QA customers. Production never sets RAILWAY_ENVIRONMENT_NAME=stripe-test
@@ -36,7 +37,7 @@ export function stripeTestEnv(env = process.env) {
 
 export const html = (body: string, title = "Cardbit Stripe test") =>
   new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{font:16px system-ui;max-width:720px;margin:24px auto;padding:0 16px;color:#111}code,pre{background:#f3f3f3;padding:2px 4px}pre{padding:12px;overflow:auto}button,select{font:inherit;padding:6px 10px;margin:4px 0}.banner{background:#fff3cd;padding:8px 12px;border-radius:6px}</style></head><body><p class="banner">Stripe TEST mode. No real money moves.</p>${body}</body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8">${FAVICON_TAGS}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{font:16px system-ui;max-width:720px;margin:24px auto;padding:0 16px;color:#111}code,pre{background:#f3f3f3;padding:2px 4px}pre{padding:12px;overflow:auto}button,select{font:inherit;padding:6px 10px;margin:4px 0}.banner{background:#fff3cd;padding:8px 12px;border-radius:6px}</style></head><body><p class="banner">Stripe TEST mode. No real money moves.</p>${body}</body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 

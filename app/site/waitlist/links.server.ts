@@ -7,6 +7,7 @@ import { fastUrl } from "../fast-assets";
 import { FOUNDING_TOTAL } from "./waitlist.server";
 import { SOCIALS } from "./page.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
+import { FAVICON_TAGS } from "../core/favicon";
 
 // Speed pass (Dec 1 2026): the waitlist sheet is inlined (no render-blocking request) and images/fonts use the
 // right-sized copies in public/site/fast/.
@@ -53,7 +54,7 @@ export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
   <meta name="referrer" content="same-origin">
   <title>cardbit · Links</title>
   ${shareMeta(share, env)}
-  <link rel="icon" type="image/webp" href="${fastUrl("brand-emblem.webp")}">
+  ${FAVICON_TAGS}
   <link rel="preload" as="font" type="font/woff2" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" crossorigin>
   <link rel="preload" as="image" href="${fastUrl("latch-cheer.webp")}" fetchpriority="high">
   <style>

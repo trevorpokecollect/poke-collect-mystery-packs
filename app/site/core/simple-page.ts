@@ -1,4 +1,5 @@
 // Minimal server-rendered page in the Cardbit palette (sign-in, checkout, payment return).
+import { FAVICON_TAGS } from "./favicon";
 import { protectionScript } from "../payments/coinflow.server";
 import { SITE_SECURITY_HEADERS, pulseTag } from "../shell.server";
 
@@ -14,7 +15,7 @@ const backBar = (href: string) =>
 export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false; chrome?: string; footer?: string } = {}) {
   const back = opts.chrome ? `<div id="cardbit-store" data-mode="site" class="cb-standalone sp-chrome">${opts.chrome}</div>` : opts.back === false ? "" : backBar(opts.back || "/");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Cardbit</title><meta name="robots" content="noindex">${protectionScript()}${pulseTag()}${extraHead}
+<title>${esc(title)} · Cardbit</title><meta name="robots" content="noindex">${FAVICON_TAGS}${protectionScript()}${pulseTag()}${extraHead}
 <style>
 @font-face{font-family:'Cardbit Outfit';src:url('/site/assets/cardbit-outfit-800-latin.woff2') format('woff2');font-weight:800;font-display:swap}
 @font-face{font-family:'Cardbit Atkinson';src:url('/site/assets/cardbit-type-atkinson.woff') format('woff');font-weight:200 800;font-display:swap}

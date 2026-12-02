@@ -12,6 +12,7 @@ import { RestockError, publishRestock, unstageRestock } from "../site/core/resto
 import { DemoError, demoSummary, giveDemoPacks, giveDemoVaultCards, grantDemoCardbits, markDemo, wipeDemo } from "../site/core/demo.server";
 import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
 import { SubscriptionError, compPasses, endCompPass, grantCompPass } from "../site/play/subscriptions.server";
+import { FAVICON_TAGS } from "../site/core/favicon";
 
 const STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED"];
 const resolve = (r: Request) => currentStaffCandidate(prisma, r);
@@ -235,7 +236,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
         })
         .join("")
     : `<tr><td colspan="7" class="m">No cards yet. Receive cards in Card Broker with “Receive to cardbit.com”.</td></tr>`;
-  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">${FAVICON_TAGS}<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stock · Cardbit Staff</title><meta name="robots" content="noindex">
 <style>body{margin:0;background:#101619;color:#f6faf9;font:15px/1.45 system-ui,sans-serif}main{max-width:1280px;margin:0 auto;padding:16px}
 h1{font:800 1.6rem Outfit,system-ui,sans-serif;margin:8px 0}h2{font:800 1.15rem Outfit,system-ui,sans-serif;margin:20px 0 8px}a{color:#FFB65C}.m{color:#aab4b8;font-size:.85rem}

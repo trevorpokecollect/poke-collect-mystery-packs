@@ -6,6 +6,7 @@ import prisma from "../db.server";
 import { currentStaffCandidate } from "../site/core/auth.server";
 import { esc } from "../site/core/simple-page";
 import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
+import { FAVICON_TAGS } from "../site/core/favicon";
 
 const resolve = (r: Request) => currentStaffCandidate(prisma, r);
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -47,7 +48,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       return `<tr><td>${ct(t.createdAt)}</td><td>${esc(emails.get(t.customerId) || t.customerId)}</td><td>${usd(t.cents)} ${esc(t.provider)}</td><td>${esc(t.riskLevel || "")}</td><td><small>${esc(reasons)}</small></td><td>${esc(t.status)}</td></tr>`;
     })
     .join("");
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Fraud Review · cardbit</title>
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8">${FAVICON_TAGS}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Fraud Review · cardbit</title>
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:0;background:#FAF8F3;color:#17213B}main{max-width:1100px;margin:0 auto;padding:16px}h1{margin:8px 0}table{width:100%;border-collapse:collapse;background:#fff;margin:12px 0 28px}td,th{padding:10px;border-bottom:1px solid #e6e2d8;text-align:left;vertical-align:top}.acts form{display:inline-block;margin:0 6px 6px 0}button{font:inherit;border:0;border-radius:8px;padding:8px 12px;background:#4057F5;color:#fff;cursor:pointer}button.ghost{background:#e9ecff;color:#17213B}button.danger{background:#b3261e}.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#FFB65C33}.tag.red{background:#b3261e22;color:#b3261e}.msg{background:#e9ecff;padding:10px;border-radius:8px}.empty{color:#666}nav a{margin-right:14px}@media(max-width:700px){td,th{display:block;border:0}tr{border-bottom:1px solid #e6e2d8;display:block}}</style></head>
 <body><main><nav><a href="/staff/shipping">Shipping Desk</a><a href="/staff/stock">Stock</a></nav><h1>Fraud Review</h1>
 ${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ""}

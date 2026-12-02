@@ -14,6 +14,7 @@ import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions
 import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
+import { FAVICON_TAGS } from "./core/favicon";
 
 // Official Rules body (Trevor approved showing it, Nov 24 2026). Source: the rules thread's
 // official-rules-page.html with the draft banner and counsel review notes removed.
@@ -31,7 +32,7 @@ function page(title: string, description: string, body: string, styles: string[]
     <meta name="referrer" content="same-origin">
     <title>${title} · cardbit</title>
     ${shareMeta({ title: `${title} · cardbit`, description })}
-    <link rel="icon" type="image/png" href="${assetUrl("cardbit-brand-emblem.png")}">
+    ${FAVICON_TAGS}
     ${styles.map((name) => `<link rel="stylesheet" href="${assetUrl(name)}">`).join("\n    ")}
     ${styles.includes("cardbit-storefront.css") ? `<link rel="stylesheet" href="/site/css/cardbit-site.css?v=${SITE_CSS_V}">` : ""}
     <style>body{margin:0;background:#101619;color:#f6faf9}</style>

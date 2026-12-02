@@ -2,6 +2,7 @@
 import type { SiteShipment, SiteShipmentItem } from "@prisma/client";
 import { BRAND, esc } from "../brand/html";
 import type { Address } from "./shippo.server";
+import { FAVICON_TAGS } from "../core/favicon";
 
 export function packingSlipHtml(s: SiteShipment & { items: SiteShipmentItem[] }) {
   const a = s.toAddress as unknown as Address;
@@ -21,7 +22,7 @@ export function packingSlipHtml(s: SiteShipment & { items: SiteShipmentItem[] })
   const fee = s.feeKind === "FREE" ? "Free" : s.feeKind === "CARDBITS" ? "600 Cardbits" : "$6.00";
   const shipBy = s.processBy.toISOString().slice(0, 16).replace("T", " ");
   const tracking = s.trackingNumber ? ` · ${esc((s.carrier ?? "").toUpperCase())} ${esc(s.trackingNumber)}` : "";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Packing Slip ${esc(s.id)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${FAVICON_TAGS}<title>Packing Slip ${esc(s.id)}</title>
 <style>
 @page{size:letter;margin:0.5in}
 body{font-family:${BRAND.body};color:${BRAND.ink};margin:0}

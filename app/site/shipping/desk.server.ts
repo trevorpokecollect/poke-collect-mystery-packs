@@ -22,6 +22,7 @@ import type { Address, Rate } from "./shippo.server";
 import { CopyLockError, FeePaymentError } from "./types";
 import { parcelFor } from "./policy";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
+import { FAVICON_TAGS } from "../core/favicon";
 
 type Shipment = SiteShipment & { items: SiteShipmentItem[] };
 type QueueRow = Shipment & { overdue: boolean };
@@ -236,7 +237,7 @@ ${d.msg ? `<p class="flash ok" role="status">${esc(d.msg)}</p>` : ""}${d.err ? `
 <form method="post" class="inline"><input type="hidden" name="intent" value="selftest-address"><button class="ghost">Check Ship-From And Rates</button></form>
 <form method="post" class="inline"><input type="hidden" name="intent" value="selftest-email"><input type="hidden" name="to" value="${esc(staffEmail)}"><button class="ghost">Send Me A Test Email</button></form>
 </details></div></main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Shipping Desk · cardbit</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${FAVICON_TAGS}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Shipping Desk · cardbit</title>
 <style>
 :root{--cobalt:${BRAND.cobalt};--apricot:${BRAND.apricot};--navy:${BRAND.navy};--ivory:${BRAND.ivory};--ink:${BRAND.ink};--muted:${BRAND.muted};--line:${BRAND.line};--bad:#B42318;--good:#067647}
 *{box-sizing:border-box}body{margin:0;background:var(--ivory);color:var(--ink);font:15px/1.45 ${BRAND.body}}

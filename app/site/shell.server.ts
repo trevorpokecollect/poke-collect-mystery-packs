@@ -57,6 +57,7 @@ import { planClientJson, withPlanCopy } from "./play/plan-brand";
 import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions.server";
 import { helpTags } from "./help/tag.server";
 import { LOADER_HEAD, loaderMarkup } from "./loader.server";
+import { FAVICON_TAGS } from "./core/favicon";
 
 const files = manifest as Record<string, string>;
 // Cache-busting versions for the site's own files (not part of the theme port).
@@ -328,10 +329,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="referrer" content="same-origin">
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
-    <link rel="icon" type="image/png" href="${assetUrl("cardbit-brand-emblem.png")}">
-    <link rel="manifest" href="/site/manifest.webmanifest">
-    <link rel="apple-touch-icon" href="/site/img/app/icon-180.png">
-    <meta name="apple-mobile-web-app-title" content="Cardbit">
+    ${FAVICON_TAGS}
     ${LOADER_HEAD}
     ${styles}
     <style>

@@ -9,6 +9,7 @@ import { fastUrl } from "../fast-assets";
 import { FOUNDING, FOUNDING_TOTAL } from "./waitlist.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 import jsSource from "../../../public/site/waitlist/waitlist.js?raw";
+import { FAVICON_TAGS } from "../core/favicon";
 
 const v = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 10);
 // Inlined in <style>; "</" is escaped so the stylesheet can never close the tag early.
@@ -142,7 +143,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
   <meta name="referrer" content="same-origin">
   <title>cardbit · Launching Soon</title>
   ${shareMeta(share, env)}
-  <link rel="icon" type="image/webp" href="${fastUrl("brand-emblem.webp")}">
+  ${FAVICON_TAGS}
   <link rel="preload" as="font" type="font/woff2" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" crossorigin>
   <link rel="preload" as="image" href="${pack("mystery")}" fetchpriority="high">
   <link rel="preload" as="font" type="font/woff2" href="${fastUrl("atkinson.woff2")}" crossorigin>

@@ -9,6 +9,7 @@ import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
 import { SocialError } from "../site/engage/social/friends.server";
 import { feedStats, sendTestPost } from "../site/community/discord.server";
 import { staffLookup, staffResetUsername, staffTrades, staffUndoTrade, staffUnlockUsername } from "../site/engage/social/staff-desk.server";
+import { FAVICON_TAGS } from "../site/core/favicon";
 
 const resolve = (r: Request) => currentStaffCandidate(prisma, r);
 const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -37,7 +38,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 <p>${feed.configured ? '<span class="tag">On</span>' : '<span class="tag red">Off</span>'} Posts ${esc(feed.tiers.join(" and "))} pulls from paid openings to #pulls-showcase, only for collectors who linked Discord and chose Share My Big Pulls. Demo openings never post.</p>
 <p>Linked Discord: <b>${feed.linked}</b> · Sharing pulls: <b>${feed.sharing}</b> · Posted: <b>${feed.posted}</b>${feed.lastPostAt ? ` (last ${ct(feed.lastPostAt.toISOString())})` : ""} · Failed: <b>${feed.failed}</b>${feed.lastFail ? ` (last ${ct(feed.lastFail.at.toISOString())}: ${esc(feed.lastFail.error ?? "")})` : ""}</p>
 ${feed.configured ? form({ intent: "discord_test", q }, "Send Test Post", "ghost") + '<p class="empty">Posts a message marked “Test post, no card awarded” in #pulls-showcase. Nothing is recorded or awarded.</p>' : ""}</section>`;
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Community Desk · cardbit</title>
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8">${FAVICON_TAGS}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Community Desk · cardbit</title>
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:0;background:#FAF8F3;color:#17213B}main{max-width:1150px;margin:0 auto;padding:16px}h1{margin:8px 0}table{width:100%;border-collapse:collapse;background:#fff;margin:12px 0 28px}td,th{padding:10px;border-bottom:1px solid #e6e2d8;text-align:left;vertical-align:top}.acts form,td form{display:inline-flex;gap:6px;margin:0 6px 6px 0}button{font:inherit;border:0;border-radius:8px;padding:8px 12px;background:#4057F5;color:#fff;cursor:pointer}button.ghost{background:#e9ecff;color:#17213B}button.danger{background:#b3261e}input{font:inherit;padding:7px 10px;border:1px solid #ccc;border-radius:8px}.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#FFB65C33}.tag.red{background:#b3261e22;color:#b3261e}.msg{background:#e9ecff;padding:10px;border-radius:8px}.card{background:#fff;padding:14px 16px;border-radius:12px;margin:12px 0}.card h2 small{font-weight:400;color:#555}.empty{color:#666}nav a{margin-right:14px}@media(max-width:700px){td,th{display:block;border:0}tr{border-bottom:1px solid #e6e2d8;display:block}}</style></head>
 <body><main><nav><a href="/staff/shipping">Shipping Desk</a><a href="/staff/review">Fraud Review</a><a href="/staff/stock">Stock</a></nav><h1>Community Desk</h1>
 ${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ""}
