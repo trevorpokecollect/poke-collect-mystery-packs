@@ -13,7 +13,7 @@
 // - A second plan paid in another tab is canceled and refunded automatically (one plan per account).
 import type Stripe from "stripe";
 import type { PrismaClient, SiteSubscription } from "@prisma/client";
-import { siteStripe, siteStripeConfig, type SiteStripeConfig } from "./stripe-site.server";
+import { SITE_PAYMENT_METHODS, siteStripe, siteStripeConfig, type CheckoutStart, type CheckoutUi, type SiteStripeConfig } from "./stripe-site.server";
 import { cancelAtCoinflow, subscriptionsReady as coinflowPassReady } from "./coinflow-subscriptions.server";
 import {
   SubscriptionError,
@@ -103,8 +103,9 @@ export async function ensureStripeCustomer(stripe: Pick<Stripe, "customers">, c:
 export async function createStripePassCheckout(
   stripe: Pick<Stripe, "checkout" | "customers" | "prices" | "products">,
   config: SiteStripeConfig,
-  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic" },
-) {
+  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic"; ui?: CheckoutUi },
+): Promise<CheckoutStart> {
+  const ui = i.ui ?? "hosted";
   const price = await ensurePassPrice(stripe, i.tier, config.live);
   const customer = await ensureStripeCustomer(stripe, i.customer);
   const meta = { site: SITE, kind: KIND, customerId: i.customer.id, tier: i.tier.id };
@@ -113,24 +114,35 @@ export async function createStripePassCheckout(
       mode: "subscription",
       customer,
       line_items: [{ price, quantity: 1 }],
-      success_url: i.successUrl,
-      cancel_url: i.cancelUrl,
+      // In our own page (ui_mode "elements") the renewal terms sit next to the Pay button and the consent box;
+      // Stripe allows neither cancel_url nor custom_text there.
+      ...(ui === "elements"
+        ? { ui_mode: "elements" as const, return_url: i.successUrl, billing_address_collection: "auto" as const }
+        : {
+            success_url: i.successUrl,
+            cancel_url: i.cancelUrl,
+            billing_address_collection: "required" as const,
+            custom_text: {
+              submit: {
+                message: `Renews every month at $${(i.tier.cents / 100).toFixed(2)} until you cancel. Cancel any time from ${PLAN.name} or My Account on cardbit.com; perks last through the month you paid for.`,
+              },
+            },
+          }),
       client_reference_id: i.customer.id,
       metadata: meta,
       subscription_data: { metadata: meta, description: `${PLAN.name} ${i.tier.name}` },
-      billing_address_collection: "required",
+      allowed_payment_method_types: SITE_PAYMENT_METHODS,
       payment_method_options: { card: { request_three_d_secure: i.threeDS ?? "automatic" } },
-      custom_text: {
-        submit: {
-          message: `Renews every month at $${(i.tier.cents / 100).toFixed(2)} until you cancel. Cancel any time from ${PLAN.name} or My Account on cardbit.com; perks last through the month you paid for.`,
-        },
-      },
     },
     // One open checkout per customer + plan per 10 minutes (double clicks reuse it).
-    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${Math.floor(Date.now() / 600_000)}` },
+    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${ui}:${Math.floor(Date.now() / 600_000)}` },
   );
+  if (ui === "elements") {
+    if (!session.client_secret) throw new Error("Stripe returned no client secret.");
+    return { clientSecret: session.client_secret };
+  }
   if (!session.url) throw new Error("Stripe returned no Checkout URL.");
-  return session.url;
+  return { url: session.url };
 }
 
 let portalConfig: { key: string; id: string } | null = null;

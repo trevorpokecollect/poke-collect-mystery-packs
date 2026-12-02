@@ -5,7 +5,8 @@
  * full-page /sign-in and /checkout/cardbits screens, which remain as no-JavaScript fallbacks.
  *
  *   POST /sign-in             (Accept: application/json) intent=send|verify -> {step}|{signedIn}|{error}
- *   POST /checkout/cardbits   (Accept: application/json) amount,state,zip,promo -> {redirect}|{error}
+ *   POST /checkout/cardbits   (Accept: application/json) amount,state,zip,promo -> {embedded}|{redirect}|{error}
+ *     {embedded}: pay in the same window with Stripe Elements, then poll GET /checkout/cardbits/return (JSON)
  *   GET  /auth/google?return_to=
  *
  * The storefront theme file is generated (scripts/site/port-theme.mjs), so this file hooks in
@@ -209,8 +210,8 @@
       '<div class="cbx-row"><div><label for="cbx-state">Billing State</label><select id="cbx-state" name="state" autocomplete="billing address-level1" required><option value="">Choose…</option>' + options + '</select></div>' +
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
       '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
-      errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>Continue to Secure Checkout</span></button></form>' +
-      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay by Card on Our Payment Partner’s Secure Page. Cardbits Purchases Are Final Sale. Not Available in AL, HI, ID, MN, NV, NY, UT or WA. <a href="/cardbits">Balance History</a></p>',
+      errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>Continue to Payment</span></button></form>' +
+      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in AL, HI, ID, MN, NV, NY, UT or WA. <a href="/cardbits">Balance History</a></p>',
       'cbx-buy');
     updateTotal();
   }
@@ -231,9 +232,10 @@
     local.set(BILLING_KEY, { state, zip });
     let device = '';
     try { device = window.nSureSDK?.getDeviceId?.() || ''; } catch {}
-    setError(''); setBusy(button, true, 'Opening Secure Checkout…');
+    setError(''); setBusy(button, true, 'One Moment…');
     try {
       const r = await post('/checkout/cardbits', { amount: buyState.amount, state, zip, promo, device_id: device, return_to: here() });
+      if (r.embedded) { busy = false; payStep(r.embedded); return; }
       location.assign(r.redirect);
     } catch (e) {
       setBusy(button, false);
@@ -242,6 +244,77 @@
       setError(e.message);
     }
   }
+  // ---------- Pay inside the window (Stripe Elements; card details go only to Stripe's own fields) ----------
+  // Stripe's form is mounted by cardbit-site-pay.js (shared with the Pack Pass page).
+  function mountPay(pay, { onPaid }) {
+    const root = dlg;
+    const button = root.querySelector('[data-cbx-pay]');
+    window.CardbitPay.mount(root, pay, {
+      active: () => dlg === root,
+      isBusy: () => busy,
+      setBusy: on => setBusy(button, on, 'Processing…'),
+      setError,
+      onPaid,
+    });
+  }
+  const payMarkup = label =>
+    '<div class="cbx-pay">' +
+    '<div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="cbx-or"><span>or Pay by Card</span></div></div>' +
+    '<div class="cbx-card" data-cbx-card><p class="cbx-loading" data-cbx-loading role="status"><span class="cbx-spin" aria-hidden="true"></span>Loading Secure Card Form…</p></div>' +
+    errorLine + '<button type="button" class="cb-primary cbx-wide" data-cbx-pay disabled>' + LOCK + '<span>' + esc(label) + '</span></button>' +
+    '<p class="cbx-secure">' + LOCK + '<span>Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</span></p></div>';
+
+  // Top-up: pay in the same window, then wait for Stripe's signed confirmation and show the new balance.
+  function payStep(pay) {
+    const total = usd(pay.cents);
+    open('Pay for Cardbits',
+      head('Secure Checkout', 'Pay ' + total, 'You Get <b>' + num(pay.bits) + ' Cardbits</b>.', false) +
+      '<button type="button" class="cbx-link cbx-back" data-cbx="buy-back">← Change Amount</button>' +
+      payMarkup('Pay ' + total) +
+      '<p class="cbx-fine">Cardbits Purchases Are Final Sale. See the <a href="/policies" target="_blank" rel="noopener">Policies</a>.</p>',
+      'cbx-buy cbx-paying');
+    mountPay(pay, { onPaid: () => confirmed(pay) });
+  }
+  async function confirmed(pay) {
+    busy = false;
+    const me = open('Confirming Payment',
+      head('Payment Received', 'Adding Your Cardbits…', 'This Takes a Few Seconds.', false) +
+      '<p class="cbx-loading" role="status"><span class="cbx-spin" aria-hidden="true"></span>Confirming With Our Payment Processor…</p>', 'cbx-buy');
+    const url = '/checkout/cardbits/return?topup=' + encodeURIComponent(pay.topupId);
+    const started = Date.now();
+    let last = null;
+    while (Date.now() - started < 60000 && dlg === me) {
+      try {
+        const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        last = await res.json();
+        if (last.status !== 'PENDING') break;
+      } catch {}
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    if (dlg !== me) return; // closed while confirming: the webhook still adds the Cardbits
+    if (last?.status === 'CREDITED') {
+      if (last.ad) {
+        const m = document.createElement('meta');
+        m.name = 'cb-ad-event'; m.content = JSON.stringify(last.ad);
+        document.head.append(m);
+        try { window.CardbitAds?.purchased(); } catch {}
+      }
+      open('Cardbits Added',
+        head('All Set', num(last.bits) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
+        '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
+        '<p class="cbx-fine">A Receipt Is on Its Way to Your Email. <a href="/cardbits">Balance History</a></p>', 'cbx-buy cbx-done');
+      return;
+    }
+    if (last?.status === 'REVERSED') {
+      open('Payment Update', head('Payment Update', 'This Payment Was Reversed', 'Contact support@cardbit.com With Questions.') +
+        '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done">Close</button>', 'cbx-buy');
+      return;
+    }
+    open('Still Confirming', head('Almost There', 'Your Payment Is Still Confirming', 'Your Cardbits Will Appear as Soon as It Settles, Usually Within a Minute. You Can Keep Browsing.') +
+      '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
+      '<p class="cbx-fine"><a href="/cardbits">Balance History</a></p>', 'cbx-buy');
+  }
+
   function savedPromo() {
     const p = local.get(PROMO_KEY);
     return p && p.code && Date.now() - p.at < 30 * 864e5 ? String(p.code) : '';
@@ -276,6 +349,8 @@
       else if (act === 'change-email') { e.preventDefault(); emailStep(); }
       else if (act === 'age-yes' || act === 'age-no') { e.preventDefault(); if (!busy) ageAnswer(t, act === 'age-yes'); }
       else if (act === 'reload') { e.preventDefault(); location.assign('/'); }
+      else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount); }
+      else if (act === 'paid-done') { e.preventDefault(); close(); location.reload(); }
       else if (act === 'provider') {
         if (!ageTicked()) { e.preventDefault(); return; }
         if (signInState.after) session.set(AFTER_KEY, signInState.after);

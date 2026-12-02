@@ -1,0 +1,103 @@
+/*
+ * Cardbit: pay on our own page with Stripe Elements (Checkout Sessions, ui_mode "elements").
+ *
+ * Used by the Buy Cardbits window (cardbit-site-auth.js) and the Pack Pass page (/pass). Card details are typed
+ * into Stripe's own secure fields (iframes from js.stripe.com) and never touch Cardbit. Cardbits and plan perks are
+ * still added only by the signed Stripe webhook; this file just collects the payment and reports success.
+ *
+ *   CardbitPay.mount(root, pay, hooks)
+ *     root: element holding [data-cbx-express] > [data-cbx-express-el], [data-cbx-card] (with [data-cbx-loading])
+ *           and the Pay button [data-cbx-pay]
+ *     pay:  { clientSecret, publishableKey, returnUrl }
+ *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid() }
+ */
+(() => {
+  'use strict';
+  if (window.CardbitPay) return;
+
+  let stripeJs = null;
+  function loadStripe() {
+    if (window.Stripe) return Promise.resolve(window.Stripe);
+    if (!stripeJs) stripeJs = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://js.stripe.com/endive/stripe.js';
+      s.async = true;
+      s.onload = () => (window.Stripe ? resolve(window.Stripe) : reject(new Error('stripe')));
+      s.onerror = () => { stripeJs = null; s.remove(); reject(new Error('stripe')); };
+      document.head.append(s);
+    });
+    return stripeJs.catch(() => { throw new Error('The Secure Card Form Could Not Load. Check Your Connection and Try Again.'); });
+  }
+
+  const appearance = {
+    theme: 'night',
+    labels: 'above',
+    variables: {
+      colorPrimary: '#00e6e1',
+      colorBackground: '#0d1416',
+      colorText: '#f6faf9',
+      colorTextSecondary: '#b6c4c5',
+      colorTextPlaceholder: '#7d8e91',
+      colorDanger: '#ffb3b3',
+      colorIcon: '#b6c4c5',
+      fontFamily: '"Atkinson Hyperlegible Next", system-ui, sans-serif',
+      fontSizeBase: '16px',
+      borderRadius: '10px',
+      spacingUnit: '4px',
+      focusBoxShadow: '0 0 0 2px #00e6e1',
+    },
+    rules: {
+      '.Input': { border: '1px solid #2b383c', boxShadow: 'none' },
+      '.Input:focus': { border: '1px solid #00e6e1' },
+      '.Label': { fontWeight: '700', color: '#d4e0df' },
+      '.Tab': { border: '1px solid #2b383c', backgroundColor: '#0d1416' },
+      '.Tab--selected': { borderColor: '#00e6e1' },
+    },
+  };
+  const fonts = [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap' }];
+  const FAILED = 'Your Payment Didn’t Go Through. Please Try Again.';
+
+  async function mount(root, pay, h) {
+    const button = root.querySelector('[data-cbx-pay]');
+    const express = root.querySelector('[data-cbx-express]');
+    const loading = () => root.querySelector('[data-cbx-loading]')?.remove();
+    let actions = null;
+    const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); if (!actions) button.disabled = true; };
+    let sdk;
+    try {
+      const Stripe = await loadStripe();
+      sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
+      const loaded = await sdk.loadActions();
+      if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Checkout Could Not Start. Please Try Again.');
+      actions = loaded.actions;
+    } catch (e) { loading(); fail(e.message); return; }
+    if (!h.active()) return;
+    const finish = result => {
+      if (result?.type === 'success') { h.onPaid(); return; }
+      fail(result?.error?.message || FAILED);
+    };
+    // Apple Pay / Google Pay / Link buttons, shown only when this device has one ready.
+    const exp = sdk.createExpressCheckoutElement({ buttonHeight: 48, buttonTheme: { applePay: 'white', googlePay: 'white' }, layout: { maxColumns: 1, overflow: 'never' } });
+    exp.on('ready', e => { express.hidden = !(e.availablePaymentMethods && Object.values(e.availablePaymentMethods).some(Boolean)); });
+    exp.on('confirm', async event => {
+      if (h.isBusy()) return;
+      h.setError(''); h.setBusy(true);
+      try { finish(await actions.confirm({ expressCheckoutConfirmEvent: event, redirect: 'if_required', returnUrl: pay.returnUrl })); }
+      catch { fail(FAILED); }
+    });
+    exp.mount(root.querySelector('[data-cbx-express-el]'));
+    const card = sdk.createPaymentElement({ layout: { type: 'tabs' } });
+    card.on('ready', () => { loading(); button.disabled = false; });
+    card.on('loaderror', e => { loading(); actions = null; fail(e.error?.message || 'The Secure Card Form Could Not Load. Please Try Again.'); });
+    card.mount(root.querySelector('[data-cbx-card]'));
+    button.addEventListener('click', async e => {
+      e.preventDefault();
+      if (h.isBusy() || !actions) return;
+      h.setError(''); h.setBusy(true);
+      try { finish(await actions.confirm({ redirect: 'if_required', returnUrl: pay.returnUrl })); }
+      catch { fail(FAILED); }
+    });
+  }
+
+  window.CardbitPay = Object.freeze({ mount });
+})();

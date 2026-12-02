@@ -1,6 +1,7 @@
 // Monthly plans page (standalone site; customer-facing name lives in site/play/plan-brand.ts). GET shows plans and the customer's plan; POST
-// subscribes (Stripe Billing hosted Checkout when SITE_PASS_PROVIDER=stripe, else Coinflow), cancels renewal,
-// or opens Stripe's billing portal. 404 unless CARDBIT_SITE=on.
+// subscribes (Stripe Billing when SITE_PASS_PROVIDER=stripe: paid right on this page with Stripe Elements when
+// SITE_STRIPE_PUBLISHABLE_KEY is set and JavaScript runs, else Stripe's hosted page; otherwise Coinflow), cancels
+// renewal, or opens Stripe's billing portal. 404 unless CARDBIT_SITE=on.
 // While SITE_SUBSCRIPTIONS is off (or the processor isn't set up) the page shows "Coming Soon".
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -12,7 +13,8 @@ import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLook
 import { CoinflowError } from "../site/payments/coinflow.server";
 import { createSubscriptionLink } from "../site/payments/coinflow-subscriptions.server";
 import { cancelAtProcessor, createPortalLink, createStripePassCheckout, passProvider, passReady as subscriptionsReady } from "../site/payments/stripe-subscriptions.server";
-import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
+import { embeddedCheckout, siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
+import { SITE_PAY_V } from "../site/shell.server";
 import { threeDSecureFor } from "../site/core/guard.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate } from "../site/play/limits.server";
 import { PLAN } from "../site/play/plan-brand";
@@ -31,6 +33,9 @@ const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 const RENEW_CONSENT_TEXT =
   "I agree that my plan renews automatically every month at the price shown, charged to my card until I cancel. I can cancel any time on this page or by emailing Support@cardbit.com, and my perks last through the month I paid for.";
 const RENEW_CONSENT = `<span>${esc(RENEW_CONSENT_TEXT)} See the <a href="/policies#terms">Terms</a>.</span>`;
+const wantsJson = (request: Request) => (request.headers.get("accept") || "").includes("application/json");
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const allowedStates = [...US_STATES].filter((s) => !(EXCLUDED_STATES as readonly string[]).includes(s)).sort();
 
 function sameOrigin(request: Request) {
@@ -111,7 +116,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
      ${soundtrackBox(ready && soundtrackReady(), !!v.perksTier && soundtrackReady(), !!customerId)}
      <p class="free">${ICON.gift}<span>Daily Spins, giveaway entries and the leaderboard stay <b>free for everyone</b>. A plan never adds spins, entries or points.</span></p>
      <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. Plan charges count toward your Top-Up Limits.
-     Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}`,
+     Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}${customerId && ready && !live ? PAY_IN_PAGE : ""}`,
     siteChromeHead() + appNavTags(), // phones: the site's bottom tab bar, with Pack Pass lit
     { chrome: siteHeader("pass"), footer: siteFooter() }, // U9: the normal site header and footer
   );
@@ -210,11 +215,116 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 @media (prefers-reduced-motion:reduce){.o,.title,.t-pro::after{animation:none}.plan,.plan:hover{transition:none;transform:none}}
 `;
 
+/** Pay for a plan right on this page: Join opens a small window with Stripe's card form (cardbit-site-pay.js).
+ *  Without JavaScript, or when the server answers {redirect}, the normal form post / hosted checkout still works. */
+const PAY_IN_PAGE = `<style>
+dialog.paydlg{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);overflow-y:auto;padding:24px 20px 20px;border:1px solid #2b4448;border-radius:18px;background:linear-gradient(180deg,#1a2427 0%,var(--panel) 120px);color:var(--ink);box-shadow:0 30px 90px #000c}
+dialog.paydlg::backdrop{background:#050a0bcc}
+.paydlg h2{font:800 1.45rem/1.2 'Cardbit Outfit',system-ui,sans-serif;margin:0 0 4px;text-align:center}
+.paydlg .sub{margin:0 0 16px}
+.paydlg .x{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff10;color:var(--ink);font-size:20px;cursor:pointer}
+.paydlg .x:focus-visible,.paydlg .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.paydlg .cbx-express[hidden]{display:none}
+.paydlg .or{display:flex;align-items:center;gap:12px;margin:14px 0 12px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.14em}
+.paydlg .or::before,.paydlg .or::after{content:"";flex:1;height:1px;background:var(--line)}
+.paydlg .card{min-height:120px}
+.paydlg .loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:120px;margin:0;color:var(--muted);font-size:.9rem}
+.paydlg .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:payrot .7s linear infinite}
+@keyframes payrot{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.paydlg .spin{animation-duration:2s}}
+.paydlg .btn{display:flex;align-items:center;justify-content:center;gap:8px}
+.paydlg .btn[disabled]{opacity:.6;cursor:default}
+.paydlg .renew{margin:12px 0 0;color:var(--muted);font-size:.8rem;text-align:center}
+.paydlg .secure{margin:8px 0 0;color:#8fa0a3;font-size:.75rem;text-align:center}
+</style>
+<dialog class="paydlg" id="paydlg" aria-labelledby="paydlg-title"></dialog>
+<script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" defer></script>
+<script>
+(function () {
+  var form = document.getElementById('join'), dlg = document.getElementById('paydlg');
+  if (!form || !dlg || typeof dlg.showModal !== 'function' || !window.fetch) return;
+  var busy = false, native = false, run = 0;
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var usd = function (c) { return '$' + (c / 100).toFixed(2); };
+  function topError(text) {
+    var el = document.getElementById('joinerr');
+    if (!el) { el = document.createElement('p'); el.id = 'joinerr'; el.className = 'err'; el.setAttribute('role', 'alert'); form.prepend(el); }
+    el.textContent = text; el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  function close() { if (busy) return; run++; dlg.close(); dlg.innerHTML = ''; }
+  dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-pay-close]')) close(); });
+  function setBusy(button, on, label) {
+    busy = on;
+    if (on) { button.dataset.label = button.innerHTML; button.disabled = true; button.innerHTML = '<span class="spin" aria-hidden="true"></span>' + esc(label); }
+    else { button.disabled = false; if (button.dataset.label) button.innerHTML = button.dataset.label; }
+  }
+  function show(html) { dlg.innerHTML = '<button type="button" class="x" data-pay-close aria-label="Close">×</button>' + html; if (!dlg.open) dlg.showModal(); }
+  function open(p) {
+    var me = ++run, price = usd(p.cents);
+    show('<h2 id="paydlg-title">Join ' + esc(p.name) + '</h2><p class="sub">' + price + ' a Month. Cancel Any Time.</p>' +
+      '<div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="or"><span>or Pay by Card</span></div></div>' +
+      '<div class="card" data-cbx-card><p class="loading" data-cbx-loading role="status"><span class="spin" aria-hidden="true"></span>Loading Secure Card Form…</p></div>' +
+      '<p class="err" data-pay-error role="alert" hidden></p>' +
+      '<button type="button" class="btn" data-cbx-pay disabled>Pay ' + price + ' and Join</button>' +
+      '<p class="renew">Renews Every Month at ' + price + ' Until You Cancel. Perks Last Through the Month You Paid For.</p>' +
+      '<p class="secure">Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</p>');
+    var button = dlg.querySelector('[data-cbx-pay]');
+    window.CardbitPay.mount(dlg, p, {
+      active: function () { return me === run && dlg.open; },
+      isBusy: function () { return busy; },
+      setBusy: function (on) { setBusy(button, on, 'Processing…'); },
+      setError: function (t) { var el = dlg.querySelector('[data-pay-error]'); if (el) { el.textContent = t || ''; el.hidden = !t; } },
+      onPaid: function () { activating(me, p); },
+    });
+  }
+  function activating(me, p) {
+    busy = false;
+    show('<h2 id="paydlg-title">Payment Received</h2><p class="sub">Starting Your ' + esc(p.name) + ' Plan…</p><p class="loading" role="status"><span class="spin" aria-hidden="true"></span>Confirming With Our Payment Processor…</p>');
+    var started = Date.now();
+    (function poll() {
+      if (me !== run) return;
+      fetch('?status=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); }).catch(function () { return {}; })
+        .then(function (s) {
+          if (me !== run) return;
+          if (s.active || Date.now() - started > 30000) { location.assign(location.pathname + '?joined=1'); return; }
+          setTimeout(poll, 1500);
+        });
+    })();
+  }
+  form.addEventListener('submit', function (e) {
+    if (native) return;
+    e.preventDefault();
+    if (busy || !window.CardbitPay) { if (!window.CardbitPay) { native = true; form.requestSubmit(e.submitter); } return; }
+    var submitter = e.submitter, fd = new FormData(form);
+    if (submitter && submitter.name) fd.set(submitter.name, submitter.value);
+    var label = submitter ? submitter.innerHTML : '';
+    if (submitter) { submitter.disabled = true; submitter.textContent = 'One Moment…'; }
+    busy = true;
+    fetch(form.getAttribute('action') || location.pathname, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, body: new URLSearchParams(fd) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        busy = false;
+        if (submitter) { submitter.disabled = false; submitter.innerHTML = label; }
+        if (d.embedded) { var old = document.getElementById('joinerr'); if (old) old.remove(); open(d.embedded); }
+        else if (d.redirect) location.assign(d.redirect);
+        else topError(d.error || 'Something Went Wrong. Please Try Again.');
+      })
+      .catch(function () { busy = false; native = true; form.requestSubmit(submitter); });
+  });
+})();
+</script>`;
+
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!on()) return new Response("Not found", { status: 404 });
   { const gated = gatePage(request); if (gated) return gated; }
   const customer = await currentCustomer(db, request);
   const url = new URL(request.url);
+  if (url.searchParams.get("status") && wantsJson(request)) {
+    const s = customer ? await currentSubscription(db, customer.id) : null;
+    return json({ active: Boolean(s && ["ACTIVE", "PAST_DUE"].includes(s.status)), tier: s?.tier ?? null });
+  }
   return htmlResponse(await page(customer?.id ?? null, url.searchParams.get("joined") ? { ok: "Thanks! Your plan activates as soon as the payment clears." } : undefined));
 }
 
@@ -225,7 +335,8 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return new Response(null, { status: 303, headers: { Location: `/sign-in?return_to=${encodeURIComponent(PATH)}` } });
   const fd = await request.formData();
-  const fail = async (error: string, status = 400) => htmlResponse(await page(customer.id, { error }), status);
+  const asJson = wantsJson(request) && fd.get("op") === "join";
+  const fail = async (error: string, status = 400) => (asJson ? json({ error }, status) : htmlResponse(await page(customer.id, { error }), status));
   try {
     if (fd.get("op") === "cancel") {
       const s = await requestCancel(db, customer.id, cancelAtProcessor);
@@ -265,21 +376,27 @@ export async function action({ request }: ActionFunctionArgs) {
       await db.sitePlayEvent.create({ data: { customerId: customer.id, kind: "plan_consent", detail: { tier: tier.id, cents: tier.cents, termsVersion: TERMS_VERSION, consent: RENEW_CONSENT_TEXT, ip, state, at: new Date().toISOString() } } });
       if (passProvider() === "stripe") {
         const config = siteStripeConfig()!;
+        const inPage = asJson && embeddedCheckout(config);
         try {
-          const link = await createStripePassCheckout(siteStripe(config), config, {
+          const start = await createStripePassCheckout(siteStripe(config), config, {
             customer: { id: customer.id, email: customer.email },
             tier,
             successUrl: `${siteOrigin()}${PATH}?joined=1`,
             cancelUrl: `${siteOrigin()}${PATH}`,
             threeDS: await threeDSecureFor(db, customer, tier.cents),
+            ui: inPage ? "elements" : "hosted",
           });
-          return new Response(null, { status: 303, headers: { Location: link } });
+          if (start.clientSecret)
+            return json({ embedded: { clientSecret: start.clientSecret, publishableKey: config.publishableKey, returnUrl: `${siteOrigin()}${PATH}?joined=1`, tier: tier.id, name: tier.name, cents: tier.cents } });
+          if (asJson) return json({ redirect: start.url });
+          return new Response(null, { status: 303, headers: { Location: start.url! } });
         } catch (e) {
           console.error("[site] stripe pass checkout failed", (e as Error).message);
           return fail("Checkout is unavailable right now. Please try again.", 502);
         }
       }
       const link = await createSubscriptionLink({ customerId: customer.id, email: customer.email, tier: tier.id as TierId, ip, callbackUrl: `${siteOrigin()}${PATH}?joined=1` });
+      if (asJson) return json({ redirect: link });
       return new Response(null, { status: 303, headers: { Location: link } });
     }
     return fail("Choose an option.");

@@ -75,7 +75,7 @@ function fakeStripe() {
           created.push(s);
           const id = `cs_${++n}`;
           sessions.set(id, { id, ...s, status: "open" });
-          return { id, url: `https://checkout.stripe.test/${id}` };
+          return s.ui_mode === "elements" ? { id, client_secret: `${id}_secret_x` } : { id, url: `https://checkout.stripe.test/${id}` };
         },
         retrieve: async (id: string) => sessions.get(id)!,
       },
@@ -154,7 +154,7 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
       successUrl: "https://cardbit.test/pass?joined=1",
       cancelUrl: "https://cardbit.test/pass",
     });
-    return link.split("/").pop()!;
+    return link.url!.split("/").pop()!;
   };
 
   it("creates one monthly price per plan and reuses it", async () => {
@@ -264,5 +264,21 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("checkout.session.completed", { id: "cs_x", mode: "payment" }))).toBeNull();
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("customer.subscription.updated", { id: "sub_x", metadata: { site: "other" } }))).toBeNull();
     expect(await handleStripePassEvent(db, f.stripe as never, { ...config, live: true }, ev("invoice.paid", { id: "in_x" }))).toBeNull();
+  });
+  it("in-page checkout (Stripe Elements) returns a client secret, card + Link only, no hosted-only fields", async () => {
+    const f = fakeStripe();
+    const start = await createStripePassCheckout(f.stripe as never, config, {
+      customer: { id: customerId, email: "p@stripepass.test" },
+      tier: tierById("plus")!,
+      successUrl: "https://cardbit.test/pass?joined=1",
+      cancelUrl: "https://cardbit.test/pass",
+      ui: "elements",
+    });
+    expect(start.clientSecret).toMatch(/^cs_\d+_secret_x$/);
+    expect(start.url).toBeUndefined();
+    expect(f.created[0]).toMatchObject({ mode: "subscription", ui_mode: "elements", return_url: "https://cardbit.test/pass?joined=1", allowed_payment_method_types: ["card", "link"] });
+    expect(f.created[0]).not.toHaveProperty("cancel_url");
+    expect(f.created[0]).not.toHaveProperty("custom_text");
+    expect(f.created[0]).not.toHaveProperty("success_url");
   });
 });

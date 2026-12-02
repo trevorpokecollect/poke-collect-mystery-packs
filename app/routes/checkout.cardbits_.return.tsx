@@ -1,4 +1,4 @@
-// Where Coinflow sends the shopper after paying. Cardbits are credited only by the verified
+// Where Coinflow / Stripe send the shopper after paying (and what the Buy Cardbits window polls). Cardbits are credited only by the verified
 // webhook; this page just waits for it and shows the result.
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -14,6 +14,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!customer) return new Response(null, { status: 303, headers: { Location: `/sign-in?return_to=${encodeURIComponent(url.pathname + url.search)}` } });
   const id = url.searchParams.get("topup") || "";
   const t = id ? await db.siteTopup.findFirst({ where: { id, customerId: customer.id } }) : null;
+  // The Buy Cardbits window polls this as JSON after paying in place.
+  if ((request.headers.get("accept") || "").includes("application/json")) {
+    const body = !t
+      ? { status: "NOT_FOUND" }
+      : t.status === "CREDITED"
+        ? { status: "CREDITED", bits: t.baseBits + t.bonusBits, balance: await balanceOf(db, customer.id), ad: { event: "purchase", id: t.id, value: t.cents / 100 } }
+        : { status: t.status === "PENDING" ? "PENDING" : "REVERSED" };
+    return new Response(JSON.stringify(body), { status: t ? 200 : 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
   const back = `<a class="btn" href="${esc(returnTo)}">Continue</a>`;
   if (!t) return htmlResponse(simplePage("Payment", `<h1>Payment Not Found</h1><p class="sub">We couldn't find that payment on your account.</p>${back}`), 404);
   if (t.status === "CREDITED") {

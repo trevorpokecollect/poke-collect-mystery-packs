@@ -4,7 +4,7 @@
  * cookie cb_consent (granted | denied). Pixel IDs come from Railway variables via data-* attributes
  * (shell.server.ts adsTag); with none set this script is never included. No email, name or phone is
  * sent to ad partners (no advanced matching). Events: PageView, and Purchase on the Cardbits Added page
- * (<meta name="cb-ad-event">, sent once per top-up).
+ * (<meta name="cb-ad-event">, sent once per top-up; also from the Buy Cardbits window via CardbitAds.purchased).
  */
 (() => {
   const me = document.currentScript;
@@ -197,4 +197,7 @@ button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visi
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
+  // A purchase finished inside the Buy Cardbits window (no page load): the window adds its cb-ad-event meta and calls
+  // this. Sends only if the visitor already accepted ad cookies; otherwise the meta waits like a page-load one.
+  window.CardbitAds = Object.freeze({ purchased: () => { if (loaded) sendEvents(); } });
 })();

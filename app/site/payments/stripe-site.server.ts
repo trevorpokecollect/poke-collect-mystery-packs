@@ -1,6 +1,7 @@
-// Stripe as the standalone site's BACKUP top-up processor (Coinflow is primary).
-// Test mode only unless SITE_STRIPE_LIVE_APPROVED=yes, which needs Trevor's go after Stripe's
-// written business-model approval. Uses hosted Checkout; Cardbits are credited only from a
+// Stripe top-ups for the standalone site (live since Dec 1 2026 with Stripe's written approval; Coinflow stays
+// available as the other processor). Live keys need SITE_STRIPE_LIVE_APPROVED=yes. Checkout runs inside our own
+// Buy Cardbits window (Stripe Elements, ui_mode "elements") when SITE_STRIPE_PUBLISHABLE_KEY is set, otherwise on
+// Stripe's hosted page. Either way Cardbits are credited only from a
 // signed webhook after the session is re-read from Stripe. Crediting/refund/chargeback rules are
 // shared with Coinflow (handleCoinflowEvent) so both processors behave the same.
 import Stripe from "stripe";
@@ -9,7 +10,7 @@ import { handleCoinflowEvent, type WebhookDeps } from "./coinflow.server";
 
 type Env = NodeJS.ProcessEnv;
 
-export type SiteStripeConfig = { secretKey: string; webhookSecret: string; live: boolean };
+export type SiteStripeConfig = { secretKey: string; webhookSecret: string; live: boolean; publishableKey?: string | null };
 
 export function siteStripeConfig(env: Env = process.env): SiteStripeConfig | null {
   const secretKey = env.SITE_STRIPE_SECRET_KEY ?? "";
@@ -18,8 +19,20 @@ export function siteStripeConfig(env: Env = process.env): SiteStripeConfig | nul
   const test = /^(sk|rk)_test_/.test(secretKey);
   if ((!live && !test) || !webhookSecret.startsWith("whsec_")) return null;
   if (live && env.SITE_STRIPE_LIVE_APPROVED !== "yes") return null;
-  return { secretKey, webhookSecret, live };
+  // Publishable key for the on-site card form (Stripe Elements). Must be the same mode as the secret key.
+  const pk = (env.SITE_STRIPE_PUBLISHABLE_KEY ?? "").trim();
+  const publishableKey = (live ? /^pk_live_\w+$/ : /^pk_test_\w+$/).test(pk) ? pk : null;
+  return { secretKey, webhookSecret, live, publishableKey };
 }
+
+/** Payment methods offered: cards (incl. Apple Pay / Google Pay wallets) and Link. No buy-now-pay-later or bank
+ *  debits for store credit (slow to settle and easy to reverse). */
+export const SITE_PAYMENT_METHODS = ["card", "link"];
+
+/** Checkout on our own page (Stripe Elements inside the Buy Cardbits window) when a publishable key is set. */
+export const embeddedCheckout = (config: SiteStripeConfig | null) => Boolean(config?.publishableKey);
+export type CheckoutUi = "hosted" | "elements";
+export type CheckoutStart = { url: string; clientSecret?: undefined } | { clientSecret: string; url?: undefined };
 
 /** Which processor sells top-ups: SITE_PAYMENT_PROVIDER=stripe switches to Stripe when configured. */
 export function topupProvider(env: Env = process.env): "coinflow" | "stripe" {
@@ -38,8 +51,10 @@ export async function createStripeCheckout(
   email: string,
   urls: { success: string; cancel: string },
   threeDS: "any" | "automatic" = "automatic",
-) {
+  ui: CheckoutUi = "hosted",
+): Promise<CheckoutStart> {
   const total = t.baseBits + t.bonusBits;
+  const meta = { topupId: t.id, customerId: t.customerId, site: "cardbit-site" };
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
@@ -54,18 +69,23 @@ export async function createStripeCheckout(
           },
         },
       ],
-      success_url: urls.success,
-      cancel_url: urls.cancel,
+      ...(ui === "elements"
+        ? { ui_mode: "elements" as const, return_url: urls.success, billing_address_collection: "auto" as const }
+        : { success_url: urls.success, cancel_url: urls.cancel, billing_address_collection: "required" as const }),
       client_reference_id: t.id,
-      metadata: { topupId: t.id, customerId: t.customerId, site: "cardbit-site" },
-      payment_intent_data: { metadata: { topupId: t.id, customerId: t.customerId, site: "cardbit-site" } },
-      billing_address_collection: "required",
+      metadata: meta,
+      payment_intent_data: { metadata: meta, statement_descriptor_suffix: "CARDBITS" },
+      allowed_payment_method_types: SITE_PAYMENT_METHODS,
       payment_method_options: { card: { request_three_d_secure: threeDS } },
     },
-    { idempotencyKey: `site-topup:${t.id}` },
+    { idempotencyKey: `site-topup:${t.id}:${ui}` },
   );
+  if (ui === "elements") {
+    if (!session.client_secret) throw new Error("Stripe returned no client secret.");
+    return { clientSecret: session.client_secret };
+  }
   if (!session.url) throw new Error("Stripe returned no Checkout URL.");
-  return session.url;
+  return { url: session.url };
 }
 
 /** Stripe Radar's verdict on the payment (risk_level normal/elevated/highest, risk_score with Radar for Fraud Teams). */

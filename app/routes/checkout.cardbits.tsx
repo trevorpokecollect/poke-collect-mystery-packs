@@ -8,7 +8,7 @@ import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink, topupPackage } from "../site/payments/coinflow.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../site/play/limits.server";
-import { createStripeCheckout, siteStripe, siteStripeConfig, topupProvider } from "../site/payments/stripe-site.server";
+import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, topupProvider } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -79,7 +79,7 @@ async function guard(request: Request, amountRaw: string | null, returnTo: strin
 }
 
 // The storefront's Buy Cardbits dialog posts with Accept: application/json and gets
-// {redirect} (the hosted card checkout) or {error}. Same checks as the full-page form.
+// {embedded} (pay inside the window with Stripe Elements), {redirect} (a hosted card checkout) or {error}. Same checks as the full-page form.
 const wantsJson = (request: Request) => (request.headers.get("accept") || "").includes("application/json");
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -164,8 +164,12 @@ export async function action({ request }: ActionFunctionArgs) {
   const callbackUrl = `${siteOrigin()}/checkout/cardbits/return?topup=${encodeURIComponent(topup.id)}&return_to=${encodeURIComponent(returnTo)}`;
   if (provider === "stripe") {
     try {
-      const url = await createStripeCheckout(
-        siteStripe(siteStripeConfig()!),
+      const config = siteStripeConfig()!;
+      // The Buy Cardbits window pays in place (Stripe's card form inside our window); the full-page form and
+      // a missing publishable key fall back to Stripe's hosted page.
+      const inWindow = asJson && embeddedCheckout(config);
+      const start = await createStripeCheckout(
+        siteStripe(config),
         topup,
         g.customer.email,
         {
@@ -173,8 +177,20 @@ export async function action({ request }: ActionFunctionArgs) {
           cancel: `${siteOrigin()}/checkout/cardbits?amount=${p.baseBits}&return_to=${encodeURIComponent(returnTo)}`,
         },
         await threeDSecureFor(db, g.customer, p.cents),
+        inWindow ? "elements" : "hosted",
       );
-      return go(url);
+      if (start.clientSecret)
+        return json({
+          embedded: {
+            clientSecret: start.clientSecret,
+            publishableKey: config.publishableKey,
+            returnUrl: callbackUrl,
+            topupId: topup.id,
+            cents: p.cents,
+            bits: p.baseBits + p.bonusBits,
+          },
+        });
+      return go(start.url!);
     } catch (e) {
       console.error("[site] stripe checkout failed", (e as Error).message);
       return again("Card checkout is unavailable right now. Please try again.", 502);

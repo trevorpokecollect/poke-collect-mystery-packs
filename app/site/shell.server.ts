@@ -17,6 +17,7 @@ import siteStoreSource from "../../public/site/js/cardbit-site-store.js?raw";
 import siteCssSource from "../../public/site/css/cardbit-site.css?raw";
 import siteCardsCssSource from "../../public/site/css/cardbit-site-cards.css?raw";
 import siteAuthSource from "../../public/site/js/cardbit-site-auth.js?raw";
+import sitePaySource from "../../public/site/js/cardbit-site-pay.js?raw";
 import siteAuthCssSource from "../../public/site/css/cardbit-site-auth.css?raw";
 import sitePlaySource from "../../public/site/js/cardbit-site-play.js?raw";
 import sitePlayCssSource from "../../public/site/css/cardbit-site-play.css?raw";
@@ -63,6 +64,8 @@ export const SITE_CSS_V = version(siteCssSource);
 /** Product cards + card page (public/site/css/cardbit-site-cards.css); also on the Spark Shop page. */
 export const SITE_CARDS_CSS_V = version(siteCardsCssSource);
 const SITE_AUTH_V = version(siteAuthSource);
+/** Stripe Elements checkout (Buy Cardbits window + Pack Pass page). */
+export const SITE_PAY_V = version(sitePaySource);
 const SITE_AUTH_CSS_V = version(siteAuthCssSource);
 const SITE_PLAY_V = version(sitePlaySource);
 const SITE_PLAY_CSS_V = version(sitePlayCssSource);
@@ -297,7 +300,8 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
         : name === "PORTFOLIO"
         ? `<script src="${assetUrl("cardbit-portfolio.js")}" data-portfolio-endpoint="/api/portfolio" defer></script>`
         : `<script src="${assetUrl(name)}" defer></script>`,
-  ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
+  ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
