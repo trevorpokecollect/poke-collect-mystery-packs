@@ -144,7 +144,7 @@ describe("email templates", () => {
       expect(t).toContain("renews automatically every month at $49.99");
       expect(t).toContain("December 25, 2026");
       expect(t).toContain("https://site.test/pass");
-      expect(t).toContain("Support@cardbit.com");
+      expect(t).toContain("support@cardbit.com");
     }
     expect(renderEmail("plan_payment", { ...samples.plan_payment, first: false }, {}).subject).toBe("Receipt: Pack Pass Pro Renewed");
     const c = renderEmail("plan_canceled", { ...samples.plan_canceled, byBreak: true }, {});
