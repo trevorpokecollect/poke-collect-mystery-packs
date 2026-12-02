@@ -143,6 +143,7 @@
     rail.className = 'cbx-rail';
     heading.after(body);
     rail.append(list);
+    if (!list.hasAttribute('tabindex')) { list.tabIndex = 0; list.setAttribute('aria-label', 'Live Pulls, scroll sideways for more'); }
     body.append(hit, rail);
 
     const spot = document.createElement('div');

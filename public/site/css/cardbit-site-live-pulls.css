@@ -141,3 +141,10 @@
 #cardbit-store .cbx-rx img{width:30px;height:30px;border-radius:50%}
 #cardbit-store .cbx-rx b{position:absolute;right:-6px;bottom:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#2EE6F0;color:#06272b;font:800 .62rem/18px "Outfit",system-ui,sans-serif}
 #cardbit-store .cbx-rx:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}
+
+/* No visible scrollbar under the row (Trevor, Dec 1 2026). On computers the five tiles shrink to fit, so there is
+   nothing to scroll; phones and narrow windows still swipe, and the row takes keyboard focus for arrow keys. */
+#cardbit-store .cbx-lp .cb-feed-items{scrollbar-width:none;-ms-overflow-style:none}
+#cardbit-store .cbx-lp .cb-feed-items::-webkit-scrollbar{display:none;width:0;height:0}
+#cardbit-store .cbx-lp .cb-feed-items:focus-visible{outline:2px solid #00e6e1;outline-offset:4px;border-radius:12px}
+@media (min-width:1000px){#cardbit-store .cbx-lp .cb-feed-items{grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-columns:minmax(0,1fr)}}

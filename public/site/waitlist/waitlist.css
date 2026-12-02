@@ -329,7 +329,7 @@ main, .wl-top, .wl-foot { position: relative; z-index: 1; }
 [data-wl-reveal].is-in { opacity: 1; transform: none; }
 .no-js [data-wl-reveal], .no-js [data-wl-rise], .no-js .wl-h1 .w > span { opacity: 1; transform: none; animation: none; }
 /* Touch screens: frosted-glass panels over moving backgrounds repaint every frame, so phones get a solid panel instead. */
-@media (pointer: coarse) { .wl-card, .wl-top.is-scrolled { backdrop-filter: none; -webkit-backdrop-filter: none; } .wl-card { background: rgba(18, 26, 29, .94); } .wl-top.is-scrolled { background: rgba(11, 17, 20, .95); } }
+@media (pointer: coarse) { .wl-card, .wl-top.is-scrolled { backdrop-filter: none; -webkit-backdrop-filter: none; } .wl-card { background: rgba(18, 26, 29, .94); } .wl-top.is-scrolled { background: #0b1114; } }
 
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
@@ -338,7 +338,12 @@ main, .wl-top, .wl-foot { position: relative; z-index: 1; }
   .wl-hero { gap: 0; }
   .wl-hero__copy { display: contents; }
   .wl-hero__copy > * { position: relative; z-index: 2; }
-  .wl-stage { order: 1; height: 46svh; min-height: 320px; margin: 4px -16px 0; }
+  /* Height follows the pack's width (not the viewport height): iPhone Safari's small svh with its toolbars
+     showing let the pack hang down over Join the Community (Trevor, Dec 1 2026). */
+  .wl-stage { order: 1; height: calc(min(40vw, 210px) * 1.81 + 200px); min-height: 0; margin: 8px -16px 12px; padding-top: 50px; position: relative; z-index: 0; isolation: isolate; }
+  /* Safari draws 3D-transformed layers by depth, not z-index, so keep the form and community card on their own
+     layers above the stage and give the rising cards room under the form. */
+  .wl-join, .wl-social { transform: translateZ(0); }
   .wl-social { order: 2; }
   .wl-rip { width: min(40%, 210px); margin-top: 14%; }
   .wl-rip[data-phase="rise"] .wl-rip__card { transform: translateY(-48%) translateX(calc((var(--i) - 1) * 46%)) rotate(calc((var(--i) - 1) * 12deg)); }
