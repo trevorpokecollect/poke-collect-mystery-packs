@@ -72,6 +72,13 @@
       actions = loaded.actions;
     } catch (e) { loading(); fail(e.message); return; }
     if (!h.active()) return;
+    // The session already has return_url: passing returnUrl to confirm() throws. Stripe also requires the
+    // page to read the total before confirming.
+    const confirm = opts => {
+      const session = actions.getSession();
+      if (!session?.total?.total?.amount) throw new Error('Checkout total unavailable');
+      return actions.confirm({ ...opts, redirect: 'if_required' });
+    };
     const finish = result => {
       if (result?.type === 'success') { h.onPaid(); return; }
       fail(result?.error?.message || FAILED);
@@ -82,8 +89,8 @@
     exp.on('confirm', async event => {
       if (h.isBusy()) return;
       h.setError(''); h.setBusy(true);
-      try { finish(await actions.confirm({ expressCheckoutConfirmEvent: event, redirect: 'if_required', returnUrl: pay.returnUrl })); }
-      catch { fail(FAILED); }
+      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbx-express-el]'));
     const card = sdk.createPaymentElement({ layout: { type: 'accordion', radios: 'always', spacedAccordionItems: true, defaultCollapsed: false } }); // Stacked rows: nothing gets cut off at 460px or on phones.
@@ -94,8 +101,8 @@
       e.preventDefault();
       if (h.isBusy() || !actions) return;
       h.setError(''); h.setBusy(true);
-      try { finish(await actions.confirm({ redirect: 'if_required', returnUrl: pay.returnUrl })); }
-      catch { fail(FAILED); }
+      try { finish(await confirm({})); }
+      catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
   }
 
