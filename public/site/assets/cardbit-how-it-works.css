@@ -275,3 +275,5 @@
   #cardbit-store .hiw-give-art .c1 { left:8%; top:16%; width:50px; } #cardbit-store .hiw-give-art .c2 { left:24%; top:48%; } #cardbit-store .hiw-give-art .c3 { left:3%; top:60%; width:32px; }
   #cardbit-store .hiw-give-art b { font-size:1.15rem; }
 }
+#cardbit-store .hiw-sellown { max-width:760px; margin:clamp(20px,3vw,32px) auto 0; }
+#cardbit-store .hiw-sellown .cb-secondary { display:inline-flex; margin-top:12px; }
