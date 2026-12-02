@@ -108,6 +108,8 @@ type Layout = {
   cta2?: Cta;
   panels?: Panel[];
   footnote?: string;
+  /** Leave out the Whatnot invite (the delivery email asks for a review, so no promos near it). */
+  noPromo?: boolean;
 };
 
 const H = BRAND.heading;
@@ -146,15 +148,15 @@ ${p.cta ? buttons(undefined, p.cta) : ""}
 </table></td></tr>`;
 }
 
-function footer(base: string, footnote?: string) {
+function footer(base: string, footnote?: string, noPromo = false) {
   const icon = (href: string, file: string, alt: string) =>
     `<td style="padding:0 7px"><a href="${href}"><img src="${img(base, file)}" width="26" height="26" alt="${alt}" style="width:26px;height:26px"></a></td>`;
   const link = (href: string, label: string) => `<a href="${href}" style="color:${BRAND.label};text-decoration:underline">${label}</a>`;
   return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
 <div style="font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};margin-bottom:12px">Find Cardbit Online</div>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord.png", "Discord")}</tr></table>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b></a></td></tr></table>
-<p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>
+${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b></a></td></tr></table>
+<p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
 <p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
 <p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${BRAND.muted}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</p>
 </td></tr>`;
@@ -211,7 +213,7 @@ ${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font
 ${buttons(o.cta, o.cta2) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
 </table></td></tr>
 ${(o.panels ?? []).map(panel).join("")}
-${footer(base, o.footnote)}
+${footer(base, o.footnote, o.noPromo)}
 </table></td></tr></table></body></html>`;
 }
 
@@ -469,6 +471,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
+          noPromo: true,
           hero: hero("cb-hero-cheer.jpg", "Latch stands ready.", `${base}/packs`),
           kicker: "Delivered",
           heading: "Your Cards Are Home",
