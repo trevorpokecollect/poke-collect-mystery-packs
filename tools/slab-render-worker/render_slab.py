@@ -24,6 +24,7 @@ import numpy as np
 BG_DEEP = (0.004, 0.012, 0.014)  # near-black teal (linear)
 CYAN = (0.05, 0.75, 0.95)  # Latch cyan (linear-ish)
 COBALT = (0.05, 0.08, 0.85)  # #4057F5 in linear
+BACKDROP = (0.010, 0.040, 0.046)  # the deep teal behind the slab (linear)
 
 
 def parse_args():
@@ -92,7 +93,7 @@ def photo_material(name, img, crop, flip_x):
     bsdf.inputs["Specular IOR Level"].default_value = 0.2
     tex = n.new("ShaderNodeTexImage")
     tex.image = img
-    tex.interpolation = "Cubic"
+    tex.interpolation = "Linear"  # Blender's Cubic is a smoothing B-spline: it softens label text
     tex.extension = "CLIP"
     uv = n.new("ShaderNodeTexCoord")
     mapping = n.new("ShaderNodeMapping")
@@ -122,23 +123,32 @@ def acrylic_material():
     m, n, l = mat("Cardbit Acrylic")
     b = principled(n)
     b.inputs["Base Color"].default_value = (0.92, 0.97, 1.0, 1)
-    # a touch of roughness: a perfect mirror turns the thin bevels into sparkling, flickering edges as the slab turns
-    b.inputs["Roughness"].default_value = 0.035
+    # crystal-clear faces (any roughness here blurs the photos behind them); the bevels are kept steady by
+    # their geometry and the render's clamping instead
+    b.inputs["Roughness"].default_value = 0.012
     b.inputs["IOR"].default_value = 1.49
     b.inputs["Transmission Weight"].default_value = 1.0
-    b.inputs["Coat Weight"].default_value = 0.25
-    b.inputs["Coat Roughness"].default_value = 0.04
     return m
 
 
 def edge_material():
-    """Inner well walls seen through the side: lightly frosted acrylic."""
-    m, n, l = mat("Cardbit Slab Edge")
+    """Inner frame seen through the clear side: pale frosted acrylic, like the welded inner wall of a slab."""
+    m, n, l = mat("Cardbit Slab Inner Frame")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (0.88, 0.91, 0.93, 1)
-    b.inputs["Roughness"].default_value = 0.12
+    b.inputs["Base Color"].default_value = (0.78, 0.82, 0.85, 1)
+    b.inputs["Roughness"].default_value = 0.45
     b.inputs["IOR"].default_value = 1.49
-    b.inputs["Transmission Weight"].default_value = 0.9
+    b.inputs["Transmission Weight"].default_value = 0.55
+    return m
+
+
+def step_material():
+    """Thin bright line where each face plate meets the side wall."""
+    m, n, l = mat("Cardbit Slab Step")
+    b = principled(n)
+    b.inputs["Base Color"].default_value = (0.9, 0.93, 0.95, 1)
+    b.inputs["Roughness"].default_value = 0.25
+    b.inputs["Specular IOR Level"].default_value = 0.6
     return m
 
 
@@ -166,7 +176,7 @@ def floor_material():
     gmax = n.new("ShaderNodeMath"); gmax.operation = "MAXIMUM"; l.new(gx, gmax.inputs[0]); l.new(gy, gmax.inputs[1])
     # radial fade + glow ring under the slab
     vlen = n.new("ShaderNodeVectorMath"); vlen.operation = "LENGTH"; l.new(coord.outputs["Object"], vlen.inputs[0])
-    fade = n.new("ShaderNodeMapRange"); fade.inputs["From Min"].default_value = 0.08; fade.inputs["From Max"].default_value = 0.42
+    fade = n.new("ShaderNodeMapRange"); fade.inputs["From Min"].default_value = 0.03; fade.inputs["From Max"].default_value = 0.12
     fade.inputs["To Min"].default_value = 1.0; fade.inputs["To Max"].default_value = 0.0
     l.new(vlen.outputs["Value"], fade.inputs["Value"])
     gridv = n.new("ShaderNodeMath"); gridv.operation = "MULTIPLY"; l.new(gmax.outputs[0], gridv.inputs[0]); l.new(fade.outputs["Result"], gridv.inputs[1])
@@ -187,7 +197,19 @@ def floor_material():
     a2 = n.new("ShaderNodeMath"); a2.operation = "ADD"; l.new(a1.outputs[0], a2.inputs[0]); l.new(halo.outputs["Result"], a2.inputs[1])
     b.inputs["Emission Color"].default_value = (*CYAN, 1)
     l.new(a2.outputs[0], b.inputs["Emission Strength"])
-    l.new(b.outputs["BSDF"], out.inputs["Surface"])
+    # far away the floor dissolves into the backdrop colour, so with a sharp (no depth of field) camera there is
+    # no hard horizon line behind the slab
+    far = n.new("ShaderNodeMapRange"); far.interpolation_type = "SMOOTHSTEP"
+    # (object space: the floor plane is scaled 3x, so 0.06..0.2 here is about 0.18..0.6 m in the scene)
+    far.inputs["From Min"].default_value = 0.06; far.inputs["From Max"].default_value = 0.2
+    far.inputs["To Min"].default_value = 0.0; far.inputs["To Max"].default_value = 1.0
+    l.new(vlen.outputs["Value"], far.inputs["Value"])
+    bgem = n.new("ShaderNodeEmission"); bgem.inputs["Color"].default_value = (*BACKDROP, 1); bgem.inputs["Strength"].default_value = 1.0
+    mix = n.new("ShaderNodeMixShader")
+    l.new(far.outputs["Result"], mix.inputs["Fac"])
+    l.new(b.outputs["BSDF"], mix.inputs[1])
+    l.new(bgem.outputs["Emission"], mix.inputs[2])
+    l.new(mix.outputs["Shader"], out.inputs["Surface"])
     return m
 
 
@@ -269,35 +291,28 @@ def add_plane(name, size_x, size_y, location, rotation, material):
     return o
 
 
-# Outer holder sizes in metres (width, height, thickness, plan-view corner radius), from the graders' published
-# holder sizes, rounded. CLEAR holders (CGC, BGS, SGC, TAG) are see-through plastic: only the label and the card
-# come from the photo and the rest is modelled acrylic, so whatever the scan was shot on never shows. PSA's inner
-# insert is frosted, so the whole PSA photo is used as before.
+# Outer holder sizes in metres (width, height, thickness, corner radius seen from the front), from the graders'
+# published holder sizes, rounded. The label and card come from the photos, so the shape only has to match the
+# holder's outline: PSA holders are nearly square-cornered, CGC and TAG clearly rounded.
 SLAB_PROFILES = {
-    "PSA": (0.0841, 0.1365, 0.0068, 0.0022),
-    "CGC": (0.0889, 0.1397, 0.0076, 0.0040),
-    "BGS": (0.0889, 0.1410, 0.0090, 0.0020),
+    "PSA": (0.0841, 0.1365, 0.0068, 0.0020),
+    "CGC": (0.0889, 0.1397, 0.0076, 0.0045),
+    "BGS": (0.0889, 0.1410, 0.0085, 0.0020),  # thicker holder (~8.5 mm, case makers' fit guides), near-square corners
     "SGC": (0.0857, 0.1403, 0.0070, 0.0030),
-    "TAG": (0.0857, 0.1384, 0.0072, 0.0032),
+    "TAG": (0.0795, 0.1335, 0.0075, 0.0042),  # TAG: 5.25 x 3.125 in footprint; 7.5 mm over the raised lip
 }
 SLAB_PROFILES["OTHER"] = SLAB_PROFILES["PSA"]
+# CLEAR holders (CGC, BGS, SGC, TAG) are see-through plastic: only the label and the card come from the photo and
+# the rest is modelled acrylic, so whatever the scan was shot on never shows. PSA's inner insert is frosted, so the
+# whole PSA photo is used.
 CLEAR_HOLDERS = {"CGC", "BGS", "SGC", "TAG"}
 # Fallback label / card boxes (fractions of the trimmed photo: x0, y0, x1, y1) when a scan can't be read.
 TEMPLATES = {
     "CGC": ((0.12, 0.06, 0.87, 0.235), (0.115, 0.29, 0.89, 0.936)),
     "BGS": ((0.10, 0.045, 0.89, 0.17), (0.125, 0.258, 0.865, 0.935)),
-    "TAG": ((0.07, 0.035, 0.93, 0.19), (0.085, 0.25, 0.915, 0.94)),
+    "TAG": ((0.07, 0.035, 0.93, 0.235), (0.085, 0.25, 0.915, 0.94)),
     "SGC": ((0.08, 0.04, 0.92, 0.20), (0.11, 0.26, 0.89, 0.94)),
 }
-
-
-def slab_size(grader, photo_aspect):
-    W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
-    # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
-    # so the picture isn't stretched.
-    if abs(photo_aspect / (W / H) - 1) > 0.06:
-        W = H * photo_aspect
-    return W, H, T, R
 
 
 def _runs(on, max_gap):
@@ -364,17 +379,48 @@ def find_label_and_card(px):
     return lbox, cbox
 
 
-def cut_out(img, crop, grader, name):
-    """Make an RGBA copy of the trimmed photo where only the label and the card are opaque."""
+def _sub_photo(img, crop):
     w, h = img.size
     full = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1]  # top-down
     x0, y0, x1, y1 = crop
-    sub = full[int(y0 * h):int(round(y1 * h)), int(x0 * w):int(round(x1 * w))].copy()
+    return full[int(y0 * h):int(round(y1 * h)), int(x0 * w):int(round(x1 * w))].copy()
+
+
+def detect_boxes(img, crop):
+    sub = _sub_photo(img, crop)
+    step = max(1, sub.shape[1] // 400)
+    return find_label_and_card(sub[::step, ::step, :3])
+
+
+def mirror_boxes(boxes):
+    (l0, l1, l2, l3), (c0, c1, c2, c3) = boxes
+    return (1 - l2, l1, 1 - l0, l3), (1 - c2, c1, 1 - c0, c3)
+
+
+def choose_boxes(found, other_side, grader):
+    """Label and card boxes for one side. The label insert often has a dark header band (CGC's black
+    'Certified Guaranty Company' strip, the Beckett logo panel) that the background flood swallows, so the found
+    label is widened to cover the grader's template label. If this side can't be read but the other side was,
+    use the other side's boxes mirrored; the template is the last resort."""
+    tmpl = TEMPLATES.get(grader, TEMPLATES["CGC"])
+    if found:
+        how, (lbox, cbox) = "found", found
+    elif other_side:
+        how, (lbox, cbox) = "mirrored from other side", mirror_boxes(other_side)
+    else:
+        return "template", tmpl
+    tl = tmpl[0]
+    lbox = (min(lbox[0], tl[0]), min(lbox[1], tl[1]), max(lbox[2], tl[2]), max(lbox[3], tl[3]))
+    lbox = (lbox[0], lbox[1], lbox[2], min(lbox[3], cbox[1] - 0.01))  # never into the card
+    return how, (lbox, cbox)
+
+
+def cut_out(img, crop, grader, name, boxes):
+    """Make an RGBA copy of the trimmed photo where only the label and the card are opaque."""
+    sub = _sub_photo(img, crop)
     sh, sw = sub.shape[:2]
-    step = max(1, sw // 400)
-    found = find_label_and_card(sub[::step, ::step, :3])
-    lbox, cbox = found if found else TEMPLATES.get(grader, TEMPLATES["CGC"])
-    print(f"[cardbit-slab] {name}: {'found' if found else 'template'} label {tuple(round(v, 3) for v in lbox)} card {tuple(round(v, 3) for v in cbox)}", flush=True)
+    how, (lbox, cbox) = boxes
+    print(f"[cardbit-slab] {name}: {how} label {tuple(round(v, 3) for v in lbox)} card {tuple(round(v, 3) for v in cbox)}", flush=True)
     yy, xx = np.mgrid[0:sh, 0:sw]
     fx, fy = (xx + 0.5) / sw, (yy + 0.5) / sh
     pad = 0.003
@@ -397,106 +443,189 @@ def cut_out(img, crop, grader, name):
     return out, cbox
 
 
-def rounded_prism(name, W, H, y0, y1, r, segs=8):
-    """A W x H rounded rectangle (corner radius r, in the XZ plane) extruded from y0 to y1."""
-    import bmesh
-    pts = []
-    for cx, cz, a0 in ((W / 2 - r, H / 2 - r, 0), (-W / 2 + r, H / 2 - r, 90), (-W / 2 + r, -H / 2 + r, 180), (W / 2 - r, -H / 2 + r, 270)):
-        for k in range(segs + 1):
-            a = math.radians(a0 + 90 * k / segs)
-            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
-    me = bpy.data.meshes.new(name)
-    bm_ = bmesh.new()
-    front = [bm_.verts.new((x, y0, z)) for x, z in pts]
-    back = [bm_.verts.new((x, y1, z)) for x, z in pts]
-    bm_.faces.new(list(reversed(front)) if y0 < y1 else front)
-    bm_.faces.new(back if y0 < y1 else list(reversed(back)))
-    n = len(pts)
-    for i in range(n):
-        j = (i + 1) % n
-        bm_.faces.new((front[i], front[j], back[j], back[i]))
-    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
-    bm_.to_mesh(me); bm_.free()
-    o = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(o)
-    return o
-
-
-def smooth(o, angle=35):
-    for poly in o.data.polygons:
-        poly.use_smooth = True
-    try:
-        bpy.context.view_layer.objects.active = o
-        o.select_set(True)
-        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(angle))
-        o.select_set(False)
-    except Exception:
-        pass
+def slab_size(grader, photo_aspect):
+    W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
+    # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
+    # so the picture isn't stretched.
+    if abs(photo_aspect / (W / H) - 1) > 0.06:
+        W = H * photo_aspect
+    return W, H, T, R
 
 
 def build_slab(front, back, grader="PSA"):
-    grader = (grader or "PSA").upper()
     f_img, f_crop, f_aspect = front
     b_img, b_crop, _ = back
+    grader = (grader or "PSA").upper()
     W, H, T, R = slab_size(grader, f_aspect)
     clear = grader in CLEAR_HOLDERS
     print(f"[cardbit-slab] holder {grader}: {W * 1000:.1f} x {H * 1000:.1f} x {T * 1000:.1f} mm, {'clear' if clear else 'frosted'}", flush=True)
     root = bpy.data.objects.new("Slab", None)
     bpy.context.scene.collection.objects.link(root)
-    acrylic = acrylic_material()
+    acr = acrylic_material()
 
-    # The holder is two welded acrylic halves: crisp chamfered edges and a fine seam line around the middle of the
-    # side, like a real slab seen edge-on.
-    seam = 0.00018
-    for nm, ya, yb in (("SlabFrontHalf", -T / 2, -seam / 2), ("SlabBackHalf", seam / 2, T / 2)):
-        half = rounded_prism(nm, W, H, ya, yb, R)
-        bev = half.modifiers.new("chamfer", "BEVEL"); bev.width = 0.00045; bev.segments = 2
-        bev.limit_method = "ANGLE"; bev.angle_limit = math.radians(40)
-        half.data.materials.append(acrylic)
-        half.visible_shadow = False  # let light reach the label and card inside
-        smooth(half)
-        half.parent = root
+    # The holder's side, as real slabs (and Courtyard's renders) show it: a full-size centre frame with the front
+    # and back face plates stepped in slightly, and a fine weld groove round the middle. Seen edge-on that gives the
+    # several bright parallel lines of a real holder instead of one flat rounded block.
+    profile, photo_in, photo_depth = side_profile(grader, T)
+    shell = loft("SlabShell", [(rrect(W - 2 * i, H - 2 * i, max(R - i, 0.0003)), yy) for i, yy in profile], acr)
+    shell.visible_shadow = False  # let light reach the photos inside the acrylic
+    bev = shell.modifiers.new("bevel", "BEVEL")
+    bev.width = 0.00018; bev.segments = 2; bev.limit_method = "ANGLE"; bev.angle_limit = math.radians(40)
+    bev.harden_normals = True
+    shell.parent = root
 
-    # inner well walls: the stepped lines you see through the side of a real holder
-    rim = rounded_prism("SlabRim", W - 0.0034, H - 0.0034, -T / 2 + 0.0011, T / 2 - 0.0011, max(0.0006, R - 0.0017))
-    import bmesh
-    bm_ = bmesh.new(); bm_.from_mesh(rim.data)
-    for face in list(bm_.faces):
-        if abs(face.normal.y) > 0.9:
-            bm_.faces.remove(face)
-    bm_.to_mesh(rim.data); bm_.free()
-    rim.data.materials.append(edge_material())
-    rim.visible_shadow = False
-    smooth(rim)
-    rim.parent = root
+    # Inside: a frosted inner frame round the card and label well, set in from the outer edge. Seen edge-on
+    # through the clear side it gives the layered rim real slabs show; from the front the photos cover it.
+    inner = prism("SlabInnerFrame", rrect(W - 0.0042, H - 0.0042, max(R - 0.0021, 0.0006)), -T * 0.30, T * 0.30,
+                  edge_material(), caps=False)
+    inner.parent = root
+    # a thin bright step line on each half, where the face plate meets the side wall
+    for nm, y in (("SlabStepFront", -T * 0.30), ("SlabStepBack", T * 0.30)):
+        s = prism(nm, rrect(W - 0.0042, H - 0.0042, max(R - 0.0021, 0.0006)), y - 0.00012, y + 0.00012,
+                  step_material(), caps=False)
+        s.parent = root
 
     if clear:
-        f_cut, f_card = cut_out(f_img, f_crop, grader, "front-cut")
-        b_cut, _ = cut_out(b_img, b_crop, grader, "back-cut")
+        # Clear holder: only the label and the card come from the scan (the rest of the photo is transparent), and
+        # they sit in the middle of the holder, so the modelled acrylic shows the scene through it.
+        f_found, b_found = detect_boxes(f_img, f_crop), detect_boxes(b_img, b_crop)
+        f_cut, f_card = cut_out(f_img, f_crop, grader, "front-cut", choose_boxes(f_found, b_found, grader))
+        b_cut, _ = cut_out(b_img, b_crop, grader, "back-cut", choose_boxes(b_found, f_found, grader))
         fm = photo_material("Slab Front Photo", f_cut, (0.0, 0.0, 1.0, 1.0), flip_x=False)
         bm = photo_material("Slab Back Photo", b_cut, (0.0, 0.0, 1.0, 1.0), flip_x=False)
-        gap = 0.00035  # card sits in the middle of the holder
-        fp = add_plane("SlabFront", W, H, (0, -gap, 0), (math.radians(90), 0, 0), fm)
-        bp = add_plane("SlabBack", W, H, (0, gap, 0), (math.radians(90), 0, math.radians(180)), bm)
+        gap = 0.00035
+        outline = rrect(W, H, R)  # UVs span the whole trimmed photo; the cut-out alpha does the shaping
+        fp = photo_plane("SlabFront", outline, W, H, -gap, fm, back=False)
+        bp = photo_plane("SlabBack", outline, W, H, gap, bm, back=True)
         # the card's own edge, so it has a little thickness edge-on
         cx0, cy0, cx1, cy1 = f_card
         cw, chh = (cx1 - cx0) * W * 0.995, (cy1 - cy0) * H * 0.995
         cxm, czm = ((cx0 + cx1) / 2 - 0.5) * W, (0.5 - (cy0 + cy1) / 2) * H
-        core = rounded_prism("CardEdge", cw, chh, -gap * 0.8, gap * 0.8, 0.05 * cw)
-        core.location = (cxm, 0, czm)
         cm, n, l = mat("Card Edge")
         b = principled(n); b.inputs["Base Color"].default_value = (0.75, 0.75, 0.72, 1); b.inputs["Roughness"].default_value = 0.6
-        core.data.materials.append(cm)
+        core = prism("CardEdge", rrect(cw, chh, 0.05 * cw), -gap * 0.8, gap * 0.8, cm, caps=True)
+        core.location = (cxm, 0, czm)
         core.parent = root
     else:
-        inset = T * 0.5 - 0.0009
+        # PSA (frosted insert): the whole photo, just inside the faces, cut to the holder's rounded outline so no
+        # square photo corners stick out
+        inset = T * 0.5 - photo_depth
         fm = photo_material("Slab Front Photo", f_img, f_crop, flip_x=False)
         bm = photo_material("Slab Back Photo", b_img, b_crop, flip_x=False)
-        fp = add_plane("SlabFront", W - 0.0012, H - 0.0012, (0, -inset, 0), (math.radians(90), 0, 0), fm)
-        bp = add_plane("SlabBack", W - 0.0012, H - 0.0012, (0, inset, 0), (math.radians(90), 0, math.radians(180)), bm)
-    for p_ in (fp, bp):
-        p_.parent = root
+        pw, ph = W - 2 * photo_in, H - 2 * photo_in
+        outline = rrect(pw, ph, max(R - photo_in, 0.0003))
+        fp = photo_plane("SlabFront", outline, pw, ph, -inset, fm, back=False)
+        bp = photo_plane("SlabBack", outline, pw, ph, inset, bm, back=True)
+    for p in (fp, bp):
+        p.parent = root
     return root, W, H
+
+
+def side_profile(grader, T):
+    """Cross-section of the holder's side, front to back, as (inset from the outer outline, y) pairs, plus where
+    the photos sit (inset, depth below the face).
+
+    PSA / CGC / SGC / BGS (from Courtyard's PSA and CGC renders): a full-size centre frame, front and back face
+    plates stepped in slightly, a fine weld groove round the middle.
+    TAG (TAG's own description and slab-stand makers' measurements): radiused ergonomic edges and a raised lip
+    round the perimeter, so the outer band is thicker than the flat centre.
+    """
+    g = (grader or "").upper()
+    if g == "TAG":
+        lip_w, recess, edge_r = 0.0030, 0.00035, 0.0011
+        front = [(lip_w, -T / 2 + recess), (lip_w - 0.0003, -T / 2)]
+        # rounded outer edge: quarter circle from the lip top down onto the side wall
+        for k in range(7):
+            a = math.radians(90 * k / 6)
+            front.append((edge_r - edge_r * math.sin(a), -T / 2 + edge_r - edge_r * math.cos(a)))
+        front.append((0.0, -0.00015)); front.append((0.00018, -0.00015))  # weld line
+        back = [(i, -y) for i, y in reversed(front)]
+        return front + back, edge_r + 0.0001, recess + 0.0007
+    step_in, plate = 0.00055, T * 0.22
+    groove_in, groove_w = 0.00022, 0.00030
+    profile = [
+        (step_in, -T / 2), (step_in, -T / 2 + plate), (0.0, -T / 2 + plate),
+        (0.0, -groove_w / 2), (groove_in, -groove_w / 2), (groove_in, groove_w / 2), (0.0, groove_w / 2),
+        (0.0, T / 2 - plate), (step_in, T / 2 - plate), (step_in, T / 2),
+    ]
+    return profile, step_in + 0.0001, 0.0009
+
+
+def rrect(W, H, r, seg=14):
+    """Rounded-rectangle outline in the XZ plane (counter-clockwise seen from -Y)."""
+    pts = []
+    for cx, cz, a0 in ((W / 2 - r, H / 2 - r, 0), (-W / 2 + r, H / 2 - r, 90), (-W / 2 + r, -H / 2 + r, 180), (W / 2 - r, -H / 2 + r, 270)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+def _new_obj(name, me):
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def prism(name, outline, y0, y1, material, caps=True):
+    """Extrude an XZ outline between y0 and y1. Sides smooth-shaded, caps flat."""
+    import bmesh
+    bm_ = bmesh.new()
+    a = [bm_.verts.new((x, y0, z)) for x, z in outline]
+    b = [bm_.verts.new((x, y1, z)) for x, z in outline]
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        f = bm_.faces.new((a[i], a[j], b[j], b[i]))
+        f.smooth = True
+    if caps:
+        bm_.faces.new(list(reversed(a))).smooth = False
+        bm_.faces.new(b).smooth = False
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
+
+
+def loft(name, rings, material):
+    """Closed solid through a list of (outline, y) rings with the same vertex count; flat end caps."""
+    import bmesh
+    bm_ = bmesh.new()
+    vr = [[bm_.verts.new((x, y, z)) for x, z in outline] for outline, y in rings]
+    n = len(vr[0])
+    for a, b in zip(vr, vr[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm_.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+    bm_.faces.new(list(reversed(vr[0]))).smooth = False
+    bm_.faces.new(vr[-1]).smooth = False
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
+
+
+def photo_plane(name, outline, W, H, y, material, back):
+    """Flat photo cut to the holder outline; UVs span the outline's bounding box (the trimmed photo)."""
+    import bmesh
+    bm_ = bmesh.new()
+    vs = [bm_.verts.new((x, y, z)) for x, z in outline]
+    f = bm_.faces.new(vs if not back else list(reversed(vs)))
+    f.normal_update()
+    want = 1.0 if back else -1.0
+    if f.normal.y * want < 0:
+        f.normal_flip()
+    uv = bm_.loops.layers.uv.new("UVMap")
+    for loop in f.loops:
+        x, _, z = loop.vert.co
+        u = 0.5 - x / W if back else 0.5 + x / W
+        loop[uv].uv = (u, 0.5 + z / H)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
 
 
 def build_world_and_stage(H):
@@ -505,13 +634,12 @@ def build_world_and_stage(H):
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (*BG_DEEP, 1)
+    bg.inputs["Color"].default_value = (*BACKDROP, 1)
     bg.inputs["Strength"].default_value = 1.0
 
     floor = add_plane("Floor", 3, 3, (0, 0, 0), (0, 0, 0), floor_material())
     build_platform()
-    wall = add_plane("Nebula", 3.2, 1.6, (0, 0.9, 0.6), (math.radians(90), 0, 0), backdrop_material())
-    wall.visible_shadow = False
+    # (the old nebula wall is gone: with a sharp camera its edge against the floor read as a hard horizon)
 
     # studio lights: soft key, cool fill, two cyan rims, top softbox
     def area(name, loc, size, energy, color, target=(0, 0, H * 0.62)):
@@ -546,11 +674,14 @@ def setup_camera(H, size):
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.lens = 85
-    cam_data.dof.use_dof = False  # everything sharp (depth of field made the slab look soft)
+    # no depth of field: a shallow focus plane blurred the slab's sides every time it turned
+    cam_data.dof.use_dof = False
     cam = bpy.data.objects.new("Cam", cam_data)
     scene.collection.objects.link(cam)
-    target = (0, 0, H * 0.5)
-    cam.location = (0, -0.55, H * 1.85)
+    # frame the slab large (about three quarters of the frame height) so label text and edges stay crisp
+    centre_z = H * 0.5 + 0.022
+    target = (0, 0, centre_z - H * 0.06)
+    cam.location = (0, -0.46, centre_z + H * 0.42)
     cam.rotation_euler = vec_to_euler((target[0] - cam.location[0], target[1] - cam.location[1], target[2] - cam.location[2]))
     scene.camera = cam
     scene.render.resolution_x = size
