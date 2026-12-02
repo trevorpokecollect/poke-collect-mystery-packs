@@ -51,7 +51,7 @@ import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
 import { PASS_ICON_URLS, passClientJson } from "./play/pass-icons";
 import { planClientJson, withPlanCopy } from "./play/plan-brand";
-import { subscriptionsReady } from "./payments/coinflow-subscriptions.server";
+import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions.server";
 import { helpTags } from "./help/tag.server";
 import { LOADER_HEAD, loaderMarkup } from "./loader.server";
 

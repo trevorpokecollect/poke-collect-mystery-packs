@@ -1,6 +1,6 @@
 /*
  * Cardbit standalone site: safer-play extras (site-only, not part of the theme port).
- * - Adds "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
+ * - Adds "<Plan> & Billing", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
  * - Shows a banner while a cool-off or self-exclusion is active (GET /api/play).
  * - Floating Daily Rewards launcher (GET/POST /api/rewards): a Cardbit emblem bubble with a badge for
  *   today's unclaimed check-in and spins, opening a drawer with level, streak, check-in, spins and the
@@ -30,6 +30,13 @@
     r.className = 'cb-play-link cb-ghost';
     r.textContent = 'Redeem a Code';
     d.insertAdjacentElement('beforebegin', r);
+    // Pack Pass: join, cancel renewal or Manage Billing (Stripe's billing portal) live on the plan page.
+    const plan = window.cardbitPlan || { name: 'Pack Pass', path: '/pass' };
+    const p = document.createElement('a');
+    p.href = plan.path;
+    p.className = 'cb-play-link cb-ghost';
+    p.textContent = plan.name + ' & Billing';
+    r.insertAdjacentElement('beforebegin', p);
   }
   function addFooterLink() {
     const foot = document.querySelector('footer');

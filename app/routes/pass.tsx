@@ -1,6 +1,7 @@
 // Monthly plans page (standalone site; customer-facing name lives in site/play/plan-brand.ts). GET shows plans and the customer's plan; POST
-// subscribes (Coinflow hosted checkout) or cancels renewal. 404 unless CARDBIT_SITE=on.
-// While SITE_SUBSCRIPTIONS is off (or Coinflow plans aren't set up) the page shows "Coming Soon".
+// subscribes (Stripe Billing hosted Checkout when SITE_PASS_PROVIDER=stripe, else Coinflow), cancels renewal,
+// or opens Stripe's billing portal. 404 unless CARDBIT_SITE=on.
+// While SITE_SUBSCRIPTIONS is off (or the processor isn't set up) the page shows "Coming Soon".
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { TERMS_VERSION, clientIp, currentCustomer, siteOrigin } from "../site/core/auth.server";
@@ -9,7 +10,10 @@ import { appNavTags } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError } from "../site/payments/coinflow.server";
-import { cancelAtCoinflow, createSubscriptionLink, subscriptionsReady } from "../site/payments/coinflow-subscriptions.server";
+import { createSubscriptionLink } from "../site/payments/coinflow-subscriptions.server";
+import { cancelAtProcessor, createPortalLink, createStripePassCheckout, passProvider, passReady as subscriptionsReady } from "../site/payments/stripe-subscriptions.server";
+import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
+import { threeDSecureFor } from "../site/core/guard.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate } from "../site/play/limits.server";
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
@@ -84,9 +88,9 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     : live && v.current
     ? `<div class="mybox"><div class="sum"><span>Your Plan</span><b>${esc(tierById(v.current.tier)?.name || v.current.tier)} · ${esc(v.current.status === "PAST_DUE" ? "Payment Retrying" : v.current.status === "PENDING" ? "Activating" : "Active")}</b></div>
        ${v.current.currentPeriodEnd ? `<p class="fine">Renews ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>` : ""}
-       <form method="post"><button class="btn ghost" name="op" value="cancel">Cancel Renewal</button></form><p class="fine">Perks last until the end of the month you paid for.</p></div>`
+       <form method="post"><button class="btn ghost" name="op" value="cancel">Cancel Renewal</button>${v.current.provider === "stripe" ? ` <button class="btn ghost" name="op" value="portal">Manage Billing</button>` : ""}</form><p class="fine">Perks last until the end of the month you paid for.${v.current.provider === "stripe" ? " Manage Billing opens Stripe's secure page to update your card or see receipts." : ""}</p></div>`
     : v.current?.status === "CANCELED" && v.perksTier && v.current.currentPeriodEnd
-      ? `<p class="note">Your ${esc(tierById(v.perksTier)?.name || "")} perks last until ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>`
+      ? `<p class="note">Your ${esc(tierById(v.perksTier)?.name || "")} perks last until ${esc(fmtDate(new Date(v.current.currentPeriodEnd)))}.</p>${v.current.provider === "stripe" ? `<form method="post" class="mybox"><button class="btn ghost" name="op" value="portal">Manage Billing</button><p class="fine">Changed your mind? Renew from Manage Billing, or see past receipts.</p></form>` : ""}`
       : "";
   return simplePage(
     PLAN.name,
@@ -224,9 +228,22 @@ export async function action({ request }: ActionFunctionArgs) {
   const fail = async (error: string, status = 400) => htmlResponse(await page(customer.id, { error }), status);
   try {
     if (fd.get("op") === "cancel") {
-      const s = await requestCancel(db, customer.id, cancelAtCoinflow);
+      const s = await requestCancel(db, customer.id, cancelAtProcessor);
       await sendPlanCanceledEmail(db, s.id);
       return htmlResponse(await page(customer.id, { ok: "Renewal canceled. Your perks last until the end of this month." }));
+    }
+    if (fd.get("op") === "portal") {
+      const config = siteStripeConfig();
+      const s = await db.siteSubscription.findFirst({ where: { customerId: customer.id, provider: "stripe" }, orderBy: { createdAt: "desc" } });
+      if (!config || !s) return fail("Billing for your plan is handled by Support@cardbit.com.", 409);
+      try {
+        const link = await createPortalLink(siteStripe(config), config, s, siteOrigin());
+        return new Response(null, { status: 303, headers: { Location: link } });
+      } catch (e) {
+        if (e instanceof SubscriptionError) throw e;
+        console.error("[site] billing portal failed", (e as Error).message);
+        return fail("Billing is unavailable right now. Please try again.", 502);
+      }
     }
     if (fd.get("op") === "join") {
       const tier = tierById(fd.get("tier"));
@@ -246,6 +263,22 @@ export async function action({ request }: ActionFunctionArgs) {
       await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(customer.email));
       // Proof of the customer's auto-renewal consent (state automatic-renewal laws).
       await db.sitePlayEvent.create({ data: { customerId: customer.id, kind: "plan_consent", detail: { tier: tier.id, cents: tier.cents, termsVersion: TERMS_VERSION, consent: RENEW_CONSENT_TEXT, ip, state, at: new Date().toISOString() } } });
+      if (passProvider() === "stripe") {
+        const config = siteStripeConfig()!;
+        try {
+          const link = await createStripePassCheckout(siteStripe(config), config, {
+            customer: { id: customer.id, email: customer.email },
+            tier,
+            successUrl: `${siteOrigin()}${PATH}?joined=1`,
+            cancelUrl: `${siteOrigin()}${PATH}`,
+            threeDS: await threeDSecureFor(db, customer, tier.cents),
+          });
+          return new Response(null, { status: 303, headers: { Location: link } });
+        } catch (e) {
+          console.error("[site] stripe pass checkout failed", (e as Error).message);
+          return fail("Checkout is unavailable right now. Please try again.", 502);
+        }
+      }
       const link = await createSubscriptionLink({ customerId: customer.id, email: customer.email, tier: tier.id as TierId, ip, callbackUrl: `${siteOrigin()}${PATH}?joined=1` });
       return new Response(null, { status: 303, headers: { Location: link } });
     }

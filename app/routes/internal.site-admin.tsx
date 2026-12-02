@@ -23,7 +23,7 @@ import {
 } from "../site/core/admin-desk.server";
 import { nexusReport } from "../site/core/nexus.server";
 import { EventError, createEvent, endEvent, listEvents, setPackLimited } from "../site/engage/events.server";
-import { cancelAtCoinflow } from "../site/payments/coinflow-subscriptions.server";
+import { cancelAtProcessor } from "../site/payments/stripe-subscriptions.server";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
@@ -72,7 +72,7 @@ export async function action({ request }: ActionFunctionArgs) {
       case "staff-actions":
         return ok({ actions: await customerStaffActions(db, b.customerId) });
       case "cancel-plan": {
-        const r = await cancelPlan(db, actor, { customerId: b.customerId, reason: b.reason, requestId: b.requestId }, cancelAtCoinflow);
+        const r = await cancelPlan(db, actor, { customerId: b.customerId, reason: b.reason, requestId: b.requestId }, cancelAtProcessor);
         const comp = r.subscriptionId ? (await db.siteSubscription.findUnique({ where: { id: r.subscriptionId }, select: { provider: true } }))?.provider === "comp" : false;
         if (!r.replay && r.subscriptionId && !comp) await sendPlanCanceledEmail(db, r.subscriptionId);
         return ok(r);

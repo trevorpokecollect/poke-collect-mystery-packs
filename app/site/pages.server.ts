@@ -10,7 +10,7 @@ import { BADGE_CASE } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
 import { planClientJson, withPlanCopy } from "./play/plan-brand";
-import { subscriptionsReady } from "./payments/coinflow-subscriptions.server";
+import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions.server";
 import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";

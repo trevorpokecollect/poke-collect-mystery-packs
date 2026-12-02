@@ -2,8 +2,8 @@
 // give guaranteed Cardbits + a bonus each month, faster XP, bonus Sparks, portrait frames (all tiers), every emote unlocked for chat and pack reactions (Pro+; Legendary on Ultimate) and a chat perk.
 //
 // Guardrails:
-// - OFF unless SITE_SUBSCRIPTIONS=on. Sign-ups also need Coinflow plans (SITE_COINFLOW_PLAN_<TIER>)
-//   and stay in sandbox unless the site is live-approved (scripts/start-cardbit-site.sh).
+// - OFF unless SITE_SUBSCRIPTIONS=on. Sign-ups go through Stripe Billing when SITE_PASS_PROVIDER=stripe
+//   (payments/stripe-subscriptions.server.ts), otherwise Coinflow plans (SITE_COINFLOW_PLAN_<TIER>).
 // - A subscription never adds Daily Spins, giveaway entries or leaderboard points. Sweepstakes stay
 //   free to enter on equal terms.
 // - Each paid month credits the wallet once per processor payment id: SUBSCRIPTION (paid part) and
@@ -238,7 +238,7 @@ export async function subscriptionView(db: Db, customerId: string | null) {
   return {
     enabled: on,
     tiers: TIERS,
-    current: cur ? { tier: cur.tier, comp: cur.provider === COMP_PROVIDER, status: cur.status, currentPeriodEnd: cur.currentPeriodEnd?.toISOString() ?? null, canceledAt: cur.canceledAt?.toISOString() ?? null } : null,
+    current: cur ? { tier: cur.tier, provider: cur.provider, comp: cur.provider === COMP_PROVIDER, status: cur.status, currentPeriodEnd: cur.currentPeriodEnd?.toISOString() ?? null, canceledAt: cur.canceledAt?.toISOString() ?? null } : null,
     perksTier: perks?.id ?? null,
   };
 }

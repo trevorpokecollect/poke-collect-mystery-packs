@@ -4,7 +4,7 @@
 import howItWorks from "../partials/how-it-works.html?raw";
 import policies from "../partials/policies.html?raw";
 import { waitlistPage } from "../waitlist/page.server";
-import { subscriptionsReady } from "../payments/coinflow-subscriptions.server";
+import { passReady as subscriptionsReady } from "../payments/stripe-subscriptions.server";
 import { withPlanCopy } from "../play/plan-brand";
 import { siteFacts } from "./facts.server";
 
