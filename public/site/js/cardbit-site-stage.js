@@ -8,7 +8,7 @@
   const rgb = h => { const n = parseInt(String(h).slice(1), 16) || 0; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
   const HEAD = `#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform float uTime; uniform vec2 uC; uniform vec3 uMood; uniform float uE; uniform float uB; uniform float uFloor; uniform float uPlat;
+uniform vec2 uRes; uniform float uTime; uniform vec2 uC; uniform vec3 uMood; uniform float uE; uniform float uB; uniform float uFloor; uniform float uPlat; uniform float uSoft;
 out vec4 o;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -66,6 +66,7 @@ vec3 starField(vec2 p){
 void main(){
   vec2 uv=gl_FragCoord.xy/uRes; vec2 p=(gl_FragCoord.xy-uC*uRes)/uRes.y; float t=uTime*.03;
   TINT=mix(COBALT,uMood,.35+uE*.45);
+  float sf=1.-uSoft; // 1 = full opening floor, 0 = soft banner floor
   float asp=uRes.x/uRes.y, hz=uFloor; vec2 hzp=vec2(0.,(hz-uC.y)*uRes.y/uRes.y); // horizon in p space
   float d; vec2 r; vec3 col;
   if(uv.y>=hz){
@@ -82,6 +83,8 @@ void main(){
     vec2 rp=vec2(p.x+sin(z*3.+uTime*.5)*.004, 2.*hzp.y-p.y); float rd; vec2 rr; vec3 refl=gas(rp,t,rd,rr);
     float fres=mix(.2,.26,exp(-dep*7.));
     col=NAVY*.10+refl*fres;
+    // uSoft (home banners, Trevor Dec 1): a quieter floor. Dimmer glass, faint grid only around the scene, no packets or rings.
+    col=mix(col,NAVY*.04+refl*mix(.09,.2,exp(-dep*6.)),uSoft);
     // grid (anti-aliased with screen-space derivatives)
     vec2 gp=vec2(wx*2.4,z*2.4+uTime*.45);
     vec2 fw=fwidth(gp); vec2 gl=abs(fract(gp-.5)-.5)/max(fw,1e-4);
@@ -95,27 +98,29 @@ void main(){
     vec3 lc=mix(CYAN,TINT,.3+uE*.5);
     float node=exp(-length(abs(fract(gp-.5)-.5)/max(fw,1e-4))*.45);
     float nearF=mix(.4,1.,exp(-dep*2.5));
-    col+=lc*(line*.34+major*.4+glow*.06+node*.55)*fog*side*aaFar*nearF;
-    col+=lc*.16*(1.-aaFar)*fog*side; // filtered average of the grid where lines get finer than a pixel
+    float zp=.32/max(hz-uPlat,.01); float fd=length(vec2(wx,z-zp));
+    float focus=mix(1.,(.25+.75*exp(-fd*fd*.02))*smoothstep(.0,.06,dep),uSoft); // soft mode: the grid only shows near the scene and fades out around it
+    vec4 gw=mix(vec4(.34,.4,.06,.55),vec4(.1,.16,.04,.1),uSoft);
+    col+=lc*(line*gw.x+major*gw.y+glow*gw.z+node*gw.w)*fog*side*aaFar*nearF*focus;
+    col+=lc*mix(.16,.05,uSoft)*(1.-aaFar)*fog*side*focus; // filtered average of the grid where lines get finer than a pixel
     // data packets running toward you along some grid columns
     float cx=floor(gp.x+.5); float hsh=h21(vec2(cx,7.3));
     float onCol=smoothstep(1.2,0.,abs(gp.x-cx)/max(fw.x,1e-4));
     float pk=fract(gp.y*.06-uTime*(.25+hsh*.5)*(1.+uE*2.)+hsh*13.); float packet=smoothstep(.0,.015,pk)*smoothstep(.06,.015,pk)*step(.72,hsh);
-    col+=mix(vec3(1),lc,.4)*packet*onCol*fog*side*1.4*smoothstep(.02,.08,dep);
+    col+=mix(vec3(1),lc,.4)*packet*onCol*fog*side*1.4*smoothstep(.02,.08,dep)*sf;
     // pulse rings spreading out from the platform across the floor
-    float zp=.32/max(hz-uPlat,.01); float fd=length(vec2(wx,z-zp));
     float fdw=fwidth(fd); float ring=fract(fd*.9-uTime*(.12+uE*.9)); float rw=max(.05,fdw*1.5*.9);
     float rings=smoothstep(.0,rw,ring)*smoothstep(rw*2.5,rw,ring)*exp(-fd*.45)*smoothstep(.55,1.1,fd);
-    col+=lc*rings*(.03+uE*.2+uB*.4)*fog;
+    col+=lc*rings*(.03+uE*.2+uB*.4)*fog*sf;
     // pool of light under the pack + horizon edge
-    col+=TINT*(.05+uE*.08)*exp(-fd*fd*4.); // faint pool of light around the platform, on the floor plane
+    col+=TINT*mix(.05+uE*.08,.035+uE*.04,uSoft)*exp(-fd*fd*mix(4.,1.5,uSoft)); // faint pool of light around the platform, on the floor plane
     float sd; vec2 sr; vec3 sky=gas(p,t,sd,sr);
-    col=mix(sky,col,smoothstep(.0,.16,dep)); // no horizon line: the far floor dissolves into the nebula
+    col=mix(sky,col,smoothstep(.0,mix(.16,.34,uSoft),dep)); // no horizon line: the far floor dissolves into the nebula
   }
   col+=TINT*(.1+uE*.14)*exp(-dot(p,p)*5.);
   col+=uB*TINT*.3*exp(-dot(p,p)*1.5);
   // readability scrim: keep the band around the platform (tier, Cardbits, card name, Signal Lock) dark (Trevor, Nov 30)
-  col*=1.-.55*exp(-pow((uv.y-uPlat+.015)/.085,2.))*exp(-pow((uv.x-uC.x)*asp/.42,2.));
+  col*=1.-.55*sf*exp(-pow((uv.y-uPlat+.015)/.085,2.))*exp(-pow((uv.x-uC.x)*asp/.42,2.));
   col*=1.-.55*pow(length(uv-.5)*1.25,2.2);
   o=vec4(aces(col*(1.4-uE*.3)),1);
 }`,
@@ -237,8 +242,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const mixc = (a, b2, k) => a.map((v, i) => v + (b2[i] - v) * k);
   const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
   /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
-  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560) {
-    const mk = () => program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
+  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560, soft = 0) {
+    const mk = () => program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat', 'uSoft'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     // st.own: a second, small canvas on the same page (home Latest Hit tile) gets its own program, so the banner's
     // shared canvas isn't resized back and forth every frame.
     let P; if (st.own) { if (st.prog === undefined) st.prog = mk(); P = st.prog; } else { if (bg === undefined) bg = mk(); P = bg; }
@@ -252,7 +257,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (!reduced) st.time += dt / 1000 * (1 + st.energy * .6);
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
-    gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); // null: sky only, no floor or label scrim
+    gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); gl.uniform1f(U.uSoft, soft); // null: sky only, no floor or label scrim
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     g.imageSmoothingQuality = 'high'; g.drawImage(P.cv, 0, 0, Wd, Ht);
     return true;
@@ -271,9 +276,10 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
      ratio is the platform ellipse's height/width, so the floor's perspective matches what the caller draws on it. */
   function backdrop(g, t, o) {
     const st = o.state || (o.state = {}); if (st.energy == null) { st.energy = 0; st.time = 0; }
-    // floor:false = nebula sky only (home banners, Trevor Nov 30), rendered at near full resolution (res 1600) for a crisp sky.
+    // floor:false = nebula sky only. floor:'soft' = home banners (Trevor Dec 1): a quiet glass floor under the scene so
+    // nothing floats, faint grid near the characters only, no packets, pulse rings or label scrim. res 1600 = crisp sky.
     const sky = o.floor === false, hzY = sky ? null : Math.max(o.Ht * .12, o.platY - o.Ht * (o.ratio || .2));
-    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, sky ? null : o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st, o.res || 560);
+    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, sky ? null : o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st, o.res || 560, o.floor === 'soft' ? 1 : 0);
   }
 
 

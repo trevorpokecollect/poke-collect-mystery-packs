@@ -272,7 +272,8 @@
     g.fillStyle = line; g.fillRect(0, y - 1, W, 1.5);
   }
   function dust(g, W, H, T, n, color = '#bff7fa') { g.save(); g.fillStyle = color; for (let i = 0; i < n; i++) { const z = .3 + rnd(i, 3) * .7, y = ((rnd(i, 2) - T * .02 * z) % 1 + 1) % 1; g.globalAlpha = .06 + .16 * z * (.6 + .4 * Math.sin(T + i)); g.fillRect(rnd(i) * W, y * H, 1.6 * z, 1.6 * z); } g.restore(); }
-  function shadow(g, x, y, w, a = .5) { const r = g.createRadialGradient(x, y, 0, x, y, w); r.addColorStop(0, `rgba(0,0,0,${a})`); r.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, y); g.scale(1, .2); g.translate(-x, -y); g.fillStyle = r; g.beginPath(); g.arc(x, y, w, 0, TAU); g.fill(); g.restore(); }
+  function shadow(g, x, y, w, a = .5) { if (!(w > 0)) return; const r = g.createRadialGradient(x, y, 0, x, y, w); r.addColorStop(0, `rgba(0,0,0,${a})`); r.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, y); g.scale(1, .2); g.translate(-x, -y); g.fillStyle = r; g.beginPath(); g.arc(x, y, w, 0, TAU); g.fill();
+    /* SITE */ const c = g.createRadialGradient(x, y, 0, x, y, w * .55); c.addColorStop(0, `rgba(1,6,9,${Math.min(.85, a * 1.3)})`); c.addColorStop(.6, `rgba(1,6,9,${a * .45})`); c.addColorStop(1, 'rgba(1,6,9,0)'); g.fillStyle = c; g.beginPath(); g.arc(x, y, w * .55, 0, TAU); g.fill(); g.restore(); } // contact shadow: a tight dark core where the feet touch the floor (Trevor, Dec 1)
   function bay(g, x, y, rx, T, e, color = CY) {
     const ry = rx * .22;
     g.save(); g.globalCompositeOperation = 'lighter';
@@ -645,7 +646,7 @@
       for (const c of coins) if (c.surge) token(g, E, c.x, c.y, c.r * 2, c.spin, { glint: .7, alpha: 1 - smooth(1.0, 1.5, c.age || 0) });
       fx.draw(g);
     }
-    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx); return { cx: Ly.gx, cy: Ly.gy, platY: Ly.floor, ratio: .2, color: BLUE, energy: .3 }; };
+    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx); return { cx: Ly.gx, cy: Ly.gy, platY: Ly.floor, ratio: .3, color: BLUE, energy: .3 }; };
     return { frame, stage, reset: () => { coins = []; flats = []; spawnAt = 0; surgeAt = 3; nFlip = -1; stars = 0; fx.clear(); L.reset(); }, duration: 9.6, stillAt: 3.0, lay: () => lastLay };
   }
 
@@ -743,7 +744,7 @@
       fx.draw(g);
       g.restore();
     }
-    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx), a = Ly.pads[0], b = Ly.pads[N - 1]; return { cx: (a.x + b.x) / 2, cy: b.y - Ly.bo * .6, platY: a.y, ratio: .2, color: '#4057f5', energy: .25 }; };
+    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx), a = Ly.pads[0], b = Ly.pads[N - 1]; return { cx: (a.x + b.x) / 2, cy: b.y - Ly.bo * .6, platY: a.y, ratio: .42, color: '#4057f5', energy: .25 }; };
     return { frame, stage, reset, duration: CYCLE, stillAt: END + 1.6, lay: () => lastLay };
   }
 
@@ -916,8 +917,8 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const inner = slide.querySelector('.cbh-inner')?.getBoundingClientRect(); const colL = inner?.width ? inner.left - rect.left : 0, colR = inner?.width ? inner.right - rect.left : W;
       const ctx = { first, resized, rect, colL, colR, gpu: false };
-      // GPU nebula sky like the pack opening, sky only, calm and near full resolution (Trevor, Nov 30: no floor, higher quality). Falls back to the 2D look.
-      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: false, res: 1600, Wd: W, Ht: H, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
+      // GPU nebula sky like the pack opening, calm and near full resolution, over a quiet glass floor so nothing floats (Trevor, Dec 1: floor back, subtler). Falls back to the 2D look.
+      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
       try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
       first = false; resized = false;
     }
