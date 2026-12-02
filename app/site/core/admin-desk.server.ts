@@ -14,6 +14,7 @@ import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "./ledger.server";
 import { reverseOpeningRewards } from "../rewards/rewards.server";
 import { ORDER_TYPES, type OrderType } from "./orders-desk.server";
+import { refundState } from "../payments/staff-refund.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -176,7 +177,10 @@ export async function orderDetail(db: PrismaClient, type: unknown, ref: unknown)
   let summary: Record<string, unknown>;
   let copyIds: string[] = [];
   let ledgerWhere: Prisma.SiteLedgerWhereInput;
-  const actions: { canReversePack?: boolean; canReverseSingle?: boolean; reverseBlockedReason?: string | null } = {};
+  const actions: {
+    canReversePack?: boolean; canReverseSingle?: boolean; reverseBlockedReason?: string | null;
+    canRefund?: boolean; refundBlockedReason?: string | null; refundableCents?: number; refundPartial?: boolean; refundedCents?: number;
+  } = {};
 
   if (type === "PACK") {
     const o = await db.siteOpening.findUnique({ where: { id } });
@@ -224,6 +228,21 @@ export async function orderDetail(db: PrismaClient, type: unknown, ref: unknown)
     };
     push(s.createdAt, "order", `Shipping requested for ${s.cardCount} card${s.cardCount === 1 ? "" : "s"}`, `customer:${s.customerId}`);
     for (const e of s.events) push(e.createdAt, "shipment", `${e.kind.replace(/_/g, " ")}${e.toStatus ? `: ${e.toStatus.replace(/_/g, " ").toLowerCase()}` : ""}`, e.actor);
+  } else if (type === "PASS") {
+    const p = await db.siteSubscriptionPayment.findUnique({ where: { id }, include: { subscription: true } });
+    if (!p) throw new AdminError("No such order.", 404);
+    customerId = p.customerId;
+    ledgerWhere = { ref: p.id };
+    const tier = p.subscription.tier.charAt(0).toUpperCase() + p.subscription.tier.slice(1);
+    summary = {
+      title: `Pack Pass ${tier}`, status: p.status, cents: p.cents, baseBits: p.paidBits, bonusBits: p.bonusBits, provider: p.subscription.provider, paymentId: p.paymentId,
+      periodStart: iso(p.periodStart), periodEnd: iso(p.periodEnd), planStatus: p.subscription.status, clawedBits: p.clawedBits, owedBits: p.owedBits,
+      refundHint: "Refund Payment refunds this month in full through Stripe; the site takes its Cardbits back (and returns vault cards if they were spent). It doesn't cancel the plan: use Cancel Pack Pass on the customer for that.",
+    };
+    push(p.createdAt, "order", `Pack Pass ${tier} payment: $${(p.cents / 100).toFixed(2)} for ${(p.paidBits + p.bonusBits).toLocaleString("en-US")} Cardbits (${p.subscription.provider})`, `customer:${p.customerId}`);
+    const hooks = await db.siteWebhookEvent.findMany({ where: { ref: p.paymentId }, orderBy: { receivedAt: "asc" }, take: 50 });
+    for (const h of hooks) push(h.receivedAt, "payment", `${p.subscription.provider} ${h.eventType}${h.result ? ` → ${h.result}` : ""}`, p.subscription.provider);
+    Object.assign(actions, await refundState(db, "PASS", p.id));
   } else {
     const t = await db.siteTopup.findUnique({ where: { id } });
     if (!t) throw new AdminError("No such order.", 404);
@@ -233,8 +252,11 @@ export async function orderDetail(db: PrismaClient, type: unknown, ref: unknown)
       title: `${(t.baseBits + t.bonusBits).toLocaleString("en-US")} Cardbits`, status: t.status, cents: t.cents, baseBits: t.baseBits, bonusBits: t.bonusBits,
       provider: t.provider, paymentId: t.paymentId, billingState: t.billingState, riskLevel: t.riskLevel, clawedBits: t.clawedBits, owedBits: t.owedBits,
       // Card refunds happen in the processor's dashboard; its webhook takes the Cardbits back here.
-      refundHint: t.provider === "stripe" ? "Refund in the Stripe dashboard; the site takes the Cardbits back automatically." : "Refund in the Coinflow dashboard; the site takes the Cardbits back automatically.",
+      refundHint: t.provider === "stripe"
+        ? "Refund Payment sends the refund through Stripe; the site then takes the Cardbits back, and returns vault cards if they were spent."
+        : "Refund in the Coinflow dashboard; the site takes the Cardbits back automatically.",
     };
+    Object.assign(actions, await refundState(db, "TOPUP", t.id));
     push(t.createdAt, "order", `Checkout started: $${(t.cents / 100).toFixed(2)} for ${(t.baseBits + t.bonusBits).toLocaleString("en-US")} Cardbits (${t.provider})`, `customer:${t.customerId}`);
     if (t.paymentId) {
       const hooks = await db.siteWebhookEvent.findMany({ where: { ref: t.paymentId }, orderBy: { receivedAt: "asc" }, take: 50 });

@@ -2,7 +2,7 @@
 // Customer data stays minimal: id, email and name; shipments show city/state only.
 import type { PrismaClient } from "@prisma/client";
 
-export const ORDER_TYPES = ["PACK", "SINGLE", "BUYBACK", "SHIPPING", "TOPUP"] as const;
+export const ORDER_TYPES = ["PACK", "SINGLE", "BUYBACK", "SHIPPING", "TOPUP", "PASS"] as const; // PASS = Pack Pass monthly payment
 export type OrderType = (typeof ORDER_TYPES)[number];
 
 export type OrderRow = {
@@ -40,13 +40,16 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const rows: OrderRow[] = [];
   const want = (t: OrderType) => types.includes(t);
 
-  const [openings, ledger, shipments, topups] = await Promise.all([
+  const [openings, ledger, shipments, topups, passes] = await Promise.all([
     want("PACK") ? db.siteOpening.findMany({ where: { ...who, ...at, ...(query.demo === "only" ? { demo: true } : query.demo === "hide" ? { demo: false } : {}) }, orderBy: { createdAt: "desc" }, take }) : [],
     want("SINGLE") || want("BUYBACK")
       ? db.siteLedger.findMany({ where: { ...who, ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
       : [],
     want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take }) : [],
     want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("PASS")
+      ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
+      : [],
   ]);
   const packs = new Map((await db.sitePack.findMany({ select: { id: true, title: true } })).map((p) => [p.id, p.title]));
   for (const o of openings)
@@ -115,6 +118,22 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
         status: t.status,
         demo: false,
         detail: `${t.provider}${t.bonusBits ? ` · ${t.bonusBits.toLocaleString("en-US")} bonus` : ""}`,
+        image: null,
+      });
+  if (query.demo !== "only")
+    for (const p of passes)
+      rows.push({
+        id: p.id,
+        type: "PASS",
+        createdAt: p.createdAt.toISOString(),
+        customerId: p.customerId,
+        email: null,
+        title: `Pack Pass ${p.subscription.tier.charAt(0).toUpperCase()}${p.subscription.tier.slice(1)}`,
+        bits: p.paidBits + p.bonusBits,
+        cents: p.cents,
+        status: p.status,
+        demo: false,
+        detail: p.subscription.provider,
         image: null,
       });
   rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1));

@@ -14,7 +14,8 @@
 // POST {op:"event-create", kind:"double_xp"|"double_sparks", multiplier?, title?, startsAt, endsAt} → event
 // POST {op:"event-end", id}                                                  → ends a live event / removes a scheduled one
 // POST {op:"pack-limited", packId, until|null, label?}                       → marks a pack Limited until a date (or clears it)
-// POST {op:"nexus"}                                                          → sales tax economic nexus report
+// POST {op:"refund-payment", type:"TOPUP"|"PASS", id, cents?, reason, requestId} → Stripe refund {refundId, cents, status}; the webhook takes the Cardbits back
+// POST {op:"nexus"}                                                        → sales tax economic nexus report
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -25,6 +26,8 @@ import { nexusReport } from "../site/core/nexus.server";
 import { EventError, createEvent, endEvent, listEvents, setPackLimited } from "../site/engage/events.server";
 import { cancelAtProcessor } from "../site/payments/stripe-subscriptions.server";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
+import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
+import { refundPayment } from "../site/payments/staff-refund.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -76,6 +79,10 @@ export async function action({ request }: ActionFunctionArgs) {
         const comp = r.subscriptionId ? (await db.siteSubscription.findUnique({ where: { id: r.subscriptionId }, select: { provider: true } }))?.provider === "comp" : false;
         if (!r.replay && r.subscriptionId && !comp) await sendPlanCanceledEmail(db, r.subscriptionId);
         return ok(r);
+      }
+      case "refund-payment": {
+        const cfg = siteStripeConfig();
+        return ok(await refundPayment(db, cfg ? siteStripe(cfg) : null, actor, { type: b.type, id: b.id, cents: b.cents, reason: b.reason, requestId: b.requestId }));
       }
       case "nexus":
         return ok(await nexusReport(db));
