@@ -86,7 +86,7 @@
       catch { fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbx-express-el]'));
-    const card = sdk.createPaymentElement({ layout: { type: 'accordion', radios: true, spacedAccordionItems: true, defaultCollapsed: false } }); // Stacked rows: nothing gets cut off at 460px or on phones.
+    const card = sdk.createPaymentElement({ layout: { type: 'accordion', radios: 'always', spacedAccordionItems: true, defaultCollapsed: false } }); // Stacked rows: nothing gets cut off at 460px or on phones.
     card.on('ready', () => { loading(); button.disabled = false; });
     card.on('loaderror', e => { loading(); actions = null; fail(e.error?.message || 'The Secure Card Form Could Not Load. Please Try Again.'); });
     card.mount(root.querySelector('[data-cbx-card]'));
