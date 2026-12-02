@@ -2176,3 +2176,41 @@ model SiteEmoteUnlock {
   createdAt  DateTime @default(now())
   @@id([customerId, emote])
 }
+
+// Slab turntable videos (Dec 2026): Card Broker queues a graded slab with its front/back photos; the render
+// worker on Trevor's PC (RTX 4080 Super, Blender) claims the job, renders a looping 360° video in Cardbit's own
+// scene, and uploads it. Until a render arrives, pages show the front photo. Served at /media/slab/<id>/<version>/…
+model SiteSlabRender {
+  id          String    @id @default(cuid())
+  grader      String // PSA | CGC | BGS | TAG | SGC | other
+  cert        String
+  title       String    @default("")
+  front       Bytes
+  frontType   String
+  back        Bytes
+  backType    String
+  status      String    @default("QUEUED") // QUEUED | RENDERING | DONE | FAILED
+  attempts    Int       @default(0)
+  claimedBy   String?
+  claimedAt   DateTime?
+  heartbeatAt DateTime?
+  error       String?
+  video       Bytes?
+  poster      Bytes?
+  videoSize   Int?
+  renderMs    Int?
+  version     Int       @default(1) // bumps on every re-render so public URLs can be cached forever
+  requestedBy String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  doneAt      DateTime?
+  @@unique([grader, cert])
+  @@index([status, createdAt])
+}
+
+// Last time each render worker checked in (Card Broker shows "PC online / last seen").
+model SiteRenderWorker {
+  id       String   @id // worker name, e.g. "trevor-pc"
+  lastSeen DateTime @default(now())
+  info     Json?
+}

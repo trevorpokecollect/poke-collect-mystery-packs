@@ -1,0 +1,24 @@
+# Cardbit slab render worker
+
+Renders Cardbit's own looping 360° turntable video for each graded slab queued in Card Broker (Cardbit workspace →
+Slab Videos). Runs on the render PC (Windows, RTX 4080 Super) and talks only to cardbit.com:
+
+1. Card Broker sends the slab's front/back photos (official grader scans or staff photos) to cardbit.com, which keeps the queue.
+2. `worker.py` polls `POST /internal/slab-render-worker {op:"claim"}` every 20 s with its own token (`SLAB_RENDER_WORKER_TOKEN`).
+3. It downloads the photos, runs `render_slab.py` (Blender 5.2 `bpy`, Cycles on the GPU with OptiX), moves the MP4 index to the front, and uploads `turntable.mp4` + `poster.jpg`.
+4. cardbit.com serves them at `/media/slab/<id>/v<version>/…` with year-long caching and byte ranges. Until a video exists, pages show the front photo.
+
+When the PC is off nothing breaks: slabs wait as "Waiting For Render PC". A job whose worker stops checking in for 10 minutes goes back to the queue; after 4 tries it shows as Failed in Card Broker.
+
+The scene (slab model, acrylic, hover platform, digital floor, nebula wall, lights) is built in code in `render_slab.py`; no models or textures are imported besides the slab photos.
+
+## Setup (once, on the render PC)
+
+```powershell
+winget install -e --id Python.Python.3.13      # if Python 3.13 isn't installed
+powershell -ExecutionPolicy Bypass -File setup-windows.ps1
+```
+
+It installs to `%USERPROFILE%\CardbitSlabWorker`, asks for the worker token (hidden), test-renders a still on the GPU, and registers the "Cardbit Slab Worker" scheduled task (starts at logon, restarts if it stops). Log: `%USERPROFILE%\CardbitSlabWorker\worker.log`.
+
+Quick checks: `venv\Scripts\python render_slab.py --front fixtures\front.jpg --back fixtures\back.jpg --out test --still-only` and `venv\Scripts\python worker.py --once`.

@@ -1,0 +1,5 @@
+worker.env
+worker.log*
+venv/
+test-render/
+__pycache__/

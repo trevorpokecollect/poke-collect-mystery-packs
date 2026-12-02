@@ -1,0 +1,121 @@
+import { execFileSync } from "node:child_process";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
+  queueRender, requeueRender, slabMedia, sniffImage,
+} from "./renders.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(40, 7)]);
+const b64 = (b: Buffer) => b.toString("base64");
+
+describe("file checks", () => {
+  it("sniffs image and mp4 types from bytes", () => {
+    expect(sniffImage(JPEG)).toBe("image/jpeg");
+    expect(sniffImage(PNG)).toBe("image/png");
+    expect(sniffImage(Buffer.from("RIFF0000WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImage(Buffer.from("<svg></svg>"))).toBeNull();
+    expect(isMp4(MP4)).toBe(true);
+    expect(isMp4(JPEG)).toBe(false);
+  });
+  it("parses single byte ranges", () => {
+    expect(parseRange(null, 100)).toBeNull();
+    expect(parseRange("bytes=0-", 100)).toEqual({ start: 0, end: 99 });
+    expect(parseRange("bytes=10-19", 100)).toEqual({ start: 10, end: 19 });
+    expect(parseRange("bytes=90-500", 100)).toEqual({ start: 90, end: 99 });
+    expect(parseRange("bytes=-10", 100)).toEqual({ start: 90, end: 99 });
+    expect(parseRange("bytes=100-", 100)).toBe("invalid");
+    expect(parseRange("bytes=5-1", 100)).toBe("invalid");
+    expect(parseRange("bytes=0-1,5-6", 100)).toBeNull();
+  });
+  it("only exposes a video URL once a render exists", () => {
+    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, video: null });
+    expect(mediaUrls({ id: "abc", version: 3, videoSize: 10 }).video).toBe("/media/slab/abc/v3/turntable.mp4");
+  });
+});
+
+describe.skipIf(!url)("slab render queue", () => {
+  beforeAll(() => {
+    execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+  });
+  beforeEach(async () => {
+    await db.siteSlabRender.deleteMany({});
+    await db.siteRenderWorker.deleteMany({});
+  });
+  afterAll(async () => {
+    await db.siteSlabRender.deleteMany({});
+    await db.siteRenderWorker.deleteMany({});
+    await db.$disconnect();
+  });
+
+  const queue = (cert = "12345678", extra: Record<string, unknown> = {}) =>
+    queueRender(db, { grader: "psa", cert, title: "Test Slab", front: b64(JPEG), back: b64(PNG), ...extra }, "cardbroker:staff@example.com");
+
+  it("rejects bad input", async () => {
+    await expect(queueRender(db, { grader: "XYZ", cert: "1", front: b64(JPEG), back: b64(JPEG) }, null)).rejects.toThrow(/grader/);
+    await expect(queue("12345678", { front: Buffer.from("<svg/>").toString("base64") })).rejects.toThrow(/JPEG, PNG or WebP/);
+  });
+
+  it("queues, claims once, serves photos to the owner, completes, and shows the video", async () => {
+    const r = await queue();
+    expect(r.status).toBe("QUEUED");
+    expect(r.video).toBeNull();
+    expect((await slabMedia(db, "PSA", "12345678"))?.photo).toBe(`/media/slab/${r.id}/v1/front.jpg`);
+
+    const [a, b] = await Promise.all([claimJob(db, "pc-a"), claimJob(db, "pc-b")]);
+    const winners = [a.job, b.job].filter(Boolean);
+    expect(winners).toHaveLength(1);
+    const worker = a.job ? "pc-a" : "pc-b";
+    const other = a.job ? "pc-b" : "pc-a";
+
+    expect((await jobPhoto(db, r.id, "back", worker)).type).toBe("image/png");
+    await expect(jobPhoto(db, r.id, "front", other)).rejects.toThrow(/no longer yours/);
+    expect((await heartbeat(db, r.id, worker)).ok).toBe(true);
+
+    await expect(completeJob(db, r.id, worker, { video: JPEG, poster: JPEG })).rejects.toThrow(/MP4/);
+    await completeJob(db, r.id, worker, { video: MP4, poster: JPEG, renderMs: 1234 });
+    const m = await slabMedia(db, "PSA", "12345678");
+    expect(m?.video).toBe(`/media/slab/${r.id}/v1/turntable.mp4`);
+    const f = await mediaFile(db, r.id, "turntable.mp4");
+    expect(Buffer.from(f!.data!).equals(MP4)).toBe(true);
+
+    const list = await listRenders(db);
+    expect(list.counts.DONE).toBe(1);
+    expect(list.workers.map((w) => w.id).sort()).toEqual(["pc-a", "pc-b"]);
+    expect(list.workers.every((w) => w.online)).toBe(true);
+
+    // re-render: old video stays until the new one lands, then the version (and URL) changes
+    await requeueRender(db, r.id, null);
+    expect((await slabMedia(db, "PSA", "12345678"))?.video).toBe(`/media/slab/${r.id}/v1/turntable.mp4`);
+    await claimJob(db, worker);
+    await completeJob(db, r.id, worker, { video: MP4, poster: JPEG });
+    expect((await slabMedia(db, "PSA", "12345678"))?.video).toBe(`/media/slab/${r.id}/v2/turntable.mp4`);
+  });
+
+  it("takes back a job whose PC went quiet, and gives up after repeated failures", async () => {
+    const r = await queue();
+    await claimJob(db, "pc-a");
+    expect((await claimJob(db, "pc-b")).job).toBeNull();
+    const later = new Date(Date.now() + STALE_MS + 1000);
+    expect((await claimJob(db, "pc-b", undefined, later)).job?.id).toBe(r.id);
+    // the first PC wakes up: its upload is refused
+    await expect(completeJob(db, r.id, "pc-a", { video: MP4, poster: JPEG })).rejects.toThrow(/no longer yours/);
+
+    await failJob(db, r.id, "pc-b", "boom 1");
+    expect((await db.siteSlabRender.findUnique({ where: { id: r.id } }))?.status).toBe("QUEUED");
+    // attempts so far: 2 (first PC + takeover); MAX_ATTEMPTS = 4
+    for (let i = 0; i < 2; i++) {
+      await claimJob(db, "pc-b");
+      await failJob(db, r.id, "pc-b", `boom ${i + 2}`);
+    }
+    const row = await db.siteSlabRender.findUnique({ where: { id: r.id } });
+    expect(row?.status).toBe("FAILED");
+    expect(row?.error).toBe("boom 3");
+    expect((await claimJob(db, "pc-b")).job).toBeNull();
+  });
+});

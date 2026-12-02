@@ -1,0 +1,268 @@
+// Slab turntable videos (Dec 2026). Card Broker queues a graded slab with its front and back photos; the render
+// worker on Trevor's PC claims jobs, renders Cardbit's own 360° turntable in Blender and uploads the video and a
+// poster. Nothing here depends on the PC being on: jobs simply wait in the queue and pages show the front photo
+// until a video exists. Public files are served from /media/slab/<id>/v<version>/<file> (see media route).
+import type { PrismaClient } from "@prisma/client";
+
+export class SlabRenderError extends Error {}
+
+export const GRADERS = ["PSA", "CGC", "BGS", "SGC", "TAG", "ACE", "OTHER"] as const;
+export const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+export const MAX_POSTER_BYTES = 4 * 1024 * 1024;
+/** A RENDERING job whose worker hasn't checked in for this long goes back to the queue (PC turned off mid-render). */
+export const STALE_MS = 10 * 60 * 1000;
+export const MAX_ATTEMPTS = 4;
+/** The worker counts as online when it polled within this window. */
+export const ONLINE_MS = 3 * 60 * 1000;
+
+type Db = PrismaClient;
+
+export function normGrader(v: unknown) {
+  const g = String(v ?? "").trim().toUpperCase();
+  if (!(GRADERS as readonly string[]).includes(g)) throw new SlabRenderError(`Pick a grader (${GRADERS.join(", ")}).`);
+  return g;
+}
+
+export function normCert(v: unknown) {
+  const c = String(v ?? "").trim().replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9-]{3,40}$/.test(c)) throw new SlabRenderError("Enter the cert number (letters, digits or dashes).");
+  return c;
+}
+
+/** Image type from the file's first bytes (never trust a filename or a claimed type). */
+export function sniffImage(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** MP4 check: an ISO-BMFF file starts with a box whose type is "ftyp". */
+export function isMp4(b: Uint8Array) {
+  return b.length > 12 && String.fromCharCode(...b.subarray(4, 8)) === "ftyp";
+}
+
+function photoFromBase64(v: unknown, side: string) {
+  if (typeof v !== "string" || !v) throw new SlabRenderError(`The ${side} photo is missing.`);
+  const raw = v.replace(/^data:[^,]*,/, "");
+  if (raw.length > Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 8) throw new SlabRenderError(`The ${side} photo is over 12 MB.`);
+  const data = Buffer.from(raw, "base64");
+  const type = sniffImage(data);
+  if (!type) throw new SlabRenderError(`The ${side} photo must be a JPEG, PNG or WebP.`);
+  return { data, type };
+}
+
+const SUMMARY = {
+  id: true, grader: true, cert: true, title: true, status: true, attempts: true, claimedBy: true, claimedAt: true,
+  heartbeatAt: true, error: true, videoSize: true, renderMs: true, version: true, requestedBy: true, createdAt: true,
+  updatedAt: true, doneAt: true,
+} as const;
+
+type SummaryRow = { id: string; status: string; version: number; videoSize: number | null } & Record<string, unknown>;
+
+export function mediaUrls(r: { id: string; version: number; videoSize: number | null }) {
+  const base = `/media/slab/${r.id}/v${r.version}`;
+  return { photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null, video: r.videoSize ? `${base}/turntable.mp4` : null };
+}
+
+const withUrls = (r: SummaryRow) => ({ ...r, ...mediaUrls(r) });
+
+/** Queue (or re-queue with new photos) one slab. The current video, if any, stays live until the new one lands. */
+export async function queueRender(db: Db, input: Record<string, unknown>, actor: string | null) {
+  const grader = normGrader(input.grader);
+  const cert = normCert(input.cert);
+  const title = String(input.title ?? "").trim().slice(0, 200);
+  const front = photoFromBase64(input.front, "front");
+  const back = photoFromBase64(input.back, "back");
+  const photos = { front: front.data, frontType: front.type, back: back.data, backType: back.type };
+  const row = await db.siteSlabRender.upsert({
+    where: { grader_cert: { grader, cert } },
+    create: { grader, cert, title, ...photos, requestedBy: actor },
+    update: {
+      ...(title ? { title } : {}), ...photos, status: "QUEUED", attempts: 0, error: null, claimedBy: null, claimedAt: null,
+      heartbeatAt: null, requestedBy: actor, version: { increment: 1 },
+    },
+    select: SUMMARY,
+  });
+  return withUrls(row as SummaryRow);
+}
+
+/** Render again with the photos already on file (e.g. after a scene update or a failure). */
+export async function requeueRender(db: Db, id: unknown, actor: string | null) {
+  const r = await db.siteSlabRender.updateMany({
+    where: { id: String(id ?? ""), status: { not: "RENDERING" } },
+    data: { status: "QUEUED", attempts: 0, error: null, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: actor },
+  });
+  if (!r.count) throw new SlabRenderError("That slab is rendering right now or no longer exists.");
+  return { ok: true };
+}
+
+export async function removeRender(db: Db, id: unknown) {
+  const r = await db.siteSlabRender.deleteMany({ where: { id: String(id ?? "") } });
+  return { removed: r.count };
+}
+
+export async function workerStatus(db: Db, now = new Date()) {
+  const workers = await db.siteRenderWorker.findMany({ orderBy: { lastSeen: "desc" }, take: 5 });
+  return workers.map((w) => ({ id: w.id, lastSeen: w.lastSeen, online: now.getTime() - w.lastSeen.getTime() < ONLINE_MS, info: w.info }));
+}
+
+export async function listRenders(db: Db, input: Record<string, unknown> = {}) {
+  const status = typeof input.status === "string" && ["QUEUED", "RENDERING", "DONE", "FAILED"].includes(input.status) ? input.status : undefined;
+  const q = typeof input.q === "string" ? input.q.trim().slice(0, 60) : "";
+  const rows = await db.siteSlabRender.findMany({
+    where: { ...(status ? { status } : {}), ...(q ? { OR: [{ cert: { contains: q } }, { title: { contains: q, mode: "insensitive" } }] } : {}) },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: SUMMARY,
+  });
+  const counts = await db.siteSlabRender.groupBy({ by: ["status"], _count: { _all: true } });
+  return {
+    renders: rows.map((r) => withUrls(r as SummaryRow)),
+    counts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])),
+    workers: await workerStatus(db),
+  };
+}
+
+/** Public lookup for site pages: the video when ready, otherwise the front photo. */
+export async function slabMedia(db: Db, grader: string, cert: string) {
+  const r = await db.siteSlabRender.findUnique({ where: { grader_cert: { grader, cert } }, select: { id: true, version: true, videoSize: true } });
+  return r ? mediaUrls(r) : null;
+}
+
+// ---- worker side -----------------------------------------------------------------------------------------------
+
+export function normWorker(v: unknown) {
+  const w = String(v ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(w)) throw new SlabRenderError("Bad worker name.");
+  return w;
+}
+
+async function seen(db: Db, worker: string, info?: unknown) {
+  const data = { lastSeen: new Date(), ...(info && typeof info === "object" ? { info: JSON.parse(JSON.stringify(info).slice(0, 2000) || "{}") } : {}) };
+  await db.siteRenderWorker.upsert({ where: { id: worker }, create: { id: worker, ...data }, update: data });
+}
+
+/**
+ * Claim the oldest waiting job. A RENDERING job whose worker went quiet for STALE_MS is taken back, so a PC that
+ * shut down mid-render never strands a slab. SKIP LOCKED keeps two workers from taking the same job.
+ */
+export async function claimJob(db: Db, workerIn: unknown, info?: unknown, now = new Date()) {
+  const worker = normWorker(workerIn);
+  await seen(db, worker, info);
+  const stale = new Date(now.getTime() - STALE_MS);
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    UPDATE "SiteSlabRender" SET "status" = 'RENDERING', "claimedBy" = ${worker}, "claimedAt" = ${now}, "heartbeatAt" = ${now},
+      "attempts" = "attempts" + 1, "updatedAt" = ${now}
+    WHERE "id" = (
+      SELECT "id" FROM "SiteSlabRender"
+      WHERE ("status" = 'QUEUED' OR ("status" = 'RENDERING' AND "heartbeatAt" < ${stale})) AND "attempts" < ${MAX_ATTEMPTS}
+      ORDER BY "createdAt" ASC LIMIT 1 FOR UPDATE SKIP LOCKED
+    )
+    RETURNING "id"`;
+  // jobs that ran out of attempts while stale become FAILED so staff see them
+  await db.siteSlabRender.updateMany({
+    where: { status: "RENDERING", heartbeatAt: { lt: stale }, attempts: { gte: MAX_ATTEMPTS } },
+    data: { status: "FAILED", error: "The render worker stopped responding several times." },
+  });
+  if (!rows.length) return { job: null };
+  const r = await db.siteSlabRender.findUniqueOrThrow({ where: { id: rows[0].id }, select: { id: true, grader: true, cert: true, title: true, version: true, attempts: true } });
+  return { job: r };
+}
+
+async function ownJob(db: Db, id: unknown, worker: string) {
+  const r = await db.siteSlabRender.findUnique({ where: { id: String(id ?? "") }, select: { id: true, status: true, claimedBy: true, videoSize: true } });
+  if (!r || r.status !== "RENDERING" || r.claimedBy !== worker) throw new SlabRenderError("This job is no longer yours (it was re-queued or removed).");
+  return r;
+}
+
+export async function heartbeat(db: Db, id: unknown, workerIn: unknown) {
+  const worker = normWorker(workerIn);
+  await seen(db, worker);
+  const r = await db.siteSlabRender.updateMany({ where: { id: String(id ?? ""), status: "RENDERING", claimedBy: worker }, data: { heartbeatAt: new Date() } });
+  return { ok: r.count > 0 };
+}
+
+export async function jobPhoto(db: Db, id: unknown, side: unknown, workerIn: unknown) {
+  const worker = normWorker(workerIn);
+  await ownJob(db, id, worker);
+  const r = await db.siteSlabRender.findUniqueOrThrow({ where: { id: String(id) }, select: side === "back" ? { back: true, backType: true } : { front: true, frontType: true } });
+  const rec = r as { front?: Uint8Array; frontType?: string; back?: Uint8Array; backType?: string };
+  return side === "back" ? { data: rec.back!, type: rec.backType! } : { data: rec.front!, type: rec.frontType! };
+}
+
+export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; renderMs?: unknown }) {
+  const worker = normWorker(workerIn);
+  const job = await ownJob(db, id, worker);
+  if (!isMp4(files.video) || files.video.length > MAX_VIDEO_BYTES) throw new SlabRenderError("The video isn't a valid MP4 under 40 MB.");
+  if (sniffImage(files.poster) !== "image/jpeg" || files.poster.length > MAX_POSTER_BYTES) throw new SlabRenderError("The poster isn't a JPEG under 4 MB.");
+  const renderMs = Number.isFinite(Number(files.renderMs)) ? Math.max(0, Math.min(2_000_000_000, Math.round(Number(files.renderMs)))) : null;
+  const r = await db.siteSlabRender.updateMany({
+    where: { id: job.id, status: "RENDERING", claimedBy: worker },
+    data: {
+      status: "DONE", video: Buffer.from(files.video), poster: Buffer.from(files.poster), videoSize: files.video.length, renderMs,
+      error: null, doneAt: new Date(), heartbeatAt: new Date(),
+      // a fresh version whenever a video replaces an earlier one, so cached URLs never show the old render
+      ...(job.videoSize ? { version: { increment: 1 } } : {}),
+    },
+  });
+  if (!r.count) throw new SlabRenderError("This job is no longer yours (it was re-queued or removed).");
+  await seen(db, worker);
+  return { ok: true };
+}
+
+export async function failJob(db: Db, id: unknown, workerIn: unknown, error: unknown) {
+  const worker = normWorker(workerIn);
+  const job = await ownJob(db, id, worker);
+  const msg = String(error ?? "Render failed.").slice(0, 1000);
+  const row = await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id }, select: { attempts: true } });
+  await db.siteSlabRender.updateMany({
+    where: { id: job.id, status: "RENDERING", claimedBy: worker },
+    data: row.attempts >= MAX_ATTEMPTS ? { status: "FAILED", error: msg } : { status: "QUEUED", error: msg, claimedBy: null, claimedAt: null, heartbeatAt: null },
+  });
+  await seen(db, worker);
+  return { ok: true };
+}
+
+// ---- public files ----------------------------------------------------------------------------------------------
+
+export const FILES = {
+  "turntable.mp4": { column: "video", type: "video/mp4" },
+  "poster.jpg": { column: "poster", type: "image/jpeg" },
+  "front.jpg": { column: "front", type: null },
+  "back.jpg": { column: "back", type: null },
+} as const;
+
+export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
+  const spec = FILES[file];
+  const sel = { version: true, frontType: true, backType: true, [spec.column]: true } as const;
+  const r = (await db.siteSlabRender.findUnique({ where: { id }, select: sel })) as
+    | ({ version: number; frontType: string; backType: string } & Record<string, Uint8Array | null>)
+    | null;
+  if (!r) return null;
+  const data = r[spec.column] as Uint8Array | null;
+  if (!data) return { version: r.version, data: null, type: "" };
+  const type = spec.type ?? (spec.column === "front" ? r.frontType : r.backType);
+  return { version: r.version, data, type };
+}
+
+/** One `bytes=a-b` range (Safari needs ranges to play MP4). Returns null for a missing/unsupported header. */
+export function parseRange(header: string | null, size: number): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === "") {
+    const n = Number(m[2]);
+    if (n === 0) return "invalid";
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) return "invalid";
+  return { start, end };
+}
