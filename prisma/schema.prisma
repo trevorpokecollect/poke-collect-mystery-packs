@@ -1554,6 +1554,8 @@ model SitePack {
   // F11 limited editions: a short-run pack shows a Limited badge and its end time; it stops selling after limitedUntil.
   limitedUntil DateTime?
   limitedLabel String? // e.g. "Holiday Edition", "Launch Week"
+  // Dec 3 2026 (limited Chase Pack): true = the pack stops selling and stops taking restocks once limitedUntil passes.
+  limitedEnds  Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

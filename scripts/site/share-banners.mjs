@@ -18,6 +18,7 @@ export const PACKS = [
   { id: 'gold', name: 'Gold', art: 'cardbit-gold-edition.webp', glow: '#e3b341', line: 'One Pokémon Card per Pack' },
   { id: 'ember', name: 'Japanese', art: 'cardbit-japanese-edition.webp', glow: '#ff4a4a', line: 'One Japanese Pokémon Card per Pack' },
   { id: 'amethyst', name: 'Wildcard', art: 'cardbit-wildcard-edition.webp', glow: '#b45cff', line: 'One Pokémon Card per Pack' },
+  { id: 'chase', name: 'Chase', art: 'cardbit-chase-edition.webp', glow: '#ff3b5c', line: 'One Chase Card per Pack' },
 ];
 
 const css = `
@@ -40,7 +41,7 @@ p{font-size:28px;line-height:1.25;color:#c9d7d8}
 
 const fan = () => {
   const spots = [[-14, 30, 120], [-7, 120, 80], [0, 215, 60], [7, 310, 80], [14, 400, 120]];
-  return PACKS.map((p, i) => `<img class="pack" src="${data(p.art)}" style="left:${spots[i][1]}px;top:${spots[i][2]}px;transform:rotate(${spots[i][0]}deg);z-index:${i === 2 ? 5 : 5 - Math.abs(2 - i)}">`).join('');
+  return PACKS.slice(0, 5).map((p, i) => `<img class="pack" src="${data(p.art)}" style="left:${spots[i][1]}px;top:${spots[i][2]}px;transform:rotate(${spots[i][0]}deg);z-index:${i === 2 ? 5 : 5 - Math.abs(2 - i)}">`).join('');
 };
 
 const page = ({ glow, title, sub, stage }) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>

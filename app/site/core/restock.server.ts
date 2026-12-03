@@ -145,6 +145,11 @@ const conditionsText = (pack: { conditions?: unknown }) => {
   return a.length === 1 ? `${a[0]} only` : a.join(", ");
 };
 
+/** A limited pack set to end (Chase Pack, Dec 3 2026) whose end time has passed: no more sales and no more restocks. */
+export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date | null }, now = new Date()) {
+  return p.limitedEnds === true && p.limitedUntil != null && p.limitedUntil <= now;
+}
+
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
@@ -461,7 +466,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
-    if (isPrizePool(p) || p.targetEvPct == null || ruleBreak(p, card, value)) continue;
+    if (isPrizePool(p) || p.targetEvPct == null || packEnded(p) || ruleBreak(p, card, value)) continue;
     if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) continue;
     const before = evPct(st.retail, st.cards, p);
     const after = evPct(st.retail + value, st.cards + 1, p)!;
@@ -496,6 +501,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   const p = st.pack;
   if (isPrizePool(p)) return "Prize pool";
   if (p.targetEvPct == null) return "No Target EV set";
+  if (packEnded(p)) return "This limited pack has ended";
   if (!eligible(p, card)) return "Not an eligible language or era";
   if (!conditionOk(p, card)) return "Not an eligible condition";
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";
@@ -875,7 +881,7 @@ async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
 
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
-  const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && evBand(st.pack));
+  const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !packEnded(st.pack) && evBand(st.pack));
   if (!packs.length) return [];
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { in: packs.map((st) => st.pack.id) } },

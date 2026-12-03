@@ -15,7 +15,7 @@ import { priceKey } from "../core/stock.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { allowedConditions, currentPoolVersion, restockHistory } from "../core/restock.server";
+import { allowedConditions, currentPoolVersion, packEnded, restockHistory } from "../core/restock.server";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -111,7 +111,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const prices = await pricesFor(db, [...pooled, ...forSale, ...owned].map(pk));
   const restocks = await restockHistory(db, packs.map((p) => p.id));
 
-  const packViews = packs.map((p) => {
+  // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
+  const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
     // Same order as the draw (copy id ascending), so odds and draw count the same packs.
     const pool = pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const n = pool.length;
@@ -446,6 +447,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       if (a.action === "open") {
         const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
+        if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", pack.priceBits));
         await lockKey(tx, `site-pack:${pack.id}`);
         const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
@@ -462,6 +464,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!Number.isSafeInteger(qty) || qty! < 2 || qty! > MAX_PACKS_PER_ORDER) throw new StoreError("invalid", "Choose between 2 and " + MAX_PACKS_PER_ORDER + " packs.", 400);
         const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
+        if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
         const total = pack.priceBits * qty!;
         if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));

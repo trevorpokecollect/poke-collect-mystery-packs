@@ -158,6 +158,28 @@ describe.skipIf(!url)("site store", () => {
     expect(state.account?.play.paused?.kind).toBe("cool_off");
   });
 
+  it("a limited pack set to end stops selling once its time is up (Chase Pack, Dec 3 2026)", async () => {
+    await receiveSiteIntake(db, card("st:lim", 3, "Rayquaza"));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    const soon = new Date(Date.now() + 3_600_000);
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 1000, cardsPerPack: 1, limitedUntil: soon, limitedLabel: "Limited", limitedEnds: true } });
+    try {
+      expect((await storeState(db, customer)).packs.map((p) => p.id)).toContain("cobalt");
+      await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { limitedUntil: new Date(Date.now() - 60_000) } });
+      expect((await storeState(db, customer)).packs.map((p) => p.id)).not.toContain("cobalt");
+      const before = await balanceOf(db, customer.id);
+      await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" })).rejects.toMatchObject({ code: "pack_ended", status: 410 });
+      await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2000 })).rejects.toMatchObject({ code: "pack_ended" });
+      expect(await balanceOf(db, customer.id)).toBe(before);
+      // Without limitedEnds the badge just expires and the pack keeps selling (F11 behaviour).
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { limitedEnds: false } });
+      await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
+    } finally {
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { limitedUntil: null, limitedLabel: null, limitedEnds: false } });
+    }
+  });
+
   it("records a verifiable draw for each opening and reveals the seed on rotate", async () => {
     // Three printings, two copies each (different collector numbers = different printings).
     for (const [i, name] of ["Mew", "Mewtwo", "Ditto"].entries())
