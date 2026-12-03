@@ -4,6 +4,7 @@
 import howItWorks from "../partials/how-it-works.html?raw";
 import policies from "../partials/policies.html?raw";
 import { waitlistPage } from "../waitlist/page.server";
+import { waitlistOn } from "../waitlist/waitlist.server";
 import { passReady as subscriptionsReady } from "../payments/stripe-subscriptions.server";
 import { withPlanCopy } from "../play/plan-brand";
 import { siteFacts } from "./facts.server";
@@ -47,6 +48,10 @@ export function htmlToText(html: string): string {
 // must never invent.
 const WAITLIST_NOTE = `- Cardbit is Launching Soon. There is no announced launch date; never guess one.
 - Until launch nobody can buy Cardbits or open packs.`;
+// After launch (CARDBIT_WAITLIST off) the page is kept only for Founding Collector terms; the bot must not say
+// Cardbit is closed.
+const LAUNCHED_NOTE = `- Cardbit is open: anyone eligible can sign up, buy Cardbits and open packs now. The waitlist has closed.
+- The page above is the old coming-soon page, kept only for the Founding Collector terms of people who joined before launch.`;
 
 let cached: string | null = null;
 
@@ -59,7 +64,9 @@ export function knowledge(): string {
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
     ["POLICIES (cardbit.com/policies)", htmlToText(withPlanCopy(policies, plans))],
     ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],
-    ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`],
+    waitlistOn()
+      ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]
+      : ["FOUNDING COLLECTOR TERMS (old coming-soon page, closed at launch)", `${htmlToText(waitlistPage())}\n\n${LAUNCHED_NOTE}`],
   ].filter(([, text]) => text);
   cached = parts.map(([title, text]) => `<page title="${title}">\n${text}\n</page>`).join("\n\n");
   return cached;

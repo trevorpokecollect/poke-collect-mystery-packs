@@ -109,6 +109,17 @@ describe("links page (Instagram bio)", () => {
   });
 });
 
+describe("links page after launch", () => {
+  it("sends people to the packs instead of the waitlist once coming-soon mode is off", async () => {
+    const { linksPage } = await import("./links.server");
+    const html = linksPage({ ...process.env, CARDBIT_WAITLIST: "off" });
+    expect(html).toContain("Shop Packs");
+    expect(html).toContain('href="/packs?utm_source=instagram');
+    expect(html).not.toContain("Join the Waitlist");
+    expect(html).not.toContain("at launch");
+  });
+});
+
 describe("Card Broker waitlist endpoint", () => {
   it("refuses requests without the pairing secret", async () => {
     const { action } = await import("../../routes/internal.site-waitlist");

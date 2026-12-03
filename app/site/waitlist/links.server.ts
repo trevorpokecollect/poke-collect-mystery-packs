@@ -4,7 +4,7 @@
 import { assetUrl, pulseTag, shareMeta, SITE_SECURITY_HEADERS } from "../shell.server";
 import { robotsTags } from "../seo.server";
 import { fastUrl } from "../fast-assets";
-import { FOUNDING_TOTAL } from "./waitlist.server";
+import { FOUNDING_TOTAL, waitlistOn } from "./waitlist.server";
 import { SOCIALS } from "./page.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 import { FAVICON_TAGS } from "../core/favicon";
@@ -34,9 +34,13 @@ const STYLE = `
 `;
 
 export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
+  // Launch (Dec 4 2026): once coming-soon mode is off, the bio page sends people to the packs, not the waitlist.
+  const live = !waitlistOn(env);
   const share = {
     title: "cardbit · Links",
-    description: `Rip real Pokémon packs online. Join the Cardbit waitlist (Founding Collectors get ${n(FOUNDING_TOTAL)} Cardbits), our Discord, Instagram and Facebook.`,
+    description: live
+      ? "Rip real Pokémon packs online. Every pull is a real card you can keep, ship or sell back. Shop packs, join our Discord, Instagram and Facebook."
+      : `Rip real Pokémon packs online. Join the Cardbit waitlist (Founding Collectors get ${n(FOUNDING_TOTAL)} Cardbits), our Discord, Instagram and Facebook.`,
     image: "cardbit-share.png",
     path: "/links",
   };
@@ -71,9 +75,13 @@ export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
     <a href="/" class="lk-logo" aria-label="cardbit home"><img src="${fastUrl("brand-lockup.webp")}" alt="cardbit" width="150" height="30"></a>
     <img class="lk-latch" src="${fastUrl("latch-cheer.webp")}" alt="" width="150" height="159" fetchpriority="high">
     <h1>Buy Real Pokémon Cards Online</h1>
-    <p class="lk-lede">Founding Collectors get <b>${n(FOUNDING_TOTAL)} Cardbits</b> at launch.</p>
+    ${live
+      ? `<p class="lk-lede">Every pull is a <b>real card</b>. Keep it, ship it or sell it back.</p>`
+      : `<p class="lk-lede">Founding Collectors get <b>${n(FOUNDING_TOTAL)} Cardbits</b> at launch.</p>`}
     <ul class="lk-list">
-        <li><a class="wl-btn wl-btn--primary" href="/?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=links#join"><span>Join the Waitlist</span><small>cardbit.com</small></a></li>
+        ${live
+          ? `<li><a class="wl-btn wl-btn--primary" href="/packs?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=links"><span>Shop Packs</span><small>cardbit.com</small></a></li>`
+          : `<li><a class="wl-btn wl-btn--primary" href="/?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=links#join"><span>Join the Waitlist</span><small>cardbit.com</small></a></li>`}
         ${socials}
     </ul>
   </main>
