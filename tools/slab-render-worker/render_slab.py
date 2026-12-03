@@ -25,6 +25,17 @@ BG_DEEP = (0.004, 0.012, 0.014)  # near-black teal (linear)
 CYAN = (0.05, 0.75, 0.95)  # Latch cyan (linear-ish)
 COBALT = (0.05, 0.08, 0.85)  # #4057F5 in linear
 BACKDROP = (0.010, 0.040, 0.046)  # the deep teal behind the slab (linear)
+# Scene colours by theme. "cardbit" is the approved Cardbit look; "pokecollect" follows poke-collect.com: near-black
+# #0B0D12 with a faint grid, the site's red buttons for the light band, and its cyan > pink > gold headline gradient
+# for the rim lights. Each site gets its own videos; neither theme changes the other.
+THEMES = {
+    "cardbit": dict(bg_deep=BG_DEEP, backdrop=BACKDROP, grid=CYAN, rings=CYAN, glow=CYAN, rim_l=CYAN,
+                    rim_r=(0.25, 0.35, 1.0), top=(1, 1, 1), zoom=1.0),
+    "pokecollect": dict(bg_deep=(0.0033, 0.004, 0.006), backdrop=(0.006, 0.006, 0.010), grid=(0.55, 0.6, 0.8),
+                        rings=(1.0, 0.10, 0.64), glow=(0.85, 0.035, 0.03), rim_l=(0.11, 0.87, 1.0),
+                        rim_r=(1.0, 0.10, 0.64), top=(1.0, 0.85, 0.6), zoom=0.86),
+}
+THEME = THEMES["cardbit"]
 
 
 def parse_args():
@@ -39,6 +50,7 @@ def parse_args():
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--samples", type=int, default=128)
     p.add_argument("--device", default="auto")
+    p.add_argument("--theme", default="cardbit", choices=sorted(THEMES), help="scene colours: cardbit or pokecollect")
     p.add_argument("--grader", default="PSA", help="PSA, CGC, BGS, SGC, TAG or OTHER: picks the holder size")
     p.add_argument("--still-only", action="store_true", help="render poster only (for quick checks)")
     p.add_argument("--frames", type=str, default="", help="comma list of frame numbers to render as PNGs (debug)")
@@ -163,7 +175,7 @@ def floor_material():
     m, n, l = mat("Cardbit Floor")
     out = n.get("Material Output")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (*BG_DEEP, 1)
+    b.inputs["Base Color"].default_value = (*THEME["bg_deep"], 1)
     b.inputs["Roughness"].default_value = 0.22
     b.inputs["Specular IOR Level"].default_value = 0.35
     coord = n.new("ShaderNodeTexCoord")
@@ -201,7 +213,7 @@ def floor_material():
     s2 = n.new("ShaderNodeMath"); s2.operation = "MULTIPLY"; s2.inputs[1].default_value = 0.0; l.new(ringm.outputs["Result"], s2.inputs[0])
     a1 = n.new("ShaderNodeMath"); a1.operation = "ADD"; l.new(s1.outputs[0], a1.inputs[0]); l.new(s2.outputs[0], a1.inputs[1])
     a2 = n.new("ShaderNodeMath"); a2.operation = "ADD"; l.new(a1.outputs[0], a2.inputs[0]); l.new(halo.outputs["Result"], a2.inputs[1])
-    b.inputs["Emission Color"].default_value = (*CYAN, 1)
+    b.inputs["Emission Color"].default_value = (*THEME["grid"], 1)
     l.new(a2.outputs[0], b.inputs["Emission Strength"])
     # far away the floor dissolves into the backdrop colour, so with a sharp (no depth of field) camera there is
     # no hard horizon line behind the slab
@@ -210,7 +222,7 @@ def floor_material():
     far.inputs["From Min"].default_value = 0.06; far.inputs["From Max"].default_value = 0.2
     far.inputs["To Min"].default_value = 0.0; far.inputs["To Max"].default_value = 1.0
     l.new(vlen.outputs["Value"], far.inputs["Value"])
-    bgem = n.new("ShaderNodeEmission"); bgem.inputs["Color"].default_value = (*BACKDROP, 1); bgem.inputs["Strength"].default_value = 1.0
+    bgem = n.new("ShaderNodeEmission"); bgem.inputs["Color"].default_value = (*THEME["backdrop"], 1); bgem.inputs["Strength"].default_value = 1.0
     mix = n.new("ShaderNodeMixShader")
     l.new(far.outputs["Result"], mix.inputs["Fac"])
     l.new(b.outputs["BSDF"], mix.inputs[1])
@@ -231,7 +243,7 @@ def backdrop_material():
     noise = n.new("ShaderNodeTexNoise"); noise.inputs["Scale"].default_value = 1.6; noise.inputs["Detail"].default_value = 6; noise.inputs["Roughness"].default_value = 0.55
     l.new(coord.outputs["Object"], noise.inputs["Vector"])
     ramp = n.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (*BG_DEEP, 1)
+    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (*THEME["bg_deep"], 1)
     e = ramp.color_ramp.elements.new(0.6); e.color = (COBALT[0] * 0.05, COBALT[1] * 0.05, COBALT[2] * 0.05, 1)
     ramp.color_ramp.elements[1].position = 0.8; ramp.color_ramp.elements[1].color = (CYAN[0] * 0.06, CYAN[1] * 0.06, CYAN[2] * 0.06, 1)
     l.new(noise.outputs["Fac"], ramp.inputs["Fac"])
@@ -254,14 +266,14 @@ def platform_materials():
     fr = n.new("ShaderNodeMath"); fr.operation = "PINGPONG"; fr.inputs[1].default_value = 0.5; l.new(wave.outputs[0], fr.inputs[0])
     st = n.new("ShaderNodeMath"); st.operation = "GREATER_THAN"; st.inputs[1].default_value = 0.488; l.new(fr.outputs[0], st.inputs[0])
     k = n.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.inputs[1].default_value = 0.25; l.new(st.outputs[0], k.inputs[0])
-    b.inputs["Emission Color"].default_value = (*CYAN, 1)
+    b.inputs["Emission Color"].default_value = (*THEME["rings"], 1)
     l.new(k.outputs[0], b.inputs["Emission Strength"])
     rim, n2, l2 = mat("Cardbit Platform Glow")
     out = n2.get("Material Output")
     for nd in list(n2):
         if nd.type == "BSDF_PRINCIPLED":
             n2.remove(nd)
-    em = n2.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*CYAN, 1); em.inputs["Strength"].default_value = 6.0
+    em = n2.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*THEME["glow"], 1); em.inputs["Strength"].default_value = 6.0
     l2.new(em.outputs["Emission"], out.inputs["Surface"])
     side, n3, l3 = mat("Cardbit Platform Side")
     b3 = principled(n3)
@@ -659,7 +671,7 @@ def build_world_and_stage(H):
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (*BACKDROP, 1)
+    bg.inputs["Color"].default_value = (*THEME["backdrop"], 1)
     bg.inputs["Strength"].default_value = 1.0
 
     floor = add_plane("Floor", 3, 3, (0, 0, 0), (0, 0, 0), floor_material())
@@ -680,9 +692,9 @@ def build_world_and_stage(H):
 
     area("Key", (-0.32, -0.42, 0.42), 0.35, 4, (1.0, 0.98, 0.96))
     area("Fill", (0.42, -0.32, 0.18), 0.4, 1.5, (0.85, 0.92, 1.0))
-    area("RimL", (-0.30, 0.25, 0.20), 0.08, 5, CYAN)
-    area("RimR", (0.30, 0.25, 0.20), 0.08, 4, (0.25, 0.35, 1.0))
-    area("Top", (0, -0.05, 0.55), 0.5, 1.5, (1, 1, 1))
+    area("RimL", (-0.30, 0.25, 0.20), 0.08, 5, THEME["rim_l"])
+    area("RimR", (0.30, 0.25, 0.20), 0.08, 4, THEME["rim_r"])
+    area("Top", (0, -0.05, 0.55), 0.5, 1.5, THEME["top"])
     # a tall thin strip whose reflection sweeps across the acrylic as the slab turns
     strip = area("Strip", (0.22, -0.36, 0.12), 0.5, 5, (1, 1, 1))
     strip.data.shape = "RECTANGLE"; strip.data.size = 0.03; strip.data.size_y = 0.6
@@ -706,7 +718,8 @@ def setup_camera(H, size):
     # frame the slab large (about three quarters of the frame height) so label text and edges stay crisp
     centre_z = H * 0.5 + 0.022
     target = (0, 0, centre_z - H * 0.06)
-    cam.location = (0, -0.46, centre_z + H * 0.42)
+    z = THEME["zoom"]  # < 1 moves the camera closer (Poke-Collect frames the slab tighter)
+    cam.location = (0, -0.46 * z, target[2] + (centre_z + H * 0.42 - target[2]) * z)
     cam.rotation_euler = vec_to_euler((target[0] - cam.location[0], target[1] - cam.location[1], target[2] - cam.location[2]))
     scene.camera = cam
     scene.render.resolution_x = size
@@ -792,7 +805,9 @@ def pick_device(want):
 
 
 def main():
+    global THEME
     args = parse_args()
+    THEME = THEMES[args.theme]
     os.makedirs(args.out, exist_ok=True)
     reset()
     front = load_trimmed(args.front, "front")
