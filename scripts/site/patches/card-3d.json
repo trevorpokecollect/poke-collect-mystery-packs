@@ -1,0 +1,12 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    if (!reverse) return '<div class=\"cb-card-view cb-unverified\">'+front+",
+   "    if (!reverse) return '<div class=\"cb-card-view cb-unverified\"'+/* SITE */(site()?' data-printing=\"'+esc(card.printing||'')+'\"':'')+'>'+front+"
+  ],
+  [
+   "    return '<div class=\"cb-card-view\" data-card-view><div class=\"cb-inspect-perspective\">",
+   "    return '<div class=\"cb-card-view\" data-card-view'+/* SITE */(site()?' data-printing=\"'+esc(card.printing||'')+'\"':'')+'><div class=\"cb-inspect-perspective\">"
+  ]
+ ]
+}

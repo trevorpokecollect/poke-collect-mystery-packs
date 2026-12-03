@@ -638,8 +638,8 @@
     const reverse=design && (design.url ? safeImage(design.url) : asset(design.file));
     const front = frontScan(card, true);
     const tools = extraControl || valueLine(card);
-    if (!reverse) return '<div class="cb-card-view cb-unverified">'+front+'<div class="cb-scan-actions">'+/* SITE */(site() ? '' : '<small>'+ (design?.file==='card-back-ja-old.webp'?'Vintage Japanese Back · Scan Pending':'Back Unverified')+'</small>')+tools+'</div></div>';
-    return '<div class="cb-card-view" data-card-view><div class="cb-inspect-perspective"><div class="cb-inspect-turn">'+
+    if (!reverse) return '<div class="cb-card-view cb-unverified"'+/* SITE */(site()?' data-printing="'+esc(card.printing||'')+'"':'')+'>'+front+'<div class="cb-scan-actions">'+/* SITE */(site() ? '' : '<small>'+ (design?.file==='card-back-ja-old.webp'?'Vintage Japanese Back · Scan Pending':'Back Unverified')+'</small>')+tools+'</div></div>';
+    return '<div class="cb-card-view" data-card-view'+/* SITE */(site()?' data-printing="'+esc(card.printing||'')+'"':'')+'><div class="cb-inspect-perspective"><div class="cb-inspect-turn">'+
       '<div class="cb-inspect-front">'+front+'</div><div class="cb-inspect-back" aria-hidden="true">'+scanMarkup(reverse,design.label,true,'',card.kind)+'</div>'+
       '</div></div><div class="cb-scan-actions">'+btn('flip-copy','Show Back','cb-ghost','aria-pressed="false"')+tools+'</div></div>';
   }

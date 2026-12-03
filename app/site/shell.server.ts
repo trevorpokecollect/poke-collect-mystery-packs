@@ -30,6 +30,8 @@ import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
+import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
+import siteCard3dCssSource from "../../public/site/css/cardbit-site-card3d.css?raw";
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
 import siteMultiSource from "../../public/site/js/cardbit-site-multi.js?raw";
 import siteMultiCssSource from "../../public/site/css/cardbit-site-multi.css?raw";
@@ -92,6 +94,8 @@ const OPENING_MUSIC = ["pixel-rush", "neon-vault", "lucky-shuffle", "holo-hunt",
   .map((name) => `/site/audio/opening/${name}.mp3?v=${OPENING_MUSIC_V}`).join(" ");
 /** Sideways (landscape) card scans shown upright everywhere (Trevor, Nov 25 2026). */
 const SITE_UPRIGHT_V = version(siteUprightSource);
+// Card pictures in 3D (Dec 3 2026): bigger pictures, idle tilt, pointer/touch 3D, holo sheen on holofoil only.
+const SITE_CARD3D_V = version(siteCard3dSource + siteCard3dCssSource);
 const SITE_VAULT_V = version(siteVaultSource);
 // Multi-pack buying + back-to-back openings (Nov 30 2026).
 const SITE_MULTI_V = version(siteMultiSource);
@@ -297,6 +301,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ...(decodeOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-decode.css?v=${SITE_DECODE_CSS_V}">`] : []),
     ...(chatOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}">`] : []),
     `<link rel="stylesheet" href="/site/css/cardbit-site-cards.css?v=${SITE_CARDS_CSS_V}">`,
+    `<link rel="stylesheet" href="/site/css/cardbit-site-card3d.css?v=${SITE_CARD3D_V}">`,
   ].join("\n    ");
   const scripts = SCRIPTS.map((name) =>
     name === "SITE_STORE"
@@ -310,6 +315,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +

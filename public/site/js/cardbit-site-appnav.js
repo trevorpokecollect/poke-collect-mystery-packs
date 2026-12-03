@@ -268,7 +268,9 @@
   };
   window.CardbitBackToResults = BackToResults;
   function backButton() {
-    const m = location.pathname.match(/^\/binder\/([^/]+)\/?$/);
+    // The storefront shows binder/<copy> routes at /vault/<copy>; accept both (before Dec 3 2026 only /binder/ matched,
+    // so the button never appeared).
+    const m = location.pathname.match(/^\/(?:binder|vault)\/(?!opening\/)([^/]+)\/?$/);
     const saved = ss(BTR_KEY);
     const main = document.querySelector('#cardbit-store main');
     const old = document.querySelector('.cb-back-results');

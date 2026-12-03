@@ -441,6 +441,10 @@ for (const name of Object.keys(CARD_PAGE)) (PATCHES[name] ||= []).push(...CARD_P
 // empty Vault, and Back to Results from a pulled card's page skips the replayed reveal.
 const NAV_DEC3 = JSON.parse(readFileSync(join(here, 'patches/nav-dec3.json'), 'utf8'));
 for (const name of Object.keys(NAV_DEC3)) if (!name.endsWith('.html')) (PATCHES[name] ||= []).push(...NAV_DEC3[name]);
+// Card pictures in 3D (Trevor, Dec 3 2026): the card viewer says which printing it shows, so only holofoil printings get
+// the holo sheen (public/site/js/cardbit-site-card3d.js).
+const CARD_3D = JSON.parse(readFileSync(join(here, 'patches/card-3d.json'), 'utf8'));
+for (const name of Object.keys(CARD_3D)) (PATCHES[name] ||= []).push(...CARD_3D[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
