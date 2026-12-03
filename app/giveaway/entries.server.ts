@@ -123,7 +123,7 @@ export async function enterOrBonus(
         const region = String(body.region ?? "");
         if (body.adult !== true || !giveawayRegionOk(region))
           throw Error(
-            "Confirm you are 18 or older and select your US state or DC. Florida residents can't enter.",
+            "Confirm you are 18 or older and select your US state or DC.",
           );
         const referrer =
           typeof body.ref === "string" && /^[a-f0-9-]{36}$/i.test(body.ref)

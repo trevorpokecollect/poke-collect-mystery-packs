@@ -49,7 +49,7 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
   it("rejects cards with no account, an excluded state, no age statement or a late postmark, and logs them", async () => {
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
     expect((await logMailIn(db, "staff", card("giveaway", "nobody@mailin.test"), at)).reason).toBe("No matching Cardbit account");
-    expect((await logMailIn(db, "staff", card("giveaway", "a@mailin.test", { region: "FL" }), at)).reason).toMatch(/excluded state/);
+    expect((await logMailIn(db, "staff", card("giveaway", "a@mailin.test", { region: "PR" }), at)).reason).toMatch(/excluded state/);
     expect((await logMailIn(db, "staff", card("giveaway", "a@mailin.test", { adult: false }), at)).reason).toMatch(/Under 18/);
     expect((await logMailIn(db, "staff", card("giveaway", "A@MailIn.test", { postmarkedOn: "2026-12-01", reject: "Illegible" }), at)).reason).toBe("Illegible");
     const late = await logMailIn(db, "staff", { ...card("giveaway", "a@mailin.test"), receivedOn: "2027-06-28" }, new Date("2027-06-28T18:00:00Z"));
@@ -77,17 +77,15 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
     expect(await balanceOf(db, a.id)).toBe(10000);
   });
 
-  it("refuses Florida online, and leaves a Florida entrant out of the drawing", async () => {
+  it("lets Florida enter online and be drawn (Florida reopened Dec 3 2026)", async () => {
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
-    await expect(enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "FL" }, shop)).rejects.toThrow(/Florida/);
-    // A person saved as FL before this change is never drawn.
-    await db.cardbitGiveawayPerson.create({ data: { shop, customerId: a.id, region: "FL", ageConfirmedAt: new Date(), whatnotAt: new Date() } });
+    await enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "FL" }, shop);
     await enterOrBonus(db, a.id, { intent: "enter" }, shop);
     await joinEmail(db, a, true);
     const round = await activeRound(db as never, new Date(), shop);
     await db.cardbitGiveawayRound.update({ where: { shop_day: { shop, day: round.day } }, data: { closesAt: new Date(Date.now() - 1000) } });
     await settleDueSiteRounds(db);
-    expect((await db.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } })).winnerId).toBeNull();
+    expect((await db.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } })).winnerId).toBe(a.id);
   });
 
   it("adds 1,000 leaderboard points per postcard, up to 7 a week", async () => {
