@@ -12,6 +12,7 @@ import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
+import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, tierFor, tierMix, tierRules, type TierRule } from "../store/tiers";
 
 type Tx = Prisma.TransactionClient;
@@ -472,7 +473,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     const shortTop = p.minTopPer100 != null && st.top < Math.ceil(((st.cards + 1) * p.minTopPer100) / 100);
     const improvement = Number.isFinite(gapBefore) ? gapBefore - gapAfter : 100;
     if (opts.build) {
-      // Build Mode: the band's bottom is ignored; the only EV check is the 112.5% loop ceiling (a card may go past
+      // Build Mode: the band's bottom is ignored; the only EV check is the loop ceiling (EV_CEILING) (a card may go past
       // it only if it moves an already-high pool back toward target). Packs fill evenly: fewest packs left first.
       if (after > EV_CEILING && !(before != null && gapAfter < gapBefore)) continue;
       const packsLeft = st.cards / Math.max(p.cardsPerPack, 1);
@@ -504,7 +505,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   const after = evPct(st.retail + value, st.cards + 1, p)!;
   const { lo, hi, aim } = evBand(p)!;
   const closer = before != null && Math.abs(after - aim) < Math.abs(before - aim);
-  if (opts.build) return after > EV_CEILING && !closer ? "Would push EV over 112.5%" : null;
+  if (opts.build) return after > EV_CEILING && !closer ? `Would push EV over ${evPctLabel(EV_CEILING)}` : null;
   if (after >= lo && after <= hi) return null;
   if (before == null || closer) return null;
   return after > hi ? "Would push EV above the band" : "Would pull EV below the band";
@@ -537,29 +538,34 @@ export function trimToBand<T extends { v: number }>(
   return kept;
 }
 
-// ---------- Buyback-loop margin (Trevor, Nov 27 2026) ----------
-// A pulled card can be sold back for 80% of its Poke-Collect retail, in Cardbits that get spent on more packs.
-// So for every 100 Cardbits a pack brings in, up to 0.8 × EV comes back as buyback Cardbits. Loop margin =
-// 100 − 0.8 × EV. Rule: at least 10%, target 10–15%, which means EV from 106.25% to 112.5%.
-// - No pack's EV band may reach past 112.5% (the ceiling), whatever its Target EV ± band says.
+// ---------- Buyback-loop margin (Trevor, Nov 27 2026; buyback 85% + 12% margin Dec 2 2026) ----------
+// A pulled card can be sold back for BUYBACK_SHARE (85%) of its Cardbit price, in Cardbits that get spent on more packs.
+// So for every 100 Cardbits a pack brings in, up to 0.85 × EV comes back as buyback Cardbits. Loop margin =
+// 100 − 0.85 × EV. Rule: at least 12%, target 12–15%, which means EV from 100% to about 103.5%.
+// - No pack's EV band may reach past the ceiling (≈103.53%), whatever its Target EV ± band says.
 // - The hourly auto-restock fixes a pack outside its band by ADDING Drafts only (lower-value Drafts if EV is
 //   too high, higher-value if too low), aiming at the target. Removing cards is staff-only (Reshuffle).
-export const LOOP_BUYBACK_SHARE = 0.8;
-export const LOOP_MARGIN_MIN = 10;
+export const LOOP_BUYBACK_SHARE = BUYBACK_SHARE;
+export const LOOP_MARGIN_MIN = 12;
 export const LOOP_MARGIN_TARGET_MAX = 15;
-/** Highest EV that still keeps the minimum loop margin: 112.5. */
+/** Highest EV that still keeps the minimum loop margin: ≈103.53. */
 export const EV_CEILING = (100 - LOOP_MARGIN_MIN) / LOOP_BUYBACK_SHARE;
-/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): 106.25. */
+/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): 100. */
 export const EV_LOOP_FLOOR = (100 - LOOP_MARGIN_TARGET_MAX) / LOOP_BUYBACK_SHARE;
+/** EV % for messages, e.g. "103.5%". */
+export const evPctLabel = (ev: number) => `${Math.round(ev * 10) / 10}%`;
 /** Buyback-loop margin % for an EV % (null when there's no EV). */
 export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.round((100 - LOOP_BUYBACK_SHARE * ev) * 100) / 100);
 
 /** A pack's working EV band: Target EV ± band, with the top cut at the loop ceiling. aim = where fixes head. */
 export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) {
   if (pack.targetEvPct == null) return null;
-  const hi = Math.min(pack.targetEvPct + pack.evBandPct, EV_CEILING);
-  const lo = Math.min(pack.targetEvPct - pack.evBandPct, hi);
-  return { lo, hi, aim: Math.min(pack.targetEvPct, hi), capped: pack.targetEvPct + pack.evBandPct > EV_CEILING };
+  // A Target EV saved under an older, higher ceiling (e.g. 109% from the 80% buyback days) works as the highest
+  // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
+  const target = Math.min(pack.targetEvPct, Math.floor(EV_CEILING));
+  const hi = Math.min(target + pack.evBandPct, EV_CEILING);
+  const lo = Math.min(target - pack.evBandPct, hi);
+  return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > EV_CEILING };
 }
 
 export type RebalanceCard = { id: string; v: number; key: string; language: string; era: string | null; setName: string; condition?: string | null };
@@ -685,7 +691,7 @@ const AUTO_KEY = "cardbit-site:auto-restock";
 // Pre-launch pool building: thousands of cards still to list, and EV-band routing left small packs (Gold,
 // Japanese, Wildcard) empty while Mystery/Booster took everything. With Build Mode on, Auto-Fill and Auto-Pick
 // spread cards evenly (the pack with the fewest packs left that the card's Pool Rules allow gets it) and ignore
-// the bottom of each EV band. The 112.5% buyback-loop ceiling still applies to every addition. Turn it off
+// the bottom of each EV band. The buyback-loop ceiling (EV_CEILING) still applies to every addition. Turn it off
 // before launch and Reshuffle each pack back into its band.
 const BUILD_KEY = "cardbit-site:build-mode";
 export async function buildModeOn(db: Db) {
@@ -780,7 +786,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   // Buyback-loop fix (Trevor, Nov 27 2026): a pack (Auto-Fill on) still outside its EV band after routing gets
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
-  // (never past the 112.5% ceiling). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
+  // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   // Prize pools with Auto-Fill on (Daily Spins, Spark Shop): top up each Fill Rule range from whatever no pack took,
   // oldest listing first. Packs always get first pick.
@@ -969,7 +975,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   const banned = new Map<string, Set<string>>();
   let todo = cands.filter((c) => valueOf.get(c.id)! > 0).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
   // Build Mode: a card no pack could take this pass (often a high card while pools are still empty or cheap)
-  // is tried again next pass, once cheaper cards have made room under the 112.5% ceiling. Stops when a pass adds nothing.
+  // is tried again next pass, once cheaper cards have made room under the EV_CEILING. Stops when a pass adds nothing.
   for (let pass = 0; pass < (build ? 25 : 6) && todo.length; pass++) {
     const snap = new Map(packs.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top }]));
     const round = new Map<string, SiteCopy[]>();
@@ -1325,11 +1331,11 @@ export async function stagedRestocks(db: PrismaClient) {
         cardsPerPack: p.cardsPerPack,
         priceBits: p.priceBits,
         ev: { targetPct: p.targetEvPct, bandPct: p.evBandPct, minTopPer100: p.minTopPer100, languages: p.languages, eras: p.eras, conditions: allowedConditions(p), needsRestock, autoDrafts: p.autoDrafts },
-        // Buyback-loop margin (Trevor, Nov 27): 100 − 0.8 × EV; at least 10%, target 10–15%.
+        // Buyback-loop margin: 100 − buyback share × EV; at least LOOP_MARGIN_MIN, target up to LOOP_MARGIN_TARGET_MAX.
         loop: prize
           ? null
           : {
-              buybackPct: LOOP_BUYBACK_SHARE * 100,
+              buybackPct: Math.round(LOOP_BUYBACK_SHARE * 100),
               minPct: LOOP_MARGIN_MIN,
               targetMaxPct: LOOP_MARGIN_TARGET_MAX,
               evCeilingPct: EV_CEILING,
@@ -1414,7 +1420,7 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   // Only the fields a form sends change (the EV form and the Pool Rules form save separately).
   if ("targetEvPct" in b) {
     data.targetEvPct = int(b.targetEvPct, 10, 500, "Target EV");
-    // Buyback-loop margin (Trevor, Nov 27): EV above 112.5% leaves under 10% margin. The band's top is cut there too.
+    // Buyback-loop margin: EV above EV_CEILING leaves under the minimum margin. The band's top is cut there too.
     if (!prize && data.targetEvPct != null && data.targetEvPct > EV_CEILING)
       throw new RestockError(`Target EV can be at most ${Math.floor(EV_CEILING)}% so the buyback loop keeps at least a ${LOOP_MARGIN_MIN}% margin.`);
     data.evBandPct = int(b.evBandPct, 1, 50, "EV band") ?? 5;

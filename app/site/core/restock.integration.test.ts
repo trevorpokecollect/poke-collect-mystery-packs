@@ -81,33 +81,33 @@ describe("restock helpers", () => {
     expect(routeCard(2_000, { ...english, language: "Japanese" }, [st(pack("en", 100, { languages: ["English"] }), 10, 9_000)])).toBeNull();
   });
 
-  it("Build Mode fills the pack with the fewest packs left, ignores the band's bottom, keeps the 112.5% ceiling", () => {
+  it("Build Mode fills the pack with the fewest packs left, ignores the band's bottom, keeps the loop EV ceiling", () => {
     const pack = (id: string, extra = {}) => ({
       id, title: id, priceBits: 1000, cardsPerPack: 1, active: true, sortOrder: 0, tierRules: null, createdAt: new Date(), updatedAt: new Date(),
-      targetEvPct: 109, evBandPct: 3, minTopPer100: null, languages: null, eras: null,
+      targetEvPct: 100, evBandPct: 3, minTopPer100: null, languages: null, eras: null,
       minValueBits: null as number | null, maxValueBits: null as number | null, typeCaps: null as unknown, tierMix: null, topTierMin: null, tiersAt: null, ...extra,
     }) as unknown as PoolState["pack"];
     const st = (p: PoolState["pack"], cards: number, retail: number): PoolState => ({ pack: p, cards, retail, top: 0, topTier: "Legendary" });
     const en = { language: "English", era: null, setName: "Modern Set" };
     // Big pool on target, small pool far below band. Normal routing: a cheap card fits the big one only.
-    const big = st(pack("big"), 400, 436_000); // EV 109
+    const big = st(pack("big"), 400, 400_000); // EV 100
     const small = st(pack("small"), 5, 3_000); // EV 60
     expect(routeCard(500, en, [big, small])?.pack.id).toBe("big");
     // Build Mode: the small pack gets it even though it lowers that pool's EV further.
     expect(routeCard(500, en, [big, small], { build: true })?.pack.id).toBe("small");
-    // Empty pools count as smallest; but a first card above 112.5% of the pack price can't seed it.
+    // Empty pools count as smallest; but a first card above the ~103.5% ceiling can't seed it.
     const empty = st(pack("empty"), 0, 0);
-    expect(routeCard(1_100, en, [big, empty], { build: true })?.pack.id).toBe("empty");
-    expect(routeCard(1_200, en, [empty], { build: true })).toBeNull();
-    // A card that would push a pool past 112.5% is refused (unless it brings an already-high pool down).
-    const near = st(pack("near"), 10, 11_200);
+    expect(routeCard(1_000, en, [big, empty], { build: true })?.pack.id).toBe("empty");
+    expect(routeCard(1_100, en, [empty], { build: true })).toBeNull();
+    // A card that would push a pool past the ceiling is refused (unless it brings an already-high pool down).
+    const near = st(pack("near"), 10, 10_300);
     expect(routeCard(2_000, en, [near], { build: true })).toBeNull();
     const over = st(pack("over"), 10, 13_000);
     expect(routeCard(1_000, en, [over], { build: true })?.pack.id).toBe("over");
     // Pool Rules still apply.
     expect(routeCard(500, { ...en, language: "Japanese" }, [st(pack("jp", { languages: ["English"] }), 0, 0)], { build: true })).toBeNull();
     // Batch trim: no bottom in Build Mode, ceiling kept.
-    const p = { targetEvPct: 109, evBandPct: 3, cardsPerPack: 1, priceBits: 1000 };
+    const p = { targetEvPct: 100, evBandPct: 3, cardsPerPack: 1, priceBits: 1000 };
     const cheap = [{ v: 200 }, { v: 300 }];
     expect(trimToBand(p, { cards: 0, retail: 0 }, cheap)).toEqual([]);
     expect(trimToBand(p, { cards: 0, retail: 0 }, cheap, { build: true })).toHaveLength(2);
@@ -177,43 +177,45 @@ describe("pool rules and auto tiers", () => {
 describe("buyback-loop margin", () => {
   const rc = (id: string, v: number, key = id) => ({ id, v, key, language: "English", era: null, setName: "Modern Set" });
   const pk = (extra = {}) => ({
-    id: "p", kind: "pack", targetEvPct: 109, evBandPct: 3, cardsPerPack: 1, priceBits: 1000, minTopPer100: null, tierRules: null,
+    id: "p", kind: "pack", targetEvPct: 100, evBandPct: 3, cardsPerPack: 1, priceBits: 1000, minTopPer100: null, tierRules: null,
     languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, ...extra,
   });
-  it("margin = 100 − 0.8 × EV; no band reaches past 112.5% EV", () => {
-    expect(EV_CEILING).toBe(112.5);
-    expect(loopMarginPct(114)).toBe(8.8);
-    expect(loopMarginPct(112.5)).toBe(10);
-    expect(loopMarginPct(106.25)).toBe(15);
+  it("margin = 100 − 0.85 × EV (85% buyback); no band reaches past ≈103.5% EV (12% margin)", () => {
+    expect(EV_CEILING).toBeCloseTo(103.53, 2);
+    expect(loopMarginPct(110)).toBe(6.5);
+    expect(loopMarginPct(EV_CEILING)).toBe(12);
+    expect(loopMarginPct(100)).toBe(15);
     expect(loopMarginPct(null)).toBeNull();
-    // Booster today: 110 ± 5 would allow 115; the top is cut at 112.5.
-    expect(evBand({ targetEvPct: 110, evBandPct: 5 })).toEqual({ lo: 105, hi: 112.5, aim: 110, capped: true });
-    expect(evBand({ targetEvPct: 109, evBandPct: 3 })).toEqual({ lo: 106, hi: 112, aim: 109, capped: false });
+    // 100 ± 5 would allow 105; the top is cut at the ceiling.
+    expect(evBand({ targetEvPct: 100, evBandPct: 5 })).toEqual({ lo: 95, hi: EV_CEILING, aim: 100, capped: true });
+    expect(evBand({ targetEvPct: 100, evBandPct: 3 })).toEqual({ lo: 97, hi: 103, aim: 100, capped: false });
+    // A Target saved under the old 80% rule (109%) works as the highest Target allowed now (103%).
+    expect(evBand({ targetEvPct: 109, evBandPct: 3 })).toEqual({ lo: 100, hi: EV_CEILING, aim: 103, capped: true });
     expect(evBand({ targetEvPct: null, evBandPct: 5 })).toBeNull();
   });
   it("plans adds first, removes only when adding can't help, and keeps the top tier", () => {
-    // 10 cards worth 11,400 → EV 114 (margin 8.8%). Cheap Drafts bring it down without removing anything.
-    const pool = [...Array.from({ length: 9 }, (_, i) => rc(`c${i}`, 1000)), rc("big", 2400)];
+    // 10 cards worth 10,500 → EV 105 (margin 10.75%). Cheap Drafts bring it down without removing anything.
+    const pool = [...Array.from({ length: 9 }, (_, i) => rc(`c${i}`, 1000)), rc("big", 1500)];
     const drafts = [rc("d1", 300), rc("d2", 200), rc("d3", 5000)];
     const a = planRebalance(pk(), pool, drafts, { allowRemove: true });
-    expect(a.before).toBe(114);
+    expect(a.before).toBe(105);
     expect(a.removes).toEqual([]);
     expect(a.adds.map((c) => c.id)).toEqual(["d1"]);
-    expect(a.after).toBeCloseTo(106.36, 1);
+    expect(a.after).toBeCloseTo(98.18, 1);
     expect(a.inBand).toBe(true);
     // No Drafts: add-only can't fix it; with removal allowed it takes out a card, never the only top-tier one.
     expect(planRebalance(pk(), pool, [], { allowRemove: false })).toMatchObject({ adds: [], removes: [], inBand: false });
     // Only taking out "big" (the only top-tier card) would lower EV, so it stays and the plan says it can't fix it.
-    const ladder = { tierRules: [{ name: "Common", min: 0 }, { name: "Legendary", min: 2400 }] };
+    const ladder = { tierRules: [{ name: "Common", min: 0 }, { name: "Legendary", min: 1500 }] };
     expect(planRebalance(pk(ladder), pool, [], { allowRemove: true })).toMatchObject({ removes: [], inBand: false });
     // With a second high card, that one goes instead.
-    // 18 × 1,000 + 2,600 + top-tier 3,000 = EV 118; taking out the 2,600 lands at 110.5.
-    const pool2 = [...Array.from({ length: 18 }, (_, i) => rc(`m${i}`, 1000)), rc("hi2", 2600), rc("big", 3000)];
-    const b = planRebalance(pk({ tierRules: [{ name: "Common", min: 0 }, { name: "Legendary", min: 3000 }] }), pool2, [], { allowRemove: true });
+    // 18 × 1,000 + 1,500 + top-tier 1,550 = EV 105.25; taking out the 1,500 lands at 102.9.
+    const pool2 = [...Array.from({ length: 18 }, (_, i) => rc(`m${i}`, 1000)), rc("hi2", 1500), rc("big", 1550)];
+    const b = planRebalance(pk({ tierRules: [{ name: "Common", min: 0 }, { name: "Legendary", min: 1550 }] }), pool2, [], { allowRemove: true });
     expect(b.removes.map((c) => c.id)).toEqual(["hi2"]);
     expect(b.inBand).toBe(true);
     // Too low: a high-value Draft lifts it; Pool Rules still apply (max value blocks the 5,000).
-    const low = Array.from({ length: 10 }, (_, i) => rc(`l${i}`, 900));
+    const low = Array.from({ length: 30 }, (_, i) => rc(`l${i}`, 900));
     const up = planRebalance(pk(), low, drafts, { allowRemove: false });
     expect(up.adds.map((c) => c.id)).toContain("d3");
     expect(up.removes).toEqual([]);
@@ -264,7 +266,7 @@ describe("allowed conditions (Gold + Wildcard take played cards)", () => {
   });
   it("routes a played card only to a pack that takes it", () => {
     const pack = (id: string, conditions: string[] | null) =>
-      ({ pack: { id, kind: "pack", targetEvPct: 110, evBandPct: 10, cardsPerPack: 1, priceBits: 1000, languages: null, eras: null, conditions, minValueBits: null, maxValueBits: null, typeCaps: null, tierRules: null, minTopPer100: null }, cards: 10, retail: 11_000, top: 0, topTier: "Legendary" }) as unknown as PoolState;
+      ({ pack: { id, kind: "pack", targetEvPct: 100, evBandPct: 10, cardsPerPack: 1, priceBits: 1000, languages: null, eras: null, conditions, minValueBits: null, maxValueBits: null, typeCaps: null, tierRules: null, minTopPer100: null }, cards: 10, retail: 10_000, top: 0, topTier: "Legendary" }) as unknown as PoolState;
     const mystery = pack("cobalt", ["Near Mint"]);
     const gold = pack("gold", null);
     const lp = { language: "English", era: null, setName: "Paldea Evolved", condition: "Lightly Played" };
@@ -610,10 +612,10 @@ describe.skipIf(!url)("verified restocks", () => {
   it("Build Mode: Auto-Pick seeds an empty pool with cheap cards first, then fits high cards under the ceiling", async () => {
     const pack = await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } });
     const price = pack.priceBits / pack.cardsPerPack;
-    await savePackEv(db, "cobalt", { targetEvPct: 109, evBandPct: 3 });
-    // Empty pool. One card at 2× price, six at 0.9× price: average ≈ 1.06× price, under the 112.5% ceiling.
+    await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 3 });
+    // Empty pool. One card at 2× price, six at 0.8× price: average ≈ 0.97× price, under the ≈103.5% ceiling.
     const high = await stock("BuildHigh", 1, Math.round(price * 2));
-    const cheap = await stock("BuildCheap", 6, Math.round(price * 0.9));
+    const cheap = await stock("BuildCheap", 6, Math.round(price * 0.8));
     expect(await buildModeOn(db)).toBe(false);
     await setBuildMode(db, true, "t");
     expect(await buildModeOn(db)).toBe(true);
@@ -622,7 +624,7 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(r.staged).toBe(7);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: high[0].id } })).restockId).not.toBeNull();
     for (const c of cheap) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).restockId).not.toBeNull();
-    expect(r.packs[0].evAfterPct!).toBeLessThanOrEqual(112.5);
+    expect(r.packs[0].evAfterPct!).toBeLessThanOrEqual(EV_CEILING);
     await setBuildMode(db, false, "t");
     expect(await buildModeOn(db)).toBe(false);
   });
@@ -663,9 +665,9 @@ describe.skipIf(!url)("verified restocks", () => {
   });
 
   it("enforces pool rules at staging and re-ranks tiers at each restock; a pull keeps its tier", async () => {
-    await savePackEv(db, "cobalt", { targetEvPct: 110, evBandPct: 10 });
+    await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 10 });
     await savePackEv(db, "cobalt", { languages: ["English", "Japanese"], minValueBits: 100, maxValueBits: 50_000, typeCaps: { Japanese: 40 }, tierMix: [50, 25, 15, 8, 2], topTierMin: null });
-    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).toMatchObject({ targetEvPct: 110, evBandPct: 10, minValueBits: 100 }); // rules save keeps EV
+    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).toMatchObject({ targetEvPct: 100, evBandPct: 10, minValueBits: 100 }); // rules save keeps EV
     await expect(savePackEv(db, "cobalt", { tierMix: [50, 25, 15, 8, 0] })).rejects.toThrow(RestockError);
     await expect(savePackEv(db, "cobalt", { minValueBits: 900, maxValueBits: 100 })).rejects.toThrow(RestockError);
     const low = await stock("Lowball", 1, 50);
@@ -723,8 +725,8 @@ describe.skipIf(!url)("verified restocks", () => {
       await expect(savePackEv(db, "amethyst", { conditions: ["Mint"] })).rejects.toThrow(RestockError);
       const view = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
       expect(view.ev.conditions).toEqual(["Near Mint", "Lightly Played"]);
-      await savePackEv(db, "gold", { targetEvPct: 105, evBandPct: 5 });
-      await savePackEv(db, "cobalt", { targetEvPct: 105, evBandPct: 5 });
+      await savePackEv(db, "gold", { targetEvPct: 100, evBandPct: 5 });
+      await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 5 });
       const guide = await listingGuide(db);
       expect(guide.playedLine).toBe("Played cards: Lightly Played → Mystery Pack, Gold Pack; Moderately Played, Heavily Played, Damaged → Gold Pack.");
       expect(guide.playedPacks).toEqual(["Mystery Pack", "Gold Pack"]);
@@ -735,27 +737,31 @@ describe.skipIf(!url)("verified restocks", () => {
   });
 
   it("Target EV can't pass the loop ceiling; Reshuffle previews, then publishes one version; hourly fix only adds", async () => {
-    await expect(savePackEv(db, "cobalt", { targetEvPct: 115, evBandPct: 5 })).rejects.toThrow(/at most 112%/);
-    await savePackEv(db, "cobalt", { targetEvPct: 110, evBandPct: 5 });
-    // Pool: 10 cards, EV 120 → margin 4%.
+    await expect(savePackEv(db, "cobalt", { targetEvPct: 104, evBandPct: 5 })).rejects.toThrow(/at most 103% so the buyback loop keeps at least a 12% margin/);
+    await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 5 });
+    // Pool: 10 cards, EV 105.8 → margin ≈10.07% (under the 12% minimum at 85% buyback).
     const base = await stock("LoopBase", 7, 1000);
-    const mid = await stock("LoopMid", 2, 1500);
-    const chase = await stock("LoopChase", 1, 2000);
+    const mid = await stock("LoopMid", 2, 1150);
+    const chase = await stock("LoopChase", 1, 1280);
     await stageRestock(db, "t", "cobalt", [...base, ...mid, ...chase].map((c) => c.id), "add");
     await publishRestock(db, "t", "cobalt");
     let v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
-    expect(v.now.evPct).toBe(120);
-    expect(v.loop).toMatchObject({ marginNowPct: 4, minPct: 10, evCeilingPct: 112.5, band: { lo: 105, hi: 112.5, aim: 110, capped: true }, draftsCanFix: false });
+    expect(v.now.evPct).toBeCloseTo(105.8, 5);
+    expect(v.loop).toMatchObject({ buybackPct: 85, minPct: 12, evCeilingPct: EV_CEILING, band: { lo: 95, hi: EV_CEILING, aim: 100, capped: true }, draftsCanFix: false });
+    expect(v.loop!.marginNowPct!).toBeCloseTo(10.07, 2);
     // Reshuffle with no Drafts: preview takes a card out (not the chase); nothing changes until applied.
     const prev = await reshufflePack(db, "t", "cobalt", false);
-    expect(prev).toMatchObject({ applied: false, evBefore: 120, evAfter: 112.5, marginAfter: 10, adds: [], inBand: true });
+    expect(prev).toMatchObject({ applied: false, adds: [], inBand: true });
+    expect(prev.evBefore!).toBeCloseTo(105.8, 5);
+    expect(prev.evAfter!).toBeCloseTo(103.5, 5);
+    expect(prev.marginAfter!).toBeGreaterThanOrEqual(12);
     expect(prev.removes.map((r) => r.id).sort()).toEqual(mid.map((c) => c.id).sort());
     expect(prev.removes.map((r) => r.id)).not.toContain(chase[0].id);
     expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(10);
     const done = await reshufflePack(db, "t", "cobalt", true);
     expect(done).toMatchObject({ applied: true, version: 3 });
-    expect(done.evAfter!).toBeLessThanOrEqual(112.5);
-    expect(done.marginAfter!).toBeGreaterThanOrEqual(10);
+    expect(done.evAfter!).toBeLessThanOrEqual(EV_CEILING);
+    expect(done.marginAfter!).toBeGreaterThanOrEqual(12);
     const v3 = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: 3 } });
     expect(v3).toMatchObject({ note: "Reshuffle", auto: false });
     expect((v3.removeIds as string[]).length).toBe(prev.removes.length);
@@ -768,7 +774,7 @@ describe.skipIf(!url)("verified restocks", () => {
     await stageRestock(db, "t", "cobalt", hot.map((c) => c.id), "add");
     await publishRestock(db, "t", "cobalt");
     const evHot = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!;
-    expect(evHot).toBeGreaterThan(112.5);
+    expect(evHot).toBeGreaterThan(EV_CEILING);
     await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { createdAt: old } });
     const cheap = await stock("LoopCheap", 6, 400);
     await db.siteCopy.updateMany({ where: { id: { in: cheap.map((c) => c.id) } }, data: { createdAt: old } });
@@ -778,8 +784,8 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(run.ran).toBe(true);
     for (const c of poolBefore) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("POOLED");
     v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
-    expect(v.now.evPct!).toBeLessThanOrEqual(112.5);
-    expect(v.now.evPct!).toBeGreaterThanOrEqual(105);
+    expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    expect(v.now.evPct!).toBeGreaterThanOrEqual(95);
   });
 
   it("flags pools outside their EV band and suggests Draft cards that bring them back", async () => {
@@ -798,7 +804,7 @@ describe.skipIf(!url)("verified restocks", () => {
   });
 
   it("listing guide: per-pack needs and Drafts no pack can take", async () => {
-    await savePackEv(db, "cobalt", { targetEvPct: 110, evBandPct: 5 });
+    await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 5 });
     const base = await stock("GuideBase", 10, 500);
     await stageRestock(db, "t", "cobalt", base.map((c) => c.id), "add");
     await publishRestock(db, "t", "cobalt");

@@ -1607,7 +1607,7 @@
     const faq = [
       ['How Do I Open a Pack?','Choose an Edition to See Its Cards, Pull Odds and Price in Cardbits. Open the Pack, Skip to the Results or Replay the Reveal from My Vault.'],
       ['Where Are My Cards?','My Vault Shows Your Individual Copies, Their Current Status, and the Openings They Came from. A Bought Single Goes Straight to Your Vault.'],
-      ['Can I Sell Back a Single?', 'Yes. Shop Singles Charges Full Poke-Collect Retail. Open the Card in My Vault to See Its 80% Buyback Offer and Choose Sell Back.'],
+      ['Can I Sell Back a Single?', 'Yes. Shop Singles Charges Full Poke-Collect Retail. Open the Card in My Vault to See Its Buyback Offer in Cardbits and Choose Sell Back.'],
       ['What Can I Do with a Pull?','Keep the Card in My Vault, Request Delivery or Accept an Available Buyback Offer in Cardbits.'],
       ['How Does Shipping Work?','In My Vault, Choose the Cards You Want Delivered Together. Review the Destination, Shipping Charge and Any Applicable Tax Before Confirming.'],
       ['What Happens If I Replay?','The Opening Displays Your Previously Assigned Copies in the Same Order. Replays Carry No Cardbits Charge.']

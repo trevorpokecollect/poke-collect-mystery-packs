@@ -750,7 +750,7 @@
 
   /* ================= Scene 4: How It Works (interactive) ================= */
   // Banner 4 follows one Mystery Pack pull end to end: Nidoking IR, 151 #174 (~$17.30 market, Rare in a $10 pack).
-  // Sell offer = 80% buyback = 1,384 Cardbits. Retail is never shown.
+  // Sell offer shown in the demo scene = 1,384 Cardbits (illustrative). Retail is never shown.
   const HOW_CARD = 'card-mystery-nidoking-151-174.webp', HOW_TIER = 2, HOW_SELL = 1384;
   function howScene(art, slide) {
     const L = Latch(), fx = Fx();

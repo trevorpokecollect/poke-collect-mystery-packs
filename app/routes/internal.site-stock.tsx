@@ -14,7 +14,7 @@
 //      {intent:"pack-reshuffle", packId, apply?} previews (apply false) or publishes (apply true) a Reshuffle: adds Drafts
 //        and, only if adding can't, takes pooled cards out so EV lands in band (loop margin ≥ 10%); new pool version
 //      {intent:"build-mode", on} Build Mode for pre-launch pool building: Auto-Fill/Auto-Pick fill the pack with the
-//        fewest packs left first and ignore the bottom of EV bands (112.5% ceiling still applies); "restocks" returns buildMode
+//        fewest packs left first and ignore the bottom of EV bands (loop EV ceiling still applies); "restocks" returns buildMode
 //      "restocks" also returns guide: what cards to list (per pack + overall, Nov 29 2026)
 //      {intent:"pack-empty", packId} sends every card in that pack's pool back to Draft (published "Pool Reset" version)
 //      {intent:"auto-restock-run"} runs the hourly automatic restock now (buybacks + listed Drafts for Auto-Fill packs)
@@ -98,7 +98,7 @@ export async function action({ request }: ActionFunctionArgs) {
           { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db) },
           { headers: { "Cache-Control": "no-store" } },
         );
-      // Build Mode (Trevor, Nov 28 2026): pre-launch even fill; band bottom ignored, 112.5% ceiling kept.
+      // Build Mode (Trevor, Nov 28 2026): pre-launch even fill; band bottom ignored, loop EV ceiling kept.
       case "build-mode":
         return Response.json({ ok: true, ...(await setBuildMode(db, b.on === true, actor)) });
       case "restock-unstage":

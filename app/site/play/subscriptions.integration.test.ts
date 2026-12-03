@@ -144,7 +144,7 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     });
     expect(await handleCoinflowSubscriptionEvent(db, { eventType: "Refund", data: { paymentId: "pay_v" } }, env)).toBe("refund:cards_1");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).status).toBe("DRAFT");
-    expect(await balanceOf(db, customerId)).toBe(850); // 6,000 buyback for 5,150 owed
+    expect(await balanceOf(db, customerId)).toBe(1225); // 6,375 buyback (85% of 7,500) for 5,150 owed
     const p = await db.siteSubscriptionPayment.findFirstOrThrow({ where: { paymentId: "pay_v" } });
     expect([p.clawedBits, p.owedBits]).toEqual([5150, 0]);
   });

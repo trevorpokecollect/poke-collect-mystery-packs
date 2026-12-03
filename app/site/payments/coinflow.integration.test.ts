@@ -138,7 +138,7 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
     const demo = await vaultCard(6, 900, { demo: true });
     const newest = await vaultCard(7, 300);
     const ev = { eventType: "Refund", data: { refundId: "ref_v", paymentId: "pay_v", totals: { subtotal: { cents: 1000 } } } };
-    // 1,000 refunded: 100 from the balance, 900 owed. Buyback offers: newest 240 (80% of 300), then 350 (price feed), then 400 → 990, 90 extra back
+    // 1,000 refunded: 100 from the balance, 900 owed. Buyback offers: newest 255 (85% of 300), then 350 (price feed), then 425 (85% of 500) → 1,030, 130 extra back
     expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded:cards_3");
     expect(await handleCoinflowEvent({ db }, ev)).toBe("replay");
     const st = async (id: string) => (await db.siteCopy.findUniqueOrThrow({ where: { id } }));
@@ -146,13 +146,13 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
     for (const c of [unpriced]) expect((await st(c.id)).status).toBe("VAULTED");
     expect((await st(shipping.id)).status).toBe("SHIP_LOCKED");
     expect((await st(demo.id)).ownerId).toBe(customerId);
-    expect(await balanceOf(db, customerId)).toBe(90);
+    expect(await balanceOf(db, customerId)).toBe(130);
     const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
     expect([after.status, after.clawedBits, after.owedBits]).toEqual(["REFUNDED", 1000, 0]);
     expect(await db.siteCopyEvent.count({ where: { actor: "system:refund", toStatus: "DRAFT" } })).toBe(3);
     const log = await db.siteStaffAction.findMany({ where: { action: "auto_reclaim", customerId } });
     expect(log).toHaveLength(1);
-    expect(log[0].detail).toMatchObject({ cards: 3, recoveredBits: 900, creditedBits: 90, owedLeft: 0 });
+    expect(log[0].detail).toMatchObject({ cards: 3, recoveredBits: 900, creditedBits: 130, owedLeft: 0 });
   });
 
   it("with too few vault cards the rest stays owed", async () => {
@@ -161,9 +161,9 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
     await db.$executeRaw`UPDATE "SiteWallet" SET balance = 0 WHERE "customerId" = ${customerId}`;
     await vaultCard(1, 250);
     const ev = { eventType: "Refund", data: { refundId: "ref_f", paymentId: "pay_f", totals: { subtotal: { cents: 1000 } } } };
-    expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded:owed_800:cards_1");
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded:owed_787:cards_1");
     const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
-    expect([after.clawedBits, after.owedBits]).toEqual([200, 800]);
+    expect([after.clawedBits, after.owedBits]).toEqual([213, 787]); // 85% of 250 = 212.5 → 213
     expect(await balanceOf(db, customerId)).toBe(0);
   });
 
@@ -171,13 +171,13 @@ describe.skipIf(!url)("coinflow top-up ledger", () => {
     const t = await newTopup(1000);
     await handleCoinflowEvent({ db }, settled(t.id, 1000, "pay_cv"));
     await db.$executeRaw`UPDATE "SiteWallet" SET balance = 200 WHERE "customerId" = ${customerId}`;
-    const c = await vaultCard(1, 1000); // buyback 800
+    const c = await vaultCard(1, 1000); // buyback 850
     expect(await handleCoinflowEvent({ db }, { eventType: "Card Payment Chargeback Opened", data: { id: "pay_cv" } })).toBe("chargeback:cards_1");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("DRAFT");
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: customerId } })).frozenAt).not.toBeNull();
-    expect(await balanceOf(db, customerId)).toBe(0);
+    expect(await balanceOf(db, customerId)).toBe(50); // the card's 850 covered the 800 owed; 50 back
     expect(await handleCoinflowEvent({ db }, { eventType: "Card Payment Chargeback Won", data: { id: "pay_cv" } })).toBe("chargeback_won");
-    expect(await balanceOf(db, customerId)).toBe(1000); // 200 clawed + 800 card value
+    expect(await balanceOf(db, customerId)).toBe(1050); // 50 left after the clawback + 200 clawed + 800 recovered from the card
     const after = await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } });
     expect([after.status, after.clawedBits, after.owedBits]).toEqual(["CHARGEBACK_WON", 0, 0]);
   });

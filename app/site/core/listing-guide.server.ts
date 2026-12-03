@@ -1,7 +1,7 @@
 /**
  * Listing guide (Trevor, Nov 29 2026): tells staff what kinds of cards to list, from what is in the pools now.
  * Per pack: which languages/eras and value range it takes, the value a single card needs to fit right now (EV band,
- * or the 112.5% ceiling in Build Mode), roughly how many cards would bring EV to target, short tiers and full mix
+ * or the loop EV ceiling in Build Mode), roughly how many cards would bring EV to target, short tiers and full mix
  * caps. Overall: the same per card type (English/Japanese × Modern/Vintage), plus listed Drafts no pack can take.
  * Internal only: EV and values are staff data, never shown to customers.
  */
@@ -90,7 +90,7 @@ function clip(lo: number, hi: number | null, p: GuidePack): Window | null {
 
 /**
  * What one pack needs, from its pooled cards and their values (Poke-Collect retail in Cardbits). Pure.
- * The single-card window matches routeCard: in band, or closer to the aim than now (Build Mode: under the 112.5%
+ * The single-card window matches routeCard: in band, or closer to the aim than now (Build Mode: under the loop EV
  * ceiling or closer). An empty pool must land inside the band with its first card.
  */
 export function packNeeds(p: GuidePack, pool: Card[], values: (number | null)[], opts: { build?: boolean } = {}): PackNeeds {
