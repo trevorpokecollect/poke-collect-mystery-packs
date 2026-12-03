@@ -101,4 +101,13 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
     expect(week.you).toEqual({ rank: 1, score: 7000 });
     expect((await siteWeeklyStandings(db, a.id, new Date("2026-12-15T12:00:00Z"))).you).toBeNull();
   });
+  it("counts only pack spending from launch (Fri Dec 4 2026, 5 PM CT) in the short first Week", async () => {
+    const pack = (customerId: string, delta: number, createdAt: string, ref: string) =>
+      db.siteLedger.create({ data: { customerId, delta, balanceAfter: 0, kind: "PACK", ref, idempotencyKey: ref, createdAt: new Date(createdAt) } });
+    await pack(a.id, -5000, "2026-12-02T20:00:00Z", "pre-launch-test"); // staff test before launch
+    await pack(a.id, -1200, "2026-12-04T23:30:00Z", "launch-a");
+    await pack(b.id, -3500, "2026-12-05T15:00:00Z", "launch-b");
+    const week = await siteWeeklyStandings(db, a.id, new Date("2026-12-06T12:00:00Z"));
+    expect(week.you).toEqual({ rank: 2, score: 1200 });
+  });
 });

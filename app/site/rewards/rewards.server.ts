@@ -129,10 +129,16 @@ export const alias = (customerId: string) =>
  * Central), net of refunds of those openings, plus Mail-In postcard points. Demo openings never count.
  * Prizes are not paid here.
  */
+/** Official Rules A2: the Program Period starts Fri Dec 4 2026, 5:00 PM CT (Trevor, Dec 3 2026). */
+export const PROGRAM_START = new Date("2026-12-04T23:00:00Z");
+
 export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | null, at = new Date()) {
   const { start, end } = weekWindow(at);
+  // Official Rules A2/D1: the first Week starts with the Program Period (launch), so spending before it
+  // (staff tests) never counts. Mail-In points stay keyed by the Week's Monday start.
+  const from = start < PROGRAM_START ? PROGRAM_START : start;
   const debits = await db.siteLedger.findMany({
-    where: { kind: "PACK", createdAt: { gte: start, lt: end }, ref: { not: null } },
+    where: { kind: "PACK", createdAt: { gte: from, lt: end }, ref: { not: null } },
     select: { customerId: true, delta: true, ref: true },
   });
   const refs = [...new Set(debits.map((d) => d.ref!))];
