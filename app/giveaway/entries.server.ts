@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { newSeed } from "./draw";
-import { drawWindow, isSocial, paidEntries, SOCIAL, STATES } from "./rules";
+import { drawWindow, giveawayRegionOk, isSocial, paidEntries, SOCIAL } from "./rules";
 
 export type Tx = Prisma.TransactionClient;
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -121,9 +121,9 @@ export async function enterOrBonus(
     if (body.intent === "whatnot") {
       if (!person) {
         const region = String(body.region ?? "");
-        if (body.adult !== true || !STATES.includes(region))
+        if (body.adult !== true || !giveawayRegionOk(region))
           throw Error(
-            "Confirm you are 18 or older and select your US state or DC.",
+            "Confirm you are 18 or older and select your US state or DC. Florida residents can't enter.",
           );
         const referrer =
           typeof body.ref === "string" && /^[a-f0-9-]{36}$/i.test(body.ref)

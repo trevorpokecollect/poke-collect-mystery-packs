@@ -572,6 +572,8 @@ writeFileSync(join(outPartials, 'policies.html'), patch('policies.html', await s
   }
   html = html.replace('Email Marketing Must Be Enabled.', 'Cardbit Email News Must Be On (Welcome Rewards).');
   html = html.replace('Enable Email Marketing in Your Cardbit Account to Unlock Entry.', 'Join Cardbit Email News in Welcome Rewards to Unlock Entry.').replace('>Email Preferences<', '>Join Email News<');
+  // Official Rules A3 (Dec 2 2026): Florida residents are excluded from every promotion.
+  html = html.replace('<option value="FL">FL</option>', '');
   if (!html.includes('data-cbg-dialog') || /apps\/packs|account_login|customer_authentication/.test(html)) throw new Error('giveaway: unported markup');
   writeFileSync(join(outPartials, 'giveaway.html'), html.trim() + '\n');
 }

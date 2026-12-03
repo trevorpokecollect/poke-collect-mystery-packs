@@ -14,7 +14,7 @@ import { applyLedger } from "../core/ledger.server";
 import { settleFounding } from "../waitlist/waitlist.server";
 import { activeRound, lockDesk, post, sha } from "../../giveaway/entries.server";
 import { drawWinners, snapshotHash } from "../../giveaway/draw";
-import { drawWindow, giveawayTotals, paidEntries, PRIZE, rulesLink, STATES } from "../../giveaway/rules";
+import { drawWindow, giveawayRegionOk, giveawayTotals, paidEntries, PRIZE, rulesLink, STATES } from "../../giveaway/rules";
 
 export const SITE_GIVEAWAY_SHOP = "cardbit-site";
 export const WELCOME = { email: 200, sms: 300 } as const;
@@ -153,8 +153,8 @@ export async function giveawayHeld(db: PrismaClient | Tx, customer: SiteCustomer
 }
 
 /**
- * Close every elapsed site round: snapshot eligible entrants (email-subscribed, Whatnot visited,
- * not held, account not frozen), draw with the committed seed, and credit the winner's site wallet
+ * Close every elapsed site round: snapshot eligible entrants (online: email-subscribed + Whatnot visited;
+ * Mail-In: neither; everyone: not held, account open, not in an excluded state), draw with the committed seed, and credit the winner's site wallet
  * in the same transaction. Runs lazily from the giveaway API; does nothing while entries are off.
  */
 export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Date()) {
@@ -174,18 +174,26 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
         const row = await tx.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } });
         if (row.closedAt || row.closesAt > clock()) return false;
         const events = await tx.cardbitGiveawayEvent.findMany({ where: { shop, day: round.day } });
-        const ids = [...new Set(events.filter((e) => e.kind === "daily" && !e.voided).map((e) => e.customerId))];
+        const ids = [...new Set(events.filter((e) => !e.voided && (e.kind === "daily" || e.kind === "mail-in")).map((e) => e.customerId))];
         const [people, marketing, customers] = await Promise.all([
-          tx.cardbitGiveawayPerson.findMany({ where: { shop, customerId: { in: ids }, held: false, whatnotAt: { not: null } } }),
+          tx.cardbitGiveawayPerson.findMany({ where: { shop, customerId: { in: ids }, held: false } }),
           tx.siteMarketing.findMany({ where: { customerId: { in: ids } } }),
           tx.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, frozenAt: true, closedAt: true } }),
         ]);
         const subscribed = new Set(marketing.filter(emailOn).map((m) => m.customerId));
         const active = new Set(customers.filter((c) => !c.frozenAt && !c.closedAt).map((c) => c.id));
-        const eligible = people.filter((p) => subscribed.has(p.customerId) && active.has(p.customerId));
-        const byId = new Map(eligible.map((p) => [p.customerId, p.code]));
-        const tickets = giveawayTotals(events, new Set(byId.keys()))
-          .map((t) => ({ entrantId: byId.get(t.entrantId)!, entries: t.entries }))
+        // Official Rules A3 + B2/B3: everyone must be active, not held and outside the excluded states. Online
+        // entries also need the Whatnot visit and email news at the drawing; Mail-In entries need neither.
+        const allowed = people.filter((p) => active.has(p.customerId) && giveawayRegionOk(p.region));
+        const online = new Set(allowed.filter((p) => p.whatnotAt && subscribed.has(p.customerId)).map((p) => p.customerId));
+        const byId = new Map(allowed.map((p) => [p.customerId, p.code]));
+        const merged = new Map<string, number>();
+        for (const t of giveawayTotals(events.filter((e) => e.kind !== "mail-in"), online)) merged.set(t.entrantId, t.entries);
+        for (const e of events)
+          if (e.kind === "mail-in" && !e.voided && byId.has(e.customerId)) merged.set(e.customerId, (merged.get(e.customerId) ?? 0) + e.entries);
+        const eligible = allowed.filter((p) => merged.has(p.customerId));
+        const tickets = [...merged]
+          .map(([customerId, entries]) => ({ entrantId: byId.get(customerId)!, entries }))
           .sort((a, b) => a.entrantId.localeCompare(b.entrantId));
         const total = tickets.reduce((n, x) => n + x.entries, 0);
         if (!Number.isSafeInteger(total) || total > 2147483647) throw Error("Entry count requires review.");

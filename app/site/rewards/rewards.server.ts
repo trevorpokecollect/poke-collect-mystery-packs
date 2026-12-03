@@ -2,6 +2,7 @@
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
 import { profileLinks } from "../engage/profiles.server";
+import { mailInPoints } from "../promos/mail-in.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -125,7 +126,8 @@ export const alias = (customerId: string) =>
 
 /**
  * Weekly Leaderboard for the site: Cardbits spent on paid pack openings this week (Monday to Sunday,
- * Central), net of refunds of those openings. Demo openings never count. Prizes are not paid here.
+ * Central), net of refunds of those openings, plus Mail-In postcard points. Demo openings never count.
+ * Prizes are not paid here.
  */
 export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | null, at = new Date()) {
   const { start, end } = weekWindow(at);
@@ -142,6 +144,8 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   const totals = new Map<string, number>();
   for (const d of debits) if (!demoIds.has(d.ref!)) totals.set(d.customerId, (totals.get(d.customerId) ?? 0) - d.delta);
   for (const r of refunds) if (totals.has(r.customerId)) totals.set(r.customerId, totals.get(r.customerId)! - r.delta);
+  // Official Rules D2: 1,000 points per accepted Mail-In postcard logged this week.
+  for (const [customerId, points] of await mailInPoints(db, start)) totals.set(customerId, (totals.get(customerId) ?? 0) + points);
   const ranked = [...totals]
     .map(([customerId, score]) => ({ customerId, score }))
     .filter((r) => r.score > 0)

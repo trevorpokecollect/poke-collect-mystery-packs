@@ -722,6 +722,29 @@ model CardbitGiveawayEvent {
   @@index([shop, day, customerId])
 }
 
+/// Mail-in (no purchase necessary) postcards for the Official Rules promotions. Staff log every
+/// postcard they open, accepted or rejected (Official Rules A5). promo: giveaway | leaderboard | spin.
+/// period = draw day (giveaway), week start ISO (leaderboard) or Cardbit day (spin).
+model CardbitMailIn {
+  id           String   @id @default(cuid())
+  shop         String
+  ref          String
+  customerId   String?
+  promo        String
+  period       String
+  receivedOn   String
+  postmarkedOn String?
+  region       String?
+  value        Int      @default(0)
+  status       String
+  reason       String?
+  spinId       String?
+  actor        String
+  createdAt    DateTime @default(now())
+  @@unique([shop, ref])
+  @@index([shop, promo, period, customerId])
+}
+
 model CardbitGiveawayAudit {
   id String @id @default(cuid())
   shop String

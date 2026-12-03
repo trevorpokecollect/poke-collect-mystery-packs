@@ -132,7 +132,9 @@ export async function customerView(
 export async function ownerView(
   db: PrismaClient,
   input: Record<string, unknown>,
+  store: string = shop,
 ) {
+  const shop = store; // The Shopify store by default; cardbit.com passes its own key.
   const now = drawWindow(new Date());
   const day =
     typeof input.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.day)
@@ -212,10 +214,12 @@ export async function manage(
   db: PrismaClient,
   actor: string,
   input: Record<string, unknown>,
+  store: string = shop,
 ) {
+  const shop = store; // The Shopify store by default; cardbit.com passes its own key.
   const intent = String(input.intent);
   await db.$transaction(async (tx) => {
-    await lockDesk(tx);
+    await lockDesk(tx, shop);
     let detail = "";
     if (intent === "settings") {
       const rulesUrl = rulesLink(input.rulesUrl),
@@ -239,7 +243,7 @@ export async function manage(
         create: { shop, ...data },
         update: data,
       });
-      if (enabled) await activeRound(tx, new Date());
+      if (enabled) await activeRound(tx, new Date(), shop);
       detail = JSON.stringify(data);
     } else if (intent === "hold" || intent === "release") {
       const customerId = String(input.customerId ?? ""),
@@ -278,7 +282,7 @@ export async function manage(
         where: { shop },
       });
       if (!cfg?.enabled) throw Error("The daily giveaway is paused.");
-      await activeRound(tx, new Date());
+      await activeRound(tx, new Date(), shop);
       const prior = await tx.cardbitGiveawayEvent.findUnique({
         where: { shop_key: { shop, key: "desk:" + token } },
       });
@@ -300,7 +304,7 @@ export async function manage(
         entries: n,
         actor,
         note: reason,
-      });
+      }, shop);
       detail = customerId + " " + n + " " + reason;
     } else throw Error("Choose a giveaway management action.");
     await tx.cardbitGiveawayAudit.create({
@@ -312,7 +316,9 @@ export async function manage(
 export async function entryExport(
   db: PrismaClient,
   input: Record<string, unknown>,
+  store: string = shop,
 ) {
+  const shop = store; // The Shopify store by default; cardbit.com passes its own key.
   const day = String(input.day ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Error("Select a draw date.");
   const cursor =
