@@ -125,9 +125,11 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 .cb-nav-icon.cb-ic-host .cb-ic{filter:none;opacity:1}
 .cb-navlink[aria-current="page"] .cb-nav-icon.cb-ic-host .cb-ic{filter:drop-shadow(0 0 5px #00e6e199)}
 .cb-nav-passlink .cb-nav-icon.cb-ic-host .cb-ic{filter:drop-shadow(0 0 4px #ffb65c66)}
-/* Back to Results on a pulled card's page (Dec 3 2026; phones and desktop). */
-.cb-back-results{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:14px 0 4px max(16px,5vw);padding:0 16px 0 10px;border:1px solid #2c4a4e;border-radius:999px;
-  background:#12201f;color:#e9fbfa;font:800 14px/1 "Cardbit Outfit",var(--cb-display,system-ui),sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.cb-back-results svg{color:#00e6e1;flex:none}
-.cb-back-results:hover{border-color:#00e6e1}
-.cb-back-results:focus-visible{outline:2px solid #FFB65C;outline-offset:2px}
+/* Back to Results on a pulled card's page (Dec 3 2026; phones and desktop). Scoped under #cardbit-store so the
+   storefront's own button reset can't strip the padding. */
+#cardbit-store .cb-back-results{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:40px;margin:14px 0 4px max(16px,5vw);padding:0 18px 0 13px;
+  border:1px solid #2c4a4e;border-radius:999px;background:#12201f;color:#e9fbfa;font:800 14px/1 "Cardbit Outfit",var(--cb-display,system-ui),sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#cardbit-store .cb-back-results span{line-height:1;padding-top:1px}
+#cardbit-store .cb-back-results svg{color:#00e6e1;flex:none}
+#cardbit-store .cb-back-results:hover{border-color:#00e6e1}
+#cardbit-store .cb-back-results:focus-visible{outline:2px solid #FFB65C;outline-offset:2px}
