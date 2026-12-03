@@ -312,7 +312,9 @@ SLAB_PROFILES["OTHER"] = SLAB_PROFILES["PSA"]
 # CLEAR holders (CGC, BGS, SGC, TAG) are see-through plastic: only the label and the card come from the photo and
 # the rest is modelled acrylic, so whatever the scan was shot on never shows. PSA's inner insert is frosted, so the
 # whole PSA photo is used.
-CLEAR_HOLDERS = {"CGC", "BGS", "SGC", "TAG"}
+# BGS is not here on purpose: a real Beckett holder reads smoky grey, not glassy (Trevor, Dec 2), and its scans
+# show that grey, so BGS uses the whole photo like PSA.
+CLEAR_HOLDERS = {"CGC", "SGC", "TAG"}
 # Fallback label / card boxes (fractions of the trimmed photo: x0, y0, x1, y1) when a scan can't be read.
 TEMPLATES = {
     "CGC": ((0.12, 0.06, 0.87, 0.235), (0.115, 0.29, 0.89, 0.936)),
@@ -466,7 +468,7 @@ def cut_out(img, crop, grader, name, boxes):
 
 def slab_size(grader, photo_aspect):
     W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
-    if (grader or "").upper() in CLEAR_HOLDERS:
+    if (grader or "").upper() in CLEAR_HOLDERS | {"BGS"}:
         return W, H, T, R  # measured holder sizes; a slightly skewed photo is stretched to fit, never the holder
     # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
     # so the picture isn't stretched.
