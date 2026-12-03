@@ -1,0 +1,23 @@
+{
+  "edition": "wildcard",
+  "canvas": [
+    1684,
+    3040
+  ],
+  "anchors": {
+    "left_contact": {
+      "x": 416,
+      "y": 1760,
+      "screen_side": "left",
+      "latch_hand": "right",
+      "state": "gripping"
+    },
+    "right_contact": {
+      "x": 1304,
+      "y": 1804,
+      "screen_side": "right",
+      "latch_hand": "left",
+      "state": "gripping"
+    }
+  }
+}

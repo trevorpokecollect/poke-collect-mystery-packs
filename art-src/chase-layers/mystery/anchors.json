@@ -1,0 +1,23 @@
+{
+  "edition": "mystery",
+  "canvas": [
+    1684,
+    3040
+  ],
+  "anchors": {
+    "left_contact": {
+      "x": 904,
+      "y": 2072,
+      "screen_side": "left",
+      "latch_hand": "right",
+      "state": "gripping"
+    },
+    "right_contact": {
+      "x": 1296,
+      "y": 2264,
+      "screen_side": "right",
+      "latch_hand": "left",
+      "state": "gripping"
+    }
+  }
+}

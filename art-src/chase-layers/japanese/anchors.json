@@ -1,0 +1,23 @@
+{
+  "edition": "japanese",
+  "canvas": [
+    1684,
+    3040
+  ],
+  "anchors": {
+    "left_empty_hand": {
+      "x": 628,
+      "y": 2284,
+      "screen_side": "left",
+      "latch_hand": "right",
+      "state": "empty"
+    },
+    "right_contact": {
+      "x": 1256,
+      "y": 2124,
+      "screen_side": "right",
+      "latch_hand": "left",
+      "state": "gripping"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "edition": "gold",
+  "canvas": [
+    1684,
+    3040
+  ],
+  "anchors": {
+    "left_empty_hand": {
+      "x": 448,
+      "y": 2288,
+      "screen_side": "left",
+      "latch_hand": "right",
+      "state": "empty"
+    },
+    "right_contact": {
+      "x": 1124,
+      "y": 2056,
+      "screen_side": "right",
+      "latch_hand": "left",
+      "state": "gripping"
+    }
+  }
+}

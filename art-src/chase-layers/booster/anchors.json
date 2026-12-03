@@ -1,0 +1,23 @@
+{
+  "edition": "booster",
+  "canvas": [
+    1684,
+    3040
+  ],
+  "anchors": {
+    "left_contact": {
+      "x": 748,
+      "y": 2240,
+      "screen_side": "left",
+      "latch_hand": "right",
+      "state": "gripping"
+    },
+    "right_contact": {
+      "x": 1152,
+      "y": 2236,
+      "screen_side": "right",
+      "latch_hand": "left",
+      "state": "gripping"
+    }
+  }
+}
