@@ -46,8 +46,7 @@ export function htmlToText(html: string): string {
 
 // The waitlist page itself is the source for Founding Collector terms; this note only adds what the bot
 // must never invent.
-const WAITLIST_NOTE = `- Cardbit is Launching Soon. There is no announced launch date; never guess one.
-- Until launch nobody can buy Cardbits or open packs.`;
+const WAITLIST_NOTE = `- Cardbit opens Friday, December 4, 2026 at 5 PM Central (the countdown on the home page). Until then nobody can buy Cardbits or open packs.`;
 // After launch (CARDBIT_WAITLIST off) the page is kept only for Founding Collector terms; the bot must not say
 // Cardbit is closed.
 const LAUNCHED_NOTE = `- Cardbit is open: anyone eligible can sign up, buy Cardbits and open packs now. The waitlist has closed.

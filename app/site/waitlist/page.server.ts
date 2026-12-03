@@ -118,11 +118,37 @@ function form(id: string, compact = false) {
 const H1 = "Buy Real Pokémon Cards Online.";
 const splitWords = (t: string) => t.split(/\s+/).map((w, i) => `<span class="w" aria-hidden="true"><span style="--d:${i}">${w}</span></span>`).join(" ");
 
+/** Launch moment for the countdown (Trevor, Dec 3 2026: Fri Dec 4 2026, 5:00 PM CT). CARDBIT_LAUNCH_AT moves it without code. */
+export const launchAt = (env: NodeJS.ProcessEnv = process.env) => {
+  const d = new Date(env.CARDBIT_LAUNCH_AT || "2026-12-04T23:00:00Z");
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+const launchLabel = (d: Date) =>
+  d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(":00", "") + " CT";
+const icsHref = (d: Date) => {
+  const z = (x: Date) => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const end = new Date(d.getTime() + 60 * 60 * 1000);
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Cardbit//Launch//EN", "BEGIN:VEVENT", "UID:launch@cardbit.com", `DTSTAMP:${z(new Date("2026-12-03T00:00:00Z"))}`, `DTSTART:${z(d)}`, `DTEND:${z(end)}`, "SUMMARY:Cardbit launches: rip real Pokémon packs", "URL:https://cardbit.com/", "DESCRIPTION:Cardbit is open. https://cardbit.com/", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  return "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+};
+function countdown(d: Date | null): string {
+  if (!d) return "";
+  const unit = (k: string, label: string) => `<div class="wl-cd__u"><b data-cd="${k}">--</b><span>${label}</span></div>`;
+  return `<div class="wl-cd" data-wl-countdown data-launch="${d.toISOString()}" data-wl-rise>
+          <p class="wl-cd__when"><i aria-hidden="true"></i>Opening ${launchLabel(d)}</p>
+          <div class="wl-cd__clock" role="timer" aria-live="off" aria-label="Time until Cardbit opens">${unit("d", "Days")}<em aria-hidden="true">:</em>${unit("h", "Hours")}<em aria-hidden="true">:</em>${unit("m", "Minutes")}<em aria-hidden="true">:</em>${unit("s", "Seconds")}</div>
+          <p class="wl-cd__live" data-cd-live hidden><b>We're Live!</b> <a href="/">Open Cardbit</a></p>
+          <a class="wl-cd__cal" href="${icsHref(d)}" download="cardbit-launch.ics">Add to Calendar</a>
+        </div>`;
+}
+
 const tags = (t: string[]) => t.map((x) => `<span>${x}</span>`).join("");
 
 export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
+  const launch = launchAt(env);
+  const soon = launch ? `Launching ${launch.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long" })}` : "Launching Soon";
   const share = {
-    title: "cardbit · Launching Soon. Buy Real Pokémon Cards Online.",
+    title: `cardbit · ${soon}. Buy Real Pokémon Cards Online.`,
     description: `Open real Pokémon card packs online, keep every pull in your Vault, ship it home or sell it back for Cardbits. Join the waitlist: Founding Collectors get ${n(FOUNDING_TOTAL)} Cardbits.`,
     image: "cardbit-share.png",
     path: "/",
@@ -141,7 +167,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
   <meta name="theme-color" content="#0b1114">
   ${robotsTags("/", env)}
   <meta name="referrer" content="same-origin">
-  <title>cardbit · Launching Soon</title>
+  <title>cardbit · ${soon}</title>
   ${shareMeta(share, env)}
   ${FAVICON_TAGS}
   <link rel="preload" as="font" type="font/woff2" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" crossorigin>
@@ -163,9 +189,10 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
 <body class="wl">
   <a class="wl-skip" href="#join">Skip to the Waitlist</a>
   <canvas class="wl-sparks" data-wl-sparks aria-hidden="true"></canvas>
+  <canvas class="wl-fireworks" data-wl-fireworks aria-hidden="true"></canvas>
   <header class="wl-top" data-wl-top>
     <a href="/" class="wl-logo" aria-label="cardbit home"><img src="${fastUrl("brand-lockup.webp")}" alt="cardbit" width="150" height="30" fetchpriority="high"></a>
-    <span class="wl-pill"><i></i>Launching Soon</span>
+    <span class="wl-pill"><i></i>${soon}</span>
     <a class="wl-btn wl-btn--small" href="#join" data-wl-jump>Join the Waitlist</a>
   </header>
 
@@ -173,6 +200,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
     <section class="wl-hero" aria-labelledby="wl-h1">
       <div class="wl-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="wl-hero__copy">
+        ${countdown(launch)}
         <p class="wl-eyebrow" data-wl-rise>Founding Collectors Wanted</p>
         <h1 id="wl-h1" class="wl-h1" data-wl-split aria-label="${H1}">${splitWords(H1)}</h1>
         <p class="wl-lede" data-wl-rise>Open a pack in seconds, see your pull instantly, and own the real card. Keep it in your Vault, ship it to your door, or sell it back for Cardbits.</p>
@@ -315,7 +343,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
     <section class="wl-final" aria-labelledby="wl-final-h">
       <div class="wl-final__cards" aria-hidden="true">${FINAL.map((c, i) => `<img src="${cardUrl(c)}" alt="" style="--i:${i}" ${lazy}>`).join("")}</div>
       <div class="wl-card wl-final__box" data-wl-reveal>
-        <p class="wl-eyebrow">Launching Soon</p>
+        <p class="wl-eyebrow">${launch ? `Opening ${launchLabel(launch)}` : "Launching Soon"}</p>
         <h2 id="wl-final-h" class="wl-h2">Become a Founding Collector</h2>
         <ul class="wl-perks">
           <li><b>${n(FOUNDING_TOTAL)} Cardbits</b><span>Unlocks with your first top-up</span></li>
@@ -328,7 +356,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
 
     <section class="wl-faq" aria-labelledby="wl-faq-h">
       <h2 id="wl-faq-h" class="wl-h2" data-wl-reveal>Questions</h2>
-      <details data-wl-reveal><summary>When Does Cardbit Launch?</summary><p>Very soon. Everyone on the waitlist hears first, by email (and text if you add your number).</p></details>
+      <details data-wl-reveal><summary>When Does Cardbit Launch?</summary><p>${launch ? `${launchLabel(launch)}. Everyone on the waitlist hears the moment we open, by email.` : "Very soon. Everyone on the waitlist hears first, by email (and text if you add your number)."}</p></details>
       <details data-wl-reveal><summary>How Do I Get the ${n(FOUNDING_TOTAL)} Cardbits?</summary><p>Join with your email (${n(FOUNDING.email)} Cardbits) and add a mobile number for text alerts (${n(FOUNDING.sms)} more). After launch, create your Cardbit account with the same email and make your first top-up of any amount. The bonus is added then. The text-alert part is added once your number is confirmed. One bonus per person, email and phone number. It replaces the regular signup rewards and has no cash value.</p></details>
       <details data-wl-reveal><summary>Are the Cards Real?</summary><p>Yes. Every card you pull is a real, authentic Pokémon card that we hold for you in secure, insured storage until you ship it or sell it back.</p></details>
       <details data-wl-reveal><summary>What Are Cardbits?</summary><p>Cardbits are Cardbit's store credit. 100 Cardbits equal $1.00 to spend on packs, singles and shipping. Selling a card back adds Cardbits to your balance instantly.</p></details>

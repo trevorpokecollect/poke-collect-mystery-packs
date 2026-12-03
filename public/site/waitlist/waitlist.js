@@ -34,6 +34,73 @@ const wlBoot = () => {
     setTimeout(() => { const f = $('input[name=email]', join); f && f.focus({ preventScroll: true }); }, reduce ? 0 : 600);
   }));
 
+  /* ---------- launch countdown (Dec 3 2026) ---------- */
+  const cd = $('[data-wl-countdown]');
+  if (cd) {
+    const at = Date.parse(cd.getAttribute('data-launch'));
+    const els = { d: $('[data-cd=d]', cd), h: $('[data-cd=h]', cd), m: $('[data-cd=m]', cd), s: $('[data-cd=s]', cd) };
+    const pad = (x) => String(x).padStart(2, '0');
+    let done = false;
+    const step = () => {
+      const left = Math.max(0, at - Date.now());
+      const t = Math.floor(left / 1000);
+      els.d.textContent = pad(Math.floor(t / 86400)); els.h.textContent = pad(Math.floor(t / 3600) % 24);
+      els.m.textContent = pad(Math.floor(t / 60) % 60); els.s.textContent = pad(t % 60);
+      if (!left && !done) {
+        done = true; cd.classList.add('is-live'); $('[data-cd-live]', cd).hidden = false;
+        // The gate comes off at launch; reload a few times so the visitor lands on the open site.
+        setTimeout(() => location.reload(), 20000 + Math.random() * 20000);
+      }
+    };
+    if (!isNaN(at)) { step(); setInterval(step, 1000); }
+  }
+
+  /* ---------- fireworks behind the countdown ---------- */
+  const fw = $('[data-wl-fireworks]');
+  if (fw && cd && !reduce) {
+    const ctx = fw.getContext('2d');
+    const r = Math.min(devicePixelRatio || 1, 1.5);
+    let w, h, rockets = [], sparks = [], raf = 0, last = 0, next = 400;
+    const size = () => { w = fw.width = innerWidth * r; h = fw.height = innerHeight * r; };
+    size(); addEventListener('resize', size);
+    const colors = ['0,230,225', '255,182,92', '139,92,255', '157,249,255', '255,255,255', '64,87,245'];
+    const launchOne = () => {
+      const narrow = innerWidth < 760;
+      // Bursts land around the hero copy (left on desktop, top on phones) and fade before the form.
+      const x = (narrow ? .15 + Math.random() * .7 : .08 + Math.random() * .5) * w;
+      rockets.push({ x, y: h, vx: (Math.random() - .5) * 1.2 * r, vy: -(9 + Math.random() * 4) * r, ty: (.12 + Math.random() * .28) * h, c: colors[Math.floor(Math.random() * colors.length)] });
+    };
+    const burst = (x, y, c) => {
+      const n = 46 + Math.floor(Math.random() * 30), c2 = Math.random() < .4 ? colors[Math.floor(Math.random() * colors.length)] : c;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283 + Math.random() * .2, sp = (Math.random() * 3 + 2.2) * r;
+        sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: .012 + Math.random() * .012, c: i % 3 ? c : c2, sz: (Math.random() * 1.4 + 1.1) * r });
+      }
+    };
+    const frame = (ts) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(48, ts - (last || ts)); last = ts;
+      next -= dt; if (next <= 0) { launchOne(); if (Math.random() < .3) launchOne(); next = 900 + Math.random() * 1300; }
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const p = rockets[i]; p.x += p.vx; p.y += p.vy; p.vy += .12 * r;
+        ctx.fillStyle = `rgba(${p.c},.9)`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 * r, 0, 6.283); ctx.fill();
+        if (p.y <= p.ty || p.vy >= 0) { burst(p.x, p.y, p.c); rockets.splice(i, 1); }
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i]; p.x += p.vx; p.y += p.vy; p.vx *= .975; p.vy = p.vy * .975 + .045 * r; p.life -= p.decay;
+        if (p.life <= 0) { sparks.splice(i, 1); continue; }
+        ctx.fillStyle = `rgba(${p.c},${p.life})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * (.5 + p.life * .5), 0, 6.283); ctx.fill();
+      }
+    };
+    const play = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
+    play();
+  }
+
   /* ---------- background sparks ---------- */
   const cv = $('[data-wl-sparks]');
   if (cv && !reduce) {

@@ -80,7 +80,18 @@ describe("waitlist page", () => {
     expect(html).toContain('href="/policies#sms-terms"');
     expect(html).toContain('href="/official-rules"');
     expect(html).toContain("Hosted by Poke-Collect.");
-    expect(html).toContain("Launching Soon");
+    expect(html).toContain("Launching Friday");
+  });
+  it("counts down to Fri Dec 4 2026, 5 PM CT with an Add to Calendar file", () => {
+    expect(html).toContain('data-launch="2026-12-04T23:00:00.000Z"');
+    expect(html).toContain("Opening Friday, December 4 at 5 PM CT");
+    expect(html).toContain('download="cardbit-launch.ics"');
+    expect(html).toContain("data-wl-fireworks");
+  });
+  it("falls back to Launching Soon with no countdown when the launch time is unset or invalid", () => {
+    const other = waitlistPage({ SITE_ORIGIN: "https://cardbit.com", CARDBIT_LAUNCH_AT: "nope" } as NodeJS.ProcessEnv);
+    expect(other).toContain("Launching Soon");
+    expect(other).not.toContain("data-wl-countdown");
   });
   it("shows no dollar values or tiers", () => {
     const text = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
