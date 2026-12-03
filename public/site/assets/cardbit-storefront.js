@@ -6,7 +6,9 @@
     prism: { name: 'Booster Edition', slug: 'booster', hue: '#60baff', line: 'Five Modern English Cards', detail: 'Latch Holds a Fan of Blue Cards Framed by Orange and Cobalt Streaks.' },
     gold: { name: 'Gold Edition', slug: 'gold', hue: '#e6b650', line: 'One Premium English or Japanese Single', detail: 'Latch Presents a Gold Card Against Faceted Black and Gold Foil.' },
     ember: { name: 'Japanese Edition', slug: 'japanese', hue: '#f07477', line: 'One Modern Japanese Single', detail: 'Latch Holds a Crimson Card Against a Red Sun on Silver Foil.' },
-    amethyst: { name: 'Wildcard Edition', slug: 'wildcard', hue: '#c5e368', line: 'One English or Japanese Single', detail: 'Latch Grips the Magenta and Lime Cards While a Cyan Card Floats Between Them.' }
+    amethyst: { name: 'Wildcard Edition', slug: 'wildcard', hue: '#c5e368', line: 'One English or Japanese Single', detail: 'Latch Grips the Magenta and Lime Cards While a Cyan Card Floats Between Them.' },
+    /* SITE: limited Chase Pack (Trevor, Dec 3 2026): one high-value English or Japanese single. */
+    chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Presents a Ruby Card Against Faceted Black and Crimson Foil.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -28,7 +30,8 @@
     prism:['pokemon','modern','english','japanese'],
     ember:['pokemon','modern','japanese'],
     gold:['pokemon','modern','vintage','english','japanese'],
-    amethyst:['pokemon','modern','vintage','english','japanese']
+    amethyst:['pokemon','modern','vintage','english','japanese'],
+    chase:['pokemon','modern','vintage','english','japanese']
   };
   function categoryTags(id, compact=false) {
     const keys = packCategories[poolKey(id)] || ['pokemon'];
@@ -236,7 +239,7 @@
     return '<a class="cb-binder-link" aria-label="My Account" href="' + esc(target.href) + '">' + label + '</a>';
   }
   function shelfOrder(){
-    const ordered=(root.dataset.order||'cobalt,prism,gold,ember,amethyst').split(',').map(poolKey);
+    const ordered=(root.dataset.order||'chase,cobalt,prism,gold,ember,amethyst').split(',').map(poolKey);
     return [...(state.packs||[])].sort((a,b)=>(ordered.includes(a.id)?ordered.indexOf(a.id):99)-(ordered.includes(b.id)?ordered.indexOf(b.id):99));
   }
   /* SITE */ function sparksPill(){const raw=site()?account()?.sparks:null;if(raw==null)return '';const n=window.CardbitRevealRewards?.shownSparks?.(raw)??raw;const v=number(n);return '<a class="cb-sparks-link" href="/sparks" aria-label="Sparks, Balance '+v+'"><img alt="" width="20" height="20" src="'+esc(asset('sparks.svg'))+'"><span data-sparks-balance>'+v+'</span></a>';}

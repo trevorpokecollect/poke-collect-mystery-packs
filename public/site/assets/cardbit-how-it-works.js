@@ -99,6 +99,8 @@
       const slug = ctx.slug?.(p);
       if (!slug) return;
       const card = root.querySelector('[data-hiw-pack="' + slug + '"]');
+      /* SITE: limited-time packs (Chase Pack, Dec 3 2026) stay hidden unless the shop is selling one right now. */
+      root.querySelectorAll('[data-hiw-limited][data-hiw-pack="' + slug + '"], option[data-hiw-limited][value="' + slug + '"]').forEach(el => { el.hidden = false; el.disabled = false; });
       if (Number.isSafeInteger(p.priceBits) && p.priceBits > 0) {
         if (card) card.querySelector('[data-hiw-price]').textContent = fmt(p.priceBits);
         const opt = root.querySelector('[data-hiw-calc-pack] option[value="' + slug + '"]');

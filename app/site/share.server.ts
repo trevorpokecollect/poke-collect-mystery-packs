@@ -15,6 +15,7 @@ const PACK_SHARE: Record<string, { name: string; line: string }> = {
   gold: { name: "Gold", line: "One Pokémon card per pack" },
   ember: { name: "Japanese", line: "One Japanese Pokémon card per pack" },
   amethyst: { name: "Wildcard", line: "One Pokémon card per pack" },
+  chase: { name: "Chase", line: "One chase Pokémon card per pack, for a limited time" },
 };
 const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {
