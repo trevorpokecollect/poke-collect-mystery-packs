@@ -114,7 +114,14 @@ def photo_material(name, img, crop, flip_x):
     l.new(dim.outputs["Result"], bsdf.inputs["Base Color"])
     l.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = 0.78
-    l.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])  # clear holders: only the label and card are opaque
+    # clear holders: only the label and card are opaque. Each photo is seen only from its own side, so the back
+    # label's printing never shows through (doubled) when looking at the front, and vice versa.
+    geo = n.new("ShaderNodeNewGeometry")
+    front_only = n.new("ShaderNodeMath"); front_only.operation = "SUBTRACT"; front_only.inputs[0].default_value = 1.0
+    l.new(geo.outputs["Backfacing"], front_only.inputs[1])
+    alpha = n.new("ShaderNodeMath"); alpha.operation = "MULTIPLY"
+    l.new(tex.outputs["Alpha"], alpha.inputs[0]); l.new(front_only.outputs[0], alpha.inputs[1])
+    l.new(alpha.outputs[0], bsdf.inputs["Alpha"])
     l.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return m
 
@@ -309,7 +316,7 @@ CLEAR_HOLDERS = {"CGC", "BGS", "SGC", "TAG"}
 # Fallback label / card boxes (fractions of the trimmed photo: x0, y0, x1, y1) when a scan can't be read.
 TEMPLATES = {
     "CGC": ((0.12, 0.06, 0.87, 0.235), (0.115, 0.29, 0.89, 0.936)),
-    "BGS": ((0.10, 0.045, 0.89, 0.17), (0.125, 0.258, 0.865, 0.935)),
+    "BGS": ((0.045, 0.04, 0.95, 0.17), (0.125, 0.258, 0.865, 0.935)),
     "TAG": ((0.07, 0.035, 0.93, 0.235), (0.085, 0.25, 0.915, 0.94)),
     "SGC": ((0.08, 0.04, 0.92, 0.20), (0.11, 0.26, 0.89, 0.94)),
 }
@@ -439,8 +446,8 @@ def cut_out(img, crop, grader, name, boxes):
     side = np.concatenate([sub[int(sh * 0.35):int(sh * 0.85), int(sw * f), :3] for f in (0.055, 0.07, 0.085, 0.915, 0.93, 0.945)])
     bg = np.median(side, axis=0)
     dist = np.abs(sub[:, :, :3] - bg).max(axis=2)
-    detail = np.clip((dist - 0.06) / 0.30, 0, 1) * 0.7
-    edge = 0.012  # the outermost rim of the scan is the holder edge, which the model already has
+    detail = np.clip((dist - 0.08) / 0.30, 0, 1) * 0.45
+    edge = 0.03  # the outermost rim of the scan is the holder edge, which the model already has
     detail[(fx < edge) | (fx > 1 - edge) | (fy < edge * 0.6) | (fy > 1 - edge * 0.6)] = 0
     if grader == "TAG":
         # TAG's label area is clear plastic printed in white: keep the printing, let the background show through
