@@ -3,7 +3,8 @@
 // per browser; that sets a signed cookie (30 days) and the full site works as normal. ?preview=off clears it.
 // Policies, Official Rules, Verified Shuffle, webhooks, staff/internal routes and sign-in callbacks are never gated.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { waitlistOn } from "./waitlist.server";
+import { earlyTopupOn, waitlistOn } from "./waitlist.server";
+export { earlyTopupOn };
 import { cookieValue } from "../core/auth.server";
 
 export const PREVIEW_COOKIE = "cb_preview";
@@ -51,10 +52,21 @@ export function gatePage(request: Request): Response | null {
 }
 
 /** For customer APIs: refuse while the site is in coming-soon mode. */
-export function gateApi(request: Request): Response | null {
-  if (gatePass(request)) return null;
+export function gateApi(request: Request, env: NodeJS.ProcessEnv = process.env): Response | null {
+  if (gatePass(request, env)) return null;
   return new Response(JSON.stringify({ error: "Cardbit Is Launching Soon. Join the Waitlist at cardbit.com.", code: "waitlist" }), {
     status: 403,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
+}
+
+
+/** Buy Cardbits pages: open to full-site visitors, and to everyone while early top-ups are on. */
+export function gateCheckout(request: Request, kind: "page" | "api", env: NodeJS.ProcessEnv = process.env): Response | null {
+  if (kind === "page") {
+    const preview = previewRedirect(request, env);
+    if (preview) return preview;
+  }
+  if (gatePass(request, env) || earlyTopupOn(env)) return null;
+  return kind === "page" ? new Response(null, { status: 302, headers: { Location: "/", "Cache-Control": "no-store" } }) : gateApi(request, env);
 }

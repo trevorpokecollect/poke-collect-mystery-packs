@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emailKeyOf, isDisposable, FOUNDING, FOUNDING_TOTAL } from "./waitlist.server";
-import { gateApi, gatePage, gatePass, previewRedirect, PREVIEW_COOKIE } from "./gate.server";
+import { gateApi, gateCheckout, gatePage, gatePass, previewRedirect, PREVIEW_COOKIE } from "./gate.server";
 import { waitlistPage } from "./page.server";
 
 const KEY = "preview-key-0123456789";
@@ -68,6 +68,22 @@ describe("coming-soon gate", () => {
   });
 });
 
+describe("early top-ups gate", () => {
+  const req = (path: string) => new Request("https://cardbit.com" + path);
+  it("Buy Cardbits stays closed while gated unless CARDBIT_EARLY_TOPUP=on", async () => {
+    expect(gateCheckout(req("/checkout/cardbits"), "page", on)!.headers.get("Location")).toBe("/");
+    expect(gateCheckout(req("/checkout/cardbits"), "api", on)!.status).toBe(403);
+    const early = { ...on, CARDBIT_EARLY_TOPUP: "on" } as NodeJS.ProcessEnv;
+    expect(gateCheckout(req("/checkout/cardbits"), "page", early)).toBeNull();
+    expect(gateCheckout(req("/checkout/cardbits"), "api", early)).toBeNull();
+    // the rest of the site is still gated
+    expect(gatePass(req("/packs"), early)).toBe(false);
+  });
+  it("is open for everyone once the site is live", () => {
+    expect(gateCheckout(req("/checkout/cardbits"), "api", {} as NodeJS.ProcessEnv)).toBeNull();
+  });
+});
+
 describe("waitlist page", () => {
   const html = waitlistPage({ SITE_ORIGIN: "https://cardbit.com" } as NodeJS.ProcessEnv);
   if (process.env.WL_RENDER) writeFileSync(process.env.WL_RENDER, html);
@@ -92,6 +108,15 @@ describe("waitlist page", () => {
     const other = waitlistPage({ SITE_ORIGIN: "https://cardbit.com", CARDBIT_LAUNCH_AT: "nope" } as NodeJS.ProcessEnv);
     expect(other).toContain("Launching Soon");
     expect(other).not.toContain("data-wl-countdown");
+  });
+  it("offers Top Up Early only when early top-ups are on", () => {
+    expect(html).not.toContain('href="/early"');
+    expect(html).toContain("Unlocks with your first top-up after launch.");
+    const early = waitlistPage({ SITE_ORIGIN: "https://cardbit.com", CARDBIT_WAITLIST: "on", CARDBIT_EARLY_TOPUP: "on" } as NodeJS.ProcessEnv);
+    expect(early).toContain('href="/early"');
+    expect(early).toContain("Top Up Early");
+    expect(early).toContain("rip the second packs open on Friday, December 4 at 5 PM CT");
+    expect(early).toContain("Unlocks with your first top-up.</small>");
   });
   it("shows no dollar values or tiers", () => {
     const text = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");

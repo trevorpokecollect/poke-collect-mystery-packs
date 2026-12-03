@@ -6,7 +6,7 @@ import { assetUrl, pulseTag, shareMeta, SITE_SECURITY_HEADERS } from "../shell.s
 import { robotsTags } from "../seo.server";
 import { helpTags } from "../help/tag.server";
 import { fastUrl } from "../fast-assets";
-import { FOUNDING, FOUNDING_TOTAL } from "./waitlist.server";
+import { FOUNDING, FOUNDING_TOTAL, earlyTopupOn } from "./waitlist.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 import jsSource from "../../../public/site/waitlist/waitlist.js?raw";
 import { FAVICON_TAGS } from "../core/favicon";
@@ -123,7 +123,7 @@ export const launchAt = (env: NodeJS.ProcessEnv = process.env) => {
   const d = new Date(env.CARDBIT_LAUNCH_AT || "2026-12-04T23:00:00Z");
   return Number.isNaN(d.getTime()) ? null : d;
 };
-const launchLabel = (d: Date) =>
+export const launchLabel = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(":00", "") + " CT";
 const icsHref = (d: Date) => {
   const z = (x: Date) => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -131,6 +131,13 @@ const icsHref = (d: Date) => {
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Cardbit//Launch//EN", "BEGIN:VEVENT", "UID:launch@cardbit.com", `DTSTAMP:${z(new Date("2026-12-03T00:00:00Z"))}`, `DTSTART:${z(d)}`, `DTEND:${z(end)}`, "SUMMARY:Cardbit launches: rip real Pokémon packs", "URL:https://cardbit.com/", "DESCRIPTION:Cardbit is open. https://cardbit.com/", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   return "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
 };
+/** Early top-ups (CARDBIT_EARLY_TOPUP=on): sign in and add Cardbits before launch at /early. */
+const earlyCta = (d: Date | null) => `<div class="wl-card wl-early" data-wl-rise>
+  <h2 class="wl-join__title">Top Up Early</h2>
+  <p>Sign in and add Cardbits now, so you can rip the second packs open${d ? ` on ${launchLabel(d)}` : ""}. On the waitlist? Use the same email, and your first top-up unlocks your Founding Collector bonus.</p>
+  <a class="wl-btn wl-btn--primary" href="/early" data-wl-early><span>Top Up Early</span></a>
+</div>`;
+
 function countdown(d: Date | null): string {
   if (!d) return "";
   const unit = (k: string, label: string) => `<div class="wl-cd__u"><b data-cd="${k}">--</b><span>${label}</span></div>`;
@@ -146,6 +153,7 @@ const tags = (t: string[]) => t.map((x) => `<span>${x}</span>`).join("");
 
 export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
   const launch = launchAt(env);
+  const early = earlyTopupOn(env);
   const soon = launch ? `Launching ${launch.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long" })}` : "Launching Soon";
   const share = {
     title: `cardbit · ${soon}. Buy Real Pokémon Cards Online.`,
@@ -208,13 +216,14 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
           <div class="wl-offer__coin" aria-hidden="true"><img src="${fastUrl("bits-card-emblem.webp")}" alt="" width="60" height="70"></div>
           <div>
             <b><span data-wl-count="${FOUNDING_TOTAL}">${n(FOUNDING_TOTAL)}</span> Free Cardbits + Founding Collector Badge</b>
-            <small>${n(FOUNDING.email)} for your email, ${n(FOUNDING.sms)} for your phone. Unlocks with your first top-up after launch.</small>
+            <small>${n(FOUNDING.email)} for your email, ${n(FOUNDING.sms)} for your phone. Unlocks with your first top-up${early ? "" : " after launch"}.</small>
           </div>
         </div>
         <div class="wl-card wl-join" id="join" data-wl-rise>
           <h2 class="wl-join__title">Join the Waitlist</h2>
           ${form("hero")}
         </div>
+        ${early ? earlyCta(launch) : ""}
         ${socials()}
       </div>
 

@@ -23,6 +23,9 @@ const WELCOME_PAID = { email: 200, sms: 300 } as const; // promos.server WELCOME
 const IP_HOURLY_CAP = 5;
 
 export const waitlistOn = (env: NodeJS.ProcessEnv = process.env) => env.CARDBIT_WAITLIST === "on";
+/** Early top-ups (Trevor, Dec 3 2026): while coming-soon mode is on, CARDBIT_EARLY_TOPUP=on lets signed-in collectors
+ *  buy Cardbits at /early so they can rip the moment packs open. Packs, the store and every other API stay gated. */
+export const earlyTopupOn = (env: NodeJS.ProcessEnv = process.env) => waitlistOn(env) && env.CARDBIT_EARLY_TOPUP === "on";
 
 export class WaitlistError extends Error {
   constructor(message: string, readonly status = 400, readonly code = "invalid") {

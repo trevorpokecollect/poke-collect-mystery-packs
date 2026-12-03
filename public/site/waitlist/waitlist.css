@@ -429,3 +429,7 @@ img[src*="/waitlist/cards/"] { aspect-ratio: 63 / 88; object-fit: cover; }
 .wl-cd.is-live .wl-cd__clock { display: none; }
 @media (max-width: 640px) { .wl-cd { padding: 14px 12px 12px; } .wl-cd__clock em { display: none; } .wl-cd__clock { gap: 6px; } .wl-cd__u { background: rgba(255, 255, 255, .04); border-radius: 12px; padding: 8px 2px 8px; } .wl-cd__u b { font-size: clamp(34px, 11vw, 48px); } }
 @media (prefers-reduced-motion: reduce) { .wl-cd__when i { animation: none; } .wl-fireworks { display: none; } }
+
+/* Top Up Early card (CARDBIT_EARLY_TOPUP=on, Dec 3 2026) */
+.wl-early { max-width: 520px; margin-top: 16px; }
+.wl-early p { margin: 0 0 14px; color: var(--muted, #b6c4c5); line-height: 1.5; }

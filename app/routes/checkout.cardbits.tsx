@@ -11,7 +11,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from ".
 import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, topupProvider } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
-import { gateApi, gatePage } from "../site/waitlist/gate.server";
+import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -84,11 +84,15 @@ const wantsJson = (request: Request) => (request.headers.get("accept") || "").in
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
+// Early top-ups before launch (gate.server earlyTopupOn): the rest of the site is still closed, so every link
+// back from checkout goes to /early instead of a page that would bounce to the countdown.
+const earlyReturn = (request: Request, to: string | null) => (gatePass(request) ? safeReturn(to || "/") : "/early");
+
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!on()) return new Response("Not found", { status: 404 });
-  { const gated = gatePage(request); if (gated) return gated; }
+  { const gated = gateCheckout(request, "page"); if (gated) return gated; }
   const url = new URL(request.url);
-  const returnTo = safeReturn(url.searchParams.get("return_to") || "/");
+  const returnTo = earlyReturn(request, url.searchParams.get("return_to"));
   const g = await guard(request, url.searchParams.get("amount"), returnTo);
   if (g.res) return g.res;
   return htmlResponse(form({ amount: g.amount, returnTo, promo: normalizeCode(url.searchParams.get("promo")).slice(0, 32) }));
@@ -96,10 +100,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
 export async function action({ request }: ActionFunctionArgs) {
   if (!on()) return new Response("Not found", { status: 404 });
-  { const gated = gateApi(request); if (gated) return gated; }
+  { const gated = gateCheckout(request, "api"); if (gated) return gated; }
   const asJson = wantsJson(request);
   const fd = await request.formData();
-  const returnTo = safeReturn(String(fd.get("return_to") || "/"));
+  const returnTo = earlyReturn(request, String(fd.get("return_to") || "/"));
   const g = await guard(request, String(fd.get("amount") || ""), returnTo);
   if (g.res) return asJson ? json({ error: g.problem.error, code: g.problem.code }, g.problem.status) : g.res;
   const state = String(fd.get("state") || "").trim().toUpperCase();
