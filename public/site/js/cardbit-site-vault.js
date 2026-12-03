@@ -132,6 +132,8 @@
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
   // Data: GET /api/missions?summary=1 (fetched once per page view). Our own art only, never official Pokémon imagery.
   let dexInfo = null, dexAsked = false;
+  // Own escaper: the tile also draws on an empty Vault, before results() has handed over the page helpers.
+  const dexEsc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   function dexTile() {
     if (!dexAsked) {
       dexAsked = true;
@@ -143,12 +145,12 @@
     const p = d && d.size ? Math.max(d.count ? 1.5 : 0, d.count / d.size * 100) : 0;
     const pics = d && d.recent && d.recent.length ? d.recent : null;
     const fan = '<span class="sv-dex-fan" aria-hidden="true">' + (pics
-      ? pics.map((x, i) => '<span style="--i:' + i + '"><img src="' + api.esc(x.image) + '" alt="" loading="lazy" decoding="async"></span>').join('')
+      ? pics.map((x, i) => '<span style="--i:' + i + '"><img src="' + dexEsc(x.image) + '" alt="" loading="lazy" decoding="async"></span>').join('')
       : '<span style="--i:1" class="is-blank">?</span>') + '</span>';
     const line = d ? fmt(d.count) + ' of ' + fmt(d.size) + ' Pokémon Registered · ' + fmt(d.badges) + (d.badges === 1 ? ' Badge' : ' Badges') : 'Every Pokémon You\'ve Collected, Themed Collections and Badges';
     return '<a class="sv-dex" href="/pokedex"><span class="sv-dex-ring" style="--p:' + p.toFixed(1) + '"><b>' + (d ? fmt(d.count) : '—') + '</b><small>Registered</small></span>' +
       '<span class="sv-dex-copy"><span class="sv-dex-kicker">Field Research</span><strong>My Pokédex</strong><span class="sv-dex-line">' + line + '</span></span>' +
-      '<span class="sv-dex-shelf" aria-hidden="true">' + (d && d.badgeArt && d.badgeArt.length ? d.badgeArt.map(u => '<img src="' + api.esc(u) + '" alt="" width="44" height="44" loading="lazy">').join('') : '') + '</span>' +
+      '<span class="sv-dex-shelf" aria-hidden="true">' + (d && d.badgeArt && d.badgeArt.length ? d.badgeArt.map(u => '<img src="' + dexEsc(u) + '" alt="" width="44" height="44" loading="lazy">').join('') : '') + '</span>' +
       fan + '<span class="sv-dex-go">Open Pokédex <span aria-hidden="true">→</span></span></a>';
   }
 
@@ -188,5 +190,5 @@
     }
   });
 
-  window.CardbitSiteVault = Object.freeze({ results, perPage: PER_PAGE });
+  window.CardbitSiteVault = Object.freeze({ results, perPage: PER_PAGE, dexTile: () => dexTile() });
 })();

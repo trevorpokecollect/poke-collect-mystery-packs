@@ -68,10 +68,11 @@ ${siteFooter()}</div>${walletScript}`;
 const navLink = (to: string, label: string, current: string) =>
   `<a class="cb-navlink" href="/${to}"${current === to ? ' aria-current="page"' : ""}><span class="cb-nav-icon cb-nav-${to}" aria-hidden="true"></span><span>${label}</span></a>`;
 const userIcon = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c1-5 5-7 9-7s8 2 9 7m-5-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg>';
+// Chase left the header for My Account (Trevor, Dec 3 2026); Pokédex takes its place beside Packs.
 export function siteHeader(current = ""): string {
   return `<a href="#cbp-main" class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">` +
     `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${assetUrl("cardbit-brand-lockup.webp")}"></span></a>` +
-    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("chase", "Chase", current)}${navLink("shop", "Card Shop", current)}${navLink("help", "How It Works", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
+    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Card Shop", current)}${navLink("help", "How It Works", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
     `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${assetUrl("cardbit-bits-card-emblem.png")}"><span data-wallet-balance>0</span></span></a>` +
     `<a class="cb-sparks-link" href="/sparks" aria-label="Sparks" hidden><img alt="" width="20" height="20" src="${assetUrl("cardbit-sparks.svg")}"><span data-sparks-balance>0</span></a>` +
     `<a class="cb-binder-link" aria-label="My Account" href="/account">${userIcon}<span>My Account</span></a></nav></div></header>`;
@@ -118,7 +119,7 @@ export function rewardsPage(customer: { name: string | null; email: string } | n
 
 /** F3 My Pokédex (cardbit.com/pokedex): drawn by cardbit-site-missions.js from /api/missions. */
 export function pokedexPage(): string {
-  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader("pokedex")}` +
     `<main id="cbp-main" class="cb-wrap cbdx" data-pokedex tabindex="-1"><h1>My Pokédex</h1><p class="cbdx-empty" role="status">Loading Your Pokédex…</p></main>` +
     `${siteFooter()}</div>${walletScript}${missionsTag()}`;
   return page("My Pokédex", "Your Cardbit Pokédex: every Pokémon species you've collected, plus themed collections.", body, STYLES, "/pokedex");

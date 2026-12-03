@@ -1,6 +1,6 @@
 /*
  * Cardbit standalone site: safer-play extras (site-only, not part of the theme port).
- * - Adds "<Plan> & Billing", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
+ * - Adds "Chase", "<Plan> & Billing", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
  * - Shows a banner while a cool-off or self-exclusion is active (GET /api/play).
  * - Floating Daily Rewards launcher (GET/POST /api/rewards): a Cardbit emblem bubble with a badge for
  *   today's unclaimed check-in and spins, opening a drawer with level, streak, check-in, spins and the
@@ -37,6 +37,12 @@
     p.className = 'cb-play-link cb-ghost';
     p.textContent = plan.name + ' & Billing';
     r.insertAdjacentElement('beforebegin', p);
+    // Chase (Want List + every chase card) moved here from the site header and phone tab bar (Trevor, Dec 3 2026).
+    const ch = document.createElement('a');
+    ch.href = '/chase';
+    ch.className = 'cb-play-link cb-ghost';
+    ch.textContent = 'Chase';
+    p.insertAdjacentElement('beforebegin', ch);
   }
   function addFooterLink() {
     const foot = document.querySelector('footer');
@@ -310,12 +316,25 @@
     const list = window.cardbitSocial && document.querySelector('[data-cc-settings] ul');
     if (list && !list.querySelector('[data-cc-friends]') && list.firstElementChild) {
       const li = list.firstElementChild.cloneNode(true);
+      li.removeAttribute('data-cc-chase');
       li.setAttribute('data-cc-friends', '');
       const a = li.querySelector('a');
       a.href = '/friends';
       a.querySelector('b').textContent = 'Friends, Username & Trades';
       a.querySelector('small').textContent = 'Find Collectors, Chat 1:1 and Trade Cards';
       list.prepend(li);
+    }
+    // Chase moved here from the site header and phone tab bar (Trevor, Dec 3 2026): first row of Settings.
+    const settings = document.querySelector('[data-cc-settings] ul');
+    if (settings && !settings.querySelector('[data-cc-chase]') && settings.firstElementChild) {
+      const li = settings.firstElementChild.cloneNode(true);
+      li.removeAttribute('data-cc-friends');
+      li.setAttribute('data-cc-chase', '');
+      const a = li.querySelector('a');
+      a.href = '/chase';
+      a.querySelector('b').textContent = 'Chase & Want List';
+      a.querySelector('small').textContent = 'Every Chase Card, Where to Pull It and Restock Alerts';
+      settings.prepend(li);
     }
     const tag = document.querySelector('[data-cc-founding]');
     if (tag && founding) tag.hidden = false;

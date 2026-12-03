@@ -437,6 +437,10 @@ for (const name of Object.keys(FEATURES)) if (!name.endsWith('.html')) (PATCHES[
 // Card page cleanup (Trevor, Dec 1 2026): Buy and Trade side by side, chips, stock, sell-back offer, what you get, more from the set.
 const CARD_PAGE = JSON.parse(readFileSync(join(here, 'patches/card-page.json'), 'utf8'));
 for (const name of Object.keys(CARD_PAGE)) (PATCHES[name] ||= []).push(...CARD_PAGE[name]);
+// Phone nav rearrange (Trevor, Dec 3 2026): Pokédex replaces Chase in the header, the My Pokédex tile stays on an
+// empty Vault, and Back to Results from a pulled card's page skips the replayed reveal.
+const NAV_DEC3 = JSON.parse(readFileSync(join(here, 'patches/nav-dec3.json'), 'utf8'));
+for (const name of Object.keys(NAV_DEC3)) if (!name.endsWith('.html')) (PATCHES[name] ||= []).push(...NAV_DEC3[name]);
 
 const PAGE_COPY = {
   'how-it-works.html': [
@@ -544,6 +548,7 @@ for (const name of Object.keys(SELL_YOUR_CARDS)) (name.endsWith('.html') ? PAGE_
 // Reopen Alabama, Minnesota and New York (Trevor, Dec 2 2026): excluded states are now HI, ID, NV, UT, WA. Applied last.
 const REOPEN_STATES = JSON.parse(readFileSync(join(here, 'patches/reopen-states.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...REOPEN_STATES[name]);
+for (const name of ['how-it-works.html']) PAGE_COPY[name].push(...NAV_DEC3[name]); // Back to Results note (Dec 3 2026)
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

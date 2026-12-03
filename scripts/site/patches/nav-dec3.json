@@ -1,0 +1,32 @@
+{
+  "cardbit-storefront.js": [
+    [
+      "nav('packs','Packs')+nav('chase','Chase')+",
+      "nav('packs','Packs')+/* SITE */(site() ? '<a class=\"cb-navlink\" href=\"/pokedex\"><span class=\"cb-nav-icon cb-nav-pokedex\" aria-hidden=\"true\"></span><span>Pokédex</span></a>' : nav('chase','Chase'))+"
+    ],
+    [
+      "onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),\n          /* SITE */ ...(site()?nextOpening(p):{})});\n        destroyOpening=()=>active?.destroy?.();",
+      "onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},\n          /* SITE */ ...(site()?nextOpening(p):{})});\n        destroyOpening=()=>active?.destroy?.();\n        /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)"
+    ],
+    [
+      "      onInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),...extra});",
+      "      onInspect:c=>{/* SITE */ window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},...extra});"
+    ]
+  ],
+  "cardbit-collector-pages.js": [
+    [
+      "      /* SITE */ if (root.CardbitStore?.site && root.CardbitSiteVault && (matches.length || !terms.length) && visibleCards(scope,openingId).length) return root.CardbitSiteVault.results(siteVaultApi(scope,openingId), scope, openingId, visibleCards(scope,openingId), matches);\n",
+      "      /* SITE */ if (root.CardbitStore?.site && root.CardbitSiteVault && (matches.length || !terms.length) && visibleCards(scope,openingId).length) return root.CardbitSiteVault.results(siteVaultApi(scope,openingId), scope, openingId, visibleCards(scope,openingId), matches);\n      /* SITE */ const siteDex = !openingId && root.CardbitStore?.site && root.CardbitSiteVault?.dexTile ? root.CardbitSiteVault.dexTile() : ''; // My Pokédex tile stays when the Vault is empty (Trevor, Dec 3 2026)\n"
+    ],
+    [
+      "      return empty(scope === 'shipping' ? 'No Cards in a Shipment Yet'",
+      "      return /* SITE */ siteDex + empty(scope === 'shipping' ? 'No Cards in a Shipment Yet'"
+    ]
+  ],
+  "how-it-works.html": [
+    [
+      "        <li><b>Refreshing or losing connection</b> never loses a pull. Your card is already in your Vault.</li>\n",
+      "        <li><b>Refreshing or losing connection</b> never loses a pull. Your card is already in your Vault.</li>\n        <li><b>Tap a card</b> on your results to open its card page. <b>Back to Results</b> takes you straight back to the same results without playing the reveal again.</li>\n"
+    ]
+  ]
+}

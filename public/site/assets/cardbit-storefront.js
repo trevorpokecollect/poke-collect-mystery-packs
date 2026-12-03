@@ -247,7 +247,7 @@
     const wallet=link('cardbits','<span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance">'+icon('bits',19)+'<span data-wallet-balance>'+shownBalance+'</span></span>',
       'cb-wallet-link','aria-label="Buy Cardbits'+(walletBalance == null ? '' : ', Balance '+shownBalance+' Cardbits')+'"');
     const skipHref=new URL(location.href);skipHref.hash='cb-stage';
-    return '<a href="'+esc(skipHref.href)+'" data-cb-skip class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">'+link('',window.CardbitBrand?.lockup(asset,esc) || '<span class="cb-lockup"><img class="cb-logo-exact" alt="" src="'+esc(asset('brand-lockup.webp'))+'"></span>','cb-brand','aria-label="Cardbit Home"')+'<nav aria-label="Shop" class="cb-nav">'+nav('packs','Packs')+nav('chase','Chase')+nav('shop','Card Shop')+nav('help','How It Works')+/* SITE */(site() ? '<a class="cb-navlink cb-nav-passlink" href="/pass"><span class="cb-nav-icon cb-nav-pass" aria-hidden="true"></span><span>Pack Pass</span></a>' : '')+'</nav><nav aria-label="Account" class="cb-account">'+wallet+/* SITE */ sparksPill()+accountLink()+'</nav></div></header>';
+    return '<a href="'+esc(skipHref.href)+'" data-cb-skip class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">'+link('',window.CardbitBrand?.lockup(asset,esc) || '<span class="cb-lockup"><img class="cb-logo-exact" alt="" src="'+esc(asset('brand-lockup.webp'))+'"></span>','cb-brand','aria-label="Cardbit Home"')+'<nav aria-label="Shop" class="cb-nav">'+nav('packs','Packs')+/* SITE */(site() ? '<a class="cb-navlink" href="/pokedex"><span class="cb-nav-icon cb-nav-pokedex" aria-hidden="true"></span><span>Pokédex</span></a>' : nav('chase','Chase'))+nav('shop','Card Shop')+nav('help','How It Works')+/* SITE */(site() ? '<a class="cb-navlink cb-nav-passlink" href="/pass"><span class="cb-nav-icon cb-nav-pass" aria-hidden="true"></span><span>Pack Pass</span></a>' : '')+'</nav><nav aria-label="Account" class="cb-account">'+wallet+/* SITE */ sparksPill()+accountLink()+'</nav></div></header>';
   }
   function policyLink(label, newTab=false){
     const target=root.dataset.policyView;
@@ -1829,9 +1829,10 @@
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
-          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),
+          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
           /* SITE */ ...(site()?nextOpening(p):{})});
         destroyOpening=()=>active?.destroy?.();
+        /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
     }
   }
@@ -1851,7 +1852,7 @@
     if(!window.CardbitOpening?.mount||!cards.length)return null;
     return window.CardbitOpening.mount(host,{edition,cards,demo:false,sample:false,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),
       onSpread:()=>window.CardbitRevealRewards?.node(o),sellBack:window.CardbitSellBack?window.CardbitSellBack.create(context,o.id):null,
-      onInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),...extra});
+      onInspect:c=>{/* SITE */ window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},...extra});
   }
   function navigate(route){
     const current=readRoute();

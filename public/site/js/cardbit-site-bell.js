@@ -18,6 +18,8 @@
 
   let data = { unread: 0, notices: [], signedIn: false };
   let loaded = false, open = false, btn = null, panel = null, lastFocus = null;
+  // Phones (Dec 3 2026): the tab bar's Account tab opens this panel too; it then sits above the tab bar.
+  let anchor = null;
 
   // ---- Add to Home Screen ------------------------------------------------------------------------
   let installEvent = null;
@@ -134,6 +136,13 @@
       c.hidden = !n; c.textContent = n > 9 ? '9+' : String(n);
       btn.setAttribute('aria-label', n ? 'Account Menu, ' + n + ' New Notifications' : 'Account Menu');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const tab = document.querySelector('.cb-tabbar .cb-tab-account');
+      if (tab) {
+        tab.setAttribute('aria-label', btn.getAttribute('aria-label'));
+        tab.setAttribute('aria-expanded', open && anchor === tab ? 'true' : 'false');
+        const tn = tab.querySelector('.cb-tab-n');
+        if (tn) { tn.hidden = c.hidden; tn.textContent = c.textContent; }
+      }
     }
     if (!panel || !open) return;
     const list = data.notices.length
@@ -150,8 +159,18 @@
 
   function place() {
     if (!panel || !btn) return;
-    const r = btn.getBoundingClientRect();
     const phone = window.innerWidth <= 640;
+    if (anchor && anchor.isConnected) {
+      // Opened from the phone tab bar: rise from just above it, right-aligned.
+      const a = anchor.getBoundingClientRect();
+      panel.style.top = 'auto';
+      panel.style.bottom = Math.round(window.innerHeight - a.top + 8) + 'px';
+      panel.style.right = '8px';
+      panel.style.maxHeight = Math.max(240, Math.round(a.top - 24)) + 'px';
+      return;
+    }
+    panel.style.bottom = ''; panel.style.maxHeight = '';
+    const r = btn.getBoundingClientRect();
     panel.style.top = Math.round(r.bottom + 8) + 'px';
     panel.style.right = phone ? '8px' : Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
   }
@@ -180,9 +199,17 @@
     open = false;
     if (panel) panel.hidden = true;
     render();
-    if (refocus && (lastFocus === btn || !lastFocus) && btn) btn.focus();
+    const from = anchor; anchor = null;
+    if (refocus && from && from.isConnected) from.focus();
+    else if (refocus && (lastFocus === btn || !lastFocus) && btn) btn.focus();
   }
-  document.addEventListener('click', e => { if (open && panel && !panel.contains(e.target) && !btn?.contains(e.target)) close(); });
+  // Open or close the panel from another control (the phone tab bar's Account tab).
+  function toggle(from) {
+    if (open) { const same = anchor === from; close(true); if (same) return; }
+    anchor = from || null;
+    show();
+  }
+  document.addEventListener('click', e => { if (open && panel && !panel.contains(e.target) && !btn?.contains(e.target) && !anchor?.contains(e.target)) close(); });
   document.addEventListener('keydown', e => { if (open && e.key === 'Escape') close(true); });
   window.addEventListener('resize', () => { if (open) place(); });
 
@@ -242,5 +269,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
-  window.CardbitBell = { refresh, install };
+  window.CardbitBell = { refresh, install, toggle };
 })();

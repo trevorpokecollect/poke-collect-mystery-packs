@@ -186,10 +186,11 @@
       const terms = norm(vaultSearch).split(/\s+/).filter(Boolean);
       const matches = visibleCards(scope,openingId).filter(c => terms.every(s => norm(c.name + ' ' + metadata(c)).includes(s)));
       /* SITE */ if (root.CardbitStore?.site && root.CardbitSiteVault && (matches.length || !terms.length) && visibleCards(scope,openingId).length) return root.CardbitSiteVault.results(siteVaultApi(scope,openingId), scope, openingId, visibleCards(scope,openingId), matches);
+      /* SITE */ const siteDex = !openingId && root.CardbitStore?.site && root.CardbitSiteVault?.dexTile ? root.CardbitSiteVault.dexTile() : ''; // My Pokédex tile stays when the Vault is empty (Trevor, Dec 3 2026)
       if (matches.length) return '<p class="ct-count" role="status">' + plural(matches.length,'copy') + '</p>' + tiles(matches);
       if (terms.length) return empty('No Matching Cards','Try a Different Card Name, Set or Number.') + btn('clear-vault','Clear Search','cb-secondary');
       if (scope === 'opening') return empty('No Cards From This Opening in Your Vault','These Cards Were Sold Back for Cardbits.','View Result','openings/' + enc(openingId),'pack');
-      return empty(scope === 'shipping' ? 'No Cards in a Shipment Yet' : 'No Cards Here Yet',
+      return /* SITE */ siteDex + empty(scope === 'shipping' ? 'No Cards in a Shipment Yet' : 'No Cards Here Yet',
         scope === 'shipping' ? 'Choose Held Cards When You Are Ready to Ship.' : 'Your Opened Cards and Purchased Singles Appear Here.',
         scope === 'shipping' ? 'See Held Cards' : 'Explore Packs',scope === 'shipping' ? 'vault/held' : 'packs');
     }
