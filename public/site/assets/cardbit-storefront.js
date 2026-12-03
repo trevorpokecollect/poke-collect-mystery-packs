@@ -8,7 +8,7 @@
     ember: { name: 'Japanese Edition', slug: 'japanese', hue: '#f07477', line: 'One Modern Japanese Single', detail: 'Latch Holds a Crimson Card Against a Red Sun on Silver Foil.' },
     amethyst: { name: 'Wildcard Edition', slug: 'wildcard', hue: '#c5e368', line: 'One English or Japanese Single', detail: 'Latch Grips the Magenta and Lime Cards While a Cyan Card Floats Between Them.' },
     /* SITE: limited Chase Pack (Trevor, Dec 3 2026): one high-value English or Japanese single. */
-    chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Leaps for a Ruby Card Caught in a Spotlight on Crimson and Black Foil.' }
+    chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Charges Forward Gripping a Ruby Card in a Spotlight on Crimson and Black Foil.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
