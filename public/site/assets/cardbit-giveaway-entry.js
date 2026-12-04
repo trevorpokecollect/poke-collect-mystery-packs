@@ -29,7 +29,8 @@
   const clockLabel = el('clock-label'), clockValue = el('clock'), clockCaption = el('clock-caption');
   let view = null, mode = 'loading', visitedLive = false, reading = false, writing = false;
   let activeExtra = '', eligibleForm = false, opener = null, timer = 0;
-  let nextDrawCheck = 0;
+  let nextDrawCheck = 0, welcome = null;
+  const siteMode = endpoint === '/api/giveaway';
   let sampleRecord, dismissedDay = '', wasHome = false;
   const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
@@ -118,11 +119,45 @@
     if (reading || writing) return;
     if (onlySample) { showSample(view); render(); return; }
     reading = true;
-    try { acceptLive(await request()); }
+    try { acceptLive(await request()); await loadWelcome(); }
     catch {
       if (allowSample && !visitedLive) showSample(view);
       else { mode = 'error'; view = null; clearExtras(); }
     } finally { reading = false; render(); }
+  }
+  // Site: Email News + Text Alerts are joined inside this window through /api/welcome.
+  async function loadWelcome() {
+    if (!siteMode || !view?.signedIn) { welcome = null; return; }
+    try {
+      const r = await fetch('/api/welcome', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      welcome = r.ok ? await r.json() : null;
+    } catch { welcome = null; }
+  }
+  async function optIn(kind) {
+    if (writing || reading || !siteMode) return;
+    const consent = el(kind + '-consent').checked;
+    const phone = kind === 'sms' ? el('phone').value.trim() : '';
+    if (!consent || (kind === 'sms' && !phone)) { notice(kind === 'email' ? t.email_consent : t.sms_consent); focusArea(kind === 'sms' && !phone ? el('phone') : el(kind + '-consent')); return; }
+    writing = true; render(); notice('');
+    let message = '';
+    try {
+      const r = await fetch('/api/welcome', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(kind === 'email' ? { action: 'email', consent: true } : { action: 'sms', consent: true, phone }),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(data?.error || t.unavailable);
+      welcome = data; message = data?.message || (kind === 'email' ? t.email_saved : t.sms_saved);
+    } catch (err) { writing = false; render(); notice(err.message || t.unavailable); return; }
+    writing = false;
+    await load();
+    notice(message);
+    if (kind === 'email' && view && !gate()) {
+      if (!view.whatnotDone) showEligibility();
+      else focusArea(join);
+      notice(message);
+    }
   }
   function notice(text = '') { if (el('message').textContent !== text) el('message').textContent = text; }
   function countdownText(seconds) {
@@ -198,6 +233,16 @@
     const preferences = el('preferences');
     preferences.hidden = key !== 'email';
     if (key === 'email') preferences.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/welcome' : root + '?cb=welcome';
+    const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && !welcome.sms?.status;
+    if (siteMode) {
+      preferences.hidden = true;
+      join.hidden = key === 'email';
+      if (key === 'email') el('intro').textContent = t.email_note_inline;
+      el('optin-email').hidden = key !== 'email';
+      el('optin-sms').hidden = !smsOpen;
+      el('optin').hidden = key !== 'email' && !smsOpen;
+      dialog.querySelectorAll('[data-cbg-act="email"],[data-cbg-act="sms"]').forEach(b => b.setAttribute('aria-disabled', String(writing)));
+    }
     if (lock || view?.whatnotDone) { eligibleForm = false; el('eligibility').hidden = true; }
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
@@ -322,6 +367,11 @@
       login.searchParams.set(/* SITE */ script.dataset.endpoint === '/api/giveaway' ? 'return_to' : 'return_url',back.pathname + back.search);
       location.assign(login.href); return;
     }
+    if (lock === 'email' && siteMode) {
+      if (el('email-consent').checked) await optIn('email');
+      else { notice(t.email_consent); focusArea(el('email-consent')); }
+      return;
+    }
     if (lock === 'email' || lock === 'error') { notice(''); await load(); return; }
     if (lock || !view || view.entered) return;
     if (!view.whatnotDone) { showEligibility(); return; }
@@ -362,6 +412,7 @@
     if (target.hasAttribute('data-cbg-close')) { dialog.close(); return; }
     if (target.dataset.cbgMethod) { void handleMethod(event,target.dataset.cbgMethod); return; }
     if (target === join) { void handleJoin(); return; }
+    if (target.dataset.cbgAct === 'email' || target.dataset.cbgAct === 'sms') { void optIn(target.dataset.cbgAct); return; }
     if (target === visit) {
       const sample = mode === 'sample';
       if (sample || writing || reading || gate() || !eligibleForm || !region.value || !el('adult').checked) event.preventDefault();

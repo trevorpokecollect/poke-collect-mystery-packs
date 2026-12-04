@@ -146,3 +146,12 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
   @keyframes cbg-show { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
 }
 a.cbg-method { text-decoration:none; }
+
+/* Inline Email News + Text Alerts signup inside the giveaway window (Trevor, Dec 4 2026: never leave the window). */
+.cbg-optin > div + div { margin-top: 12px; padding-top: 12px; border-top: 1px solid #36504d; }
+.cbg-optin .cbg-check { align-items: flex-start; }
+.cbg-optin .cbg-check input { margin-top: 1px; }
+.cbg-optin .cbg-check a { color: #9ff3df; }
+.cbg-optin .cbg-optin-btn { width: 100%; margin-top: 6px; }
+.cbg-optin .cbg-fine { margin-top: 8px; font-size: 12px; opacity: .85; }
+.cbg-optin .cbg-optional { font-size: 12px; font-weight: 600; color: var(--cbg-dim); margin-left: 4px; }
