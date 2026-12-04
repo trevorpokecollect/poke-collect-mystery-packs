@@ -159,7 +159,7 @@ describe("links page after launch", () => {
     const html = linksPage({ ...process.env, CARDBIT_WAITLIST: "off" });
     expect(html).toContain('href="https://poke-collect.com/?utm_source=cardbit');
     expect(html).toContain('href="https://poke-collect.com/apps/buylist?utm_source=cardbit');
-    expect(html.match(/lk-pc" href="[^"]+" target="_blank" rel="noopener"/g)?.length).toBe(2);
+    expect(html.match(/class="lk-pc[^"]*" href="https:\/\/poke-collect\.com[^"]+" target="_blank" rel="noopener"/g)?.length).toBe(2);
   });
 });
 
