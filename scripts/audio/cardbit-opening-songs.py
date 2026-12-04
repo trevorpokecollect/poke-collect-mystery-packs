@@ -162,11 +162,6 @@ def drum_step(drum, dp, i, t0):
         if i in (4, 12): drum.add(snare(), t0, .5)
         drum.add(hat(), t0, .2 + .1 * (i % 4 == 0), .2)
     # Dec 2026 set
-    elif dp == 'sprint':
-        if i % 4 == 0 or i == 10: drum.add(kick(), t0, .55)
-        if i in (4, 12): drum.add(snare(), t0, .45)
-        if i == 15: drum.add(snare(), t0, .15)
-        drum.add(hat(), t0, .26 if i % 2 == 0 else .16, .2)
     elif dp == 'funk':
         if i in (0, 3, 10): drum.add(kick(), t0, .55)
         if i in (4, 12): drum.add(snare(), t0, .45)
@@ -308,7 +303,8 @@ SONGS = [
                 F#5:2 A5:2 D6:4 E6:2 F#6:2 D6:4  C#6:2 E6:2 A6:4 G6:2 E6:2 C#6:4  B5:2 D6:2 G6:3 F#6:1 E6:2 D6:2 B5:4  A5:4 C#6:2 E6:2 A5:8
                 D6:6 C#6:2 B5:4 F#5:4  G5:2 B5:2 D6:2 G6:2 F#6:4 D6:4  F#6:4 E6:2 D6:2 A5:4 D6:4  C#6:2 B5:2 A5:2 C#6:2 E6:8
                 F#6:4 E6:2 D6:2 B5:4 D6:4  G6:4 F#6:2 E6:2 D6:2 B5:2 G5:4  E5:2 G5:2 B5:2 E6:2 D6:2 B5:2 G5:4  A5:2 C#6:2 E6:2 G6:2 E6:4 r:4'''),
- dict(name='chase-card-sprint', title='Chase Card Sprint', bpm=172, duty=.25, arp='run', bass='drive', drums='sprint', echo=.22,
+ # Trevor, Dec 4: first take (172 BPM, busy 16th drums) was too fast and the beat felt off; now 148 BPM on a plain four-on-the-floor beat
+ dict(name='chase-card-sprint', title='Chase Card Sprint', bpm=148, duty=.25, arp='run', bass='oct8', drums='four', echo=.22,
       chords='Am F G Em Am F G E F G Am Am F G E E',
       melody='''A5:2 C6:2 E6:2 A5:2 C6:2 E6:2 A6:4  G6:2 F6:2 E6:2 C6:2 A5:4 F5:4  G5:2 B5:2 D6:2 G5:2 B5:2 D6:2 G6:4  F6:2 E6:2 D6:2 B5:2 G5:4 E5:4
                 A5:1 B5:1 C6:2 E6:4 D6:1 C6:1 B5:2 C6:4  A5:1 B5:1 C6:2 F6:4 E6:1 D6:1 C6:2 A5:4  B5:1 C6:1 D6:2 G6:4 F6:1 E6:1 D6:2 B5:4  G#5:4 B5:4 E6:4 G#6:4

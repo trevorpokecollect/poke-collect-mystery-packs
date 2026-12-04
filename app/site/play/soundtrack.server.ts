@@ -19,7 +19,7 @@ export const SOUNDTRACK: Song[] = [
   { slug: "boss-bit-showdown", title: "Boss Bit Showdown", length: "1:57" },
   // Dec 4 2026 set (encrypted with SITE_SOUNDTRACK_KEY_2)
   { slug: "mint-condition", title: "Mint Condition", length: "2:09", key: "SITE_SOUNDTRACK_KEY_2" },
-  { slug: "chase-card-sprint", title: "Chase Card Sprint", length: "1:39", key: "SITE_SOUNDTRACK_KEY_2" },
+  { slug: "chase-card-sprint", title: "Chase Card Sprint", length: "1:55", key: "SITE_SOUNDTRACK_KEY_2" },
   { slug: "shiny-signal", title: "Shiny Signal", length: "2:43", key: "SITE_SOUNDTRACK_KEY_2" },
   { slug: "booster-bounce", title: "Booster Bounce", length: "2:32", key: "SITE_SOUNDTRACK_KEY_2" },
   { slug: "sakura-rush", title: "Sakura Rush", length: "1:58", key: "SITE_SOUNDTRACK_KEY_2" },
