@@ -43,9 +43,16 @@
       for (const a of document.querySelectorAll(sel)) {
         const tile = a.closest('.cb-pack-tile');
         if (!tile) continue;
+        // The countdown sits in the chip row under the pack's title (Dec 4 2026): as a corner badge on the pack art it
+        // covered the title on phones. Tiles without a title row keep the corner badge.
+        const row = tile.querySelector('.cb-edition-name');
         let b = tile.querySelector('.cbe-limited');
-        if (!b) { b = document.createElement('span'); b.className = 'cbe-limited'; tile.prepend(b); }
-        if (b.innerHTML !== text) b.innerHTML = text;
+        if (row) {
+          if (b && b.parentElement !== row) { b.remove(); b = null; }
+          if (!b) { b = document.createElement('span'); b.className = 'cbe-limited cbe-limited-inrow'; row.querySelector('.cbs-stockchip') ? row.querySelector('.cbs-stockchip').before(b) : row.append(b); }
+        } else if (!b) { b = document.createElement('span'); b.className = 'cbe-limited'; tile.prepend(b); }
+        const t = row ? '⏳ ' + text : text;
+        if (b.innerHTML !== t) b.innerHTML = t;
       }
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + p.id) {
         const h1 = document.querySelector('.cb-detail-copy h1');
@@ -69,18 +76,19 @@
     } catch (e) { /* offline */ }
   }
   // Stock chips (Trevor, Dec 4 2026): "Only N Left" when few packs remain, else "Just Restocked" after a real
-  // restock. Truthful from the live store state: remaining = packs that can still be filled (the draw's own count);
-  // a restock counts when, in the last 24 hours, published restocks added at least 10 cards and 10% of the pool.
-  // Reshuffles, pool resets and prize-pool loans are not restocks.
-  const LOW_STOCK = 25, RESTOCK_WINDOW = 24 * 3600000;
+  // restock. Truthful from the live store state: remaining = packs that can still be filled (the draw's own count).
+  // Tightened Dec 4 2026: only a staff Publish Restock counts (hourly buyback restocks and Auto-Fill From Drafts run
+  // all day, so counting them showed the tag almost always), and only if it added at least 10 cards and 10% of the
+  // pool; the tag shows for 12 hours. Reshuffles, pool resets and prize-pool loans are not restocks.
+  const LOW_STOCK = 25, RESTOCK_WINDOW = 12 * 3600000;
   function stockLabel(p) {
     const left = Number(p.remaining);
     if (!Number.isFinite(left) || left <= 0) return null;
     if (left <= LOW_STOCK) return { cls: 'is-low', text: 'Only ' + left.toLocaleString('en-US') + ' Left' };
     let added = 0, size = 0;
     for (const r of p.restocks || []) {
-      if (!r || r.starting || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
-      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From)/i.test(String(r.note || ''))) continue;
+      if (!r || r.starting || r.auto || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
+      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From|Auto Restock|Buyback Restock)/i.test(String(r.note || ''))) continue;
       added += Number(r.added) || 0;
       size = Math.max(size, Number(r.poolSize) || 0);
     }

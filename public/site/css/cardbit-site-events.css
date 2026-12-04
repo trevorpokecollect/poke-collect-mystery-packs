@@ -7,6 +7,9 @@
 .cbe-inner a:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .cb-pack-tile { position:relative; }
 .cbe-limited { position:absolute; z-index:3; top:10px; left:10px; padding:5px 9px; border-radius:99px; background:#FFB65C; color:#17213B; font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.35); pointer-events:none; }
+.cbe-limited.cbe-limited-inrow { position:static; display:flex; flex:0 0 100%; max-width:max-content; white-space:nowrap; margin-top:6px; padding:4px 9px; box-shadow:none; font-size:12px; line-height:1.1; }
+.cb-edition-name:has(.cbe-limited-inrow) { flex-wrap:wrap; }
+.cb-edition-name .cbe-limited-inrow + .cbs-stockchip { margin-left:0; }
 .cbe-limited-chip { display:inline-block; margin:6px 0 0; padding:6px 10px; border-radius:99px; border:1px solid #6b5432; background:#21190f; color:#ffd59a; font:800 13px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
 /* Stock chips: Only N Left / Just Restocked (Dec 4 2026) */
 .cbs-stockchip { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:6px; padding:4px 9px; border-radius:99px; font:800 12px/1.1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.01em; }

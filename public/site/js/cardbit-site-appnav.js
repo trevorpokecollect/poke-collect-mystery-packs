@@ -27,12 +27,14 @@
   const ME = '<svg class="cb-ic cb-ic-me" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
   // Phone tabs (Trevor, Dec 3 2026): Packs, Pokédex, Card Shop, Account, then the player's icon at the bottom right.
   // Chase moved to My Account (and out of the desktop header) the same day.
+  // Dec 4 2026 "One Clean Bar": Rewards became a big raised orb in the middle of the bar (it merges the player tab
+  // and the Daily Rewards circle), and the row of floating circles above the bar was replaced by one Social bubble.
   const TABS = [
     { id: 'packs', href: '/packs', label: 'Packs' },
     { id: 'pokedex', href: '/pokedex', label: 'Pokédex' },
+    { id: 'rewards', href: '/rewards', label: 'Rewards', orb: true },
     { id: 'shop', href: '/shop', label: 'Card Shop' },
     { id: 'account', href: '/account', label: 'Account', account: true },
-    { id: 'rewards', href: '/rewards', label: 'Rewards', player: true },
   ];
   const ALIASES = { 'card-shop': 'shop', singles: 'shop', vault: 'account', binder: 'account' };
   // Pack Pass sits in the header on phones (it was a tab before Dec 3 2026).
@@ -52,13 +54,21 @@
     bar.innerHTML = TABS.map(t =>
       '<a class="cb-tab cb-tab-' + t.id + '" href="' + t.href + '" data-tab="' + t.id + '" aria-label="' + t.label + '">' +
       (t.account ? '<span class="cb-tab-ic">' + ME + '<b class="cb-tab-n" hidden></b></span>'
-        : t.player ? '<span class="cb-tab-ic cb-tab-face">' + icon('daily-rewards') + '</span>'
+        : t.orb ? '<span class="cb-orb">' + icon('daily-rewards') + '<b class="cb-orb-n" hidden></b></span>'
         : icon(t.id)) +
       '<span class="cb-tab-label">' + t.label + '</span></a>').join('');
     // Account: the header's account menu (signed in) opens above the bar; signed out it goes to sign-in like before.
     bar.querySelector('.cb-tab-account').addEventListener('click', e => {
       const menu = document.querySelector('.cbb-me');
       if (menu && window.CardbitBell && window.CardbitBell.toggle) { e.preventDefault(); window.CardbitBell.toggle(e.currentTarget); }
+    });
+    // Rewards orb: opens the Daily Rewards panel when it's on the page (signed in); otherwise today's Daily Giveaway
+    // if that's showing, else the Rewards page.
+    bar.querySelector('.cb-tab-rewards').addEventListener('click', e => {
+      const lb = document.querySelector('.cb-launch .cb-launch-btn');
+      if (lb) { e.preventDefault(); closeSocial(); lb.click(); return; }
+      const gw = giveawayButton();
+      if (gw && current() !== 'rewards') { e.preventDefault(); closeSocial(); gw.click(); }
     });
     document.body.append(bar);
     syncAccount(); syncPlayer();
@@ -96,14 +106,20 @@
     } else if (document.querySelector('.cbb-me') || !document.getElementById('cardbit-store')) {
       try { const saved = JSON.parse(sessionStorage.getItem(FACE_KEY) || 'null'); if (saved) { html = saved.html; label = saved.label; } } catch (e) { /* none */ }
     }
-    const slot = tab.querySelector('.cb-tab-face');
-    const next = html || icon('daily-rewards');
-    if (slot.dataset.src !== next) { slot.dataset.src = next; slot.innerHTML = next; slot.classList.toggle('has-face', !!html); }
-    tab.setAttribute('aria-label', label);
-    // The tab's caption is the player's level (apricot), or "Rewards" until there is one.
-    const lv = slot.querySelector(':scope > span:last-child:not(.cbpf-mini):not(.cbr-mini)');
+    // The orb keeps the Daily Rewards art; its caption is the player's level (apricot), or "Rewards" until there is one.
+    const tmp = document.createElement('span'); tmp.innerHTML = html;
+    const lv = tmp.querySelector(':scope > span:last-child:not(.cbpf-mini):not(.cbr-mini)');
     const cap = tab.querySelector('.cb-tab-label'), text = lv ? lv.textContent.trim() : 'Rewards';
     if (cap.textContent !== text) cap.textContent = text;
+    // Badge: the Daily Rewards count, plus one while today's giveaway entry isn't in.
+    const lb = document.querySelector('.cb-launch .cb-launch-badge');
+    const n = (lb && !lb.hidden ? parseInt(lb.textContent, 10) || 0 : 0) + (gwNeeds && giveawayButton() ? 1 : 0);
+    const nb = tab.querySelector('.cb-orb-n'), nt = n > 9 ? '9+' : String(n);
+    nb.hidden = !n; if (nb.textContent !== nt) nb.textContent = nt;
+    const lbtn = document.querySelector('.cb-launch .cb-launch-btn');
+    if (lbtn) tab.setAttribute('aria-expanded', lbtn.getAttribute('aria-expanded') || 'false'); else tab.removeAttribute('aria-expanded');
+    const al = (lbtn ? 'Daily Rewards' : label) + (lv ? ', ' + text : '') + (n ? ', ' + n + ' Ready' : '');
+    if (tab.getAttribute('aria-label') !== al) tab.setAttribute('aria-label', al);
     tab.classList.toggle('has-level', !!lv);
   }
   document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); } catch (err) { /* */ } } }, true);
@@ -149,6 +165,7 @@
     dot.hidden = !gwNeeds;
     if (!btn.dataset.cbBaseLabel) btn.dataset.cbBaseLabel = btn.getAttribute('aria-label') || (btn.textContent || '').trim() || 'Daily Giveaway';
     btn.setAttribute('aria-label', btn.dataset.cbBaseLabel + (gwNeeds ? ', Not Entered Today' : ''));
+    syncPlayer(); giveawayRow();
   }
   window.addEventListener('cardbit:daily-entered', () => { gwNeeds = false; markGiveaway(); });
 
@@ -159,7 +176,6 @@
       if (a.dataset.tab === cur) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    if (friends) { if (cur === 'friends') friends.setAttribute('aria-current', 'page'); else friends.removeAttribute('aria-current'); }
   }
 
   // Desktop header (and any page header): swap the old one-color mask icons for the same set.
@@ -172,83 +188,147 @@
     }
   }
 
-  // ---- Friends button (phones, Dec 3 2026): beside Chat in the quick-action row; opens Friends & Trades. --------
-  // Signed in, it shows how many friend requests are waiting (GET /api/social, once per page).
-  const FRIENDS = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>';
-  let friends = null, friendsAsked = false;
-  function mountFriends() {
-    if (!PHONE.matches || !document.querySelector('.cb-chat-btn')) return null;
-    if (!(friends && friends.isConnected)) {
-      friends = document.createElement('a');
-      friends.className = 'cb-friends-btn';
-      friends.href = '/friends';
-      friends.setAttribute('aria-label', 'Friends & Trades');
-      friends.innerHTML = FRIENDS + '<b class="cb-friends-n" hidden></b>';
-      document.body.append(friends);
+  // ---- Social bubble (phones, Dec 4 2026 "One Clean Bar") -------------------------------------------------------
+  // One round button above the tab bar, at the right, replaces the row of Chat, Friends, Daily Giveaway, Ask Latch and
+  // Daily Rewards circles. It opens a small menu: Live Chat, Friends & Trades, Ask Latch. Each widget keeps its own
+  // panel; their own buttons are only hidden (CSS) and clicked from here. Daily Rewards and the Daily Giveaway moved
+  // to the Rewards orb in the tab bar. Badge = unread chat + waiting friend requests.
+  const SVG = (d, w) => '<svg viewBox="0 0 24 24" width="' + (w || 20) + '" height="' + (w || 20) + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const I_CHAT = '<path d="M4 5h16v11H9l-5 4z"/>';
+  const I_FRIENDS = '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>';
+  const I_HELP = '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>';
+  const I_GIFT = '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/>';
+  let friendsN = 0, friendsAsked = false;
+  function askFriends() {
+    if (friendsAsked || !document.querySelector('.cbb-me')) return;
+    friendsAsked = true;
+    fetch('/api/social', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : null)).then(d => { friendsN = (d && d.friends && d.friends.incoming && d.friends.incoming.length) || 0; syncSocial(); }).catch(() => {});
+  }
+  const chatBtn = () => document.querySelector('.cb-chat-btn');
+  const helpBtn = () => document.querySelector('.cb-help .cb-help-btn');
+  function giveawayButton() {
+    const s = document.querySelector('.cbg-shortcut');
+    return s && !s.hidden ? (s.querySelector('[data-giveaway-open]') || s) : null;
+  }
+  let social = null, menu = null;
+  function mountSocial() {
+    if (!PHONE.matches || !(chatBtn() || helpBtn())) { if (social) { social.remove(); menu && menu.remove(); social = menu = null; } return null; }
+    if (!(social && social.isConnected)) {
+      social = document.createElement('button');
+      social.type = 'button';
+      social.className = 'cb-social-btn';
+      social.setAttribute('aria-haspopup', 'menu');
+      social.setAttribute('aria-expanded', 'false');
+      social.setAttribute('aria-controls', 'cb-social-menu');
+      social.innerHTML = SVG(I_CHAT, 24) + '<b class="cb-social-n" hidden></b>';
+      social.addEventListener('click', () => (menu && !menu.hidden ? closeSocial(true) : openSocial()));
+      menu = document.createElement('div');
+      menu.className = 'cb-social-menu';
+      menu.id = 'cb-social-menu';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', 'Chat, Friends and Help');
+      menu.hidden = true;
+      menu.addEventListener('click', e => {
+        const it = e.target.closest('[data-social]');
+        if (!it) return;
+        const k = it.dataset.social;
+        closeSocial();
+        if (k === 'chat') { const c = chatBtn(); c && c.click(); }
+        else if (k === 'help') { const h = helpBtn(); h && h.click(); }
+        // Friends is a plain link.
+      });
+      menu.addEventListener('keydown', e => {
+        const items = [...menu.querySelectorAll('[role="menuitem"]')], i = items.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); closeSocial(true); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items.length; items[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus(); }
+      });
+      document.body.append(social, menu);
     }
-    if (!friendsAsked && document.querySelector('.cbb-me')) {
-      friendsAsked = true;
-      fetch('/api/social', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-        .then(r => (r.ok ? r.json() : null)).then(d => {
-          const n = (d && d.friends && d.friends.incoming && d.friends.incoming.length) || 0;
-          const b = friends && friends.querySelector('.cb-friends-n');
-          if (!b) return;
-          b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
-          friends.setAttribute('aria-label', n ? 'Friends & Trades, ' + n + ' Friend Request' + (n === 1 ? '' : 's') : 'Friends & Trades');
-        }).catch(() => {});
+    askFriends();
+    return social;
+  }
+  function chatUnread() {
+    const u = document.querySelector('.cb-chat-unread');
+    return u && !u.hidden ? parseInt(u.textContent, 10) || 0 : 0;
+  }
+  function syncSocial() {
+    if (!social) return;
+    const chat = chatUnread(), n = chat + friendsN;
+    const b = social.querySelector('.cb-social-n'), t = n > 9 ? '9+' : String(n);
+    b.hidden = !n; if (b.textContent !== t) b.textContent = t;
+    const al = 'Chat, Friends and Help' + (chat ? ', ' + chat + ' Unread' : '') + (friendsN ? ', ' + friendsN + ' Friend Request' + (friendsN === 1 ? '' : 's') : '');
+    if (social.getAttribute('aria-label') !== al) social.setAttribute('aria-label', al);
+  }
+  function openSocial() {
+    if (!menu) return;
+    const chat = chatUnread();
+    const row = (k, icon, label, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-social="' + k + '">' + SVG(icon) + '<span>' + label + '</span>' + (extra || '') + (href ? '</a>' : '</button>');
+    menu.innerHTML =
+      (chatBtn() ? row('chat', I_CHAT, 'Live Chat', chat ? '<b class="cb-social-pill">' + (chat > 99 ? '99+' : chat) + '</b>' : '') : '') +
+      (document.querySelector('.cbb-me') || chatBtn() ? row('friends', I_FRIENDS, 'Friends &amp; Trades', friendsN ? '<b class="cb-social-pill">' + friendsN + '</b>' : '', '/friends') : '') +
+      (helpBtn() ? row('help', I_HELP, 'Ask Latch (Help)') : '');
+    menu.hidden = false;
+    social.setAttribute('aria-expanded', 'true');
+    menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+  }
+  function closeSocial(focusBack) {
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    social.setAttribute('aria-expanded', 'false');
+    if (focusBack) social.focus({ preventScroll: true });
+  }
+  document.addEventListener('pointerdown', e => { if (menu && !menu.hidden && !menu.contains(e.target) && !social.contains(e.target)) closeSocial(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSocial(true); });
+
+  // Daily Giveaway inside the Daily Rewards panel (phones): a row at the top while the giveaway is showing.
+  function giveawayRow() {
+    const panel = document.querySelector('.cb-launch-panel');
+    if (!panel || panel.hidden || !PHONE.matches) return;
+    const gw = giveawayButton();
+    let row = panel.querySelector('.cb-lr-gwrow');
+    if (!gw) { row && row.remove(); return; }
+    if (!row) {
+      row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'cb-lr-gwrow';
+      row.addEventListener('click', () => {
+        const lb = document.querySelector('.cb-launch .cb-launch-btn');
+        if (lb && lb.getAttribute('aria-expanded') === 'true') lb.click();
+        const g = giveawayButton(); g && g.click();
+      });
+      panel.prepend(row);
     }
-    return friends;
+    const html = SVG(I_GIFT, 22) + '<span><strong>Daily Giveaway</strong><small>' + (gwNeeds ? 'Not Entered Today · Free Entry' : 'Entered Today · See Details') + '</small></span>' + (gwNeeds ? '<b>!</b>' : '');
+    if (row.innerHTML !== html) row.innerHTML = html;
   }
 
-  // ---- Quick-action row: the floating widget buttons, small and static, in one row ----------------
-  // [element that is position:fixed, its visible round button] in row order, left to right.
-  const ITEMS = [
-    () => { const b = document.querySelector('.cb-chat-btn'); return b && [b, b]; },
-    () => { const f = mountFriends(); return f && [f, f]; },
-    () => { const s = document.querySelector('.cbg-shortcut'); return s && !s.hidden && [s, s.querySelector('[data-giveaway-open]') || s]; },
-    () => { const h = document.querySelector('.cb-help'); return h && [h, h.querySelector('.cb-help-btn') || h]; },
-    () => { const l = document.querySelector('.cb-launch'); return l && [l, l.querySelector('.cb-launch-btn') || l]; },
-  ];
-  const PROPS = ['left', 'right', 'top', 'bottom', 'transform', 'translate'];
-  let placed = new Set();
-  function clear(el) {
-    for (const p of PROPS) el.style.removeProperty(p);
-    el.classList.remove('cb-dock-item');
+  // Keep the orb and bubble badges (and the giveaway row, which the panel's redraws drop) in step with the widgets.
+  function watchWidgets() {
+    for (const el of [document.querySelector('.cb-launch'), chatBtn()]) {
+      if (!el || el.dataset.cbAppWatch) continue;
+      el.dataset.cbAppWatch = '1';
+      let q = false;
+      new MutationObserver(() => {
+        if (q) return; q = true;
+        requestAnimationFrame(() => { q = false; syncPlayer(); syncSocial(); giveawayRow(); });
+      }).observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
+    }
   }
+
   // Pack openings play full screen: no bars while the pack is being opened.
   const immersive = () => /^\/open(\/|$)/.test(location.pathname);
-  // Row style: "bar" = the buttons sit in a slim strip above the tab bar; "float" = no strip behind them.
-  const dockStyle = () => (document.querySelector('[data-dock-style]')?.dataset.dockStyle || 'bar');
-  let strip = null;
   function layout() {
     const on = PHONE.matches && !!bar;
     html.classList.toggle('cb-app', on);
     html.classList.toggle('cb-app-immersive', on && immersive());
-    html.dataset.dock = dockStyle();
-    const items = on ? ITEMS.map(f => f()).filter(Boolean) : [];
-    const next = new Set(items.map(([fixed]) => fixed));
-    for (const el of placed) if (!next.has(el)) clear(el);
-    placed = next;
-    html.classList.toggle('cb-app-dock', items.length > 0);
-    if (items.length && !(strip && strip.isConnected)) {
-      strip = document.createElement('div');
-      strip.className = 'cb-dockbar';
-      strip.setAttribute('aria-hidden', 'true');
-      document.body.append(strip);
+    // Older builds placed the widget buttons in a row with inline styles; clear any left over.
+    for (const el of document.querySelectorAll('.cb-dock-item')) {
+      for (const p of ['left', 'right', 'top', 'bottom', 'transform', 'translate']) el.style.removeProperty(p);
+      el.classList.remove('cb-dock-item');
     }
-    if (!items.length) return;
-    // Evenly spaced across the screen, like an app's action row.
-    const w = window.innerWidth, n = items.length, size = 40;
-    items.forEach(([fixed], i) => {
-      const center = ((i + 0.5) / n) * w;
-      fixed.classList.add('cb-dock-item');
-      fixed.style.setProperty('left', Math.round(center - size / 2) + 'px', 'important');
-      fixed.style.setProperty('right', 'auto', 'important');
-      fixed.style.setProperty('top', 'auto', 'important');
-      fixed.style.setProperty('bottom', 'var(--cb-dock-bottom)', 'important');
-      fixed.style.setProperty('transform', 'none', 'important');
-      fixed.style.setProperty('translate', 'none', 'important');
-    });
+    if (on) { mountSocial(); syncSocial(); giveawayRow(); watchWidgets(); }
+    else { closeSocial(); }
   }
 
   // ---- Back to Results (Trevor, Dec 3 2026) ---------------------------------------------------------------------
@@ -327,7 +407,7 @@
     // Widgets mount (and the giveaway shortcut shows/hides) after load; re-place when the body changes.
     new MutationObserver(muts => {
       for (const m of muts) {
-        if (m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(n => n.nodeType === 1 && !n.classList?.contains('cb-tabbar') && !n.classList?.contains('cb-dockbar') && !n.classList?.contains('cb-friends-btn'))) { update(); return; }
+        if (m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(n => n.nodeType === 1 && !n.classList?.contains('cb-tabbar') && !n.classList?.contains('cb-dockbar') && !n.classList?.contains('cb-social-btn') && !n.classList?.contains('cb-social-menu'))) { update(); return; }
       }
     }).observe(document.body, { childList: true, attributes: true, attributeFilter: ['hidden'], subtree: false });
     // The giveaway shortcut toggles [hidden] on itself.
