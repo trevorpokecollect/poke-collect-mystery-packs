@@ -277,7 +277,7 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     });
     expect(start.clientSecret).toMatch(/^cs_\d+_secret_x$/);
     expect(start.url).toBeUndefined();
-    expect(f.created[0]).toMatchObject({ mode: "subscription", ui_mode: "elements", return_url: "https://cardbit.test/pass?joined=1", allowed_payment_method_types: ["card", "link", "cashapp"] });
+    expect(f.created[0]).toMatchObject({ mode: "subscription", ui_mode: "elements", return_url: "https://cardbit.test/pass?joined=1", allowed_payment_method_types: ["card", "cashapp"] });
     expect(f.created[0]).not.toHaveProperty("cancel_url");
     expect(f.created[0]).not.toHaveProperty("custom_text");
     expect(f.created[0]).not.toHaveProperty("success_url");
