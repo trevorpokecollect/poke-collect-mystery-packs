@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { floorLadder, tierMix } from "../store/tiers";
 
 // Collector Pack + Bit Pack (Trevor, Dec 3 2026): the seeded tier mixes must give tier-aware filling a full floor ladder.
-const sql = readFileSync(new URL("../../../prisma/migrations/20261204060000_site_collector_bit_packs/migration.sql", import.meta.url), "utf8");
+const sql = readFileSync(new URL("../../../prisma/migrations/20261204070000_site_collector_bit_packs/migration.sql", import.meta.url), "utf8");
 const mixes = [...sql.matchAll(/'(\[\{"name":"Common".*?\])'::jsonb,\s*(\d+),/gs)].map((m) => ({ mix: JSON.parse(m[1]), top: Number(m[2]) }));
 
 describe("Collector and Bit pack seeds", () => {
