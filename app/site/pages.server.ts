@@ -15,6 +15,7 @@ import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
+import { withSpinPhoneCopy } from "./promos/spin-phone-copy";
 
 // Official Rules body (Trevor approved showing it, Nov 24 2026). Source: the rules thread's
 // official-rules-page.html with the draft banner and counsel review notes removed.
@@ -48,7 +49,7 @@ export function policiesPage(): string {
     "Policies",
     "Cardbit Terms of Service, Refund, Shipping and Privacy policies: Cardbits, packs, vault storage, buybacks and shipping.",
     // One footer on every page (U6): the site footer under the policy page's own support box.
-    withPlanCopy(policies, subscriptionsReady()) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
+    withSpinPhoneCopy(withPlanCopy(policies, subscriptionsReady())) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
     ["cardbit-policy-page.css", ...STYLES],
     "/policies",
   );
@@ -59,7 +60,7 @@ export function officialRulesPage(spinPrizes = ""): string | null {
   if (!officialRules) return null;
   // Site header and footer around the Policies page's legal type, so the rules read like the approved legal pages.
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}
-<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${officialRules.replace("<!--spin-prizes-->", spinPrizes)}</div></main></div>
+<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${withSpinPhoneCopy(officialRules).replace("<!--spin-prizes-->", spinPrizes)}</div></main></div>
 ${siteFooter()}</div>${walletScript}`;
   return page("Official Rules", "Official Rules for Cardbit's Daily Giveaway, Daily Spinner and Weekly Leaderboard.", body, [...STYLES, "cardbit-policy-page.css"], "/official-rules");
 }

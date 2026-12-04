@@ -1353,8 +1353,28 @@ model SiteCustomer {
   usernameLocked  Boolean   @default(false)
   friendRequests  Boolean   @default(true) // false = nobody can send this customer friend requests
   vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
+  // Confirmed phone (Trevor, Dec 3 2026): Daily Spins need a US mobile number confirmed by a one-time code
+  // (Twilio Verify, separate from Klaviyo marketing texts). One account per number; VoIP and landlines refused.
+  phone           String?   @unique // E.164
+  phoneVerifiedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Each phone confirmation attempt (code sent, refused number, approved code), for rate limits and staff review.
+model SitePhoneCheck {
+  id         String   @id @default(cuid())
+  customerId String
+  phone      String // E.164
+  status     String // sent | refused | approved | wrong-code
+  lineType   String? // Twilio Lookup line type (mobile, nonFixedVoip, landline, ...)
+  carrier    String?
+  reason     String?
+  ip         String?
+  createdAt  DateTime @default(now())
+  @@index([customerId, createdAt])
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
 }
 
 model SiteSession {

@@ -7,6 +7,7 @@ import { ICONS, MAX_LEVEL, RANKS, SPINNER_TIERS, XP_RULES, xpForLevel } from "..
 import { SPARK_RATE_PERCENT, SPARKS_PER_CARDBIT } from "../../lib/cardbit-sparks";
 import { STREAK_CARD_BONUS } from "../../lib/cardbit-spinner";
 import { PLAN } from "../play/plan-brand";
+import { spinPhoneOn } from "../promos/spin-phone-copy";
 import { COOL_OFF_HOURS, EXCLUSION_MONTHS, RAISE_DELAY_MS } from "../play/limits.server";
 import { SHUFFLE_HOW } from "../play/shuffle-copy";
 import { TIERS } from "../play/subscriptions.server";
@@ -37,6 +38,7 @@ export function siteFacts(plansOpen: boolean): string {
     `- Every spin you've unlocked is free once per Cardbit day. Spins unlock by level: ${SPINNER_TIERS.map((t) => `${t.name} (Level ${t.minLevel})`).join(", ")}. Leveling up adds more free spins each day; higher spins have better prizes.`,
     "- Prizes can be a real card from that spin's own prize pool, Sparks, or XP; some Sparks and XP prizes are a range (like 25 to 50 Sparks). The exact odds for each spin are shown on the Rewards page under What You Can Win; send people there rather than quoting numbers.",
     `- Check-in streak: each day in a row adds ${STREAK_CARD_BONUS.perDay * 100}% to the chance of a card prize, up to ${STREAK_CARD_BONUS.maxDays} days (+${Math.round(STREAK_CARD_BONUS.perDay * STREAK_CARD_BONUS.maxDays * 100)}%). Missing a day resets it. The streak bonus applies ONLY to Daily Spins: it never changes pack odds, pack pulls, the Spark Shop or any other prize.`,
+    ...(spinPhoneOn() ? ["- Before the first online spin, the member confirms a US mobile number with a one-time text code (Rewards page). One account per number; internet numbers (Google Voice, TextNow and similar), landlines and toll-free numbers can't be used. Confirming doesn't sign them up for text alerts, and the Mail-In method needs no phone. To change a confirmed number, email support@cardbit.com."] : []),
     "- No purchase necessary; the Official Rules describe the free mail-in method.",
     "",
     "## Weekly Leaderboard (cardbit.com/leaderboard)",

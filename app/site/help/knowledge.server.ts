@@ -1,6 +1,7 @@
 // Ask Latch knowledge: the published site pages, turned into plain text once per process.
 // The bot may only answer from this text, so it stays in sync with How It Works, the FAQ, Policies
 // and the Official Rules automatically (same partials the pages render).
+import { withSpinPhoneCopy } from "../promos/spin-phone-copy";
 import howItWorks from "../partials/how-it-works.html?raw";
 import policies from "../partials/policies.html?raw";
 import { waitlistPage } from "../waitlist/page.server";
@@ -59,10 +60,10 @@ export function knowledge(): string {
   if (cached) return cached;
   const plans = subscriptionsReady();
   const parts = [
-    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withPlanCopy(howItWorks, plans))],
+    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withSpinPhoneCopy(withPlanCopy(howItWorks, plans)))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
-    ["POLICIES (cardbit.com/policies)", htmlToText(withPlanCopy(policies, plans))],
-    ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],
+    ["POLICIES (cardbit.com/policies)", htmlToText(withSpinPhoneCopy(withPlanCopy(policies, plans)))],
+    ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(withSpinPhoneCopy(officialRules)) : ""],
     waitlistOn()
       ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]
       : ["FOUNDING COLLECTOR TERMS (old coming-soon page, closed at launch)", `${htmlToText(waitlistPage())}\n\n${LAUNCHED_NOTE}`],

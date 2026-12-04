@@ -63,6 +63,55 @@
     });
   }
 
+  /* SITE */ // Confirmed phone for Daily Spins (Dec 3 2026): text a one-time code, then confirm it. Resolves true once confirmed.
+  let phoneState = null;
+  function siteConfirmPhone() {
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog');
+      d.className = 'cbr-age cbr-phone';
+      d.setAttribute('aria-labelledby', 'cbr-phone-title');
+      d.innerHTML = '<form><h2 id="cbr-phone-title">Confirm Your Mobile Number</h2>' +
+        '<p>Daily Spins Award Real Cards, So Each Account Needs Its Own US Mobile Number. We\'ll Text You a Code. This Doesn\'t Sign You Up for Text Alerts.</p>' +
+        '<div data-step="phone"><label class="cbr-field" for="cbr-phone-num">Mobile Number</label>' +
+        '<input id="cbr-phone-num" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(555) 555-0123" required>' +
+        '<p class="cbr-fine">One Account per Number. Internet Numbers (Like Google Voice), Landlines and Toll-Free Numbers Can\'t Be Used. Message and Data Rates May Apply.</p></div>' +
+        '<div data-step="code" hidden><label class="cbr-field" for="cbr-phone-code">Code Sent to <span data-last4></span></label>' +
+        '<input id="cbr-phone-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">' +
+        '<p class="cbr-fine"><a href="#" role="button" class="cbr-link" data-other>Use a Different Number</a> · <a href="#" role="button" class="cbr-link" data-resend>Send a New Code</a></p></div>' +
+        '<p class="cbr-age-error" role="alert"></p><div class="cbr-age-actions"><button type="button" class="cb-secondary" value="cancel">Cancel</button>' +
+        '<button type="submit" class="cb-primary" data-go>Text Me a Code</button></div></form>';
+      root.append(d);
+      const q = (s) => d.querySelector(s);
+      const err = q('.cbr-age-error'), go = q('[data-go]'), num = q('#cbr-phone-num'), code = q('#cbr-phone-code');
+      let step = 'phone', busy = false;
+      const done = (ok) => { d.close(); d.remove(); resolve(ok); };
+      const show = (next) => {
+        step = next;
+        q('[data-step=phone]').hidden = next !== 'phone'; q('[data-step=code]').hidden = next !== 'code';
+        code.required = next === 'code'; num.required = next === 'phone';
+        go.textContent = next === 'phone' ? 'Text Me a Code' : 'Confirm';
+        (next === 'phone' ? num : code).focus();
+      };
+      const send = async () => {
+        const r = await call({ action: 'phone-start', phone: num.value });
+        q('[data-last4]').textContent = '••• ' + r.last4; code.value = ''; show('code');
+      };
+      q('[value=cancel]').addEventListener('click', () => done(false));
+      d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+      q('[data-other]').addEventListener('click', (e) => { e.preventDefault(); err.textContent = ''; show('phone'); });
+      q('[data-resend]').addEventListener('click', async (e) => { e.preventDefault(); if (busy) return; busy = true; err.textContent = ''; try { await send(); err.textContent = 'New Code Sent.'; } catch (e) { err.textContent = e.message || 'Try Again.'; } busy = false; });
+      q('form').addEventListener('submit', async (e) => {
+        e.preventDefault(); if (busy) return; busy = true; go.disabled = true; err.textContent = '';
+        try {
+          if (step === 'phone') await send();
+          else { const r = await call({ action: 'phone-confirm', phone: num.value, code: code.value }); phoneState = r.phone || { required: true, verified: true }; done(true); }
+        } catch (ex) { err.textContent = ex.message || 'Try Again.'; }
+        busy = false; go.disabled = false;
+      });
+      d.showModal(); num.focus();
+    });
+  }
+
   async function call(body) {
     const res = await fetch(endpoint, {
       method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -70,6 +119,7 @@
     });
     const data = await res.json().catch(() => ({}));
     /* SITE */ if (!res.ok && data.code === 'AGE_REQUIRED' && body && body.action !== 'confirm-age' && await siteConfirmAge()) return call(body);
+    /* SITE */ if (!res.ok && data.code === 'PHONE_REQUIRED' && body && body.action === 'spin' && await siteConfirmPhone()) return call(body);
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something Went Wrong.'), { status: res.status });
     return data;
   }
@@ -138,6 +188,8 @@
     $('[data-rw-month]').textContent = fmt(data.monthXp);
     const spins = data.spins || START.spins.map((t) => ({ ...t, unlocked: data.level >= t.minLevel }));
     $('[data-rw-left]').textContent = String(spins.filter((t) => t.unlocked && !t.result).length);
+    /* SITE */ if (data.phone) phoneState = data.phone;
+    /* SITE */ { const pn = $('[data-rw-phone]'); if (pn) { const p = phoneState || {}; pn.hidden = !p.required; pn.textContent = p.verified ? 'Mobile Number Confirmed (••• ' + (p.last4 || '') + ')' : 'Confirm Your Mobile Number Before Your First Spin. One Account per Number.'; } }
 
     // Streak
     const sb = data.streakBonus || START.streakBonus, days = Math.min(data.streak || 0, sb.maxDays);

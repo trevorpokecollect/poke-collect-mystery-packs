@@ -16,6 +16,8 @@ import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
+import { PHONE_REQUIRED, PhoneError, confirmPhoneCode, needsPhone, phoneView, startPhoneCheck } from "../site/promos/phone-verify.server";
+import { clientIp } from "../site/core/auth.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -24,7 +26,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   const leaderboard = siteLeaderboardOn() ? await siteWeeklyStandings(db, customer?.id) : null;
   if (!customer) return json({ enabled: true, signedIn: false, leaderboard });
-  return json({ signedIn: true, ...(await viewWithClub(customer.id)), leaderboard });
+  return json({ signedIn: true, ...(await viewWithClub(customer.id)), phone: phoneView(customer), leaderboard });
 }
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
@@ -53,7 +55,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as
-    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown }
+    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; phone?: unknown; code?: unknown }
     | null;
   try {
     if (input?.action === "confirm-age") {
@@ -64,8 +66,15 @@ export async function action({ request }: ActionFunctionArgs) {
       const result = await dailyCheckIn(db, SITE_SHOP, customer.id);
       return json({ checkIn: result, ...(await viewWithClub(customer.id)) });
     }
+    // Confirmed phone for Daily Spins (Dec 3 2026): text a code, then confirm it.
+    if (input?.action === "phone-start") return json(await startPhoneCheck(db, customer, input.phone, { ip: clientIp(request) }));
+    if (input?.action === "phone-confirm") {
+      const done = await confirmPhoneCode(db, customer, input.phone, input.code, { ip: clientIp(request) });
+      return json({ ...done, phone: { ...phoneView(customer), verified: true, last4: done.last4 } });
+    }
     if (input?.action === "spin") {
       if (!(await ageConfirmed(db, SITE_SHOP, customer.id))) return json(AGE_REQUIRED, 403);
+      if (needsPhone(customer)) return json(PHONE_REQUIRED, 403);
       await assertNotPaused(db, customer.id);
       const spin = await dailySpin(db, SITE_SHOP, customer.id, input.tier);
       return json({
@@ -103,6 +112,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "Unknown action." }, 400);
   } catch (error) {
     if (error instanceof PlayPaused) return json({ error: error.message, code: error.code }, 403);
+    if (error instanceof PhoneError) return json({ error: error.message, code: error.code }, error.status);
     if (error instanceof LevelError || error instanceof SpinError) return json({ error: error.message }, 409);
     throw error;
   }

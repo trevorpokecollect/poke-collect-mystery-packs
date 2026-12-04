@@ -29,6 +29,14 @@
 .cbr-age label { display: flex; gap: .5rem; align-items: center; margin: 1rem 0 .4rem; font-weight: 700; }
 .cbr-age-error { color: #ff8a7a; min-height: 1.2em; margin: 0; font-size: .9rem; }
 .cbr-age-actions { display: flex; gap: .6rem; justify-content: flex-end; margin-top: .8rem; }
+/* Confirm-phone dialog (Daily Spins, Dec 3 2026) reuses the age dialog frame. */
+.cbr-phone .cbr-field { display: block; margin: 1rem 0 .35rem; font-weight: 700; }
+.cbr-phone input { box-sizing: border-box; width: 100%; padding: .7rem .8rem; border: 1px solid #344145; border-radius: 10px; background: #0b1114; color: #f6faf9; font: inherit; font-size: 1.05rem; }
+.cbr-phone input:focus-visible { outline: 2px solid #00e6e1; outline-offset: 1px; }
+dialog.cbr-phone p.cbr-fine { margin: 0; padding-top: .8rem; color: #a9b8bb; font-size: .82rem; }
+#cardbit-store dialog.cbr-phone a.cbr-link, dialog.cbr-phone a.cbr-link { color: #00e6e1; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+dialog.cbr-phone .cbr-link:focus-visible { outline: 2px solid #00e6e1; outline-offset: 2px; }
+.cbr-phone-note { margin: 0 0 .8rem; color: #a9b8bb; font-size: .9rem; }
 
 /* Header wallet: one pill with the balance and a "+" that opens Buy Cardbits (replaces the loose
    "Buy Cardbits" text). The link keeps .cb-wallet-link and its aria-label "Buy Cardbits, Balance ...". */

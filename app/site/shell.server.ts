@@ -1,3 +1,4 @@
+import { withSpinPhoneCopy } from "./promos/spin-phone-copy";
 import { robotsTags } from "./seo.server";
 /**
  * Cardbit standalone site: HTML shell for the storefront pages.
@@ -366,7 +367,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withPlanCopy(howItWorks, subscriptionsReady())}
+    ${withSpinPhoneCopy(withPlanCopy(howItWorks, subscriptionsReady()))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;
