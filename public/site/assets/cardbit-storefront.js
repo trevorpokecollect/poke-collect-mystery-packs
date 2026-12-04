@@ -724,7 +724,10 @@
       const node = slide.querySelector('[data-count-to]');
       if (!node) return;
       const to = Number(node.dataset.countTo);
-      if (motion.matches) { node.textContent = to.toLocaleString('en-US'); return; }
+      // Reserve the final number's width so "Cardbits" doesn't jump to the next line at 10,000 (Trevor, Dec 4 2026).
+      node.style.minWidth = ''; node.textContent = to.toLocaleString('en-US');
+      if (motion.matches) return;
+      node.style.display = 'inline-block'; node.style.minWidth = Math.ceil(node.getBoundingClientRect().width) + 'px';
       let i = 0; const steps = 28;
       countTimer = setInterval(() => { i++; node.textContent = Math.round(to * (1 - Math.pow(1 - i/steps, 3))).toLocaleString('en-US'); if (i >= steps) clearInterval(countTimer); }, 40);
     }
