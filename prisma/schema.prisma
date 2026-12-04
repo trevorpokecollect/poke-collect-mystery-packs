@@ -2004,6 +2004,34 @@ model SiteStaffAction {
   @@index([createdAt])
 }
 
+// Email Tasks (Trevor, Dec 4 2026): the support@cardbit.com AI proposes one task per customer email from a fixed
+// list; staff approve or reject it in Card Broker; the site runs it with the existing staff actions. See
+// app/site/support/email-tasks.server.ts.
+model SiteEmailTask {
+  id             String    @id @default(cuid())
+  gmailThreadId  String
+  gmailMessageId String
+  kind           String // unsubscribe | cancel_plan | close_account | export_data | delete_account
+  fromEmail      String
+  senderVerified Boolean   @default(false) // Gmail DKIM/SPF/DMARC said the From address is genuine
+  verifyNote     String?
+  subject        String
+  excerpt        String // the customer's message (trimmed)
+  aiReason       String
+  doneReply      String // reply the script puts in the draft once the task is done
+  customerId     String?
+  status         String    @default("pending") // pending | running | done | rejected | failed
+  result         Json?
+  error          String?
+  actor          String?
+  decidedAt      DateTime?
+  reportedAt     DateTime? // the support script picked up the outcome
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  @@unique([gmailMessageId, kind])
+  @@index([status, createdAt])
+}
+
 // Sales tax economic nexus alerts already sent (one per state, band and measuring period).
 model SiteNexusAlert {
   id        String   @id // state + ":" + band + ":" + period

@@ -94,6 +94,22 @@ const emailOn = (m: Pick<SiteMarketing, "emailOptInAt" | "emailOptOutAt">) => !!
 const smsOn = (m: Pick<SiteMarketing, "smsConfirmedAt" | "smsOptOutAt" | "smsPhone">) =>
   !!m.smsPhone && !!m.smsConfirmedAt && (!m.smsOptOutAt || m.smsOptOutAt < m.smsConfirmedAt);
 
+/**
+ * Email Tasks (Dec 4 2026): unsubscribe one address from Cardbit email + text marketing right away, account or not
+ * (waitlist-only people have no SiteMarketing row). Same account-name guard as the sync.
+ */
+export async function unsubscribeAddress(deps: KlaviyoDeps, email: string) {
+  const cfg = klaviyoConfig(deps.env);
+  if (!cfg) return { klaviyo: "off" as const };
+  const account = await verifyAccount(deps, cfg);
+  if (!account.ok) return { klaviyo: "wrong_account" as const };
+  const profile = { type: "profile", attributes: { email, subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } }, sms: { marketing: { consent: "UNSUBSCRIBED" } } } } };
+  await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", {
+    data: { type: "profile-subscription-bulk-delete-job", attributes: { profiles: { data: [profile] } } },
+  });
+  return { klaviyo: "unsubscribed" as const };
+}
+
 /** Pushes changed consent rows (syncedAt null) to Klaviyo, then marks them synced. */
 export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 100) {
   const now = deps.now?.() ?? new Date();

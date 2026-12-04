@@ -17,6 +17,9 @@
 // POST {op:"refund-payment", type:"TOPUP"|"PASS", id, cents?, reason, requestId} → Stripe refund {refundId, cents, status}; the webhook takes the Cardbits back
 // POST {op:"nexus"}                                                        → sales tax economic nexus report
 // POST {op:"pc-buylist-credits", from, to}                                   → Cardbits paid by Poke-Collect's buylist (invoice credits)
+// POST {op:"email-tasks", view:"open"|"done"}                                → Email Tasks queue (support inbox AI proposals)
+// POST {op:"email-task-approve", id, confirmEmail?}                          → runs the task {status:"done"|"failed", error?}
+// POST {op:"email-task-reject", id, note?}                                   → {status:"rejected"}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -30,6 +33,7 @@ import { cancelAtProcessor } from "../site/payments/stripe-subscriptions.server"
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
 import { refundPayment } from "../site/payments/staff-refund.server";
+import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/support/email-tasks.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -88,6 +92,12 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       case "nexus":
         return ok(await nexusReport(db));
+      case "email-tasks":
+        return ok(await listTasks(db, b));
+      case "email-task-approve":
+        return ok(await approveTask(db, actor, b, { cancelAtProcessor, sendPlanCanceledEmail }));
+      case "email-task-reject":
+        return ok(await rejectTask(db, actor, b));
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
@@ -97,6 +107,7 @@ export async function action({ request }: ActionFunctionArgs) {
   } catch (e) {
     if (e instanceof AdminError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422, headers });
+    if (e instanceof EmailTaskError) return Response.json({ error: e.message }, { status: e.status, headers });
     throw e;
   }
   return Response.json({ error: "Unknown op." }, { status: 422, headers });
