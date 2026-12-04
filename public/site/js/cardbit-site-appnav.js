@@ -24,6 +24,8 @@
   // when current (CSS). Files: public/site/img/nav/<id>.webp (192px, also used for the app designs).
   const ICON_V = 'r3';
   const icon = id => '<img class="cb-ic cb-ic-' + id + '" src="/site/img/nav/' + id + '.webp?v=' + ICON_V + '" alt="" width="24" height="24" decoding="async">';
+  // Rewards orb glyph (Dec 4 2026: a clean gift on apricot instead of the busy Latch art).
+  const ORB_GIFT = '<svg class="cb-orb-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5M12 9c-1.6-3.4-6-4.4-6-1.6C6 9 9.2 9 12 9zm0 0c1.6-3.4 6-4.4 6-1.6C18 9 14.8 9 12 9z"/></svg>';
   const ME = '<svg class="cb-ic cb-ic-me" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
   // Phone tabs (Trevor, Dec 3 2026): Packs, Pokédex, Card Shop, Account, then the player's icon at the bottom right.
   // Chase moved to My Account (and out of the desktop header) the same day.
@@ -54,7 +56,7 @@
     bar.innerHTML = TABS.map(t =>
       '<a class="cb-tab cb-tab-' + t.id + '" href="' + t.href + '" data-tab="' + t.id + '" aria-label="' + t.label + '">' +
       (t.account ? '<span class="cb-tab-ic">' + ME + '<b class="cb-tab-n" hidden></b></span>'
-        : t.orb ? '<span class="cb-orb">' + icon('daily-rewards') + '<b class="cb-orb-n" hidden></b></span>'
+        : t.orb ? '<span class="cb-orb">' + ORB_GIFT + '<b class="cb-orb-n" hidden></b></span>'
         : icon(t.id)) +
       '<span class="cb-tab-label">' + t.label + '</span></a>').join('');
     // Account: the header's account menu (signed in) opens above the bar; signed out it goes to sign-in like before.
@@ -62,14 +64,11 @@
       const menu = document.querySelector('.cbb-me');
       if (menu && window.CardbitBell && window.CardbitBell.toggle) { e.preventDefault(); window.CardbitBell.toggle(e.currentTarget); }
     });
-    // Rewards orb: opens the Daily Rewards panel when it's on the page (signed in); otherwise today's Daily Giveaway
-    // if that's showing, else the Rewards page.
-    bar.querySelector('.cb-tab-rewards').addEventListener('click', e => {
-      const lb = document.querySelector('.cb-launch .cb-launch-btn');
-      if (lb) { e.preventDefault(); closeSocial(); lb.click(); return; }
-      const gw = giveawayButton();
-      if (gw && current() !== 'rewards') { e.preventDefault(); closeSocial(); gw.click(); }
-    });
+    // Rewards orb (Trevor, Dec 4 2026): opens a small menu: Daily Rewards, Daily Giveaway, Rewards Profile.
+    const orb = bar.querySelector('.cb-tab-rewards');
+    orb.setAttribute('aria-haspopup', 'menu');
+    orb.setAttribute('aria-controls', 'cb-rewards-menu');
+    orb.addEventListener('click', e => { e.preventDefault(); toggleMenu('rewards'); });
     document.body.append(bar);
     syncAccount(); syncPlayer();
     return bar;
@@ -116,9 +115,11 @@
     const n = (lb && !lb.hidden ? parseInt(lb.textContent, 10) || 0 : 0) + (gwNeeds && giveawayButton() ? 1 : 0);
     const nb = tab.querySelector('.cb-orb-n'), nt = n > 9 ? '9+' : String(n);
     nb.hidden = !n; if (nb.textContent !== nt) nb.textContent = nt;
-    const lbtn = document.querySelector('.cb-launch .cb-launch-btn');
-    if (lbtn) tab.setAttribute('aria-expanded', lbtn.getAttribute('aria-expanded') || 'false'); else tab.removeAttribute('aria-expanded');
-    const al = (lbtn ? 'Daily Rewards' : label) + (lv ? ', ' + text : '') + (n ? ', ' + n + ' Ready' : '');
+    level = lv ? text : '';
+    rewardsReady = lb && !lb.hidden ? parseInt(lb.textContent, 10) || 0 : 0;
+    const open = !!(menus.rewards && !menus.rewards.hidden), lopen = !!document.querySelector('.cb-launch.is-open');
+    tab.setAttribute('aria-expanded', String(open || lopen));
+    const al = 'Rewards Menu' + (lv ? ', ' + text : '') + (n ? ', ' + n + ' Ready' : '');
     if (tab.getAttribute('aria-label') !== al) tab.setAttribute('aria-label', al);
     tab.classList.toggle('has-level', !!lv);
   }
@@ -165,7 +166,7 @@
     dot.hidden = !gwNeeds;
     if (!btn.dataset.cbBaseLabel) btn.dataset.cbBaseLabel = btn.getAttribute('aria-label') || (btn.textContent || '').trim() || 'Daily Giveaway';
     btn.setAttribute('aria-label', btn.dataset.cbBaseLabel + (gwNeeds ? ', Not Entered Today' : ''));
-    syncPlayer(); giveawayRow();
+    syncPlayer();
   }
   window.addEventListener('cardbit:daily-entered', () => { gwNeeds = false; markGiveaway(); });
 
@@ -211,9 +212,41 @@
     const s = document.querySelector('.cbg-shortcut');
     return s && !s.hidden ? (s.querySelector('[data-giveaway-open]') || s) : null;
   }
-  let social = null, menu = null;
+  let social = null, level = '', rewardsReady = 0;
+  const menus = {};
+  const SVG_ROW = (k, icon, label, sub, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-item="' + k + '">' + SVG(icon) +
+    '<span class="cb-mi-t"><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + (extra || '') + (href ? '</a>' : '</button>');
+  const I_STAR = '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>';
+  const I_USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/>';
+  function menuEl(name) {
+    if (menus[name] && menus[name].isConnected) return menus[name];
+    const m = document.createElement('div');
+    m.className = 'cb-pop-menu cb-' + name + '-menu';
+    m.id = 'cb-' + name + '-menu';
+    m.setAttribute('role', 'menu');
+    m.setAttribute('aria-label', name === 'rewards' ? 'Rewards' : 'Chat, Friends and Help');
+    m.hidden = true;
+    m.addEventListener('click', e => {
+      const it = e.target.closest('[data-item]');
+      if (!it) return;
+      const k = it.dataset.item;
+      if (it.tagName === 'A') { closeMenus(); return; } // plain links
+      closeMenus();
+      if (k === 'chat') chatBtn()?.click();
+      else if (k === 'help') helpBtn()?.click();
+      else if (k === 'daily') document.querySelector('.cb-launch .cb-launch-btn')?.click();
+      else if (k === 'giveaway') giveawayButton()?.click();
+    });
+    m.addEventListener('keydown', e => {
+      const items = [...m.querySelectorAll('[role="menuitem"]')], i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); closeMenus(true); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items.length; items[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus(); }
+    });
+    document.body.append(m);
+    return (menus[name] = m);
+  }
   function mountSocial() {
-    if (!PHONE.matches || !(chatBtn() || helpBtn())) { if (social) { social.remove(); menu && menu.remove(); social = menu = null; } return null; }
+    if (!PHONE.matches || !(chatBtn() || helpBtn())) { if (social) { social.remove(); social = null; } return null; }
     if (!(social && social.isConnected)) {
       social = document.createElement('button');
       social.type = 'button';
@@ -222,28 +255,8 @@
       social.setAttribute('aria-expanded', 'false');
       social.setAttribute('aria-controls', 'cb-social-menu');
       social.innerHTML = SVG(I_CHAT, 24) + '<b class="cb-social-n" hidden></b>';
-      social.addEventListener('click', () => (menu && !menu.hidden ? closeSocial(true) : openSocial()));
-      menu = document.createElement('div');
-      menu.className = 'cb-social-menu';
-      menu.id = 'cb-social-menu';
-      menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', 'Chat, Friends and Help');
-      menu.hidden = true;
-      menu.addEventListener('click', e => {
-        const it = e.target.closest('[data-social]');
-        if (!it) return;
-        const k = it.dataset.social;
-        closeSocial();
-        if (k === 'chat') { const c = chatBtn(); c && c.click(); }
-        else if (k === 'help') { const h = helpBtn(); h && h.click(); }
-        // Friends is a plain link.
-      });
-      menu.addEventListener('keydown', e => {
-        const items = [...menu.querySelectorAll('[role="menuitem"]')], i = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { e.preventDefault(); closeSocial(true); }
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items.length; items[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus(); }
-      });
-      document.body.append(social, menu);
+      social.addEventListener('click', () => toggleMenu('social'));
+      document.body.append(social);
     }
     askFriends();
     return social;
@@ -260,50 +273,53 @@
     const al = 'Chat, Friends and Help' + (chat ? ', ' + chat + ' Unread' : '') + (friendsN ? ', ' + friendsN + ' Friend Request' + (friendsN === 1 ? '' : 's') : '');
     if (social.getAttribute('aria-label') !== al) social.setAttribute('aria-label', al);
   }
-  function openSocial() {
-    if (!menu) return;
-    const chat = chatUnread();
-    const row = (k, icon, label, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-social="' + k + '">' + SVG(icon) + '<span>' + label + '</span>' + (extra || '') + (href ? '</a>' : '</button>');
-    menu.innerHTML =
-      (chatBtn() ? row('chat', I_CHAT, 'Live Chat', chat ? '<b class="cb-social-pill">' + (chat > 99 ? '99+' : chat) + '</b>' : '') : '') +
-      (document.querySelector('.cbb-me') || chatBtn() ? row('friends', I_FRIENDS, 'Friends &amp; Trades', friendsN ? '<b class="cb-social-pill">' + friendsN + '</b>' : '', '/friends') : '') +
-      (helpBtn() ? row('help', I_HELP, 'Ask Latch (Help)') : '');
-    menu.hidden = false;
-    social.setAttribute('aria-expanded', 'true');
-    menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
-  }
-  function closeSocial(focusBack) {
-    if (!menu || menu.hidden) return;
-    menu.hidden = true;
-    social.setAttribute('aria-expanded', 'false');
-    if (focusBack) social.focus({ preventScroll: true });
-  }
-  document.addEventListener('pointerdown', e => { if (menu && !menu.hidden && !menu.contains(e.target) && !social.contains(e.target)) closeSocial(); }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSocial(true); });
-
-  // Daily Giveaway inside the Daily Rewards panel (phones): a row at the top while the giveaway is showing.
-  function giveawayRow() {
-    const panel = document.querySelector('.cb-launch-panel');
-    if (!panel || panel.hidden || !PHONE.matches) return;
-    const gw = giveawayButton();
-    let row = panel.querySelector('.cb-lr-gwrow');
-    if (!gw) { row && row.remove(); return; }
-    if (!row) {
-      row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'cb-lr-gwrow';
-      row.addEventListener('click', () => {
-        const lb = document.querySelector('.cb-launch .cb-launch-btn');
-        if (lb && lb.getAttribute('aria-expanded') === 'true') lb.click();
-        const g = giveawayButton(); g && g.click();
-      });
-      panel.prepend(row);
+  const pill = (t, warm) => '<b class="cb-mi-pill' + (warm ? ' is-warm' : '') + '">' + t + '</b>';
+  function fillMenu(name) {
+    const m = menuEl(name);
+    if (name === 'social') {
+      const chat = chatUnread();
+      m.innerHTML =
+        (chatBtn() ? SVG_ROW('chat', I_CHAT, 'Live Chat', '', chat ? pill(chat > 99 ? '99+' : chat) : '') : '') +
+        (document.querySelector('.cbb-me') || chatBtn() ? SVG_ROW('friends', I_FRIENDS, 'Friends &amp; Trades', '', friendsN ? pill(friendsN) : '', '/friends') : '') +
+        (helpBtn() ? SVG_ROW('help', I_HELP, 'Ask Latch (Help)', '') : '');
+    } else {
+      // Daily Rewards opens its panel when it's on the page (signed in), else the Rewards page; the giveaway opens its
+      // dialog, or the home page's when this page doesn't have it.
+      const launch = document.querySelector('.cb-launch .cb-launch-btn'), gw = giveawayButton();
+      m.innerHTML =
+        SVG_ROW('daily', I_STAR, 'Daily Rewards', rewardsReady ? 'Ready to Claim' : 'Check In & Spin', rewardsReady ? pill(rewardsReady, true) : '', launch ? '' : '/rewards') +
+        SVG_ROW('giveaway', I_GIFT, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
+        SVG_ROW('profile', I_USER, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards');
     }
-    const html = SVG(I_GIFT, 22) + '<span><strong>Daily Giveaway</strong><small>' + (gwNeeds ? 'Not Entered Today · Free Entry' : 'Entered Today · See Details') + '</small></span>' + (gwNeeds ? '<b>!</b>' : '');
-    if (row.innerHTML !== html) row.innerHTML = html;
   }
+  function toggleMenu(name) {
+    const m = menuEl(name);
+    if (!m.hidden) return closeMenus(true);
+    closeMenus();
+    fillMenu(name);
+    m.hidden = false;
+    const btn = name === 'social' ? social : bar && bar.querySelector('.cb-tab-rewards');
+    btn && btn.setAttribute('aria-expanded', 'true');
+    m.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+  }
+  function closeMenus(focusBack) {
+    for (const [name, m] of Object.entries(menus)) {
+      if (!m || m.hidden) continue;
+      m.hidden = true;
+      const btn = name === 'social' ? social : bar && bar.querySelector('.cb-tab-rewards');
+      if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focusBack) btn.focus({ preventScroll: true }); }
+    }
+  }
+  const closeSocial = closeMenus;
+  document.addEventListener('pointerdown', e => {
+    const t = e.target;
+    if (Object.values(menus).some(m => m && !m.hidden && m.contains(t))) return;
+    if ((social && social.contains(t)) || (bar && bar.querySelector('.cb-tab-rewards')?.contains(t))) return;
+    closeMenus();
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(true); });
 
-  // Keep the orb and bubble badges (and the giveaway row, which the panel's redraws drop) in step with the widgets.
+  // Keep the orb and bubble badges in step with the widgets.
   function watchWidgets() {
     for (const el of [document.querySelector('.cb-launch'), chatBtn()]) {
       if (!el || el.dataset.cbAppWatch) continue;
@@ -311,7 +327,7 @@
       let q = false;
       new MutationObserver(() => {
         if (q) return; q = true;
-        requestAnimationFrame(() => { q = false; syncPlayer(); syncSocial(); giveawayRow(); });
+        requestAnimationFrame(() => { q = false; syncPlayer(); syncSocial(); });
       }).observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
     }
   }
@@ -327,8 +343,8 @@
       for (const p of ['left', 'right', 'top', 'bottom', 'transform', 'translate']) el.style.removeProperty(p);
       el.classList.remove('cb-dock-item');
     }
-    if (on) { mountSocial(); syncSocial(); giveawayRow(); watchWidgets(); }
-    else { closeSocial(); }
+    if (on) { mountSocial(); syncSocial(); watchWidgets(); }
+    else { closeMenus(); }
   }
 
   // ---- Back to Results (Trevor, Dec 3 2026) ---------------------------------------------------------------------

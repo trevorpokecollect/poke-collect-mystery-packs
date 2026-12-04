@@ -75,20 +75,20 @@
       draw();
     } catch (e) { /* offline */ }
   }
-  // Stock chips (Trevor, Dec 4 2026): "Only N Left" when few packs remain, else "Just Restocked" after a real
-  // restock. Truthful from the live store state: remaining = packs that can still be filled (the draw's own count).
-  // Tightened Dec 4 2026: only a staff Publish Restock counts (hourly buyback restocks and Auto-Fill From Drafts run
-  // all day, so counting them showed the tag almost always), and only if it added at least 10 cards and 10% of the
-  // pool; the tag shows for 12 hours. Reshuffles, pool resets and prize-pool loans are not restocks.
-  const LOW_STOCK = 25, RESTOCK_WINDOW = 12 * 3600000;
+  // Stock chips (Trevor, Dec 4 2026): "Only N Left" when few packs remain, else "Just Restocked" after a restock.
+  // Truthful from the live store state: remaining = packs that can still be filled (the draw's own count).
+  // Restocks (staff Publish Restock and the automatic buyback / Auto-Fill restocks) count when, within the last hour,
+  // they added at least 10 cards and 10% of the pool. Trevor (Dec 4 2026): automatic restocks run all day, so the tag
+  // stays up 1 hour at most. Reshuffles, pool resets and prize-pool loans are not restocks.
+  const LOW_STOCK = 25, RESTOCK_WINDOW = 3600000;
   function stockLabel(p) {
     const left = Number(p.remaining);
     if (!Number.isFinite(left) || left <= 0) return null;
     if (left <= LOW_STOCK) return { cls: 'is-low', text: 'Only ' + left.toLocaleString('en-US') + ' Left' };
     let added = 0, size = 0;
     for (const r of p.restocks || []) {
-      if (!r || r.starting || r.auto || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
-      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From|Auto Restock|Buyback Restock)/i.test(String(r.note || ''))) continue;
+      if (!r || r.starting || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
+      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From)/i.test(String(r.note || ''))) continue;
       added += Number(r.added) || 0;
       size = Math.max(size, Number(r.poolSize) || 0);
     }
