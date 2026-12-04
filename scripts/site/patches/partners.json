@@ -1,0 +1,40 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "nav('help','How It Works')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\"",
+   "nav('help','How It Works')+/* SITE */(site() ? '<a class=\"cb-navlink\" href=\"/partners\"><span class=\"cb-nav-icon cb-nav-partners\" aria-hidden=\"true\"></span><span>Partners</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\""
+  ],
+  [
+   "<a href=\"/account/limits\">Limits &amp; Breaks</a><a href=\"mailto:Support@cardbit.com\">Contact Us</a>",
+   "<a href=\"/account/limits\">Limits &amp; Breaks</a><a href=\"/partners\">Partners</a><a href=\"mailto:Support@cardbit.com\">Contact Us</a>"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "(Cardbit email news must be on, and you follow us on Whatnot once)",
+   "(Cardbit email news must be on, and you visit Poke-Collect on Whatnot once through its <a href=\"/partners#whatnot\">$25 invite</a>)"
+  ]
+ ],
+ "giveaway.html": [
+  [
+   "Follow Us on Whatnot to Unlock Your Free Daily Entry.",
+   "Join Poke-Collect on Whatnot to Unlock Your Free Daily Entry."
+  ],
+  [
+   "Follow Us on Whatnot Once, Then Join Today’s Draw.",
+   "Join Poke-Collect on Whatnot Once, Then Join Today’s Draw."
+  ],
+  [
+   "Follow Us on Whatnot Once to Unlock Daily Entry.",
+   "Visit Poke-Collect on Whatnot Once to Unlock Daily Entry."
+  ],
+  [
+   "Preview Whatnot Follow",
+   "Preview Whatnot Visit"
+  ],
+  [
+   "Follow Us on Whatnot",
+   "Join Poke-Collect on Whatnot"
+  ]
+ ]
+}
