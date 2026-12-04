@@ -691,3 +691,9 @@
   #cardbit-store .bcase-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
   #cardbit-store .bcase-art { width:68px; height:68px; }
 }
+
+/* Shop Packs on desktop (Trevor, Dec 4 2026): with 6 or more packs the shelf uses 4 columns, so 8 packs sit in two
+   even rows of 4 instead of 5 + 3. Phones (730px and below) keep their own layout. */
+@media (min-width:731px){
+  #cardbit-store .cb-shelf:has(> .cb-pack-tile:nth-child(6)){grid-template-columns:repeat(4,minmax(0,1fr))}
+}

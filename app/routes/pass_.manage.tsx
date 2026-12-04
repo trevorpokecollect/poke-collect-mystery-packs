@@ -163,7 +163,7 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
     <div class="grid">
       <div class="box"><h3>${I.cal}${canceled ? "Renewal" : "Next Payment"}</h3>${nextBox}</div>
       <div class="box"><h3>${I.card}Payment Method</h3>${cardBox}${pub ? `<button type="button" class="btn ghost sm" id="newcard" data-pk="${esc(pub)}">${v.card ? "Change Card" : "Add Card"}</button>` : ""}</div>
-      <div class="box wide"><h3>${I.swap}Change Plan</h3>
+      <div class="box wide" id="change-plan"><h3>${I.swap}Change Plan</h3>
         <form method="post"><input type="hidden" name="op" value="switch"><div class="tiers">${TIERS.map((t) => tierChoice(t, v, canSwitch)).join("")}</div></form>
         <p class="small">${canSwitch ? `A new plan starts at your next renewal${ends ? ` on ${esc(ends)}` : ""}. You keep ${esc(v.tier.name)} and this month's Cardbits until then, and nothing is charged today.` : canceled ? "Turn renewal back on to switch plans." : "You can switch once your latest payment goes through."}</p></div>
       <div class="box wide"><h3>${I.doc}Receipts</h3>${invoices}</div>

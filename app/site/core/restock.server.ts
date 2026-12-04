@@ -1532,7 +1532,7 @@ export async function restockHistory(db: Db, packIds: string[], take = 20) {
   const rows = await db.siteRestock.findMany({
     where: { packId: { in: packIds }, status: "LIVE" },
     orderBy: [{ packId: "asc" }, { version: "desc" }],
-    select: { packId: true, version: true, liveAt: true, addIds: true, removeIds: true, poolHash: true, poolSize: true, tiers: true, note: true },
+    select: { packId: true, version: true, liveAt: true, addIds: true, removeIds: true, poolHash: true, poolSize: true, tiers: true, note: true, auto: true },
   });
   const out = new Map<string, ReturnType<typeof publicVersion>[]>();
   for (const r of rows) {
@@ -1543,7 +1543,7 @@ export async function restockHistory(db: Db, packIds: string[], take = 20) {
   return out;
 }
 
-function publicVersion(r: { version: number | null; liveAt: Date | null; addIds: unknown; removeIds: unknown; poolHash: string | null; poolSize: number | null; tiers: unknown; note: string | null }) {
+function publicVersion(r: { version: number | null; liveAt: Date | null; addIds: unknown; removeIds: unknown; poolHash: string | null; poolSize: number | null; tiers: unknown; note: string | null; auto?: boolean | null }) {
   return {
     version: r.version!,
     at: r.liveAt?.toISOString() ?? null,
@@ -1554,6 +1554,8 @@ function publicVersion(r: { version: number | null; liveAt: Date | null; addIds:
     addedTiers: (r.tiers as Record<string, number> | null) ?? {},
     starting: r.version === 1,
     note: r.note,
+    // Hourly buyback restocks and per-pack Auto-Fill From Drafts (not a staff Publish Restock).
+    auto: !!r.auto,
   };
 }
 

@@ -57,17 +57,19 @@ describe.skipIf(!url)("site promos", () => {
     expect(view).toMatchObject({ email: { status: "subscribed" }, sms: { status: null } });
   });
 
-  it("holds the 300 for texts until the number confirms, one account per number", async () => {
-    await requestSms(db, a, "256-555-0123", true);
-    expect(await balanceOf(db, a.id)).toBe(0);
-    expect((await welcomeView(db, a)).sms).toMatchObject({ status: "pending", last4: "0123", awardedAt: null });
+  it("pays the 300 for texts on consent (Dec 3 2026), once, one account per number", async () => {
+    expect((await requestSms(db, a, "256-555-0123", true)).credited).toBe(300);
+    expect(await balanceOf(db, a.id)).toBe(300);
+    expect((await welcomeView(db, a)).sms).toMatchObject({ status: "pending", last4: "0123", awardedAt: expect.any(String) });
+    expect((await requestSms(db, a, "2565550123", true)).credited).toBe(0); // asking again pays nothing
     await expect(requestSms(db, b, "2565550123", true)).rejects.toThrow(/Another Cardbit Account/);
+    await expect(requestSms(db, a, "2565550177", true)).rejects.toThrow(/Already Has a Text Alerts Number/);
+    await leave(db, a, "sms");
+    expect((await requestSms(db, a, "2565550123", true)).credited).toBe(0); // rejoining pays nothing
     expect((await confirmSms(db, a.id, "+12565550199")).credited).toBe(0); // wrong number
-    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(300);
-    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(0);
+    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(0); // already paid on consent
     expect(await balanceOf(db, a.id)).toBe(300);
     expect((await welcomeView(db, a)).sms).toMatchObject({ status: "subscribed" });
-    await expect(requestSms(db, a, "2565550177", true)).rejects.toThrow(/Confirmed Number/);
   });
 
   it("runs its own drawing: requires email + Whatnot, pays the winner's site wallet", async () => {

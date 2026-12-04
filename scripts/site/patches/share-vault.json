@@ -1,0 +1,32 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')",
+   "+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class=\"cb-actions cb-share-copy\">'+btn('share-copy','Share This Card','cb-secondary','data-id=\"'+esc(c.id)+'\"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')"
+  ],
+  [
+   "      case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}\n",
+   "      case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}\n      /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}\n"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "The odds always reflect the pool as it stands right now.</p>",
+   "The odds always reflect the pool as it stands right now.</p>\n      <p><strong>Stock Tags:</strong> a pack shows <strong>Only N Left</strong> when 25 or fewer packs can still be filled from its pool, using the same count the draw uses. It shows <strong>Just Restocked</strong> when published restocks in the last 24 hours added at least 10 cards and at least a tenth of the pool. Reshuffles and pool resets don't count as restocks.</p>"
+  ],
+  [
+   "Daily Spins can also land on Sparks.</p>",
+   "Daily Spins can also land on Sparks.</p>\n      <p><strong>Share a Pull:</strong> tap <strong>Share This Pull</strong> on your pack results, a saved opening or a card in My Vault to make a story-sized image of your hit (no values on it). The first time each day you tap Share Image or Save PNG, you get <strong>50 Sparks and 10 XP</strong>. It's once per day (days reset at midnight Central), and it never adds Cardbits.</p>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "The Streak Saver (from Level 5) covers one missed check-in day every 7 days; it’s earned by level and can’t be bought.</p>",
+   "The Streak Saver (from Level 5) covers one missed check-in day every 7 days; it’s earned by level and can’t be bought.</p>\n        <p class=\"cbp-fine\" id=\"share-reward\"><strong>Daily share reward.</strong> The first time each day (Central time) that a signed-in collector taps Share Image or Save PNG in Share This Pull, their account gets 50 Sparks and 10 XP. Cardbit can’t see whether an image was posted, so the reward is for the tap. One reward per account per day; it never adds Cardbits, Daily Spins, giveaway entries or leaderboard points, and it may be removed from accounts that break the one-account rule.</p>"
+  ],
+  [
+   "A chargeback, or a held or closed account, cancels the bonus, and a chargeback after payment takes both bonuses back.",
+   "A refund or chargeback, or a held or closed account, cancels the bonus, and a refund or chargeback after payment takes both bonuses back. No bonus is paid when the two accounts share an internet connection, a checkout device or a payment card, since that looks like one person with two accounts."
+  ]
+ ]
+}

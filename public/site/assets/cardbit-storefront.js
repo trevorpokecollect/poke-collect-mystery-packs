@@ -2,13 +2,16 @@
 (() => {
   'use strict';
   const editions = {
-    cobalt: { name: 'Mystery Edition', slug: 'mystery', hue: '#42d8ef', line: 'Modern English Singles', detail: 'Latch Grips an Iridescent Question-Mark Pack Against Violet and Cyan Foil.' },
+    cobalt: { name: 'Mystery Edition', slug: 'mystery', hue: '#42d8ef', line: 'English Singles', detail: 'Latch Grips an Iridescent Question-Mark Pack Against Violet and Cyan Foil.' },
     prism: { name: 'Booster Edition', slug: 'booster', hue: '#60baff', line: 'Five Modern English Cards', detail: 'Latch Holds a Fan of Blue Cards Framed by Orange and Cobalt Streaks.' },
     gold: { name: 'Gold Edition', slug: 'gold', hue: '#e6b650', line: 'One Premium English or Japanese Single', detail: 'Latch Presents a Gold Card Against Faceted Black and Gold Foil.' },
     ember: { name: 'Japanese Edition', slug: 'japanese', hue: '#f07477', line: 'One Modern Japanese Single', detail: 'Latch Holds a Crimson Card Against a Red Sun on Silver Foil.' },
     amethyst: { name: 'Wildcard Edition', slug: 'wildcard', hue: '#c5e368', line: 'One English or Japanese Single', detail: 'Latch Grips the Magenta and Lime Cards While a Cyan Card Floats Between Them.' },
     /* SITE: limited Chase Pack (Trevor, Dec 3 2026): one high-value English or Japanese single. */
-    chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Clamps a Ruby Card Overhead in a Red Spotlight on Crimson and Black Foil.' }
+    chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Clamps a Ruby Card Overhead in a Red Spotlight on Crimson and Black Foil.' },
+    /* SITE: Collector + Bit packs (Trevor, Dec 3 2026), built from Card Shop singles no pack took. */
+    collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
+    bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -26,12 +29,14 @@
     japanese:{label:'Japanese',code:'JP'}
   };
   const packCategories = {
-    cobalt:['pokemon','modern','english'],
+    cobalt:['pokemon','modern','vintage','english'],
     prism:['pokemon','modern','english','japanese'],
     ember:['pokemon','modern','japanese'],
     gold:['pokemon','modern','vintage','english','japanese'],
     amethyst:['pokemon','modern','vintage','english','japanese'],
-    chase:['pokemon','modern','vintage','english','japanese']
+    chase:['pokemon','modern','vintage','english','japanese'],
+    collector:['pokemon','modern','vintage','english','japanese'],
+    bit:['pokemon','modern','vintage','english','japanese']
   };
   function categoryTags(id, compact=false) {
     const keys = packCategories[poolKey(id)] || ['pokemon'];
@@ -239,7 +244,7 @@
     return '<a class="cb-binder-link" aria-label="My Account" href="' + esc(target.href) + '">' + label + '</a>';
   }
   function shelfOrder(){
-    const ordered=(root.dataset.order||'chase,cobalt,prism,gold,ember,amethyst').split(',').map(poolKey);
+    const ordered=(root.dataset.order||'chase,cobalt,prism,collector,gold,ember,amethyst,bit').split(',').map(poolKey);
     return [...(state.packs||[])].sort((a,b)=>(ordered.includes(a.id)?ordered.indexOf(a.id):99)-(ordered.includes(b.id)?ordered.indexOf(b.id):99));
   }
   /* SITE */ function sparksPill(){const raw=site()?account()?.sparks:null;if(raw==null)return '';const n=window.CardbitRevealRewards?.shownSparks?.(raw)??raw;const v=number(n);return '<a class="cb-sparks-link" href="/sparks" aria-label="Sparks, Balance '+v+'"><img alt="" width="20" height="20" src="'+esc(asset('sparks.svg'))+'"><span data-sparks-balance>'+v+'</span></a>';}
@@ -1559,7 +1564,7 @@
   function copyDetail(c){
     const held=isHeld(c);
     // No TCGplayer market or retail values on customer pages (Trevor, Nov 30 2026); only the Vault total shows market value.
-    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts([['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
+    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts([['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class="cb-actions cb-share-copy">'+btn('share-copy','Share This Card','cb-secondary','data-id="'+esc(c.id)+'"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
   }
   function topupControl(amount){
     const demo=isDemoShopper(),bonus=demo ? topupBonus(amount) : 0;
@@ -1583,11 +1588,11 @@
     }
     if(!account())return '<div class="cb-wrap cb-page cb-narrow">'+loginForm('My Cardbits')+'</div>';
     const records=state.history||[];
-    return '<div class="cb-wrap cb-page cb-wallet"><p class="cb-kicker">Collector Account</p><h1>My Cardbits.</h1><div class="cb-wallet-card"><span class="cb-bit-emblem">'+icon('bits',46)+'</span><div><small>Available Balance</small><h2>'+number(account().bits)+' <em>Cardbits</em></h2></div></div><section class="cb-topups cb-wallet-packages"><div class="cb-package-head"><h2>Add Cardbits</h2><p>'+(isDemoShopper()?'100 Cardbits = $1.00. The $500 Package Includes 5% Bonus Cardbits.':'Choose an Amount to Add to This Collector Profile.')+'</p></div><div class="cb-package-grid">'+(isDemoShopper()?[1000,5000,10000,50000]:[100,500,1000]).map(topupControl).join('')+'</div></section><section>'+sectionHd('Balance History')+(records.length?'<div class="cb-history">'+records.slice().sort((a,b)=>new Date(b.at)-new Date(a.at)).map(t=>'<div class="cb-history-row"><div>'+icon(t.delta>0?'plus':'bits')+'<span><b>'+esc(String(t.label || '').replace(/^Starting test balance$/i,'Opening Balance').replace(/\b(?:test |demo )?(?:Cardbits|Bits?)\b/gi,'Cardbits').replace(/^Demo top-up$/i,'Cardbits Added'))+'</b><small>'+esc(describeDate(t.at))+'</small></span></div><strong class="'+(t.delta>0?'cb-credit':'')+'">'+(t.delta>0?'+':'')+number(t.delta)+' Cardbits</strong></div>').join('')+'</div>':'<p class="cb-sub">Your First Cardbits Transaction Will Appear Here.</p>')+'</section></div>';
+    return '<div class="cb-wrap cb-page cb-wallet"><p class="cb-kicker">Collector Account</p><h1>My Cardbits</h1><div class="cb-wallet-card"><span class="cb-bit-emblem">'+icon('bits',46)+'</span><div><small>Available Balance</small><h2>'+number(account().bits)+' <em>Cardbits</em></h2></div></div><section class="cb-topups cb-wallet-packages"><div class="cb-package-head"><h2>Add Cardbits</h2><p>'+(isDemoShopper()?'100 Cardbits = $1.00. The $500 Package Includes 5% Bonus Cardbits.':'Choose an Amount to Add to This Collector Profile.')+'</p></div><div class="cb-package-grid">'+(isDemoShopper()?[1000,5000,10000,50000]:[100,500,1000]).map(topupControl).join('')+'</div></section><section>'+sectionHd('Balance History')+(records.length?'<div class="cb-history">'+records.slice().sort((a,b)=>new Date(b.at)-new Date(a.at)).map(t=>'<div class="cb-history-row"><div>'+icon(t.delta>0?'plus':'bits')+'<span><b>'+esc(String(t.label || '').replace(/^Starting test balance$/i,'Opening Balance').replace(/\b(?:test |demo )?(?:Cardbits|Bits?)\b/gi,'Cardbits').replace(/^Demo top-up$/i,'Cardbits Added'))+'</b><small>'+esc(describeDate(t.at))+'</small></span></div><strong class="'+(t.delta>0?'cb-credit':'')+'">'+(t.delta>0?'+':'')+number(t.delta)+' Cardbits</strong></div>').join('')+'</div>':'<p class="cb-sub">Your First Cardbits Transaction Will Appear Here.</p>')+'</section></div>';
   }
   function resultPage(o){
     const pack=known(state.packs,o.packId),label=pack?packTitle(pack):skin(o.packId).name;
-    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-section-head"><div><p class="cb-kicker">Saved Opening</p><h1>'+esc(label)+' Spread.</h1></div>'+btn('replay',icon('play',16)+'Replay Opening','cb-secondary','data-id="'+esc(o.id)+'"')+'</div><p class="cb-lead">'+plural(o.cards.length,'assigned card')+' · '+esc(describeDate(o.at))+'</p><div class="cb-card-grid cb-spread">'+o.cards.map((c,i)=>cardTile(c,'binder/'+enc(c.id),cardSet(c),'<span>Pull '+(i+1)+'</span>'+chip(copyStatus(c)))).join('')+'</div><div class="cb-actions">'+btn('share-saved','Share This Pull','cb-secondary','data-id="'+esc(o.id)+'"')+(/* SITE */ o.cards.some(inVault)?link('vault/opening/'+enc(o.id),'View These '+o.cards.filter(inVault).length+' in My Vault'+icon('arrow'),'cb-primary'):'')+link('packs','Browse Packs','cb-secondary')+'</div></div>';
+    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-section-head"><div><p class="cb-kicker">Saved Opening</p><h1>'+esc(label)+' Spread</h1></div>'+btn('replay',icon('play',16)+'Replay Opening','cb-secondary','data-id="'+esc(o.id)+'"')+'</div><p class="cb-lead">'+plural(o.cards.length,'assigned card')+' · '+esc(describeDate(o.at))+'</p><div class="cb-card-grid cb-spread">'+o.cards.map((c,i)=>cardTile(c,'binder/'+enc(c.id),cardSet(c),'<span>Pull '+(i+1)+'</span>'+chip(copyStatus(c)))).join('')+'</div><div class="cb-actions">'+btn('share-saved','Share This Pull','cb-secondary','data-id="'+esc(o.id)+'"')+(/* SITE */ o.cards.some(inVault)?link('vault/opening/'+enc(o.id),'View These '+o.cards.filter(inVault).length+' in My Vault'+icon('arrow'),'cb-primary'):'')+link('packs','Browse Packs','cb-secondary')+'</div></div>';
   }
   function demoCards(pack){
     if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack);
@@ -1597,7 +1602,7 @@
     return rows.map((c,i)=>({...c,copyId:'sample-'+pack.id+'-'+(i+1),image:artURL(c)}));
   }
   function demoSpread(pack,cards){
-    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls.</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
+    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
   }
   function sampleInspect(card){
     modal('<p class="cb-kicker">Card Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image">'+cardViewer(card)+'</div>'+facts([['Card Number',card.number],['Printing',card.printing]])+'');
@@ -1914,6 +1919,7 @@
     switch(el.dataset.cbDo){
       case 'share-saved':{const o=known(state.openings,el.dataset.id);if(o)collectors.share(packTitle({id:o.packId}),o.cards,wrapper({id:o.packId}));break;}
       case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}
+      /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}
       case 'flip-copy':flipCopy(el);break;
       case 'retry': refresh();break;
       case 'review':review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;

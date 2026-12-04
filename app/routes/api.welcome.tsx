@@ -32,8 +32,8 @@ export async function action({ request }: ActionFunctionArgs) {
       const r = await joinEmail(db, customer, input.consent, ctx);
       message = r.credited ? r.credited + " Cardbits Added to Your Wallet." : "Email Preference Saved.";
     } else if (input?.action === "sms") {
-      await requestSms(db, customer, input.phone, input.consent, ctx);
-      message = "Text Alerts Requested. Reply YES to Our Confirmation Text to Earn Your Reward.";
+      const r = await requestSms(db, customer, input.phone, input.consent, ctx);
+      message = r.credited ? r.credited + " Cardbits Added to Your Wallet. Our Text Line Opens Soon." : "Text Alerts Number Saved. Our Text Line Opens Soon.";
     } else if (input?.action === "leave") {
       await leave(db, customer, input.channel);
       message = "Preference Turned Off. You Keep Your Earned Cardbits.";

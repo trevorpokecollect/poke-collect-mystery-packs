@@ -8,8 +8,9 @@
 html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 .cb-tabbar,.cb-dockbar,.cb-head-pass,.cb-friends-btn{display:none}
 
-/* ---- Cardbit nav icons (shared by the tab bar and the desktop header): art images, gray when idle ---- */
-.cb-ic{display:block;object-fit:contain;filter:grayscale(1) brightness(.78);opacity:.72;transition:filter .2s,opacity .2s,transform .2s}
+/* ---- Cardbit nav icons (shared by the tab bar and the desktop header): art images in full color (Dec 4 2026: the old
+   gray-when-idle look read as disabled on phones; the current tab still glows and gets the top marker) ---- */
+.cb-ic{display:block;object-fit:contain;filter:none;opacity:1;transition:filter .2s,opacity .2s,transform .2s}
 :is(.cb-tab,.cb-navlink)[aria-current="page"] .cb-ic,.cb-navlink:is(:hover,:focus-visible) .cb-ic{filter:drop-shadow(0 0 5px #00e6e199);opacity:1}
 :is(.cb-tab-pass,.cb-nav-passlink)[aria-current="page"] .cb-ic,.cb-nav-passlink:is(:hover,:focus-visible) .cb-ic,
 :is(.cb-tab,.cb-navlink)[aria-current="page"] .cb-ic-chase{filter:drop-shadow(0 0 5px #ffb65c99);opacity:1}
@@ -22,7 +23,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 #cardbit-store .cb-navlink.cb-nav-passlink:hover,#cardbit-store .cb-navlink.cb-nav-passlink[aria-current]{color:#FFB65C}
 
 @media (max-width:640px){
-  html.cb-app body{padding-bottom:calc(var(--cb-tabbar-total) + var(--cb-dock-h) + 8px)}
+  html.cb-app body{padding-bottom:calc(var(--cb-tabbar-total) + 20px)}
 
   /* ---- Slim strip behind the quick-action row (dock style "bar") ---- */
   html.cb-app.cb-app-dock[data-dock="bar"] .cb-dockbar{display:block;position:fixed;left:0;right:0;bottom:var(--cb-tabbar-total);height:var(--cb-dock-h);z-index:865;pointer-events:none;
@@ -35,7 +36,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
     background:rgba(10,18,20,.94);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
     border-top:1px solid #1f3236;box-shadow:0 -8px 24px #0007;font-family:"Cardbit Outfit",var(--cb-display,system-ui),sans-serif}
   .cb-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:var(--cb-tab-h);
-    color:#8ea3a6;text-decoration:none;font-weight:800;font-size:10.5px;line-height:1;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}
+    color:#d3e2e4;text-decoration:none;font-weight:800;font-size:10.5px;line-height:1;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}
   .cb-tab .cb-tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cb-tab .cb-ic{width:28px;height:28px;flex:none}
   .cb-tab[aria-current="page"] .cb-ic{transform:translateY(-1px) scale(1.1);animation:cb-tab-pop .32s cubic-bezier(.2,.9,.3,1.4)}
@@ -49,7 +50,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 
   /* ---- Account tab: the header's account menu, person glyph + unread count ---- */
   .cb-tab-ic{position:relative;display:grid;place-items:center;width:28px;height:28px;flex:none}
-  .cb-tab .cb-ic-me{width:24px;height:24px;filter:none;opacity:1;color:#8ea3a6}
+  .cb-tab .cb-ic-me{width:24px;height:24px;filter:none;opacity:1;color:#d3e2e4}
   .cb-tab-account:is([aria-current="page"],[aria-expanded="true"]) .cb-ic-me{color:#00e6e1;filter:drop-shadow(0 0 5px #00e6e199)}
   .cb-tab-account[aria-expanded="true"]{color:#00e6e1}
   .cb-tab-n{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ff5d73;color:#fff;
@@ -107,16 +108,68 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   html.cb-app .cb-launch.cb-dock-item .cb-launch-orb img{width:32px;height:32px;animation:none!important}
   html.cb-app .cb-launch.cb-dock-item .cb-launch-badge{top:-5px;right:-7px;left:auto;min-width:18px;height:18px;padding:0 5px;font-size:.66rem;line-height:15px;animation:none!important}
   html.cb-app .cb-chat-unread{top:-5px;right:-6px;min-width:18px;height:18px;line-height:18px;font-size:.66rem;padding:0 5px}
-  /* Panels open above the row and the tab bar. */
-  html.cb-app .cb-launch-panel{bottom:calc(var(--cb-dock-bottom) + 50px)!important;max-height:calc(100dvh - var(--cb-dock-bottom) - 70px)}
+  /* ---- One Clean Bar (Dec 4 2026): the widgets' own round buttons are hidden on phones; the Rewards orb and the
+     Social bubble open their panels instead. ---- */
+  html.cb-app .cb-chat-btn,html.cb-app .cb-help .cb-help-btn,html.cb-app .cb-help .cb-help-hint,html.cb-app .cbg-shortcut,html.cb-app .cb-launch .cb-launch-btn,
+  html.cb-app .cb-friends-btn,html.cb-app .cb-dockbar{display:none!important}
+  html.cb-app .cb-help:not(.is-open),html.cb-app .cb-launch:not(.is-open){pointer-events:none}
+  /* Rewards orb (cleaned up Dec 4 2026): a solid apricot circle with a gift, raised out of the middle of the bar. It
+     opens the Rewards menu (Daily Rewards, Daily Giveaway, Rewards Profile). */
+  .cb-tab-rewards{overflow:visible}
+  .cb-orb{position:relative;display:grid;place-items:center;width:56px;height:56px;margin-top:-26px;flex:none;border-radius:50%;
+    background:linear-gradient(160deg,#ffd08a 0%,#FFB65C 48%,#f0973c 100%);color:#17213B;box-shadow:0 0 0 4px #0a1214,0 6px 16px #000b;transition:transform .2s,box-shadow .2s}
+  .cb-orb-ic{display:block}
+  /* Signed in: the player's framed icon fills the orb (the frame art from cardbit-rewards-nav.js, scaled up). */
+  .cb-orb.has-face{background:#0b1517;box-shadow:0 0 0 4px #0a1214,0 0 0 6px #FFB65C,0 6px 16px #000b}
+  .cb-orb.has-face:has(.cbpf-ring){background:#0a1214;box-shadow:0 0 0 4px #0a1214,0 6px 16px #000b}
+  .cb-orb-face{display:grid;place-items:center;width:100%;height:100%;border-radius:50%}
+  .cb-orb-face>*{transform:scale(1.75);transform-origin:center}
+  .cb-orb-face .cbr-mini{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;overflow:hidden;font-size:10px;font-weight:800;object-fit:cover}
+  .cb-orb-face .cbpf-mini{margin:0}
+  .cb-tab-rewards .cb-tab-label{color:#FFB65C;margin-top:4px}
+  .cb-tab-rewards:is([aria-current="page"],[aria-expanded="true"]) .cb-orb{transform:translateY(-2px);box-shadow:0 0 0 4px #0a1214,0 0 0 6px #ffb65c66,0 6px 18px #000b}
+  .cb-tab-rewards[aria-current="page"]::before{display:none}
+  .cb-tab-rewards:focus-visible{outline:none}
+  .cb-tab-rewards:focus-visible .cb-orb{box-shadow:0 0 0 4px #0a1214,0 0 0 6px #fff}
+  .cb-orb-n{position:absolute;top:-3px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;
+    font:800 11px/20px "Cardbit Outfit",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
+  .cb-orb-n[hidden]{display:none}
+  /* Social bubble (Chat, Friends & Trades, Ask Latch) at the right, just above the tab bar. */
+  .cb-social-btn{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--cb-tabbar-total) + 12px);z-index:870;display:grid;place-items:center;width:52px;height:52px;padding:0;box-sizing:border-box;
+    border-radius:50%;border:2px solid #00e6e1;background:linear-gradient(135deg,#123236,#0d1517);color:#00e6e1;box-shadow:0 8px 20px #000c,0 0 14px #00e6e144;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .cb-social-btn[aria-expanded="true"]{background:#00e6e1;color:#062022}
+  .cb-social-btn:focus-visible{outline:2px solid #FFB65C;outline-offset:3px}
+  .cb-social-n{position:absolute;top:-5px;right:-6px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;font:800 11px/20px "Cardbit Outfit",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
+  .cb-social-n[hidden]{display:none}
+  .cb-pop-menu{position:fixed;z-index:875;width:250px;padding:6px;box-sizing:border-box;border-radius:16px;
+    border:1px solid #2c4a4e;background:#0f1d1f;box-shadow:0 14px 34px #000d;font-family:"Cardbit Outfit",var(--cb-display,system-ui),sans-serif}
+  .cb-pop-menu[hidden]{display:none}
+  .cb-social-menu{right:max(14px,env(safe-area-inset-right));bottom:calc(var(--cb-tabbar-total) + 74px)}
+  .cb-rewards-menu{left:50%;margin-left:-125px;bottom:calc(var(--cb-tabbar-total) + 42px);border-color:#6b5432}
+  .cb-pop-menu.cb-rewards-menu [role="menuitem"] svg{color:#FFB65C}
+  .cb-pop-menu [role="menuitem"]{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:6px 12px;box-sizing:border-box;border:0;border-radius:10px;background:none;color:#eaf7f7;
+    font:800 15px/1.1 "Cardbit Outfit",var(--cb-display,system-ui),sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+  .cb-pop-menu [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134;border-radius:0 0 10px 10px}
+  .cb-pop-menu [role="menuitem"] svg{color:#00e6e1;flex:none}
+  .cb-pop-menu [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
+  .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}
+  .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
+  .cb-mi-pill.is-warm{background:#ff5d73;color:#fff}
+  @media (prefers-reduced-motion:no-preference){.cb-pop-menu:not([hidden]){animation:cb-social-in .16s ease-out}}
+  /* Daily Rewards opens above the bar and the raised orb. */
+  html.cb-app .cb-launch-panel{bottom:calc(var(--cb-tabbar-total) + 40px)!important;max-height:calc(100dvh - var(--cb-tabbar-total) - 60px)}
 
   /* Full-screen moments hide the bars: chat panel, Ask Latch sheet, dialogs, pack openings. */
   html.cb-chat-open .cb-tabbar,body:has(.cb-help.is-open) .cb-tabbar,body:has(dialog[open]) .cb-tabbar,
   html.cb-chat-open .cb-dockbar,body:has(.cb-help.is-open) .cb-dockbar,body:has(dialog[open]) .cb-dockbar{display:none!important}
   html.cb-app-immersive .cb-tabbar,html.cb-app-immersive .cb-dockbar,html.cb-app-immersive .cb-dock-item{display:none!important}
+  html.cb-app-immersive :is(.cb-social-btn,.cb-pop-menu),html.cb-chat-open :is(.cb-social-btn,.cb-pop-menu),body:has(.cb-help.is-open) :is(.cb-social-btn,.cb-pop-menu),
+  body:has(.cb-launch.is-open) :is(.cb-social-btn,.cb-pop-menu),body:has(dialog[open]) :is(.cb-social-btn,.cb-pop-menu){display:none!important}
   html.cb-app-immersive body{padding-bottom:0}
   body:has(.cb-help.is-open) .cb-dock-item:not(.cb-help),html.cb-chat-open .cb-dock-item:not(.cb-chat-btn){visibility:hidden}
 }
+@keyframes cb-social-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes cb-tab-pop{from{transform:scale(.82)}to{transform:translateY(-1px) scale(1.1)}}
 @media (prefers-reduced-motion:reduce){.cb-tab:active{transform:none}.cb-tab .cb-ic{animation:none!important}.cb-tab-rewards[aria-current="page"] .cb-tab-face{transform:none}}
 @media (max-width:640px) and (prefers-reduced-motion:no-preference){.cb-gw-dot:not([hidden]){animation:cb-gw-pulse 2.4s ease-in-out 3}}

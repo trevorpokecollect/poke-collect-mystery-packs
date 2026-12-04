@@ -40,8 +40,8 @@
       <div class="hiw-panel hiw-welcome">
         <img src="/site/assets/cardbit-icon-zappix.svg" alt="" width="72" height="72" loading="lazy">
         <div>
-          <b>500 Free Cardbits to Start</b>
-          <p>Create an account and join our emails for <strong>200 Cardbits</strong>, then add text alerts for <strong>300 more</strong> once you confirm your number by text.</p>
+          <b>500 Bonus Cardbits to Start</b>
+          <p>Create an account and join our emails for <strong>200 Cardbits</strong>, then add text alerts with your mobile number for <strong>300 more</strong>.</p>
           <p>On the waitlist? <strong>Founding Collectors</strong> get <strong>1,000 Cardbits</strong> instead (400 for email, 600 for a mobile number given on the waitlist), added with your first top-up on an account using the same email.</p>
         </div>
       </div>
@@ -56,6 +56,8 @@
               <option value="japanese" data-price="999">Japanese Pack</option>
               <option value="wildcard" data-price="499">Wildcard Pack</option>
               <option value="chase" data-price="9500" data-hiw-limited hidden disabled>Chase Pack</option>
+              <option value="collector" data-price="1500" data-hiw-limited hidden disabled>Collector Pack</option>
+              <option value="bit" data-price="250" data-hiw-limited hidden disabled>Bit Pack</option>
             </select>
           </label>
           <label>How Many
@@ -72,14 +74,15 @@
     <div class="hiw-copy">
       <p class="hiw-num"><span>2</span>Step Two</p>
       <h2 id="hiw-h-packs">Pick a Pack</h2>
-      <p>Cardbit has five packs. Each one pulls from its own pool of real Pokémon cards, and <strong>every pack guarantees at least one physical card</strong>. A Booster gives you five cards, and <strong>they're always five different cards</strong>: a pack never holds two copies of the same printing. Mystery, Gold, Japanese and Wildcard packs give you one card each. Cardbit also runs <strong>limited-time packs</strong>, like the <strong>Chase Pack</strong>: one high-value card per pack, sold only until the end time on its pack page or until its pool runs out, whichever comes first. When a limited pack ends it leaves the shop, and any cards left in its pool go back to the Card Shop or into other pools in a published restock.</p>
-      <p><strong>Card condition:</strong> Mystery, Booster and Japanese packs hold Near Mint and Lightly Played cards. Gold, Wildcard and Chase packs, which have more vintage cards, can hold any condition (Near Mint, Lightly Played, Moderately Played, Heavily Played or Damaged). A card below Near Mint shows its condition (LP, MP, HP or DMG) on the reveal, on the pack page and in My Vault, and its Cardbit value and buyback offer use the price for that condition. Each pack page has a <strong>Condition Guide</strong> dropdown in its card pool that explains every grade and shows which ones that pack takes.</p>
+      <p>Each Cardbit pack pulls from its own pool of real Pokémon cards, and <strong>every pack guarantees at least one physical card</strong>. A Booster gives you five cards, and <strong>they're always five different cards</strong>: a pack never holds two copies of the same printing. Every other pack gives you one card. Cardbit also runs <strong>limited-time packs</strong>, like the <strong>Chase</strong>, <strong>Collector</strong> and <strong>Bit</strong> Packs: each is sold only until the end time on its pack page or until its pool runs out, whichever comes first. When a limited pack ends it leaves the shop, and any cards left in its pool go back to the Card Shop or into other pools in a published restock.</p>
+      <p><strong>Card condition:</strong> Mystery, Booster and Japanese packs hold Near Mint and Lightly Played cards. Every other pack (Gold, Wildcard and the rest) can hold any condition (Near Mint, Lightly Played, Moderately Played, Heavily Played or Damaged). A card below Near Mint shows its condition (LP, MP, HP or DMG) on the reveal, on the pack page and in My Vault, and its Cardbit value and buyback offer use the price for that condition. Each pack page has a <strong>Condition Guide</strong> dropdown in its card pool that explains every grade and shows which ones that pack takes.</p>
       <p>Open any pack's page before you buy to see everything in it: every card in the pool, the rarity tiers, the pull odds for each tier, and the range of Cardbits value inside each tier. Nothing is hidden.</p>
       <h3>How Pack Odds Work</h3>
       <p>Each pack draws from its own pool of specific physical cards. The odds you see are calculated from the cards in that pool that <strong>haven't been pulled yet</strong>. When someone pulls a big card, it leaves the pool and the odds update for everyone. Booster odds count only packs of five different cards, the same way the draw does. The <strong>Odds Left</strong> meter on each pack shows how many cards of each tier are still waiting to be pulled.</p>
       <p><strong>How Tiers Are Set:</strong> a card's tier comes from how its value ranks against the other cards in that pack's current pool, so every pool keeps a steady spread from Common up to Legendary and always has at least one Legendary. Tier cutoffs are updated at each published restock and once a day as card prices change, so a card's tier in the pool can move. A card you've pulled keeps the tier it had when you pulled it.</p>
       <h3>Verified Restocks</h3>
       <p>Pools grow over time. New cards, cards collectors sold back, and singles listed in the Card Shop join a pool only in a <strong>published restock</strong>, never in the middle of a draw. A Card Shop single picked for a restock comes off the shop first, so a card is never sold twice. Each restock saves a numbered pool version with every card in it and a SHA-256 fingerprint, and the pack page shows its <strong>Restock History</strong>. If a card ever has to come out of a pool (for example it was listed under the wrong printing or condition), that is published the same way, as its own pool version marked <strong>Correction</strong>. When Cardbit rebalances a pool by adding cards or taking some out, that is a published pool version too, marked <strong>Reshuffle</strong>, and when a whole pool is taken out to be rebuilt, it is marked <strong>Pool Reset</strong>. Cards already pulled never change. The odds always reflect the pool as it stands right now.</p>
+      <p><strong>Stock Tags:</strong> a pack shows <strong>Only N Left</strong> when 25 or fewer packs can still be filled from its pool, using the same count the draw uses. It shows <strong>Just Restocked</strong> for 1 hour after published restocks (including the automatic ones that run through the day) add at least 10 cards and at least a tenth of the pool. Reshuffles and pool resets don't count as restocks.</p>
       <h3>Verified Shuffle</h3>
       <p>Every paid opening is drawn with a locked secret seed whose fingerprint you can see before you open, plus a client seed you can set yourself. Reveal the seed any time on the <a href="/verified-shuffle">Verified Shuffle</a> page and check that it picked exactly your cards, from the published pool version it names. Every pack page also has a <strong>Provably Fair</strong> badge that opens that pack’s proof: its current pool version, the SHA-256 fingerprint of every card in it, and a button that checks the fingerprint right in your browser.</p>
     </div>
@@ -90,7 +93,7 @@
               <b>Mystery Pack</b>
               <span class="hiw-pack-count">1 Card</span>
               <span class="hiw-pack-price"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="18" height="18" loading="lazy"><span data-hiw-price>1,000</span></span>
-              <span class="hiw-tags"><i>Modern</i><i>English</i><i>NM + LP</i></span>
+              <span class="hiw-tags"><i>Modern</i><i>Vintage</i><i>English</i><i>NM + LP</i></span>
               <a class="hiw-pack-link" href="/packs" data-hiw-odds>See Cards &amp; Odds</a>
             </div>
           </li><li class="hiw-pack hiw-pack-booster" data-hiw-pack="booster">
@@ -100,6 +103,15 @@
               <span class="hiw-pack-count">5 Cards</span>
               <span class="hiw-pack-price"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="18" height="18" loading="lazy"><span data-hiw-price>1,299</span></span>
               <span class="hiw-tags"><i>Modern</i><i>English</i><i>Japanese</i><i>NM + LP</i></span>
+              <a class="hiw-pack-link" href="/packs" data-hiw-odds>See Cards &amp; Odds</a>
+            </div>
+          </li><li class="hiw-pack hiw-pack-collector" data-hiw-pack="collector" data-hiw-limited hidden>
+            <img src="/site/assets/cardbit-latch-pack-collector.webp" alt="Collector Pack wrapper" width="160" height="220" loading="lazy">
+            <div class="hiw-pack-info">
+              <b>Collector Pack</b>
+              <span class="hiw-pack-count">1 Card · Limited Time</span>
+              <span class="hiw-pack-price"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="18" height="18" loading="lazy"><span data-hiw-price>1,500</span></span>
+              <span class="hiw-tags"><i>Modern</i><i>Vintage</i><i>English</i><i>Japanese</i><i>Any Condition</i></span>
               <a class="hiw-pack-link" href="/packs" data-hiw-odds>See Cards &amp; Odds</a>
             </div>
           </li><li class="hiw-pack hiw-pack-gold" data-hiw-pack="gold">
@@ -126,6 +138,15 @@
               <b>Wildcard Pack</b>
               <span class="hiw-pack-count">1 Card</span>
               <span class="hiw-pack-price"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="18" height="18" loading="lazy"><span data-hiw-price>499</span></span>
+              <span class="hiw-tags"><i>Modern</i><i>Vintage</i><i>English</i><i>Japanese</i><i>Any Condition</i></span>
+              <a class="hiw-pack-link" href="/packs" data-hiw-odds>See Cards &amp; Odds</a>
+            </div>
+          </li><li class="hiw-pack hiw-pack-bit" data-hiw-pack="bit" data-hiw-limited hidden>
+            <img src="/site/assets/cardbit-latch-pack-bit.webp" alt="Bit Pack wrapper" width="160" height="220" loading="lazy">
+            <div class="hiw-pack-info">
+              <b>Bit Pack</b>
+              <span class="hiw-pack-count">1 Card · Limited Time</span>
+              <span class="hiw-pack-price"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="18" height="18" loading="lazy"><span data-hiw-price>250</span></span>
               <span class="hiw-tags"><i>Modern</i><i>Vintage</i><i>English</i><i>Japanese</i><i>Any Condition</i></span>
               <a class="hiw-pack-link" href="/packs" data-hiw-odds>See Cards &amp; Odds</a>
             </div>
@@ -270,6 +291,7 @@
       <p>Not every pack is a winner, so Cardbit gives you something back when it isn't. Whenever a paid pack's cards are worth less than what you paid, you earn <strong>Sparks</strong> equal to <strong>2% of the difference</strong>.</p>
       <p>"Worth" means the buyback offer, in Cardbits, of the cards you pulled at the moment you opened the pack. For a Booster, all five cards are added together.</p>
       <p>Spend Sparks in the <a href="/sparks"><strong>Spark Shop</strong></a> on real cards. Every card has its own price: about <strong>500 Sparks for every $1</strong> of its Cardbit price (5 Sparks per Cardbit), so a card priced at 200 Cardbits costs 1,000 Sparks. Prices follow each card's current price, and you always see the price before you redeem. Daily Spins can also land on Sparks.</p>
+      <p><strong>Share a Pull:</strong> tap <strong>Share This Pull</strong> on your pack results, a saved opening or a card in My Vault to make a story-sized image of your hit (no values on it). The first time each day you tap Share Image or Save PNG, you get <strong>50 Sparks and 10 XP</strong>. It's once per day (days reset at midnight Central), and it never adds Cardbits.</p>
       <p>A card you get in the Spark Shop goes to My Vault, where you can keep it, ship it or sell it back like any other card.</p>
       <p class="hiw-small">Sparks are earned once per opening, so replays never add more. A refunded opening takes its Sparks back. Sparks have no cash value and can't be transferred. Demo Openings don't earn Sparks.</p>
     </div>
@@ -319,7 +341,7 @@
       <p>Levels also unlock new <strong>BitBot</strong> icons for your profile.</p>
       <p>Link Discord from your Account to get a matching <strong>rank role</strong> in the Cardbit Discord: Rookie, Collector (level 5), Curator (10), Archivist (20), Vaultkeeper (30), Legend (40) and Mythic (50).</p>
       <!--plan:start--><h3>{{PLAN_NAME}}</h3>
-      <p>Want Cardbits every month? <a href="{{PLAN_PATH}}">{{PLAN_NAME}}</a> adds a set amount of Cardbits plus bonus Cardbits each month, with extra XP and Sparks on paid packs, a portrait frame around your icon, full-length downloads of the pack opening songs, every emote unlocked right away (Legendary on Ultimate), card sleeves and reveal effects for your openings on Pro and Ultimate, free Ship Together shipping each month on Pro and Ultimate, +5% Cardbits on all buybacks on Ultimate, a Discord role and a members' chat room. Plans are Plus ($24.99), Pro ($49.99) and Ultimate ($199.99), renew monthly until you cancel, and you can cancel any time on the {{PLAN_NAME}} page. A plan never adds Daily Spins or giveaway entries; those stay free for everyone.</p><!--plan:end-->
+      <p>Want Cardbits every month? <a href="{{PLAN_PATH}}">{{PLAN_NAME}}</a> adds a set amount of Cardbits plus bonus Cardbits each month, with extra XP and Sparks on paid packs, a portrait frame around your icon, full-length downloads of the pack opening songs, a Discord role and a members' chat room. Pro and Ultimate also unlock every emote right away (the Legendary emote is Ultimate only), card sleeves and reveal effects for your openings, and free Ship Together shipping each month, and Ultimate adds +5% Cardbits on all buybacks. Plans are Plus ($24.99), Pro ($49.99) and Ultimate ($199.99), renew monthly until you cancel, and you can cancel any time on the {{PLAN_NAME}} page. A plan never adds Daily Spins or giveaway entries; those stay free for everyone.</p><!--plan:end-->
       <p class="hiw-small">XP has no cash value. No purchase is necessary to spin. See the <a href="/official-rules">Official Rules</a> for the free mail-in method.</p>
     </div>
     <div class="hiw-art">
@@ -425,7 +447,7 @@
       <!--plan:start--><details><summary>How Do I Cancel {{PLAN_NAME}}?</summary><p>Go to the <a href="{{PLAN_PATH}}">{{PLAN_NAME}}</a> page, choose Manage Plan, then Cancel Renewal, or email Support@cardbit.com. Changed your mind? Turn renewal back on from Manage Plan before your month ends. Cancel at least a day before your renewal date to avoid the next charge. You won't be charged again, Cardbits already added stay in your balance, and your perks last until the end of the month you paid for.</p></details><!--plan:end-->
       <!--plan:start--><details><summary>Can I Switch Plans?</summary><p>Yes. On the <a href="{{PLAN_PATH}}">{{PLAN_NAME}}</a> page choose Manage Plan, then pick the plan you want. The new plan starts at your next renewal: nothing is charged that day, and you keep your current plan, its perks and that month's Cardbits until then. At renewal you pay the new plan's price and get its monthly Cardbits. Manage Plan also shows your next charge, your card and your receipts.</p></details><!--plan:end-->
       <!--plan:start--><details><summary>What If a {{PLAN_NAME}} Payment Fails?</summary><p>Plan payments run through Stripe. If a monthly charge fails, Stripe tries it again over the next few days, and you can change your card any time from Manage Plan on the <a href="{{PLAN_PATH}}">{{PLAN_NAME}}</a> page. That month's Cardbits are added only once the charge succeeds. Your perks stay on for 3 days, then pause until the payment goes through, and the plan ends if it never does.</p></details><!--plan:end-->
-      <details><summary>Can a Pack Give Me a Played Card?</summary><p>Yes. Mystery, Booster and Japanese packs can include Lightly Played cards as well as Near Mint. Gold, Wildcard and Chase packs can include any condition, down to Damaged. Each card below Near Mint is labelled with its condition (LP, MP, HP or DMG) when you pull it and in My Vault. A played card is valued at the price for its condition, so its buyback offer reflects that condition too.</p></details>
+      <details><summary>Can a Pack Give Me a Played Card?</summary><p>Yes. Mystery, Booster and Japanese packs can include Lightly Played cards as well as Near Mint. Every other pack can include any condition, down to Damaged. Each card below Near Mint is labelled with its condition (LP, MP, HP or DMG) when you pull it and in My Vault. A played card is valued at the price for its condition, so its buyback offer reflects that condition too.</p></details>
       <details><summary>What Do the Card Conditions Mean?</summary><p><strong>Near Mint (NM):</strong> looks fresh from the pack, with at most a tiny edge or corner nick or a light scratch you only see up close. <strong>Lightly Played (LP):</strong> light wear such as small border or corner whitening, light scuffs or scratches, with no creases, bends or water damage. <strong>Moderately Played (MP):</strong> clear wear across the card and possibly a small crease. <strong>Heavily Played (HP):</strong> heavy wear, creases or scuffing, but still in one piece. <strong>Damaged (DMG):</strong> a tear, bend, water damage, writing or a missing piece. The Condition Guide on each pack page shows which grades that pack takes.</p></details>
       <details><summary>Can I Sell Cards I Already Own?</summary><p>Yes, through the <a href="https://poke-collect.com/apps/buylist" target="_blank" rel="noopener">Poke-Collect buylist</a>. Sell Back on Cardbit buys only cards in your Vault. Poke-Collect, the card shop that hosts Cardbit, makes the offers and pays under its own terms by PayPal, Poke-Collect store credit or Cardbits. Cardbits pay at the store credit rate (100 Cardbits = $1) and are added to the Cardbit account for the email you give, once Poke-Collect pays your buylist. You can split a payout, like a set amount by PayPal and the rest in Cardbits. Cardbits need an open Cardbit account with your age confirmed (18+), and aren't offered in states where Cardbit purchases are blocked.</p></details>
       <details><summary>How Is a Buyback Offer Decided?</summary><p>Each card's offer is based on current market prices for that exact printing, language and condition, along with Cardbit's buyback rates, and it's shown in Cardbits. Offers can change daily. You get the offer shown at the moment you confirm, and if it changes before you accept, you'll see the new amount and confirm again.</p></details>

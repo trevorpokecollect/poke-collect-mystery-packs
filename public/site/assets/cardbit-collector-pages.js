@@ -371,7 +371,7 @@
         const metrics = [
           ['Pack Price',Number.isSafeInteger(pack.priceBits) ? money(pack.priceBits) : 'Unavailable'],
           ['Cards per Pack',pack.cardsPerPack ?? 'Unavailable'],
-          ['Language',d.languages || ({cobalt:'English',prism:'English',ember:'Japanese',gold:'English / Japanese',amethyst:'English / Japanese',chase:'English / Japanese'})[pack.id] || 'Unlisted'],
+          ['Language',d.languages || ({cobalt:'English',prism:'English',ember:'Japanese',gold:'English / Japanese',amethyst:'English / Japanese',chase:'English / Japanese',collector:'English / Japanese',bit:'English / Japanese'})[pack.id] || 'Unlisted'],
           /* SITE */ ['Cardbits per Card',d.range],
           ['Packs Remaining',d.sold ? 'Sold Out' : d.valid ? format(d.stock) : 'Unavailable']
         ];

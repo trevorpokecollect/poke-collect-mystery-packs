@@ -19,6 +19,8 @@ export const PACKS = [
   { id: 'ember', name: 'Japanese', art: 'cardbit-japanese-edition.webp', glow: '#ff4a4a', line: 'One Japanese Pokémon Card per Pack' },
   { id: 'amethyst', name: 'Wildcard', art: 'cardbit-wildcard-edition.webp', glow: '#b45cff', line: 'One Pokémon Card per Pack' },
   { id: 'chase', name: 'Chase', art: 'cardbit-chase-edition.webp', glow: '#ff3b5c', line: 'One Chase Card per Pack' },
+  { id: 'collector', name: 'Collector', art: 'cardbit-collector-edition.webp', glow: '#3ee0a5', line: 'One Card per Pack' },
+  { id: 'bit', name: 'Bit', art: 'cardbit-bit-edition.webp', glow: '#ffb65c', line: 'One Card per Pack' },
 ];
 
 const css = `

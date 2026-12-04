@@ -84,8 +84,8 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
     await joinWaitlist(db, { email: "Founder.One+wl@gmail.com", phone: "2565550111", smsConsent: true, ...consent });
     const c = await db.siteCustomer.create({ data: { email: "founderone@gmail.com" } });
     await joinEmail(db, c, true); // regular Welcome Rewards: 200
-    await requestSms(db, c, "2565550111", true);
-    expect((await confirmSms(db, c.id, "+12565550111")).credited).toBe(300); // no top-up yet: only the regular 300
+    expect((await requestSms(db, c, "2565550111", true)).credited).toBe(300); // no top-up yet: only the regular 300, paid on consent
+    expect((await confirmSms(db, c.id, "+12565550111")).credited).toBe(0);
     expect(await bonusTotal(c.id)).toBe(500);
 
     await topup(c.id, 1000);
@@ -103,8 +103,8 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
     const c = await db.siteCustomer.create({ data: { email: "founder2@wl.test" } });
     await topup(c.id, 1000);
     expect(await bonusTotal(c.id)).toBe(400);
-    await requestSms(db, c, "2565550122", true);
-    expect((await confirmSms(db, c.id, "+12565550122")).credited).toBe(600); // 300 regular + 300 founding
+    expect((await requestSms(db, c, "2565550122", true)).credited).toBe(300); // regular 300 on consent
+    expect((await confirmSms(db, c.id, "+12565550122")).credited).toBe(300); // + 300 founding once it confirms
     expect(await bonusTotal(c.id)).toBe(1000);
   });
 

@@ -13,6 +13,7 @@ import { dexView, syncDex } from "./dex.server";
 import { listNotices, markNoticesRead } from "./notices.server";
 import { checkWantAlerts, wantKeyParts } from "./wants.server";
 import { claimReferral, referralCode, runReferrals } from "./referrals.server";
+import { claimShareReward, shareRewardToday } from "./share-reward.server";
 import { clearEventCache, createEvent } from "./events.server";
 import { collectorProfile, ensureSlug, profileLinks, setProfilePublic } from "./profiles.server";
 import type { Mailer } from "../email/mailer.server";
@@ -40,6 +41,8 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
+  await db.siteTopup.deleteMany({ where: { billingZip: "35758" } });
+  await db.siteSession.deleteMany({ where: { id: { startsWith: "s-" } } });
   await db.cardbitXpEvent.deleteMany({ where: { shop: "cardbit-site" } });
   await db.cardbitSparkTxn.deleteMany({ where: { shop: "cardbit-site" } });
   await db.cardbitSparkWallet.deleteMany({ where: { shop: "cardbit-site" } });
@@ -239,6 +242,57 @@ describe.skipIf(!url)("pre-launch features", () => {
     await runReferrals(deps, later);
     expect((await db.siteReferral.findUniqueOrThrow({ where: { refereeId: friend2.id } })).status).toBe("VOID");
     expect(await balanceOf(db, inviter.id)).toBe(0);
+  });
+
+  it("F6 referrals (Dec 4): shared connection/device/card or a refund voids the bonus", async () => {
+    const inviter = await db.siteCustomer.create({ data: { email: "inv2@feat.test" } });
+    const code = await referralCode(db, inviter.id);
+    const later = new Date(Date.now() + 15 * 86_400_000);
+    const topup = (customerId: string, extra: Record<string, string>) =>
+      db.siteTopup.create({ data: { customerId, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", billingState: "AL", billingZip: "35758", ...extra } });
+    const friend = async (n: string) => { const f = await db.siteCustomer.create({ data: { email: `${n}@feat.test` } }); await claimReferral(db, f, code); return f; };
+    const fund = (id: string) => postLedger(db, { customerId: id, delta: 1000, kind: "TOPUP", idempotencyKey: `tu:${id}` });
+    const status = async (id: string) => (await db.siteReferral.findUniqueOrThrow({ where: { refereeId: id } }));
+
+    const sameIp = await friend("ip"); await fund(sameIp.id);
+    await db.siteSession.create({ data: { id: "s-inv2", customerId: inviter.id, ip: "203.0.113.9", expiresAt: later } });
+    await db.siteSession.create({ data: { id: "s-ip", customerId: sameIp.id, ip: "203.0.113.9", expiresAt: later } });
+    const sameCard = await friend("card"); await fund(sameCard.id);
+    await topup(inviter.id, { cardFingerprint: "fpA" }); await topup(sameCard.id, { cardFingerprint: "fpA" });
+    const sameDevice = await friend("dev"); await fund(sameDevice.id);
+    await topup(inviter.id, { deviceId: "devA" }); await topup(sameDevice.id, { deviceId: "devA" });
+    const refunded = await friend("ref"); await fund(refunded.id);
+    const clean = await friend("clean"); await fund(clean.id);
+    await db.siteSession.create({ data: { id: "s-clean", customerId: clean.id, ip: "198.51.100.4", expiresAt: later } });
+
+    await runReferrals(deps);
+    await postLedger(db, { customerId: refunded.id, delta: -1000, kind: "REFUND", idempotencyKey: `rf:${refunded.id}` });
+    await runReferrals(deps, later);
+    expect(await status(sameIp.id)).toMatchObject({ status: "VOID", voidReason: "same internet connection as inviter" });
+    expect(await status(sameCard.id)).toMatchObject({ status: "VOID", voidReason: "same payment card as inviter" });
+    expect(await status(sameDevice.id)).toMatchObject({ status: "VOID", voidReason: "same device as inviter" });
+    expect(await status(refunded.id)).toMatchObject({ status: "VOID" });
+    expect(await status(clean.id)).toMatchObject({ status: "PAID" });
+    expect(await balanceOf(db, inviter.id)).toBe(500);
+    // a refund after payout takes both bonuses back
+    await postLedger(db, { customerId: clean.id, delta: -1000, kind: "REFUND", idempotencyKey: `rf:${clean.id}` });
+    await runReferrals(deps, later);
+    expect((await status(clean.id)).status).toBe("REVERSED");
+    expect(await balanceOf(db, inviter.id)).toBe(0);
+  });
+
+  it("daily share reward: 50 Sparks + 10 XP once per Central day, never Cardbits", async () => {
+    const before = await balanceOf(db, me.id);
+    const day = new Date("2026-12-05T03:00:00Z"); // Dec 4 9 PM CT
+    const results = await Promise.all([claimShareReward(db, me.id, day), claimShareReward(db, me.id, day), claimShareReward(db, me.id, day)]);
+    expect(results.filter((r) => !r.already)).toHaveLength(1);
+    expect(results.find((r) => !r.already)).toMatchObject({ xp: 10, sparks: 50 });
+    expect(await claimShareReward(db, me.id, new Date("2026-12-05T05:30:00Z"))).toMatchObject({ already: true }); // still Dec 4 CT
+    expect(await claimShareReward(db, me.id, new Date("2026-12-05T06:30:00Z"))).toMatchObject({ already: false }); // Dec 5 CT
+    expect(await db.cardbitSparkTxn.aggregate({ where: { shop: "cardbit-site", customerId: me.id, kind: "share" }, _sum: { delta: true } })).toMatchObject({ _sum: { delta: 100 } });
+    expect(await db.cardbitXpEvent.count({ where: { shop: "cardbit-site", customerId: me.id, kind: "share" } })).toBe(2);
+    expect(await balanceOf(db, me.id)).toBe(before);
+    expect(await shareRewardToday(db, me.id, new Date("2026-12-05T06:30:00Z"))).toMatchObject({ claimed: true });
   });
 
   it("F11: a live Double Sparks event doubles a paid opening's Sparks", async () => {
