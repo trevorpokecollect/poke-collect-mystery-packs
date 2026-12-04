@@ -6,6 +6,9 @@ import { STREAK_CARD_BONUS } from "./cardbit-spinner";
 import {
   AVATAR_COLORS,
   ICONS,
+  IDLE_STYLES,
+  idleOf,
+  isIdleStyle,
   SPINNER_TIERS,
   XP_RULES,
   cardbitDay,
@@ -140,11 +143,15 @@ export async function setAvatar(
   db: Db,
   shop: string,
   customerId: string,
-  input: { iconId?: unknown; color?: unknown },
+  input: { iconId?: unknown; color?: unknown; idle?: unknown },
 ) {
   const profile = await ensureProfile(db, shop, customerId);
   const { level } = levelProgress(profile.xp);
-  const data: { iconId?: string | null; iconColor?: string } = {};
+  const data: { iconId?: string | null; iconColor?: string; iconIdle?: string } = {};
+  if (input.idle !== undefined) {
+    if (!isIdleStyle(input.idle)) throw new LevelError("Choose an idle animation from the list.");
+    data.iconIdle = input.idle;
+  }
   if (input.iconId !== undefined) {
     if (input.iconId === null) data.iconId = null;
     else {
@@ -188,7 +195,9 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     avatar: {
       iconId: profile?.iconId ?? null,
       color: (profile?.iconColor as AvatarColor | null) ?? defaultColor(customerId),
+      idle: idleOf(profile?.iconIdle),
     },
+    idles: IDLE_STYLES,
     colors: AVATAR_COLORS,
     icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level) })),
     rank: rankFor(progress.level),

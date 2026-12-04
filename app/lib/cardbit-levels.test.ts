@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ICONS,
+  IDLE_STYLES,
+  idleIconPath,
+  idleOf,
+  isIdleStyle,
   MAX_LEVEL,
   cardbitDay,
   defaultColor,
@@ -46,7 +50,7 @@ describe("Cardbit levels", () => {
   });
 
   it("opens only basic icons at the start and better spinners with level", () => {
-    expect(ICONS.filter((i) => iconUnlocked(i, 1)).map((i) => i.id)).toEqual(["latch", "blazebit", "driplink", "mossbit"]);
+    expect(ICONS.filter((i) => iconUnlocked(i, 1)).map((i) => i.id)).toEqual(["latch", "blazebit", "driplink", "mossbit", "bouldrive", "chirpix"]);
     expect(ICONS.every((i) => !i.animated)).toBe(true);
     expect(spinnerFor(1).id).toBe("basic");
     expect(spinnerFor(10).id).toBe("silver");
@@ -64,6 +68,30 @@ describe("Cardbit levels", () => {
     expect(cardbitDay(new Date("2026-11-25T05:59:00Z"))).toBe("2026-11-24");
     expect(cardbitDay(new Date("2026-11-25T06:00:00Z"))).toBe("2026-11-25");
     expect(previousDay("2026-03-01")).toBe("2026-02-28");
+  });
+});
+
+describe("BitBots wave 2 + idle animations (Dec 4 2026)", () => {
+  it("has 22 BitBots, a new one every 5 levels up to 50, each with art, emotes and idles", async () => {
+    const { existsSync } = await import("node:fs");
+    expect(ICONS).toHaveLength(22);
+    expect(new Set(ICONS.map((i) => i.id)).size).toBe(22);
+    for (let lv = 5; lv <= 50; lv += 5) expect(ICONS.some((i) => i.minLevel === lv)).toBe(true);
+    for (const i of ICONS) {
+      const ext = i.id.startsWith("latch") ? "webp" : "svg";
+      expect(existsSync(`public/site/assets/cardbit-icon-${i.id}.${ext}`)).toBe(true);
+      for (const e of ["hype", "love", "lol", "shock", "legend", "sad", "cool", "think"]) expect(existsSync(`public/site/img/pass/emotes/${i.id}-${e}.svg`)).toBe(true);
+      for (const s of IDLE_STYLES.filter((x) => x.id !== "still")) expect(existsSync(`public/site/img/idles/${i.id}-${s.id}.svg`)).toBe(true);
+    }
+  });
+  it("maps an icon + idle style to its animated file; Still, initials and unknown ids get none", () => {
+    expect(idleIconPath("mossbit", null)).toBe("/site/img/idles/mossbit-aura.svg");
+    expect(idleIconPath("latch-mythic", "hype")).toBe("/site/img/idles/latch-mythic-hype.svg");
+    expect(idleIconPath("mossbit", "still")).toBeNull();
+    expect(idleIconPath(null, "play")).toBeNull();
+    expect(idleIconPath("mossbit-hype", "play")).toBeNull();
+    expect(idleOf("bogus")).toBe("aura");
+    expect(isIdleStyle("play")).toBe(true);
   });
 });
 

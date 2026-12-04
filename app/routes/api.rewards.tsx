@@ -57,7 +57,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as
-    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown }
+    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; idle?: unknown }
     | null;
   try {
     if (input?.action === "confirm-age") {
@@ -105,7 +105,7 @@ export async function action({ request }: ActionFunctionArgs) {
       return json(await viewWithClub(customer.id));
     }
     if (input?.action === "avatar") {
-      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color });
+      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color, idle: input.idle });
       return json(await viewWithClub(customer.id));
     }
     return json({ error: "Unknown action." }, 400);

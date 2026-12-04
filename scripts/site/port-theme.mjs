@@ -563,6 +563,9 @@ for (const name of Object.keys(LAUNCH_FIXES)) (name.endsWith('.html') ? PAGE_COP
 // More missions/achievements/badges + Spin Streaks (Trevor, Dec 4 2026). Applied last.
 const MISSIONS_DEC4 = JSON.parse(readFileSync(join(here, 'patches/missions-dec4.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MISSIONS_DEC4[name]);
+// Dec 4 2026 BitBots wave 2 (22 BitBots, a new one every 5 levels to 50).
+const BITBOTS_WAVE2 = JSON.parse(readFileSync(join(here, 'patches/bitbots-wave2.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...BITBOTS_WAVE2['how-it-works.html']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

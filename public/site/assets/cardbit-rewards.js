@@ -20,15 +20,14 @@
   const TIERS = [['basic', 'Sprout Spin', 1], ['bronze', 'Ember Spin', 5], ['silver', 'Frost Spin', 10],
     ['gold', 'Gold Rush Spin', 20], ['cobalt', 'Dragon Spin', 30], ['holo', 'Prism Spin', 40]];
   const BASE_ODDS = { basic: [5, 50, 2], bronze: [7, 75, 3], silver: [10, 100, 4], gold: [15, 150, 8], cobalt: [20, 250, 15], holo: [30, 400, 22] };
-  const ICONS = [['latch', 'Latch', 1], ['blazebit', 'Blazebit', 1], ['driplink', 'Driplink', 1], ['mossbit', 'Mossbit', 1],
-    ['zappix', 'Zappix', 5], ['cryobyte', 'Cryobyte', 5], ['glitchog', 'Glitchog', 10], ['phantab', 'Phantab', 10],
-    ['nimbyte', 'Nimbyte', 15], ['wyrmware', 'Wyrmware', 15], ['latch-gold', 'Latch Gold', 20], ['latch-holo', 'Latch Holo', 30]];
+  const ICONS = [['latch', 'Latch', 1], ['blazebit', 'Blazebit', 1], ['driplink', 'Driplink', 1], ['mossbit', 'Mossbit', 1], ['bouldrive', 'Bouldrive', 1], ['chirpix', 'Chirpix', 1], ['zappix', 'Zappix', 5], ['cryobyte', 'Cryobyte', 5], ['gloopix', 'Gloopix', 5], ['glitchog', 'Glitchog', 10], ['phantab', 'Phantab', 10], ['clickbug', 'Clickbug', 10], ['nimbyte', 'Nimbyte', 15], ['wyrmware', 'Wyrmware', 15], ['punchkard', 'Punchkard', 15], ['latch-gold', 'Latch Gold', 20], ['gearbit', 'Gearbit', 25], ['latch-holo', 'Latch Holo', 30], ['noctix', 'Noctix', 35], ['mindloop', 'Mindloop', 40], ['latch-shadow', 'Latch Shadow', 45], ['latch-mythic', 'Latch Mythic', 50]];
   const COLORS = [['cobalt', '#4057F5', '#FAF8F3'], ['apricot', '#FFB65C', '#17213B'], ['navy', '#17213B', '#FAF8F3'], ['mint', '#3DD6A3', '#17213B'],
     ['berry', '#C2417A', '#FAF8F3'], ['sky', '#5FC3F2', '#17213B'], ['violet', '#7A52E0', '#FAF8F3'], ['ember', '#E8553B', '#FAF8F3']];
   /** A brand-new account's view, used until the app returns this customer's own rewards. */
   const START = {
     level: 1, xp: 0, levelXp: 0, nextLevelXp: 20, toNext: 20, rank: 'Rookie', monthXp: 0, checkedInToday: false, streak: 0,
-    avatar: { iconId: null, color: 'cobalt' },
+    avatar: { iconId: null, color: 'cobalt', idle: 'aura' },
+    idles: [{ id: 'aura', name: 'Aura' }, { id: 'play', name: 'Playful' }, { id: 'hype', name: 'Hyped' }, { id: 'still', name: 'Still' }],
     colors: COLORS.map(([id, bg, fg]) => ({ id, bg, fg })),
     icons: ICONS.map(([id, name, minLevel]) => ({ id, name, minLevel, unlocked: minLevel <= 1 })),
     rules: { perCardbitsSpent: 0.02, perPackOpened: 0, dailyCheckIn: 5 },
@@ -76,11 +75,33 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const img = (src, w, h, cls) => { const i = new Image(); i.src = src; i.alt = ''; i.width = w; i.height = h; i.decoding = 'async'; if (cls) i.className = cls; return i; };
 
+  /* SITE */ // BitBot idle animations (Dec 4 2026): the animated file for an icon + style, else its still icon.
+  const idleUrl = (id, style) => (id && iconUrls[id] && style && style !== 'still' ? '/site/img/idles/' + id + '-' + style + '.svg' : iconUrls[id]);
   function avatar(node, data) {
     const color = data.colors.find((c) => c.id === data.avatar.color) || data.colors[0];
     node.replaceChildren();
-    if (data.avatar.iconId && iconUrls[data.avatar.iconId]) { node.append(img(iconUrls[data.avatar.iconId], 112, 112)); node.style.background = '#17213B'; node.style.color = ''; }
+    if (data.avatar.iconId && iconUrls[data.avatar.iconId]) { node.append(img(idleUrl(data.avatar.iconId, data.avatar.idle || 'aura'), 112, 112)); node.style.background = '#17213B'; node.style.color = ''; }
     else { node.textContent = initials; node.style.background = color.bg; node.style.color = color.fg; }
+  }
+
+  /* SITE */ // Idle Animation picker: shown under the BitBots once a BitBot is the icon. Each choice previews that BitBot.
+  function idlePicker(data) {
+    let set = root.querySelector('.cbr-idles');
+    if (!set) {
+      const icons = root.querySelector('.cbr-icons'); if (!icons) return;
+      set = el('fieldset', 'cbr-icons cbr-idles'); set.append(el('legend', null, 'Idle Animation'), el('div', null)); set.lastChild.setAttribute('data-rw-idles', '');
+      icons.after(set);
+    }
+    const id = data.avatar.iconId;
+    set.hidden = !id || !iconUrls[id];
+    if (set.hidden) return;
+    const cur = data.avatar.idle || 'aura';
+    set.querySelector('[data-rw-idles]').replaceChildren(...(data.idles || START.idles).map((s) => {
+      const b = el('button', 'cbr-icon'); b.type = 'button'; b.setAttribute('aria-pressed', String(cur === s.id));
+      b.append(img(idleUrl(id, s.id), 64, 64), el('span', null, s.name), el('small', null, ''));
+      b.addEventListener('click', () => (cur === s.id ? ($('[data-rw-icon-status]').textContent = s.name + ' Is Already On.') : save({ idle: s.id })));
+      return b;
+    }));
   }
 
   /* ---------- Prize tiles (carousel, odds and reveal) ---------- */
@@ -205,6 +226,7 @@
       /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\'re Level ' + data.level + '.'; });
       return b;
     }));
+    /* SITE */ idlePicker(data);
     /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));
     const r = data.rules;
     $('[data-rw-earn]').replaceChildren(...[

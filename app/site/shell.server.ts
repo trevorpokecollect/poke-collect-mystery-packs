@@ -207,7 +207,7 @@ function assetMap(): string {
   return JSON.stringify(map).replace(/</g, "\\u003c");
 }
 
-const ICON_IDS = ["latch", "blazebit", "driplink", "mossbit", "zappix", "cryobyte", "glitchog", "phantab", "nimbyte", "wyrmware", "latch-gold", "latch-holo"];
+const ICON_IDS = ["latch", "blazebit", "driplink", "mossbit", "zappix", "cryobyte", "glitchog", "phantab", "nimbyte", "wyrmware", "latch-gold", "latch-holo", "bouldrive", "chirpix", "gloopix", "clickbug", "punchkard", "gearbit", "noctix", "mindloop", "latch-shadow", "latch-mythic"];
 /** One icon's URL (BitBots, Latch, or a Pack Pass emote), or null. */
 export function rewardIconUrl(id: string | null | undefined): string | null {
   if (!id) return null;

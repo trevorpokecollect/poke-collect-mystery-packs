@@ -40,7 +40,7 @@ describe("Pack Pass opening style", () => {
     expect(p.sleeve).toBe("holo");
     expect(p.autoReveal).toBe("wyrmware");
     expect(p.sleeves.find((s) => s.id === "gold")?.unlocked).toBe(false);
-    expect(p.characters).toHaveLength(12);
+    expect(p.characters).toHaveLength(22);
     expect(stylePicker(null, "plus").unlocked).toBe(false);
   });
 });

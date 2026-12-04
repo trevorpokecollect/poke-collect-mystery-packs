@@ -245,7 +245,7 @@
 
   // My Opening Style: sleeve + reveal effect, with a live preview of both. Saves straight to /api/rewards
   // and redraws this part only. Locked choices still preview (preview only, nothing saved).
-  const ELEMENT = { card: 'Card Sparks', gold: 'Gold Coins', holo: 'Holo Prisms', fire: 'Flames', water: 'Splash', grass: 'Leaves', electric: 'Bolts', ice: 'Snowflakes', crystal: 'Crystal Shards', ghost: 'Ghost Wisps', wind: 'Gusts', dragon: 'Dragon Fire' };
+  const ELEMENT = { card: 'Card Sparks', gold: 'Gold Coins', holo: 'Holo Prisms', fire: 'Flames', water: 'Splash', grass: 'Leaves', electric: 'Bolts', ice: 'Snowflakes', crystal: 'Crystal Shards', ghost: 'Ghost Wisps', wind: 'Gusts', dragon: 'Dragon Fire', earth: 'Rock Chips', sound: 'Music Notes', toxic: 'Slime Bubbles', bug: 'Pixel Bugs', fighting: 'Impact Stars', steel: 'Hex Bolts', night: 'Moons And Stars', psychic: 'Mind Rings', shadow: 'Shadow Flames', mythic: 'Mythic Stars' };
   const RARITIES = [['Common', 0], ['Rare', 2], ['Epic', 3], ['Legendary', 4]];
   // Still BitBot faces (characters are idle by default; Dec 1 2026).
   const STILL = (id) => '/site/img/pass/emotes/still/' + id + '-hype.svg';
@@ -376,7 +376,7 @@
       const ex = L.cx + Math.max(-1, Math.min(1, Math.cos(a) * 1.4)) * L.cw / 2, ey = L.cy + Math.max(-1, Math.min(1, Math.sin(a) * 1.4)) * L.ch / 2;
       const p = { el, x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(55, 105) * (1 + rk * .1), age: 0, r: rnd(4.5, 11) * sc * (1 + rk * .12), rot: rnd(0, 6), vr: rnd(-.25, .25), col: cols[i % cols.length] };
       if (fromEdge) { p.vx *= .55; p.vy *= .55; p.life *= .8; }
-      if (el === 'fire' || el === 'dragon') { p.x = L.cx + rnd(-.55, .55) * L.cw; p.y = fromEdge ? L.cy + L.ch * rnd(.2, .5) : ey; p.vy = -rnd(2.5, 7) * I; p.vx = rnd(-2.2, 2.2); p.r *= 1.15; }
+      if (el === 'fire' || el === 'dragon' || el === 'shadow') { p.x = L.cx + rnd(-.55, .55) * L.cw; p.y = fromEdge ? L.cy + L.ch * rnd(.2, .5) : ey; p.vy = -rnd(2.5, 7) * I; p.vx = rnd(-2.2, 2.2); p.r *= 1.15; }
       if (el === 'ghost') { p.vy = -rnd(.6, 2.2); p.vx = rnd(-1.6, 1.6); p.r *= 2.4; p.life = rnd(80, 130); }
       if (el === 'ice') { if (fromEdge) { p.x = L.cx + rnd(-1, 1) * L.w * .5; p.y = L.cy - L.h * rnd(.1, .55); p.vx = rnd(-1, 1); p.vy = rnd(1, 2.4); } else { p.vx *= .7; } p.life = rnd(90, 140); p.r *= 1.2; }
       if (el === 'grass') { p.vx *= .8; p.vy = rnd(-5, 1); }
@@ -424,7 +424,7 @@
         if (el === 'gold' || el === 'water' || el === 'card' || el === 'holo' || el === 'crystal') p.vy += .14;
         if (el === 'grass') { p.vy += .06; p.vx += Math.sin(p.age * .1) * .18; }
         if (el === 'ice') p.vy += .015;
-        if (el === 'fire' || el === 'dragon') { p.vx *= .97; p.vy *= .99; }
+        if (el === 'fire' || el === 'dragon' || el === 'shadow') { p.vx *= .97; p.vy *= .99; }
         if (el !== 'wind' && !p.bolt) { p.vx *= .99; }
         if (!draw) continue;
         g.globalAlpha = al; g.fillStyle = g.strokeStyle = p.col;
@@ -448,6 +448,13 @@
           case 'crystal': g.beginPath(); g.moveTo(0, -r * 1.6); g.lineTo(r * .65, r); g.lineTo(-r * .65, r); g.fill(); break;
           case 'ghost': { g.globalAlpha = al * .4; const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, p.col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); break; }
           case 'electric': g.fillRect(-r * .35, -r * .35, r * .7, r * .7); break;
+          // Wave 2 BitBots (Dec 4 2026)
+          case 'earth': g.beginPath(); g.moveTo(-r * .8, -r * .5); g.lineTo(0, -r); g.lineTo(r * .9, -r * .4); g.lineTo(r * .7, r * .7); g.lineTo(-r * .6, r * .8); g.fill(); break;
+          case 'sound': g.beginPath(); g.ellipse(-r * .2, r * .5, r * .55, r * .4, -.4, 0, 7); g.fill(); g.fillRect(r * .25, -r * 1.1, r * .22, r * 1.6); break;
+          case 'toxic': case 'psychic': g.lineWidth = Math.max(2, r * .3); g.strokeStyle = p.col; g.beginPath(); g.arc(0, 0, r * .8, 0, 7); g.stroke(); break;
+          case 'bug': g.beginPath(); g.ellipse(0, 0, r * .55, r * .8, 0, 0, 7); g.fill(); break;
+          case 'steel': g.beginPath(); for (let j = 0; j < 6; j++) { const a = j * Math.PI / 3; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); break;
+          case 'fighting': case 'night': case 'mythic': g.beginPath(); for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4, rr = j % 2 ? r * .4 : r * 1.1; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.fill(); break;
           default: g.beginPath(); g.arc(0, 0, r * (1 - k * .6), 0, 7); g.fill(); // fire, dragon
         }
         g.restore();

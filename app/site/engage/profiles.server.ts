@@ -75,7 +75,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   }
   if (!c.profilePublic && !own && friend !== "friends") return null;
   const [profile, tiers, badges, dex, names] = await Promise.all([
-    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, bestStreak: true } }),
+    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, iconIdle: true, bestStreak: true } }),
     activeTiers(db, [c.id], at),
     badgesOf(db, c.id),
     dexView(db, c.id),
@@ -112,6 +112,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     takesRequests: c.friendRequests,
     online: friend === "friends" && onlineSet([c.id]).has(c.id),
     iconId: shownIcon(profile?.iconId, tiers.get(c.id)?.id ?? null),
+    iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),
     tier: tiers.get(c.id)?.id ?? null,
     level: level.level,

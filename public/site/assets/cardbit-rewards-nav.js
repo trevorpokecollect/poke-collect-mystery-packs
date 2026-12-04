@@ -8,6 +8,8 @@
   const icons = window.CardbitRewardIcons || {};
   let data = null;
   const START = { level: 1, avatar: { iconId: null, color: 'cobalt' }, colors: [{ id: 'cobalt', bg: '#4057F5', fg: '#FAF8F3' }] };
+  /* SITE */ // BitBot idle animation (Dec 4 2026): the member's chosen style, Still = the plain icon.
+  const idleUrl = (a) => { const u = a.iconId && icons[a.iconId]; const st = a.idle || 'aura'; return u && st !== 'still' ? '/site/img/idles/' + a.iconId + '-' + st + '.svg' : u; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function href() {
     /* SITE */ if (store.dataset.mode === 'site') return '/rewards';
@@ -20,7 +22,7 @@
   function badge() { /* SITE */ const t = data.pass && data.pass.tier; return t && window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true) : siteBadge(); }
   function siteBadge() {
     const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];
-    const url = data.avatar.iconId && icons[data.avatar.iconId];
+    const url = idleUrl(data.avatar);
     return url
       ? '<img class="cbr-mini" src="' + esc(url) + '" alt="" width="24" height="24">'
       : '<span class="cbr-mini" style="background:' + esc(c.bg) + ';color:' + esc(c.fg) + '">' + esc(store.dataset.initials || '?') + '</span>';
@@ -42,7 +44,7 @@
   face(px) {
     if (!data || data === START) return null;
     const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];
-    const url = data.avatar.iconId && icons[data.avatar.iconId];
+    const url = idleUrl(data.avatar);
     const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';
     const f = url ? '<img src="' + esc(url) + '" alt="" width="' + px + '" height="' + px + '" style="' + s + ';background:#17213B">' : '<span style="' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '">' + esc(store.dataset.initials || '?') + '</span>';
     const t = data.pass && data.pass.tier;
