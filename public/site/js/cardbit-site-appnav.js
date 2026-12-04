@@ -105,7 +105,7 @@
     } else if (document.querySelector('.cbb-me') || !document.getElementById('cardbit-store')) {
       try { const saved = JSON.parse(sessionStorage.getItem(FACE_KEY) || 'null'); if (saved) { html = saved.html; label = saved.label; } } catch (e) { /* none */ }
     }
-    // The orb keeps the Daily Rewards art; its caption is the player's level (apricot), or "Rewards" until there is one.
+    // The orb's caption is the player's level (apricot), or "Rewards" until there is one.
     const tmp = document.createElement('span'); tmp.innerHTML = html;
     const lv = tmp.querySelector(':scope > span:last-child:not(.cbpf-mini):not(.cbr-mini)');
     const cap = tab.querySelector('.cb-tab-label'), text = lv ? lv.textContent.trim() : 'Rewards';
@@ -122,6 +122,17 @@
     const al = 'Rewards Menu' + (lv ? ', ' + text : '') + (n ? ', ' + n + ' Ready' : '');
     if (tab.getAttribute('aria-label') !== al) tab.setAttribute('aria-label', al);
     tab.classList.toggle('has-level', !!lv);
+    // The orb wears the player's own framed icon when signed in (Trevor, Dec 4 2026), else the gift.
+    const orbBox = tab.querySelector('.cb-orb');
+    if (lv) lv.remove();
+    const face = tmp.innerHTML.trim();
+    if (orbBox.dataset.face !== face) {
+      orbBox.dataset.face = face;
+      const badge = orbBox.querySelector('.cb-orb-n');
+      orbBox.innerHTML = face ? '<span class="cb-orb-face">' + face + '</span>' : ORB_GIFT;
+      orbBox.append(badge);
+      orbBox.classList.toggle('has-face', !!face);
+    }
   }
   document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); } catch (err) { /* */ } } }, true);
   // Header Pack Pass button (phones only, CSS): replaces the account button there.

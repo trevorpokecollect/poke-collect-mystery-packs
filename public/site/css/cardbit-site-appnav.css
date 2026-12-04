@@ -119,6 +119,13 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-orb{position:relative;display:grid;place-items:center;width:56px;height:56px;margin-top:-26px;flex:none;border-radius:50%;
     background:linear-gradient(160deg,#ffd08a 0%,#FFB65C 48%,#f0973c 100%);color:#17213B;box-shadow:0 0 0 4px #0a1214,0 6px 16px #000b;transition:transform .2s,box-shadow .2s}
   .cb-orb-ic{display:block}
+  /* Signed in: the player's framed icon fills the orb (the frame art from cardbit-rewards-nav.js, scaled up). */
+  .cb-orb.has-face{background:#0b1517;box-shadow:0 0 0 4px #0a1214,0 0 0 6px #FFB65C,0 6px 16px #000b}
+  .cb-orb.has-face:has(.cbpf-ring){background:#0a1214;box-shadow:0 0 0 4px #0a1214,0 6px 16px #000b}
+  .cb-orb-face{display:grid;place-items:center;width:100%;height:100%;border-radius:50%}
+  .cb-orb-face>*{transform:scale(1.75);transform-origin:center}
+  .cb-orb-face .cbr-mini{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;overflow:hidden;font-size:10px;font-weight:800;object-fit:cover}
+  .cb-orb-face .cbpf-mini{margin:0}
   .cb-tab-rewards .cb-tab-label{color:#FFB65C;margin-top:4px}
   .cb-tab-rewards:is([aria-current="page"],[aria-expanded="true"]) .cb-orb{transform:translateY(-2px);box-shadow:0 0 0 4px #0a1214,0 0 0 6px #ffb65c66,0 6px 18px #000b}
   .cb-tab-rewards[aria-current="page"]::before{display:none}
