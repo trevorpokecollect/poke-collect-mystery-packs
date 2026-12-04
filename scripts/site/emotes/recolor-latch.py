@@ -42,7 +42,7 @@ def recolor(src, dst, top, bot):
     a[..., :3] = out
     Image.fromarray((a * 255).round().astype(np.uint8), "RGBA").save(dst, "WEBP", quality=92, method=6)
 
-def icon(cut_path, dst, rim, bg):
+def icon(cut_path, dst, rim, bg, grid_mix=0.06):
     """256px round icon: radial backdrop + 16px rim grid + soft floor shadow + the cut at the emotes' placement."""
     from PIL import ImageDraw, ImageFilter
     S = 4; N = 256 * S
@@ -52,7 +52,7 @@ def icon(cut_path, dst, rim, bg):
     c0, c1 = hex_rgb(bg[0]), hex_rgb(bg[1])
     img = c0 * (1 - d) + c1 * d
     grid = ((xx % 16) < 1) | ((yy % 16) < 1)
-    img = np.where(grid[..., None], img * 0.94 + hex_rgb(rim) * 0.06, img)
+    img = np.where(grid[..., None], img * (1 - grid_mix) + hex_rgb(rim) * grid_mix, img)
     base = Image.fromarray((img * 255).astype(np.uint8), "RGB").convert("RGBA")
     sh = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     ImageDraw.Draw(sh).ellipse([(128 - 62) * S, (222 - 8) * S, (128 + 62) * S, (222 + 8) * S], fill=(0, 0, 0, 77))
@@ -64,7 +64,20 @@ def icon(cut_path, dst, rim, bg):
     base.putalpha(mask)
     base.resize((256, 256), Image.LANCZOS).save(dst, "WEBP", quality=92, method=6)
 
+# Original Latch, Latch Gold and Latch Holo: their icons had the same white floor slab (Trevor Dec 4 2026 2:57 PM CT).
+# Rebuilt from their existing clean cuts on a backdrop close to their old one (no grid, as before); cuts unchanged.
+REBUILD = {
+    "latch": ("#00E5FF", ("#2C3D70", "#16203A")),
+    "latch-gold": ("#FFB000", ("#4C412C", "#1A2034")),
+    "latch-holo": ("#B040FF", ("#3C2F7C", "#191F46")),
+}
+only = set(sys.argv[1:])
+for vid, (rim, bg) in REBUILD.items():
+    if only and vid not in only: continue
+    icon(os.path.join(ROOT, f"scripts/site/emotes/art/{vid}-cut.webp"), os.path.join(ROOT, f"public/site/assets/cardbit-icon-{vid}.webp"), rim, bg, 0)
+    print("rebuilt", vid)
 for vid, (top, bot) in VARIANTS.items():
+    if only and vid not in only: continue
     cut = os.path.join(ROOT, f"scripts/site/emotes/art/{vid}-cut.webp")
     recolor(os.path.join(ROOT, "scripts/site/emotes/art/latch-cut.webp"), cut, top, bot)
     icon(cut, os.path.join(ROOT, f"public/site/assets/cardbit-icon-{vid}.webp"), top, BACKDROP[vid])
