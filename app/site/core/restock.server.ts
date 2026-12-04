@@ -914,8 +914,15 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const valueOf = new Map(waiting.map((c, i) => [c.id, values[i] ?? 0]));
   const draftStates = [...states.values()].filter((st) => st.pack.autoDrafts);
   const plan = new Map<string, SiteCopy[]>();
+  // Prize pools first (Trevor, Dec 3 2026: Daily Spins must stay full all the time): each Fill Rule range with
+  // Auto-Fill on is topped up before any pack routes, and packs never get those cards.
+  const prizeTaken = new Set<string>();
+  for (const [packId, cards] of await planPrizeFill(db, states, waiting, valueOf)) {
+    plan.set(packId, cards);
+    for (const c of cards) prizeTaken.add(c.id);
+  }
   // Highest value first, so scarce chase cards go where they're needed most.
-  const order = waiting.map((c, i) => ({ c, v: values[i] })).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
+  const order = waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   let held = 0;
   // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   let todo = order;
@@ -945,6 +952,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // everything that pulls EV back down without ever reaching the band; trim those batches instead.
   for (const [packId, cards] of plan) {
     const st = states.get(packId)!;
+    if (isPrizePool(st.pack)) continue;
     // Buybacks keep the routing they had before; only the listed-Draft part of a batch is trimmed.
     const buybacks = cards.filter((c) => c.autoRestock);
     const b0 = base.get(packId)!;
@@ -958,35 +966,6 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
-  // Prize pools with Auto-Fill on (Daily Spins, Spark Shop): top up each Fill Rule range from whatever no pack took,
-  // oldest listing first. Packs always get first pick.
-  const taken = new Set([...plan.values()].flat().map((c) => c.id));
-  const prizePools = [...states.values()].filter((st) => isPrizePool(st.pack) && st.pack.autoDrafts && fillTargets(st.pack.fillTargets).length);
-  if (prizePools.length) {
-    const pooledNow = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: prizePools.map((st) => st.pack.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
-    const pooledVals = await retailOf(db, pooledNow);
-    const byAge = [...waiting].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    for (const st of prizePools) {
-      const mine = pooledNow.map((c, i) => ({ c, v: pooledVals[i] })).filter((x) => x.c.packId === st.pack.id);
-      for (const t of fillTargets(st.pack.fillTargets)) {
-        let need = t.count - mine.filter((x) => x.v != null && inRange(x.v, t)).length;
-        for (const c of byAge) {
-          if (need <= 0) break;
-          const v = valueOf.get(c.id) ?? 0;
-          if (taken.has(c.id) || !v || !inRange(v, t) || ruleBreak(st.pack, c, v)) continue;
-          if (!c.autoRestock && c.demo) continue;
-          if (st.mix && capBreak(st.pack, addType(st.mix, c), st.cards + 1)) continue;
-          taken.add(c.id);
-          need--;
-          st.cards++;
-          if (st.mix) st.mix = addType(st.mix, c);
-          mine.push({ c: { packId: st.pack.id, printingKey: c.printingKey, condition: c.condition, retailBits: c.retailBits }, v });
-          plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
-          if (c.autoRestock) held = Math.max(0, held - 1);
-        }
-      }
-    }
-  }
   const versions: { packId: string; version: number }[] = [];
   let routed = 0,
     drafts = 0;
@@ -1044,6 +1023,39 @@ async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
 }
 
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
+/**
+ * Cards each prize pool (Daily Spins, Spark Shop) with Auto-Fill on needs to top up its Fill Rule ranges, oldest
+ * listing first. Prize pools pick before packs (Dec 3 2026). Updates the pools' states in place.
+ */
+async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: SiteCopy[], valueOf: Map<string, number>) {
+  const plan = new Map<string, SiteCopy[]>();
+  const taken = new Set<string>();
+  const prizePools = [...states.values()].filter((st) => isPrizePool(st.pack) && st.pack.autoDrafts && fillTargets(st.pack.fillTargets).length);
+  if (!prizePools.length) return plan;
+  const pooledNow = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: prizePools.map((st) => st.pack.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
+  const pooledVals = await retailOf(db, pooledNow);
+  const byAge = [...waiting].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  for (const st of prizePools) {
+    const mine = pooledNow.map((c, i) => ({ c, v: pooledVals[i] })).filter((x) => x.c.packId === st.pack.id);
+    for (const t of fillTargets(st.pack.fillTargets)) {
+      let need = t.count - mine.filter((x) => x.v != null && inRange(x.v, t)).length;
+      for (const c of byAge) {
+        if (need <= 0) break;
+        const v = valueOf.get(c.id) ?? 0;
+        if (taken.has(c.id) || !v || !inRange(v, t) || ruleBreak(st.pack, c, v)) continue;
+        if (!c.autoRestock && c.demo) continue;
+        if (st.mix && capBreak(st.pack, addType(st.mix, c), st.cards + 1)) continue;
+        taken.add(c.id);
+        need--;
+        st.cards++;
+        if (st.mix) st.mix = addType(st.mix, c);
+        mine.push({ c: { packId: st.pack.id, printingKey: c.printingKey, condition: c.condition, retailBits: c.retailBits }, v });
+        plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
+      }
+    }
+  }
+  return plan;
+}
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
   const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !packEnded(st.pack) && evBand(st.pack));
   if (!packs.length) return [];
@@ -1145,7 +1157,9 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // pack's batch is trimmed to its EV band. A card a pack's trim dropped gets another try at the other packs
   // (the hourly run just leaves it in Drafts), so one big card in an empty pool doesn't strand the rest.
   const banned = new Map<string, Set<string>>();
-  let todo = cands.filter((c) => valueOf.get(c.id)! > 0).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+  // Cards a Daily Spin or Spark Shop pool still needs stay out of packs (the hourly Auto-Fill puts them there).
+  const forPrizes = all ? new Set([...(await planPrizeFill(db, states, cands, valueOf)).values()].flat().map((c) => c.id)) : new Set<string>();
+  let todo = cands.filter((c) => valueOf.get(c.id)! > 0 && !forPrizes.has(c.id)).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
   // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
   // only packs without a full set of floors go through the card-by-card routing below.
   let routePacks = packs;

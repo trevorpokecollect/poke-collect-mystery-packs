@@ -218,7 +218,7 @@ describe.skipIf(!url)("prize pools", () => {
     expect(balances.map((w) => w.balance).sort()).toEqual([1000, 500]);
   });
 
-  it("Auto-Fill keeps each Fill Rule range topped up from listed Drafts, after packs pick first", async () => {
+  it("Auto-Fill keeps each Fill Rule range topped up from listed Drafts, before packs pick", async () => {
     const now = new Date();
     const old = new Date(now.getTime() - 3 * 60 * 60_000);
     const cheap = await stock("Cheap", 5, 50);
