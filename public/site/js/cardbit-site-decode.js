@@ -24,7 +24,7 @@
   const easeOut = k => 1 - Math.pow(1 - k, 3);
   // Cardbit value per card: the same buyback number the pool pages show (never retail).
   const BITS_ICON = document.currentScript?.dataset.bits || '';
-  // Opening music: six original 8-bit songs written for Cardbit (Trevor, Nov 27 2026), each a seamless loop.
+  // Opening music: twelve original 8-bit songs written for Cardbit (six Nov 27, six more Dec 4 2026), each a seamless loop.
   // data-music lists them (space separated); every opening picks one at random, never the same song twice
   // in a row. Only the picked file loads, and only when sound is on; the built-in chiptune plays if it can't load.
   const MUSIC_URLS = String(document.currentScript?.dataset.music || '').split(/[\s,]+/).filter(Boolean);
@@ -56,13 +56,22 @@
   // Openings play with sound unless the customer turned it off (Trevor, Nov 25 2026). Audio still waits for their tap.
   const soundPref = () => { try { return (window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'off'; } catch { return true; } };
   const saveSound = on => { try { if (window.CardbitMedia?.setSound) window.CardbitMedia.setSound(on); else localStorage.setItem('cardbit.sound.v1', on ? 'on' : 'off'); } catch {} };
+  // Opening volume (Trevor, Dec 4 2026): a slider beside Sound, 0-100 in steps of 5, saved on this device (localStorage).
+  // It scales the music and the reveal effects together; 100 is the original loudness. Dragging to 0 turns Sound off,
+  // and dragging up from 0 turns it back on.
+  const VOL_KEY = 'cardbit.volume.v1';
+  const volPref = () => { try { const raw = localStorage.getItem(VOL_KEY), v = Number(raw); return raw !== null && raw !== '' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 100; } catch { return 100; } };
+  const saveVol = v => { try { localStorage.setItem(VOL_KEY, String(v)); } catch {} };
+  const volGain = v => .8 * Math.pow(Math.max(0, Math.min(100, v)) / 100, 1.7); // ear-friendly curve: half way sounds about half as loud
+  let volNow = volPref();
+  function setVolume(v) { volNow = v; if (!ac || !master) return; const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(Math.max(.0001, volGain(v)), t, .04); }
   let ac = null, master, verb, noiseBuf;
   function audio(on) {
     if (!on) return null;
     try {
       if (!ac) {
         ac = new (window.AudioContext || window.webkitAudioContext)();
-        master = ac.createGain(); master.gain.value = .8;
+        master = ac.createGain(); master.gain.value = Math.max(.0001, volGain(volNow));
         const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
         master.connect(comp).connect(ac.destination);
         const len = ac.sampleRate * 2.4, ir = ac.createBuffer(2, len, ac.sampleRate);
@@ -210,7 +219,7 @@
     const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="cbd-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cbd-mute" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     root.innerHTML =
       '<div class="cbd-stage" tabindex="0" aria-label="Opening stage. Press Enter or Space to continue."><canvas aria-hidden="true"></canvas>' +
-      '<div class="cbd-ctl"><button type="button" class="cbd-btn cbd-mini" data-cbd="sound" aria-pressed="false">' + SPK + '<span></span></button><button type="button" class="cbd-btn cbd-mini" data-cbd="skip">Skip</button>' + (seqMore ? '<button type="button" class="cbd-btn cbd-mini" data-cbd="skipall">Skip All</button>' : '') + '</div>' +
+      '<div class="cbd-ctl"><div class="cbd-snd"><button type="button" class="cbd-btn cbd-mini" data-cbd="sound" aria-pressed="false">' + SPK + '<span></span></button><input type="range" class="cbd-vol" data-cbd="volume" min="0" max="100" step="5" aria-label="Opening Volume"></div><button type="button" class="cbd-btn cbd-mini" data-cbd="skip">Skip</button>' + (seqMore ? '<button type="button" class="cbd-btn cbd-mini" data-cbd="skipall">Skip All</button>' : '') + '</div>' +
       '<div class="cbd-readout" aria-hidden="true"></div><div class="cbd-tier" aria-hidden="true"><small>Signal Lock</small><span></span></div>' +
       '<div class="cbd-banner" aria-hidden="true"></div><div class="cbd-row" aria-hidden="true"></div><div class="cbd-hint" aria-live="polite"></div>' +
       '</div>' +
@@ -226,8 +235,22 @@
     if (MUSIC_URLS.length && musicBufs.get(MUSIC) === false) npEl?.remove();
     const soundBtn = root.querySelector('[data-cbd=sound]'), motionBtn = root.querySelector('[data-cbd=motion]'), skipBtn = root.querySelector('[data-cbd=skip]');
     const syncButtons = () => { soundBtn.querySelector('span').textContent = S.sound ? 'Sound On' : 'Sound Off'; soundBtn.classList.toggle('is-off', !S.sound); soundBtn.setAttribute('aria-label', S.sound ? 'Sound On' : 'Sound Off'); soundBtn.setAttribute('aria-pressed', S.sound); motionBtn.setAttribute('aria-pressed', S.reduced); root.classList.toggle('cbd-calm', S.reduced); const lab = root.querySelector('.cbd-np-lab'); if (lab) lab.textContent = S.sound ? 'Now Playing' : 'Opening Song'; };
-    syncButtons();
-    on(soundBtn, 'click', () => { S.sound = !S.sound; saveSound(S.sound); syncButtons(); if (S.sound) { audio(true); sfx.tick(3); if (sfx.musicWanted && !done) sfx.musicOn(); } else sfx.musicPause(); });
+    const volEl = root.querySelector('[data-cbd=volume]');
+    S.vol = volPref(); volEl.value = String(S.vol); setVolume(S.vol);
+    const paintVol = () => { volEl.style.setProperty('--cbd-v', S.vol + '%'); volEl.classList.toggle('is-off', !S.sound); volEl.setAttribute('aria-valuetext', S.sound ? S.vol + '%' : 'Sound Off'); };
+    const soundOn = () => { S.sound = true; saveSound(true); syncButtons(); audio(true); if (sfx.musicWanted && !done) sfx.musicOn(); };
+    syncButtons(); paintVol();
+    on(soundBtn, 'click', () => {
+      if (!S.sound && S.vol === 0) { S.vol = 50; saveVol(50); volEl.value = '50'; setVolume(50); }
+      S.sound = !S.sound; saveSound(S.sound); syncButtons(); paintVol(); if (S.sound) { audio(true); sfx.tick(3); if (sfx.musicWanted && !done) sfx.musicOn(); } else sfx.musicPause();
+    });
+    on(volEl, 'input', () => {
+      S.vol = Math.max(0, Math.min(100, Math.round(Number(volEl.value) || 0))); saveVol(S.vol); setVolume(S.vol);
+      if (S.vol === 0 && S.sound) { S.sound = false; saveSound(false); syncButtons(); sfx.musicPause(); }
+      else if (S.vol > 0 && !S.sound) soundOn();
+      paintVol();
+    });
+    on(volEl, 'change', () => { if (S.sound && S.vol > 0) sfx.tick(1); }); // a short blip at the new level
     on(motionBtn, 'click', () => { S.reduced = !S.reduced; syncButtons(); });
     on(skipBtn, 'click', () => finish(true));
     const skipAllBtn = root.querySelector('[data-cbd=skipall]');
@@ -428,7 +451,7 @@
     // controls, links, form fields, the header and the chat. Only while the opening is mostly in view.
     // Never a [class*=...] match here: an open chat puts "cb-chat-open" on <html>, which matched every tap on the
     // page, so "Tap for Next Card / Results" did nothing while chat was open (Trevor, Dec 1 2026).
-    const IGNORE = 'button,a,input,textarea,select,label,summary,[role=button],[contenteditable],header,nav,dialog,.cb-chat,.cb-chat-btn,.cb-chat-rail,.cb-help,.cb-launch,.cbb-panel';
+    const IGNORE = '.cbd-snd,button,a,input,textarea,select,label,summary,[role=button],[contenteditable],header,nav,dialog,.cb-chat,.cb-chat-btn,.cb-chat-rail,.cb-help,.cb-launch,.cbb-panel';
     const inView = () => { if (!root.isConnected) return false; const r = stage.getBoundingClientRect(); const vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); return vis > Math.min(r.height, innerHeight) * .35; };
     const pageTap = e => !S.destroyed && !e.target.closest?.(IGNORE) && (stage.contains(e.target) || inView());
     on(document, 'click', e => { if (tapRes && e.button === 0 && pageTap(e)) tapRes(); });

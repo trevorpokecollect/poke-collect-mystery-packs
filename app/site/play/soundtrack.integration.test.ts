@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { SOUNDTRACK, songBySlug, soundtrackFile } from "./soundtrack.server";
+import { SOUNDTRACK, songBySlug, songReady, soundtrackFile } from "./soundtrack.server";
 
 describe("soundtrack files", () => {
   it("has a full-length MP3 for every song and none in public/", () => {
@@ -19,6 +19,12 @@ describe("soundtrack files", () => {
     await expect(soundtrackFile(song, process.cwd(), {})).rejects.toThrow(/SITE_SOUNDTRACK_KEY/);
     await expect(soundtrackFile(song, process.cwd(), { SITE_SOUNDTRACK_KEY: Buffer.alloc(32, 7).toString("base64") })).rejects.toThrow();
     if (process.env.SITE_SOUNDTRACK_KEY) expect((await soundtrackFile(song)).subarray(0, 3).toString()).toBe("ID3");
+  });
+  it("keeps the Dec 4 songs on their own key", async () => {
+    const song = songBySlug("mint-condition")!;
+    expect(songReady(song, { SITE_SOUNDTRACK_KEY: Buffer.alloc(32, 1).toString("base64") })).toBe(false);
+    await expect(soundtrackFile(song, process.cwd(), {})).rejects.toThrow(/SITE_SOUNDTRACK_KEY_2/);
+    if (process.env.SITE_SOUNDTRACK_KEY_2) expect((await soundtrackFile(song)).subarray(0, 3).toString()).toBe("ID3");
   });
   it("only knows its own songs", () => {
     expect(songBySlug("holo-hunt")?.title).toBe("Holo Hunt");
@@ -87,7 +93,7 @@ describe.skipIf(!url || !process.env.SITE_SOUNDTRACK_KEY)("soundtrack downloads"
     const page = async (cookie: string) => (await (await passLoader({ request: req("/pass", cookie), params: {}, context: {} } as never) as Response).text());
     const m = await page(member), p = await page(plain);
     expect(m).toContain('id="soundtrack"');
-    expect(m.match(/href="\/pass\/soundtrack\/[a-z-]+" download/g)?.length).toBe(6);
+    expect(m.match(/href="\/pass\/soundtrack\/[a-z-]+" download/g)?.length).toBe(SOUNDTRACK.filter((s) => songReady(s)).length);
     expect(p).not.toContain('href="/pass/soundtrack/');
     expect(p).toContain("Pack opening soundtrack:");
   });

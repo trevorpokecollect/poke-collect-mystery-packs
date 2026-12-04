@@ -19,7 +19,7 @@ import { threeDSecureFor } from "../site/core/guard.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate } from "../site/play/limits.server";
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
-import { SOUNDTRACK, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
+import { SOUNDTRACK, songReady, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
 import { SubscriptionError, TIERS, currentSubscription, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
@@ -80,7 +80,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>
         <li>${ICON.spark}<span><b>+${t.sparksBonusPct}% Sparks</b> on every paid pack</span></li>
         <li>${ICON.star}<span><b>${esc(t.name)} portrait frame</b> around your icon</span></li>
-        <li>${ICON.note}<span><b>Pack opening soundtrack:</b> download all 6 songs in full</span></li>
+        <li>${ICON.note}<span><b>Pack opening soundtrack:</b> download all 12 songs in full</span></li>
         ${t.id === "plus" ? "" : `<li>${ICON.star}<span><b>Every emote unlocked</b> for chat and pack reactions</span></li>`}
         ${t.id === "ultimate" ? `<li>${ICON.star}<span><b>Legendary emote</b>, only on Ultimate</span></li>` : ""}
         ${t.id === "plus" ? "" : `<li>${ICON.star}<span><b>Card sleeves + reveal effects</b> for your openings${t.id === "ultimate" ? ", including the Gold Legendary sleeve" : ""}</span></li>`}
@@ -128,17 +128,17 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
 
 /** Full-length soundtrack downloads (every plan). Non-members see the list with a lock and a join hint. */
 function soundtrackBox(ready: boolean, member: boolean, signedIn: boolean) {
-  const action = (slug: string, title: string) => member
+  const action = (slug: string, title: string, open: boolean) => member && open
     ? `<a class="dl" href="${soundtrackPath(slug)}" download aria-label="Download ${esc(title)}">${ICON.down}<span>Download</span></a>`
-    : `<span class="lock">${ICON.lock}<span>${ready ? "Members" : "Coming Soon"}</span></span>`;
+    : `<span class="lock">${ICON.lock}<span>${ready && (open || !member) ? "Members" : "Coming Soon"}</span></span>`;
   const hint = member
     ? "Thanks for being a member. Download any song, as often as you like, for your own listening."
     : !ready ? `Downloads open with ${esc(PLAN.name)}.`
     : signedIn ? "Join any plan above to download the full versions." : `<a href="/sign-in?return_to=${encodeURIComponent(PATH + "#soundtrack")}">Sign in</a> and join any plan above to download the full versions.`;
   return `<section id="soundtrack" class="sound" aria-labelledby="st-h">
     <div class="sound-top">${ICON.note}<div><h2 id="st-h">Pack Opening Soundtrack</h2>
-    <p>Six original 8-bit songs made for Cardbit. One plays at random every time you open a pack. ${esc(PLAN.name)} members on any plan can download the full versions.</p></div></div>
-    <ol class="songs">${SOUNDTRACK.map((s) => `<li><span class="st"><b>${esc(s.title)}</b><span class="len">${s.length}</span></span>${action(s.slug, s.title)}</li>`).join("")}</ol>
+    <p>Twelve original 8-bit songs made for Cardbit. One plays at random every time you open a pack. ${esc(PLAN.name)} members on any plan can download the full versions.</p></div></div>
+    <ol class="songs">${SOUNDTRACK.map((s) => `<li><span class="st"><b>${esc(s.title)}</b><span class="len">${s.length}</span></span>${action(s.slug, s.title, songReady(s))}</li>`).join("")}</ol>
     <p class="fine">${hint}</p></section>`;
 }
 

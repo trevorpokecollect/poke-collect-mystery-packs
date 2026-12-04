@@ -311,3 +311,25 @@
   .cbd-fit .cbpr-face .cbpf-mini{margin:3px}
   .cbd-fit .cbpr-face .cbpf-mini>:first-child,.cbd-fit .cbpr-face>img,.cbd-fit .cbpr-face>span{width:30px!important;height:30px!important;font-size:11px!important}
 }
+
+/* Opening volume slider (Dec 4 2026): rides beside Sound on the stage, saved per device. */
+.cbd-snd{display:inline-flex;align-items:center;gap:2px;padding-right:12px;border-radius:999px;background:rgba(4,12,15,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--cbd-line)}
+:is(#cardbit-store,html) .cbd-snd .cbd-btn.cbd-mini{background:transparent;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.cbd-vol{--cbd-v:100%;appearance:none;-webkit-appearance:none;width:92px;height:28px;margin:0;padding:0;background:transparent;cursor:pointer;touch-action:none;accent-color:var(--cbd-cy)}
+.cbd-vol::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--cbd-cy) var(--cbd-v),rgba(238,247,248,.22) var(--cbd-v))}
+.cbd-vol::-moz-range-track{height:4px;border-radius:4px;background:rgba(238,247,248,.22)}
+.cbd-vol::-moz-range-progress{height:4px;border-radius:4px;background:var(--cbd-cy)}
+.cbd-vol::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--cbd-fg);border:2px solid var(--cbd-cy);box-shadow:0 0 8px rgba(69,227,236,.55)}
+.cbd-vol::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--cbd-fg);border:2px solid var(--cbd-cy);box-shadow:0 0 8px rgba(69,227,236,.55)}
+.cbd-vol.is-off{opacity:.55}
+.cbd-vol.is-off::-webkit-slider-runnable-track{background:rgba(238,247,248,.22)}
+.cbd-vol.is-off::-moz-range-progress{background:transparent}
+.cbd-vol:focus{outline:none}
+.cbd-vol:focus-visible{outline:2px solid var(--cbd-cy);outline-offset:3px;border-radius:6px}
+.cbd-stage:has(.cbd-summary.on) .cbd-ctl .cbd-snd{opacity:.75}
+@media (max-width:560px){
+  .cbd-snd{padding-right:9px}
+  .cbd-vol{width:70px;height:32px}
+  .cbd-vol::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px}
+  .cbd-readout{top:52px;max-width:calc(100% - 24px)}
+}

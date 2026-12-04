@@ -4,7 +4,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { PLAN } from "../site/play/plan-brand";
-import { songBySlug, soundtrackFile, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
+import { songBySlug, songReady, soundtrackFile, soundtrackPath } from "../site/play/soundtrack.server";
 import { activeTier } from "../site/play/subscriptions.server";
 import { gatePage } from "../site/waitlist/gate.server";
 
@@ -18,7 +18,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return go(`/sign-in?return_to=${encodeURIComponent(soundtrackPath(song.slug))}`);
   if (!(await activeTier(db, customer.id))) return go(`${PLAN.path}#soundtrack`);
-  if (!soundtrackReady()) return new Response("Soundtrack downloads are not open yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  if (!songReady(song)) return new Response("Soundtrack downloads are not open yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   const body = await soundtrackFile(song);
   return new Response(new Uint8Array(body), {
     headers: {

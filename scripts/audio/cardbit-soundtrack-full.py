@@ -1,4 +1,4 @@
-"""Full-length arrangements of the six Cardbit opening songs (about 2 to 2.5 minutes each, with an intro,
+"""Full-length arrangements of the Cardbit opening songs (about 2 to 2.5 minutes each, with an intro,
 a breakdown and a real ending instead of a loop). Same voices and melodies as the opening loops.
 Usage: python3 scripts/audio/cardbit-soundtrack-full.py OUT_DIR (then ffmpeg -b:a 192k into assets/soundtrack/)
 """
@@ -7,7 +7,7 @@ import numpy as np
 from scipy.io import wavfile
 import importlib.util as _u, os as _o
 _spec = _u.spec_from_file_location("chiptunes", _o.path.join(_o.path.dirname(__file__), "cardbit-opening-songs.py")); C = _u.module_from_spec(_spec); _spec.loader.exec_module(C)
-globals().update({k: getattr(C, k) for k in "SR hz parse_mel chord pulse tri adsr lp hp kick snare hat tom Mix".split()})
+globals().update({k: getattr(C, k) for k in "SR hz parse_mel chord pulse tri adsr lp hp kick snare hat tom Mix arp_step bass_pattern drum_step".split()})
 
 def plan_for(nbars):
     A = list(range(nbars // 2)); B = list(range(nbars // 2, nbars))
@@ -72,33 +72,14 @@ def render_full(song):
                 prev = m - tr
         # arp / accompaniment
         if p['arp'] and isinstance(src, int):
-            style = song['arp']
             for i in range(16):
-                t0 = at(ob, i)
-                if style in ('run', 'updown'):
-                    seq = tones if style == 'run' else tones + tones[-2:0:-1]
-                    m = seq[i % len(seq)]; n = int(S16 * .8 * SR)
-                    arp.add(pulse(hz(m), n, .125) * adsr(n, .002, .04, .3, .02), t0, .07, -.4)
-                elif style == 'stab' and i % 4 == 2:
-                    for m in tones[:3]:
-                        n = int(S16 * 1.4 * SR); arp.add(pulse(hz(m), n, .25) * adsr(n, .002, .06, .2, .03), t0, .045, -.35)
-                elif style == 'pad' and i % 8 == 0:
-                    for k, m in enumerate(tones[:3]):
-                        n = int(S16 * 7.5 * SR)
-                        arp.add(pulse(hz(m), n, .125, vib=.08) * adsr(n, .05, .4, .45, .1), t0 + int(k * S16 * SR), .045, -.4 + k * .3)
+                arp_step(arp, song['arp'], tones, i, at(ob, i), S16)
         # bass
         if p['bass']:
             if src == 'end':
                 n = int(BAR * 1.5 * SR); bass.add(tri(hz(root + 12), n) * adsr(n, .002, .8, .3, .3, BAR), at(ob, 0), .34)
             else:
-                pat = {
-                    'oct8':   [(i, (0 if i % 4 == 0 else 12), 2) for i in range(0, 16, 2)],
-                    'drive':  [(i, (12 if i % 2 else 0), 1) for i in range(16)],
-                    'walk':   [(0, 0, 4), (4, 7, 4), (8, 12, 4), (12, 7, 4)],
-                    'sync':   [(0, 0, 3), (3, 0, 3), (6, 12, 2), (8, 0, 3), (11, 7, 3), (14, 12, 2)],
-                    'gallop': [(i + o, 0 if i < 8 else (7 if i < 12 else 12), 2 if o == 0 else 1) for i in range(0, 16, 4) for o in (0, 2, 3)],
-                    'boss':   [(i, (12 if i in (6, 14) else 0), 2) for i in range(0, 16, 2)],
-                }[song['bass']]
+                pat = bass_pattern(song['bass'])
                 for i, semi, l in pat:
                     n = int(l * S16 * .95 * SR)
                     bass.add(tri(hz(root + 12 + semi), n) * adsr(n, .002, .2, .8, .02, l * S16 * .9), at(ob, i), .3)
@@ -120,30 +101,7 @@ def render_full(song):
                     if i in (0, 8): drum.add(kick(), t0, .45)
                     if i % 4 == 2: drum.add(hat(), t0, .25, .2)
                     continue
-                if dp == 'four':
-                    if i % 4 == 0: drum.add(kick(), t0, .55)
-                    if i in (4, 12): drum.add(snare(), t0, .45)
-                    if i % 2 == 1: drum.add(hat(), t0, .35, .2)
-                elif dp == 'drive':
-                    if i in (0, 6, 8, 10): drum.add(kick(), t0, .55)
-                    if i in (4, 12): drum.add(snare(), t0, .45)
-                    drum.add(hat(), t0, .22 if i % 2 else .3, .2)
-                elif dp == 'shuffle':
-                    if i in (0, 8): drum.add(kick(), t0, .55)
-                    if i in (4, 12): drum.add(snare(), t0, .4)
-                    if i % 2 == 0: drum.add(hat(), t0, .3, .2)
-                elif dp == 'half':
-                    if i in (0, 10): drum.add(kick(), t0, .5)
-                    if i == 8: drum.add(snare(), t0, .42)
-                    if i % 2 == 0: drum.add(hat(i % 4 == 2), t0, .22, .2)
-                elif dp == 'gallop':
-                    if i % 4 == 0: drum.add(kick(), t0, .5)
-                    if i in (4, 12): drum.add(snare(), t0, .42)
-                    if i % 4 == 2: drum.add(hat(True), t0, .22, .2)
-                elif dp == 'boss':
-                    if i in (0, 3, 8, 11): drum.add(kick(), t0, .55)
-                    if i in (4, 12): drum.add(snare(), t0, .5)
-                    drum.add(hat(), t0, .2 + .1 * (i % 4 == 0), .2)
+                drum_step(drum, dp, i, t0)
     d = int(S16 * 3 * SR); e = song.get('echo', .28)
     echo = Mix(N)
     echo.L[d:] += lead.R[:-d] * e * .2; echo.R[d:] += lead.L[:-d] * e * .6
