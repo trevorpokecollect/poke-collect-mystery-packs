@@ -132,43 +132,69 @@ export function clientIp(request: Request): string | null {
 
 /**
  * Default lookup: ipinfo.io when CARDBIT_SITE_IPINFO_TOKEN is set, otherwise none (IP not checked).
+ * Asks the current lookup API first (api.ipinfo.io/lookup: `geo` + `anonymous` on Plus, `is_anonymous`
+ * on Core) and falls back to the legacy ipinfo.io/{ip} shape (`privacy`) if that call fails.
  * Results are cached in memory for an hour.
  */
 const cache = new Map<string, { at: number; value: GeoResult }>();
-export function defaultGeoLookup(env: NodeJS.ProcessEnv = process.env): GeoLookup | null {
+export function defaultGeoLookup(env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch): GeoLookup | null {
   const token = env.CARDBIT_SITE_IPINFO_TOKEN;
   if (!token) return null;
+  const get = async (url: string): Promise<IpinfoBody | null> => {
+    try {
+      const res = await fetcher(url, { signal: AbortSignal.timeout(3000) });
+      return res.ok ? ((await res.json()) as IpinfoBody) : null;
+    } catch {
+      return null;
+    }
+  };
   return async (ip) => {
     const hit = cache.get(ip);
     if (hit && Date.now() - hit.at < 3_600_000) return hit.value;
-    const res = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}?token=${encodeURIComponent(token)}`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as IpinfoBody;
-    const value: GeoResult = body.country
-      ? { country: body.country, region: body.country === "US" ? stateCode(body.region) : null, anonymous: isAnonymous(body) }
-      : null;
+    const q = `${encodeURIComponent(ip)}?token=${encodeURIComponent(token)}`;
+    const body = (await get(`https://api.ipinfo.io/lookup/${q}`)) ?? (await get(`https://ipinfo.io/${q}`));
+    if (!body) return null;
+    const value = geoFromIpinfo(body);
     cache.set(ip, { at: Date.now(), value });
     return value;
   };
 }
 
-type IpinfoBody = {
+export function geoFromIpinfo(body: IpinfoBody): GeoResult {
+  const country = body.geo?.country_code ?? body.country;
+  if (!country) return null;
+  const region = country === "US" ? stateCode(body.geo?.region_code) ?? stateCode(body.geo?.region ?? body.region) : null;
+  return { country, region, anonymous: isAnonymous(body) };
+}
+
+export type IpinfoBody = {
   country?: string;
   region?: string;
+  geo?: { country_code?: string; region?: string; region_code?: string };
   is_anonymous?: boolean;
-  privacy?: { vpn?: boolean; proxy?: boolean; tor?: boolean };
-  anonymous?: { is_vpn?: boolean; is_proxy?: boolean; is_tor?: boolean };
+  privacy?: { vpn?: boolean; proxy?: boolean; tor?: boolean; relay?: boolean; service?: string };
+  anonymous?: { name?: string; is_vpn?: boolean; is_proxy?: boolean; is_tor?: boolean; is_relay?: boolean };
 };
 
 /**
  * VPN, proxy or Tor. Core plan sends only is_anonymous; Plus/Max (and the privacy add-on) say which
  * kind, and then iCloud Private Relay alone (which keeps the customer's real region) is not counted.
+ * A named anonymizer service, or is_anonymous with no kind that explains it, counts too (Dec 4 2026:
+ * an Opera Free VPN address passed when only the vpn/proxy/tor flags were read).
  */
 export function isAnonymous(b: IpinfoBody): boolean {
-  const detail = b.anonymous ?? (b.privacy ? { is_vpn: b.privacy.vpn, is_proxy: b.privacy.proxy, is_tor: b.privacy.tor } : null);
-  if (detail) return Boolean(detail.is_vpn || detail.is_proxy || detail.is_tor);
+  const a = b.anonymous;
+  if (a) {
+    if (a.is_vpn || a.is_proxy || a.is_tor) return true;
+    if (a.is_relay) return false;
+    return b.is_anonymous === true || Boolean(a.name?.trim());
+  }
+  const p = b.privacy;
+  if (p) {
+    if (p.vpn || p.proxy || p.tor) return true;
+    if (p.relay) return false;
+    return b.is_anonymous === true || Boolean(p.service?.trim());
+  }
   return b.is_anonymous === true;
 }
 
