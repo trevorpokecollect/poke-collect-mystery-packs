@@ -133,6 +133,23 @@
       welcome = r.ok ? await r.json() : null;
     } catch { welcome = null; }
   }
+  // What each signup pays now, from /api/welcome: the Welcome Reward (200 email / 300 texts), once per account.
+  // Founding Collectors still get it unless that part of their founding bonus is already paid, and it counts
+  // toward their 1,000 (joinEmail / requestSms).
+  function rewardFor(kind) {
+    const f = welcome?.founding;
+    if (welcome?.[kind]?.awardedAt || (f && (kind === 'email' ? f.emailCredited : f.smsCredited))) return null;
+    const n = Number(welcome?.amounts?.[kind]) || 0;
+    if (!n) return null;
+    return { n, note: count(n) + ' Bonus Cardbits Go Straight to Your Wallet When You Join.' + (f ? ' They Count Toward Your Founding Collector Bonus.' : ' One Reward per Account.') };
+  }
+  function paintRewards() {
+    const email = rewardFor('email'), sms = rewardFor('sms');
+    el('email-reward').hidden = !email; el('email-reward').textContent = email ? '+' + count(email.n) + ' Cardbits' : '';
+    el('email-note').textContent = 'Online Entry Needs Cardbit Email News.' + (email ? ' ' + email.note : '');
+    el('sms-reward').hidden = !sms; el('sms-reward').textContent = sms ? '+' + count(sms.n) + ' Cardbits' : '';
+    el('sms-note').hidden = !sms; el('sms-note').textContent = sms ? sms.note : '';
+  }
   async function optIn(kind) {
     if (writing || reading || !siteMode) return;
     const consent = el(kind + '-consent').checked;
@@ -241,6 +258,7 @@
       el('optin-email').hidden = key !== 'email';
       el('optin-sms').hidden = !smsOpen;
       el('optin').hidden = key !== 'email' && !smsOpen;
+      paintRewards();
       dialog.querySelectorAll('[data-cbg-act="email"],[data-cbg-act="sms"]').forEach(b => b.setAttribute('aria-disabled', String(writing)));
     }
     if (lock || view?.whatnotDone) { eligibleForm = false; el('eligibility').hidden = true; }

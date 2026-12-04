@@ -155,3 +155,5 @@ a.cbg-method { text-decoration:none; }
 .cbg-optin .cbg-optin-btn { width: 100%; margin-top: 6px; }
 .cbg-optin .cbg-fine { margin-top: 8px; font-size: 12px; opacity: .85; }
 .cbg-optin .cbg-optional { font-size: 12px; font-weight: 600; color: var(--cbg-dim); margin-left: 4px; }
+.cbg-optin .cbg-reward { display: inline-block; margin-left: 6px; padding: 2px 8px; font-family: var(--cb-display, inherit); font-weight: 800; font-size: 12px; color: #0d2422; background: #6fe6d2; border-radius: 999px; vertical-align: 1px; }
+.cbg-optin .cbg-reward[hidden] { display: none; }
