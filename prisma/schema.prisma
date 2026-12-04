@@ -1530,6 +1530,9 @@ model SiteTopup {
   riskReasons  Json?
   clawedBits   Int      @default(0) // Cardbits taken back on refund/chargeback
   owedBits     Int      @default(0) // part already spent that could not be taken back
+  taxCents     Int      @default(0) // sales tax charged on top of `cents` (Alabama, Dec 4 2026). Never Cardbits; `cents` stays pre-tax
+  taxState     String? // state the tax was collected for (AL)
+  taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   @@index([customerId, createdAt])

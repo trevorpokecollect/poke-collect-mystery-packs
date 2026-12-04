@@ -29,7 +29,8 @@ async function targetOf(db: PrismaClient, type: unknown, id: string): Promise<Re
   if (type === "TOPUP") {
     const t = await db.siteTopup.findUnique({ where: { id } });
     if (!t) throw new AdminError("No such order.", 404);
-    return { type, id, customerId: t.customerId, cents: t.cents, paymentId: t.paymentId, provider: t.provider, status: t.status };
+    // What the buyer paid: package price plus any sales tax on top (a full refund gives the tax back too).
+    return { type, id, customerId: t.customerId, cents: t.cents + t.taxCents, paymentId: t.paymentId, provider: t.provider, status: t.status };
   }
   if (type === "PASS") {
     const p = await db.siteSubscriptionPayment.findUnique({ where: { id }, include: { subscription: { select: { provider: true } } } });

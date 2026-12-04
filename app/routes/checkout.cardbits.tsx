@@ -12,6 +12,7 @@ import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, t
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
+import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState } from "../site/payments/sales-tax.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -32,6 +33,7 @@ function form(o: { amount: number; returnTo: string; state?: string; zip?: strin
      <input type="hidden" name="return_to" value="${esc(o.returnTo)}"><input type="hidden" name="device_id" id="dev">
      <label for="state">Billing State</label><select id="state" name="state" required><option value="">Choose…</option>${opts}</select>
      <label for="zip">Billing ZIP Code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" required value="${esc(o.zip || "")}">
+     ${taxStates().length ? `<p class="fine">${esc(taxStates().map((c) => STATE_NAMES[c] ?? c).join(", "))} Sales Tax Is Added at Checkout for ${taxStates().length > 1 ? "Those States" : "That State"}.</p>` : ""}
      <label for="promo">Promo Code (Optional)</label><input id="promo" name="promo" autocomplete="off" autocapitalize="characters" maxlength="32" value="${esc(o.promo || "")}">
      <button class="btn" type="submit">Continue To Payment</button></form>
      <p class="fine">Cardbits purchases are final sale. Not available in HI, ID, NV, UT or WA. <a href="${esc(o.returnTo)}">Cancel</a></p>
@@ -114,6 +116,12 @@ export async function action({ request }: ActionFunctionArgs) {
     asJson ? json({ error, ...(code ? { code } : {}) }, status) : htmlResponse(form({ amount: g.amount, returnTo, state, zip, promo: promoRaw, error }), status);
   const go = (location: string) => (asJson ? json({ redirect: location }) : new Response(null, { status: 303, headers: { Location: location } }));
   if (!/^\d{5}$/.test(zip)) return again("Enter a 5-digit ZIP code.");
+  // Taxed states (Alabama): the ZIP must be in that state, since Stripe Tax finds the local rate from it, and the
+  // top-up must go through Stripe (the only processor with tax wired).
+  if (taxesTopup(state)) {
+    if (!zipMatchesState(state, zip)) return again(`That ZIP code isn't in ${STATE_NAMES[state] ?? state}. Check your billing state and ZIP.`);
+    if (topupProvider() !== "stripe") return again("Card checkout isn't available for your state right now. Please try again later.", 503);
+  }
   try {
     assertRate(g.customer.id, "topup");
   } catch (e) {
@@ -190,7 +198,10 @@ export async function action({ request }: ActionFunctionArgs) {
             publishableKey: config.publishableKey,
             returnUrl: callbackUrl,
             topupId: topup.id,
-            cents: p.cents,
+            cents: start.totalCents ?? p.cents, // what they pay, sales tax included
+            subtotalCents: p.cents,
+            taxCents: start.taxCents ?? 0,
+            taxLabel: start.taxCents ? `${STATE_NAMES[state] ?? state} Sales Tax` : null,
             bits: p.baseBits + p.bonusBits,
           },
         });

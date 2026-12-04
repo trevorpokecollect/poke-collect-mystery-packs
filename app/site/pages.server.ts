@@ -2,6 +2,7 @@
  * Cardbit standalone site: standalone (non-storefront) pages, ported from the theme.
  */
 import policies from "./partials/policies.html?raw";
+import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
@@ -48,7 +49,7 @@ export function policiesPage(): string {
     "Policies",
     "Cardbit Terms of Service, Refund, Shipping and Privacy policies: Cardbits, packs, vault storage, buybacks and shipping.",
     // One footer on every page (U6): the site footer under the policy page's own support box.
-    withPlanCopy(policies, subscriptionsReady()) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
+    withTaxCopy(withPlanCopy(policies, subscriptionsReady())) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
     ["cardbit-policy-page.css", ...STYLES],
     "/policies",
   );

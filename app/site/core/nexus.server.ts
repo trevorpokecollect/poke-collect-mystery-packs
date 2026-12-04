@@ -1,5 +1,5 @@
-// Sales tax economic nexus tracking (Trevor, Nov 25 2026): Cardbit starts with no nexus and collects
-// no sales tax, but must know, per state, when sales approach that state's economic nexus threshold so
+// Sales tax economic nexus tracking (Trevor, Nov 25 2026): Cardbit started with no nexus and collected
+// no sales tax (Dec 4 2026: Alabama tax on top-ups, see payments/sales-tax.server.ts; `collecting` lists it), but must know, per state, when sales approach that state's economic nexus threshold so
 // it can register and start collecting there. Read-only report + a daily alert email at 70/90/100%.
 //
 // What counts (conservative, so a threshold is never missed):
@@ -15,6 +15,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { mailerFromEnv, type Mailer } from "../email/mailer.server";
 import { priceKey } from "./stock.server";
+import { taxStates } from "../payments/sales-tax.server";
 
 export type Threshold = { sales: number | null; txns: number | null; both?: boolean; note?: string };
 
@@ -117,7 +118,7 @@ async function facts(db: PrismaClient, from: Date) {
   return { charges, deliveries };
 }
 
-export async function nexusReport(db: PrismaClient, now = new Date()) {
+export async function nexusReport(db: PrismaClient, now = new Date(), env: NodeJS.ProcessEnv = process.env) {
   const periods = periodsAt(now);
   const from = new Date(Math.min(...periods.map((p) => p.from.getTime())));
   const { charges, deliveries } = await facts(db, from);
@@ -136,12 +137,34 @@ export async function nexusReport(db: PrismaClient, now = new Date()) {
   });
   rows.sort((a, b) => b.pct - a.pct || a.state.localeCompare(b.state));
   const unknown = charges.filter((c) => !c.state).reduce((n, c) => n + c.cents, 0);
-  return { reviewed: NEXUS_REVIEWED, generatedAt: now.toISOString(), rows, unknownStateCents: unknown, collecting: [] as string[] };
+  // Where Cardbit collects sales tax (SITE_TAX_STATES; Alabama on top-ups from Dec 4 2026) and how much, per period.
+  const collecting = taxStates(env);
+  const taxRows = collecting.length
+    ? await db.siteTopup.findMany({
+        where: { taxCents: { gt: 0 }, createdAt: { gte: from } },
+        select: { taxState: true, billingState: true, taxCents: true, taxRefundedCents: true, cents: true, createdAt: true },
+      })
+    : [];
+  const taxCollected = collecting.map((state) => ({
+    state,
+    periods: periods.map((p) => {
+      const list = taxRows.filter((r) => (r.taxState || r.billingState) === state && r.createdAt >= p.from && r.createdAt < p.to);
+      return {
+        key: p.key,
+        label: p.label,
+        taxableCents: list.reduce((n, r) => n + r.cents, 0),
+        taxCents: list.reduce((n, r) => n + r.taxCents, 0),
+        taxRefundedCents: list.reduce((n, r) => n + r.taxRefundedCents, 0),
+        txns: list.length,
+      };
+    }),
+  }));
+  return { reviewed: NEXUS_REVIEWED, generatedAt: now.toISOString(), rows, unknownStateCents: unknown, collecting, taxCollected };
 }
 
 /** Emails staff once per state, band and year when a state reaches 70%, 90% or 100% of its threshold. */
 export async function runNexusAlerts(db: PrismaClient, env: NodeJS.ProcessEnv = process.env, mailer: Mailer = mailerFromEnv(env), now = new Date()) {
-  const report = await nexusReport(db, now);
+  const report = await nexusReport(db, now, env);
   const year = String(now.getUTCFullYear());
   const fresh: NexusRow[] = [];
   for (const r of report.rows) {

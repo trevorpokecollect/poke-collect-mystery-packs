@@ -7,6 +7,7 @@
 import Stripe from "stripe";
 import type { PrismaClient, SiteTopup } from "@prisma/client";
 import { handleCoinflowEvent, type WebhookDeps } from "./coinflow.server";
+import { taxesTopup, topupTaxCode } from "./sales-tax.server";
 
 type Env = NodeJS.ProcessEnv;
 
@@ -32,11 +33,25 @@ export const SITE_PAYMENT_METHODS = ["card", "link", "cashapp"];
 /** Checkout on our own page (Stripe Elements inside the Buy Cardbits window) when a publishable key is set. */
 export const embeddedCheckout = (config: SiteStripeConfig | null) => Boolean(config?.publishableKey);
 export type CheckoutUi = "hosted" | "elements";
-export type CheckoutStart = { url: string; clientSecret?: undefined } | { clientSecret: string; url?: undefined };
+export type CheckoutStart =
+  | { url: string; clientSecret?: undefined; totalCents?: undefined; taxCents?: undefined }
+  | { clientSecret: string; url?: undefined; totalCents?: number; taxCents?: number };
 
 /** Which processor sells top-ups: SITE_PAYMENT_PROVIDER=stripe switches to Stripe when configured. */
 export function topupProvider(env: Env = process.env): "coinflow" | "stripe" {
   return env.SITE_PAYMENT_PROVIDER === "stripe" && siteStripeConfig(env) ? "stripe" : "coinflow";
+}
+
+/** The Stripe customer for a site customer: reused by email + metadata, created once otherwise. */
+export async function ensureStripeCustomer(stripe: Pick<Stripe, "customers">, c: { id: string; email: string }) {
+  const list = await stripe.customers.list({ email: c.email, limit: 20 });
+  const mine = list.data.find((x) => !("deleted" in x && x.deleted) && x.metadata?.cardbitCustomerId === c.id);
+  if (mine) return mine.id;
+  const made = await stripe.customers.create(
+    { email: c.email, metadata: { cardbitCustomerId: c.id, site: "cardbit-site" } },
+    { idempotencyKey: `site-customer:${c.id}` },
+  );
+  return made.id;
 }
 
 let client: { key: string; stripe: Stripe } | null = null;
@@ -46,29 +61,48 @@ export function siteStripe(config: SiteStripeConfig) {
 }
 
 export async function createStripeCheckout(
-  stripe: Pick<Stripe, "checkout">,
+  stripe: Pick<Stripe, "checkout"> & Partial<Pick<Stripe, "customers">>,
   t: SiteTopup,
   email: string,
   urls: { success: string; cancel: string },
   threeDS: "any" | "automatic" = "automatic",
   ui: CheckoutUi = "hosted",
+  env: Env = process.env,
 ): Promise<CheckoutStart> {
   const total = t.baseBits + t.bonusBits;
   const meta = { topupId: t.id, customerId: t.customerId, site: "cardbit-site" };
+  // Sales tax (Alabama only, SITE_TAX_STATES): Stripe Tax adds state + local tax on top of the package price from
+  // the billing address. The address we already collected (state + ZIP) is put on the Stripe customer first, so the
+  // tax is known when the window opens and shown as its own line before Pay.
+  const taxed = taxesTopup(t.billingState, env);
+  let who: { customer: string; customer_update?: { address: "auto" } } | { customer_email: string } = { customer_email: email };
+  if (taxed) {
+    if (!stripe.customers) throw new Error("Stripe customers API needed for taxed top-ups.");
+    const customer = await ensureStripeCustomer(stripe as Pick<Stripe, "customers">, { id: t.customerId, email });
+    await stripe.customers.update(customer, { address: { country: "US", state: t.billingState, postal_code: t.billingZip } });
+    // Stripe's hosted page asks for the full billing address and recomputes tax from it.
+    who = ui === "elements" ? { customer } : { customer, customer_update: { address: "auto" } };
+  }
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      customer_email: email,
+      ...who,
       line_items: [
         {
           quantity: 1,
           price_data: {
             currency: "usd",
             unit_amount: t.cents,
-            product_data: { name: `${total.toLocaleString("en-US")} Cardbits`, description: "Cardbits are final sale." },
+            product_data: {
+              name: `${total.toLocaleString("en-US")} Cardbits`,
+              description: "Cardbits are final sale.",
+              ...(taxed ? { tax_code: topupTaxCode(env) } : {}),
+            },
+            ...(taxed ? { tax_behavior: "exclusive" as const } : {}),
           },
         },
       ],
+      ...(taxed ? { automatic_tax: { enabled: true } } : {}),
       ...(ui === "elements"
         ? { ui_mode: "elements" as const, return_url: urls.success, billing_address_collection: "auto" as const }
         : { success_url: urls.success, cancel_url: urls.cancel, billing_address_collection: "required" as const }),
@@ -78,11 +112,12 @@ export async function createStripeCheckout(
       allowed_payment_method_types: SITE_PAYMENT_METHODS,
       payment_method_options: { card: { request_three_d_secure: threeDS } },
     },
-    { idempotencyKey: `site-topup:${t.id}:${ui}` },
+    { idempotencyKey: `site-topup:${t.id}:${ui}${taxed ? ":tax" : ""}` },
   );
   if (ui === "elements") {
     if (!session.client_secret) throw new Error("Stripe returned no client secret.");
-    return { clientSecret: session.client_secret };
+    const taxCents = session.total_details?.amount_tax ?? 0;
+    return { clientSecret: session.client_secret, totalCents: session.amount_total ?? t.cents + taxCents, taxCents };
   }
   if (!session.url) throw new Error("Stripe returned no Checkout URL.");
   return { url: session.url };
@@ -144,11 +179,14 @@ export async function handleSiteStripeEvent(
       const t = await db.siteTopup.findUnique({ where: { id: topupId } });
       if (!t || t.provider !== "stripe") return "ignored:unknown_topup";
       const radar = await radarRisk(stripe, paymentIntent);
+      // Sales tax is paid on top of the package price: the pre-tax subtotal must match the top-up, tax is recorded apart.
+      const taxCents = s.total_details?.amount_tax ?? 0;
       return handleCoinflowEvent(deps, {
         eventType: "Settled",
         data: {
           id: `stripe:${paymentIntent}`,
-          subtotal: { cents: s.amount_total ?? -1, currency: "USD" },
+          subtotal: { cents: s.amount_total == null ? -1 : s.amount_total - taxCents, currency: "USD" },
+          tax: taxCents > 0 ? { cents: taxCents, state: t.billingState } : null,
           webhookInfo: { topupId, customerId: s.metadata?.customerId },
           risk: radar.risk,
           cardFingerprint: radar.fingerprint,

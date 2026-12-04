@@ -3,6 +3,7 @@
 // and the Official Rules automatically (same partials the pages render).
 import howItWorks from "../partials/how-it-works.html?raw";
 import policies from "../partials/policies.html?raw";
+import { withTaxCopy } from "../payments/sales-tax.server";
 import { waitlistPage } from "../waitlist/page.server";
 import { waitlistOn } from "../waitlist/waitlist.server";
 import { passReady as subscriptionsReady } from "../payments/stripe-subscriptions.server";
@@ -70,9 +71,9 @@ export function knowledge(): string {
   if (cached) return cached;
   const plans = subscriptionsReady();
   const parts = [
-    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withPlanCopy(howItWorks, plans)))],
+    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withTaxCopy(withPlanCopy(howItWorks, plans))))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
-    ["POLICIES (cardbit.com/policies)", htmlToText(withPlanCopy(policies, plans))],
+    ["POLICIES (cardbit.com/policies)", htmlToText(withTaxCopy(withPlanCopy(policies, plans)))],
     ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],
     waitlistOn()
       ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]

@@ -1,4 +1,5 @@
 import type { SiteTopup } from "@prisma/client";
+import { taxLabel } from "./sales-tax.server";
 import db from "../../db.server";
 import { mailerFromEnv } from "../email/mailer.server";
 import { sendEmail } from "../email/outbox.server";
@@ -15,7 +16,7 @@ export function topupReceiptSender(env: NodeJS.ProcessEnv = process.env) {
       { db, mailer: mailerFromEnv(env), env },
       "topup_receipt",
       email,
-      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits: t.bonusBits, balanceBits: balance, paymentLabel: paymentLabelFor(t.provider) },
+      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits: t.bonusBits, balanceBits: balance, paymentLabel: paymentLabelFor(t.provider), ...(t.taxCents ? { taxCents: t.taxCents, taxLabel: taxLabel(t.taxState || t.billingState) } : {}) },
       t.id,
     );
   };

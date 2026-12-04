@@ -149,6 +149,8 @@ export type CoinflowEvent = {
     risk?: ProcessorRisk;
     /** Stripe card fingerprint (no card data), saved on the top-up for the referral same-card check. */
     cardFingerprint?: string | null;
+    /** Sales tax paid on top of the subtotal (Stripe Tax, taxed states only). Recorded apart, never Cardbits. */
+    tax?: { cents: number; state?: string | null } | null;
   };
 };
 
@@ -201,7 +203,17 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         return "rejected:amount_mismatch";
       }
       if (d.webhookInfo?.customerId && d.webhookInfo.customerId !== t.customerId) return "rejected:customer_mismatch";
-      await tx.siteTopup.update({ where: { id: t.id }, data: { status: "CREDITED", paymentId: d.id, ...(d.cardFingerprint ? { cardFingerprint: String(d.cardFingerprint).slice(0, 64) } : {}) } });
+      const taxCents = d.tax && Number.isSafeInteger(d.tax.cents) && d.tax.cents > 0 ? d.tax.cents : 0;
+      await tx.siteTopup.update({
+        where: { id: t.id },
+        data: {
+          status: "CREDITED",
+          paymentId: d.id,
+          ...(d.cardFingerprint ? { cardFingerprint: String(d.cardFingerprint).slice(0, 64) } : {}),
+          ...(taxCents ? { taxCents, taxState: (d.tax?.state || t.billingState || "").slice(0, 2).toUpperCase() || null } : {}),
+        },
+      });
+      if (taxCents) Object.assign(t, { taxCents, taxState: (d.tax?.state || t.billingState || "").slice(0, 2).toUpperCase() || null }); // receipt shows the tax line
       await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: t.provider === "stripe" ? "Stripe top-up" : "Coinflow card top-up" });
       if (t.bonusBits > 0)
         await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
@@ -229,7 +241,12 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const t = await lockTopup(tx, { paymentId });
       if (!t) return "ignored:unknown_payment";
       const full = t.baseBits + t.bonusBits;
-      const bits = typeof refundCents === "number" && refundCents < t.cents ? Math.round((full * refundCents) / t.cents) : full;
+      // A Stripe refund amount includes the sales tax paid on top (taxCents); Cardbits come back in proportion to
+      // the whole charge, and the tax part is recorded as tax refunded.
+      const paid = t.cents + t.taxCents;
+      const partial = typeof refundCents === "number" && refundCents < paid;
+      const bits = partial ? Math.round((full * refundCents) / paid) : full;
+      const taxBack = t.taxCents ? Math.min(t.taxCents - t.taxRefundedCents, partial ? Math.round((t.taxCents * refundCents) / paid) : t.taxCents) : 0;
       const want = Math.max(0, Math.min(bits, full - t.clawedBits));
       if (want === 0) return "replay";
       const key = `refund:${d.refundId || paymentId}`;
@@ -242,7 +259,12 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({
         where: { id: t.id },
-        data: { status: "REFUNDED", clawedBits: { increment: r.taken + recovered }, owedBits: { increment: r.owed - recovered } },
+        data: {
+          status: "REFUNDED",
+          clawedBits: { increment: r.taken + recovered },
+          owedBits: { increment: r.owed - recovered },
+          ...(taxBack > 0 ? { taxRefundedCents: { increment: taxBack } } : {}),
+        },
       });
       const tail = back?.cards ? `:cards_${back.cards}` : "";
       return r.owed - recovered ? `refunded:owed_${r.owed - recovered}${tail}` : `refunded${tail}`;
