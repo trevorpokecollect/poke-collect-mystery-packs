@@ -21,3 +21,12 @@ describe("Collector and Bit pack seeds", () => {
     }
   });
 });
+
+describe("Collector and Bit Packs limited run", () => {
+  const lim = readFileSync(new URL("../../../prisma/migrations/20261204080000_site_collector_bit_limited/migration.sql", import.meta.url), "utf8");
+  it("ends both packs at a fixed time and only fills an unset end date", () => {
+    expect(lim).toMatch(/"limitedEnds" = true/);
+    expect(lim).toMatch(/TIMESTAMP '\d{4}-\d\d-\d\d 23:00:00'/);
+    expect(lim).toMatch(/IN \('collector', 'bit'\) AND "limitedUntil" IS NULL/);
+  });
+});
