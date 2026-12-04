@@ -198,7 +198,7 @@ export async function dexSummary(db: Db, customerId: string) {
   const [count, recent, badges] = await Promise.all([
     db.siteDexEntry.count({ where: { customerId } }),
     db.siteDexEntry.findMany({ where: { customerId, copyId: { not: null } }, select: { dex: true, copyId: true }, orderBy: { createdAt: "desc" }, take: 12 }),
-    db.siteMissionClaim.findMany({ where: { customerId }, select: { missionId: true }, orderBy: { claimedAt: "desc" } }),
+    db.siteMissionClaim.findMany({ where: { customerId, NOT: { missionId: { contains: ":" } } }, select: { missionId: true }, orderBy: { claimedAt: "desc" } }), // ":" = Daily/Weekly claims (no badge)
   ]);
   const ids = recent.map((r) => r.copyId).filter((id): id is string => !!id);
   const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids }, demo: false, image: { not: null } }, select: { id: true, image: true } }) : [];

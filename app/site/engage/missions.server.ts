@@ -14,6 +14,7 @@ import { eraOf } from "../core/restock.server";
 import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
 import { EMOTES } from "../play/emotes";
+import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
@@ -249,7 +250,7 @@ async function metrics(db: PrismaClient, customerId: string) {
 }
 
 export async function missionsView(db: PrismaClient, customerId: string) {
-  const [{ value, dex }, claims] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } })]);
+  const [{ value, dex }, claims, period] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const missions = MISSIONS.map((m) => {
     const progress = Math.min(value(m.metric), m.goal);
@@ -264,7 +265,8 @@ export async function missionsView(db: PrismaClient, customerId: string) {
   });
   return {
     missions,
-    ready: missions.filter((m) => m.state === "ready").length,
+    period, // Daily and Weekly missions (Dec 4 2026), shown at the top of Missions
+    ready: missions.filter((m) => m.state === "ready").length + period.missions.filter((m) => m.state === "ready").length,
     badges: missions.filter((m) => m.state === "claimed").map((m) => ({ id: m.id, badge: m.badge, art: m.art, at: m.claimedAt })),
     dex,
   };
@@ -276,6 +278,10 @@ export class MissionError extends Error {
 
 /** Claim a finished mission once. Pays XP and Sparks in one transaction; a repeat claim returns the first result. */
 export async function claimMission(db: PrismaClient, customerId: string, missionId: string) {
+  if (isPeriodMission(missionId)) {
+    try { return await claimPeriodMission(db, customerId, missionId); }
+    catch (e) { const x = e as { code?: string; status?: number; message: string }; if (x.code) throw new MissionError(x.code, x.message, x.status); throw e; }
+  }
   const m = MISSIONS.find((x) => x.id === missionId);
   if (!m) throw new MissionError("unknown", "That mission doesn't exist.", 404);
   const done = await db.siteMissionClaim.findUnique({ where: { customerId_missionId: { customerId, missionId } } });

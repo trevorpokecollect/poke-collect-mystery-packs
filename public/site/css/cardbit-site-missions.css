@@ -243,3 +243,20 @@
   #cardbit-store .cbms-cat-t { justify-items:center; }
 }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cbms-cat-i { transition:none; } #cardbit-store .cbms-cat:hover .cbms-cat-i { transform:none; } }
+/* Daily & Weekly missions (Trevor, Dec 4 2026) */
+#cardbit-store .cbms-period { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0 8px; }
+#cardbit-store .cbms-pcol { padding:14px; border-radius:16px; border:1px solid rgba(0,230,225,.3); background:linear-gradient(180deg,rgba(0,230,225,.08),transparent 60%),var(--ms-high); }
+#cardbit-store .cbms-pcol.is-weekly { border-color:rgba(255,182,92,.35); background:linear-gradient(180deg,rgba(255,182,92,.08),transparent 60%),var(--ms-high); }
+#cardbit-store .cbms-phead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+#cardbit-store .cbms-phead h3 { margin:0; font:800 18px/1.1 'Cardbit Outfit',system-ui,sans-serif; color:var(--ms-cyan); }
+#cardbit-store .cbms-pcol.is-weekly .cbms-phead h3 { color:var(--ms-apricot); }
+#cardbit-store .cbms-phead span { color:var(--ms-muted); font:700 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+#cardbit-store .cbms-plist { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+#cardbit-store .cbms-pitem { display:grid; grid-template-columns:14px 1fr auto; gap:10px; align-items:center; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.22); border:1px solid transparent; }
+#cardbit-store .cbms-pitem.is-ready { border-color:var(--ms-apricot); }
+#cardbit-store .cbms-pitem.is-claimed { opacity:.7; }
+#cardbit-store .cbms-pdot { width:12px; height:12px; border-radius:50%; border:2px solid var(--ms-line); }
+#cardbit-store .cbms-pitem.is-ready .cbms-pdot { border-color:var(--ms-apricot); background:rgba(255,182,92,.3); }
+#cardbit-store .cbms-pitem.is-claimed .cbms-pdot { border-color:var(--ms-cyan); background:var(--ms-cyan); }
+#cardbit-store .cbms-pitem h4 { font-size:14.5px; }
+@media (max-width:760px) { #cardbit-store .cbms-period { grid-template-columns:1fr; } }

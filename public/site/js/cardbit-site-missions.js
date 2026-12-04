@@ -70,7 +70,8 @@
   let cat = 'missions', caseFilter = 'all';
   function catCounts(c) {
     const list = c.id === 'badges' ? data.missions : data.missions.filter(m => c.groups.includes(m.group));
-    return { total: list.length, earned: list.filter(m => m.state === 'claimed').length, ready: list.filter(m => m.state === 'ready').length };
+    const extra = c.id === 'missions' && data.period ? data.period.missions.filter(m => m.state === 'ready').length : 0;
+    return { total: list.length, earned: list.filter(m => m.state === 'claimed').length, ready: list.filter(m => m.state === 'ready').length + extra };
   }
   // Each tiered chain shows only its next unfinished step; finished ones move to "Earned" at the bottom.
   function visible(list) {
@@ -83,6 +84,27 @@
       return true;
     }).sort((a, b) => rank(a) - rank(b) || (b.progress / b.goal) - (a.progress / a.goal));
   }
+  // Daily & Weekly (Trevor, Dec 4 2026): repeat every day / week, XP and Sparks only (no badges).
+  const until = ms => { const h = Math.floor(ms / 3600000), d = Math.floor(h / 24); return d >= 1 ? d + 'd ' + (h % 24) + 'h' : h + 'h ' + Math.max(1, Math.floor(ms / 60000) % 60) + 'm'; };
+  function periodRow(m) {
+    const pct = Math.round((m.progress / m.goal) * 100);
+    const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ');
+    const action = m.state === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
+      : m.state === 'claimed' ? '<span class="cbms-done">✓ Done</span>' : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
+    return '<li class="cbms-pitem is-' + m.state + '"><span class="cbms-pdot" aria-hidden="true"></span><div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
+      '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>' +
+      '<p class="cbms-reward">' + bits + '</p></div><div class="cbms-act">' + action + '</div></li>';
+  }
+  function periodPanel() {
+    const p = data.period;
+    if (!p) return '';
+    const col = (period, label, resets) => {
+      const list = p.missions.filter(m => m.period === period);
+      const done = list.filter(m => m.state === 'claimed').length;
+      return '<div class="cbms-pcol is-' + period + '"><div class="cbms-phead"><h3>' + label + '</h3><span>' + done + ' / ' + list.length + ' · Resets in ' + until(resets) + '</span></div><ul class="cbms-plist">' + list.map(periodRow).join('') + '</ul></div>';
+    };
+    return '<section class="cbms-period" aria-label="Daily and Weekly Missions">' + col('daily', 'Daily', p.resetsIn.daily) + col('weekly', 'This Week', p.resetsIn.weekly) + '</section>';
+  }
   function missionPanel(c) {
     const all = data.missions.filter(m => c.groups.includes(m.group));
     const groups = c.groups.map(g => {
@@ -93,7 +115,7 @@
         '<ul class="cbms-list">' + list.map(missionRow).join('') + '</ul></div>';
     }).join('');
     const earned = all.filter(m => m.state === 'claimed').sort((a, b) => Date.parse(b.claimedAt || 0) - Date.parse(a.claimedAt || 0));
-    return (groups || '<p class="cbr-muted">You’ve Finished Everything Here. More Coming Soon.</p>') +
+    return (c.id === 'missions' ? periodPanel() : '') + (groups || '<p class="cbr-muted">You’ve Finished Everything Here. More Coming Soon.</p>') +
       (earned.length ? '<details class="cbms-earned"><summary>Earned (' + earned.length + ')</summary><ul class="cbms-list">' + earned.map(missionRow).join('') + '</ul></details>' : '');
   }
   function badgePanel() {
@@ -135,7 +157,7 @@
       else {
         data = j;
         const res = j.result || {};
-        note = 'Badge Earned: ' + (res.badge || '') + (res.xp ? ' · +' + fmt(res.xp) + ' XP' : '') + (res.sparks ? ' · +' + fmt(res.sparks) + ' Sparks' : '');
+        note = (res.badge ? 'Badge Earned: ' + res.badge : 'Done: ' + (res.title || 'Mission')) + (res.xp ? ' · +' + fmt(res.xp) + ' XP' : '') + (res.sparks ? ' · +' + fmt(res.sparks) + ' Sparks' : '');
         window.CardbitBell?.refresh?.();
       }
     } catch (e) { note = 'Something Went Wrong. Try Again.'; }
