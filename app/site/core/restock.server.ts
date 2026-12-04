@@ -13,7 +13,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
-import { autoTierRules, DEFAULT_MIX, tierFor, tierMix, tierRules, type TierRule } from "../store/tiers";
+import { autoTierRules, DEFAULT_MIX, floorLadder, floorTier, TIER_SLACK, tierFor, tierMix, tierNeed, tierRules, type TierRule } from "../store/tiers";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -434,7 +434,35 @@ export function eligible(pack: { languages: unknown; eras: unknown }, c: Pick<Si
   return true;
 }
 
-export type PoolState = { pack: Awaited<ReturnType<PrismaClient["sitePack"]["findMany"]>>[number]; cards: number; retail: number; top: number; topTier: string; mix?: Mix };
+export type PoolState = {
+  pack: Awaited<ReturnType<PrismaClient["sitePack"]["findMany"]>>[number];
+  cards: number;
+  retail: number;
+  top: number;
+  topTier: string;
+  mix?: Mix;
+  /** Cards per mix tier by the pack's tier floors (tier-aware routing); absent when the pack has no full set of floors. */
+  tiers?: number[];
+};
+
+/** The pack's tier floors for routing (see floorLadder), or null when it lacks a floor for some tier. */
+export function routeFloors(pack: Pick<PoolState["pack"], "tierMix" | "topTierMin">) {
+  return floorLadder(tierMix(pack.tierMix), pack.topTierMin ?? null);
+}
+/** Count a card in (or, with sign -1, out of) the pool state's per-tier tally. */
+function countTier(st: PoolState, value: number, sign: 1 | -1 = 1) {
+  const floors = routeFloors(st.pack);
+  if (!floors) return;
+  st.tiers ??= floors.map(() => 0);
+  const t = floorTier(value, floors);
+  st.tiers[t] = Math.max(0, (st.tiers[t] ?? 0) + sign);
+}
+/** Tier check for one card in one pack: null = the pack has no floors (no tier check). */
+export function tierCheck(value: number, st: PoolState) {
+  const floors = routeFloors(st.pack);
+  if (!floors) return null;
+  return tierNeed(value, tierMix(st.pack.tierMix), floors, st.tiers ?? floors.map(() => 0), st.cards);
+}
 
 const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
 
@@ -453,6 +481,7 @@ async function poolStates(db: Db) {
     st.cards++;
     st.retail += values[i] ?? 0;
     st.mix = addType(st.mix!, c);
+    countTier(st, values[i] ?? 0);
     if (tierFor(values[i], tierRules(st.pack.tierRules)) === st.topTier) st.top++;
   });
   return states;
@@ -477,17 +506,21 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     const isTop = tierFor(value, tierRules(p.tierRules)) === st.topTier;
     const shortTop = p.minTopPer100 != null && st.top < Math.ceil(((st.cards + 1) * p.minTopPer100) / 100);
     const improvement = Number.isFinite(gapBefore) ? gapBefore - gapAfter : 100;
+    // Tier-aware (Dec 3 2026): never into a tier already over its share; prefer the pack whose tier is shortest.
+    const tier = tierCheck(value, st);
+    if (tier?.full) continue;
+    const need = tier ? Math.max(-5, Math.min(5, tier.need)) : 0;
     if (opts.build) {
       // Build Mode: the band's bottom is ignored; the only EV check is the loop ceiling (EV_CEILING) (a card may go past
       // it only if it moves an already-high pool back toward target). Packs fill evenly: fewest packs left first.
       if (after > EV_CEILING && !(before != null && gapAfter < gapBefore)) continue;
       const packsLeft = st.cards / Math.max(p.cardsPerPack, 1);
-      const score = (isTop && shortTop ? 1e9 : 0) - packsLeft * 1000 + Math.max(-100, Math.min(100, improvement));
+      const score = (isTop && shortTop ? 1e9 : 0) - packsLeft * 1000 + need * 100 + Math.max(-100, Math.min(100, improvement));
       if (!best || score > best.score) best = { st, score };
       continue;
     }
     if (!inBand && !(gapAfter < gapBefore)) continue; // would push the pool (further) out of band
-    const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
+    const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 + need * 5 - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
     if (!best || score > best.score) best = { st, score };
   }
   return best?.st ?? null;
@@ -507,6 +540,8 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";
   if (p.maxValueBits != null && value > p.maxValueBits) return "Above the maximum card value";
   if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) return "A Max % cap is full";
+  const tier = tierCheck(value, st);
+  if (tier?.full) return `The ${tier.name} tier is full`;
   const before = evPct(st.retail, st.cards, p);
   const after = evPct(st.retail + value, st.cards + 1, p)!;
   const { lo, hi, aim } = evBand(p)!;
@@ -517,6 +552,70 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   return after > hi ? "Would push EV above the band" : "Would pull EV below the band";
 }
 
+/**
+ * Tier-aware Build Mode fill (Trevor, Dec 3 2026). Routing card by card from the highest value down hands each pack
+ * one narrow value slice, and then the tier floors squeeze out whole tiers. This planner works the other way round:
+ * the pack with the fewest packs left takes its turn, picks the tier furthest under its mix share (one that isn't
+ * full), and takes the free card in that tier whose value lands its EV closest to the target, never past the loop
+ * ceiling. A pack stops when no tier can take a card. Only packs with a full set of tier floors (routeFloors) and a
+ * Target EV take part; the states are updated in place. Returns the cards planned per pack.
+ */
+export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c: C; v: number }[]) {
+  type Lane = { st: PoolState; floors: number[]; mix: ReturnType<typeof tierMix>; bands: { c: C; v: number; i: number }[][]; done: boolean };
+  const used = new Uint8Array(cards.length);
+  const lanes: Lane[] = [];
+  for (const st of states) {
+    const p = st.pack;
+    const floors = routeFloors(p);
+    if (!floors || isPrizePool(p) || p.targetEvPct == null || packEnded(p) || !evBand(p)) continue;
+    const mix = tierMix(p.tierMix);
+    const bands: Lane["bands"] = floors.map(() => []);
+    cards.forEach((x, i) => {
+      if (x.v > 0 && !ruleBreak(p, x.c, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
+    });
+    st.tiers ??= floors.map(() => 0);
+    lanes.push({ st, floors, mix, bands, done: false });
+  }
+  const plan = new Map<string, C[]>();
+  for (let guard = 0; guard < cards.length + lanes.length; guard++) {
+    const open = lanes.filter((l) => !l.done);
+    if (!open.length) break;
+    const lane = open.reduce((a, b) => (b.st.cards / Math.max(b.st.pack.cardsPerPack, 1) < a.st.cards / Math.max(a.st.pack.cardsPerPack, 1) ? b : a));
+    const { st, mix } = lane;
+    const p = st.pack;
+    const { aim } = evBand(p)!;
+    const per = p.priceBits / Math.max(p.cardsPerPack, 1);
+    const want = (aim / 100) * per * (st.cards + 1) - st.retail;
+    const before = evPct(st.retail, st.cards, p);
+    const order = mix.map((_, t) => t).sort((a, b) => (mix[b].pct / 100) * (st.cards + 1) - st.tiers![b] - ((mix[a].pct / 100) * (st.cards + 1) - st.tiers![a]));
+    let pick: { c: C; v: number; i: number; t: number } | null = null;
+    for (const t of order) {
+      if ((mix[t].pct / 100) * (st.cards + 1) - st.tiers![t] < -TIER_SLACK) continue;
+      for (const x of lane.bands[t]) {
+        if (used[x.i]) continue;
+        const after = evPct(st.retail + x.v, st.cards + 1, p)!;
+        if (after > EV_CEILING && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
+        if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
+        if (!pick || Math.abs(x.v - want) < Math.abs(pick.v - want)) pick = { ...x, t };
+      }
+      if (pick) break;
+    }
+    if (!pick) {
+      lane.done = true;
+      continue;
+    }
+    used[pick.i] = 1;
+    st.cards++;
+    st.retail += pick.v;
+    st.tiers![pick.t]++;
+    if (st.mix) st.mix = addType(st.mix, pick.c);
+    if (tierFor(pick.v, tierRules(p.tierRules)) === st.topTier) st.top++;
+    const mine = plan.get(p.id) ?? [];
+    if (!mine.length) plan.set(p.id, mine);
+    mine.push(pick.c);
+  }
+  return plan;
+}
 /**
  * Trim one pack's planned batch so the pool ends inside its EV band, or (if it already had cards) at least
  * closer to target than before. Too high: drop the most valuable planned card; too low: drop the cheapest.
@@ -768,6 +867,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
       st.cards++;
       st.retail += v!;
       if (st.mix) st.mix = addType(st.mix, c);
+      countTier(st, v!);
       if (tierFor(v!, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
     }
@@ -936,10 +1036,12 @@ async function poolStatesAfterStaged(db: Db) {
       st.cards++;
       st.retail += v;
       st.mix = addType(st.mix!, c);
+      countTier(st, v);
       if (isTop) st.top++;
     } else if (c.status === "POOLED" && c.packId === st.pack.id) {
       st.cards--;
       st.retail -= v;
+      countTier(st, v, -1);
       const m = { ...st.mix! };
       for (const t of typesOf(c)) m[t] = Math.max(0, (m[t] ?? 0) - 1);
       st.mix = m;
@@ -980,15 +1082,25 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // (the hourly run just leaves it in Drafts), so one big card in an empty pool doesn't strand the rest.
   const banned = new Map<string, Set<string>>();
   let todo = cands.filter((c) => valueOf.get(c.id)! > 0).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+  // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
+  // only packs without a full set of floors go through the card-by-card routing below.
+  let routePacks = packs;
+  if (build) {
+    const tierPlan = planTierFill(packs, todo.map((c) => ({ c, v: valueOf.get(c.id)! })));
+    for (const [packId, cards] of tierPlan) plan.set(packId, cards);
+    const taken = new Set([...tierPlan.values()].flat().map((c) => c.id));
+    todo = todo.filter((c) => !taken.has(c.id));
+    routePacks = packs.filter((st) => !routeFloors(st.pack));
+  }
   // Build Mode: a card no pack could take this pass (often a high card while pools are still empty or cheap)
   // is tried again next pass, once cheaper cards have made room under the EV_CEILING. Stops when a pass adds nothing.
   for (let pass = 0; pass < (build ? 25 : 6) && todo.length; pass++) {
-    const snap = new Map(packs.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top }]));
+    const snap = new Map(routePacks.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top, tiers: st.tiers ? [...st.tiers] : undefined }]));
     const round = new Map<string, SiteCopy[]>();
     const unrouted: SiteCopy[] = [];
     for (const c of todo) {
       const v = valueOf.get(c.id)!;
-      const st = routeCard(v, c, packs.filter((x) => !banned.get(c.id)?.has(x.pack.id)), { build });
+      const st = routeCard(v, c, routePacks.filter((x) => !banned.get(c.id)?.has(x.pack.id)), { build });
       if (!st) {
         if (build) unrouted.push(c);
         continue;
@@ -996,13 +1108,14 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       st.cards++;
       st.retail += v;
       if (st.mix) st.mix = addType(st.mix, c);
+      countTier(st, v);
       if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       round.set(st.pack.id, [...(round.get(st.pack.id) ?? []), c]);
     }
     const retry: SiteCopy[] = [];
-    for (const st of packs) {
+    for (const st of routePacks) {
       const s0 = snap.get(st.pack.id)!;
-      Object.assign(st, s0);
+      Object.assign(st, s0, { tiers: s0.tiers ? [...s0.tiers] : undefined });
       const cards = round.get(st.pack.id);
       if (!cards) continue;
       const kept = trimToBand(st.pack, s0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })), { build });
@@ -1016,6 +1129,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
         st.cards++;
         st.retail += v;
         if (st.mix) st.mix = addType(st.mix, c);
+        countTier(st, v);
         if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       }
       if (kept.length) plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), ...kept.map((x) => x.c)]);

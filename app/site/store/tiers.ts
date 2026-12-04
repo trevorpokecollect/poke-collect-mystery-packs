@@ -86,3 +86,33 @@ export function autoTierRules(values: readonly (number | null)[], mix: TierMix =
   rules.push({ name: mix[0].name, min: 0 });
   return { rules: rules.reverse(), topShort, cards: n };
 }
+
+// ---------- Tier-aware pool filling (Trevor, Dec 3 2026: "the tiers have an even distribution for each tier") ----------
+// Auto-Fill / Auto-Pick used to route on EV and evenness only, so a full rebuild handed each pack one narrow value
+// slice and the tier floors squeezed out whole tiers. Routing now sorts a card into a tier by the pack's tier floors
+// (each mix entry's `min`, the top tier's topTierMin) and won't put it where that tier is already over its share.
+/** Floor per mix tier (lowest first, Common 0), strictly rising; null when a tier above the bottom has no floor. */
+export function floorLadder(mix: TierMix, topMin: number | null): number[] | null {
+  const top = mix.length - 1;
+  const out = [0];
+  for (let i = 1; i <= top; i++) {
+    const own = i === top ? topMin : (mix[i].min ?? null);
+    if (own == null || !(own > 0)) return null;
+    out.push(Math.max(own, out[i - 1] + 1));
+  }
+  return out;
+}
+/** Index into the mix of the tier a value falls in by the floors. */
+export function floorTier(value: number, floors: readonly number[]): number {
+  let t = 0;
+  for (let i = 1; i < floors.length; i++) if (value >= floors[i]) t = i;
+  return t;
+}
+/** A tier may run this many cards over its share before it counts as full (lets an empty pool get started). */
+export const TIER_SLACK = 1;
+/** The tier's share of the pool once this card joins, minus the cards it already has (negative = over), and whether it's full. */
+export function tierNeed(value: number, mix: TierMix, floors: readonly number[], counts: readonly number[], cards: number) {
+  const t = floorTier(value, floors);
+  const need = (mix[t].pct / 100) * (cards + 1) - (counts[t] ?? 0);
+  return { tier: t, name: mix[t].name, need, full: need < -TIER_SLACK };
+}
