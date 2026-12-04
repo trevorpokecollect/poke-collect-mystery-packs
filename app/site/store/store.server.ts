@@ -175,29 +175,37 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
-  const owned = await db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } });
-  const prices = await pricesFor(db, owned.map(pk));
-
-  const [openings, wants, ledger, shipments, balance] = await Promise.all([
+  // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
+  // the customer id, then what needs their openings, then one price lookup for every card shown.
+  const [owned, openings, wants, ledger, shipments, balance, progress, allPacks, buybackBonus, play, freeShip, passBonus] = await Promise.all([
+    db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } }),
     db.siteOpening.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.siteWant.findMany({ where: { customerId: customer.id } }),
     db.siteLedger.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 300 }),
     db.siteShipment.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 100, include: { items: true } }),
     balanceOf(db, customer.id),
+    siteProgress(db, customer.id),
+    // Tier ladder per opening = its pack's rules (inactive packs too, so old pulls keep their tier). Same for everyone.
+    memo("store/pack-rules", { ttlMs: 30_000, maxStaleMs: 120_000 }, () => db.sitePack.findMany({ select: { id: true, tierRules: true } })),
+    buybackBonusFor(db, customer.id), // Pack Pass Ultimate: +5% Cardbits on buyback offers
+    playStateFor(db, customer.id),
+    passFreeShip(db, customer.id),
+    passBonusView(db, customer.id),
   ]);
   const shipmentOf = new Map<string, string>();
   for (const s of shipments) if (s.status !== "CANCELED") for (const i of s.items) shipmentOf.set(i.copyId, s.id);
   const sealed = new Set(openings.filter((o) => o.sealed).map((o) => o.id));
   // Copies from pack openings may have been sold back since; keep the opening record intact.
-  const openingCopies = await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) } }, orderBy: { position: "asc" } });
-  const openingPrices = await pricesFor(db, openingCopies.map(pk));
-  const [earned, progress] = await Promise.all([openingRewards(db, customer.id, openings.map((o) => o.id)), siteProgress(db, customer.id)]);
-  // Tier ladder per opening = its pack's rules (inactive packs too, so old pulls keep their tier).
-  const allPacks = await db.sitePack.findMany({ select: { id: true, tierRules: true } });
+  const openingIds = openings.map((o) => o.id);
+  const [openingCopies, earned] = await Promise.all([
+    openingIds.length ? db.siteCopy.findMany({ where: { openingId: { in: openingIds } }, orderBy: { position: "asc" } }) : Promise.resolve([] as SiteCopy[]),
+    openingRewards(db, customer.id, openingIds),
+  ]);
+  const prices = await pricesFor(db, [...owned, ...openingCopies].map(pk));
+  const openingPrices = prices;
   const packRules = new Map(allPacks.map((p) => [p.id, tierRules(p.tierRules)]));
   const openingPack = new Map(openings.map((o) => [o.id, o.packId]));
   const rulesFor = (c: SiteCopy) => packRules.get((c.openingId && openingPack.get(c.openingId)) || c.packId || "") ?? DEFAULT_TIERS;
-  const buybackBonus = await buybackBonusFor(db, customer.id); // Pack Pass Ultimate: +5% Cardbits on buyback offers
   // Bonus cap = the higher of the copy's stored price and the current price, so an outdated stored price can't eat the bonus (Dec 1 2026).
   const withBonus = (v: ReturnType<typeof cardView>, current?: number | null) => {
     const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
@@ -218,7 +226,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play: await playStateFor(db, customer.id), passFreeShip: await passFreeShip(db, customer.id), passBonus: await passBonusView(db, customer.id), buybackBonusPct: Math.round(buybackBonus * 100) },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100) },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
