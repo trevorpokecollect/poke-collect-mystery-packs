@@ -72,6 +72,55 @@ export const COLLECTIONS: { id: string; title: string; badge: string; dex: numbe
   { id: "mew-mewtwo", title: "Mew & Mewtwo", badge: "Genetic Pair", dex: [151, 150] },
   { id: "gengar-line", title: "Ghost Gang", badge: "Ghost Gang", dex: [92, 93, 94] },
   { id: "dragonite-line", title: "Dratini Line", badge: "Dragon Tamer", dex: [147, 148, 149] },
+  // Dec 4 2026 (Trevor: "a lot more ... pokedex achievements"): more short themed collections, listed by species name
+  // and checked against the species list when this file loads (a typo throws instead of making an unfinishable badge).
+  ...([
+    ["johto-starters", "Johto Starters", "Johto Starter Trainer", "Chikorita Bayleef Meganium Cyndaquil Quilava Typhlosion Totodile Croconaw Feraligatr"],
+    ["hoenn-starters", "Hoenn Starters", "Hoenn Starter Trainer", "Treecko Grovyle Sceptile Torchic Combusken Blaziken Mudkip Marshtomp Swampert"],
+    ["sinnoh-starters", "Sinnoh Starters", "Sinnoh Starter Trainer", "Turtwig Grotle Torterra Chimchar Monferno Infernape Piplup Prinplup Empoleon"],
+    ["unova-starters", "Unova Starters", "Unova Starter Trainer", "Snivy Servine Serperior Tepig Pignite Emboar Oshawott Dewott Samurott"],
+    ["kalos-starters", "Kalos Starters", "Kalos Starter Trainer", "Chespin Quilladin Chesnaught Fennekin Braixen Delphox Froakie Frogadier Greninja"],
+    ["alola-starters", "Alola Starters", "Alola Starter Trainer", "Rowlet Dartrix Decidueye Litten Torracat Incineroar Popplio Brionne Primarina"],
+    ["galar-starters", "Galar Starters", "Galar Starter Trainer", "Grookey Thwackey Rillaboom Scorbunny Raboot Cinderace Sobble Drizzile Inteleon"],
+    ["paldea-starters", "Paldea Starters", "Paldea Starter Trainer", "Sprigatito Floragato Meowscarada Fuecoco Crocalor Skeledirge Quaxly Quaxwell Quaquaval"],
+    ["lake-guardians", "Lake Guardians", "Lakeside Watcher", "Uxie|Mesprit|Azelf"],
+    ["creation-trio", "Creation Trio", "Time and Space", "Dialga|Palkia|Giratina"],
+    ["eon-duo", "Eon Duo", "Jet Stream", "Latias|Latios"],
+    ["regi-titans", "Legendary Titans", "Titan Keeper", "Regirock|Regice|Registeel|Regigigas|Regieleki|Regidrago"],
+    ["swords-of-justice", "Swords of Justice", "Sworn Guardian", "Cobalion|Terrakion|Virizion|Keldeo"],
+    ["forces-of-nature", "Forces of Nature", "Wind Rider", "Tornadus|Thundurus|Landorus|Enamorus"],
+    ["tao-trio", "Tao Trio", "Truth and Ideals", "Reshiram|Zekrom|Kyurem"],
+    ["kalos-legends", "Kalos Legends", "Life and Order", "Xerneas|Yveltal|Zygarde"],
+    ["island-guardians", "Island Guardians", "Island Keeper", "Tapu Koko|Tapu Lele|Tapu Bulu|Tapu Fini"],
+    ["sun-moon-line", "Sun and Moon", "Eclipse", "Cosmog|Cosmoem|Solgaleo|Lunala|Necrozma"],
+    ["galar-heroes", "Heroes of Galar", "Sword and Shield", "Zacian|Zamazenta|Eternatus"],
+    ["treasures-of-ruin", "Treasures of Ruin", "Ruin Seeker", "Wo-Chien|Chien-Pao|Ting-Lu|Chi-Yu"],
+    ["paldea-legends", "Paldea Legends", "Past and Future", "Koraidon|Miraidon"],
+    ["mythicals", "Mythical Wonders", "Myth Seeker", "Celebi|Jirachi|Deoxys|Manaphy|Darkrai|Shaymin|Arceus|Victini"],
+    ["pseudo-legends", "Pseudo Legends", "Dragon Master", "Dragonite|Tyranitar|Salamence|Metagross|Garchomp|Hydreigon|Goodra|Kommo-o|Dragapult|Baxcalibur"],
+    ["tyranitar-line", "Larvitar Line", "Mountain Mover", "Larvitar|Pupitar|Tyranitar"],
+    ["garchomp-line", "Gible Line", "Land Shark", "Gible|Gabite|Garchomp"],
+    ["pika-pals", "Pika Pals", "Spark Squad", "Plusle|Minun|Pachirisu|Emolga|Dedenne|Togedemaru|Morpeko|Pawmi"],
+    ["kanto-fossils", "Kanto Fossils", "Fossil Hunter", "Omanyte|Omastar|Kabuto|Kabutops|Aerodactyl"],
+    ["glow-up", "Splash to Storm", "Glow Up", "Magikarp|Gyarados"],
+    ["big-sleep", "Big Appetite", "Big Sleep", "Munchlax|Snorlax"],
+    ["aura-bond", "Aura Pair", "Aura Bond", "Riolu|Lucario"],
+    ["ralts-line", "Ralts Line", "Psychic Grace", "Ralts|Kirlia|Gardevoir|Gallade"],
+  ] as const).map(([id, title, badge, names]) => ({ id, title, badge, dex: (names.includes("|") ? names.split("|") : names.split(" ")).map(dexOf) })),
+];
+
+/** Dex number for an exact species name (throws on a typo, so a collection can always be finished). */
+function dexOf(name: string): number {
+  const n = BY_NAME.get(norm(name));
+  if (!n) throw new Error("Unknown species in a Pokédex collection: " + name);
+  return n;
+}
+
+/** Generations by National Dex range, with region names for the Regions achievements. */
+export const GENERATIONS: { gen: number; region: string; from: number; to: number }[] = [
+  { gen: 1, region: "Kanto", from: 1, to: 151 }, { gen: 2, region: "Johto", from: 152, to: 251 }, { gen: 3, region: "Hoenn", from: 252, to: 386 },
+  { gen: 4, region: "Sinnoh", from: 387, to: 493 }, { gen: 5, region: "Unova", from: 494, to: 649 }, { gen: 6, region: "Kalos", from: 650, to: 721 },
+  { gen: 7, region: "Alola", from: 722, to: 809 }, { gen: 8, region: "Galar", from: 810, to: 905 }, { gen: 9, region: "Paldea", from: 906, to: 1025 },
 ];
 
 /**
@@ -109,6 +158,7 @@ export async function dexView(db: Db, customerId: string) {
     size: DEX_SIZE,
     count: have.size,
     entries: entries.map((e) => ({ dex: e.dex, name: speciesName(e.dex), at: e.createdAt.toISOString(), image: pics.held.get(e.dex) ?? (e.copyId ? pics.first.get(e.copyId) : undefined) ?? null })),
+    gens: GENERATIONS.map((g) => ({ gen: g.gen, region: g.region, total: g.to - g.from + 1, have: entries.filter((e) => e.dex >= g.from && e.dex <= g.to).length })),
     collections: COLLECTIONS.map((c) => ({
       id: c.id,
       title: c.title,
@@ -148,7 +198,7 @@ export async function dexSummary(db: Db, customerId: string) {
   const [count, recent, badges] = await Promise.all([
     db.siteDexEntry.count({ where: { customerId } }),
     db.siteDexEntry.findMany({ where: { customerId, copyId: { not: null } }, select: { dex: true, copyId: true }, orderBy: { createdAt: "desc" }, take: 12 }),
-    db.siteMissionClaim.findMany({ where: { customerId }, select: { missionId: true }, orderBy: { claimedAt: "desc" } }),
+    db.siteMissionClaim.findMany({ where: { customerId, NOT: { missionId: { contains: ":" } } }, select: { missionId: true }, orderBy: { claimedAt: "desc" } }), // ":" = Daily/Weekly claims (no badge)
   ]);
   const ids = recent.map((r) => r.copyId).filter((id): id is string => !!id);
   const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids }, demo: false, image: { not: null } }, select: { id: true, image: true } }) : [];

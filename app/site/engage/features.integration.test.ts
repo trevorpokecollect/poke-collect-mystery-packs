@@ -144,6 +144,56 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await markNoticesRead(db, me.id)).toBe(1);
   });
 
+  it("Dec 4 missions: new metrics count, click-only missions pay XP once and no Sparks, free missions never pay Sparks", async () => {
+    await openOne("Pikachu", "fx:m1");
+    let view = await missionsView(db, me.id);
+    const get = (id: string) => view.missions.find((m) => m.id === id)!;
+    expect(get("open-cobalt")).toMatchObject({ state: "ready", cat: "Missions", group: "Packs" });
+    expect(get("pack-sampler")).toMatchObject({ state: "open", progress: 1, goal: 5 });
+    expect(get("dex-1")).toMatchObject({ state: "ready", cat: "Achievements" });
+    expect(get("gen-1-25")).toMatchObject({ progress: 1, chain: "gen-1" });
+    expect(get("collection-pika-pals").goal).toBe(8);
+    expect(get("follow-instagram")).toMatchObject({ state: "open", href: "https://www.instagram.com/cardbitshop", sparks: 0 });
+    // every mission id has badge art, ids are unique, and free/social/click missions pay no Sparks
+    const { MISSIONS } = await import("./missions.server");
+    expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length);
+    expect(view.missions.filter((m) => !m.art).map((m) => m.id)).toEqual([]);
+    expect(MISSIONS.filter((m) => ["Community", "Follow"].includes(m.group) || ["spins", "spinCards", "sparkShop", "click"].includes(m.metric)).filter((m) => m.sparks > 0)).toEqual([]);
+    const [a, b] = await Promise.all([claimMission(db, me.id, "follow-instagram"), claimMission(db, me.id, "follow-instagram")]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect(a.sparks + b.sparks).toBe(0);
+    expect(await db.cardbitXpEvent.count({ where: { shop: "cardbit-site", eventKey: `mission:${me.id}:follow-instagram` } })).toBe(1);
+    await expect(claimMission(db, me.id, "friend-1")).rejects.toMatchObject({ code: "not_done" });
+    view = await missionsView(db, me.id);
+    expect(get("follow-instagram").state).toBe("claimed");
+  });
+
+  it("Daily & Weekly missions: count only this period, claim once per period, no badges, Sparks only on paid steps", async () => {
+    const { periodView, weekOf, PERIOD_MISSIONS } = await import("./periodic.server");
+    expect(weekOf("2026-12-06")).toBe("2026-11-30"); // Sunday -> Monday before
+    expect(weekOf("2026-12-07")).toBe("2026-12-07");
+    expect(PERIOD_MISSIONS.filter((m) => ["checkin", "spin", "checkinDays"].includes(m.metric) && m.sparks > 0)).toEqual([]);
+    let v = await periodView(db, me.id);
+    expect(v.missions.find((m) => m.id === "daily-pack")).toMatchObject({ state: "open", progress: 0 });
+    await openOne("Bulbasaur", "fx:p1");
+    v = await periodView(db, me.id);
+    expect(v.missions.find((m) => m.id === "daily-pack")).toMatchObject({ state: "ready", progress: 1 });
+    expect(v.missions.find((m) => m.id === "weekly-dex")).toMatchObject({ progress: 1 });
+    const before = (await db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop: "cardbit-site", customerId: me.id } } }))?.balance ?? 0;
+    const [a, b] = await Promise.all([claimMission(db, me.id, "daily-pack"), claimMission(db, me.id, "daily-pack")]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect((await db.cardbitSparkWallet.findUniqueOrThrow({ where: { shop_customerId: { shop: "cardbit-site", customerId: me.id } } })).balance - before).toBe(25);
+    await expect(claimMission(db, me.id, "daily-all")).rejects.toMatchObject({ code: "not_done" });
+    // a claim from yesterday doesn't block today
+    const claim = await db.siteMissionClaim.findFirstOrThrow({ where: { customerId: me.id, missionId: { startsWith: "daily-pack:" } } });
+    await db.siteMissionClaim.update({ where: { customerId_missionId: { customerId: me.id, missionId: claim.missionId } }, data: { missionId: "daily-pack:2000-01-01" } });
+    expect((await periodView(db, me.id)).missions.find((m) => m.id === "daily-pack")!.state).toBe("ready");
+    // periodic claims never show up as badges
+    const view = await missionsView(db, me.id);
+    expect(view.badges.some((x) => x.id.startsWith("daily"))).toBe(false);
+    expect(view.period.missions).toHaveLength(8);
+  });
+
   it("F2: a want that comes into stock gets one bell notice and one email, not repeats", async () => {
     await receiveSiteIntake(db, card("fx:want", 1, "Gengar"));
     const c = await db.siteCopy.findFirstOrThrow();

@@ -9,28 +9,170 @@ import type { PrismaClient } from "@prisma/client";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 import { addNotice } from "./notices.server";
-import { COLLECTIONS, dexView, syncDex } from "./dex.server";
+import { COLLECTIONS, GENERATIONS, dexView, syncDex } from "./dex.server";
+import { eraOf } from "../core/restock.server";
+import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
 import { EMOTES } from "../play/emotes";
+import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 
-type Metric = "packs" | "streak" | "shipped" | "sellbacks" | "legendary" | "dex" | "wants" | `collection:${string}`;
-export type Mission = { id: string; title: string; detail: string; metric: Metric; goal: number; xp: number; sparks: number; badge: string; group: "Packs" | "Daily" | "Vault" | "Pokédex" | "Collections" };
+type Metric =
+  | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
+  | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
+  | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "click" | `collection:${string}` | `gen:${number}`;
+/** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
+export type MissionCat = "Missions" | "Achievements";
+export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
+export type Mission = {
+  id: string; title: string; detail: string; metric: Metric; goal: number; xp: number; sparks: number; badge: string; group: MissionGroup;
+  /** Tiered missions share a chain: Rewards shows the next unfinished step of each chain. */
+  chain?: string;
+  /** Outside actions (follow us, join Discord) can't be checked, so they're click-only: opening the link completes them. */
+  href?: string;
+};
+export const CAT_OF: Record<MissionGroup, MissionCat> = {
+  Packs: "Missions", Pulls: "Missions", Daily: "Missions", Levels: "Missions", Vault: "Missions", Shop: "Missions", Community: "Missions", Follow: "Missions",
+  "Pokédex": "Achievements", Regions: "Achievements", Collections: "Achievements",
+};
 
-// Sparks ≈ 500 per US$1 of Spark Shop card value; these stay small on purpose (badges are the main prize).
+// Rewards rules (Dec 4 2026 expansion):
+// - Sparks ≈ 500 per US$1 of Spark Shop card value; they stay small (badges are the main prize).
+// - Sparks only for goals that take paid activity or a payment we've confirmed (packs, pulls, Pokédex, shipping, sell-backs,
+//   top-ups, Card Shop buys, a Pack Pass payment, a paid referral) or existing streak/level milestones. Anything free and
+//   repeatable on a second account (social, follows, spins, extra streak steps, Want List) pays XP and a badge only.
+// - Level badges pay no XP (no loop where a badge's XP earns the next level badge).
+const M = (group: MissionGroup, id: string, title: string, detail: string, metric: Metric, goal: number, xp: number, sparks: number, badge = title, extra: Partial<Mission> = {}): Mission =>
+  ({ id, group, title, detail, metric, goal, xp, sparks, badge, ...extra });
+const tiers = (group: MissionGroup, chain: string, metric: Metric, rows: [id: string, title: string, detail: string, goal: number, xp: number, sparks: number][]) =>
+  rows.map(([id, title, detail, goal, xp, sparks]) => M(group, id, title, detail, metric, goal, xp, sparks, title, { chain }));
+const n = (x: number) => x.toLocaleString("en-US");
+
+const PACK_TYPES: [packId: string, name: string][] = [["cobalt", "Mystery"], ["prism", "Booster"], ["gold", "Gold"], ["ember", "Japanese"], ["amethyst", "Wildcard"]];
+
 export const MISSIONS: Mission[] = [
-  { id: "first-pack", group: "Packs", title: "First Rip", detail: "Open your first paid pack.", metric: "packs", goal: 1, xp: 10, sparks: 100, badge: "First Rip" },
-  { id: "packs-10", group: "Packs", title: "Pack Ripper", detail: "Open 10 paid packs.", metric: "packs", goal: 10, xp: 50, sparks: 250, badge: "Pack Ripper" },
-  { id: "packs-50", group: "Packs", title: "Pack Veteran", detail: "Open 50 paid packs.", metric: "packs", goal: 50, xp: 150, sparks: 750, badge: "Pack Veteran" },
-  { id: "legendary-1", group: "Packs", title: "Legend Hunter", detail: "Pull a Legendary tier card.", metric: "legendary", goal: 1, xp: 50, sparks: 250, badge: "Legend Hunter" },
-  { id: "legendary-5", group: "Packs", title: "Legend Collector", detail: "Pull 5 Legendary tier cards.", metric: "legendary", goal: 5, xp: 150, sparks: 750, badge: "Legend Collector" },
-  { id: "streak-7", group: "Daily", title: "On a Roll", detail: "Reach a 7-day Daily Rewards streak.", metric: "streak", goal: 7, xp: 50, sparks: 250, badge: "On a Roll" },
-  { id: "streak-30", group: "Daily", title: "Dedicated", detail: "Reach a 30-day Daily Rewards streak.", metric: "streak", goal: 30, xp: 150, sparks: 750, badge: "Dedicated" },
-  { id: "first-ship", group: "Vault", title: "Mail Day", detail: "Get your first shipment of cards sent to you.", metric: "shipped", goal: 1, xp: 25, sparks: 100, badge: "Mail Day" },
-  { id: "sellback-10", group: "Vault", title: "Trader", detail: "Sell back 10 cards for Cardbits.", metric: "sellbacks", goal: 10, xp: 50, sparks: 250, badge: "Trader" },
-  { id: "want-1", group: "Vault", title: "Wishful", detail: "Save a card to your Want List.", metric: "wants", goal: 1, xp: 10, sparks: 50, badge: "Wishful" },
-  { id: "dex-25", group: "Pokédex", title: "Researcher", detail: "Register 25 Pokémon in your Pokédex.", metric: "dex", goal: 25, xp: 50, sparks: 250, badge: "Researcher" },
-  { id: "dex-100", group: "Pokédex", title: "Field Expert", detail: "Register 100 Pokémon in your Pokédex.", metric: "dex", goal: 100, xp: 150, sparks: 750, badge: "Field Expert" },
-  { id: "dex-250", group: "Pokédex", title: "Professor", detail: "Register 250 Pokémon in your Pokédex.", metric: "dex", goal: 250, xp: 300, sparks: 1500, badge: "Professor" },
+  // ---- Missions ----
+  ...tiers("Packs", "packs", "packs", [
+    ["first-pack", "First Rip", "Open your first paid pack.", 1, 10, 100],
+    ["packs-10", "Pack Ripper", "Open 10 paid packs.", 10, 50, 250],
+    ["packs-25", "Pack Regular", "Open 25 paid packs.", 25, 75, 400],
+    ["packs-50", "Pack Veteran", "Open 50 paid packs.", 50, 150, 750],
+    ["packs-100", "Pack Centurion", "Open 100 paid packs.", 100, 250, 1000],
+    ["packs-250", "Pack Machine", "Open 250 paid packs.", 250, 400, 1500],
+    ["packs-500", "Pack Legend", "Open 500 paid packs.", 500, 600, 2500],
+    ["packs-1000", "Thousand Rips", "Open 1,000 paid packs.", 1000, 1000, 4000],
+  ]),
+  ...PACK_TYPES.map(([id, name]) => M("Packs", "open-" + id, name + " Opener", `Open a paid ${name} Pack.`, `pack:${id}`, 1, 15, 100)),
+  M("Packs", "pack-sampler", "Pack Sampler", "Open one of each: Mystery, Booster, Gold, Japanese and Wildcard.", "packTypes", 5, 50, 300),
+  M("Packs", "booster-10", "Booster Binge", "Open 10 paid Booster Packs.", "pack:prism", 10, 75, 400),
+  M("Packs", "gold-10", "Gold Standard", "Open 10 paid Gold Packs.", "pack:gold", 10, 100, 500),
+  M("Packs", "japanese-10", "Import Fan", "Open 10 paid Japanese Packs.", "pack:ember", 10, 75, 400),
+  ...tiers("Pulls", "epic", "epic", [
+    ["epic-1", "Epic Find", "Pull an Epic tier card from a paid pack.", 1, 25, 150],
+    ["epic-10", "Epic Hoard", "Pull 10 Epic tier cards.", 10, 100, 500],
+  ]),
+  ...tiers("Pulls", "legendary", "legendary", [
+    ["legendary-1", "Legend Hunter", "Pull a Legendary tier card.", 1, 50, 250],
+    ["legendary-5", "Legend Collector", "Pull 5 Legendary tier cards.", 5, 150, 750],
+    ["legendary-25", "Living Legend", "Pull 25 Legendary tier cards.", 25, 400, 2000],
+  ]),
+  ...tiers("Pulls", "vintage", "vintage", [
+    ["vintage-1", "Old School", "Pull a vintage card from a paid pack.", 1, 25, 150],
+    ["vintage-10", "Time Traveler", "Pull 10 vintage cards.", 10, 100, 500],
+  ]),
+  M("Pulls", "japanese-pulls-25", "Across the Sea", "Pull 25 Japanese cards from paid packs.", "japanese", 25, 75, 400),
+  ...tiers("Daily", "streak", "streak", [
+    ["streak-3", "Warming Up", "Reach a 3-day Daily Rewards streak.", 3, 10, 0],
+    ["streak-7", "On a Roll", "Reach a 7-day Daily Rewards streak.", 7, 50, 250],
+    ["streak-14", "Two Weeks Strong", "Reach a 14-day Daily Rewards streak.", 14, 50, 0],
+    ["streak-30", "Dedicated", "Reach a 30-day Daily Rewards streak.", 30, 150, 750],
+    ["streak-60", "Unstoppable", "Reach a 60-day Daily Rewards streak.", 60, 150, 0],
+    ["streak-100", "Centurion Streak", "Reach a 100-day Daily Rewards streak.", 100, 250, 0],
+  ]),
+  ...tiers("Daily", "spins", "spins", [
+    ["spins-10", "Spinner", "Spin 10 Daily Spins.", 10, 10, 0],
+    ["spins-100", "Wheel Master", "Spin 100 Daily Spins.", 100, 50, 0],
+  ]),
+  M("Daily", "spin-card", "Lucky Spin", "Win a card from a Daily Spin.", "spinCards", 1, 25, 0),
+  ...tiers("Levels", "level", "level", [
+    ["level-5", "Collector Rank", "Reach Level 5.", 5, 0, 100],
+    ["level-10", "Curator Rank", "Reach Level 10.", 10, 0, 250],
+    ["level-20", "Archivist Rank", "Reach Level 20.", 20, 0, 500],
+    ["level-30", "Vaultkeeper Rank", "Reach Level 30.", 30, 0, 1000],
+    ["level-40", "Legend Rank", "Reach Level 40.", 40, 0, 1500],
+    ["level-50", "Mythic Rank", "Reach Level 50.", 50, 0, 2500],
+  ]),
+  ...tiers("Vault", "ship", "shipped", [
+    ["first-ship", "Mail Day", "Get your first shipment of cards sent to you.", 1, 25, 100],
+    ["ship-5", "Regular Mail", "Get 5 shipments of cards sent to you.", 5, 75, 300],
+    ["ship-25", "Postmaster", "Get 25 shipments of cards sent to you.", 25, 200, 800],
+  ]),
+  ...tiers("Vault", "sellback", "sellbacks", [
+    ["sellback-1", "Quick Flip", "Sell back a card for Cardbits.", 1, 10, 50],
+    ["sellback-10", "Trader", "Sell back 10 cards for Cardbits.", 10, 50, 250],
+    ["sellback-50", "Deal Maker", "Sell back 50 cards for Cardbits.", 50, 100, 500],
+    ["sellback-250", "Market Maker", "Sell back 250 cards for Cardbits.", 250, 300, 1500],
+  ]),
+  ...tiers("Vault", "vault", "vault", [
+    ["vault-25", "Binder Builder", "Keep 25 cards in My Vault at once.", 25, 50, 250],
+    ["vault-100", "Vault Hoarder", "Keep 100 cards in My Vault at once.", 100, 150, 600],
+  ]),
+  ...tiers("Vault", "wants", "wants", [
+    ["want-1", "Wishful", "Save a card to your Want List.", 1, 10, 50],
+    ["want-10", "Wish Lister", "Save 10 cards to your Want List.", 10, 15, 0],
+  ]),
+  M("Shop", "topup-1", "Powered Up", "Buy Cardbits for the first time.", "topups", 1, 25, 150),
+  ...tiers("Shop", "singles", "singles", [
+    ["single-1", "Card Shopper", "Buy a single from the Card Shop.", 1, 15, 100],
+    ["singles-10", "Shop Regular", "Buy 10 singles from the Card Shop.", 10, 75, 300],
+  ]),
+  M("Shop", "sparkshop-1", "Spark Redeemer", "Get a card in the Spark Shop.", "sparkShop", 1, 25, 0),
+  M("Shop", "pass-1", "Pack Pass Member", "Start a Pack Pass plan.", "pass", 1, 50, 250),
+  ...tiers("Shop", "referrals", "referrals", [
+    ["referral-1", "Recruiter", "Invite a friend who signs up and finishes the referral hold.", 1, 50, 250],
+    ["referral-5", "Ambassador", "Invite 5 friends who finish the referral hold.", 5, 150, 750],
+  ]),
+  M("Community", "username", "Name Tag", "Pick your username.", "username", 1, 5, 0),
+  M("Community", "icon", "New Look", "Pick an icon color or a BitBot icon on Rewards.", "icon", 1, 5, 0),
+  ...tiers("Community", "friends", "friends", [
+    ["friend-1", "New Friend", "Add a friend.", 1, 10, 0],
+    ["friends-5", "Squad Up", "Have 5 friends.", 5, 25, 0],
+  ]),
+  ...tiers("Community", "trades", "trades", [
+    ["trade-1", "First Trade", "Complete a card trade with a friend.", 1, 15, 0],
+    ["trades-10", "Trade Master", "Complete 10 card trades.", 10, 50, 0],
+  ]),
+  ...tiers("Community", "chat", "chat", [
+    ["chat-10", "Chatterbox", "Send 10 messages in chat.", 10, 10, 0],
+    ["chat-100", "Town Crier", "Send 100 messages in chat.", 100, 25, 0],
+  ]),
+  M("Community", "react-10", "Hype Squad", "React to 10 chat messages or pulls with an emote.", "reactions", 10, 10, 0),
+  M("Community", "discord-link", "Linked Up", "Link your Discord account from My Account.", "discord", 1, 15, 0),
+  // Click-only (Trevor: outside actions can't be verified): opening the link completes the mission.
+  M("Follow", "follow-instagram", "Insta Fan", "Follow Cardbit on Instagram.", "click", 1, 10, 0, "Insta Fan", { href: "https://www.instagram.com/cardbitshop" }),
+  M("Follow", "follow-facebook", "Facebook Fan", "Follow Cardbit on Facebook.", "click", 1, 10, 0, "Facebook Fan", { href: "https://www.facebook.com/cardbitshop" }),
+  M("Follow", "join-discord", "Discord Member", "Join the Cardbit Discord server.", "click", 1, 10, 0, "Discord Member", { href: "https://discord.gg/F9Z6jbgj4Y" }),
+
+  // ---- Achievements (Pokédex) ----
+  ...tiers("Pokédex", "dex", "dex", [
+    ["dex-1", "First Entry", "Register your first Pokémon in your Pokédex.", 1, 10, 50],
+    ["dex-10", "Rookie Researcher", "Register 10 Pokémon in your Pokédex.", 10, 25, 100],
+    ["dex-25", "Researcher", "Register 25 Pokémon in your Pokédex.", 25, 50, 250],
+    ["dex-50", "Field Notes", "Register 50 Pokémon in your Pokédex.", 50, 100, 400],
+    ["dex-100", "Field Expert", "Register 100 Pokémon in your Pokédex.", 100, 150, 750],
+    ["dex-151", "Survey Lead", "Register 151 Pokémon in your Pokédex.", 151, 200, 1000],
+    ["dex-250", "Professor", "Register 250 Pokémon in your Pokédex.", 250, 300, 1500],
+    ["dex-400", "Senior Professor", "Register 400 Pokémon in your Pokédex.", 400, 400, 2000],
+    ["dex-500", "Dex Scholar", "Register 500 Pokémon in your Pokédex.", 500, 500, 2500],
+    ["dex-750", "Dex Master", "Register 750 Pokémon in your Pokédex.", 750, 750, 3500],
+    ["dex-1025", "Living Dex", `Register all ${n(1025)} Pokémon in your Pokédex.`, 1025, 1500, 7500],
+  ]),
+  ...GENERATIONS.flatMap((g): Mission[] => {
+    const size = g.to - g.from + 1;
+    return [
+      M("Regions", `gen-${g.gen}-25`, `${g.region} Explorer`, `Register 25 Pokémon from Gen ${g.gen} (${g.region}).`, `gen:${g.gen}`, 25, 50, 200, `${g.region} Explorer`, { chain: `gen-${g.gen}` }),
+      M("Regions", `gen-${g.gen}-all`, `${g.region} Complete`, `Register all ${size} Pokémon from Gen ${g.gen} (${g.region}).`, `gen:${g.gen}`, size, 500, 2500, `${g.region} Champion`, { chain: `gen-${g.gen}` }),
+    ];
+  }),
   ...COLLECTIONS.map((c): Mission => ({
     id: "collection-" + c.id, group: "Collections", title: c.title, detail: `Collect every Pokémon in ${c.title}: any card of each counts.`,
     metric: `collection:${c.id}`, goal: c.dex.length, xp: 75, sparks: 300, badge: c.badge,
@@ -41,24 +183,66 @@ const SHIPPED = ["IN_TRANSIT", "DELIVERED", "LABEL_PURCHASED"];
 
 async function metrics(db: PrismaClient, customerId: string) {
   await syncDex(db, customerId);
-  const openings = await db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 } }, select: { id: true } });
+  const openings = await db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 } }, select: { id: true, packId: true } });
   const ids = openings.map((o) => o.id);
-  const [profile, shipped, sellbacks, legendary, wants, dex] = await Promise.all([
-    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { bestStreak: true, streak: true } }),
+  const byPack = new Map<string, number>();
+  for (const o of openings) byPack.set(o.packId, (byPack.get(o.packId) ?? 0) + 1);
+  const pulled = ids.length
+    ? await db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { pulledTier: true, language: true, era: true, setName: true } })
+    : [];
+  const [profile, customer, shipped, sellbacks, wants, dex, spins, spinCards, vault, topups, singles, sparkShop, pass, referrals, friends, trades, chat, chatReacts, pullReacts, discord] = await Promise.all([
+    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { bestStreak: true, streak: true, xp: true, iconId: true, iconColor: true } }),
+    db.siteCustomer.findUnique({ where: { id: customerId }, select: { username: true } }),
     db.siteShipment.count({ where: { customerId, status: { in: SHIPPED } } }),
     db.siteLedger.count({ where: { customerId, kind: "BUYBACK", delta: { gt: 0 } } }),
-    ids.length ? db.siteCopy.count({ where: { openingId: { in: ids }, pulledTier: "Legendary" } }) : 0,
     db.siteWant.count({ where: { customerId } }),
     dexView(db, customerId),
+    db.cardbitSpin.count({ where: { shop: SITE_SHOP, customerId } }),
+    db.cardbitSpin.count({ where: { shop: SITE_SHOP, customerId, prizeKind: "card" } }),
+    db.siteCopy.count({ where: { ownerId: customerId, status: "VAULTED", demo: false } }),
+    db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }),
+    db.siteLedger.count({ where: { customerId, kind: "SINGLE", delta: { lt: 0 } } }),
+    db.cardbitSparkTxn.count({ where: { shop: SITE_SHOP, customerId, kind: "shop", delta: { lt: 0 } } }),
+    db.siteSubscriptionPayment.count({ where: { customerId, status: "CREDITED" } }),
+    db.siteReferral.count({ where: { referrerId: customerId, status: "PAID" } }),
+    db.siteFriend.count({ where: { status: "accepted", OR: [{ aId: customerId }, { bId: customerId }] } }),
+    db.siteTrade.count({ where: { status: "completed", OR: [{ fromId: customerId }, { toId: customerId }] } }),
+    db.siteChatMessage.count({ where: { customerId, deletedAt: null, emote: null } }),
+    db.siteChatReaction.count({ where: { customerId } }),
+    db.sitePullReaction.count({ where: { customerId } }),
+    db.siteDiscordLink.count({ where: { customerId } }),
   ]);
   const value = (m: Metric): number => {
     if (m === "packs") return ids.length;
+    if (m === "packTypes") return PACK_TYPES.filter(([id]) => byPack.has(id)).length;
+    if (m.startsWith("pack:")) return byPack.get(m.slice(5)) ?? 0;
     if (m === "streak") return Math.max(profile?.bestStreak ?? 0, profile?.streak ?? 0);
     if (m === "shipped") return shipped;
     if (m === "sellbacks") return sellbacks;
-    if (m === "legendary") return legendary;
+    if (m === "legendary") return pulled.filter((c) => c.pulledTier === "Legendary").length;
+    if (m === "epic") return pulled.filter((c) => c.pulledTier === "Epic").length;
+    if (m === "vintage") return pulled.filter((c) => eraOf(c) === "Vintage").length;
+    if (m === "japanese") return pulled.filter((c) => c.language.toLowerCase() === "japanese").length;
     if (m === "wants") return wants;
     if (m === "dex") return dex.count;
+    if (m === "spins") return spins;
+    if (m === "spinCards") return spinCards;
+    if (m === "level") return levelForXp(profile?.xp ?? 0);
+    if (m === "vault") return vault;
+    if (m === "topups") return topups;
+    if (m === "singles") return singles;
+    if (m === "sparkShop") return sparkShop;
+    if (m === "pass") return pass;
+    if (m === "referrals") return referrals;
+    if (m === "username") return customer?.username ? 1 : 0;
+    if (m === "icon") return profile?.iconId || profile?.iconColor ? 1 : 0;
+    if (m === "friends") return friends;
+    if (m === "trades") return trades;
+    if (m === "chat") return chat;
+    if (m === "reactions") return chatReacts + pullReacts;
+    if (m === "discord") return discord;
+    if (m === "click") return 0;
+    if (m.startsWith("gen:")) return dex.gens.find((g) => g.gen === Number(m.slice(4)))?.have ?? 0;
     const c = dex.collections.find((x) => "collection:" + x.id === m);
     return c ? c.have : 0;
   };
@@ -66,13 +250,13 @@ async function metrics(db: PrismaClient, customerId: string) {
 }
 
 export async function missionsView(db: PrismaClient, customerId: string) {
-  const [{ value, dex }, claims] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } })]);
+  const [{ value, dex }, claims, period] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const missions = MISSIONS.map((m) => {
     const progress = Math.min(value(m.metric), m.goal);
     const c = claimed.get(m.id);
     return {
-      id: m.id, group: m.group, title: m.title, detail: m.detail, goal: m.goal, progress,
+      id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
       xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
       emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
@@ -81,7 +265,8 @@ export async function missionsView(db: PrismaClient, customerId: string) {
   });
   return {
     missions,
-    ready: missions.filter((m) => m.state === "ready").length,
+    period, // Daily and Weekly missions (Dec 4 2026), shown at the top of Missions
+    ready: missions.filter((m) => m.state === "ready").length + period.missions.filter((m) => m.state === "ready").length,
     badges: missions.filter((m) => m.state === "claimed").map((m) => ({ id: m.id, badge: m.badge, art: m.art, at: m.claimedAt })),
     dex,
   };
@@ -93,12 +278,19 @@ export class MissionError extends Error {
 
 /** Claim a finished mission once. Pays XP and Sparks in one transaction; a repeat claim returns the first result. */
 export async function claimMission(db: PrismaClient, customerId: string, missionId: string) {
+  if (isPeriodMission(missionId)) {
+    try { return await claimPeriodMission(db, customerId, missionId); }
+    catch (e) { const x = e as { code?: string; status?: number; message: string }; if (x.code) throw new MissionError(x.code, x.message, x.status); throw e; }
+  }
   const m = MISSIONS.find((x) => x.id === missionId);
   if (!m) throw new MissionError("unknown", "That mission doesn't exist.", 404);
   const done = await db.siteMissionClaim.findUnique({ where: { customerId_missionId: { customerId, missionId } } });
   if (done) return { already: true, xp: done.xp, sparks: done.sparks, badge: m.badge };
-  const { value } = await metrics(db, customerId);
-  if (value(m.metric) < m.goal) throw new MissionError("not_done", "Finish this mission first.");
+  // Click-only missions (outside actions we can't check) complete when the collector opens the link.
+  if (m.metric !== "click") {
+    const { value } = await metrics(db, customerId);
+    if (value(m.metric) < m.goal) throw new MissionError("not_done", "Finish this mission first.");
+  }
   const xp = siteLevelsOn() ? m.xp : 0;
   const sparks = siteSparksOn() ? m.sparks : 0;
   try {
@@ -128,9 +320,9 @@ export async function badgesOf(db: PrismaClient, customerId: string) {
   const claims = await db.siteMissionClaim.findMany({ where: { customerId }, orderBy: { claimedAt: "asc" } });
   return claims.flatMap((c) => {
     const m = MISSIONS.find((x) => x.id === c.missionId);
-    return m ? [{ id: m.id, badge: m.badge, group: m.group, art: badgeArt(m.id), at: c.claimedAt.toISOString() }] : [];
+    return m ? [{ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id), at: c.claimedAt.toISOString() }] : [];
   });
 }
 
 /** Every badge in display order, for the collector profile's Badge Case (earned ones are filled in from badgesOf). */
-export const BADGE_CASE = MISSIONS.map((m) => ({ id: m.id, badge: m.badge, group: m.group, art: badgeArt(m.id) }));
+export const BADGE_CASE = MISSIONS.map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));

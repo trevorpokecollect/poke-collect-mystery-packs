@@ -31,6 +31,7 @@
 <g filter="url(#em)"><g transform="translate(80 80) scale(1.05) translate(-60 -60)"><circle cx="54" cy="54" r="18" fill="none" stroke="url(#ig)" stroke-width="7"/><path fill="none" stroke="url(#ig)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M68 68l16 16"/><circle cx="48" cy="48" r="5" fill="#ffffff80"/></g></g>
 <g clip-path="url(#cf)"><ellipse cx="80" cy="50" rx="50" ry="30" fill="url(#gs)"/></g>
 <g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+
 </g>
 
 </svg>

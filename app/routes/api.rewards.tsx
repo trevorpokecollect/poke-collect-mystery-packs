@@ -6,7 +6,7 @@ import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { LevelError, dailyCheckIn, rewardsView, setAvatar } from "../lib/cardbit-levels.server";
-import { SpinError, dailySpin } from "../lib/cardbit-spinner.server";
+import { SpinError, dailySpin, spinStreakView } from "../lib/cardbit-spinner.server";
 import { AGE_REQUIRED, ageConfirmed, confirmAge } from "../lib/cardbit-age.server";
 import { PlayPaused, assertNotPaused } from "../site/play/limits.server";
 import { activeTier } from "../site/play/subscriptions.server";
@@ -43,7 +43,9 @@ async function viewWithClub(customerId: string) {
     select: { sleeveId: true, revealFx: true },
   });
   // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
-  return { ...view, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
+  const spinStreak = view.features.spinner && view.sparks ? await spinStreakView(db, SITE_SHOP, customerId) : null;
+  return { ...view, spinStreak, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -75,7 +77,7 @@ export async function action({ request }: ActionFunctionArgs) {
       if (ip && (await spinOverVpn(ip))) return json({ error: "Turn Off Your VPN or Proxy to Use Daily Spins.", code: "VPN_BLOCKED" }, 403);
       const spin = await dailySpin(db, SITE_SHOP, customer.id, input.tier, new Date(), { ip });
       return json({
-        result: { tier: spin.tier, prizeKind: spin.prizeKind, amount: spin.amount, card: spin.card, replay: spin.replay },
+        result: { tier: spin.tier, prizeKind: spin.prizeKind, amount: spin.amount, card: spin.card, replay: spin.replay, spinStreak: spin.spinStreak },
         ...(await viewWithClub(customer.id)),
       });
     }

@@ -31,6 +31,7 @@
 <g filter="url(#em)"><g transform="translate(80 82) scale(1) translate(-60 -60)"><g fill="url(#ig)"><rect x="30" y="38" width="30" height="44" rx="4" transform="rotate(-12 45 60)" opacity=".55"/><rect x="45" y="34" width="30" height="46" rx="4" opacity=".8"/><rect x="58" y="38" width="30" height="44" rx="4" transform="rotate(12 73 60)"/></g></g></g>
 <g clip-path="url(#cf)"><ellipse cx="80" cy="50" rx="50" ry="30" fill="url(#gs)"/></g>
 <g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+
 </g>
 
 </svg>

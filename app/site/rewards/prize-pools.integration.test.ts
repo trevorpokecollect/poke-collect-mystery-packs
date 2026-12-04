@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { receiveSiteIntake } from "../core/stock.server";
 import { DONOR_MIN_PACKS, publishRestock, runAutoRestock, savePackEv, stageRestock, stagedRestocks, ruleBreak, fillTargets } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
-import { dailySpin, SITE_SPIN_TABLE_KEY } from "../../lib/cardbit-spinner.server";
+import { dailySpin, SITE_SPIN_TABLE_KEY, spinStreakBonus, spinStreakView } from "../../lib/cardbit-spinner.server";
 import { rollAmount, fallbackSlice, displayOdds } from "../../lib/cardbit-spinner";
 import { siteSparkPrice } from "../../lib/cardbit-sparks";
 import { redeemSparkCard, sparkShopCards, SparkShopError } from "./spark-shop.server";
@@ -180,6 +180,28 @@ describe.skipIf(!url)("prize pools", () => {
     expect(view.updatedAt).not.toBeNull();
     await expect(saveSiteSpinTier(db, "basic", [{ kind: "xp", min: 5, weight: 1 }, { kind: "sparks", min: 5, weight: 1 }])).rejects.toThrow(SpinTableError);
     await expect(saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 1 }, { kind: "sparks", min: 50, max: 10, weight: 1 }])).rejects.toThrow(/minimum at or below/);
+  });
+
+  it("Spin Streaks: back-to-back spin days pay bonus Sparks on day 3 and day 7, once a day, never on replays", async () => {
+    await saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 0 }, { kind: "sparks", min: 1, weight: 0 }, { kind: "xp", min: 5, weight: 1 }]);
+    const bonus = async () => (await db.cardbitSparkTxn.findMany({ where: { shop: SHOP, customerId: customer.id, kind: "spin-streak" }, orderBy: { createdAt: "asc" } })).map((t) => t.delta);
+    const day = (n: number) => new Date(Date.UTC(2027, 0, 10 + n, 18));
+    for (let n = 1; n <= 7; n++) {
+      const r = await dailySpin(db as never, SHOP, customer.id, "basic", day(n));
+      expect(r.spinStreak).toEqual({ days: n, sparks: n === 3 ? 25 : n === 7 ? 100 : 0 });
+      const again = await dailySpin(db as never, SHOP, customer.id, "basic", day(n)); // refresh / replay
+      expect(again.replay).toBe(true);
+    }
+    expect(await bonus()).toEqual([25, 100]);
+    expect(spinStreakBonus(10)).toBe(25);
+    expect(spinStreakBonus(14)).toBe(100);
+    expect(spinStreakBonus(8)).toBe(0);
+    // Miss a day: the streak starts over (and the view says what's next).
+    const r = await dailySpin(db as never, SHOP, customer.id, "basic", day(9));
+    expect(r.spinStreak).toEqual({ days: 1, sparks: 0 });
+    expect(await spinStreakView(db as never, SHOP, customer.id, day(9))).toMatchObject({ days: 1, spunToday: true, nextDay: 3, nextSparks: 25, inDays: 2 });
+    expect(await spinStreakView(db as never, SHOP, customer.id, day(10))).toMatchObject({ days: 1, spunToday: false, nextDay: 3, inDays: 1 });
+    expect(await bonus()).toEqual([25, 100]);
   });
 
   it("Spark Shop: lists at 5 Sparks per Cardbit, redeems once per request, refuses short balances and changed prices", async () => {

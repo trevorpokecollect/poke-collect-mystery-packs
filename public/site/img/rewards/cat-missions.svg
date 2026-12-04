@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<defs>
+<radialGradient id="tile" cx="30%" cy="22%" r="90%"><stop offset="0" stop-color="#1f5a63"/><stop offset=".6" stop-color="#0d2a30"/><stop offset="1" stop-color="#071518"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ffcff"/><stop offset=".5" stop-color="#00c9c4"/><stop offset="1" stop-color="#0a6a72"/></linearGradient>
+<radialGradient id="ring" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#e9ffff"/><stop offset=".55" stop-color="#5ff3ee"/><stop offset="1" stop-color="#009e9a"/></radialGradient>
+<radialGradient id="bull" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#fff1d6"/><stop offset=".5" stop-color="#ffb65c"/><stop offset="1" stop-color="#c46a12"/></radialGradient>
+<linearGradient id="shaft" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9c6d6"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-color="#000" flood-opacity=".55"/></filter>
+</defs>
+<rect x="3" y="3" width="58" height="58" rx="15" fill="url(#tile)" stroke="url(#rim)" stroke-width="2"/>
+<g filter="url(#sh)">
+<circle cx="29" cy="35" r="19" fill="url(#ring)"/>
+<circle cx="29" cy="35" r="14" fill="#0b2b30"/>
+<circle cx="29" cy="35" r="10.5" fill="url(#ring)"/>
+<circle cx="29" cy="35" r="6.5" fill="#0b2b30"/>
+<circle cx="29" cy="35" r="4.4" fill="url(#bull)"/>
+<path d="M30 34L49 15" stroke="url(#shaft)" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M47 11l3 5 5 3-5 1.5-4.5 4.5-1.5-5z" fill="#ffb65c" stroke="#7a3e05" stroke-width=".8" stroke-linejoin="round"/>
+<path d="M28.5 35.5l4-1.2-1.2 4z" fill="#e9eef5"/>
+</g>
+<path d="M18 6h28a12 12 0 0 1 12 10v2H6v-2A12 12 0 0 1 18 6z" fill="url(#gloss)"/>
+</svg>

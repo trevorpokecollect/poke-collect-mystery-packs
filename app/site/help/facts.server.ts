@@ -6,7 +6,8 @@ import type { PrismaClient } from "@prisma/client";
 import { ICONS, MAX_LEVEL, RANKS, SPINNER_TIERS, XP_RULES, xpForLevel } from "../../lib/cardbit-levels";
 import { SPARK_RATE_PERCENT, SPARKS_PER_CARDBIT } from "../../lib/cardbit-sparks";
 import { STREAK_CARD_BONUS } from "../../lib/cardbit-spinner";
-import { SPIN_ACCOUNTS_PER_IP } from "../../lib/cardbit-spinner.server";
+import { SPIN_ACCOUNTS_PER_IP, SPIN_STREAK } from "../../lib/cardbit-spinner.server";
+import { MISSIONS } from "../engage/missions.server";
 import { PLAN } from "../play/plan-brand";
 import { COOL_OFF_HOURS, EXCLUSION_MONTHS, RAISE_DELAY_MS } from "../play/limits.server";
 import { SHUFFLE_HOW } from "../play/shuffle-copy";
@@ -64,7 +65,13 @@ export function siteFacts(plansOpen: boolean): string {
     "- Prizes can be a real card from that spin's own prize pool, Sparks, or XP; some Sparks and XP prizes are a range (like 25 to 50 Sparks). The exact odds for each spin are shown on the Rewards page under What You Can Win; send people there rather than quoting numbers.",
     `- Check-in streak: each day in a row adds ${STREAK_CARD_BONUS.perDay * 100}% to the chance of a card prize, up to ${STREAK_CARD_BONUS.maxDays} days (+${Math.round(STREAK_CARD_BONUS.perDay * STREAK_CARD_BONUS.maxDays * 100)}%). Missing a day resets it. The streak bonus applies ONLY to Daily Spins: it never changes pack odds, pack pulls, the Spark Shop or any other prize.`,
     `- Online spins: up to ${SPIN_ACCOUNTS_PER_IP} accounts can spin from one internet connection (IP address) per Cardbit day, and spins are blocked over a VPN, proxy or Tor (turn it off and try again). Shared Wi-Fi with more accounts: spin the next day or use mail-in. Mail-In spins aren't affected.`,
+    `- Spin Streak (since December 4, 2026): spinning on back-to-back Cardbit days (any one spin counts, Mail-In too) adds bonus Sparks with the first spin of the day: ${SPIN_STREAK.map((b) => `${b.sparks} on day ${b.day}`).join(" and ")}, repeating every 7 days while the streak lasts. A day without a spin ends it. It's separate from the check-in streak and never changes spin odds.`,
     "- No purchase necessary; the Official Rules describe the free mail-in method.",
+    "",
+    "## Missions, Achievements and Badges (cardbit.com/rewards, since December 4, 2026)",
+    `- The Rewards page has three buttons: Missions (things you do: packs, pulls, streaks, levels, vault, shop, community, following Cardbit), Achievements (Pokédex goals: milestones, the 9 regions and themed collections) and Badges (the full Badge Case). There are ${MISSIONS.length} in all, each with its own badge.`,
+    "- Each pays its XP once, plus a few Sparks only when it takes paid activity or a confirmed payment. Free ones (username, icon, friends, trades, chat, reactions, Discord, following Cardbit, Daily Spins, Want List, Spark Shop) pay XP and a badge only. Follow and Join missions can't be checked, so opening the link completes them. Tap Claim when a goal is done; claiming twice never pays twice.",
+    "- Daily and Weekly Missions sit at the top of Missions: Daily resets at midnight Central, Weekly runs Monday to Sunday Central. Daily: Check In (5 XP), Spin Once (5 XP), Open a Pack (10 XP + 25 Sparks), Daily Sweep for all three (25 Sparks). Weekly: 10 paid packs (50 XP + 150 Sparks), check in on 5 days (25 XP), 3 new Pokédex entries (25 XP + 100 Sparks), sell back 5 cards (20 XP + 50 Sparks). Each is claimed once per day or week; no badges. Demo Openings never count.",
     "",
     "## Weekly Leaderboard (cardbit.com/leaderboard)",
     "- Every Cardbit spent on packs is 1 point. The top 10 each week win Cardbits. The week runs Monday 12:00 AM to Sunday 11:59 PM Central. Free spins and free openings don't count; refunded openings are removed. Prizes are added to winners' balances after the week is reviewed.",

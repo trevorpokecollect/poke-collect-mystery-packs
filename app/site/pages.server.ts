@@ -171,7 +171,7 @@ export function collectorPage(p: CollectorView | null): string {
     const socialRow = social || block ? `<div class="cbcp-social" data-profile-social>${social}${block}<p data-social-status role="status"></p></div>` : "";
     // Badge Case (Trevor, Dec 1 2026): every badge has its own collectible art; earned ones shine, the rest wait as locked silhouettes.
     const earned = new Map(p.badges.map((b) => [b.id, b]));
-    const caseGroups = [["Themed Collections", ["Collections"]], ["Pokédex Milestones", ["Pokédex"]], ["Achievements", ["Packs", "Daily", "Vault"]]] as const;
+    const caseGroups = [["Themed Collections", ["Collections"]], ["Pokédex Milestones", ["Pokédex"]], ["Pokédex Regions", ["Regions"]], ["Packs and Pulls", ["Packs", "Pulls"]], ["Daily and Levels", ["Daily", "Levels"]], ["Vault and Shop", ["Vault", "Shop"]], ["Community", ["Community", "Follow"]]] as const;
     const slot = (b: (typeof BADGE_CASE)[number]) => {
       const got = earned.get(b.id);
       const when = got ? new Date(got.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) : "";

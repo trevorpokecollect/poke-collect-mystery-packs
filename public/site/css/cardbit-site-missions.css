@@ -200,3 +200,63 @@
   #cardbit-store .dx-entry-no { font-size:11px; padding:2px 5px; }
   #cardbit-store .dx-slots { grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); }
 }
+
+/* Category buttons on Rewards (Trevor, Dec 4 2026): Missions / Achievements / Badges. */
+#cardbit-store .cbms-cats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0 6px; }
+#cardbit-store .cbms-cat { position:relative; font:inherit; appearance:none; box-sizing:border-box; width:100%; display:grid; gap:4px; justify-items:start; min-height:64px; padding:12px 14px; text-align:left; border:1px solid var(--ms-line); border-radius:14px; background:var(--ms-high); color:#f2f7f7; cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
+#cardbit-store .cbms-cat:hover { border-color:rgba(0,230,225,.5); }
+#cardbit-store .cbms-cat[aria-pressed="true"] { border-color:var(--ms-cyan); background:linear-gradient(180deg,rgba(0,230,225,.16),rgba(0,230,225,.04)),var(--ms-high); box-shadow:0 0 0 1px rgba(0,230,225,.35), 0 10px 24px -14px rgba(0,230,225,.6); }
+#cardbit-store .cbms-cat-l { font:800 17px/1.1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-l { color:var(--ms-cyan); }
+#cardbit-store .cbms-cat-n { color:var(--ms-muted); font:700 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+#cardbit-store .cbms-cat-ready { position:absolute; top:10px; right:10px; padding:3px 8px; border-radius:99px; background:var(--ms-apricot); color:#2a1700; font:800 11px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbms-note { margin:-2px 0 8px; color:var(--ms-muted); font-size:13px; }
+.cbms-go { text-decoration:none !important; white-space:nowrap; }
+.cbms-earned { margin-top:14px; border-top:1px solid var(--ms-line); padding-top:10px; }
+.cbms-earned summary { cursor:pointer; color:var(--ms-apricot); font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; padding:6px 0; }
+.cbms-earned .cbms-list { margin-top:8px; }
+.cbms-seg { margin:4px 0 12px; }
+.cbms-seg button { min-height:38px; padding:8px 14px; border:0; background:transparent; color:var(--ms-muted); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; cursor:pointer; }
+.cbms-seg button[aria-pressed="true"] { background:var(--ms-cobalt); color:#fff; }
+.cbms.cbms .cbms-seg { display:inline-flex; border:1px solid var(--ms-line); border-radius:10px; overflow:hidden; }
+@media (max-width:640px) {
+  #cardbit-store .cbms-cats { gap:6px; }
+  #cardbit-store .cbms-cat { min-height:58px; padding:10px 8px; justify-items:center; text-align:center; }
+  #cardbit-store .cbms-cat-l { font-size:14.5px; }
+  #cardbit-store .cbms-cat-n { font-size:11px; }
+  #cardbit-store .cbms-cat-ready { position:static; margin-top:2px; font-size:10.5px; }
+  #cardbit-store .cbms .bcase { padding:12px; }
+}
+@media (prefers-reduced-motion:reduce) { .cbms-cat { transition:none; } }
+
+#cardbit-store .cbms-status:empty { min-height:0; margin:0; }
+#cardbit-store .cbms-cats + .cbms-status:empty + .cbms-panel .cbms-group:first-child h3 { margin-top:14px; }
+/* Category button icons (Trevor, Dec 4 2026): public/site/img/rewards/cat-<id>.svg */
+#cardbit-store .cbms-cat { grid-template-columns:52px 1fr; align-items:center; column-gap:12px; }
+#cardbit-store .cbms-cat-i { width:52px; height:52px; display:block; filter:saturate(.75) brightness(.9); transition:filter .15s, transform .15s; }
+#cardbit-store .cbms-cat:hover .cbms-cat-i, #cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-i { filter:none; transform:scale(1.05); }
+#cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-i { filter:drop-shadow(0 0 8px rgba(0,230,225,.45)); }
+#cardbit-store .cbms-cat-t { display:grid; gap:4px; min-width:0; }
+@media (max-width:640px) {
+  #cardbit-store .cbms-cat { grid-template-columns:1fr; justify-items:center; row-gap:6px; padding:10px 6px; }
+  #cardbit-store .cbms-cat-i { width:42px; height:42px; }
+  #cardbit-store .cbms-cat-t { justify-items:center; }
+}
+@media (prefers-reduced-motion:reduce) { #cardbit-store .cbms-cat-i { transition:none; } #cardbit-store .cbms-cat:hover .cbms-cat-i { transform:none; } }
+/* Daily & Weekly missions (Trevor, Dec 4 2026) */
+#cardbit-store .cbms-period { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0 8px; }
+#cardbit-store .cbms-pcol { padding:14px; border-radius:16px; border:1px solid rgba(0,230,225,.3); background:linear-gradient(180deg,rgba(0,230,225,.08),transparent 60%),var(--ms-high); }
+#cardbit-store .cbms-pcol.is-weekly { border-color:rgba(255,182,92,.35); background:linear-gradient(180deg,rgba(255,182,92,.08),transparent 60%),var(--ms-high); }
+#cardbit-store .cbms-phead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+#cardbit-store .cbms-phead h3 { margin:0; font:800 18px/1.1 'Cardbit Outfit',system-ui,sans-serif; color:var(--ms-cyan); }
+#cardbit-store .cbms-pcol.is-weekly .cbms-phead h3 { color:var(--ms-apricot); }
+#cardbit-store .cbms-phead span { color:var(--ms-muted); font:700 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+#cardbit-store .cbms-plist { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+#cardbit-store .cbms-pitem { display:grid; grid-template-columns:14px 1fr auto; gap:10px; align-items:center; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.22); border:1px solid transparent; }
+#cardbit-store .cbms-pitem.is-ready { border-color:var(--ms-apricot); }
+#cardbit-store .cbms-pitem.is-claimed { opacity:.7; }
+#cardbit-store .cbms-pdot { width:12px; height:12px; border-radius:50%; border:2px solid var(--ms-line); }
+#cardbit-store .cbms-pitem.is-ready .cbms-pdot { border-color:var(--ms-apricot); background:rgba(255,182,92,.3); }
+#cardbit-store .cbms-pitem.is-claimed .cbms-pdot { border-color:var(--ms-cyan); background:var(--ms-cyan); }
+#cardbit-store .cbms-pitem h4 { font-size:14.5px; }
+@media (max-width:760px) { #cardbit-store .cbms-period { grid-template-columns:1fr; } }
