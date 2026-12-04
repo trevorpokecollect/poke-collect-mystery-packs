@@ -31,6 +31,7 @@
 <g filter="url(#em)"><g transform="translate(80 80) scale(1.08) translate(-60 -60)"><g fill="url(#ig)"><path d="M34 90V52l10-16 10 16v38z"/><path d="M66 90V44l10-16 10 16v46z"/></g><g fill="#0005"><rect x="41" y="60" width="6" height="8" rx="2"/><rect x="73" y="54" width="6" height="8" rx="2"/><rect x="73" y="70" width="6" height="8" rx="2"/></g><path fill="none" stroke="url(#ig)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M28 92h64"/></g></g>
 <g clip-path="url(#cf)"><ellipse cx="80" cy="50" rx="50" ry="30" fill="url(#gs)"/></g>
 <g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+
 </g>
 
 </svg>

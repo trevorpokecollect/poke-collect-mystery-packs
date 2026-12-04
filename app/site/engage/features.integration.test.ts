@@ -141,6 +141,30 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await markNoticesRead(db, me.id)).toBe(1);
   });
 
+  it("Dec 4 missions: new metrics count, click-only missions pay XP once and no Sparks, free missions never pay Sparks", async () => {
+    await openOne("Pikachu", "fx:m1");
+    let view = await missionsView(db, me.id);
+    const get = (id: string) => view.missions.find((m) => m.id === id)!;
+    expect(get("open-cobalt")).toMatchObject({ state: "ready", cat: "Missions", group: "Packs" });
+    expect(get("pack-sampler")).toMatchObject({ state: "open", progress: 1, goal: 5 });
+    expect(get("dex-1")).toMatchObject({ state: "ready", cat: "Achievements" });
+    expect(get("gen-1-25")).toMatchObject({ progress: 1, chain: "gen-1" });
+    expect(get("collection-pika-pals").goal).toBe(8);
+    expect(get("follow-instagram")).toMatchObject({ state: "open", href: "https://www.instagram.com/cardbitshop", sparks: 0 });
+    // every mission id has badge art, ids are unique, and free/social/click missions pay no Sparks
+    const { MISSIONS } = await import("./missions.server");
+    expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length);
+    expect(view.missions.filter((m) => !m.art).map((m) => m.id)).toEqual([]);
+    expect(MISSIONS.filter((m) => ["Community", "Follow"].includes(m.group) || ["spins", "spinCards", "sparkShop", "click"].includes(m.metric)).filter((m) => m.sparks > 0)).toEqual([]);
+    const [a, b] = await Promise.all([claimMission(db, me.id, "follow-instagram"), claimMission(db, me.id, "follow-instagram")]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect(a.sparks + b.sparks).toBe(0);
+    expect(await db.cardbitXpEvent.count({ where: { shop: "cardbit-site", eventKey: `mission:${me.id}:follow-instagram` } })).toBe(1);
+    await expect(claimMission(db, me.id, "friend-1")).rejects.toMatchObject({ code: "not_done" });
+    view = await missionsView(db, me.id);
+    expect(get("follow-instagram").state).toBe("claimed");
+  });
+
   it("F2: a want that comes into stock gets one bell notice and one email, not repeats", async () => {
     await receiveSiteIntake(db, card("fx:want", 1, "Gengar"));
     const c = await db.siteCopy.findFirstOrThrow();

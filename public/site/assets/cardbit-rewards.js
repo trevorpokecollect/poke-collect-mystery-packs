@@ -151,6 +151,27 @@
       ? 'Come Back Tomorrow to Keep Your Streak Going.'
       : /* SITE */ 'Check In Every Day. Each Day in a Row Makes Card Prizes on Your Daily Spins ' + Math.round(sb.perDay * 100) + '% More Likely, Up to ' + sb.maxDays + ' Days. Packs Aren\'t Affected.';
 
+    /* SITE */ // Spin Streaks (Trevor, Dec 4 2026): bonus Sparks on day 3 and day 7 of spinning in a row, every week.
+    const ssEl = $('[data-rw-spinstreak]'), ss = data.spinStreak;
+    if (ssEl) {
+      ssEl.hidden = !ss;
+      if (ss) {
+        const inWeek = ss.days ? ((ss.days - 1) % 7) + 1 : 0;
+        const pips = el('ol', 'cbr-ss-pips');
+        pips.setAttribute('aria-hidden', 'true');
+        for (let i = 1; i <= 7; i++) {
+          const b = ss.bonuses.find((x) => x.day === i);
+          const li = el('li', (i <= inWeek ? 'is-lit' : '') + (b ? ' is-bonus' : ''), b ? '+' + fmt(b.sparks) : String(i));
+          pips.append(li);
+        }
+        const copy = el('div', 'cbr-ss-copy');
+        copy.append(el('h3', null, 'Spin Streak: ' + ss.days + ' Day' + (ss.days === 1 ? '' : 's')),
+          el('p', 'cbr-muted', (ss.spunToday ? 'Spun Today. ' : ss.days ? 'Spin Today to Keep It Going. ' : 'Spin on Back-to-Back Days for Bonus Sparks. ') +
+            '+' + fmt(ss.nextSparks) + ' Sparks on Day ' + ss.nextDay + (ss.inDays > 0 ? ' (' + ss.inDays + ' More Day' + (ss.inDays === 1 ? '' : 's') + ' After Today)' : ss.spunToday ? '' : ' (Spin Today)') + '.'));
+        ssEl.replaceChildren(copy, pips);
+      }
+    }
+
     // Daily Spins grid
     $('[data-rw-spins]').replaceChildren(...spins.map((t) => {
       const card = el('article', 'cbr-spin-card is-' + t.id + (t.unlocked ? '' : ' is-locked') + (t.result ? ' is-done' : ''));
@@ -297,7 +318,8 @@
     reveal.classList.toggle('is-card', prize.kind === 'card');
     $('[data-rw-reveal-tile]').replaceChildren(tile(prize));
     $('[data-rw-reveal-name]').textContent = prizeName(prize);
-    $('[data-rw-reveal-note]').textContent = prize.kind === 'card' ? 'It’s in Your Vault. Ship It or Keep It.' : replay ? 'You Already Spun This One Today.' : 'Added to Your Account.';
+    $('[data-rw-reveal-note]').textContent = (prize.kind === 'card' ? 'It’s in Your Vault. Ship It or Keep It.' : replay ? 'You Already Spun This One Today.' : 'Added to Your Account.') +
+      /* SITE */ (!replay && state?.lastSpinStreak?.sparks ? ' Plus ' + fmt(state.lastSpinStreak.sparks) + ' Bonus Sparks for a ' + state.lastSpinStreak.days + '-Day Spin Streak!' : '');
     go.hidden = true; skip.hidden = true; done.hidden = false; vault.hidden = prize.kind !== 'card';
     if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[prize.kind === 'card' ? 1 : 0]);
     done.focus();
@@ -370,7 +392,7 @@
     chord(big);
     setTimeout(() => {
       track.style.transition = 'none';
-      render(r.data); tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
+      render(r.data); /* SITE */ state.lastSpinStreak = r.data.result && r.data.result.spinStreak; tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
       showResult(r.prize, r.data.result.replay); busy = false; spin = null;
     }, reduce ? 0 : big ? 1100 : 800);
   }

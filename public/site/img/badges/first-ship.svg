@@ -31,6 +31,7 @@
 <g filter="url(#em)"><g transform="translate(80 80) scale(1.08) translate(-60 -60)"><path fill="url(#ig)" d="M60 28l30 14v34L60 92 30 76V42z"/><path fill="#0004" d="M60 56l30-14v34L60 92z"/><path fill="none" stroke="#0006" stroke-width="3" d="M45 35l30 14v10"/></g></g>
 <g clip-path="url(#cf)"><ellipse cx="80" cy="50" rx="50" ry="30" fill="url(#gs)"/></g>
 <g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+
 </g>
 
 </svg>

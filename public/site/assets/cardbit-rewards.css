@@ -295,3 +295,14 @@ html.cbr-lock-scroll{overflow:hidden}
 .cbr .cbr-spin-modal .cbr-odds-wrap{background:rgba(10,16,19,.82);backdrop-filter:blur(6px)}
 @media (max-width:480px){.cbr .cbr-spin-hero{width:72px;height:72px}.cbr .cbr-spin-modal .cbr-reveal-tile::before{width:320px;height:320px}}
 @media (prefers-reduced-motion:reduce){.cbr .cbr-spin-hero,.cbr .cbr-spin-hero.is-cheer,.cbr .cbr-spin-modal .cbr-reveal-tile::before,.cbr .cbr-spin-modal .cbr-marker-top.is-tick,.cbr .cbr-spin-go{animation:none}}
+/* Spin Streaks (Trevor, Dec 4 2026): bonus Sparks on day 3 and day 7 of spinning in a row. */
+.cbr .cbr-spinstreak{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:4px 0 14px;padding:12px 14px;border:1px solid rgba(0,230,225,.28);border-radius:14px;background:linear-gradient(90deg,rgba(0,230,225,.08),rgba(255,182,92,.06)),var(--cbr-high,#202b2e)}
+.cbr .cbr-spinstreak[hidden]{display:none}
+.cbr .cbr-ss-copy h3{margin:0;font:800 16px/1.2 'Cardbit Outfit',system-ui,sans-serif}
+.cbr .cbr-ss-copy p{margin:2px 0 0;font-size:13px}
+.cbr .cbr-ss-pips{display:grid;grid-template-columns:repeat(7,34px);gap:6px;margin:0;padding:0;list-style:none}
+.cbr .cbr-ss-pips li{display:grid;place-items:center;height:34px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#7d8e92;font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif}
+.cbr .cbr-ss-pips li.is-bonus{border-color:rgba(255,182,92,.6);color:#ffcf8f;font-size:11px}
+.cbr .cbr-ss-pips li.is-lit{background:linear-gradient(180deg,#5ff3ee,#00b9b5);border-color:#00e6e1;color:#03282a;box-shadow:0 0 10px rgba(0,230,225,.45)}
+.cbr .cbr-ss-pips li.is-lit.is-bonus{background:linear-gradient(180deg,#ffe2b0,#ffb65c);border-color:#ffb65c;color:#2a1700}
+@media (max-width:640px){.cbr .cbr-ss-pips{grid-template-columns:repeat(7,minmax(0,1fr));width:100%}}

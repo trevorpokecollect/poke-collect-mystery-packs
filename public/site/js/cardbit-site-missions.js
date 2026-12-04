@@ -7,7 +7,14 @@
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
-  const GROUPS = ['Packs', 'Daily', 'Vault', 'Pokédex', 'Collections'];
+  // Category buttons on Rewards (Trevor, Dec 4 2026): Missions (things you do), Achievements (Pokédex goals) and Badges (the case).
+  const CATS = [
+    { id: 'missions', label: 'Missions', groups: ['Packs', 'Pulls', 'Daily', 'Levels', 'Vault', 'Shop', 'Community', 'Follow'] },
+    { id: 'achievements', label: 'Achievements', groups: ['Pokédex', 'Regions', 'Collections'] },
+    { id: 'badges', label: 'Badges', groups: [] },
+  ];
+  const GROUP_LABEL = { Follow: 'Follow Cardbit', Regions: 'Pokédex Regions', Collections: 'Themed Collections', 'Pokédex': 'Pokédex Milestones' };
+  const GROUPS = CATS[0].groups.concat(CATS[1].groups);
   let data = null, busy = false, profile = '';
 
   async function load() {
@@ -30,10 +37,11 @@
     const action = m.state === 'ready'
       ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Earned</span>'
+      : m.href ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.href) + '" target="_blank" rel="noopener" data-visit="' + esc(m.id) + '">' + (m.id === 'join-discord' ? 'Join' : 'Follow') + '<span class="cb-sr"> (Opens in a New Tab)</span></a>'
       : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-item is-' + m.state + '"><span class="cbms-badge" aria-hidden="true">' + badgeImg(m) + '</span>' +
       '<div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
-      '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>' +
+      (m.href ? '' : '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>') +
       '<p class="cbms-reward">' + reward(m) + '</p></div><div class="cbms-act">' + action + '</div></li>';
   }
   // Collectible badge art (Trevor, Dec 1 2026): public/site/img/badges/<id>.svg, URL from the server (m.art).
@@ -58,18 +66,59 @@
     }
     return sec;
   }
+  const loadCat = () => { try { const h = location.hash.slice(1); if (CATS.some(c => c.id === h)) return h; return localStorage.getItem('cbms-cat') || 'missions'; } catch (e) { return 'missions'; } };
+  let cat = 'missions', caseFilter = 'all';
+  function catCounts(c) {
+    const list = c.id === 'badges' ? data.missions : data.missions.filter(m => c.groups.includes(m.group));
+    return { total: list.length, earned: list.filter(m => m.state === 'claimed').length, ready: list.filter(m => m.state === 'ready').length };
+  }
+  // Each tiered chain shows only its next unfinished step; finished ones move to "Earned" at the bottom.
+  function visible(list) {
+    const seen = new Set();
+    return list.filter(m => {
+      if (m.state !== 'open') return m.state === 'ready';
+      if (!m.chain) return true;
+      if (seen.has(m.chain)) return false;
+      seen.add(m.chain);
+      return true;
+    }).sort((a, b) => rank(a) - rank(b) || (b.progress / b.goal) - (a.progress / a.goal));
+  }
+  function missionPanel(c) {
+    const all = data.missions.filter(m => c.groups.includes(m.group));
+    const groups = c.groups.map(g => {
+      const list = visible(all.filter(m => m.group === g).sort((a, b) => a.goal - b.goal));
+      if (!list.length) return '';
+      return '<div class="cbms-group"><h3>' + esc(GROUP_LABEL[g] || g) + (g === 'Pokédex' || g === 'Collections' || g === 'Regions' ? ' <a class="cbms-link" href="/pokedex">Open My Pokédex</a>' : '') + '</h3>' +
+        (g === 'Follow' ? '<p class="cbms-note">We can’t check these, so tapping Follow or Join completes the mission. XP and a badge only.</p>' : '') +
+        '<ul class="cbms-list">' + list.map(missionRow).join('') + '</ul></div>';
+    }).join('');
+    const earned = all.filter(m => m.state === 'claimed').sort((a, b) => Date.parse(b.claimedAt || 0) - Date.parse(a.claimedAt || 0));
+    return (groups || '<p class="cbr-muted">You’ve Finished Everything Here. More Coming Soon.</p>') +
+      (earned.length ? '<details class="cbms-earned"><summary>Earned (' + earned.length + ')</summary><ul class="cbms-list">' + earned.map(missionRow).join('') + '</ul></details>' : '');
+  }
+  function badgePanel() {
+    const shown = m => caseFilter === 'all' || (caseFilter === 'earned' ? m.state === 'claimed' : m.state !== 'claimed');
+    const rows = GROUPS.map(g => {
+      const list = data.missions.filter(m => m.group === g && shown(m));
+      return list.length ? '<div class="bcase-row"><h3>' + esc(GROUP_LABEL[g] || g) + '</h3><ul class="bcase-grid">' + list.map(m => caseSlot(m)).join('') + '</ul></div>' : '';
+    }).join('');
+    const seg = '<div class="dx-seg cbms-seg" role="group" aria-label="Show Badges">' + [['all', 'All'], ['earned', 'Earned'], ['locked', 'Not Yet']].map(([v, l]) => '<button type="button" data-case="' + v + '" aria-pressed="' + (caseFilter === v) + '">' + l + '</button>').join('') + '</div>';
+    return seg + (rows ? '<div class="bcase">' + rows + '</div>' : '<p class="cbr-muted">' + (caseFilter === 'earned' ? 'No Badges Yet. Finish a Mission or Achievement to Earn Your First.' : 'You’ve Earned Every Badge!') + '</p>');
+  }
   function renderRewards(sec, note) {
     const ms = data.missions;
     const earned = data.badges.length;
-    sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-missions">Missions</h2><p class="cbr-muted">One-Time Goals That Earn XP, Sparks and a Badge for Your Collector Profile. Missions Never Change Spins, Giveaway Entries, the Leaderboard or Pack Odds.</p></div>' +
+    const c = CATS.find(x => x.id === cat) || CATS[0];
+    const tabs = '<div class="cbms-cats" role="group" aria-label="Show">' + CATS.map(x => {
+      const k = catCounts(x);
+      return '<button type="button" class="cbms-cat" data-cat="' + x.id + '" aria-pressed="' + (x.id === c.id) + '"><span class="cbms-cat-l">' + x.label + '</span>' +
+        '<span class="cbms-cat-n">' + (x.id === 'badges' ? k.earned + ' / ' + k.total : k.earned + ' / ' + k.total + ' Done') + '</span>' +
+        (k.ready ? '<span class="cbms-cat-ready">' + k.ready + ' Ready</span>' : '') + '</button>';
+    }).join('') + '</div>';
+    sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-missions">Missions &amp; Badges</h2><p class="cbr-muted">Missions Are Things You Do, Achievements Are Pokédex Goals, and Every One Earns a Badge for Your Collector Profile. They Never Change Spins, Giveaway Entries, the Leaderboard or Pack Odds.</p></div>' +
       '<div class="cbms-side"><p class="cbms-tally"><b>' + earned + '</b> of ' + ms.length + ' Badges</p>' + (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div></div>' +
-      '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
-      GROUPS.map(g => {
-        const list = ms.filter(m => m.group === g);
-        if (!list.length) return '';
-        return '<div class="cbms-group"><h3>' + esc(g) + (g === 'Pokédex' || g === 'Collections' ? ' <a class="cbms-link" href="/pokedex">Open My Pokédex</a>' : '') + '</h3><ul class="cbms-list">' +
-          list.sort((a, b) => rank(a) - rank(b)).map(missionRow).join('') + '</ul></div>';
-      }).join('');
+      tabs + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      '<div class="cbms-panel" data-cat-panel="' + c.id + '">' + (c.id === 'badges' ? badgePanel() : missionPanel(c)) + '</div>';
   }
   const rank = m => (m.state === 'ready' ? 0 : m.state === 'open' ? 1 : 2);
 
@@ -149,7 +198,7 @@
     const mission = id => data.missions.find(x => x.id === id);
     const recent = d.entries.filter(e => e.image).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 3);
     const latest = d.entries.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-    const dexMissions = data.missions.filter(m => m.group === 'Pokédex' || m.group === 'Collections');
+    const dexMissions = data.missions.filter(m => m.cat === 'Achievements');
     const earned = dexMissions.filter(m => m.state === 'claimed').length;
     const ready = dexMissions.filter(m => m.state === 'ready').length;
 
@@ -172,7 +221,8 @@
     const caseHtml = '<section class="dx-sec" aria-labelledby="dx-case"><div class="dx-sec-head"><div><h2 id="dx-case">Badge Case</h2><p class="cbr-muted">Finish a collection or hit a milestone, then claim its badge. Badges show on your Collector Profile.</p></div>' +
       (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' +
       '<div class="bcase"><div class="bcase-row"><h3>Themed Collections</h3><ul class="bcase-grid">' + d.collections.map(c => caseSlot(mission('collection-' + c.id), c.badge)).join('') + '</ul></div>' +
-      '<div class="bcase-row"><h3>Pokédex Milestones</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Pokédex').map(m => caseSlot(m)).join('') + '</ul></div></div></section>';
+      '<div class="bcase-row"><h3>Pokédex Milestones</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Pokédex').map(m => caseSlot(m)).join('') + '</ul></div>' +
+      '<div class="bcase-row"><h3>Pokédex Regions</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Regions').map(m => caseSlot(m)).join('') + '</ul></div></div></section>';
 
     const cols = d.collections.map(c => {
       const done = c.have >= c.total;
@@ -244,11 +294,21 @@
     if (!sec) return;
     sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">Loading Missions…</p>';
     try { await load(); } catch (e) { sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">We Couldn’t Load Missions. Refresh to Try Again.</p>'; return; }
+    cat = loadCat();
     const draw = note => renderRewards(sec, note);
     draw();
     mountInvite(sec);
-    sec.addEventListener('click', e => { const c = e.target.closest('[data-claim]'); if (c) claim(c.dataset.claim, draw); });
-    if (location.hash === '#missions') sec.scrollIntoView({ block: 'start' });
+    sec.addEventListener('click', e => {
+      const t = e.target.closest('[data-cat]');
+      if (t) { cat = t.dataset.cat; try { localStorage.setItem('cbms-cat', cat); } catch (err) { /* private mode */ } draw(); sec.querySelector('[data-cat="' + cat + '"]')?.focus(); return; }
+      const f = e.target.closest('[data-case]');
+      if (f) { caseFilter = f.dataset.case; draw(); sec.querySelector('[data-case="' + caseFilter + '"]')?.focus(); return; }
+      // Click-only missions: the link opens in a new tab (default action) and the claim records it.
+      const v = e.target.closest('[data-visit]');
+      if (v) { claim(v.dataset.visit, draw); return; }
+      const c = e.target.closest('[data-claim]'); if (c) claim(c.dataset.claim, draw);
+    });
+    if (['#missions', '#achievements', '#badges'].includes(location.hash)) sec.scrollIntoView({ block: 'start' });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();

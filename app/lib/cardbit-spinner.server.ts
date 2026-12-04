@@ -102,6 +102,35 @@ async function drawSpinCard(tx: Tx, shop: string, customerId: string, tier: stri
 }
 
 /**
+ * Spin Streaks (Trevor, Dec 4 2026): spinning on back-to-back Cardbit days pays bonus Sparks on day 3 and day 7 of
+ * the streak, then again each week (days 10 and 14, 17 and 21, ...). Any one spin counts for the day (Mail-In spins
+ * too); the bonus never changes spin odds, and it pays Sparks only (nothing while Sparks are off).
+ */
+export const SPIN_STREAK = [{ day: 3, sparks: 25 }, { day: 7, sparks: 100 }] as const;
+export function spinStreakBonus(days: number) {
+  if (days <= 0) return 0;
+  const inWeek = ((days - 1) % 7) + 1;
+  return SPIN_STREAK.find((b) => b.day === inWeek)?.sparks ?? 0;
+}
+/** Back-to-back spin days ending today (or yesterday, if they haven't spun yet today: the streak is still alive). */
+export async function spinStreakDays(db: PrismaClient | Tx, shop: string, customerId: string, day: string) {
+  const rows = await db.cardbitSpin.findMany({ where: { shop, customerId }, distinct: ["day"], select: { day: true }, orderBy: { day: "desc" }, take: 400 });
+  const have = new Set(rows.map((r) => r.day));
+  const spunToday = have.has(day);
+  let d = spunToday ? day : previousDay(day);
+  let days = 0;
+  while (have.has(d)) { days++; d = previousDay(d); }
+  return { days, spunToday };
+}
+/** Spin Streak for the Rewards page: current run and the next bonus day. */
+export async function spinStreakView(db: PrismaClient, shop: string, customerId: string, at = new Date()) {
+  const { days, spunToday } = await spinStreakDays(db, shop, customerId, cardbitDay(at));
+  let next = days + 1;
+  while (!spinStreakBonus(next)) next++;
+  return { days, spunToday, nextDay: next, nextSparks: spinStreakBonus(next), inDays: next - days - (spunToday ? 0 : 1), bonuses: SPIN_STREAK };
+}
+
+/**
  * One spin per unlocked tier per customer per Cardbit day. The server rolls, stores the result and
  * awards it in one transaction. Calling again that day (refresh, replay, retry) returns the stored
  * result only.
@@ -126,7 +155,7 @@ export async function dailySpin(
     const stored = await tx.cardbitSpin.findUnique({
       where: { shop_customerId_day_tier: { shop, customerId, day, tier } },
     });
-    if (stored) return { ...stored, replay: true };
+    if (stored) return { ...stored, replay: true, spinStreak: null };
     if (ipKey) {
       // One lock per connection, so simultaneous spins from several accounts can't slip past the limit.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"cardbit-spin-ip:" + shop + ":" + day + ":" + ipKey}))`;
@@ -181,7 +210,23 @@ export async function dailySpin(
         data: { balance: { increment: amount! } },
       });
     }
-    return { ...spin, replay: false };
+    // Spin Streaks (Trevor, Dec 4 2026): the day's first spin can pay a streak bonus. Once per customer per day
+    // (unique eventKey, under the profile row lock), so refresh, replay and a second tier the same day never pay twice.
+    let spinStreak: { days: number; sparks: number } | null = null;
+    if (isSite(shop) && sparksEnabled(shop, customerId)) {
+      const firstToday = (await tx.cardbitSpin.count({ where: { shop, customerId, day } })) === 1;
+      const days = (await spinStreakDays(tx, shop, customerId, day)).days;
+      const bonus = firstToday ? spinStreakBonus(days) : 0;
+      if (bonus) {
+        await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${shop}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;
+        await tx.cardbitSparkTxn.create({
+          data: { shop, customerId, eventKey: `spark-spinstreak:${customerId}:${day}`, kind: "spin-streak", delta: bonus, source: spin.id, note: `${days}-Day Spin Streak` },
+        });
+        await tx.cardbitSparkWallet.update({ where: { shop_customerId: { shop, customerId } }, data: { balance: { increment: bonus } } });
+      }
+      spinStreak = { days, sparks: bonus };
+    }
+    return { ...spin, replay: false, spinStreak };
   });
   return { ...result, card: isSite(shop) ? await siteSpinCard(db, result.copyId) : await spinCard(db, result.pullId) };
 }

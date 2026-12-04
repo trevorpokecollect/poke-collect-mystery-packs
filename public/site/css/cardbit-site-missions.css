@@ -200,3 +200,34 @@
   #cardbit-store .dx-entry-no { font-size:10px; padding:2px 5px; }
   #cardbit-store .dx-slots { grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); }
 }
+
+/* Category buttons on Rewards (Trevor, Dec 4 2026): Missions / Achievements / Badges. */
+#cardbit-store .cbms-cats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0 6px; }
+#cardbit-store .cbms-cat { position:relative; font:inherit; appearance:none; box-sizing:border-box; width:100%; display:grid; gap:4px; justify-items:start; min-height:64px; padding:12px 14px; text-align:left; border:1px solid var(--ms-line); border-radius:14px; background:var(--ms-high); color:#f2f7f7; cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
+#cardbit-store .cbms-cat:hover { border-color:rgba(0,230,225,.5); }
+#cardbit-store .cbms-cat[aria-pressed="true"] { border-color:var(--ms-cyan); background:linear-gradient(180deg,rgba(0,230,225,.16),rgba(0,230,225,.04)),var(--ms-high); box-shadow:0 0 0 1px rgba(0,230,225,.35), 0 10px 24px -14px rgba(0,230,225,.6); }
+#cardbit-store .cbms-cat-l { font:800 17px/1.1 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-l { color:var(--ms-cyan); }
+#cardbit-store .cbms-cat-n { color:var(--ms-muted); font:700 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+#cardbit-store .cbms-cat-ready { position:absolute; top:10px; right:10px; padding:3px 8px; border-radius:99px; background:var(--ms-apricot); color:#2a1700; font:800 11px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbms-note { margin:-2px 0 8px; color:var(--ms-muted); font-size:13px; }
+.cbms-go { text-decoration:none !important; white-space:nowrap; }
+.cbms-earned { margin-top:14px; border-top:1px solid var(--ms-line); padding-top:10px; }
+.cbms-earned summary { cursor:pointer; color:var(--ms-apricot); font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; padding:6px 0; }
+.cbms-earned .cbms-list { margin-top:8px; }
+.cbms-seg { margin:4px 0 12px; }
+.cbms-seg button { min-height:38px; padding:8px 14px; border:0; background:transparent; color:var(--ms-muted); font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; cursor:pointer; }
+.cbms-seg button[aria-pressed="true"] { background:var(--ms-cobalt); color:#fff; }
+.cbms.cbms .cbms-seg { display:inline-flex; border:1px solid var(--ms-line); border-radius:10px; overflow:hidden; }
+@media (max-width:640px) {
+  #cardbit-store .cbms-cats { gap:6px; }
+  #cardbit-store .cbms-cat { min-height:58px; padding:10px 8px; justify-items:center; text-align:center; }
+  #cardbit-store .cbms-cat-l { font-size:14.5px; }
+  #cardbit-store .cbms-cat-n { font-size:11px; }
+  #cardbit-store .cbms-cat-ready { position:static; margin-top:2px; font-size:10.5px; }
+  #cardbit-store .cbms .bcase { padding:12px; }
+}
+@media (prefers-reduced-motion:reduce) { .cbms-cat { transition:none; } }
+
+#cardbit-store .cbms-status:empty { min-height:0; margin:0; }
+#cardbit-store .cbms-cats + .cbms-status:empty + .cbms-panel .cbms-group:first-child h3 { margin-top:14px; }

@@ -553,6 +553,9 @@ for (const name of Object.keys(SELL_YOUR_CARDS)) (name.endsWith('.html') ? PAGE_
 const REOPEN_STATES = JSON.parse(readFileSync(join(here, 'patches/reopen-states.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...REOPEN_STATES[name]);
 for (const name of ['how-it-works.html']) PAGE_COPY[name].push(...NAV_DEC3[name]); // Back to Results note (Dec 3 2026)
+// More missions/achievements/badges + Spin Streaks (Trevor, Dec 4 2026). Applied last.
+const MISSIONS_DEC4 = JSON.parse(readFileSync(join(here, 'patches/missions-dec4.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MISSIONS_DEC4[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

@@ -31,6 +31,7 @@
 <g filter="url(#em)"><g transform="translate(80 80) scale(1.08) translate(-60 -60)"><g fill="url(#ig)"><ellipse cx="60" cy="72" rx="16" ry="13"/><ellipse cx="40" cy="54" rx="7" ry="9"/><ellipse cx="52" cy="40" rx="7" ry="9"/><ellipse cx="68" cy="40" rx="7" ry="9"/><ellipse cx="80" cy="54" rx="7" ry="9"/></g></g></g>
 <g clip-path="url(#cf)"><ellipse cx="80" cy="50" rx="50" ry="30" fill="url(#gs)"/></g>
 <g clip-path="url(#co)"><rect width="160" height="160" fill="url(#sh)"/></g>
+
 </g>
 <path fill="#fff" filter="url(#gl)" d="M122 31.5C122.91 37.09 122.91 37.09 128.5 38C122.91 38.91 122.91 38.91 122 44.5C121.09 38.91 121.09 38.91 115.5 38C121.09 37.09 121.09 37.09 122 31.5Z"/><path fill="#fff" filter="url(#gl)" d="M38 111.5C38.63 115.37 38.63 115.37 42.5 116C38.63 116.63 38.63 116.63 38 120.5C37.37 116.63 37.37 116.63 33.5 116C37.37 115.37 37.37 115.37 38 111.5Z"/>
 </svg>
