@@ -88,7 +88,7 @@
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
       cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
-      '</fieldset><p data-export-note role="status">Preparing the Image…</p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button></div></div></div>');
+      '</fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button></div></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
     let index=best,token=0,file=null,pictures=null;
@@ -112,8 +112,29 @@
       finally{if(id===token)stage.setAttribute('aria-busy','false');}
     }
     dialog.addEventListener('change',e=>{if(e.target.name==='share-card'){index=Number(e.target.value);draw();}});
-    save.onclick=()=>{if(!file)return;const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
-    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull'});}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
+    /* SITE daily share reward (Trevor, Dec 4 2026): click-only, once per Central day, XP + Sparks, never Cardbits. */
+    const signedIn=()=>!!root.CardbitSiteSession?.signedIn;
+    const reward=dialog.querySelector('[data-share-reward]');
+    const fmt=n=>Number(n).toLocaleString('en-US');
+    const what=r=>[r.sparks?'+'+fmt(r.sparks)+' Sparks':'',r.xp?'+'+fmt(r.xp)+' XP':''].filter(Boolean).join(' and ');
+    let rewardOpen=false;
+    if(signedIn()&&reward)fetch('/api/share-reward',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).then(r=>{
+      if(!r||!r.on||!dialog.isConnected)return;
+      if(r.claimed){reward.textContent='Daily Share Reward Earned Today. Come Back Tomorrow.';}
+      else{rewardOpen=true;reward.textContent='Share or Save Once Today for '+what(r)+'.';}
+      reward.hidden=false;
+    }).catch(()=>{});
+    async function claimReward(){
+      if(!rewardOpen||!signedIn())return;rewardOpen=false;
+      try{
+        const r=await fetch('/api/share-reward',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'claim'})});
+        const out=r.ok?await r.json():null;
+        if(out&&reward&&dialog.isConnected){reward.textContent=out.already?'Daily Share Reward Earned Today. Come Back Tomorrow.':'Daily Share Reward: '+what(out)+' Added.';reward.classList.add('is-earned');}
+        if(out&&!out.already)root.CardbitStore?.state?.().catch?.(()=>{});
+      }catch{rewardOpen=true;}
+    }
+    save.onclick=()=>{if(!file)return;claimReward();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
+    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull'});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
     pictures=fetchPictures();draw();
   }
   root.CardbitSharePull=Object.freeze({open});

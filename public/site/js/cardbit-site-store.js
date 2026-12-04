@@ -130,6 +130,8 @@
   function shape(state) {
     if (!state || typeof state !== 'object') throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.');
     lastAccount = state.account || null;
+    // Only N Left / Just Restocked chips on pack tiles (cardbit-site-events.js), from the same live pool counts.
+    if (Array.isArray(state.packs)) window.CardbitPackStock = state.packs.map(p => ({ id: String(p.id), remaining: p.remaining, restocks: p.restocks || [] }));
     // Header level badge (cardbit-rewards-nav.js) follows level-ups without a reload.
     if (state.account?.level?.level) window.CardbitRewardsNav?.update({ level: state.account.level.level });
     // For the Sign In / Buy Cardbits dialogs (cardbit-site-auth.js).

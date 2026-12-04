@@ -549,6 +549,9 @@ for (const name of Object.keys(STRIPE_SHIP_HOLD)) (name.endsWith('.html') ? PAGE
 // credit); How It Works note + FAQ, Policies buyback note. Footer link is in ui-polish.json. Applied last (Last Updated date).
 const SELL_YOUR_CARDS = JSON.parse(readFileSync(join(here, 'patches/sell-your-cards.json'), 'utf8'));
 for (const name of Object.keys(SELL_YOUR_CARDS)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...SELL_YOUR_CARDS[name]);
+// Share This Card on My Vault copy pages, stock tags, daily share reward and referral checks copy (Dec 4 2026).
+const SHARE_VAULT = JSON.parse(readFileSync(join(here, 'patches/share-vault.json'), 'utf8'));
+for (const name of Object.keys(SHARE_VAULT)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...SHARE_VAULT[name]); // + HIW/Policies copy
 // Reopen Alabama, Minnesota and New York (Trevor, Dec 2 2026): excluded states are now HI, ID, NV, UT, WA. Applied last.
 const REOPEN_STATES = JSON.parse(readFileSync(join(here, 'patches/reopen-states.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...REOPEN_STATES[name]);

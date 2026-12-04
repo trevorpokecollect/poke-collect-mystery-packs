@@ -8,6 +8,9 @@
 //   after payout takes both bonuses back (only as far as each balance allows).
 // - At most REFERRAL_MONTHLY_CAP (default 25) paid referrals per referrer per calendar month (Central).
 // - Bonus Cardbits are promotional: kept apart from paid funds in the ledger.
+// - Dec 4 2026 (Trevor: resist multi-account abuse): no bonus when the friend and the inviter share a connection
+//   (sign-in or top-up IP), a checkout device or a payment card, and a refund on the friend's account cancels it
+//   like a chargeback (and takes both bonuses back after payout).
 import { randomInt } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
@@ -87,6 +90,25 @@ export async function referralView(db: PrismaClient, customerId: string, origin:
   };
 }
 
+const BAD_MONEY = ["REFUND", "CHARGEBACK"];
+const moneyBack = (db: PrismaClient, customerId: string) => db.siteLedger.count({ where: { customerId, kind: { in: BAD_MONEY } } });
+
+/** Why two accounts look like one person (shared IP, checkout device or card), or null. */
+export async function linkedAccounts(db: PrismaClient, a: string, b: string): Promise<string | null> {
+  const [sa, sb, ta, tb] = await Promise.all([
+    db.siteSession.findMany({ where: { customerId: a, ip: { not: null } }, select: { ip: true } }),
+    db.siteSession.findMany({ where: { customerId: b, ip: { not: null } }, select: { ip: true } }),
+    db.siteTopup.findMany({ where: { customerId: a }, select: { ip: true, deviceId: true, cardFingerprint: true } }),
+    db.siteTopup.findMany({ where: { customerId: b }, select: { ip: true, deviceId: true, cardFingerprint: true } }),
+  ]);
+  const set = (xs: (string | null | undefined)[]) => new Set(xs.filter((x): x is string => !!x));
+  const meets = (x: Set<string>, y: Set<string>) => [...x].some((v) => y.has(v));
+  if (meets(set(ta.map((t) => t.cardFingerprint)), set(tb.map((t) => t.cardFingerprint)))) return "same payment card as inviter";
+  if (meets(set(ta.map((t) => t.deviceId)), set(tb.map((t) => t.deviceId)))) return "same device as inviter";
+  if (meets(set([...sa.map((s) => s.ip), ...ta.map((t) => t.ip)]), set([...sb.map((s) => s.ip), ...tb.map((t) => t.ip)]))) return "same internet connection as inviter";
+  return null;
+}
+
 const monthStart = (at: Date) => {
   const ct = new Date(at.toLocaleString("en-US", { timeZone: "America/Chicago" }));
   const offset = at.getTime() - ct.getTime();
@@ -116,12 +138,12 @@ export async function runReferrals(deps: EmailDeps, now = new Date()) {
 
   const due = new Date(now.getTime() - holdDays(deps.env) * DAY);
   for (const r of await db.siteReferral.findMany({ where: { status: "QUALIFIED" }, take: 500 })) {
-    const [referee, referrer, chargebacks] = await Promise.all([
+    const [referee, referrer, reversals] = await Promise.all([
       db.siteCustomer.findUnique({ where: { id: r.refereeId }, select: { frozenAt: true, closedAt: true } }),
       db.siteCustomer.findUnique({ where: { id: r.referrerId }, select: { frozenAt: true, closedAt: true, email: true } }),
-      db.siteLedger.count({ where: { customerId: r.refereeId, kind: "CHARGEBACK" } }),
+      moneyBack(db, r.refereeId),
     ]);
-    const bad = !referee || referee.closedAt || referee.frozenAt ? "friend's account on hold or closed" : chargebacks ? "chargeback on friend's account" : !referrer || referrer.closedAt ? "inviter's account closed" : null;
+    const bad = !referee || referee.closedAt || referee.frozenAt ? "friend's account on hold or closed" : reversals ? "refund or chargeback on friend's account" : !referrer || referrer.closedAt ? "inviter's account closed" : await linkedAccounts(db, r.referrerId, r.refereeId);
     if (bad) {
       const n = await db.siteReferral.updateMany({ where: { id: r.id, status: "QUALIFIED" }, data: { status: "VOID", voidReason: bad } });
       out.voided += n.count;
@@ -148,15 +170,15 @@ export async function runReferrals(deps: EmailDeps, now = new Date()) {
     }
   }
 
-  // A chargeback after payout takes both bonuses back, as far as each balance allows.
+  // A refund or chargeback after payout takes both bonuses back, as far as each balance allows.
   for (const r of await db.siteReferral.findMany({ where: { status: "PAID", paidAt: { gte: new Date(now.getTime() - 180 * DAY) } }, take: 1000 })) {
-    if (!(await db.siteLedger.count({ where: { customerId: r.refereeId, kind: "CHARGEBACK" } }))) continue;
+    if (!(await moneyBack(db, r.refereeId))) continue;
     await db.$transaction(async (tx) => {
-      const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "PAID" }, data: { status: "REVERSED", voidReason: "chargeback after payout" } });
+      const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "PAID" }, data: { status: "REVERSED", voidReason: "refund or chargeback after payout" } });
       if (!n.count) return;
       for (const [who, role] of [[r.referrerId, "referrer"], [r.refereeId, "referee"]] as const) {
         const take = Math.min(REFERRAL_BITS, await balanceOf(tx, who));
-        if (take > 0) await applyLedger(tx, { customerId: who, delta: -take, kind: "ADJUST", idempotencyKey: `referral:${r.id}:${role}:reverse`, ref: `referral:${r.id}`, note: "Referral bonus reversed: chargeback" });
+        if (take > 0) await applyLedger(tx, { customerId: who, delta: -take, kind: "ADJUST", idempotencyKey: `referral:${r.id}:${role}:reverse`, ref: `referral:${r.id}`, note: "Referral bonus reversed: refund or chargeback" });
       }
     });
     out.reversed++;

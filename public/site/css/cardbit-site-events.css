@@ -8,4 +8,17 @@
 .cb-pack-tile { position:relative; }
 .cbe-limited { position:absolute; z-index:3; top:10px; left:10px; padding:5px 9px; border-radius:99px; background:#FFB65C; color:#17213B; font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.35); pointer-events:none; }
 .cbe-limited-chip { display:inline-block; margin:6px 0 0; padding:6px 10px; border-radius:99px; border:1px solid #6b5432; background:#21190f; color:#ffd59a; font:800 13px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+/* Stock chips: Only N Left / Just Restocked (Dec 4 2026) */
+.cbs-stockchip { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:6px; padding:4px 9px; border-radius:99px; font:800 12px/1.1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.01em; }
+.cbs-stockchip::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.cbs-stockchip.is-low { background:rgba(255,182,92,.14); border:1px solid rgba(255,182,92,.55); color:#FFB65C; }
+.cbs-stockchip.is-new { background:rgba(63,214,232,.12); border:1px solid rgba(63,214,232,.5); color:#5fe3f2; }
+.cb-edition-name:has(.cbs-stockchip) { flex-wrap:wrap; }
+.cb-edition-name .cbs-stockchip { display:flex; flex:0 0 100%; max-width:max-content; white-space:nowrap; }
+.cbs-stockchip-page { margin:8px 0 0; font-size:13px; padding:6px 11px; }
+@media (prefers-reduced-motion:no-preference) { .cbs-stockchip.is-low::before { animation:cbs-pulse 1.6s ease-in-out infinite; } }
+@keyframes cbs-pulse { 50% { opacity:.35; } }
 @media (max-width:640px) { .cbe-time { margin-left:0; } .cbe-inner { font-size:13px; } }
+/* Daily share reward line in the Share This Pull dialog (Dec 4 2026) */
+.cb-share-reward { margin:8px 0 12px; padding:8px 11px; border-radius:10px; border:1px solid rgba(63,214,232,.45); background:rgba(63,214,232,.1); color:#bff4fa; font:700 14px/1.35 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+.cb-share-reward.is-earned { border-color:rgba(98,233,135,.5); background:rgba(98,233,135,.1); color:#c9f7d6; }
