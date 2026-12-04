@@ -589,13 +589,13 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     });
     st.tiers ??= floors.map(() => 0);
     // Typical hit: the median free top-tier card, but never more than the pack can afford once the other tiers sit at
-    // their lower quartiles (if even the cheapest hit can't be afforded, no room is held and hits only go in if they fit).
+    // their cheap end (10th percentile) (if even the cheapest hit can't be afforded, no room is held and hits only go in if they fit).
     const q = (xs: number[], f: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length * f)] : 0);
     const med = (xs: number[]) => q(xs, 0.5);
     const top = floors.length - 1;
     const per = p.priceBits / Math.max(p.cardsPerPack, 1);
-    // The fill favors the cheaper cards of each lower tier when room is held, so price them at the lower quartile.
-    const lowSpend = mix.slice(0, top).reduce((a, m, t) => a + (m.pct / 100) * (q(bands[t].map((x) => x.v), 0.25) || floors[t]), 0);
+    // While room is held the lower tiers take their cheapest cards, so price them near the bottom of each band.
+    const lowSpend = mix.slice(0, top).reduce((a, m, t) => a + (m.pct / 100) * (q(bands[t].map((x) => x.v), 0.1) || floors[t]), 0);
     const afford = mix[top].pct > 0 ? ((evBand(p)!.aim / 100) * per - lowSpend) / (mix[top].pct / 100) : 0;
     const tops = bands[top].map((x) => x.v).sort((a, b) => a - b);
     const typical = Math.min(med(tops), afford);
