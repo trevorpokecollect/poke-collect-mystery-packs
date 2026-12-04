@@ -29,6 +29,8 @@
           const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));
           if(!pulls.length)return;
           live=pulls;
+          /* Collector badges for the same rows (cardbit-site-live-pulls.js), so names never wait on a second read. */
+          try{window.dispatchEvent(new CustomEvent('cardbit:live-pulls',{detail:pulls}));}catch{}
           toggle.hidden=true;previousMarkup=null;draw();
         }catch{}
       };

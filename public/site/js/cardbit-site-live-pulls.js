@@ -325,6 +325,9 @@
       } catch { /* the feed still works without the tile */ }
     }
 
+    // The storefront's own feed read already carries each row's collector (Dec 4 2026: names flickered while the
+    // separate hit read was a few seconds older than the feed, and each missing row was only asked about once).
+    window.addEventListener('cardbit:live-pulls', e => { learn(e.detail); list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); }); });
     new MutationObserver(() => process()).observe(list, { childList: true });
     process();
     readHit();
