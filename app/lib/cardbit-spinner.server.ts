@@ -35,6 +35,24 @@ export const dailySpinRules = (tier: string) => ({ path: ["cardbitDailySpin"], e
 
 export class SpinError extends Error {}
 
+/**
+ * Accounts that may use online Daily Spins from one internet connection per Cardbit day (Trevor, Dec 3 2026),
+ * so one person can't farm spins with extra accounts. Room for a household; Mail-In spins don't count.
+ */
+export const SPIN_ACCOUNTS_PER_IP = 3;
+
+/** The connection key: an IPv4 address, or the /64 prefix of an IPv6 address (one home or phone line). */
+export function spinIpKey(ip: string | null | undefined): string | null {
+  const v = (ip ?? "").trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, "");
+  if (!v) return null;
+  if (!v.includes(":")) return v;
+  const [head, tail = ""] = v.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const full = v.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return full.slice(0, 4).map((h) => (h || "0").replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 export async function spinTable(db: PrismaClient | Tx, shop?: string): Promise<SpinTable> {
   const keys = shop && isSite(shop) ? [SITE_SPIN_TABLE_KEY, SPIN_TABLE_KEY] : [SPIN_TABLE_KEY];
   for (const key of keys) {
@@ -88,7 +106,15 @@ async function drawSpinCard(tx: Tx, shop: string, customerId: string, tier: stri
  * awards it in one transaction. Calling again that day (refresh, replay, retry) returns the stored
  * result only.
  */
-export async function dailySpin(db: PrismaClient, shop: string, customerId: string, tierId: unknown, at = new Date()) {
+export async function dailySpin(
+  db: PrismaClient,
+  shop: string,
+  customerId: string,
+  tierId: unknown,
+  at = new Date(),
+  opts: { ip?: string | null } = {},
+) {
+  const ipKey = spinIpKey(opts.ip);
   if (!spinnerEnabled(shop, customerId)) throw new SpinError("The Daily Spin is not available right now.");
   const spinner = SPINNER_TIERS.find((t) => t.id === tierId);
   if (!spinner) throw new SpinError("Choose a spin from the list.");
@@ -101,6 +127,19 @@ export async function dailySpin(db: PrismaClient, shop: string, customerId: stri
       where: { shop_customerId_day_tier: { shop, customerId, day, tier } },
     });
     if (stored) return { ...stored, replay: true };
+    if (ipKey) {
+      // One lock per connection, so simultaneous spins from several accounts can't slip past the limit.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"cardbit-spin-ip:" + shop + ":" + day + ":" + ipKey}))`;
+      const others = await tx.cardbitSpin.findMany({
+        where: { shop, day, ipKey, customerId: { not: customerId } },
+        distinct: ["customerId"],
+        select: { customerId: true },
+      });
+      if (others.length >= SPIN_ACCOUNTS_PER_IP)
+        throw new SpinError(
+          `Daily Spins on This Internet Connection Are Used Up for Today (${SPIN_ACCOUNTS_PER_IP} Accounts per Connection). Try Again Tomorrow or Use the Mail-In Method in the Official Rules.`,
+        );
+    }
     const profile = await tx.cardbitProfile.findUniqueOrThrow({ where: { shop_customerId: { shop, customerId } } });
     if (levelProgress(profile.xp).level < spinner.minLevel)
       throw new SpinError(`Reach Level ${spinner.minLevel} to unlock the ${spinner.name}.`);
@@ -128,7 +167,7 @@ export async function dailySpin(db: PrismaClient, shop: string, customerId: stri
     const kind = slice.kind === "sparks" && !sparksEnabled(shop, customerId) ? "xp" : slice.kind;
     const amount = kind === "card" ? null : rollAmount(slice, (n) => randomInt(n));
     const spin = await tx.cardbitSpin.create({
-      data: { id: spinId, shop, customerId, day, tier, streak, prizeKind: kind, amount, pullId, copyId, valueBits },
+      data: { id: spinId, shop, customerId, day, tier, streak, prizeKind: kind, amount, pullId, copyId, valueBits, ipKey },
     });
     if (kind === "xp")
       await awardXp(tx, { shop, customerId, eventKey: "spin:" + spin.id, kind: "spin", xp: amount!, source: spin.id });

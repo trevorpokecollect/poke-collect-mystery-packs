@@ -16,6 +16,8 @@ import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
+import { clientIp, defaultGeoLookup } from "../site/region.server";
+import { staffEmails } from "../site/shipping/staff.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -67,7 +69,11 @@ export async function action({ request }: ActionFunctionArgs) {
     if (input?.action === "spin") {
       if (!(await ageConfirmed(db, SITE_SHOP, customer.id))) return json(AGE_REQUIRED, 403);
       await assertNotPaused(db, customer.id);
-      const spin = await dailySpin(db, SITE_SHOP, customer.id, input.tier);
+      // Online spins (Dec 3 2026): no VPN/proxy/Tor, and a few accounts per connection per day. Staff are exempt.
+      const staff = staffEmails().has(customer.email.trim().toLowerCase());
+      const ip = staff ? null : clientIp(request);
+      if (ip && (await spinOverVpn(ip))) return json({ error: "Turn Off Your VPN or Proxy to Use Daily Spins.", code: "VPN_BLOCKED" }, 403);
+      const spin = await dailySpin(db, SITE_SHOP, customer.id, input.tier, new Date(), { ip });
       return json({
         result: { tier: spin.tier, prizeKind: spin.prizeKind, amount: spin.amount, card: spin.card, replay: spin.replay },
         ...(await viewWithClub(customer.id)),
@@ -105,5 +111,16 @@ export async function action({ request }: ActionFunctionArgs) {
     if (error instanceof PlayPaused) return json({ error: error.message, code: error.code }, 403);
     if (error instanceof LevelError || error instanceof SpinError) return json({ error: error.message }, 409);
     throw error;
+  }
+}
+
+/** ipinfo says VPN/proxy/Tor (same check as top-ups). A failed or missing lookup lets the spin through. */
+async function spinOverVpn(ip: string) {
+  const geo = defaultGeoLookup();
+  if (!geo) return false;
+  try {
+    return (await geo(ip))?.anonymous === true;
+  } catch {
+    return false;
   }
 }

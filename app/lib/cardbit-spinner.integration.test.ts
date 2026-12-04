@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CARDBIT_SHOP as shop } from "./cardbit.server";
 import { launchSeries } from "./pool.server";
-import { SPIN_TABLE_KEY, dailySpin } from "./cardbit-spinner.server";
+import { SPIN_ACCOUNTS_PER_IP, SPIN_TABLE_KEY, dailySpin, spinIpKey } from "./cardbit-spinner.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const a = "gid://shopify/Customer/401", b = "gid://shopify/Customer/402", c = "gid://shopify/Customer/403";
@@ -84,5 +84,27 @@ describe.skipIf(!url)("Daily Spinner integration", () => {
       ["gold", false, false], ["cobalt", false, false], ["holo", false, false],
     ]);
     expect(view[0].odds.every((o) => o.kind !== "card")).toBe(true);
+  });
+
+  it("limits online spins to a few accounts per connection per day; Mail-In and replays are not limited", async () => {
+    const day = new Date("2026-11-27T18:00:00Z");
+    const ids = Array.from({ length: SPIN_ACCOUNTS_PER_IP + 1 }, (_, i) => "gid://shopify/Customer/5" + i);
+    for (const id of ids.slice(0, SPIN_ACCOUNTS_PER_IP)) await dailySpin(db, shop, id, "basic", day, { ip: "2001:db8:1:2:aaaa::1" });
+    const last = ids[SPIN_ACCOUNTS_PER_IP];
+    // Another address in the same IPv6 /64 is the same connection.
+    await expect(dailySpin(db, shop, last, "basic", day, { ip: "2001:db8:1:2:bbbb::9" })).rejects.toThrow("Used Up for Today");
+    expect((await dailySpin(db, shop, ids[0], "basic", day, { ip: "2001:db8:1:2::5" })).replay).toBe(true);
+    expect((await dailySpin(db, shop, last, "basic", day, { ip: "203.0.113.7" })).replay).toBe(false);
+    const nextDay = new Date("2026-11-28T18:00:00Z");
+    expect((await dailySpin(db, shop, "gid://shopify/Customer/599", "basic", nextDay, { ip: "2001:db8:1:2::1" })).replay).toBe(false);
+    expect((await dailySpin(db, shop, "gid://shopify/Customer/598", "basic", day)).ipKey).toBeNull();
+  });
+
+  it("keys IPv6 by /64", () => {
+    expect(spinIpKey("2001:0db8:0001:0002:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(spinIpKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(spinIpKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(spinIpKey(" 203.0.113.7 ")).toBe("203.0.113.7");
+    expect(spinIpKey(null)).toBeNull();
   });
 });
