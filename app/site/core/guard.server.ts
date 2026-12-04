@@ -10,6 +10,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { RATE_LIMITS, holdConfig, threeDSecure, topupAllowance, type GuardAction } from "../../lib/cardbit-guard";
 import { topupCentsSince } from "../play/limits.server";
 import { staffEmails } from "../shipping/staff.server";
+import defaultDb from "../../db.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 const HOUR = 3_600_000;
@@ -44,42 +45,44 @@ function refuse(e: GuardRefused, env: NodeJS.ProcessEnv) {
 
 const isStaff = (email: string | null | undefined, env: NodeJS.ProcessEnv) => !!email && staffEmails(env).has(email.trim().toLowerCase());
 
-// ---- Rate limits (in memory; one replica, resets on deploy) ------------------------------------
-const hits = new Map<string, number[]>();
+// ---- Rate limits (shared through SiteRateHit so every app-site copy counts the same events; Dec 4 2026) ----
 let sweptAt = 0;
 
-/** True when one more event for this key stays under perMinute and perHour. Records the event. */
-export function takeToken(key: string, limit: { perMinute: number; perHour: number }, now = Date.now()) {
-  if (now - sweptAt > 10 * 60_000) {
-    for (const [k, v] of hits) if (!v.length || now - v[v.length - 1] > HOUR) hits.delete(k);
-    sweptAt = now;
+/** True when one more event for this key stays under perMinute and perHour. Records the event. A DB error lets it through. */
+export async function takeToken(key: string, limit: { perMinute: number; perHour: number }, now = Date.now(), store: Db = defaultDb): Promise<boolean> {
+  try {
+    if (now - sweptAt > 10 * 60_000) {
+      sweptAt = now;
+      void store.siteRateHit.deleteMany({ where: { at: { lt: new Date(now - HOUR) } } }).catch(() => {});
+    }
+    const at = new Date(now);
+    const [row] = await store.$queryRaw<{ m: bigint; h: bigint }[]>`
+      SELECT count(*) FILTER (WHERE "at" > ${new Date(now - 60_000)}) AS m, count(*) AS h
+      FROM "SiteRateHit" WHERE "key" = ${key} AND "at" > ${new Date(now - HOUR)} AND "at" <= ${at}`;
+    if (Number(row?.m ?? 0) >= limit.perMinute || Number(row?.h ?? 0) >= limit.perHour) return false;
+    await store.siteRateHit.create({ data: { key, at } });
+    return true;
+  } catch (e) {
+    console.warn("[site-guard] rate limit check failed; allowing", (e as Error).message);
+    return true;
   }
-  const list = (hits.get(key) ?? []).filter((t) => now - t < HOUR);
-  const lastMinute = list.filter((t) => now - t < 60_000).length;
-  if (lastMinute >= limit.perMinute || list.length >= limit.perHour) {
-    hits.set(key, list);
-    return false;
-  }
-  list.push(now);
-  hits.set(key, list);
-  return true;
 }
-export const resetRateLimits = () => hits.clear();
+export const resetRateLimits = async (store: Db = defaultDb) => { sweptAt = 0; await store.siteRateHit.deleteMany({}); };
 
 const STORE_ACTION: Record<string, GuardAction | undefined> = { open: "pack", "open-many": "pack", buy: "pack", buyback: "buyback", "buyback-many": "buyback", ship: "ship", "ship-group": "ship" };
 
 /** Per-customer limit for a storefront action (open, buy, buyback, ship). Other actions pass. */
-export function assertRate(customerId: string, action: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()) {
+export async function assertRate(customerId: string, action: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()) {
   const g = STORE_ACTION[action] ?? (action === "topup" ? "topup" : undefined);
   if (!g) return;
-  if (!takeToken(`c:${customerId}:${g}`, RATE_LIMITS[g], now))
+  if (!(await takeToken(`c:${customerId}:${g}`, RATE_LIMITS[g], now)))
     refuse(new GuardRefused("rate_limited", "You're going a little fast. Wait a minute and try again."), env);
 }
 
 /** Sign-in codes: at most 20 per IP per hour and 5 per minute (the per-email limit is in auth.server). */
 export async function assertSignInRate(db: Db, ip: string | null, env: NodeJS.ProcessEnv = process.env, now = new Date()) {
   if (!ip) return;
-  if (!takeToken(`ip:${ip}:signin`, { perMinute: 5, perHour: 20 }, now.getTime())) {
+  if (!(await takeToken(`ip:${ip}:signin`, { perMinute: 5, perHour: 20 }, now.getTime(), db))) {
     refuse(new GuardRefused("signin_limited", "Too many sign-in codes from this connection. Try again later."), env);
     return;
   }

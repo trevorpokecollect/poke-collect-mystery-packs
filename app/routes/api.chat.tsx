@@ -26,9 +26,9 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   const r = isRoom(room) ? room : "main";
   const access = await chatAccess(db, customer);
   const messages = await listMessages(db, access, r, customer?.id);
-  if (access.canRead && customer) markSeen(customer.id, r);
+  if (access.canRead && customer) void markSeen(db, customer.id, r);
   // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
-  const here = access.canRead && customer ? await whoIsHere(db, onlineIn(r), customer.id).catch(() => null) : null;
+  const here = access.canRead && customer ? await whoIsHere(db, await onlineIn(db, r), customer.id).catch(() => null) : null;
   const social = access.canRead && customer && socialOn()
     ? { on: true, username: (await db.siteCustomer.findUnique({ where: { id: customer.id }, select: { username: true } }))?.username ?? null, dmUnread: await unreadDirect(db, customer.id) }
     : { on: false };
@@ -37,7 +37,7 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   return {
     room: r,
     emotes,
-    online: access.canRead ? onlineCounts() : null,
+    online: access.canRead ? await onlineCounts(db) : null,
     here,
     social,
     access: access.canRead

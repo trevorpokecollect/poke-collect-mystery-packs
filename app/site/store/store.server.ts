@@ -631,7 +631,7 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string)
   for (const o of openings) {
     for (const c of copies.filter((x) => x.openingId === o.id)) {
       const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
-      // value: the card's Cardbits value, only so the home page can pick the Biggest Hit Today (never displayed).
+      // value: the card's Cardbits value, shown on each Live Pulls row (Trevor, Dec 4 2026).
       pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null });
     }
   }

@@ -209,6 +209,15 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
   });
 
+  it("F2 on several app-site copies: two clocks running at once still alert once", async () => {
+    await receiveSiteIntake(db, card("fx:want2", 1, "Haunter"));
+    const c = await db.siteCopy.findFirstOrThrow();
+    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)) } });
+    await Promise.all([checkWantAlerts(deps), checkWantAlerts(deps), checkWantAlerts(deps)]);
+    expect((await listNotices(db, me.id)).notices.filter((x) => x.kind === "want")).toHaveLength(1);
+    expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
+  });
+
   it("F6 referrals: claim rules, payout after the hold, void on chargeback", async () => {
     const inviter = await db.siteCustomer.create({ data: { email: "inv@feat.test" } });
     const code = await referralCode(db, inviter.id);

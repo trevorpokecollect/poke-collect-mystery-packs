@@ -28,14 +28,15 @@ describe("security rules (pure)", () => {
     expect(clientIp(new Request("https://x/", { headers: { "x-forwarded-for": "1.2.3.4" } }))).toBe("1.2.3.4");
     expect(clientIp(new Request("https://x/"))).toBeNull();
   });
-  it("rate limits per minute and per hour", () => {
-    resetRateLimits();
+  it.skipIf(!process.env.TEST_DATABASE_URL)("rate limits per minute and per hour, shared through the DB", async () => {
+    await resetRateLimits(db);
     const lim = { perMinute: 2, perHour: 3 };
-    expect(takeToken("k", lim, 0)).toBe(true);
-    expect(takeToken("k", lim, 1)).toBe(true);
-    expect(takeToken("k", lim, 2)).toBe(false);
-    expect(takeToken("k", lim, 61_000)).toBe(true);
-    expect(takeToken("k", lim, 122_000)).toBe(false);
+    const t = Date.now() - 200_000;
+    expect(await takeToken("k", lim, t, db)).toBe(true);
+    expect(await takeToken("k", lim, t + 1, db)).toBe(true);
+    expect(await takeToken("k", lim, t + 2, db)).toBe(false);
+    expect(await takeToken("k", lim, t + 61_000, db)).toBe(true);
+    expect(await takeToken("k", lim, t + 122_000, db)).toBe(false);
   });
   it("staff tools need a recent sign-in", async () => {
     const e = { CARDBIT_SITE: "on", SITE_STAFF_EMAILS: "ops@cardbit.test" } as NodeJS.ProcessEnv;
@@ -63,7 +64,7 @@ describe.skipIf(!url)("security (database)", () => {
     await db.siteCustomer.deleteMany();
   };
   beforeEach(async () => {
-    resetRateLimits();
+    await resetRateLimits(db);
     await wipe();
   });
   afterAll(async () => {

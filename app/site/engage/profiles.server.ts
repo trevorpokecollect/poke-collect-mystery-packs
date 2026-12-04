@@ -110,7 +110,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     friend,
     friendId,
     takesRequests: c.friendRequests,
-    online: friend === "friends" && onlineSet([c.id]).has(c.id),
+    online: friend === "friends" && (await onlineSet(db, [c.id])).has(c.id),
     iconId: shownIcon(profile?.iconId, tiers.get(c.id)?.id ?? null),
     iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),

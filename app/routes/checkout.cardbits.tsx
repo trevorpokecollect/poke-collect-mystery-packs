@@ -123,7 +123,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (topupProvider() !== "stripe") return again("Card checkout isn't available for your state right now. Please try again later.", 503);
   }
   try {
-    assertRate(g.customer.id, "topup");
+    await assertRate(g.customer.id, "topup");
   } catch (e) {
     if (e instanceof GuardRefused) return again(e.message, e.status);
     throw e;

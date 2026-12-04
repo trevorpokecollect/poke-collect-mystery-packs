@@ -76,8 +76,9 @@ export async function checkWantAlerts(deps: EmailDeps, now = new Date()) {
     const hits = (byKey4.get(k4) ?? []).filter((c) => wantMatches(w.cardKey, c));
     const available = hits.length > 0;
     if (available === w.available) continue;
-    await db.siteWant.updateMany({ where: { customerId: w.customerId, cardKey: w.cardKey, available: w.available }, data: { available } });
-    if (!available) continue;
+    // Claim the flip: when several app-site copies run this clock at once, only the one that changed the row alerts.
+    const flipped = await db.siteWant.updateMany({ where: { customerId: w.customerId, cardKey: w.cardKey, available: w.available }, data: { available } });
+    if (!available || flipped.count !== 1) continue;
     const inPack = hits.find((c) => c.status === "POOLED");
     const where = inPack ? `In the ${packName.get(inPack.packId ?? "") ?? "a"} pack pool` : "In the Card Shop";
     const list = fresh.get(w.customerId) ?? [];
@@ -98,11 +99,16 @@ export async function checkWantAlerts(deps: EmailDeps, now = new Date()) {
   });
   for (const cu of customers) {
     const cards = fresh.get(cu.id)!;
-    const recent = await db.siteWant.findFirst({ where: { customerId: cu.id, alertedAt: { gt: new Date(now.getTime() - ALERT_GAP_MS) } } });
+    // Claim the email the same way: stamp alertedAt only if no alert went out within the gap (one copy wins).
+    const claimed = await db.siteWant.updateMany({
+      where: { customerId: cu.id, OR: [{ alertedAt: null }, { alertedAt: { lte: new Date(now.getTime() - ALERT_GAP_MS) } }] },
+      data: { alertedAt: now },
+    });
+    const recent = claimed.count === 0 || (await db.siteWant.findFirst({ where: { customerId: cu.id, alertedAt: { gt: new Date(now.getTime() - ALERT_GAP_MS), lt: now } } }));
     if (recent) continue; // bell notice only; the email waits for the gap
     try {
       await sendEmail(deps, "want_restock", cu.email, { cards }, `${cu.id}:${now.toISOString().slice(0, 13)}`);
-      await db.siteWant.updateMany({ where: { customerId: cu.id }, data: { alertedAt: now } });
+      await db.siteWant.updateMany({ where: { customerId: cu.id }, data: { alertedAt: now } }); // newly added wants too
       alerted++;
     } catch {
       /* the bell notice is already there; the email outbox retries failures */

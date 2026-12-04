@@ -70,7 +70,7 @@ async function people(db: Db, ids: string[]) {
     activeTiers(db, ids),
     profileLinks(db, ids).catch(() => new Map<string, string>()),
   ]);
-  const online = onlineSet(ids);
+  const online = await onlineSet(db, ids);
   const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean }>();
   for (const id of ids) {
     const c = customers.find((x) => x.id === id);

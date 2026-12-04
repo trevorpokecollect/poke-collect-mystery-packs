@@ -1,6 +1,6 @@
 // GET /api/recent?limit=12[&hit=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
 // never sealed or unopened packs. Each pull carries the anonymous "Collector XXXX" badge (icon, frame, profile link)
-// for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails, real names or values.
+// for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails or real names; value = Cardbits (shown, Dec 4 2026), never retail.
 // Staff only (Dec 1 2026): &demo=1 with &pack= returns pretend pulls ({ demo: true }) so the pack page's Recent Pulls
 // layout can be tested; the page labels them "Demo — no purchase". Everyone else gets the real feed, demo ignored.
 import type { LoaderFunctionArgs } from "react-router";

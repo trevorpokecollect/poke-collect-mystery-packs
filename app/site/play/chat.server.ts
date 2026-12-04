@@ -40,31 +40,57 @@ export const MUTE_HOURS = [1, 24, 168, 720] as const;
 
 export const chatOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_CHAT === "on";
 
-// Who's here: readers seen polling in the last minute, per room. In memory (one app-site instance);
-// it only drives the "N online" counts, so a restart just resets them.
+// Who's here: readers seen polling in the last minute, per room. Shared through SitePresence so every
+// app-site copy counts the same people (Dec 4 2026; it was one process's memory). Each copy writes a reader's
+// row at most every 15 s (or on a room change) and reads the counts at most every 5 s.
 const ONLINE_MS = 60_000;
-const seen = new Map<string, { room: Room; at: number }>();
-export function markSeen(customerId: string, room: Room, now = Date.now()) {
-  seen.set(customerId, { room, at: now });
-  if (seen.size > 5_000) for (const [k, v] of seen) if (now - v.at > ONLINE_MS) seen.delete(k);
+const WRITE_MS = 15_000;
+const READ_MS = 5_000;
+const wrote = new Map<string, { room: Room; at: number }>();
+export function markSeen(db: Db, customerId: string, room: Room, now = Date.now()): Promise<void> {
+  const last = wrote.get(customerId);
+  if (last && last.room === room && now - last.at < WRITE_MS) return Promise.resolve();
+  wrote.set(customerId, { room, at: now });
+  if (wrote.size > 5_000) for (const [k, v] of wrote) if (now - v.at > ONLINE_MS) wrote.delete(k);
+  const seenAt = new Date(now);
+  return db.sitePresence
+    .upsert({ where: { customerId }, create: { customerId, room, seenAt }, update: { room, seenAt } })
+    .then(() => undefined)
+    .catch(() => { wrote.delete(customerId); });
 }
 /** Which of these customers were seen in the last minute (friends list "Online" dots). */
-export function onlineSet(customerIds: string[], now = Date.now()) {
-  return new Set(customerIds.filter((id) => { const v = seen.get(id); return !!v && now - v.at <= ONLINE_MS; }));
+export async function onlineSet(db: Db, customerIds: string[], now = Date.now()) {
+  if (!customerIds.length) return new Set<string>();
+  const rows = await db.sitePresence
+    .findMany({ where: { customerId: { in: customerIds }, seenAt: { gt: new Date(now - ONLINE_MS) } }, select: { customerId: true } })
+    .catch(() => [] as { customerId: string }[]);
+  return new Set(rows.map((r) => r.customerId));
+}
+let recent: { at: number; rows: { customerId: string; room: string }[] } | null = null;
+let recentLoad: Promise<{ customerId: string; room: string }[]> | null = null;
+async function recentPresence(db: Db, now: number) {
+  if (recent && now - recent.at < READ_MS) return recent.rows;
+  if (!recentLoad) {
+    recentLoad = db.sitePresence
+      .findMany({ where: { seenAt: { gt: new Date(now - ONLINE_MS) } }, orderBy: { seenAt: "desc" }, select: { customerId: true, room: true }, take: 5_000 })
+      .then((rows) => { recent = { at: now, rows }; return rows; })
+      .catch(() => recent?.rows ?? [])
+      .finally(() => { recentLoad = null; });
+  }
+  return recentLoad;
 }
 /** Customers seen in a room in the last minute, newest first ("Who's Here" in the chat header). */
-export function onlineIn(room: Room, now = Date.now(), limit = 60) {
-  return [...seen].filter(([, v]) => now - v.at <= ONLINE_MS && (room === "main" || v.room === room)).sort((a, b) => b[1].at - a[1].at).slice(0, limit).map(([k]) => k);
+export async function onlineIn(db: Db, room: Room, now = Date.now(), limit = 60) {
+  const rows = await recentPresence(db, now);
+  return rows.filter((r) => room === "main" || r.room === room).slice(0, limit).map((r) => r.customerId);
 }
-export function onlineCounts(now = Date.now()) {
-  let main = 0, club = 0;
-  for (const [k, v] of seen) {
-    if (now - v.at > ONLINE_MS) { seen.delete(k); continue; }
-    main++;
-    if (v.room === "club") club++;
-  }
-  return { main, club };
+export async function onlineCounts(db: Db, now = Date.now()) {
+  const rows = await recentPresence(db, now);
+  let club = 0;
+  for (const r of rows) if (r.room === "club") club++;
+  return { main: rows.length, club };
 }
+export const resetPresenceCache = () => { recent = null; wrote.clear(); };
 
 export class ChatError extends Error {
   constructor(

@@ -5,7 +5,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { startCoolOff } from "./limits.server";
 import { startSubscription, creditSubscriptionPayment } from "./subscriptions.server";
-import { ChatError, chatAccess, cleanBody, deleteMessage, listMessages, markSeen, muteAuthor, onlineCounts, sendMessage } from "./chat.server";
+import { ChatError, chatAccess, cleanBody, deleteMessage, listMessages, markSeen, muteAuthor, onlineCounts, onlineIn, onlineSet, resetPresenceCache, sendMessage } from "./chat.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -20,14 +20,25 @@ describe("chat message rules", () => {
   });
 });
 
-describe("chat online counts", () => {
-  it("counts readers seen in the last minute, per room", () => {
-    const t = 1_000_000_000_000;
-    markSeen("on-1", "main", t);
-    markSeen("on-2", "club", t);
-    markSeen("on-3", "main", t - 61_000);
-    expect(onlineCounts(t)).toMatchObject({ main: 2, club: 1 });
-    expect(onlineCounts(t + 61_000)).toMatchObject({ main: 0, club: 0 });
+describe.skipIf(!url)("chat online counts (shared across app-site copies)", () => {
+  it("counts readers seen in the last minute, per room, from the DB", async () => {
+    await db.sitePresence.deleteMany({ where: { customerId: { startsWith: "on-" } } });
+    resetPresenceCache();
+    const t = Date.now();
+    await markSeen(db, "on-1", "main", t);
+    await markSeen(db, "on-2", "club", t);
+    await markSeen(db, "on-3", "main", t - 61_000);
+    // Another copy (fresh memory) sees the same readers.
+    resetPresenceCache();
+    const c = await onlineCounts(db, t);
+    expect(c.main).toBeGreaterThanOrEqual(2);
+    expect(c.club).toBeGreaterThanOrEqual(1);
+    expect([...(await onlineSet(db, ["on-1", "on-2", "on-3"], t))].sort()).toEqual(["on-1", "on-2"]);
+    expect(await onlineIn(db, "club", t)).toContain("on-2");
+    expect(await onlineIn(db, "club", t)).not.toContain("on-1");
+    resetPresenceCache();
+    expect(await onlineSet(db, ["on-1", "on-2"], t + 61_000)).toEqual(new Set());
+    await db.sitePresence.deleteMany({ where: { customerId: { startsWith: "on-" } } });
   });
 });
 

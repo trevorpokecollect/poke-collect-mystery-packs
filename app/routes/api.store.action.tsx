@@ -66,7 +66,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "Invalid request.", code: "invalid" }, 400);
   }
   try {
-    if (input && typeof input.action === "string") assertRate(customer.id, input.action);
+    if (input && typeof input.action === "string") await assertRate(customer.id, input.action);
   } catch (e) {
     if (e instanceof GuardRefused) return json({ error: e.message, code: e.code }, e.status);
     throw e;

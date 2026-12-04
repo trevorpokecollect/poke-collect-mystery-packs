@@ -510,8 +510,8 @@
       const when=timeAgo(p.at);
       const meta=[/* SITE */ esc(packTitle({id:p.packId})),condBadge(p)].filter(Boolean).join('<span aria-hidden="true"> · </span>');
       return link(route,miniature({image:p.image,name:p.name})+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName({name:p.name}))+
-        '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote"><span class="cb-offer-unavailable">'+esc(when)+'</span></span>',
-        'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
+        '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote">'+(Number(p.value)>0?'<strong class="cb-pull-amount">'+esc(Math.round(Number(p.value)).toLocaleString('en-US'))+' Cardbits</strong><br>':'')+'<span class="cb-offer-unavailable">'+esc(when)+'</span></span>',
+        'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,Number(p.value)>0?Math.round(Number(p.value)).toLocaleString('en-US')+' Cardbits':'',when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
     }
     function drawLive(){
       const markup=live.slice(0,5).map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');

@@ -2245,3 +2245,22 @@ model SiteRenderWorker {
   lastSeen DateTime @default(now())
   info     Json?
 }
+
+// Multi-copy app-site (Dec 4 2026): state that used to live in one process's memory, shared through the DB
+// so every replica sees the same thing.
+// Chat presence: one row per signed-in reader, refreshed while they poll chat (at most every 15 s per copy).
+model SitePresence {
+  customerId String   @id
+  room       String
+  seenAt     DateTime
+  @@index([seenAt])
+}
+
+// Rate limit events (guard.server takeToken). Rows older than an hour are swept.
+model SiteRateHit {
+  id  BigInt   @id @default(autoincrement())
+  key String
+  at  DateTime @default(now())
+  @@index([key, at])
+  @@index([at])
+}

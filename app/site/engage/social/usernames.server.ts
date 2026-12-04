@@ -18,6 +18,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { SLURS_INSIDE, SLURS_WHOLE } from "../../play/chat-filter.server";
 import { aiModel, aiOn } from "../../play/chat-moderation.server";
+import { takeToken } from "../../core/guard.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 const DAY = 86_400_000;
@@ -144,15 +145,11 @@ export const claudeNameCheck: NameClassifier = async (name) => {
   }
 };
 
-// ---------- Tries per minute (in memory; one app-site instance) ----------
+// ---------- Tries per minute (shared across app-site copies via guard.server takeToken; Dec 4 2026) ----------
 
-const tries = new Map<string, number[]>();
-function assertTries(customerId: string, now = Date.now()) {
-  const list = (tries.get(customerId) ?? []).filter((t) => now - t < 60_000);
-  if (list.length >= 10) throw new UsernameError("slow_down", "Too many tries. Wait a minute and try again.", 429);
-  list.push(now);
-  tries.set(customerId, list);
-  if (tries.size > 5_000) for (const [k, v] of tries) if (!v.some((t) => now - t < 60_000)) tries.delete(k);
+async function assertTries(db: PrismaClient, customerId: string, now = Date.now()) {
+  if (!(await takeToken(`username:${customerId}`, { perMinute: 10, perHour: 600 }, now, db)))
+    throw new UsernameError("slow_down", "Too many tries. Wait a minute and try again.", 429);
 }
 
 // ---------- Reads ----------
@@ -190,7 +187,7 @@ export async function usernameState(db: Db, customerId: string) {
  * Returns the saved name. Throws UsernameError with a customer-facing reason.
  */
 export async function setUsername(db: PrismaClient, customerId: string, raw: unknown, check: NameClassifier = claudeNameCheck, env: NodeJS.ProcessEnv = process.env, now = new Date()) {
-  assertTries(customerId, now.getTime());
+  await assertTries(db, customerId, now.getTime());
   const name = String(raw ?? "").trim();
   const hit = checkUsername(name);
   if (hit) throw new UsernameError(hit.code, hit.message);

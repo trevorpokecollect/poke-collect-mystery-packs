@@ -55,7 +55,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const fd = await request.formData();
   const err = async (text: string, status = 409) => htmlResponse(sparkShopPage(await view(customer.id, { notice: { kind: "err", text } })), status);
   if (customer.frozenAt) return err("This account is on hold. Contact Support@cardbit.com.", 403);
-  if (!takeToken(`sparks:c:${customer.id}`, { perMinute: 10, perHour: 120 }) || !takeToken(`sparks:ip:${clientIp(request) ?? "?"}`, { perMinute: 20, perHour: 240 }))
+  if (!(await takeToken(`sparks:c:${customer.id}`, { perMinute: 10, perHour: 120 })) || !(await takeToken(`sparks:ip:${clientIp(request) ?? "?"}`, { perMinute: 20, perHour: 240 })))
     return err("Too Many Tries. Wait a Minute and Try Again.", 429);
   try {
     await assertNotPaused(db, customer.id);

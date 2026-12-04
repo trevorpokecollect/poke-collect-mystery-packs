@@ -78,7 +78,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return new Response(null, { status: 303, headers: { Location: `/sign-in?return_to=${encodeURIComponent(back)}`, "Cache-Control": "no-store" } });
   }
   // The deadline is shown for a real code only; nothing about other codes leaks from this page.
-  const info = code && takeToken(`redeem-view:${customer.id}`, { perMinute: 10, perHour: 60 }) ? await previewCode(db, code) : null;
+  const info = code && (await takeToken(`redeem-view:${customer.id}`, { perMinute: 10, perHour: 60 })) ? await previewCode(db, code) : null;
   return htmlResponse(form(code, info));
 }
 
@@ -93,7 +93,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const back = code ? `${PATH}?code=${encodeURIComponent(code)}` : PATH;
     return new Response(null, { status: 303, headers: { Location: `/sign-in?return_to=${encodeURIComponent(back)}` } });
   }
-  if (!takeToken(`redeem:c:${customer.id}`, PER_CUSTOMER) || !takeToken(`redeem:ip:${clientIp(request) ?? "?"}`, PER_IP))
+  if (!(await takeToken(`redeem:c:${customer.id}`, PER_CUSTOMER)) || !(await takeToken(`redeem:ip:${clientIp(request) ?? "?"}`, PER_IP)))
     return htmlResponse(form(code, null, "Too Many Tries. Wait a Few Minutes and Try Again."), 429);
   if (!compactCode(code)) return htmlResponse(form(code, null, "Enter Your Code."), 400);
   try {
