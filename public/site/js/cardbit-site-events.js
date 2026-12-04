@@ -1,5 +1,5 @@
 /*
- * Cardbit standalone site: event banner + Limited pack badges (F11, Trevor Nov 30 2026).
+ * Cardbit standalone site: event banner + Limited pack badges (F11, Trevor Nov 30 2026) + stock chips (Dec 4 2026).
  * Data: /api/events (live and upcoming Double XP / Double Sparks events, Limited packs). Loaded with the app nav.
  * Styles: public/site/css/cardbit-site-events.css.
  */
@@ -68,11 +68,55 @@
       draw();
     } catch (e) { /* offline */ }
   }
+  // Stock chips (Trevor, Dec 4 2026): "Only N Left" when few packs remain, else "Just Restocked" after a real
+  // restock. Truthful from the live store state: remaining = packs that can still be filled (the draw's own count);
+  // a restock counts when, in the last 24 hours, published restocks added at least 10 cards and 10% of the pool.
+  // Reshuffles, pool resets and prize-pool loans are not restocks.
+  const LOW_STOCK = 25, RESTOCK_WINDOW = 24 * 3600000;
+  function stockLabel(p) {
+    const left = Number(p.remaining);
+    if (!Number.isFinite(left) || left <= 0) return null;
+    if (left <= LOW_STOCK) return { cls: 'is-low', text: 'Only ' + left.toLocaleString('en-US') + ' Left' };
+    let added = 0, size = 0;
+    for (const r of p.restocks || []) {
+      if (!r || r.starting || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
+      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From)/i.test(String(r.note || ''))) continue;
+      added += Number(r.added) || 0;
+      size = Math.max(size, Number(r.poolSize) || 0);
+    }
+    if (added >= 10 && added >= size * 0.1) return { cls: 'is-new', text: 'Just Restocked' };
+    return null;
+  }
+  function stockChips() {
+    const list = window.CardbitPackStock;
+    if (!Array.isArray(list)) return;
+    for (const p of list) {
+      const label = stockLabel(p);
+      const html = label ? esc(label.text) : '';
+      for (const box of document.querySelectorAll('[data-edition-info="' + CSS.escape(p.id) + '"] .cb-edition-name')) {
+        let chip = box.querySelector('.cbs-stockchip');
+        if (!label) { chip?.remove(); continue; }
+        if (!chip) { chip = document.createElement('span'); box.append(chip); }
+        const cls = 'cbs-stockchip ' + label.cls;
+        if (chip.className !== cls) chip.className = cls;
+        if (chip.innerHTML !== html) chip.innerHTML = html;
+      }
+      if (location.pathname.replace(/\/+$/, '') === '/packs/' + p.id) {
+        const h1 = document.querySelector('.cb-detail-copy h1');
+        let chip = h1?.parentElement.querySelector('.cbs-stockchip');
+        if (!label || !h1) { chip?.remove(); continue; }
+        if (!chip) { chip = document.createElement('p'); h1.after(chip); }
+        const cls = 'cbs-stockchip cbs-stockchip-page ' + label.cls;
+        if (chip.className !== cls) chip.className = cls;
+        if (chip.innerHTML !== html) chip.innerHTML = html;
+      }
+    }
+  }
   let queued = false;
   function draw() {
-    if (queued || !data) return;
+    if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; banner(); badges(); });
+    requestAnimationFrame(() => { queued = false; stockChips(); if (data) { banner(); badges(); } });
   }
   function start() {
     load();

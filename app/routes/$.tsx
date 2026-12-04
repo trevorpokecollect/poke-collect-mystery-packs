@@ -38,6 +38,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const path = (params["*"] ?? "").replace(/\/+$/, "");
   const base = path.split("/")[0];
   if (base === "how-it-works") throw redirect("/help");
+  // Common addresses people type (launch polish, Dec 3 2026).
+  const common = COMMON_PATHS[path.toLowerCase()];
+  if (common) throw redirect(common);
   // Old Shopify cardbit.com paths (cutover): permanent redirects to their new homes.
   const legacy = legacyRedirect(path);
   if (legacy) return new Response(null, { status: 301, headers: { Location: legacy } });
@@ -47,6 +50,17 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   if (!title) return htmlResponse(storefrontShell({ title: "Page Unavailable · cardbit" }), 404);
   void request;
   return htmlResponse(storefrontShell({ title: `${title} · cardbit`, share: shareFor(path, `${title} · cardbit`), indexPath: isPublicPath(path) ? "/" + path : undefined }));
+};
+
+/** Everyday addresses that aren't pages of their own. Exported for tests. */
+export const COMMON_PATHS: Record<string, string> = {
+  terms: "/policies#terms", "terms-of-service": "/policies#terms", tos: "/policies#terms",
+  privacy: "/policies#privacy-policy", "privacy-policy": "/policies#privacy-policy",
+  refund: "/policies#refund-policy", refunds: "/policies#refund-policy", "refund-policy": "/policies#refund-policy",
+  shipping: "/policies#shipping-policy", "shipping-policy": "/policies#shipping-policy",
+  contact: "/policies#contact", "contact-us": "/policies#contact", support: "/policies#contact",
+  faq: "/help", faqs: "/help", rules: "/official-rules", login: "/sign-in", signin: "/sign-in", "sign-up": "/sign-in", signup: "/sign-in",
+  spin: "/rewards", spins: "/rewards", "daily-spin": "/rewards", "spark-shop": "/sparks",
 };
 
 /** Shopify-era cardbit.com paths → new site paths. Exported for tests. */

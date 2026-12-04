@@ -4,7 +4,7 @@
 import policies from "./partials/policies.html?raw";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
@@ -86,7 +86,9 @@ export function siteFooter(): string {
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
-export const walletScript = `<script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>`;
+export const walletScript = `<script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>` +
+  // Level badge beside My Account, the same one the storefront header shows (launch polish, Dec 3 2026).
+  `<script>window.CardbitRewardIcons=window.CardbitRewardIcons||${rewardIcons()}</script><script src="${assetUrl("cardbit-rewards-nav.js")}" defer></script>`;
 /** Stylesheets + wallet filler for a simple page that borrows the site header and footer (Pack Pass, U9). */
 export const siteChromeHead = () =>
   ["cardbit-storefront.css", "cardbit-brand-motion.css"].map((n) => `<link rel="stylesheet" href="${assetUrl(n)}">`).join("") +

@@ -1522,6 +1522,7 @@ model SiteTopup {
   ip           String?
   ipRegion     String?
   deviceId     String? // Coinflow/nSure device ID at checkout (chargeback evidence)
+  cardFingerprint String? // Stripe card fingerprint (same card on two accounts; referral abuse check). Never card data.
   userAgent    String?
   promoCode    String? // SitePromoCode.code used at checkout; its bonus is already inside bonusBits
   promoBits    Int      @default(0) // the part of bonusBits that came from the promo code
@@ -1532,6 +1533,7 @@ model SiteTopup {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   @@index([customerId, createdAt])
+  @@index([cardFingerprint])
 }
 
 // Raw processor webhook log (dedupe + audit). No card data is ever in these payloads.

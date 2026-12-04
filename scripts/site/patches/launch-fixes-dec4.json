@@ -1,0 +1,56 @@
+{
+ "how-it-works.html": [
+  [
+   "<b>500 Free Cardbits to Start</b>",
+   "<b>500 Bonus Cardbits to Start</b>"
+  ],
+  [
+   "then add text alerts for <strong>300 more</strong> once you confirm your number by text.</p>",
+   "then add text alerts with your mobile number for <strong>300 more</strong>.</p>"
+  ],
+  [
+   "every emote unlocked right away (Legendary on Ultimate), card sleeves and reveal effects for your openings on Pro and Ultimate, free Ship Together shipping each month on Pro and Ultimate, +5% Cardbits on all buybacks on Ultimate, a Discord role and a members' chat room.",
+   "a Discord role and a members' chat room. Pro and Ultimate also unlock every emote right away (the Legendary emote is Ultimate only), card sleeves and reveal effects for your openings, and free Ship Together shipping each month, and Ultimate adds +5% Cardbits on all buybacks."
+  ],
+  [
+   "<i>Modern</i><i>English</i><i>NM + LP</i>",
+   "<i>Modern</i><i>Vintage</i><i>English</i><i>NM + LP</i>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "Text-alert Cardbits are added after you confirm your number by replying YES to our text.",
+   "Text-alert Cardbits are added when you sign up for text alerts with your own US mobile number. We’ll confirm numbers by text once our text line opens, and Cardbits earned with a number that isn’t yours can be reversed."
+  ],
+  [
+   "checking the text message consent box on cardbit.com, then replying <strong>YES</strong> to the confirmation text we send. The text signup reward is credited only after you confirm.</p>",
+   "checking the text message consent box on cardbit.com. Once our text line opens, we’ll send a confirmation text; reply <strong>YES</strong> to confirm your number. The text signup reward is credited when you opt in, and Cardbit may reverse it if the number isn’t yours.</p>"
+  ],
+  [
+   "<details id=\"sms-terms\"><summary><b>Text Message Terms</b><span>Cardbit Text Alerts, STOP and HELP</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: November 25, 2026</strong></p>",
+   "<details id=\"sms-terms\"><summary><b>Text Message Terms</b><span>Cardbit Text Alerts, STOP and HELP</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 3, 2026</strong></p>"
+  ]
+ ],
+ "cardbit-storefront.js": [
+  [
+   "line: 'Modern English Singles'",
+   "line: 'English Singles'"
+  ],
+  [
+   "cobalt:['pokemon','modern','english'],",
+   "cobalt:['pokemon','modern','vintage','english'],"
+  ],
+  [
+   "<h1>My Cardbits.</h1>",
+   "<h1>My Cardbits</h1>"
+  ],
+  [
+   "<h1>'+esc(label)+' Spread.</h1>",
+   "<h1>'+esc(label)+' Spread</h1>"
+  ],
+  [
+   "<h1>Your Pulls.</h1>",
+   "<h1>Your Pulls</h1>"
+  ]
+ ]
+}

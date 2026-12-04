@@ -90,15 +90,17 @@ export async function createStripeCheckout(
 
 /** Stripe Radar's verdict on the payment (risk_level normal/elevated/highest, risk_score with Radar for Fraud Teams). */
 async function radarRisk(stripe: Partial<Pick<Stripe, "paymentIntents">>, paymentIntent: string) {
-  if (!stripe.paymentIntents) return null;
+  if (!stripe.paymentIntents) return { risk: null, fingerprint: null };
   try {
     const intent = await stripe.paymentIntents.retrieve(paymentIntent, { expand: ["latest_charge"] });
     const charge = intent.latest_charge;
     const outcome = charge && typeof charge !== "string" ? charge.outcome : null;
-    return outcome ? { level: outcome.risk_level ?? null, score: outcome.risk_score ?? null } : null;
+    // Card fingerprint (Stripe's per-card hash, no card data): lets the referral check spot one card on two accounts.
+    const fingerprint = charge && typeof charge !== "string" ? charge.payment_method_details?.card?.fingerprint ?? null : null;
+    return { risk: outcome ? { level: outcome.risk_level ?? null, score: outcome.risk_score ?? null } : null, fingerprint };
   } catch (e) {
     console.warn("[site] radar lookup failed", (e as Error).message);
-    return null;
+    return { risk: null, fingerprint: null };
   }
 }
 
@@ -141,13 +143,15 @@ export async function handleSiteStripeEvent(
         return "not_paid";
       const t = await db.siteTopup.findUnique({ where: { id: topupId } });
       if (!t || t.provider !== "stripe") return "ignored:unknown_topup";
+      const radar = await radarRisk(stripe, paymentIntent);
       return handleCoinflowEvent(deps, {
         eventType: "Settled",
         data: {
           id: `stripe:${paymentIntent}`,
           subtotal: { cents: s.amount_total ?? -1, currency: "USD" },
           webhookInfo: { topupId, customerId: s.metadata?.customerId },
-          risk: await radarRisk(stripe, paymentIntent),
+          risk: radar.risk,
+          cardFingerprint: radar.fingerprint,
         },
       });
     }

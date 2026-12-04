@@ -62,8 +62,10 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       ? `<a class="btn" href="/sign-in?return_to=${encodeURIComponent(PATH)}">Sign In to Join</a>`
       : mine
         ? `<p class="mine">✓ Your Plan</p>`
-        : live || !ready
-          ? `<button class="btn" disabled>${ready ? "Cancel Your Plan to Switch" : "Coming Soon"}</button>`
+        : live
+          ? `<a class="btn" href="${PATH}/manage#change-plan">Switch in Manage Plan</a>`
+          : !ready
+          ? `<button class="btn" disabled>Coming Soon</button>`
           : `<button class="btn" form="join" name="tier" value="${t.id}">Join ${esc(t.name)}</button>`;
     const look = TIER_LOOK[t.id];
     const total = t.monthlyBits + t.bonusBits;

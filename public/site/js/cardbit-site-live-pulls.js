@@ -375,7 +375,7 @@
     const wantDemo = demoWanted();
     try {
       const res = await fetch('/api/recent?limit=12&staff=1&pack=' + encodeURIComponent(id) + (wantDemo ? '&demo=1' : ''), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      if (!res.ok || !box.isConnected) return;
+      if (!res.ok || !box.isConnected) { box.hidden = true; return; }
       const data = await res.json();
       const staff = data?.staff === true, demo = staff && data?.demo === true;
       const pulls = (Array.isArray(data?.pulls) ? data.pulls : []).filter(p => safeSrc(p?.image) && (demo ? p.demo === true : !p.demo)).slice(0, 12);
@@ -396,7 +396,7 @@
         if (demo && /[?&]demo-pulls=1\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('demo-pulls'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
         fillPackPulls(box);
       });
-    } catch { /* nothing shows without the feed */ }
+    } catch { box.hidden = true; /* nothing shows without the feed */ }
   }
   async function mountPackPulls(detail) {
     if (detail.dataset.cbPackPulls) return;
@@ -409,8 +409,14 @@
     box.hidden = true;
     box.dataset.pack = id;
     box.__detail = detail;
+    // Launch polish (Dec 3 2026): hold the box's space with placeholder tiles while the feed loads, so the page
+    // doesn't jump a few seconds later. Customers' boxes still hide if the pack has no real pulls yet.
+    box.hidden = false;
+    box.setAttribute('aria-busy', 'true');
+    box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">Recent Pulls</h2></div><ul class="cbr-pp-list" aria-hidden="true">' +
+      '<li class="cbr-pp-item cbr-pp-skel"><span class="cbr-pp-skel-img"></span><span class="cbr-pp-skel-line"></span></li>'.repeat(12) + '</ul>';
     placePackPulls(box);
-    fillPackPulls(box);
+    fillPackPulls(box).finally(() => box.removeAttribute('aria-busy'));
   }
   wide.addEventListener?.('change', () => document.querySelectorAll('.cbr-pack-pulls').forEach(placePackPulls));
 
