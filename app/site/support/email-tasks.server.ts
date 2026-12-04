@@ -179,6 +179,8 @@ export async function approveTask(db: PrismaClient, actor: string, b: Record<str
   const id = str(b.id, 64);
   const t = await db.siteEmailTask.findUnique({ where: { id } });
   if (!t) throw new EmailTaskError("No such task.", 404);
+  // Card Broker checks the approver's role by kind (Owners for export/delete), so the kind it sent must be this task's.
+  if (b.kind !== t.kind) throw new EmailTaskError("This task doesn't match. Refresh and try again.");
   const blocked = blockReason(t);
   if (blocked) throw new EmailTaskError(blocked);
   if (t.kind === "delete_account" && emailOf(b.confirmEmail) !== t.fromEmail) throw new EmailTaskError("Type the customer's email exactly to confirm.");

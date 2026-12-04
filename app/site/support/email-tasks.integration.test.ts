@@ -24,8 +24,12 @@ describe("support tasks auth (pure)", () => {
 describe.skipIf(!url)("email tasks", () => {
   let n = 0;
   const msgId = () => `msg-${Date.now()}-${n++}`;
-  const propose = (over: Record<string, unknown>) =>
-    proposeTask(db, { threadId: "thr-1", messageId: msgId(), fromEmail: "pat@tasks.test", senderVerified: true, subject: "Help", excerpt: "Please do it", reason: "asked", doneReply: "Done for you.", ...over });
+  const K: Record<string, string> = {};
+  const propose = async (over: Record<string, unknown>) => {
+    const r = await proposeTask(db, { threadId: "thr-1", messageId: msgId(), fromEmail: "pat@tasks.test", senderVerified: true, subject: "Help", excerpt: "Please do it", reason: "asked", doneReply: "Done for you.", ...over });
+    K[r.id] = String(over.kind);
+    return r;
+  };
   const deps = () => ({ cancelAtProcessor: vi.fn(async () => {}), sendPlanCanceledEmail: vi.fn(async () => {}), env: {} as NodeJS.ProcessEnv });
   let customerId = "";
 
@@ -66,28 +70,28 @@ describe.skipIf(!url)("email tasks", () => {
   it("blocks account tasks from unverified senders or unknown emails, but allows unsubscribe", async () => {
     const spoof = await propose({ kind: "close_account", senderVerified: false });
     expect(spoof.approvable).toBe(false);
-    await expect(approveTask(db, ACTOR, { id: spoof.id }, deps())).rejects.toThrow("couldn't confirm");
+    await expect(approveTask(db, ACTOR, { id: spoof.id, kind: K[spoof.id] }, deps())).rejects.toThrow("couldn't confirm");
     const stranger = await propose({ kind: "export_data", fromEmail: "nobody@tasks.test" });
-    await expect(approveTask(db, ACTOR, { id: stranger.id }, deps())).rejects.toThrow("No cardbit.com account");
+    await expect(approveTask(db, ACTOR, { id: stranger.id, kind: K[stranger.id] }, deps())).rejects.toThrow("No cardbit.com account");
     const unsub = await propose({ kind: "unsubscribe", senderVerified: false, fromEmail: "waitlist-only@tasks.test" });
-    expect((await approveTask(db, ACTOR, { id: unsub.id }, deps())).status).toBe("done");
+    expect((await approveTask(db, ACTOR, { id: unsub.id, kind: K[unsub.id] }, deps())).status).toBe("done");
     expect((await db.siteCustomer.findUnique({ where: { id: customerId } }))?.closedAt).toBeNull();
   });
 
   it("closes the account once, even when approved twice at the same time", async () => {
     const t = await propose({ kind: "close_account" });
-    const [a, b] = await Promise.allSettled([approveTask(db, ACTOR, { id: t.id }, deps()), approveTask(db, ACTOR, { id: t.id }, deps())]);
+    const [a, b] = await Promise.allSettled([approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps()), approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps())]);
     const done = [a, b].filter((r) => r.status === "fulfilled" && r.value.status === "done");
     expect(done).toHaveLength(1);
     expect([a, b].some((r) => r.status === "rejected")).toBe(true);
     expect((await db.siteCustomer.findUnique({ where: { id: customerId } }))?.closedAt).not.toBeNull();
     expect(await db.siteStaffAction.count({ where: { customerId, action: "close" } })).toBe(1);
-    await expect(approveTask(db, ACTOR, { id: t.id }, deps())).rejects.toThrow("already handled");
+    await expect(approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps())).rejects.toThrow("already handled");
   });
 
   it("unsubscribes an account from email and texts", async () => {
     const t = await propose({ kind: "unsubscribe" });
-    expect((await approveTask(db, ACTOR, { id: t.id }, deps())).status).toBe("done");
+    expect((await approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps())).status).toBe("done");
     const m = await db.siteMarketing.findUnique({ where: { customerId } });
     expect(m?.emailOptOutAt).not.toBeNull();
     expect(m?.smsOptOutAt).not.toBeNull();
@@ -99,20 +103,20 @@ describe.skipIf(!url)("email tasks", () => {
     await db.siteSubscription.create({ data: { customerId, tier: "plus", provider: "stripe", providerRef: "sub_t_" + customerId, status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 86_400_000) } });
     const t = await propose({ kind: "cancel_plan" });
     const d = deps();
-    expect((await approveTask(db, ACTOR, { id: t.id }, d)).status).toBe("done");
+    expect((await approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, d)).status).toBe("done");
     expect(d.cancelAtProcessor).toHaveBeenCalledOnce();
     expect(d.sendPlanCanceledEmail).toHaveBeenCalledOnce();
     await db.siteSubscription.create({ data: { customerId, tier: "pro", provider: "stripe", providerRef: "sub_t2_" + customerId, status: "ACTIVE" } });
     const t2 = await propose({ kind: "cancel_plan" });
     const bad = { ...deps(), cancelAtProcessor: vi.fn(async () => { throw new Error("stripe down"); }) };
-    const r = await approveTask(db, ACTOR, { id: t2.id }, bad);
+    const r = await approveTask(db, ACTOR, { id: t2.id, kind: K[t2.id] }, bad);
     expect(r).toMatchObject({ status: "failed" });
     expect(r.error).toContain("dashboard");
   });
 
   it("exports data, hands it to the script once, then drops it", async () => {
     const t = await propose({ kind: "export_data" });
-    const r = await approveTask(db, ACTOR, { id: t.id }, deps());
+    const r = await approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps());
     expect(r).toMatchObject({ status: "done", result: { exported: true } }); // Card Broker never sees the export
     const out = await pendingOutcomes(db);
     const mine = out.find((o) => o.id === t.id)!;
@@ -122,11 +126,16 @@ describe.skipIf(!url)("email tasks", () => {
     expect((await db.siteEmailTask.findUnique({ where: { id: t.id } }))?.result).toEqual({ delivered: true });
   });
 
+  it("refuses when Card Broker sends a different kind than the task (role check by kind)", async () => {
+    const t = await propose({ kind: "delete_account" });
+    await expect(approveTask(db, ACTOR, { id: t.id, kind: "unsubscribe", confirmEmail: "pat@tasks.test" }, deps())).rejects.toThrow("doesn't match");
+  });
+
   it("deletes only with the typed email, closing first, and refuses while cards are vaulted", async () => {
     const t = await propose({ kind: "delete_account" });
-    await expect(approveTask(db, ACTOR, { id: t.id }, deps())).rejects.toThrow("Type the customer's email");
+    await expect(approveTask(db, ACTOR, { id: t.id, kind: K[t.id] }, deps())).rejects.toThrow("Type the customer's email");
     expect((await db.siteEmailTask.findUnique({ where: { id: t.id } }))?.status).toBe("pending");
-    const r = await approveTask(db, ACTOR, { id: t.id, confirmEmail: "PAT@tasks.test " }, deps());
+    const r = await approveTask(db, ACTOR, { id: t.id, kind: K[t.id], confirmEmail: "PAT@tasks.test " }, deps());
     expect(r.status).toBe("done");
     const c = await db.siteCustomer.findUnique({ where: { id: customerId } });
     expect(c?.email.endsWith("erased.cardbit.invalid")).toBe(true);
