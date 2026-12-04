@@ -231,3 +231,15 @@
 
 #cardbit-store .cbms-status:empty { min-height:0; margin:0; }
 #cardbit-store .cbms-cats + .cbms-status:empty + .cbms-panel .cbms-group:first-child h3 { margin-top:14px; }
+/* Category button icons (Trevor, Dec 4 2026): public/site/img/rewards/cat-<id>.svg */
+#cardbit-store .cbms-cat { grid-template-columns:52px 1fr; align-items:center; column-gap:12px; }
+#cardbit-store .cbms-cat-i { width:52px; height:52px; display:block; filter:saturate(.75) brightness(.9); transition:filter .15s, transform .15s; }
+#cardbit-store .cbms-cat:hover .cbms-cat-i, #cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-i { filter:none; transform:scale(1.05); }
+#cardbit-store .cbms-cat[aria-pressed="true"] .cbms-cat-i { filter:drop-shadow(0 0 8px rgba(0,230,225,.45)); }
+#cardbit-store .cbms-cat-t { display:grid; gap:4px; min-width:0; }
+@media (max-width:640px) {
+  #cardbit-store .cbms-cat { grid-template-columns:1fr; justify-items:center; row-gap:6px; padding:10px 6px; }
+  #cardbit-store .cbms-cat-i { width:42px; height:42px; }
+  #cardbit-store .cbms-cat-t { justify-items:center; }
+}
+@media (prefers-reduced-motion:reduce) { #cardbit-store .cbms-cat-i { transition:none; } #cardbit-store .cbms-cat:hover .cbms-cat-i { transform:none; } }

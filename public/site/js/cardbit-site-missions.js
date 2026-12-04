@@ -111,8 +111,10 @@
     const c = CATS.find(x => x.id === cat) || CATS[0];
     const tabs = '<div class="cbms-cats" role="group" aria-label="Show">' + CATS.map(x => {
       const k = catCounts(x);
-      return '<button type="button" class="cbms-cat" data-cat="' + x.id + '" aria-pressed="' + (x.id === c.id) + '"><span class="cbms-cat-l">' + x.label + '</span>' +
-        '<span class="cbms-cat-n">' + (x.id === 'badges' ? k.earned + ' / ' + k.total : k.earned + ' / ' + k.total + ' Done') + '</span>' +
+      return '<button type="button" class="cbms-cat" data-cat="' + x.id + '" aria-pressed="' + (x.id === c.id) + '">' +
+        '<img class="cbms-cat-i" src="/site/img/rewards/cat-' + x.id + '.svg?v=d4a" alt="" width="64" height="64" decoding="async">' +
+        '<span class="cbms-cat-t"><span class="cbms-cat-l">' + x.label + '</span>' +
+        '<span class="cbms-cat-n">' + (x.id === 'badges' ? k.earned + ' / ' + k.total : k.earned + ' / ' + k.total + ' Done') + '</span></span>' +
         (k.ready ? '<span class="cbms-cat-ready">' + k.ready + ' Ready</span>' : '') + '</button>';
     }).join('') + '</div>';
     sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-missions">Missions &amp; Badges</h2><p class="cbr-muted">Missions Are Things You Do, Achievements Are Pokédex Goals, and Every One Earns a Badge for Your Collector Profile. They Never Change Spins, Giveaway Entries, the Leaderboard or Pack Odds.</p></div>' +
