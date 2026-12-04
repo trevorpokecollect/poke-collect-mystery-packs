@@ -36,6 +36,8 @@ import siteCard3dCssSource from "../../public/site/css/cardbit-site-card3d.css?r
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
 import siteMultiSource from "../../public/site/js/cardbit-site-multi.js?raw";
 import siteMultiCssSource from "../../public/site/css/cardbit-site-multi.css?raw";
+import siteMusicSource from "../../public/site/js/cardbit-site-music.js?raw";
+import siteMusicCssSource from "../../public/site/css/cardbit-site-music.css?raw";
 import siteChatCssSource from "../../public/site/css/cardbit-site-chat.css?raw";
 import sitePulseSource from "../../public/site/js/cardbit-site-pulse.js?raw";
 import siteAdsSource from "../../public/site/js/cardbit-site-ads.js?raw";
@@ -104,6 +106,10 @@ const SITE_VAULT_V = version(siteVaultSource);
 // Multi-pack buying + back-to-back openings (Nov 30 2026).
 const SITE_MULTI_V = version(siteMultiSource);
 const SITE_MULTI_CSS_V = version(siteMultiCssSource);
+const SITE_MUSIC_V = version(siteMusicSource);
+const SITE_MUSIC_CSS_V = version(siteMusicCssSource);
+/** Game music while browsing (Trevor, Dec 4 2026): SITE_GAME_MUSIC=off hides the home panel and player. */
+const gameMusicOn = () => process.env.SITE_GAME_MUSIC !== "off";
 /** Signal Decode opening (Trevor approved Nov 25 2026). SITE_DECODE=off falls back to the previous player. */
 const decodeOn = () => process.env.SITE_DECODE !== "off";
 /** GPU nebula background + shader reveal effects for the opening stage; SITE_STAGE_FX=off falls back to the 2D stage. */
@@ -305,6 +311,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `<link rel="stylesheet" href="/site/css/cardbit-site-play.css?v=${SITE_PLAY_CSS_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-live-pulls.css?v=${SITE_LIVE_PULLS_CSS_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-multi.css?v=${SITE_MULTI_CSS_V}">`,
+    ...(gameMusicOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-music.css?v=${SITE_MUSIC_CSS_V}">`] : []),
     ...(decodeOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-decode.css?v=${SITE_DECODE_CSS_V}">`] : []),
     ...(chatOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}">`] : []),
     `<link rel="stylesheet" href="/site/css/cardbit-site-cards.css?v=${SITE_CARDS_CSS_V}">`,
@@ -325,6 +332,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}" defer></script>` +
+    (gameMusicOn() ? `\n    <script src="/site/js/cardbit-site-music.js?v=${SITE_MUSIC_V}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +

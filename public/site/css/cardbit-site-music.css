@@ -1,0 +1,50 @@
+/* Game music (Dec 4 2026): Game Music panel on the home page + floating note button while music is on. */
+:is(#cardbit-store,html) .cbm-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px 28px;align-items:center;padding:20px 22px;border:1px solid #1c363e;border-radius:16px;
+  background:radial-gradient(700px 220px at 0% 0%,rgba(69,227,236,.12),transparent 70%),#0f1c20;color:#eef7f8}
+:is(#cardbit-store,html) .cbm-home-copy{display:flex;gap:14px;align-items:center}
+:is(#cardbit-store,html) .cbm-home h2{margin:0 0 4px;font:800 clamp(22px,2.6vw,28px)/1.1 var(--cb-display,"Cardbit Outfit",system-ui,sans-serif)}
+:is(#cardbit-store,html) .cbm-home p{margin:0;color:#a9c0c4;font-size:15px;line-height:1.45}
+:is(#cardbit-store,html) .cbm-badge{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#45e3ec;color:#03262a;box-shadow:0 0 22px rgba(69,227,236,.35)}
+:is(#cardbit-store,html) .cbm-badge svg{width:26px;height:26px}
+:is(#cardbit-store,html) .cbm-box{display:grid;gap:10px;font:16px/1.45 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#eef7f8}
+:is(#cardbit-store,html) .cbm-row{display:flex;gap:10px;align-items:center;min-width:0}
+:is(#cardbit-store,html) .cbm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:is(#cardbit-store,html) .cbm-power{appearance:none;flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #2a4a52;background:#10232a;color:#eef7f8;
+  font:800 15px/1 var(--cb-display,"Cardbit Outfit",system-ui,sans-serif);cursor:pointer;white-space:nowrap}
+:is(#cardbit-store,html) .cbm-power.is-on{background:#45e3ec;border-color:#45e3ec;color:#03262a}
+:is(#cardbit-store,html) .cbm-dot{width:10px;height:10px;border-radius:50%;background:#55707a;box-shadow:inset 0 0 0 2px rgba(0,0,0,.2)}
+:is(#cardbit-store,html) .cbm-power.is-on .cbm-dot{background:#03262a}
+:is(#cardbit-store,html) .cbm-pick{flex:1 1 auto;min-width:0;position:relative}
+:is(#cardbit-store,html) .cbm-pick select{width:100%;min-height:44px;padding:0 36px 0 14px;border-radius:12px;border:1px solid #2a4a52;background:#0b171b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%2345e3ec' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center/16px;
+  color:#eef7f8;font:700 16px/1 "Atkinson Hyperlegible Next",system-ui,sans-serif;appearance:none;-webkit-appearance:none;cursor:pointer}
+:is(#cardbit-store,html) .cbm-icon{appearance:none;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid #2a4a52;background:#10232a;color:#eef7f8;cursor:pointer}
+:is(#cardbit-store,html) .cbm-icon svg{width:18px;height:18px}
+:is(#cardbit-store,html) .cbm-row-b{justify-content:space-between}
+:is(#cardbit-store,html) .cbm-now{display:flex;align-items:center;gap:8px;margin:0;min-width:0;color:#8fa9ae;font-size:14px}
+:is(#cardbit-store,html) .cbm-now svg{flex:none;width:16px;height:16px;color:#45e3ec}
+:is(#cardbit-store,html) .cbm-now span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#cardbit-store,html) .cbm-box.is-on .cbm-now,:is(#cardbit-store,html) .cbm-home.is-on .cbm-now{color:#eef7f8}
+:is(#cardbit-store,html) .cbm-vol{--cbm-v:50%;appearance:none;-webkit-appearance:none;width:130px;height:32px;margin:0;background:transparent;cursor:pointer;touch-action:none}
+:is(#cardbit-store,html) .cbm-vol::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#45e3ec var(--cbm-v),rgba(238,247,248,.22) var(--cbm-v))}
+:is(#cardbit-store,html) .cbm-vol::-moz-range-track{height:4px;border-radius:4px;background:rgba(238,247,248,.22)}
+:is(#cardbit-store,html) .cbm-vol::-moz-range-progress{height:4px;border-radius:4px;background:#45e3ec}
+:is(#cardbit-store,html) .cbm-vol::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:#eef7f8;border:2px solid #45e3ec}
+:is(#cardbit-store,html) .cbm-vol::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#eef7f8;border:2px solid #45e3ec}
+:is(#cardbit-store,html) .cbm-home :is(button,:is(#cardbit-store,html) select,:is(#cardbit-store,html) input):focus-visible,:is(#cardbit-store,html) .cbm-fab :is(button,:is(#cardbit-store,html) select,:is(#cardbit-store,html) input):focus-visible{outline:2px solid #45e3ec;outline-offset:3px}
+:is(#cardbit-store,html) .cbm-vol:focus{outline:none}
+
+:is(#cardbit-store,html) .cbm-fab{position:fixed;left:15px;bottom:var(--cbm-bottom,72px);z-index:875}
+:is(#cardbit-store,html) .cbm-fab[hidden]{display:none}
+:is(#cardbit-store,html) .cbm-fab-btn{position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1px solid #00e6e1aa;background:radial-gradient(circle at 35% 30%,#22424a,#142226);color:#45e3ec;cursor:pointer;box-shadow:0 8px 22px #000a}
+:is(#cardbit-store,html) .cbm-fab-btn>svg{width:22px;height:22px}
+:is(#cardbit-store,html) .cbm-eq{position:absolute;right:6px;bottom:7px;display:flex;gap:2px;align-items:flex-end;height:10px}
+:is(#cardbit-store,html) .cbm-eq i{width:2px;height:3px;border-radius:1px;background:#45e3ec}
+:is(#cardbit-store,html) .cbm-fab.is-playing .cbm-eq i{animation:cbm-eq .9s ease-in-out infinite}
+:is(#cardbit-store,html) .cbm-fab.is-playing .cbm-eq i:nth-child(2){animation-delay:-.3s}.cbm-fab.is-playing .cbm-eq i:nth-child(3){animation-delay:-.6s}
+@keyframes cbm-eq{0%,100%{height:3px}50%{height:10px}}
+:is(#cardbit-store,html) .cbm-pop{position:absolute;left:0;bottom:58px;width:min(340px,calc(100vw - 30px));padding:14px;border-radius:16px;border:1px solid #1c363e;background:#0d1a1e;color:#eef7f8;box-shadow:0 18px 40px #000c}
+:is(#cardbit-store,html) .cbm-pop[hidden]{display:none}
+:is(#cardbit-store,html) .cbm-pop .cbm-vol{width:110px}
+@media (max-width:760px){:is(#cardbit-store,html) .cbm-home{grid-template-columns:1fr;padding:18px 16px}}
+@media (max-width:400px){:is(#cardbit-store,html) .cbm-power{padding:0 12px;font-size:14px}:is(#cardbit-store,html) .cbm-vol{width:100px}}
+@media (prefers-reduced-motion:reduce){:is(#cardbit-store,html) .cbm-fab.is-playing .cbm-eq i{animation:none;height:7px}}

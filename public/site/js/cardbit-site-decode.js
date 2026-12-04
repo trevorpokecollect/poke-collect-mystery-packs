@@ -83,6 +83,7 @@
       return ac;
     } catch { return null; }
   }
+  const bgm = playing => { try { window.dispatchEvent(new CustomEvent('cardbit:opening-music', { detail: { playing } })); } catch {} };
   function makeSfx(isOn, MUSIC_URL = '', onMusic = () => {}) {
     const A = () => audio(isOn());
     const out = (node, wet = 0) => { node.connect(master); if (wet && verb) { const s = ac.createGain(); s.gain.value = wet; node.connect(s).connect(verb); } };
@@ -140,9 +141,10 @@
       music = { stop() { clearInterval(iv); const t = c.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .6); setTimeout(() => { try { bus.disconnect(); } catch {} }, 900); } };
     }
     return {
-      musicOn() { wanted = true; startMusic(); },
-      musicOff() { wanted = false; if (music) { music.stop(); music = null; } },
-      musicPause() { if (music) { music.stop(); music = null; } },
+      // Site game music (cardbit-site-music.js) steps aside while the opening's own song plays (Dec 4 2026).
+      musicOn() { wanted = true; startMusic(); bgm(!!music); },
+      musicOff() { wanted = false; if (music) { music.stop(); music = null; } bgm(false); },
+      musicPause() { if (music) { music.stop(); music = null; } bgm(false); },
       get musicWanted() { return wanted; },
       tick(i = 0) { tone(900 + i * 120, .05, { type: 'square', peak: .05 }); },
       coin(i = 0) { tone(1500 + i * 50, .05, { type: 'triangle', peak: .06 }); tone(2250 + i * 50, .05, { peak: .04, at: .03 }); },
