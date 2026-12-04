@@ -269,6 +269,7 @@
     // Skip All / combined summary: everything is face up, so stop holding the header Sparks balance.
     release() {
       fresh.clear();
+      try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch (e) { /* old browser */ } // unlock toasts after the combined summary
       if (heldSparks == null || !lastAccount) return;
       heldSparks = null;
       const v = fmt(lastAccount.sparks);

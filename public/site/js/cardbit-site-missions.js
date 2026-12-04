@@ -159,6 +159,12 @@
         const res = j.result || {};
         note = (res.badge ? 'Badge Earned: ' + res.badge : 'Done: ' + (res.title || 'Mission')) + (res.xp ? ' · +' + fmt(res.xp) + ' XP' : '') + (res.sparks ? ' · +' + fmt(res.sparks) + ' Sparks' : '');
         window.CardbitBell?.refresh?.();
+        // Unlock animation (Dec 4 2026): the same celebration toast as everywhere else on the site.
+        if (!res.already) {
+          const m = (j.missions || []).find(x => x.id === id), p = !m && j.period ? j.period.missions.find(x => x.id === id) : null;
+          window.CardbitUnlocks?.celebrate({ kind: m ? (m.cat === 'Achievements' ? 'achievement' : 'mission') : p ? p.period : 'mission', title: (m || p || {}).title || res.badge || 'Mission', badge: res.badge || null, art: m ? m.art : null, xp: res.xp, sparks: res.sparks, emote: m ? m.emote : null });
+          window.dispatchEvent(new CustomEvent('cardbit:missions-changed', { detail: { id, source: 'page' } }));
+        }
       }
     } catch (e) { note = 'Something Went Wrong. Try Again.'; }
     busy = false;
@@ -337,4 +343,11 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
   window.CardbitMissions = { reload: () => load() };
+  // A Claim on an unlock toast: reload so the list shows it as earned.
+  window.addEventListener('cardbit:missions-changed', e => {
+    if (e.detail && e.detail.source === 'page') return;
+    const sec = document.getElementById('missions'), dex = document.querySelector('[data-pokedex]');
+    if (!data || (!sec && !dex)) return;
+    load().then(() => { if (dex) renderDex(dex, { view: 'mine', q: '', note: '', gen: 0 }); else if (sec) renderRewards(sec, ''); }).catch(() => {});
+  });
 })();

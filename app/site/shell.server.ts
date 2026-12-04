@@ -52,6 +52,8 @@ import siteFriendsSource from "../../public/site/js/cardbit-site-friends.js?raw"
 import siteFriendsCssSource from "../../public/site/css/cardbit-site-friends.css?raw";
 import siteReviewSource from "../../public/site/js/cardbit-site-review.js?raw";
 import siteReviewCssSource from "../../public/site/css/cardbit-site-review.css?raw";
+import siteUnlocksSource from "../../public/site/js/cardbit-site-unlocks.js?raw";
+import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
 import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
@@ -115,6 +117,7 @@ const SITE_EVENTS_V = version(siteEventsSource + siteEventsCssSource); // F11 ev
 const SITE_EXCHANGE_V = version(siteExchangeSource); // F8 One-step Exchange on Card Shop singles
 // Trustpilot review prompt + footer link (Dec 2 2026); rides along with the app nav.
 const SITE_REVIEW_V = version(siteReviewSource + siteReviewCssSource);
+const SITE_UNLOCKS_V = version(siteUnlocksSource + siteUnlocksCssSource); // reward unlock toasts (Dec 4 2026)
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
 export const missionsTag = () =>
@@ -125,7 +128,8 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-review.css?v=${SITE_REVIEW_V}"><script src="/site/js/cardbit-site-review.js?v=${SITE_REVIEW_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-review.css?v=${SITE_REVIEW_V}"><script src="/site/js/cardbit-site-review.js?v=${SITE_REVIEW_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>`;
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {

@@ -415,7 +415,7 @@
     setTimeout(() => {
       track.style.transition = 'none';
       render(r.data); /* SITE */ state.lastSpinStreak = r.data.result && r.data.result.spinStreak; tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
-      showResult(r.prize, r.data.result.replay); busy = false; spin = null;
+      showResult(r.prize, r.data.result.replay); busy = false; spin = null; if (!r.data.result.replay) { try { window.dispatchEvent(new CustomEvent('cardbit:spin-done')); } catch (e) { /* old browser */ } }
     }, reduce ? 0 : big ? 1100 : 800);
   }
   function startRun(r) {

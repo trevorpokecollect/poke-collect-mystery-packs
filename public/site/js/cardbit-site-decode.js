@@ -635,6 +635,8 @@
           setTimeout(() => { if (S.destroyed || !sum.isConnected) return; countUp(sum, 0, total, Math.min(2200, 700 + cards.length * 160), top).then(() => { if (S.destroyed || !sum.isConnected) return; const p = center(sum); sparks(p.x, p.y, tc(TIERS[top] || 'Common'), 34, 1, .02); sfx.stinger(Math.min(2, top)); }); }, 160 + cards.length * 110);
         }
       }
+      // Reward unlock toasts (Dec 4 2026): a real rip that isn't followed by more packs asks what it unlocked.
+      if (!sample && !seqMore) { try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch {} }
       // Server-side XP and Sparks for this opening (the site's own component).
       let rewards = null; try { rewards = options.onSpread?.() || null; } catch { rewards = null; }
       if (rewards) {
