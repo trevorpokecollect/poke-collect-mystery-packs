@@ -458,7 +458,23 @@
     const pageTap = e => !S.destroyed && !e.target.closest?.(IGNORE) && (stage.contains(e.target) || inView());
     on(document, 'click', e => { if (tapRes && e.button === 0 && pageTap(e)) tapRes(); });
     on(stage, 'keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; if (e.target !== stage) return; e.preventDefault(); if (holdAction) holdAction(); else tapRes?.(); });
-    on(stage, 'pointermove', e => { if (S.reduced) return; const n = stage.querySelector('.cbd-card'); if (!n || n.getAnimations().length) return; const r = n.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; n.style.transform = `rotateY(${x * 18}deg) rotateX(${-y * 14}deg)`; const sh = n.querySelector('.cbd-sheen'); if (sh) sh.style.backgroundPosition = `${50 + x * 140}% 0`; });
+    // Card tilt on hover / finger drag (Dec 4 2026, Trevor: "very laggy, moves the card too much"). The old handler set the
+    // transform on every pointer event against a .15 s CSS transition and skipped events while that transition ran
+    // (getAnimations() counts transitions), so it updated in jumps; the angle also grew without limit as the pointer moved
+    // away from the card across the stage. Now: one smoothed update per frame, at most 6 deg / 4.5 deg, eases back on leave.
+    const TILT = { n: null, x: 0, y: 0, tx: 0, ty: 0, raf: 0 };
+    const tiltBusy = n => n.getAnimations().some(a => !(window.CSSTransition && a instanceof CSSTransition)); // fly-in / fly-to-summary
+    const tiltTick = () => {
+      TILT.raf = 0; const n = TILT.n;
+      if (!n || !n.isConnected || S.destroyed || tiltBusy(n)) { TILT.x = TILT.y = 0; return; }
+      TILT.x += (TILT.tx - TILT.x) * .16; TILT.y += (TILT.ty - TILT.y) * .16;
+      n.style.transform = `rotateY(${(TILT.x * 6).toFixed(2)}deg) rotateX(${(-TILT.y * 4.5).toFixed(2)}deg)`;
+      const sh = n.querySelector('.cbd-sheen'); if (sh) sh.style.backgroundPosition = `${(50 + TILT.x * 60).toFixed(1)}% 0`;
+      if (Math.abs(TILT.tx - TILT.x) + Math.abs(TILT.ty - TILT.y) > .003) TILT.raf = requestAnimationFrame(tiltTick);
+    };
+    const tiltTo = (n, x, y) => { if (TILT.n !== n) { TILT.n = n; TILT.x = TILT.y = 0; n.style.transition = 'none'; } TILT.tx = x; TILT.ty = y; if (!TILT.raf) TILT.raf = requestAnimationFrame(tiltTick); };
+    on(stage, 'pointermove', e => { if (S.reduced) return; const n = stage.querySelector('.cbd-card'); if (!n || tiltBusy(n)) return; const r = n.getBoundingClientRect(); tiltTo(n, clamp((e.clientX - r.left - r.width / 2) / (r.width * .6), -1, 1), clamp((e.clientY - r.top - r.height / 2) / (r.height * .6), -1, 1)); });
+    on(stage, 'pointerleave', () => { if (TILT.n) tiltTo(TILT.n, 0, 0); });
     const setHint = h => { hint.innerHTML = h || ''; };
     const center = node => { const s = stage.getBoundingClientRect(), r = node.getBoundingClientRect(); return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, w: r.width, h: r.height }; };
     function scramble(node, text, ms = 420) { if (S.reduced) { node.textContent = text; return; } const t0 = performance.now(); const f = now => { if (S.destroyed) return; const k = clamp((now - t0) / ms), n = Math.floor(k * text.length); let s = text.slice(0, n); for (let i = n; i < text.length; i++) s += text[i] === ' ' ? ' ' : GLY[Math.floor(Math.random() * GLY.length)]; node.textContent = s; if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
