@@ -1,0 +1,938 @@
+[
+ [
+  {
+   "id": "first-pack",
+   "metal": "bronze",
+   "motif": "a foil trading-card booster pack tearing open with one glowing card peeking out",
+   "plaque": ""
+  },
+  {
+   "id": "packs-10",
+   "metal": "silver",
+   "motif": "two foil booster packs crossed, torn open, sparks flying",
+   "plaque": ""
+  },
+  {
+   "id": "packs-50",
+   "metal": "gold",
+   "motif": "a tall neat stack of foil booster packs with a glow on top",
+   "plaque": ""
+  },
+  {
+   "id": "legendary-1",
+   "metal": "silver",
+   "motif": "a trading card radiating orange-gold light with a small crown above",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "legendary-5",
+   "metal": "gold",
+   "motif": "five glowing gold-edged cards fanned out",
+   "plaque": ""
+  },
+  {
+   "id": "streak-7",
+   "metal": "silver",
+   "motif": "a flame rising from a calendar page",
+   "plaque": ""
+  },
+  {
+   "id": "streak-30",
+   "metal": "gold",
+   "motif": "a blazing flame with a small crown",
+   "plaque": ""
+  },
+  {
+   "id": "first-ship",
+   "metal": "bronze",
+   "motif": "a cardboard shipping box with small wings",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "sellback-10",
+   "metal": "silver",
+   "motif": "a handshake over a trading card",
+   "plaque": ""
+  },
+  {
+   "id": "want-1",
+   "metal": "bronze",
+   "motif": "a trading card with a heart",
+   "plaque": ""
+  },
+  {
+   "id": "dex-25",
+   "metal": "bronze",
+   "motif": "a field notebook with a paw print on the cover",
+   "plaque": ""
+  },
+  {
+   "id": "dex-100",
+   "metal": "silver",
+   "motif": "a compass on a treasure map",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "dex-250",
+   "metal": "holo",
+   "motif": "a scientist's lab flask with a glowing liquid",
+   "plaque": ""
+  },
+  {
+   "id": "collection-eeveelutions",
+   "metal": "gold",
+   "motif": "a ring of eight small elemental gems around a central star",
+   "plaque": ""
+  },
+  {
+   "id": "collection-kanto-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a classic frame",
+   "plaque": ""
+  },
+  {
+   "id": "collection-pikachu-line",
+   "metal": "silver",
+   "motif": "a zigzag lightning bolt with yellow sparks",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-legendary-birds",
+   "metal": "gold",
+   "motif": "three feathers fanned: icy blue, electric yellow and fiery orange",
+   "plaque": ""
+  },
+  {
+   "id": "collection-legendary-beasts",
+   "metal": "gold",
+   "motif": "three paw prints: one with lightning, one with flame, one with crystal water",
+   "plaque": ""
+  },
+  {
+   "id": "collection-tower-duo",
+   "metal": "silver",
+   "motif": "a silver feather and a rainbow feather crossed",
+   "plaque": ""
+  },
+  {
+   "id": "collection-weather-trio",
+   "metal": "gold",
+   "motif": "a swirl of sun, ocean wave and storm cloud",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-mew-mewtwo",
+   "metal": "holo",
+   "motif": "two psychic orbs, one pink and one purple, orbiting each other",
+   "plaque": ""
+  },
+  {
+   "id": "collection-gengar-line",
+   "metal": "silver",
+   "motif": "purple ghost flames with glowing eyes",
+   "plaque": ""
+  },
+  {
+   "id": "collection-dragonite-line",
+   "metal": "gold",
+   "motif": "an orange dragon wing with a small star",
+   "plaque": ""
+  },
+  {
+   "id": "packs-25",
+   "metal": "silver",
+   "motif": "a fan of three torn-open foil booster packs",
+   "plaque": "25"
+  }
+ ],
+ [
+  {
+   "id": "packs-100",
+   "metal": "gold",
+   "motif": "a big heap of torn foil booster packs with cards bursting upward",
+   "plaque": "100"
+  },
+  {
+   "id": "packs-250",
+   "metal": "gold",
+   "motif": "a mountain of foil booster packs struck by a cyan lightning bolt",
+   "plaque": "250"
+  },
+  {
+   "id": "packs-500",
+   "metal": "holo",
+   "motif": "a foil booster pack wreathed in apricot fire with a small crown above",
+   "plaque": "500"
+  },
+  {
+   "id": "packs-1000",
+   "metal": "holo",
+   "motif": "a golden booster pack with spread angel wings and a crown, radiant",
+   "plaque": "1K"
+  }
+ ],
+ [
+  {
+   "id": "open-cobalt",
+   "metal": "bronze",
+   "motif": "a cobalt blue mystery pack with a glowing cyan swirl on its front",
+   "plaque": ""
+  },
+  {
+   "id": "open-prism",
+   "metal": "bronze",
+   "motif": "a rainbow prism booster pack with five cards fanning out",
+   "plaque": ""
+  },
+  {
+   "id": "open-gold",
+   "metal": "bronze",
+   "motif": "a shining solid gold foil pack with sparkles",
+   "plaque": ""
+  },
+  {
+   "id": "open-ember",
+   "metal": "bronze",
+   "motif": "a red-orange pack with a cherry blossom and rising sun design",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "open-amethyst",
+   "metal": "bronze",
+   "motif": "a purple amethyst pack with a wild starburst on its front",
+   "plaque": ""
+  },
+  {
+   "id": "pack-sampler",
+   "metal": "gold",
+   "motif": "five small packs in a fan: cobalt blue, rainbow, gold, red-orange, purple",
+   "plaque": ""
+  },
+  {
+   "id": "booster-10",
+   "metal": "silver",
+   "motif": "a rainbow booster pack with a stack of five cards above it",
+   "plaque": "10"
+  },
+  {
+   "id": "gold-10",
+   "metal": "gold",
+   "motif": "a gold foil pack resting on gold bars",
+   "plaque": "10"
+  }
+ ],
+ [
+  {
+   "id": "japanese-10",
+   "metal": "silver",
+   "motif": "a red paper lantern beside a red-orange card pack",
+   "plaque": "10"
+  },
+  {
+   "id": "epic-1",
+   "metal": "bronze",
+   "motif": "a trading card with a glowing purple cut gemstone in its center",
+   "plaque": ""
+  },
+  {
+   "id": "epic-10",
+   "metal": "silver",
+   "motif": "a treasure pile of purple gemstones and cards",
+   "plaque": "10"
+  },
+  {
+   "id": "legendary-25",
+   "metal": "holo",
+   "motif": "a trading card with fiery phoenix wings",
+   "plaque": "25"
+  }
+ ],
+ [
+  {
+   "id": "vintage-1",
+   "metal": "bronze",
+   "motif": "a worn sepia-toned trading card with an hourglass",
+   "plaque": ""
+  },
+  {
+   "id": "vintage-10",
+   "metal": "gold",
+   "motif": "an hourglass surrounded by brass clock gears",
+   "plaque": "10"
+  },
+  {
+   "id": "japanese-pulls-25",
+   "metal": "gold",
+   "motif": "a sailing ship on a great curling ocean wave",
+   "plaque": "25"
+  },
+  {
+   "id": "streak-3",
+   "metal": "bronze",
+   "motif": "a small friendly flame",
+   "plaque": "3"
+  }
+ ],
+ [
+  {
+   "id": "streak-14",
+   "metal": "silver",
+   "motif": "twin flames intertwined",
+   "plaque": "14"
+  },
+  {
+   "id": "streak-60",
+   "metal": "gold",
+   "motif": "a white-blue super-hot flame",
+   "plaque": "60"
+  },
+  {
+   "id": "streak-100",
+   "metal": "holo",
+   "motif": "a flame shaped like a rising phoenix",
+   "plaque": "100"
+  },
+  {
+   "id": "spins-10",
+   "metal": "bronze",
+   "motif": "a colorful prize wheel",
+   "plaque": "10"
+  }
+ ],
+ [
+  {
+   "id": "spins-100",
+   "metal": "gold",
+   "motif": "a golden prize wheel ringed with stars",
+   "plaque": "100"
+  },
+  {
+   "id": "spin-card",
+   "metal": "silver",
+   "motif": "a prize wheel launching a glowing card into the air",
+   "plaque": ""
+  },
+  {
+   "id": "level-5",
+   "metal": "bronze",
+   "motif": "a military-style rank insignia: one chevron with a star",
+   "plaque": "LV 5"
+  },
+  {
+   "id": "level-10",
+   "metal": "bronze",
+   "motif": "a rank insignia: two chevrons with a star",
+   "plaque": "LV 10"
+  }
+ ],
+ [
+  {
+   "id": "level-20",
+   "metal": "silver",
+   "motif": "a rank shield with laurel branches and three chevrons",
+   "plaque": "LV 20"
+  },
+  {
+   "id": "level-30",
+   "metal": "silver",
+   "motif": "an ornate vault key crossed over a shield",
+   "plaque": "LV 30"
+  },
+  {
+   "id": "level-40",
+   "metal": "gold",
+   "motif": "a winged crest with a glowing star",
+   "plaque": "LV 40"
+  },
+  {
+   "id": "level-50",
+   "metal": "holo",
+   "motif": "a crowned cosmic star with orbiting rings",
+   "plaque": "LV 50"
+  }
+ ],
+ [
+  {
+   "id": "ship-5",
+   "metal": "silver",
+   "motif": "a stack of wrapped parcels",
+   "plaque": "5"
+  },
+  {
+   "id": "ship-25",
+   "metal": "gold",
+   "motif": "a delivery van with motion lines",
+   "plaque": "25"
+  },
+  {
+   "id": "sellback-1",
+   "metal": "bronze",
+   "motif": "a trading card inside circular swap arrows",
+   "plaque": "1"
+  },
+  {
+   "id": "sellback-50",
+   "metal": "gold",
+   "motif": "a balance scale weighing cards against coins",
+   "plaque": "50"
+  }
+ ],
+ [
+  {
+   "id": "sellback-250",
+   "metal": "holo",
+   "motif": "a market stall awning over a tower of coins",
+   "plaque": "250"
+  },
+  {
+   "id": "vault-25",
+   "metal": "silver",
+   "motif": "a card binder with glowing pages",
+   "plaque": "25"
+  },
+  {
+   "id": "vault-100",
+   "metal": "gold",
+   "motif": "a round steel vault door slightly open with light inside",
+   "plaque": "100"
+  },
+  {
+   "id": "want-10",
+   "metal": "silver",
+   "motif": "a wish list scroll with hearts",
+   "plaque": "10"
+  }
+ ],
+ [
+  {
+   "id": "topup-1",
+   "metal": "bronze",
+   "motif": "a glowing coin with a lightning bolt",
+   "plaque": ""
+  },
+  {
+   "id": "single-1",
+   "metal": "bronze",
+   "motif": "a shopping bag with a trading card sticking out",
+   "plaque": ""
+  },
+  {
+   "id": "singles-10",
+   "metal": "silver",
+   "motif": "a shopping cart full of trading cards",
+   "plaque": "10"
+  },
+  {
+   "id": "sparkshop-1",
+   "metal": "silver",
+   "motif": "a sparkling cyan crystal turning into a card",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "pass-1",
+   "metal": "gold",
+   "motif": "a golden ticket pass with a pack on it",
+   "plaque": ""
+  },
+  {
+   "id": "referral-1",
+   "metal": "silver",
+   "motif": "two hands joined with a link chain",
+   "plaque": ""
+  },
+  {
+   "id": "referral-5",
+   "metal": "gold",
+   "motif": "a megaphone with stars bursting out",
+   "plaque": "5"
+  },
+  {
+   "id": "username",
+   "metal": "bronze",
+   "motif": "a blank name tag badge with a pen",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "icon",
+   "metal": "bronze",
+   "motif": "an artist palette with a brush",
+   "plaque": ""
+  },
+  {
+   "id": "friend-1",
+   "metal": "bronze",
+   "motif": "two hands doing a high five with sparkles",
+   "plaque": ""
+  },
+  {
+   "id": "friends-5",
+   "metal": "silver",
+   "motif": "five stars arranged in a ring",
+   "plaque": "5"
+  },
+  {
+   "id": "trade-1",
+   "metal": "bronze",
+   "motif": "two trading cards with swap arrows between them",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "trades-10",
+   "metal": "gold",
+   "motif": "a golden ring of swap arrows around a card",
+   "plaque": "10"
+  },
+  {
+   "id": "chat-10",
+   "metal": "bronze",
+   "motif": "a speech bubble with three dots",
+   "plaque": "10"
+  },
+  {
+   "id": "chat-100",
+   "metal": "silver",
+   "motif": "stacked speech bubbles and a megaphone",
+   "plaque": "100"
+  },
+  {
+   "id": "react-10",
+   "metal": "bronze",
+   "motif": "emote bubbles: a heart, a flame and a star",
+   "plaque": "10"
+  }
+ ],
+ [
+  {
+   "id": "discord-link",
+   "metal": "silver",
+   "motif": "a chain link wrapped around a game controller",
+   "plaque": ""
+  },
+  {
+   "id": "follow-instagram",
+   "metal": "bronze",
+   "motif": "a retro camera with a heart",
+   "plaque": ""
+  },
+  {
+   "id": "follow-facebook",
+   "metal": "bronze",
+   "motif": "a thumbs up inside a speech bubble",
+   "plaque": ""
+  },
+  {
+   "id": "join-discord",
+   "metal": "bronze",
+   "motif": "a game controller inside a speech bubble",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "dex-1",
+   "metal": "bronze",
+   "motif": "an open field notebook with a magnifying glass",
+   "plaque": "1"
+  },
+  {
+   "id": "dex-10",
+   "metal": "bronze",
+   "motif": "a magnifying glass over a leaf and paw print",
+   "plaque": "10"
+  },
+  {
+   "id": "dex-50",
+   "metal": "silver",
+   "motif": "a pair of binoculars",
+   "plaque": "50"
+  },
+  {
+   "id": "dex-151",
+   "metal": "gold",
+   "motif": "an explorer's backpack with a rolled map",
+   "plaque": "151"
+  }
+ ],
+ [
+  {
+   "id": "dex-400",
+   "metal": "gold",
+   "motif": "a brass telescope pointed at stars",
+   "plaque": "400"
+  },
+  {
+   "id": "dex-500",
+   "metal": "gold",
+   "motif": "a scholar's thick book with a quill",
+   "plaque": "500"
+  },
+  {
+   "id": "dex-750",
+   "metal": "holo",
+   "motif": "a globe with orbiting stars",
+   "plaque": "750"
+  },
+  {
+   "id": "dex-1025",
+   "metal": "holo",
+   "motif": "a glowing complete encyclopedia with a crown",
+   "plaque": "ALL"
+  }
+ ],
+ [
+  {
+   "id": "gen-1-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: green plains, a small town and a tall mountain",
+   "plaque": "KANTO"
+  },
+  {
+   "id": "gen-1-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: green plains, a small town and a tall mountain",
+   "plaque": "KANTO"
+  },
+  {
+   "id": "gen-2-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: traditional pagoda towers among autumn maple leaves",
+   "plaque": "JOHTO"
+  },
+  {
+   "id": "gen-2-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: traditional pagoda towers among autumn maple leaves",
+   "plaque": "JOHTO"
+  }
+ ],
+ [
+  {
+   "id": "gen-3-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: tropical islands with a volcano and ocean",
+   "plaque": "HOENN"
+  },
+  {
+   "id": "gen-3-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: tropical islands with a volcano and ocean",
+   "plaque": "HOENN"
+  },
+  {
+   "id": "gen-4-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: a snowy mountain peak above three lakes",
+   "plaque": "SINNOH"
+  },
+  {
+   "id": "gen-4-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: a snowy mountain peak above three lakes",
+   "plaque": "SINNOH"
+  }
+ ],
+ [
+  {
+   "id": "gen-5-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: a big city skyline with a suspension bridge",
+   "plaque": "UNOVA"
+  },
+  {
+   "id": "gen-5-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: a big city skyline with a suspension bridge",
+   "plaque": "UNOVA"
+  },
+  {
+   "id": "gen-6-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: an elegant iron tower in a flower garden",
+   "plaque": "KALOS"
+  },
+  {
+   "id": "gen-6-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: an elegant iron tower in a flower garden",
+   "plaque": "KALOS"
+  }
+ ],
+ [
+  {
+   "id": "gen-7-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: a tropical beach island with palm trees and a big sun",
+   "plaque": "ALOLA"
+  },
+  {
+   "id": "gen-7-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: a tropical beach island with palm trees and a big sun",
+   "plaque": "ALOLA"
+  },
+  {
+   "id": "gen-8-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: rolling green hills with a castle and a stadium",
+   "plaque": "GALAR"
+  },
+  {
+   "id": "gen-8-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: rolling green hills with a castle and a stadium",
+   "plaque": "GALAR"
+  }
+ ],
+ [
+  {
+   "id": "gen-9-25",
+   "metal": "silver",
+   "motif": "a region landscape emblem: a sunny plateau with a giant crater and a hillside town",
+   "plaque": "PALDEA"
+  },
+  {
+   "id": "gen-9-all",
+   "metal": "holo",
+   "motif": "a region landscape emblem with a gold crown and banner on top: a sunny plateau with a giant crater and a hillside town",
+   "plaque": "PALDEA"
+  },
+  {
+   "id": "collection-johto-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a pagoda-style frame",
+   "plaque": "JOHTO"
+  },
+  {
+   "id": "collection-hoenn-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a tropical frame",
+   "plaque": "HOENN"
+  }
+ ],
+ [
+  {
+   "id": "collection-sinnoh-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a snowflake frame",
+   "plaque": "SINNOH"
+  },
+  {
+   "id": "collection-unova-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a city frame",
+   "plaque": "UNOVA"
+  },
+  {
+   "id": "collection-kalos-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a floral filigree frame",
+   "plaque": "KALOS"
+  },
+  {
+   "id": "collection-alola-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a hibiscus frame",
+   "plaque": "ALOLA"
+  }
+ ],
+ [
+  {
+   "id": "collection-galar-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a heraldic frame",
+   "plaque": "GALAR"
+  },
+  {
+   "id": "collection-paldea-starters",
+   "metal": "gold",
+   "motif": "three gems in a triangle, a leaf, a flame and a water drop, inside a sunburst tile frame",
+   "plaque": "PALDEA"
+  },
+  {
+   "id": "collection-lake-guardians",
+   "metal": "silver",
+   "motif": "three gems, yellow, pink and blue, floating over a lake",
+   "plaque": ""
+  },
+  {
+   "id": "collection-creation-trio",
+   "metal": "holo",
+   "motif": "a clock dial, a glowing pearl and a dark shadow portal",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-eon-duo",
+   "metal": "gold",
+   "motif": "two jet shapes, one red and one blue, flying in a spiral",
+   "plaque": ""
+  },
+  {
+   "id": "collection-regi-titans",
+   "metal": "gold",
+   "motif": "three ancient geometric rune stones: rock, ice and steel",
+   "plaque": ""
+  },
+  {
+   "id": "collection-swords-of-justice",
+   "metal": "gold",
+   "motif": "four crossed swords in a circle",
+   "plaque": ""
+  },
+  {
+   "id": "collection-forces-of-nature",
+   "metal": "gold",
+   "motif": "a tornado, a lightning bolt and a rock spire under clouds",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-tao-trio",
+   "metal": "holo",
+   "motif": "a yin-yang of white fire and black lightning",
+   "plaque": ""
+  },
+  {
+   "id": "collection-kalos-legends",
+   "metal": "gold",
+   "motif": "rainbow antlers above dark crimson wings",
+   "plaque": ""
+  },
+  {
+   "id": "collection-island-guardians",
+   "metal": "gold",
+   "motif": "four carved island totem masks",
+   "plaque": ""
+  },
+  {
+   "id": "collection-sun-moon-line",
+   "metal": "holo",
+   "motif": "a golden sun and a silver crescent moon",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-galar-heroes",
+   "metal": "gold",
+   "motif": "a sword and a shield crossed",
+   "plaque": ""
+  },
+  {
+   "id": "collection-treasures-of-ruin",
+   "metal": "silver",
+   "motif": "four ancient relics: a sword, a vessel, tablets and beads",
+   "plaque": ""
+  },
+  {
+   "id": "collection-paldea-legends",
+   "metal": "gold",
+   "motif": "a crimson ancient emblem and a violet futuristic emblem fused",
+   "plaque": ""
+  },
+  {
+   "id": "collection-mythicals",
+   "metal": "holo",
+   "motif": "a shimmering star with a comet tail",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-pseudo-legends",
+   "metal": "holo",
+   "motif": "a dragon scale crest",
+   "plaque": ""
+  },
+  {
+   "id": "collection-tyranitar-line",
+   "metal": "silver",
+   "motif": "a spiked rocky armor plate",
+   "plaque": ""
+  },
+  {
+   "id": "collection-garchomp-line",
+   "metal": "silver",
+   "motif": "a shark fin cutting through desert sand",
+   "plaque": ""
+  },
+  {
+   "id": "collection-pika-pals",
+   "metal": "silver",
+   "motif": "two crossed electric sparks",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-kanto-fossils",
+   "metal": "silver",
+   "motif": "a piece of amber, a spiral shell fossil and a dome fossil",
+   "plaque": ""
+  },
+  {
+   "id": "collection-glow-up",
+   "metal": "gold",
+   "motif": "a small fish leaping into a huge storm wave",
+   "plaque": ""
+  },
+  {
+   "id": "collection-big-sleep",
+   "metal": "silver",
+   "motif": "a plate of berries under a sleepy crescent moon",
+   "plaque": ""
+  },
+  {
+   "id": "collection-aura-bond",
+   "metal": "silver",
+   "motif": "a blue aura energy sphere in an open palm",
+   "plaque": ""
+  }
+ ],
+ [
+  {
+   "id": "collection-ralts-line",
+   "metal": "silver",
+   "motif": "an elegant green and white psychic blade shaped like a heart",
+   "plaque": ""
+  },
+  {
+   "id": "cat-missions",
+   "metal": "holo",
+   "motif": "a target with a cyan arrow hitting the center (category button icon)",
+   "plaque": ""
+  },
+  {
+   "id": "cat-achievements",
+   "metal": "holo",
+   "motif": "a gold trophy cup with a cyan gem (category button icon)",
+   "plaque": ""
+  },
+  {
+   "id": "cat-badges",
+   "metal": "holo",
+   "motif": "a holographic medal with ribbons (category button icon)",
+   "plaque": ""
+  }
+ ]
+]

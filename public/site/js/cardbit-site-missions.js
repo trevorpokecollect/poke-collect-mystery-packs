@@ -134,7 +134,7 @@
     const tabs = '<div class="cbms-cats" role="group" aria-label="Show">' + CATS.map(x => {
       const k = catCounts(x);
       return '<button type="button" class="cbms-cat" data-cat="' + x.id + '" aria-pressed="' + (x.id === c.id) + '">' +
-        '<img class="cbms-cat-i" src="/site/img/rewards/cat-' + x.id + '.svg?v=d4a" alt="" width="64" height="64" decoding="async">' +
+        '<img class="cbms-cat-i" src="/site/img/rewards/cat-' + x.id + '.webp?v=d4b" alt="" width="64" height="64" decoding="async">' +
         '<span class="cbms-cat-t"><span class="cbms-cat-l">' + x.label + '</span>' +
         '<span class="cbms-cat-n">' + (x.id === 'badges' ? k.earned + ' / ' + k.total : k.earned + ' / ' + k.total + ' Done') + '</span></span>' +
         (k.ready ? '<span class="cbms-cat-ready">' + k.ready + ' Ready</span>' : '') + '</button>';
