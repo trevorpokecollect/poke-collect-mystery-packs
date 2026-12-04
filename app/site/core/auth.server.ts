@@ -116,19 +116,26 @@ export async function issueEmailCode(db: PrismaClient, rawEmail: string, ip: str
 export async function verifyEmailCode(db: PrismaClient, rawEmail: string, rawCode: string) {
   const email = normalizeEmail(rawEmail);
   const code = rawCode.replace(/\D/g, "");
-  const row = await db.siteEmailCode.findFirst({
+  // Every unexpired, unused code for this email works, not just the newest (Dec 4 2026: a shopper who
+  // tapped Send a New Code and then typed the code from the first email was refused). Wrong guesses
+  // still count against the newest code, so a resend never adds guesses beyond what it did before.
+  const rows = await db.siteEmailCode.findMany({
     where: { email, usedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
+    take: CODES_PER_HOUR,
   });
-  if (!row || row.attempts >= CODE_ATTEMPTS) throw new SignInError("That code has expired. Request a new one.");
-  const ok =
-    code.length === 6 && timingSafeEqual(Buffer.from(row.codeHash), Buffer.from(sha(`${email}:${code}`)));
-  if (!ok) {
-    await db.siteEmailCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
+  const newest = rows[0];
+  if (!newest || newest.attempts >= CODE_ATTEMPTS) throw new SignInError("That code has expired. Request a new one.");
+  const want = Buffer.from(sha(`${email}:${code}`));
+  const row = code.length === 6 ? rows.find((r) => r.codeHash.length === want.length && timingSafeEqual(Buffer.from(r.codeHash), want)) : undefined;
+  if (!row) {
+    await db.siteEmailCode.update({ where: { id: newest.id }, data: { attempts: { increment: 1 } } });
     throw new SignInError("That code is not right. Check the email and try again.");
   }
   const used = await db.siteEmailCode.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
   if (!used.count) throw new SignInError("That code was already used. Request a new one.");
+  // The other codes from this sign-in can't be used later.
+  await db.siteEmailCode.updateMany({ where: { email, usedAt: null }, data: { usedAt: new Date() } });
   return upsertCustomer(db, { email, method: "email" });
 }
 

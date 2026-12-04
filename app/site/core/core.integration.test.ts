@@ -85,6 +85,25 @@ describe.skipIf(!url)("standalone site core", () => {
     expect(await currentCustomer(db, new Request("https://x/", { headers: { cookie: "cb_site=nope" } }))).toBeNull();
   });
 
+  it("an earlier code still works after Send a New Code, and signing in retires the others", async () => {
+    const first = await issueEmailCode(db, "resend@example.com", null);
+    const second = await issueEmailCode(db, "resend@example.com", null);
+    const c = await verifyEmailCode(db, "resend@example.com", first.code);
+    expect(c.email).toBe("resend@example.com");
+    await expect(verifyEmailCode(db, "resend@example.com", second.code)).rejects.toBeInstanceOf(SignInError);
+    const third = await issueEmailCode(db, "resend@example.com", null);
+    await issueEmailCode(db, "resend@example.com", null);
+    expect((await verifyEmailCode(db, "resend@example.com", third.code)).id).toBe(c.id);
+  });
+
+  it("wrong guesses still lock the newest code after 5 tries, even with older codes around", async () => {
+    const a = await issueEmailCode(db, "guess@example.com", null);
+    const b = await issueEmailCode(db, "guess@example.com", null);
+    const wrong = ["000000", "111111", "222222", "333333", "444444", "555555", "666666"].filter((x) => x !== a.code && x !== b.code);
+    for (let i = 0; i < 5; i++) await expect(verifyEmailCode(db, "guess@example.com", wrong[i])).rejects.toThrow("not right");
+    await expect(verifyEmailCode(db, "guess@example.com", a.code)).rejects.toThrow("expired");
+  });
+
   it("only allows same-origin return paths", () => {
     expect(safeReturn("https://evil.example/")).toBe("/account");
     expect(safeReturn("//evil.example")).toBe("/account");
