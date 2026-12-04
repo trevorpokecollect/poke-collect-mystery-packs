@@ -572,6 +572,9 @@ const PARTNERS = JSON.parse(readFileSync(join(here, 'patches/partners.json'), 'u
 const GIVEAWAY_OPTIN = JSON.parse(readFileSync(join(here, 'patches/giveaway-optin.json'), 'utf8'));
 for (const name of ['cardbit-giveaway-entry.js', 'cardbit-giveaway-entry.css']) (PATCHES[name] ||= []).push(...GIVEAWAY_OPTIN[name]);
 for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PARTNERS[name]);
+// Speed pass (Dec 4 2026): 480 px pack art on shelves + pack page (srcset), WOFF2 body font, versioned font URLs.
+const SPEED_DEC4 = JSON.parse(readFileSync(join(here, 'patches/speed-dec4.json'), 'utf8'));
+for (const [name, list] of Object.entries(SPEED_DEC4)) (PATCHES[name] ||= []).push(...list);
 PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);

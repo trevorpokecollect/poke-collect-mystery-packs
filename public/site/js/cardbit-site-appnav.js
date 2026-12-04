@@ -21,9 +21,9 @@
 
   // Cardbit nav icons (Trevor picked Nov 26 2026): small renders of the site's own art: a real Mystery pack, a glowing
   // Legendary card, two Cardbit cards, the gold Cardbit coin (Pack Pass) and a help bubble. Gray when idle, full color
-  // when current (CSS). Files: public/site/img/nav/<id>.webp (192px, also used for the app designs).
+  // when current (CSS). Files: public/site/img/nav/<id>.webp (192px, also used for the app designs; the site shows the 128px copies in img/nav/sm/).
   const ICON_V = 'r3';
-  const icon = id => '<img class="cb-ic cb-ic-' + id + '" src="/site/img/nav/' + id + '.webp?v=' + ICON_V + '" alt="" width="24" height="24" decoding="async">';
+  const icon = id => '<img class="cb-ic cb-ic-' + id + '" src="/site/img/nav/sm/' + id + '.webp?v=' + ICON_V + '" alt="" width="24" height="24" decoding="async">';
   // Rewards orb glyph (Dec 4 2026: a clean gift on apricot instead of the busy Latch art).
   const ORB_GIFT = '<svg class="cb-orb-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5M12 9c-1.6-3.4-6-4.4-6-1.6C6 9 9.2 9 12 9zm0 0c1.6-3.4 6-4.4 6-1.6C18 9 14.8 9 12 9z"/></svg>';
   const ME = '<svg class="cb-ic cb-ic-me" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
@@ -143,7 +143,7 @@
       a.className = 'cb-head-pass';
       a.href = PASS.href;
       a.setAttribute('aria-label', PASS.label);
-      a.innerHTML = '<img src="/site/img/nav/pass.webp?v=' + ICON_V + '" alt="" width="22" height="22" decoding="async"><span>Pass</span>';
+      a.innerHTML = '<img src="/site/img/nav/sm/pass.webp?v=' + ICON_V + '" alt="" width="22" height="22" decoding="async"><span>Pass</span>';
       nav.append(a);
     }
     const onPass = current() === 'pass';

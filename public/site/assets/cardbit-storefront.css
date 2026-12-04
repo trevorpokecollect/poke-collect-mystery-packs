@@ -1,7 +1,7 @@
 /* Atkinson Hyperlegible Next is the storefront default. The draft also supports the two comparison families. */
 @font-face { font-family: 'Cardbit Inter'; src: url('cardbit-type-inter.woff') format('woff'); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Cardbit Nunito'; src: url('cardbit-type-nunito.woff') format('woff'); font-weight: 200 900; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Cardbit Atkinson'; src: url('cardbit-type-atkinson.woff') format('woff'); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cardbit Atkinson'; src: url('/site/fast/atkinson.woff2?v=1fe05ed880') format('woff2'), url('cardbit-type-atkinson.woff?v=c51eccf38d') format('woff'); font-weight: 200 800; font-style: normal; font-display: swap; }
 #cardbit-store[data-cb-font='nunito'] { --cb-sans: 'Cardbit Nunito', system-ui, sans-serif; }
 #cardbit-store[data-cb-font='inter'] { --cb-sans: 'Cardbit Inter', system-ui, sans-serif; }
 

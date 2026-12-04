@@ -176,6 +176,7 @@
   }
   const skin = id => editions[poolKey(id)] || {name:titleCase(id),hue:'#7391d2',line:'Foil Edition',detail:''};
   const wrapper = p => asset('latch-pack-' + (skin(p.id).slug || 'mystery') + '.webp');
+  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';
@@ -343,7 +344,7 @@
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
-      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapper(pack))+'" loading="lazy"><i aria-hidden="true"></i></span></div>';
+      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span></div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
@@ -1398,7 +1399,7 @@
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
     const portrait = '<div class="cb-detail-stage" style="--foil:' + edition.hue + '"><div class="cb-stage-ring"></div>' +
-      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapper(pack)) + '"></div>';
+      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high"></div>';
     if (pack.remaining === 0 && (!pack.cards || !pack.cards.length)) {
       return '<div class="cb-wrap cb-page">'+bread('packs','All Packs')+'<div class="cb-detail">'+portrait+
         '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">Sold Out</p>'+

@@ -30,6 +30,8 @@ export function apiRoot(env: Env = process.env) {
   return (env.COINFLOW_API_BASE || "https://api-sandbox.coinflow.cash/api").replace(/\/+$/, "").replace(/\/merchant(\/v\d+)?$/, "");
 }
 
+const escapeHtmlAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
 /** Chargeback-protection device script (Coinflow requires it on every page). */
 export function protectionScript(env: Env = process.env) {
   if (env.CARDBIT_SITE !== "on") return "";
@@ -37,7 +39,9 @@ export function protectionScript(env: Env = process.env) {
   const appId = env.COINFLOW_NSURE_APP_ID || "9JBW2RHC7JNJN8ZQ";
   if (!partner) return "";
   const cfg = JSON.stringify({ appId, partnerId: partner }).replace(/</g, "\\u003c");
-  return `<script src="https://sdk.nsureapi.com/sdk.js"></script><script>try{window.nSureSDK&&window.nSureSDK.init(${cfg})}catch(e){}</script>`;
+  // Async (speed pass Dec 4 2026): it no longer holds up first paint. The device id is read only when a form is
+  // submitted (checkout + sign-in), long after this loads; init runs as soon as the SDK arrives.
+  return `<script src="https://sdk.nsureapi.com/sdk.js" async onload="try{window.nSureSDK&&window.nSureSDK.init(${escapeHtmlAttr(cfg)})}catch(e){}"></script>`;
 }
 
 export function topupPackage(amount: number) {

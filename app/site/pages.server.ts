@@ -11,6 +11,7 @@ import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
+import { fastUrl } from "./fast-assets";
 import { planClientJson, withPlanCopy } from "./play/plan-brand";
 import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions.server";
 import rewardsOut from "./partials/rewards-out.html?raw";
@@ -73,9 +74,9 @@ const userIcon = '<svg aria-hidden="true" focusable="false" width="18" height="1
 // Chase left the header for My Account (Trevor, Dec 3 2026); Pokédex takes its place beside Packs.
 export function siteHeader(current = ""): string {
   return `<a href="#cbp-main" class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">` +
-    `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${assetUrl("cardbit-brand-lockup.webp")}"></span></a>` +
+    `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${fastUrl("brand-lockup.webp")}"></span></a>` +
     `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Card Shop", current)}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
-    `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${assetUrl("cardbit-bits-card-emblem.png")}"><span data-wallet-balance>0</span></span></a>` +
+    `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${fastUrl("bits-card-emblem.webp")}"><span data-wallet-balance>0</span></span></a>` +
     `<a class="cb-sparks-link" href="/sparks" aria-label="Sparks" hidden><img alt="" width="20" height="20" src="${assetUrl("cardbit-sparks.svg")}"><span data-sparks-balance>0</span></a>` +
     `<a class="cb-binder-link" aria-label="My Account" href="/account">${userIcon}<span>My Account</span></a></nav></div></header>`;
 }
@@ -83,7 +84,7 @@ const DISCORD_LINK = '<div class="cb-foot-socials"><a class="cb-foot-social" hre
 /** One footer everywhere (Trevor, Dec 1 2026, U6): Shop / Rewards / Help & Trust groups. Keep in step with
  *  footer() in cardbit-storefront.js (scripts/site/patches/ui-polish.json). */
 export function siteFooter(): string {
-  return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" src="${assetUrl("cardbit-brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
+  return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" loading="lazy" src="${fastUrl("brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
     `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }

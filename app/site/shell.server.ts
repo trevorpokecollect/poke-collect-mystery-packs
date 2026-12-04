@@ -12,6 +12,7 @@ import { robotsTags } from "./seo.server";
 import { protectionScript } from "./payments/coinflow.server";
 import { taxStates, withTaxCopy } from "./payments/sales-tax.server";
 import manifest from "./assets-manifest.json";
+import { fastUrl } from "./fast-assets";
 import howItWorks from "./partials/how-it-works.html?raw";
 import giveaway from "./partials/giveaway.html?raw";
 import siteStoreSource from "../../public/site/js/cardbit-site-store.js?raw";
@@ -28,6 +29,7 @@ import siteEmotesSource from "../../public/site/js/cardbit-site-emotes.js?raw";
 import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js?raw";
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
+import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
@@ -90,6 +92,7 @@ export const passTag = () =>
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_DECODE_V = version(siteDecodeSource);
+const SITE_CALM_V = version(siteCalmSource);
 const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
 // Pack opening music: twelve original 8-bit loops; the decode script picks one at random per opening.
@@ -215,7 +218,40 @@ function assetMap(): string {
   for (const name of Object.keys(files)) {
     if (/\.(?:webp|png|jpe?g|svg|mp4|wav)$/i.test(name)) map[name.replace(/^cardbit-/, "")] = assetUrl(name);
   }
+  // Speed pass (Dec 4 2026): small UI pictures use right-sized copies (public/site/fast). The logo was an 85 KB,
+  // 850 px file shown ~180 px wide; the emblems become WebP at the same size.
+  map["brand-lockup.webp"] = fastUrl("brand-lockup.webp");
+  map["brand-emblem.png"] = fastUrl("brand-emblem.webp");
+  map["bits-card-emblem.png"] = fastUrl("bits-card-emblem.webp");
   return JSON.stringify(map).replace(/</g, "\\u003c");
+}
+
+/** Vault Portfolio (React, ~107 KB gzipped) and its chart library (TradingView Lightweight Charts) are only used on
+ *  My Vault, inside <cardbit-vault-portfolio>. Speed pass (Dec 4 2026): they load right after the page has rendered
+ *  instead of holding up every first render; the custom element upgrades itself when the file arrives. Chart first,
+ *  in order (async=false), because the portfolio reads window.LightweightCharts when it draws. */
+function portfolioLateTag(): string {
+  const chart = JSON.stringify(assetUrl("cardbit-market-chart.js"));
+  const portfolio = JSON.stringify(assetUrl("cardbit-portfolio.js"));
+  return `<script>(function(){function go(){[[${chart}],[${portfolio},"/api/portfolio"]].forEach(function(f){var s=document.createElement("script");s.src=f[0];s.async=false;if(f[1])s.setAttribute("data-portfolio-endpoint",f[1]);document.head.appendChild(s)})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(go,0)},{once:true});else setTimeout(go,0)})();</script>`;
+}
+
+/** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit"] as const;
+const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
+
+/** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
+function speedHints(indexPath?: string): string {
+  const tags = [
+    `<link rel="preload" href="${fastUrl("atkinson.woff2")}" as="font" type="font/woff2" crossorigin>`,
+    `<link rel="preload" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" as="font" type="font/woff2" crossorigin>`,
+  ];
+  const pack = /^\/packs\/([a-z]+)$/.exec(indexPath || "")?.[1];
+  if (pack && (PACK_THUMB_IDS as readonly string[]).includes(pack) && files[`cardbit-latch-pack-${pack}.webp`]) {
+    const thumb = fastUrl(`pack-${pack}.webp`);
+    tags.push(`<link rel="preload" as="image" href="${thumb}" imagesrcset="${thumb} 480w, ${assetUrl(`cardbit-latch-pack-${pack}.webp`)} 842w" imagesizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">`);
+  }
+  return tags.join("\n    ");
 }
 
 const ICON_IDS = ["latch", "blazebit", "driplink", "mossbit", "zappix", "cryobyte", "glitchog", "phantab", "nimbyte", "wyrmware", "latch-gold", "latch-holo", "bouldrive", "chirpix", "gloopix", "clickbug", "punchkard", "gearbit", "noctix", "mindloop", "latch-shadow", "latch-mythic"];
@@ -323,7 +359,9 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       : name === "WELCOME"
         ? `<script src="${assetUrl("cardbit-welcome.js")}" data-cardbit-welcome data-endpoint="/api/welcome" data-policies="/policies" defer></script>`
         : name === "PORTFOLIO"
-        ? `<script src="${assetUrl("cardbit-portfolio.js")}" data-portfolio-endpoint="/api/portfolio" defer></script>`
+        ? portfolioLateTag()
+        : name === "cardbit-market-chart.js"
+        ? "" // loaded with the portfolio, after the page is up (portfolioLateTag)
         : `<script src="${assetUrl(name)}" defer></script>`,
   ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
@@ -336,6 +374,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
+    (decodeOn() ? `\n    <script src="/site/js/cardbit-site-calm.js?v=${SITE_CALM_V}" defer></script>` : "") +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
     (chatOn() && process.env.SITE_SOCIAL !== "off" ? `\n    <script>window.cardbitSocial=1</script>` : "") +
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");
@@ -352,6 +391,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     ${FAVICON_TAGS}
     ${LOADER_HEAD}
+    ${speedHints(indexPath)}
     ${styles}
     <style>
       body { margin: 0; background: #101619; color: #f6faf9; }
@@ -365,6 +405,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       (function(){var s=navigator.audioSession,A=window.AudioContext||window.webkitAudioContext;if(!s||!A||A.cbPlayback)return;function P(o){try{s.type='playback'}catch(e){}return o===undefined?new A():new A(o)}P.prototype=A.prototype;P.cbPlayback=true;window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P})();
       window.cardbitAssets = ${assetMap()};
       window.cardbitValueIcon = window.cardbitAssets["bits-card-emblem.png"];
+      window.cardbitPackThumbs = ${JSON.stringify(packThumbs())};
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
     </script>

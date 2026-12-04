@@ -1,0 +1,32 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  const wrapper = p => asset('latch-pack-' + (skin(p.id).slug || 'mystery') + '.webp');\n",
+   "  const wrapper = p => asset('latch-pack-' + (skin(p.id).slug || 'mystery') + '.webp');\n  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)\n"
+  ],
+  [
+   "<span class=\"cb-shelf-wrapper\"><img alt=\"'+esc(packTitle(pack))+' foil wrapper\" src=\"'+esc(wrapper(pack))+'\" loading=\"lazy\">",
+   "<span class=\"cb-shelf-wrapper\"><img alt=\"'+esc(packTitle(pack))+' foil wrapper\" src=\"'+esc(wrapperThumb(pack))+'\" loading=\"lazy\" decoding=\"async\">"
+  ],
+  [
+   "'<img class=\"cb-pack-portrait\" alt=\"' + esc(edition.name) + ' foil pack\" src=\"' + esc(wrapper(pack)) + '\"></div>'",
+   "'<img class=\"cb-pack-portrait\" alt=\"' + esc(edition.name) + ' foil pack\" src=\"' + esc(wrapperThumb(pack)) + '\" srcset=\"' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w\" sizes=\"(min-width: 700px) 410px, 45vw\" fetchpriority=\"high\"></div>'"
+  ]
+ ],
+ "cardbit-storefront.css": [
+  [
+   "@font-face { font-family: 'Cardbit Atkinson'; src: url('cardbit-type-atkinson.woff') format('woff');",
+   "@font-face { font-family: 'Cardbit Atkinson'; src: url('/site/fast/atkinson.woff2?v=1fe05ed880') format('woff2'), url('cardbit-type-atkinson.woff?v=c51eccf38d') format('woff');"
+  ]
+ ],
+ "cardbit-flair.css": [
+  [
+   "src:url('cardbit-outfit-800-latin.woff2')",
+   "src:url('cardbit-outfit-800-latin.woff2?v=eabf8cb2c0')"
+  ],
+  [
+   "src:url('cardbit-outfit-800-latin-ext.woff2')",
+   "src:url('cardbit-outfit-800-latin-ext.woff2?v=76bc5d4598')"
+  ]
+ ]
+}
