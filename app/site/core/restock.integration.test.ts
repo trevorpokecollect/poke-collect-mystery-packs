@@ -189,8 +189,9 @@ describe("buyback-loop margin", () => {
     // 100 ± 5 would allow 105; the top is cut at the ceiling.
     expect(evBand({ targetEvPct: 100, evBandPct: 5 })).toEqual({ lo: 95, hi: EV_CEILING, aim: 100, capped: true });
     expect(evBand({ targetEvPct: 100, evBandPct: 3 })).toEqual({ lo: 97, hi: 103, aim: 100, capped: false });
-    // A Target saved under the old 80% rule (109%) works as the highest Target allowed now (103%).
-    expect(evBand({ targetEvPct: 109, evBandPct: 3 })).toEqual({ lo: 100, hi: EV_CEILING, aim: 103, capped: true });
+    // Owner override (Dec 3 2026): a Target over the loop ceiling is kept; the band tops out just above it.
+    expect(evBand({ targetEvPct: 105, evBandPct: 3 })).toEqual({ lo: 102, hi: 105.5, aim: 105, capped: true });
+    expect(evBand({ targetEvPct: 109, evBandPct: 3 })).toEqual({ lo: 106, hi: 109.5, aim: 109, capped: true });
     expect(evBand({ targetEvPct: null, evBandPct: 5 })).toBeNull();
   });
   it("plans adds first, removes only when adding can't help, and keeps the top tier", () => {
@@ -736,8 +737,9 @@ describe.skipIf(!url)("verified restocks", () => {
     }
   });
 
-  it("Target EV can't pass the loop ceiling; Reshuffle previews, then publishes one version; hourly fix only adds", async () => {
-    await expect(savePackEv(db, "cobalt", { targetEvPct: 104, evBandPct: 5 })).rejects.toThrow(/at most 103% so the buyback loop keeps at least a 12% margin/);
+  it("Target EV up to 110% (owner override); Reshuffle previews, then publishes one version; hourly fix only adds", async () => {
+    await expect(savePackEv(db, "cobalt", { targetEvPct: 111, evBandPct: 5 })).rejects.toThrow(/at most 110%/);
+    await savePackEv(db, "cobalt", { targetEvPct: 105, evBandPct: 5 });
     await savePackEv(db, "cobalt", { targetEvPct: 100, evBandPct: 5 });
     // Pool: 10 cards, EV 105.8 → margin ≈10.07% (under the 12% minimum at 85% buyback).
     const base = await stock("LoopBase", 7, 1000);

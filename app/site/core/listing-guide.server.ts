@@ -10,6 +10,7 @@ import { autoTierRules, tierFor, tierMix } from "../store/tiers";
 import {
   CAP_MIN_POOL,
   EV_CEILING,
+  ceilingFor,
   CONDITIONS,
   NEAR_MINT,
   allowedConditions,
@@ -146,7 +147,7 @@ export function packNeeds(p: GuidePack, pool: Card[], values: (number | null)[],
   const A = band.aim / k; // average card value that puts EV on the aim
   base.avgTargetBits = Math.round(A);
   const lo = opts.build ? -Infinity : band.lo;
-  const hi = opts.build ? EV_CEILING : band.hi;
+  const hi = opts.build ? ceilingFor(p) : band.hi;
   if (n === 0 || ev == null) {
     base.status = "empty";
     base.fitNow = clip(lo === -Infinity ? 0 : lo / k, hi / k, p);

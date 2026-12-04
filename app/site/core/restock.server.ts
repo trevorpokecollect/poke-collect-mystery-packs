@@ -513,7 +513,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     if (opts.build) {
       // Build Mode: the band's bottom is ignored; the only EV check is the loop ceiling (EV_CEILING) (a card may go past
       // it only if it moves an already-high pool back toward target). Packs fill evenly: fewest packs left first.
-      if (after > EV_CEILING && !(before != null && gapAfter < gapBefore)) continue;
+      if (after > ceilingFor(p) && !(before != null && gapAfter < gapBefore)) continue;
       const packsLeft = st.cards / Math.max(p.cardsPerPack, 1);
       const score = (isTop && shortTop ? 1e9 : 0) - packsLeft * 1000 + need * 100 + Math.max(-100, Math.min(100, improvement));
       if (!best || score > best.score) best = { st, score };
@@ -546,7 +546,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   const after = evPct(st.retail + value, st.cards + 1, p)!;
   const { lo, hi, aim } = evBand(p)!;
   const closer = before != null && Math.abs(after - aim) < Math.abs(before - aim);
-  if (opts.build) return after > EV_CEILING && !closer ? `Would push EV over ${evPctLabel(EV_CEILING)}` : null;
+  if (opts.build) return after > ceilingFor(p) && !closer ? `Would push EV over ${evPctLabel(ceilingFor(p))}` : null;
   if (after >= lo && after <= hi) return null;
   if (before == null || closer) return null;
   return after > hi ? "Would push EV above the band" : "Would pull EV below the band";
@@ -594,7 +594,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
       for (const x of lane.bands[t]) {
         if (used[x.i]) continue;
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
-        if (after > EV_CEILING && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
+        if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
         if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
         if (!pick || Math.abs(x.v - want) < Math.abs(pick.v - want)) pick = { ...x, t };
       }
@@ -655,6 +655,17 @@ export const LOOP_MARGIN_MIN = 12;
 export const LOOP_MARGIN_TARGET_MAX = 15;
 /** Highest EV that still keeps the minimum loop margin: ≈103.53. */
 export const EV_CEILING = (100 - LOOP_MARGIN_MIN) / LOOP_BUYBACK_SHARE;
+/**
+ * Owner override (Trevor, Dec 3 2026: "remove that block", to run packs at 105%): Target EV may go up to TARGET_EV_MAX.
+ * A pack whose Target is above EV_CEILING gets its own ceiling just above its Target (ceilingFor), so routing and
+ * bands follow it; the Loop Margin badge still turns red under LOOP_MARGIN_MIN as a warning, it no longer blocks.
+ */
+export const TARGET_EV_MAX = 110;
+/** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
+export function ceilingFor(pack: { targetEvPct: number | null }) {
+  const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, TARGET_EV_MAX);
+  return t > EV_CEILING ? t + 0.5 : EV_CEILING;
+}
 /** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): 100. */
 export const EV_LOOP_FLOOR = (100 - LOOP_MARGIN_TARGET_MAX) / LOOP_BUYBACK_SHARE;
 /** EV % for messages, e.g. "103.5%". */
@@ -667,10 +678,11 @@ export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) 
   if (pack.targetEvPct == null) return null;
   // A Target EV saved under an older, higher ceiling (e.g. 109% from the 80% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
-  const target = Math.min(pack.targetEvPct, Math.floor(EV_CEILING));
-  const hi = Math.min(target + pack.evBandPct, EV_CEILING);
+  const ceil = ceilingFor(pack);
+  const target = Math.min(pack.targetEvPct, TARGET_EV_MAX);
+  const hi = Math.min(target + pack.evBandPct, ceil);
   const lo = Math.min(target - pack.evBandPct, hi);
-  return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > EV_CEILING };
+  return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > ceil };
 }
 
 export type RebalanceCard = { id: string; v: number; key: string; language: string; era: string | null; setName: string; condition?: string | null };
@@ -1458,7 +1470,7 @@ export async function stagedRestocks(db: PrismaClient) {
               buybackPct: Math.round(LOOP_BUYBACK_SHARE * 100),
               minPct: LOOP_MARGIN_MIN,
               targetMaxPct: LOOP_MARGIN_TARGET_MAX,
-              evCeilingPct: EV_CEILING,
+              evCeilingPct: ceilingFor(p),
               evLoopFloorPct: EV_LOOP_FLOOR,
               band: band ? { lo: band.lo, hi: band.hi, aim: band.aim, capped: band.capped } : null,
               marginNowPct: loopMarginPct(nowOdds.evPct),
@@ -1540,9 +1552,10 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   // Only the fields a form sends change (the EV form and the Pool Rules form save separately).
   if ("targetEvPct" in b) {
     data.targetEvPct = int(b.targetEvPct, 10, 500, "Target EV");
-    // Buyback-loop margin: EV above EV_CEILING leaves under the minimum margin. The band's top is cut there too.
-    if (!prize && data.targetEvPct != null && data.targetEvPct > EV_CEILING)
-      throw new RestockError(`Target EV can be at most ${Math.floor(EV_CEILING)}% so the buyback loop keeps at least a ${LOOP_MARGIN_MIN}% margin.`);
+    // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX. Above about 103.5% the loop margin drops under
+    // LOOP_MARGIN_MIN; the Loop Margin badge warns about it but saving is allowed.
+    if (!prize && data.targetEvPct != null && data.targetEvPct > TARGET_EV_MAX)
+      throw new RestockError(`Target EV can be at most ${TARGET_EV_MAX}%.`);
     data.evBandPct = int(b.evBandPct, 1, 50, "EV band") ?? 5;
     data.minTopPer100 = int(b.minTopPer100, 0, 100, "Top-tier minimum");
   }
