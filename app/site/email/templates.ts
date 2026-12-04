@@ -37,6 +37,9 @@ export type EmailData = {
     bonusBits: number;
     balanceBits: number;
     paymentLabel: string;
+    /** Sales tax paid on top of paidCents (taxed states only), e.g. "Alabama Sales Tax". */
+    taxCents?: number;
+    taxLabel?: string;
   };
   pack_receipt: {
     orderId: string;
@@ -316,7 +319,11 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           headingHtml: `${accent(bits(total))} Added`,
           intro: `Thanks for topping up. Your Cardbits are ready to spend on packs and singles.`,
           body: table(
-            row("Paid", esc(usd(d.paidCents))) +
+            (d.taxCents
+              ? row("Cardbits Price", esc(usd(d.paidCents))) +
+                row(d.taxLabel || "Sales Tax", esc(usd(d.taxCents))) +
+                row("Total Paid", esc(usd(d.paidCents + d.taxCents)))
+              : row("Paid", esc(usd(d.paidCents)))) +
               row("Payment", esc(d.paymentLabel)) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
@@ -326,7 +333,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           cta2: { label: "Browse The Card Shop", href: `${base}/shop` },
           panels: [editionsPanel(base)],
         }),
-        text: `Cardbits added\n\nPaid: ${usd(d.paidCents)} (${d.paymentLabel})\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${tf}`,
+        text: `Cardbits added\n\n${d.taxCents ? `Cardbits price: ${usd(d.paidCents)}\n${d.taxLabel || "Sales Tax"}: ${usd(d.taxCents)}\nTotal paid: ${usd(d.paidCents + d.taxCents)} (${d.paymentLabel})` : `Paid: ${usd(d.paidCents)} (${d.paymentLabel})`}\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${tf}`,
       };
     }
     case "pack_receipt": {

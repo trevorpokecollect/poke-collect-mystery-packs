@@ -25,3 +25,21 @@
 /* Daily share reward line in the Share This Pull dialog (Dec 4 2026) */
 .cb-share-reward { margin:8px 0 12px; padding:8px 11px; border-radius:10px; border:1px solid rgba(63,214,232,.45); background:rgba(63,214,232,.1); color:#bff4fa; font:700 14px/1.35 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 .cb-share-reward.is-earned { border-color:rgba(98,233,135,.5); background:rgba(98,233,135,.1); color:#c9f7d6; }
+/* Tags on the pack art (Trevor, Dec 4 2026): the Limited countdown and stock tag sit as pills on the pack image, so a
+   tagged pack card is the same height as the others. The tile is the positioned box. Desktop: top-left of the art,
+   full wording. Phones: bottom of the art, compact ("⏳ 14d 7h", "Restocked"). */
+#cardbit-store .cb-pack-tile .cb-edition-name{position:static}
+#cardbit-store .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){position:absolute;z-index:3;left:12px;top:12px;right:auto;bottom:auto;height:auto;flex:none;margin:0;
+  max-width:calc(100% - 24px);box-sizing:border-box;padding:5px 10px;font-size:12px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 10px rgba(0,0,0,.55);pointer-events:none}
+#cardbit-store .cb-pack-tile .cb-edition-name .cbs-stockchip.is-new{background:#0c2a2e}
+#cardbit-store .cb-pack-tile .cb-edition-name .cbs-stockchip.is-low{background:#2c2010}
+#cardbit-store .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:42px}
+#cardbit-store .cb-edition-name:has(:is(.cbe-limited-inrow,.cbs-stockchip)){flex-wrap:nowrap}
+@media (max-width:600px){
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){left:8px;top:auto;bottom:9px;max-width:calc(31% - 12px);padding:4px 7px;font-size:11px}
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:auto}
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name .cbs-stockchip{gap:4px}
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name .cbs-stockchip::before{width:6px;height:6px;flex:none}
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name:has(.cbs-stockchip) .cbe-limited-inrow{bottom:37px}
+  #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name .cbe-x{display:none}
+}

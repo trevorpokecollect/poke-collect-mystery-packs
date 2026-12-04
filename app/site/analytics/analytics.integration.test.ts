@@ -25,7 +25,7 @@ describe("VPN block on top-ups and Club", () => {
     expect(isAnonymous({ is_anonymous: true })).toBe(true);
     expect(isAnonymous({ is_anonymous: false })).toBe(false);
     expect(isAnonymous({})).toBe(false);
-    expect(isAnonymous({ is_anonymous: true, anonymous: { is_vpn: false, is_proxy: false, is_tor: false } })).toBe(false); // relay only
+    expect(isAnonymous({ is_anonymous: true, anonymous: { is_vpn: false, is_proxy: false, is_tor: false, is_relay: true } })).toBe(false); // relay only
     expect(isAnonymous({ privacy: { vpn: true } })).toBe(true);
   });
   it("refuses a VPN on top-ups only, and staff skip the check", async () => {

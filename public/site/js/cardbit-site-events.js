@@ -51,7 +51,8 @@
           if (b && b.parentElement !== row) { b.remove(); b = null; }
           if (!b) { b = document.createElement('span'); b.className = 'cbe-limited cbe-limited-inrow'; row.querySelector('.cbs-stockchip') ? row.querySelector('.cbs-stockchip').before(b) : row.append(b); }
         } else if (!b) { b = document.createElement('span'); b.className = 'cbe-limited'; tile.prepend(b); }
-        const t = row ? '⏳ ' + text : text;
+        // In the row the label and "Left" sit in spans so phones can show just "⏳ 14d 8h" on the pack art.
+        const t = row ? '⏳&nbsp;<span class="cbe-x">' + esc(p.label) + '&nbsp;·&nbsp;</span>' + left(p.until).replace(' ', '&nbsp;') + '<span class="cbe-x">&nbsp;Left</span>' : text;
         if (b.innerHTML !== t) b.innerHTML = t;
       }
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + p.id) {
@@ -92,7 +93,7 @@
       added += Number(r.added) || 0;
       size = Math.max(size, Number(r.poolSize) || 0);
     }
-    if (added >= 10 && added >= size * 0.1) return { cls: 'is-new', text: 'Just Restocked' };
+    if (added >= 10 && added >= size * 0.1) return { cls: 'is-new', text: 'Just Restocked', html: '<span class="cbe-x">Just</span>Restocked' };
     return null;
   }
   function stockChips() {
@@ -100,7 +101,7 @@
     if (!Array.isArray(list)) return;
     for (const p of list) {
       const label = stockLabel(p);
-      const html = label ? esc(label.text) : '';
+      const html = label ? (label.html || esc(label.text)) : '';
       for (const box of document.querySelectorAll('[data-edition-info="' + CSS.escape(p.id) + '"] .cb-edition-name')) {
         let chip = box.querySelector('.cbs-stockchip');
         if (!label) { chip?.remove(); continue; }

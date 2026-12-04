@@ -223,6 +223,20 @@
     if (!el || !p) return;
     buyState.amount = p.bits;
     el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus) + ' Cardbits</b>' + (p.bonus ? ' <small>(' + num(p.bits) + ' + ' + num(p.bonus) + ' Bonus)</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+    taxNote();
+  }
+  // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact
+  // amount comes from Stripe on the next step and shows as its own line before Pay.
+  const TAX_STATES = String(document.querySelector('meta[name="cb-tax-states"]')?.content || '').split(',').filter(Boolean);
+  const STATE_NAME = { AL: 'Alabama' };
+  function taxNote() {
+    const total = dlg?.querySelector('[data-cbx-total]');
+    const st = dlg?.querySelector('#cbx-state')?.value;
+    if (!total) return;
+    let note = dlg.querySelector('[data-cbx-taxnote]');
+    if (!st || !TAX_STATES.includes(st)) { note?.remove(); return; }
+    if (!note) { note = document.createElement('p'); note.className = 'cbx-fine'; note.setAttribute('data-cbx-taxnote', ''); total.after(note); }
+    note.textContent = (STATE_NAME[st] || st) + ' Sales Tax Is Added on the Next Step.';
   }
   async function checkout(button) {
     const f = dlg.querySelector('form');
@@ -267,10 +281,17 @@
 
   // Top-up: pay in the same window, then wait for Stripe's signed confirmation and show the new balance.
   function payStep(pay) {
-    const total = usd(pay.cents);
+    const usd2 = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const total = pay.taxCents > 0 ? usd2(pay.cents) : usd(pay.cents);
+    // Taxed state: price, tax and total as separate lines (the tax is never Cardbits).
+    const taxLines = pay.taxCents > 0
+      ? '<div class="cbx-total"><span>Cardbits</span><b>' + usd2(pay.subtotalCents) + '</b></div>' +
+        '<div class="cbx-total"><span>' + esc(pay.taxLabel || 'Sales Tax') + '</span><b>' + usd2(pay.taxCents) + '</b></div>' +
+        '<div class="cbx-total"><span><b>Total</b></span><b>' + total + '</b></div>'
+      : '';
     open('Pay for Cardbits',
       head('Secure Checkout', 'Pay ' + total, 'You Get <b>' + num(pay.bits) + ' Cardbits</b>.', false) +
-      '<button type="button" class="cbx-link cbx-back" data-cbx="buy-back">← Change Amount</button>' +
+      '<button type="button" class="cbx-link cbx-back" data-cbx="buy-back">← Change Amount</button>' + taxLines +
       payMarkup('Pay ' + total) +
       '<p class="cbx-fine">Cardbits Purchases Are Final Sale. See the <a href="/policies" target="_blank" rel="noopener">Policies</a>.</p>',
       'cbx-buy cbx-paying');
@@ -338,6 +359,7 @@
     ({ send: () => sendCode(button), verify: () => verify(button), buy: () => checkout(button) })[form.dataset.cbxForm]?.();
   }, true);
   document.addEventListener('change', e => { if (dlg && e.target.name === 'amount' && dlg.contains(e.target)) updateTotal(); }, true);
+  document.addEventListener('change', e => { if (dlg && e.target.id === 'cbx-state' && dlg.contains(e.target)) taxNote(); }, true);
   document.addEventListener('input', e => {
     if (e.target.id === 'cbx-code' && String(e.target.value).replace(/\D/g, '').length === 6 && !busy) verify(dlg.querySelector('[data-cbx-form=verify] button[type=submit]'));
   }, true);

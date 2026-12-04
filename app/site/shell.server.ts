@@ -10,6 +10,7 @@ import { robotsTags } from "./seo.server";
  * scripts/site/port-theme.mjs; do not hand-edit public/site/assets.
  */
 import { protectionScript } from "./payments/coinflow.server";
+import { taxStates, withTaxCopy } from "./payments/sales-tax.server";
 import manifest from "./assets-manifest.json";
 import howItWorks from "./partials/how-it-works.html?raw";
 import giveaway from "./partials/giveaway.html?raw";
@@ -281,7 +282,8 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     "data-policy-view": "/policies",
     "data-rewards-view": "/rewards",
     "data-shelf-title": "Shop Packs",
-    "data-order": "chase,mystery,booster,collector,gold,japanese,wildcard,bit",
+    // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
+    "data-order": "chase,collector,bit,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.
@@ -332,7 +334,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101619">
     ${robotsTags(indexPath ?? null)}
-    <meta name="referrer" content="same-origin">
+    <meta name="referrer" content="same-origin">${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     ${FAVICON_TAGS}
@@ -366,7 +368,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withPlanCopy(howItWorks, subscriptionsReady())}
+    ${withTaxCopy(withPlanCopy(howItWorks, subscriptionsReady()))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;

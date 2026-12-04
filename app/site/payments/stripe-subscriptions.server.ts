@@ -13,7 +13,7 @@
 // - A second plan paid in another tab is canceled and refunded automatically (one plan per account).
 import type Stripe from "stripe";
 import type { PrismaClient, SiteSubscription } from "@prisma/client";
-import { SITE_PAYMENT_METHODS, siteStripe, siteStripeConfig, type CheckoutStart, type CheckoutUi, type SiteStripeConfig } from "./stripe-site.server";
+import { SITE_PAYMENT_METHODS, ensureStripeCustomer, siteStripe, siteStripeConfig, type CheckoutStart, type CheckoutUi, type SiteStripeConfig } from "./stripe-site.server";
 import { cancelAtCoinflow, subscriptionsReady as coinflowPassReady } from "./coinflow-subscriptions.server";
 import {
   SubscriptionError,
@@ -27,6 +27,7 @@ import {
 } from "../play/subscriptions.server";
 import { PLAN } from "../play/plan-brand";
 import { finishCardUpdate } from "./stripe-billing.server";
+export { ensureStripeCustomer };
 
 type Env = NodeJS.ProcessEnv;
 const SITE = "cardbit-site";
@@ -86,18 +87,6 @@ export async function ensurePassPrice(stripe: PriceApi, tier: Tier, live: boolea
   );
   priceCache.set(cacheKey, created.id);
   return created.id;
-}
-
-/** The Stripe customer for a site customer: reused by email + metadata, created once otherwise. */
-export async function ensureStripeCustomer(stripe: Pick<Stripe, "customers">, c: { id: string; email: string }) {
-  const list = await stripe.customers.list({ email: c.email, limit: 20 });
-  const mine = list.data.find((x) => !("deleted" in x && x.deleted) && x.metadata?.cardbitCustomerId === c.id);
-  if (mine) return mine.id;
-  const made = await stripe.customers.create(
-    { email: c.email, metadata: { cardbitCustomerId: c.id, site: SITE } },
-    { idempotencyKey: `site-customer:${c.id}` },
-  );
-  return made.id;
 }
 
 /** Hosted Stripe Checkout for the first month of a plan. Returns the checkout URL. */
