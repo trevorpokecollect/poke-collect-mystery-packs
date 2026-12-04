@@ -13,7 +13,7 @@
 // - Staff (SITE_STAFF_EMAILS) can delete any message and mute an author; muted accounts can read only.
 // Customer ids are never sent to the browser: staff act on a message id and the server finds the author.
 import type { PrismaClient } from "@prisma/client";
-import { AVATAR_COLORS, defaultColor, levelForXp } from "../../lib/cardbit-levels";
+import { AVATAR_COLORS, defaultColor, levelForXp, withIdle } from "../../lib/cardbit-levels";
 import { ageConfirmed } from "../../lib/cardbit-age.server";
 import { PlayPaused, assertNotPaused } from "./limits.server";
 import { activeTier } from "./subscriptions.server";
@@ -136,6 +136,11 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   const links = await profileLinks(db, authors).catch(() => new Map<string, string>());
   // Usernames (Dec 1 2026): show each author's current name, so a rename or a staff reset applies to old messages too.
   const names = await displayNames(db, authors).catch(() => new Map<string, string>());
+  // BitBot idle animations (Dec 4 2026): every message shows its author's current idle style, old messages too.
+  const authorIds = [...new Set(rows.map((r) => r.customerId))];
+  const idles = new Map(
+    (authorIds.length ? await db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: authorIds } }, select: { customerId: true, iconIdle: true } }).catch(() => []) : []).map((p) => [p.customerId, p.iconIdle]),
+  );
   // Staff (Trevor, Dec 1 2026): a staff member who picked a username shows it, still with the Staff badge; without one,
   // "Cardbit Staff". Never the anonymous alias for staff.
   const staffIds = [...new Set(rows.filter((r) => r.badge === "staff").map((r) => r.customerId))];
@@ -145,7 +150,7 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   // Blocked collectors' messages are hidden from the person who blocked them.
   const blocked = viewerId ? new Set((await db.siteBlock.findMany({ where: { blockerId: viewerId }, select: { blockedId: true } })).map((b) => b.blockedId)) : new Set<string>();
   return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, emote, ...r }) => {
-    r.iconId = shownIcon(r.iconId); // idle by default: old messages that saved an emote icon show the still character
+    r.iconId = withIdle(shownIcon(r.iconId?.split("~")[0]), idles.get(customerId)); // old emote icons show the character; current idle animation
     if (r.badge !== "staff" && names.has(customerId)) r.name = names.get(customerId)!;
     if (r.badge === "staff") r.name = staffNames.get(customerId) ?? "Cardbit Staff";
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
@@ -220,7 +225,7 @@ export async function sendMessage(
     const now = Date.now();
     assertPace(await recentFor(tx, v.id, now), body, now);
     const profile = await tx.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: v.id } } });
-    const iconId = shownIcon(profile?.iconId, access.tier); // Pass emotes only while the plan allows them
+    const iconId = withIdle(shownIcon(profile?.iconId, access.tier), profile?.iconIdle); // Pass emotes only while the plan allows them; animated idle (Dec 4 2026)
     return tx.siteChatMessage.create({
       data: {
         room,
@@ -301,7 +306,7 @@ export async function sendEmote(db: Db, v: Viewer, room: Room, emote: unknown, e
         name: access.staff
           ? ((await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? "Cardbit Staff")
           : (await displayNames(tx, [v.id])).get(v.id) ?? alias(v.id),
-        iconId: shownIcon(profile?.iconId),
+        iconId: withIdle(shownIcon(profile?.iconId), profile?.iconIdle),
         iconColor: profile?.iconColor ?? defaultColor(v.id),
         badge: access.staff ? "staff" : access.tier,
         level: access.staff ? null : levelForXp(profile?.xp ?? 0),

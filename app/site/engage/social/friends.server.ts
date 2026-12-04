@@ -11,7 +11,7 @@
 //   strikes and mutes (a chat mute also mutes friend chat). Either side can report a message; reports go to the same
 //   Card Broker Flagged queue (room "dm"). Staff can read reported messages.
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { AVATAR_COLORS, defaultColor, levelForXp } from "../../../lib/cardbit-levels";
+import { AVATAR_COLORS, defaultColor, levelForXp, withIdle } from "../../../lib/cardbit-levels";
 import { shownIcon } from "../../play/pass-icons";
 import { activeTiers } from "../../play/subscriptions.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
@@ -66,7 +66,7 @@ async function assertSocial(db: Db, v: Viewer, env: NodeJS.ProcessEnv) {
 async function people(db: Db, ids: string[]) {
   const [customers, profiles, tiers, links] = await Promise.all([
     db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, closedAt: true } }),
-    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: ids } }, select: { customerId: true, iconId: true, iconColor: true, xp: true } }),
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: ids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, xp: true } }),
     activeTiers(db, ids),
     profileLinks(db, ids).catch(() => new Map<string, string>()),
   ]);
@@ -77,7 +77,7 @@ async function people(db: Db, ids: string[]) {
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(id))) ?? AVATAR_COLORS[0];
-    out.set(id, { name: c?.username ?? alias(id), iconId: shownIcon(p?.iconId, tier), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt });
+    out.set(id, { name: c?.username ?? alias(id), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt });
   }
   return out;
 }

@@ -130,6 +130,17 @@ export const idleIconPath = (iconId: string | null | undefined, idle: string | n
   if (!iconId || s === "still" || !ICONS.some((i) => i.id === iconId)) return null;
   return `/site/img/idles/${iconId}-${s}.svg`;
 };
+/** Icon id as shown everywhere (Trevor Dec 4 2026: "anywhere you can see the icon it should animate"):
+ *  "<bitbot>~<style>" for an animated idle, the plain id for Still / initials / anything else. */
+export const withIdle = (iconId: string | null | undefined, idle: string | null | undefined): string | null => {
+  if (!iconId) return null;
+  const s = idleOf(idle);
+  return s !== "still" && ICONS.some((i) => i.id === iconId) ? `${iconId}~${s}` : iconId;
+};
+/** URL map for every "<bitbot>~<style>" id (merged into the client icon maps). */
+export const IDLE_ICON_URLS: Record<string, string> = Object.fromEntries(
+  ICONS.flatMap((i) => IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [`${i.id}~${s.id}`, `/site/img/idles/${i.id}-${s.id}.svg`])),
+);
 export const iconUnlocked = (icon: Icon, level: number) =>
   !icon.subscription && level >= icon.minLevel;
 

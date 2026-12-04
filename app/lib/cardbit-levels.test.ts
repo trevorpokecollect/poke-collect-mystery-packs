@@ -5,6 +5,8 @@ import {
   idleIconPath,
   idleOf,
   isIdleStyle,
+  withIdle,
+  IDLE_ICON_URLS,
   MAX_LEVEL,
   cardbitDay,
   defaultColor,
@@ -92,6 +94,11 @@ describe("BitBots wave 2 + idle animations (Dec 4 2026)", () => {
     expect(idleIconPath("mossbit-hype", "play")).toBeNull();
     expect(idleOf("bogus")).toBe("aura");
     expect(isIdleStyle("play")).toBe(true);
+    expect(withIdle("mossbit", null)).toBe("mossbit~aura");
+    expect(withIdle("mossbit", "still")).toBe("mossbit");
+    expect(withIdle("latch-holo-hype", "play")).toBe("latch-holo-hype");
+    expect(withIdle(null, "play")).toBeNull();
+    expect(IDLE_ICON_URLS["noctix~hype"]).toBe("/site/img/idles/noctix-hype.svg");
   });
 });
 
