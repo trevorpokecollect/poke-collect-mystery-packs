@@ -282,7 +282,8 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     "data-policy-view": "/policies",
     "data-rewards-view": "/rewards",
     "data-shelf-title": "Shop Packs",
-    "data-order": "chase,mystery,booster,collector,gold,japanese,wildcard,bit",
+    // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
+    "data-order": "chase,collector,bit,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.
