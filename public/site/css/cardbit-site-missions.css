@@ -156,7 +156,7 @@
 #cardbit-store .dx-slot-pic { width:100%; aspect-ratio:63/88; display:grid; place-items:center; border-radius:7px; overflow:hidden; border:1.5px dashed #2b3f44; background:#0e1619; }
 #cardbit-store .dx-slot.is-have .dx-slot-pic { border:1.5px solid rgba(0,230,225,.55); box-shadow:0 6px 14px -8px rgba(0,230,225,.6); }
 #cardbit-store .dx-slot-pic img { width:100%; height:100%; object-fit:cover; display:block; }
-#cardbit-store .dx-slot-no { color:#5f7a80; font:800 10px/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.04em; }
+#cardbit-store .dx-slot-no { color:#8aa3a8; font:800 11px/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.04em; }
 #cardbit-store .dx-slot-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#7d8f94; font-size:12px; }
 #cardbit-store .dx-slot.is-have .dx-slot-name { color:#eafcfc; font-weight:700; }
 #cardbit-store .dx-col-claim { justify-self:start; }
@@ -197,6 +197,6 @@
   #cardbit-store .dx-grid { grid-template-columns:repeat(3,1fr); gap:6px; }
   #cardbit-store .dx-entry { padding:6px 6px 8px; border-radius:10px; }
   #cardbit-store .dx-entry-name { font-size:12px; }
-  #cardbit-store .dx-entry-no { font-size:10px; padding:2px 5px; }
+  #cardbit-store .dx-entry-no { font-size:11px; padding:2px 5px; }
   #cardbit-store .dx-slots { grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); }
 }

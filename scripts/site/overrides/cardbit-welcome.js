@@ -57,7 +57,7 @@
   }
   function statusText(c) {
     if (c?.status === 'subscribed') return c.awardedAt ? 'On · Reward Earned' : 'On';
-    if (c?.status === 'pending') return 'Awaiting Confirmation';
+    if (c?.status === 'pending') return c.awardedAt ? 'On · Reward Earned' : 'On';
     if (c?.status === 'unsubscribed') return 'Turned Off';
     return 'Available to Earn';
   }
@@ -68,8 +68,9 @@
     const button = (action, text, style) => '<button type="button" class="' + style + '" data-cbw-action="' + action + '">' + text + '</button>';
     let controls;
     if (c.status === 'pending') {
-      controls = '<div class="cbw-pending"><b>Awaiting Confirmation</b><p>Our Text Line Opens Soon. We’ll Text a Confirmation to the Number Ending in ' + esc(c.last4 || '') +
-        ' as Soon as It Does. Reply YES to Earn ' + m.amount + ' Cardbits.</p></div><div class="cbw-controls">' + button('leave', 'Cancel Request', 'cbw-quiet') + '</div>';
+      // Texts pay on consent until the text line opens (Trevor, Dec 3 2026); the number is confirmed later.
+      controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : 'Number Saved') + '</b><p>' + (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet. ' : '') +
+        'Our Text Line Opens Soon. We’ll Text the Number Ending in ' + esc(c.last4 || '') + ' as Soon as It Does.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>';
     } else if (c.status === 'subscribed') {
       controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : 'Preference Saved') + '</b><p>' +
         (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet.' : 'You’re Signed Up.') + '</p></div>' +

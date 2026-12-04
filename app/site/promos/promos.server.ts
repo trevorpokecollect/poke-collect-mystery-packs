@@ -2,8 +2,9 @@
 //
 // Welcome Rewards (Trevor, Nov 24): 200 Cardbits for email news, 300 for text alerts, one reward per
 // channel per account, kept if the person unsubscribes. Email is credited at signup (the account email
-// is already verified by sign-in). Text alerts are credited only after the number confirms (Trevor,
-// Nov 25 decision card); until a texting provider confirms it, the request stays "pending".
+// is already verified by sign-in). Text alerts: Trevor, Dec 3 2026 (launch eve), the 300 is credited as soon
+// as the customer consents with a US mobile number, because texting isn't live yet; numbers are verified
+// once Klaviyo texting is approved. The request still shows "pending" until the provider confirms it.
 //
 // Daily Giveaway: the same entry engine as Shopify (app/giveaway/entries.server.ts) under the site's
 // own shop key, so the site runs its own daily drawing. Entering keeps the Shopify requirements:
@@ -97,7 +98,7 @@ export async function joinEmail(db: PrismaClient, customer: SiteCustomer, consen
   });
 }
 
-/** Request text alerts. Nothing is credited until the number confirms (confirmSms). */
+/** Request text alerts. Credits 300 Cardbits the first time (Trevor, Dec 3 2026: pay on consent until texting is live). */
 export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone: unknown, consent: unknown, ctx: Ctx = {}) {
   if (consent !== true) throw new PromoError("Check the Box to Agree to Cardbit Text Alerts.", 400);
   const number = usPhone(phone);
@@ -107,19 +108,34 @@ export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone
   if (owner && owner.customerId !== customer.id) throw new PromoError("That Number Is Already Linked to Another Cardbit Account.");
   const mine = await db.siteMarketing.findUnique({ where: { customerId: customer.id } });
   // A number that earned the reward stays on the account, so it can't be moved to earn again.
-  if (mine?.smsPhone && mine.smsPhone !== number && mine.smsConfirmedAt)
-    throw new PromoError("Your Account Already Has a Confirmed Number. Contact Support@cardbit.com to Change It.");
+  const rewarded = !!(await db.siteLedger.findUnique({ where: { idempotencyKey: "welcome:sms:" + customer.id } }));
+  if (mine?.smsPhone && mine.smsPhone !== number && (mine.smsConfirmedAt || rewarded))
+    throw new PromoError("Your Account Already Has a Text Alerts Number. Contact Support@cardbit.com to Change It.");
   try {
-    await db.siteMarketing.upsert({
-      where: { customerId: customer.id },
-      create: { customerId: customer.id, smsPhone: number, smsRequestedAt: now, smsSource: ctx.source ?? "welcome-rewards", termsVersion: WELCOME_TERMS, ip: ctx.ip ?? null },
-      update: { smsPhone: number, smsRequestedAt: now, smsSource: ctx.source ?? "welcome-rewards", termsVersion: WELCOME_TERMS, ip: ctx.ip ?? null, syncedAt: null },
+    return await db.$transaction(async (tx) => {
+      await tx.siteMarketing.upsert({
+        where: { customerId: customer.id },
+        create: { customerId: customer.id, smsPhone: number, smsRequestedAt: now, smsSource: ctx.source ?? "welcome-rewards", termsVersion: WELCOME_TERMS, ip: ctx.ip ?? null },
+        update: { smsPhone: number, smsRequestedAt: now, smsSource: ctx.source ?? "welcome-rewards", termsVersion: WELCOME_TERMS, ip: ctx.ip ?? null, syncedAt: null },
+      });
+      // A Founding Collector whose 600 text bonus is already paid gets no extra 300 (1,000 total, not 1,300).
+      if (await tx.siteLedger.findFirst({ where: { customerId: customer.id, idempotencyKey: { startsWith: "founding:sms-phone:" } } }))
+        return { pending: true, credited: 0 };
+      const { replay } = await applyLedger(tx, {
+        customerId: customer.id, delta: WELCOME.sms, kind: "BONUS",
+        idempotencyKey: "welcome:sms:" + customer.id, ref: "welcome", note: "Welcome Rewards: Text Signup",
+      });
+      return { pending: true, credited: replay ? 0 : WELCOME.sms };
     });
   } catch (e) {
-    if ((e as { code?: string }).code === "P2002") throw new PromoError("That Number Is Already Linked to Another Cardbit Account.");
+    const err = e as { code?: string; meta?: { target?: unknown } };
+    if (err.code === "P2002") {
+      // Two taps at once: the reward's ledger key already exists, so nothing more is owed.
+      if (String(err.meta?.target ?? "").includes("idempotencyKey")) return { pending: true, credited: 0 };
+      throw new PromoError("That Number Is Already Linked to Another Cardbit Account.");
+    }
     throw e;
   }
-  return { pending: true };
 }
 
 /** Called once the texting provider reports the number confirmed. Credits 300 the first time only. */

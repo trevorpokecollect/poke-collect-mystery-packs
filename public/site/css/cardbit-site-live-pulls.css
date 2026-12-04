@@ -148,3 +148,9 @@
 #cardbit-store .cbx-lp .cb-feed-items::-webkit-scrollbar{display:none;width:0;height:0}
 #cardbit-store .cbx-lp .cb-feed-items:focus-visible{outline:2px solid #00e6e1;outline-offset:4px;border-radius:12px}
 @media (min-width:1000px){#cardbit-store .cbx-lp .cb-feed-items{grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-columns:minmax(0,1fr)}}
+
+/* Placeholder tiles while Recent Pulls loads (launch polish, Dec 3 2026). */
+#cardbit-store .cbr-pp-skel-img{display:block;width:100%;aspect-ratio:5/7;border-radius:6px;background:linear-gradient(100deg,#0f1b1e 30%,#18292d 50%,#0f1b1e 70%);background-size:300% 100%;animation:cbr-pp-shimmer 1.4s ease-in-out infinite}
+#cardbit-store .cbr-pp-skel-line{display:block;height:10px;width:70%;border-radius:4px;background:#132226}
+@keyframes cbr-pp-shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbr-pp-skel-img{animation:none}}

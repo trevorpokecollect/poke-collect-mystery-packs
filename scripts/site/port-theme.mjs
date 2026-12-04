@@ -553,6 +553,10 @@ for (const name of Object.keys(SELL_YOUR_CARDS)) (name.endsWith('.html') ? PAGE_
 const REOPEN_STATES = JSON.parse(readFileSync(join(here, 'patches/reopen-states.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...REOPEN_STATES[name]);
 for (const name of ['how-it-works.html']) PAGE_COPY[name].push(...NAV_DEC3[name]); // Back to Results note (Dec 3 2026)
+// Launch-eve fixes (Trevor, Dec 3 2026): text-alert Cardbits paid on consent, Pack Pass emote wording, Mystery gets a
+// Vintage tag and "English Singles" text. Applied last.
+const LAUNCH_FIXES = JSON.parse(readFileSync(join(here, 'patches/launch-fixes-dec4.json'), 'utf8'));
+for (const name of Object.keys(LAUNCH_FIXES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...LAUNCH_FIXES[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
