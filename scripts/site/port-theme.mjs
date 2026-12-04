@@ -568,6 +568,9 @@ const BITBOTS_WAVE2 = JSON.parse(readFileSync(join(here, 'patches/bitbots-wave2.
 PAGE_COPY['how-it-works.html'].push(...BITBOTS_WAVE2['how-it-works.html']);
 // Partners page (Trevor, Dec 4 2026): Partners in the desktop header and the footer's Help & Trust column. Applied last.
 const PARTNERS = JSON.parse(readFileSync(join(here, 'patches/partners.json'), 'utf8'));
+// Daily Giveaway: Email News + Text Alerts join inside the window (Trevor, Dec 4 2026).
+const GIVEAWAY_OPTIN = JSON.parse(readFileSync(join(here, 'patches/giveaway-optin.json'), 'utf8'));
+for (const name of ['cardbit-giveaway-entry.js', 'cardbit-giveaway-entry.css']) (PATCHES[name] ||= []).push(...GIVEAWAY_OPTIN[name]);
 for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PARTNERS[name]);
 PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
 mkdirSync(outPartials, { recursive: true });
@@ -595,6 +598,7 @@ writeFileSync(join(outPartials, 'policies.html'), patch('policies.html', await s
   html = html.replace('Enable Email Marketing in Your Cardbit Account to Unlock Entry.', 'Join Cardbit Email News in Welcome Rewards to Unlock Entry.').replace('>Email Preferences<', '>Join Email News<');
   // Whatnot step is Poke-Collect's invite, not a Cardbit account (Trevor, Dec 4 2026; patches/partners.json).
   for (const [from, to] of PARTNERS['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
+  for (const [from, to] of GIVEAWAY_OPTIN['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
   if (!html.includes('data-cbg-dialog') || /apps\/packs|account_login|customer_authentication/.test(html)) throw new Error('giveaway: unported markup');
   writeFileSync(join(outPartials, 'giveaway.html'), html.trim() + '\n');
 }
