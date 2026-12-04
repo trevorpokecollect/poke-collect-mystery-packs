@@ -124,7 +124,7 @@
       const list = t.unlocks.slice(0, 4);
       return '<p class="cbu-kicker">Level Up</p><h3 class="cbu-title">You Reached Level ' + t.to + '</h3>' + (t.rank ? '<p class="cbu-sub">' + esc(t.rank) + ' Rank</p>' : '') +
         (list.length ? '<ul class="cbu-unlocks">' + list.map(u => '<li>' + esc(u) + '</li>').join('') + (t.unlocks.length > 4 ? '<li>+' + (t.unlocks.length - 4) + ' More</li>' : '') + '</ul>' : '') +
-        '<div class="cbu-acts"><a class="cbu-btn cbu-primary" href="/rewards">See Rewards</a></div>';
+        '<div class="cbu-acts"><a class="cbu-btn" href="/rewards">See Rewards</a></div>';
     }
     if (t.type === 'dex') {
       const one = t.added === 1 && t.entries[0];
@@ -132,7 +132,7 @@
       return '<p class="cbu-kicker">' + (one ? 'New Pokédex Entry' : fmt(t.added) + ' New Pokédex Entries') + '</p>' +
         '<h3 class="cbu-title">' + (one ? esc(one.name) + ' <span class="cbu-num">#' + String(one.dex).padStart(3, '0') + '</span>' : names) + '</h3>' +
         '<p class="cbu-sub">' + fmt(t.count) + ' of ' + fmt(t.size) + ' Registered</p>' +
-        '<div class="cbu-acts"><a class="cbu-btn cbu-primary" href="/pokedex">Open My Pokédex</a></div>';
+        '<div class="cbu-acts"><a class="cbu-btn" href="/pokedex">Open My Pokédex</a></div>';
     }
     return '<p class="cbu-kicker">More Rewards Ready</p><h3 class="cbu-title">' + t.n + ' More to Claim</h3><p class="cbu-sub">' + t.list.slice(0, 3).map(m => esc(m.title)).join(', ') + (t.n > 3 ? '…' : '') + '</p>' +
       '<div class="cbu-acts"><a class="cbu-btn cbu-primary" href="/rewards#missions">Claim on Rewards</a></div>';
