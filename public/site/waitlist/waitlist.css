@@ -433,3 +433,14 @@ img[src*="/waitlist/cards/"] { aspect-ratio: 63 / 88; object-fit: cover; }
 /* Top Up Early card (CARDBIT_EARLY_TOPUP=on, Dec 3 2026) */
 .wl-early { max-width: 520px; margin-top: 16px; }
 .wl-early p { margin: 0 0 14px; color: var(--muted, #b6c4c5); line-height: 1.5; }
+.wl-pkgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 16px; }
+.wl-pkg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 96px; padding: 12px 6px; border-radius: 14px; border: 1px solid var(--line); background: rgba(11, 17, 20, .6); color: var(--text); text-decoration: none; text-align: center; transition: border-color .2s var(--ease), transform .2s var(--ease); }
+.wl-pkg b { font: 800 22px/1.1 var(--display); color: var(--cyan); }
+.wl-pkg small { font-size: 12px; color: var(--muted); }
+.wl-pkg span { margin-top: 4px; font: 800 15px var(--display); }
+.wl-pkg em { margin-top: 3px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--apricot); line-height: 1.2; }
+.wl-pkg:hover, .wl-pkg:focus-visible { border-color: var(--cyan); transform: translateY(-2px); }
+.wl-pkg:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wl-early .wl-pkgs__fine { margin: 12px 0 0; font-size: 12px; }
+@media (max-width: 480px) { .wl-pkgs { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .wl-pkg { transition: none; } .wl-pkg:hover, .wl-pkg:focus-visible { transform: none; } }

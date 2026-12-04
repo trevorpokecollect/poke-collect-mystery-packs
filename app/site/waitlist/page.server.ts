@@ -10,6 +10,7 @@ import { FOUNDING, FOUNDING_TOTAL, earlyTopupOn } from "./waitlist.server";
 import cssSource from "../../../public/site/waitlist/waitlist.css?raw";
 import jsSource from "../../../public/site/waitlist/waitlist.js?raw";
 import { FAVICON_TAGS } from "../core/favicon";
+import { TOPUP_PACKAGES } from "../core/ledger.server";
 
 const v = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 10);
 // Inlined in <style>; "</" is escaped so the stylesheet can never close the tag early.
@@ -135,8 +136,15 @@ const icsHref = (d: Date) => {
 const earlyCta = (d: Date | null) => `<div class="wl-card wl-early" data-wl-rise>
   <h2 class="wl-join__title">Top Up Early</h2>
   <p>Sign in and add Cardbits now, so you can rip the second packs open${d ? ` on ${launchLabel(d)}` : ""}. On the waitlist? Use the same email, and your first top-up unlocks your Founding Collector bonus.</p>
+  <div class="wl-pkgs" role="list" aria-label="Cardbits packages">${earlyPkgs()}</div>
   <a class="wl-btn wl-btn--primary" href="/early" data-wl-early><span>Top Up Early</span></a>
+  <p class="wl-pkgs__fine">100 Cardbits = $1. Purchased Cardbits never expire. Top-ups are final sale.</p>
 </div>`;
+/** The same packages as /early (TOPUP_PACKAGES); each opens checkout, which asks visitors to sign in first. */
+const earlyPkgs = () =>
+  Object.entries(TOPUP_PACKAGES)
+    .map(([base, p]) => `<a class="wl-pkg" role="listitem" href="/checkout/cardbits?amount=${base}&amp;return_to=%2Fearly" data-wl-early><b>${n(Number(base) + p.bonus)}</b><small>Cardbits</small><span>$${n(p.cents / 100)}</span>${p.bonus ? `<em>Includes ${n(p.bonus)} Bonus</em>` : ""}</a>`)
+    .join("");
 
 function countdown(d: Date | null): string {
   if (!d) return "";
