@@ -154,6 +154,13 @@ describe("links page after launch", () => {
     expect(html).not.toContain("Join the Waitlist");
     expect(html).not.toContain("at launch");
   });
+  it("links the Poke-Collect shop and buylist in a new tab", async () => {
+    const { linksPage } = await import("./links.server");
+    const html = linksPage({ ...process.env, CARDBIT_WAITLIST: "off" });
+    expect(html).toContain('href="https://poke-collect.com/?utm_source=cardbit');
+    expect(html).toContain('href="https://poke-collect.com/apps/buylist?utm_source=cardbit');
+    expect(html.match(/lk-pc" href="[^"]+" target="_blank" rel="noopener"/g)?.length).toBe(2);
+  });
 });
 
 describe("Card Broker waitlist endpoint", () => {

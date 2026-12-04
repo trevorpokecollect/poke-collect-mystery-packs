@@ -26,12 +26,24 @@ const STYLE = `
 .lk-list { width: 100%; display: grid; gap: 12px; margin: 0 0 26px; padding: 0; list-style: none; }
 .lk-list a { width: 100%; min-height: 58px; font-size: 17px; border-radius: 16px; }
 .lk-list .wl-social__btn { justify-content: center; }
+.lk-list .lk-pc { flex-direction: column; gap: 0; line-height: 1.15; min-height: 62px; }
+.lk-list .lk-pc small { font: 700 13px var(--body); opacity: .75; }
+.lk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .lk-list .wl-social__btn svg { width: 22px; height: 22px; flex: none; }
 .lk-list .wl-btn--primary { flex-direction: column; gap: 0; line-height: 1.15; min-height: 66px; }
 .lk-list .wl-btn--primary small { font: 700 13px var(--body); opacity: .8; }
 .lk .wl-foot { width: 100%; padding: 26px 16px 34px; margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { .lk-latch { animation: none; } }
 `;
+
+// Sister store links (Trevor, Dec 3 2026): the Poke-Collect shop and the Poke-Collect buylist for cards people already own.
+const PC_UTM = "utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=links";
+const PC_LINKS = [
+  { href: `https://poke-collect.com/?${PC_UTM}`, label: "Shop Poke-Collect", note: "Singles, sealed and more" },
+  { href: `https://poke-collect.com/apps/buylist?${PC_UTM}`, label: "Sell Your Cards", note: "Poke-Collect buylist" },
+]
+  .map((x) => `<li><a class="wl-btn wl-btn--ghost lk-pc" href="${x.href}" target="_blank" rel="noopener"><span>${x.label}</span><small>${x.note}<span class="lk-sr"> (opens poke-collect.com in a new tab)</span></small></a></li>`)
+  .join("\n        ");
 
 export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
   // Launch (Dec 4 2026): once coming-soon mode is off, the bio page sends people to the packs, not the waitlist.
@@ -83,6 +95,7 @@ export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
           ? `<li><a class="wl-btn wl-btn--primary" href="/packs?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=links"><span>Shop Packs</span><small>cardbit.com</small></a></li>`
           : `<li><a class="wl-btn wl-btn--primary" href="/?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=links#join"><span>Join the Waitlist</span><small>cardbit.com</small></a></li>`}
         ${socials}
+        ${PC_LINKS}
     </ul>
   </main>
   <footer class="wl-foot">
