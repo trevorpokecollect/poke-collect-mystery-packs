@@ -26,10 +26,10 @@ export function siteStripeConfig(env: Env = process.env): SiteStripeConfig | nul
   return { secretKey, webhookSecret, live, publishableKey };
 }
 
-/** Payment methods offered: cards (incl. Apple Pay / Google Pay wallets) and Cash App Pay. Link is off (Dec 4 2026: it forced
- *  returning Link users into phone verification on old numbers). No buy-now-pay-later or bank
- *  debits for store credit (slow to settle and easy to reverse). */
-export const SITE_PAYMENT_METHODS = ["card", "cashapp"];
+/** Payment methods offered: cards (incl. Apple Pay / Google Pay wallets), Link (cards and Link's bank payments, which Stripe
+ *  settles as a Link payment) and Cash App Pay. Link was off for part of Dec 4 2026; Trevor turned it back on the same day.
+ *  No buy-now-pay-later or plain ACH debits for store credit (slow to settle and easy to reverse). */
+export const SITE_PAYMENT_METHODS = ["card", "link", "cashapp"];
 
 /** Checkout on our own page (Stripe Elements inside the Buy Cardbits window) when a publishable key is set. */
 export const embeddedCheckout = (config: SiteStripeConfig | null) => Boolean(config?.publishableKey);
