@@ -48,8 +48,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let note = "";
   if (founding) {
     note = founding.emailCredited
-      ? `<p class="ep-note"><b>Founding Collector.</b> Your founding bonus is unlocked.${founding.smsCredited ? "" : ` Confirm text alerts on your account after launch for the other ${fmt(FOUNDING.sms)} Cardbits.`}</p>`
-      : `<p class="ep-note"><b>Founding Collector.</b> Your first top-up unlocks ${fmt(FOUNDING.email)} bonus Cardbits for your email${founding.smsCredited ? "" : `, plus ${fmt(FOUNDING.sms)} more once your phone confirms text alerts`}.</p>`;
+      ? `<p class="ep-note"><b>Founding Collector.</b> Your founding bonus is unlocked.</p>`
+      : `<p class="ep-note"><b>Founding Collector.</b> Your first top-up unlocks ${fmt(FOUNDING.email)} bonus Cardbits for your email${founding.smsCredited ? "" : `, plus ${fmt(FOUNDING.sms)} more if you gave a mobile number on the waitlist`}.</p>`;
   }
   const inner = `<span class="ep-pill">Early Access</span>
     <h1>Top Up Early</h1>

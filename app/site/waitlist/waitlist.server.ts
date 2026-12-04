@@ -182,6 +182,8 @@ async function welcomePaid(tx: Tx, customerId: string, channel: "email" | "sms")
  */
 export async function settleFounding(tx: Tx, customerId: string, opts: { topupId?: string | null; now?: Date } = {}) {
   const now = opts.now ?? new Date();
+  // One settle per account at a time (the top-up webhook and the backfill clock can both get here).
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-founding:${customerId}`}, 0))::text`;
   const customer = await tx.siteCustomer.findUnique({ where: { id: customerId } });
   if (!customer || customer.closedAt || customer.frozenAt || customer.signupMethod === "demo") return { credited: 0 };
   const row = await foundingRow(tx, customer.email);
@@ -212,14 +214,17 @@ export async function settleFounding(tx: Tx, customerId: string, opts: { topupId
   }
   const m = await tx.siteMarketing.findUnique({ where: { customerId } });
   const smsConfirmed = !!m?.smsPhone && !!m.smsConfirmedAt;
-  if (!row.smsBonusAt && smsConfirmed) {
-    // One founding text bonus per phone number, whichever account confirms it first.
-    const usedElsewhere = await tx.siteLedger.findUnique({ where: { idempotencyKey: `founding:sms-phone:${m!.smsPhone}` } });
+  // Trevor, Dec 3 2026: texting isn't live by launch, so a phone given with text consent on the waitlist
+  // earns the founding text bonus without confirming. A confirmed number still counts too.
+  const phone = smsConfirmed ? m!.smsPhone! : row.phone && row.smsConsentAt ? row.phone : null;
+  if (!row.smsBonusAt && phone) {
+    // One founding text bonus per phone number, whichever account claims it first.
+    const usedElsewhere = await tx.siteLedger.findUnique({ where: { idempotencyKey: `founding:sms-phone:${phone}` } });
     if (!usedElsewhere || usedElsewhere.customerId === customerId) {
       const amount = FOUNDING.sms - (await welcomePaid(tx, customerId, "sms"));
       if (amount > 0) {
         const { replay } = await applyLedger(tx, {
-          customerId, delta: amount, kind: "BONUS", idempotencyKey: `founding:sms-phone:${m!.smsPhone}`, ref: topup.id,
+          customerId, delta: amount, kind: "BONUS", idempotencyKey: `founding:sms-phone:${phone}`, ref: topup.id,
           note: "Founding Collector Bonus: Text Alerts",
         });
         if (!replay) credited += amount;
@@ -228,6 +233,41 @@ export async function settleFounding(tx: Tx, customerId: string, opts: { topupId
     await tx.siteWaitlist.update({ where: { id: row.id }, data: { smsBonusAt: now } });
   }
   return { credited };
+}
+
+/**
+ * Pays founding bonuses now due to accounts that already have a credited top-up: anything missed, and the
+ * text bonus for waitlist phones after the Dec 3 2026 rule change (no confirmation needed). Idempotent.
+ */
+export async function backfillFounding(db: PrismaClient) {
+  const rows = await db.$queryRaw<{ customerId: string }[]>`
+    SELECT w."customerId" FROM "SiteWaitlist" w
+    WHERE w."customerId" IS NOT NULL
+      AND (w."emailBonusAt" IS NULL OR (w."smsBonusAt" IS NULL AND w.phone IS NOT NULL AND w."smsConsentAt" IS NOT NULL))
+      AND EXISTS (SELECT 1 FROM "SiteTopup" t WHERE t."customerId" = w."customerId" AND t.status = 'CREDITED')
+    LIMIT 500`;
+  let credited = 0;
+  let accounts = 0;
+  for (const r of rows) {
+    try {
+      const out = await db.$transaction((tx) => settleFounding(tx, r.customerId));
+      if (out.credited) { credited += out.credited; accounts++; }
+    } catch (e) {
+      console.error("[founding] backfill failed", r.customerId, e);
+    }
+  }
+  if (credited) console.log(`[founding] backfill credited ${credited} Cardbits to ${accounts} accounts`);
+  return { credited, accounts };
+}
+
+let foundingTimer: ReturnType<typeof setInterval> | null = null;
+/** Production only: 2 minutes after boot, then every 10 minutes. SITE_FOUNDING_BACKFILL=off disables it. */
+export function startFoundingBackfillClock(db: PrismaClient) {
+  if (foundingTimer || process.env.NODE_ENV !== "production" || process.env.SITE_FOUNDING_BACKFILL === "off") return;
+  const tick = () => backfillFounding(db).catch((e) => console.error("[founding] backfill run failed", e));
+  setTimeout(tick, 2 * 60_000).unref?.();
+  foundingTimer = setInterval(tick, 10 * 60_000);
+  foundingTimer.unref?.();
 }
 
 /**

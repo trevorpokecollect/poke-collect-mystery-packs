@@ -34,3 +34,8 @@ import { startWantAlertClock } from "./engage/wants.server";
 startWantAlertClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startReferralClock } from "./engage/referrals.server";
 startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+
+// Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
+// text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
+import { startFoundingBackfillClock } from "./waitlist/waitlist.server";
+startFoundingBackfillClock(db);

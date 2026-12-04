@@ -5,7 +5,7 @@ import { balanceOf } from "../core/ledger.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { confirmSms, joinEmail, requestSms } from "../promos/promos.server";
 import { upsertCustomer } from "../core/auth.server";
-import { FOUNDING_TAG, foundingView, joinWaitlist, waitlistList, WaitlistError } from "./waitlist.server";
+import { FOUNDING_TAG, backfillFounding, foundingView, joinWaitlist, waitlistList, WaitlistError } from "./waitlist.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -106,6 +106,32 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
     await requestSms(db, c, "2565550122", true);
     expect((await confirmSms(db, c.id, "+12565550122")).credited).toBe(600); // 300 regular + 300 founding
     expect(await bonusTotal(c.id)).toBe(1000);
+  });
+
+  it("a waitlist phone earns the 600 with the first top-up, no confirmation needed (Dec 3 2026)", async () => {
+    await joinWaitlist(db, { email: "founder6@wl.test", phone: "2565550166", smsConsent: true, ...consent });
+    const c = await upsertCustomer(db, { email: "founder6@wl.test", method: "email" });
+    await topup(c.id, 1000);
+    expect(await bonusTotal(c.id)).toBe(1000);
+    expect(await foundingView(db, c)).toMatchObject({ emailCredited: true, smsCredited: true });
+    expect((await confirmSms(db, c.id, "+12565550166")).credited).toBe(0); // confirming later adds nothing more
+    expect(await bonusTotal(c.id)).toBe(1000);
+  });
+
+  it("backfill pays the text bonus once to founders who topped up before the change", async () => {
+    await joinWaitlist(db, { email: "founder7@wl.test", phone: "2565550177", smsConsent: true, ...consent });
+    const c = await upsertCustomer(db, { email: "founder7@wl.test", method: "email" });
+    await topup(c.id, 1000);
+    // Before the change only the email part was paid: undo the text part to recreate that state.
+    await db.siteLedger.deleteMany({ where: { customerId: c.id, idempotencyKey: "founding:sms-phone:+12565550177" } });
+    await db.siteWallet.update({ where: { customerId: c.id }, data: { balance: 1400 } });
+    await db.siteWaitlist.updateMany({ where: { customerId: c.id }, data: { smsBonusAt: null } });
+    const none = await db.siteCustomer.create({ data: { email: "founder8@wl.test" } }); // claimed nothing, no top-up
+    await joinWaitlist(db, { email: "founder8@wl.test", phone: "2565550188", smsConsent: true, ...consent });
+    expect(await backfillFounding(db)).toEqual({ credited: 600, accounts: 1 });
+    expect(await balanceOf(db, c.id)).toBe(2000);
+    expect(await backfillFounding(db)).toEqual({ credited: 0, accounts: 0 });
+    expect(await bonusTotal(none.id)).toBe(0);
   });
 
   it("only the first account for a waitlist email can claim", async () => {

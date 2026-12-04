@@ -128,6 +128,9 @@ export async function confirmSms(db: PrismaClient, customerId: string, phone: st
     const m = await tx.siteMarketing.findUnique({ where: { customerId } });
     if (!m?.smsPhone || m.smsPhone !== phone || !m.smsRequestedAt) return { credited: 0 };
     await tx.siteMarketing.update({ where: { customerId }, data: { smsConfirmedAt: now, syncedAt: null } });
+    // A Founding Collector whose 600 text bonus is already paid (waitlist phones earn it without confirming,
+    // Dec 3 2026) gets no extra 300 (1,000 total, not 1,300).
+    if (await tx.siteLedger.findFirst({ where: { customerId, idempotencyKey: { startsWith: "founding:sms-phone:" } } })) return { credited: 0 };
     const { replay } = await applyLedger(tx, {
       customerId, delta: WELCOME.sms, kind: "BONUS",
       idempotencyKey: "welcome:sms:" + customerId, ref: "welcome", note: "Welcome Rewards: Text Signup",
