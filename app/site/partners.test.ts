@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { partnersPage, WHATNOT_INVITE } from "./partners.server";
+import { siteFooter, siteHeader } from "./pages.server";
+import { readFileSync } from "node:fs";
+
+describe("Partners page (Dec 4 2026)", () => {
+  const html = partnersPage();
+  it("links Poke-Collect's shop and buylist and the footer's Whatnot invite", () => {
+    expect(html).toContain("https://poke-collect.com/?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=partners");
+    expect(html).toContain("https://poke-collect.com/apps/buylist?utm_source=cardbit");
+    expect(WHATNOT_INVITE).toBe("https://whatnot.com/invite/pokecollectcards");
+    expect(html.split(WHATNOT_INVITE).length - 1).toBe(3); // two page buttons + the footer button
+    expect(siteFooter()).toContain("https://whatnot.com/invite/pokecollectcards");
+  });
+  it("frames Whatnot as Poke-Collect's, never Cardbit's", () => {
+    expect(html).toContain("Cardbit doesn't sell or stream on Whatnot");
+    expect(html).not.toMatch(/Cardbit on Whatnot|Cardbit's Whatnot/);
+    expect(html).not.toContain("poke-collect.com/cdn");
+  });
+  it("is in the desktop header, the footer, the phone account menu and the sitemap", () => {
+    expect(siteHeader()).toContain('href="/partners"');
+    expect(siteHeader("partners")).toContain('href="/partners" aria-current="page"');
+    expect(siteFooter()).toContain('<a href="/partners">Partners</a>');
+    const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    expect(store).toContain('href="/partners"><span class="cb-nav-icon cb-nav-partners"');
+    expect(store).toContain('<a href="/partners">Partners</a>');
+    const bell = readFileSync(new URL("../../public/site/js/cardbit-site-bell.js", import.meta.url), "utf8");
+    expect(bell).toContain("item('partners', '/partners', 'Partners')");
+  });
+});
