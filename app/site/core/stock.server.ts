@@ -242,11 +242,11 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Prom
       const look = lookKey(row),
         face = faceKey(row.name),
         pkey = printingKey(row);
-      // Slots in use, with their pocket count and whether they already hold this printing/face.
-      const used = await tx.$queryRaw<{ slot: number; n: bigint; clash: boolean }[]>`
-        SELECT slot, count(*) AS n, bool_or("lookKey" = ${look} OR "faceKey" = ${face}) AS clash
-        FROM "SiteCopy" WHERE slot IS NOT NULL GROUP BY slot ORDER BY slot`;
-      const bySlot = new Map(used.map((u) => [u.slot, { n: Number(u.n), clash: u.clash }]));
+      // Slots in use, with their pocket count. Since Dec 3 2026 (Trevor) a slot may hold copies of the same printing or
+      // name: location labels tell the cards apart, so only the 20-pocket limit applies.
+      const used = await tx.$queryRaw<{ slot: number; n: bigint }[]>`
+        SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot IS NOT NULL GROUP BY slot ORDER BY slot`;
+      const bySlot = new Map(used.map((u) => [u.slot, { n: Number(u.n) }]));
       const pocketsTaken = async (slot: number) =>
         new Set(
           (await tx.siteCopy.findMany({ where: { slot }, select: { pocket: true } })).map((c) => c.pocket),
@@ -255,10 +255,9 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Prom
       const range = row.firstSlot && row.lastSlot ? { first: row.firstSlot, last: row.lastSlot } : null;
       let slot = range ? range.first : SITE_FIRST_SLOT;
       for (let unit = 0; unit < row.quantity; unit++) {
-        // A slot holds at most one copy of a printing (matches the production shelf's uniqueness).
         for (;;) {
           const s = bySlot.get(slot);
-          if (!s || (!s.clash && s.n < POCKETS_PER_SLOT)) break;
+          if (!s || s.n < POCKETS_PER_SLOT) break;
           slot++;
         }
         if (range && slot > range.last)
@@ -292,7 +291,7 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Prom
           data: { copyId: copy.id, toStatus: "FOR_SALE", actor: "card-broker", reason: `intake ${row.eventKey}` },
         });
         copies.push({ id: copy.id, slot, pocket });
-        bySlot.set(slot, { n: (bySlot.get(slot)?.n ?? 0) + 1, clash: true });
+        bySlot.set(slot, { n: (bySlot.get(slot)?.n ?? 0) + 1 });
       }
       const reply: Reply = { received: row.quantity, copies };
       await tx.siteIntakeReceipt.create({

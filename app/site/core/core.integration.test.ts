@@ -33,14 +33,14 @@ describe.skipIf(!url)("standalone site core", () => {
     await db.$disconnect();
   });
 
-  it("receives copies into slots from 10001, one printing per slot, idempotently", async () => {
+  it("receives copies into slots from 10001, copies of one printing sharing a slot, idempotently", async () => {
     const r = await receiveSiteIntake(db, card("site:1", 3));
     expect(r.received).toBe(3);
-    expect(r.copies.map((c) => c.slot)).toEqual([SITE_FIRST_SLOT, SITE_FIRST_SLOT + 1, SITE_FIRST_SLOT + 2]);
+    expect(r.copies.map((c) => [c.slot, c.pocket])).toEqual([[SITE_FIRST_SLOT, 1], [SITE_FIRST_SLOT, 2], [SITE_FIRST_SLOT, 3]]);
     expect(await receiveSiteIntake(db, card("site:1", 3))).toEqual(r);
     expect(await db.siteCopy.count()).toBe(3);
     const other = await receiveSiteIntake(db, card("site:2", 1, { name: "Charmander", number: "004/165", title: "Charmander" }));
-    expect(other.copies[0]).toMatchObject({ slot: SITE_FIRST_SLOT, pocket: 2 });
+    expect(other.copies[0]).toMatchObject({ slot: SITE_FIRST_SLOT, pocket: 4 });
   });
 
   it("rejects changed replays (409) and bad receipts (422)", async () => {

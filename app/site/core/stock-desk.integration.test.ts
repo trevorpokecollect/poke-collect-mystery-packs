@@ -83,15 +83,15 @@ describe.skipIf(!url)("stock desk", () => {
     await expect(removeCopies(db, "t", [], "x")).rejects.toThrow(DeskError);
   });
 
-  it("moves a copy to a chosen slot and pocket, keeping one card per name per slot", async () => {
+  it("moves a copy to a chosen slot and pocket; cards with the same name may share a slot", async () => {
     const [x] = (await receiveSiteIntake(db, card("mv:1", 1, "Pidgey"))).copies;
     const [y] = (await receiveSiteIntake(db, { ...card("mv:2", 1, "Rattata"), number: "9/100", title: "Rattata - 9/100" })).copies;
     const [z] = (await receiveSiteIntake(db, { ...card("mv:3", 1, "Pidgey"), number: "3/100", title: "Pidgey - 3/100" })).copies;
     expect(x.slot).toBe(10001);
-    expect(z.slot).toBe(10002); // Pidgey can't share slot 10001
+    expect(z.slot).toBe(10001); // same-name cards share a slot since Dec 3 2026
     expect(await moveToSlot(db, "card-broker:momo", y.id, 10050, null)).toMatchObject({ slot: 10050, pocket: 1, moved: true });
     expect(await moveToSlot(db, "t", x.id, 10050, 5)).toMatchObject({ slot: 10050, pocket: 5 });
-    await expect(moveToSlot(db, "t", z.id, 10050, null)).rejects.toThrow("Shelf 1 · Box 1 · Row 2 · Slot 20 already holds a Pidgey");
+    expect(await moveToSlot(db, "t", z.id, 10050, null)).toMatchObject({ slot: 10050, pocket: 2 });
     await expect(moveToSlot(db, "t", z.id, 10051, 0)).rejects.toThrow("Card position must be 1");
     await expect(moveToSlot(db, "t", z.id, 500, null)).rejects.toThrow("Choose a Box, Row and Slot");
     await moveToSlot(db, "t", z.id, 10060, 3);
@@ -105,14 +105,14 @@ describe.skipIf(!url)("stock desk", () => {
   it("receives into a claimed box or row only, refuses when it's full, and reports cards per row", async () => {
     // Row 2 of box 1 = slots 10031..10060.
     const r = await receiveSiteIntake(db, { ...card("claim:1", 2, "Zubat"), firstSlot: 10031, lastSlot: 10060, area: "Box 1 · Row 2" });
-    expect(r.copies.map((c) => c.slot)).toEqual([10031, 10032]); // one Zubat per slot
+    expect(r.copies.map((c) => c.slot)).toEqual([10031, 10031]); // copies share a slot
     const b2 = await receiveSiteIntake(db, { ...card("claim:2", 1, "Golbat"), firstSlot: 10151, lastSlot: 10300, area: "Box 2" });
     expect(b2.copies[0].slot).toBe(10151);
-    await expect(receiveSiteIntake(db, { ...card("claim:3", 3, "Onix"), firstSlot: 10001, lastSlot: 10002, area: "Test Row" })).rejects.toThrow("Test Row has no room");
+    await expect(receiveSiteIntake(db, { ...card("claim:3", 41, "Onix"), firstSlot: 10001, lastSlot: 10002, area: "Test Row" })).rejects.toThrow("Test Row has no room");
     expect(await db.siteCopy.count({ where: { name: "Onix" } })).toBe(0);
     await expect(receiveSiteIntake(db, { ...card("claim:4", 1, "Onix"), firstSlot: 500, lastSlot: 520 })).rejects.toThrow("Invalid slot range");
     expect(await boxSummary(db)).toEqual([
-      { box: 1, row: 2, cards: 2, slotsUsed: 2 },
+      { box: 1, row: 2, cards: 2, slotsUsed: 1 },
       { box: 2, row: 1, cards: 1, slotsUsed: 1 },
     ]);
   });

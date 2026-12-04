@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
+import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
@@ -41,9 +41,13 @@ const wipe = async () => {
     await db.sitePack.update({ where: { id }, data: { tierRules: rules ?? Prisma.DbNull, languages: languages ?? Prisma.DbNull, eras: eras ?? Prisma.DbNull, cardsPerPack } });
 };
 let ladders: [string, Prisma.JsonValue, Prisma.JsonValue, Prisma.JsonValue, number][] = [];
-/** n Draft copies of one printing at a Poke-Collect retail (and 80% buyback). */
+/**
+ * n Draft copies named `key` at a Poke-Collect retail (and 80% buyback), as printings of up to 5 copies each so a
+ * pool can take them all (5 copies of one card per pool, Dec 3 2026).
+ */
 async function stock(key: string, n: number, retail: number, extra: Record<string, unknown> = {}) {
-  await receiveSiteIntake(db, { ...card(key, n, key, extra), priceBits: retail, buybackBits: Math.round(retail * 0.8) });
+  for (let i = 0; i < n; i += 5)
+    await receiveSiteIntake(db, { ...card(i ? `${key}:${i}` : key, Math.min(5, n - i), key, extra), priceBits: retail, buybackBits: Math.round(retail * 0.8) });
   return db.siteCopy.findMany({ where: { name: key }, orderBy: { id: "asc" } });
 }
 
@@ -296,6 +300,18 @@ describe.skipIf(!url)("verified restocks", () => {
   afterAll(async () => {
     await wipe();
     await db.$disconnect();
+  });
+
+  it("a pool holds at most 5 copies of one card; a slot may hold several copies of it (Dec 3 2026)", async () => {
+    await receiveSiteIntake(db, { ...card("Dupe", 7, "Dupe"), priceBits: 500, buybackBits: 400 });
+    const d = await db.siteCopy.findMany({ where: { name: "Dupe" }, orderBy: { id: "asc" } });
+    expect(new Set(d.map((c) => c.slot)).size).toBe(1); // same printing shares a slot now
+    const r = await stageRestock(db, "staff:a", "cobalt", d.map((c) => c.id), "add");
+    expect(r.staged).toBe(5);
+    expect(r.blocked.map((b) => b.reason)).toEqual([copiesFullReason, copiesFullReason]);
+    await publishRestock(db, "staff:a", "cobalt", "dupes");
+    expect((await stageRestock(db, "staff:a", "cobalt", [d[5].id], "add")).staged).toBe(0);
+    expect((await stageRestock(db, "staff:a", "gold", [d[5].id, d[6].id], "add")).blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
   });
 
   it("stages, locks and publishes versioned pools; openings record the version they drew from", async () => {

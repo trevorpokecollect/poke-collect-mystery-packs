@@ -1482,9 +1482,7 @@ model SiteCopy {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@unique([slot, pocket])
-  @@unique([slot, lookKey])
   @@index([restockId])
-  @@unique([slot, faceKey])
   @@index([status, printingKey])
   @@index([ownerId, status])
   @@index([packId, status])

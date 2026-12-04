@@ -195,10 +195,6 @@ async function switchProduct(tx: Prisma.TransactionClient, actor: string, c: Sit
   const sameProduct = c.tcgplayerId === target.tcgplayerId && c.name === target.name;
   if (sameProduct && newCondition === c.condition) return { id: c.id, switched: false, printingKey: c.printingKey, condition: c.condition };
   const face = faceKey(target.name);
-  if (c.slot != null && face !== c.faceKey) {
-    const twin = await tx.siteCopy.findFirst({ where: { slot: c.slot, faceKey: face, id: { not: c.id } }, select: { id: true } });
-    if (twin) throw new DeskError(`${shelfLabel(c.slot)} already holds a ${target.name}. Move this card to another slot first.`);
-  }
   const key = sameProduct ? c.printingKey : printingKey(target as Product);
   await tx.siteCopy.update({
     where: { id: c.id },
@@ -306,10 +302,7 @@ export async function moveToSlot(db: PrismaClient, actor: string, copyId: unknow
     if (!c) throw new DeskError("That card isn't in cardbit.com stock.");
     if (c.status === "SHIP_LOCKED") throw new DeskError("That card is locked for a shipment. Move it after the shipment is packed or released.");
     if (c.status === "SHIPPED" || c.status === "REMOVED") throw new DeskError("That card isn't on the shelf any more.");
-    const others = await tx.siteCopy.findMany({ where: { slot, id: { not: c.id } }, select: { pocket: true, lookKey: true, faceKey: true, name: true } });
-    if (others.some((o) => o.lookKey === c.lookKey)) throw new DeskError(`${shelfLabel(slot)} already holds a copy of this printing. Choose another slot.`);
-    const twin = others.find((o) => o.faceKey === c.faceKey);
-    if (twin) throw new DeskError(`${shelfLabel(slot)} already holds a ${twin.name}. A slot holds one card per name, so choose another slot.`);
+    const others = await tx.siteCopy.findMany({ where: { slot, id: { not: c.id } }, select: { pocket: true } });
     if (others.length >= POCKETS_PER_SLOT) throw new DeskError(`${shelfLabel(slot)} is full (${POCKETS_PER_SLOT} cards).`);
     const taken = new Set(others.map((o) => o.pocket));
     let pocket = wantPocket ?? 1;

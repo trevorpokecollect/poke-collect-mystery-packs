@@ -235,6 +235,32 @@ const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
  * Stage copies for the pack's next restock: "add" takes unowned Draft or Active (market) copies, "remove" takes copies in this
  * pack's pool. Copies already staged (here or for another pack), listed, vaulted or locked are skipped.
  */
+/** Most copies of one card (printing) a single pool may hold (Trevor, Dec 3 2026). */
+export const MAX_COPIES_PER_POOL = 5;
+export const copiesFullReason = `This pool already holds ${MAX_COPIES_PER_POOL} copies of this card.`;
+
+/**
+ * Drop planned cards that would put more than MAX_COPIES_PER_POOL copies of one printing in a pool (counting what's
+ * pooled now, minus staged removals). Dropped cards just stay unpooled for a later restock.
+ */
+async function capPlanCopies(db: Db, plan: Map<string, SiteCopy[]>) {
+  if (!plan.size) return;
+  const keys = [...new Set([...plan.values()].flat().map((c) => c.printingKey))];
+  const rows = await db.siteCopy.groupBy({ by: ["packId", "printingKey"], where: { status: "POOLED", packId: { in: [...plan.keys()] }, printingKey: { in: keys } }, _count: { _all: true } });
+  const have = new Map(rows.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
+  for (const [packId, cards] of plan) {
+    const kept = cards.filter((c) => {
+      const k = `${packId}|${c.printingKey}`;
+      const n = have.get(k) ?? 0;
+      if (n >= MAX_COPIES_PER_POOL) return false;
+      have.set(k, n + 1);
+      return true;
+    });
+    if (kept.length) plan.set(packId, kept);
+    else plan.delete(packId);
+  }
+}
+
 export async function stageRestock(db: PrismaClient, actor: string, packId: string, copyIds: unknown, mode: "add" | "remove") {
   await packOrThrow(db, packId);
   const ids = cleanIds(copyIds);
@@ -253,20 +279,24 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
     let mixTotal = 0;
     const cands = mode === "add" ? await tx.siteCopy.findMany({ where: { id: { in: ids } } }) : [];
     const candValue = new Map((await retailOf(tx, cands)).map((v, i) => [cands[i].id, v]));
-    if (mode === "add" && hasCaps(pack)) {
+    const copies = new Map<string, number>();
+    if (mode === "add") {
       const after = await tx.siteCopy.findMany({
         // (restockId is nullable: NOT alone would drop the unstaged NULL rows.)
         where: { OR: [{ packId, status: "POOLED", restockId: null }, { packId, status: "POOLED", restockId: { not: restock.id } }, { restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] },
-        select: { language: true, era: true, setName: true },
+        select: { language: true, era: true, setName: true, printingKey: true },
       });
-      mix = typeCounts(after);
-      mixTotal = after.length;
+      for (const c of after) copies.set(c.printingKey, (copies.get(c.printingKey) ?? 0) + 1);
+      if (hasCaps(pack)) {
+        mix = typeCounts(after);
+        mixTotal = after.length;
+      }
     }
     for (const id of ids) {
       if (mode === "add") {
         const c = cands.find((x) => x.id === id);
         if (c) {
-          const why = ruleBreak(pack, c, candValue.get(id) ?? null);
+          const why = ruleBreak(pack, c, candValue.get(id) ?? null) ?? ((copies.get(c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL ? copiesFullReason : null);
           if (why) {
             blocked.push({ id, reason: why });
             continue;
@@ -285,6 +315,10 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
       const n = await tx.siteCopy.updateMany({ where: { id, ...where }, data: { restockId: restock.id, autoRestock: false } });
       if (!n.count) continue;
       staged++;
+      if (mode === "add") {
+        const k = cands.find((x) => x.id === id)?.printingKey;
+        if (k) copies.set(k, (copies.get(k) ?? 0) + 1);
+      }
       if (mix) {
         const c = cands.find((x) => x.id === id)!;
         mix = addType(mix, c);
@@ -966,6 +1000,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
+  await capPlanCopies(db, plan);
   const versions: { packId: string; version: number }[] = [];
   let routed = 0,
     drafts = 0;
@@ -1022,7 +1057,6 @@ async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
   return listed;
 }
 
-/** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 /**
  * Cards each prize pool (Daily Spins, Spark Shop) with Auto-Fill on needs to top up its Fill Rule ranges, oldest
  * listing first. Prize pools pick before packs (Dec 3 2026). Updates the pools' states in place.
@@ -1056,6 +1090,7 @@ async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: Si
   }
   return plan;
 }
+/** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
   const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !packEnded(st.pack) && evBand(st.pack));
   if (!packs.length) return [];
