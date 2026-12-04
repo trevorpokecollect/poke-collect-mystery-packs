@@ -12,6 +12,13 @@ import { SHUFFLE_HOW } from "../play/shuffle-copy";
 import { TIERS } from "../play/subscriptions.server";
 import { MAX_PACKS_PER_ORDER, storeState } from "../store/store.server";
 import { htmlToText } from "./knowledge.server";
+import { TOPUP_PACKAGES } from "../core/ledger.server";
+import { EXCLUDED_STATES } from "../region.server";
+import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
+import { MAX_COPIES_PER_POOL } from "../core/restock.server";
+
+const STATE_LABEL: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
+const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 const n = (v: number) => v.toLocaleString("en-US");
 const hours = (h: number) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"}` : `${h} hours`);
@@ -20,7 +27,25 @@ const months = (m: number) => (m % 12 === 0 ? `${m / 12} year${m === 12 ? "" : "
 /** Stable facts (same text all deploy, so it sits in the cached prompt). */
 export function siteFacts(plansOpen: boolean): string {
   const levelSteps = [2, 5, 10, 20, 30, 40, 50].map((l) => `Level ${l}: ${n(xpForLevel(l))} XP`).join("; ");
+  const states = EXCLUDED_STATES.map((c) => STATE_LABEL[c] ?? c);
   const lines = [
+    // These first sections come from the same constants checkout, the region check and the waitlist bonus use,
+    // so a change there changes Ask Latch's answer in the same deploy (Dec 4 2026: answers had gone stale).
+    "## Buying Cardbits (cardbit.com/cardbits)",
+    `- 100 Cardbits = $1. Top-up packages: ${Object.entries(TOPUP_PACKAGES)
+      .map(([bits, p]) => `$${n(p.cents / 100)} = ${n(Number(bits) + p.bonus)} Cardbits${p.bonus ? ` (${n(Number(bits))} + ${n(p.bonus)} bonus, ${Math.round((p.bonus / Number(bits)) * 100)}%)` : ""}`)
+      .join("; ")}. ${Object.values(TOPUP_PACKAGES).some((p) => p.bonus) ? "Only the packages with a bonus listed get one." : "No package has a bonus."} Purchased Cardbits never expire and can't be cashed out; top-ups are final sale.`,
+    "",
+    "## Where Cardbit is available",
+    `- Cardbit is for people 18 and older in the United States. Buying Cardbits, packs and singles, shipping and trades are available in every state and DC except ${list(states)} (the Excluded States). Anyone can browse from anywhere. Shipping is to U.S. addresses only, never to the Excluded States. If someone asks why a state is excluded, say the Terms list it as an Excluded State and support can answer more; don't guess a reason.`,
+    "",
+    "## Founding Collector bonus (people who joined the waitlist before launch)",
+    `- Up to ${n(FOUNDING_TOTAL)} promotional Cardbits plus a Founding Collector badge: ${n(FOUNDING.email)} for the waitlist email and ${n(FOUNDING.sms)} for a U.S. mobile number given on the waitlist with the text-alert box ticked. The phone part does NOT need a text confirmation or a YES reply (changed December 3, 2026).`,
+    "- Both parts are added together after the first top-up of any amount (confirmed by the payment processor) on a Cardbit account that uses the same email as the waitlist. Nothing is added before a top-up. Signup rewards already received count toward the total. One bonus per person, email and phone number. Missing bonus after a top-up: email support.",
+    "",
+    "## Pack pools",
+    `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing). A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page.`,
+    "",
     "## Levels and XP (cardbit.com/rewards)",
     `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,
     "- XP has no cash value and never turns into Cardbits.",
@@ -109,34 +134,45 @@ export function siteFacts(plansOpen: boolean): string {
 
 type PackFacts = { at: number; text: string };
 let packCache: PackFacts | null = null;
+let packCacheLite: PackFacts | null = null;
 const PACK_TTL_MS = 5 * 60_000;
 const TOP_TIERS = ["Legendary", "Epic"];
 
-/** What the pack pages show right now: price, cards per pack, packs left, tier odds and top-tier card names. */
-export async function packFacts(db: PrismaClient, now = Date.now()): Promise<string> {
-  if (packCache && now - packCache.at < PACK_TTL_MS) return packCache.text;
+const CT = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " CT";
+const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
+
+/**
+ * What the pack pages show right now: price, cards per pack, conditions, limited end time, packs left, tier
+ * chances (the same numbers the pack page shows) and top-tier card names. `full` = false (coming-soon page)
+ * keeps only what the shelf will show at opening: names, prices, cards per pack, conditions, end times.
+ */
+export async function packFacts(db: PrismaClient, now = Date.now(), full = true): Promise<string> {
+  const cached = full ? packCache : packCacheLite;
+  if (cached && now - cached.at < PACK_TTL_MS) return cached.text;
   let text = "";
   try {
     const { packs } = await storeState(db, null);
     text = packs
       .map((p) => {
-        const total = p.cards.length;
-        const counts = new Map<string, number>();
-        for (const c of p.cards) if (c.tier) counts.set(c.tier, (counts.get(c.tier) ?? 0) + 1);
-        const odds = [...counts.entries()].map(([tier, k]) => `${tier} ${Math.round((k / Math.max(total, 1)) * 1000) / 10}%`).join(", ");
+        const tierChance = Object.entries(p.tierChance ?? {}).filter(([tier, x]) => tier !== "Unassigned" && x > 0);
         const top = p.cards
           .filter((c) => c.tier && TOP_TIERS.includes(c.tier))
           .map((c) => `${c.name}${c.set ? ` (${c.set})` : ""} [${c.tier}]`)
+          .filter((v, i, a) => a.indexOf(v) === i)
           .slice(0, 12);
         return [
-          `- ${p.title}: ${n(p.priceBits)} Cardbits ($${(p.priceBits / 100).toFixed(2)}), ${p.cardsPerPack} card${p.cardsPerPack === 1 ? "" : "s"} per pack, ${p.remaining > 0 ? `${n(p.remaining)} packs left` : "sold out until the next restock"}.`,
+          `- ${p.title}: ${n(p.priceBits)} Cardbits ($${(p.priceBits / 100).toFixed(2)}), ${p.cardsPerPack} card${p.cardsPerPack === 1 ? "" : "s"} per pack${full ? `, ${p.remaining > 0 ? `${n(p.remaining)} packs left` : "sold out until the next restock"}` : ""}.`,
+          p.limited ? `  Limited-time pack: sold only until ${CT(p.limited.until)}, then it leaves the shelf.` : "",
           p.conditions == null
             ? "  Card condition: may include played cards (Near Mint down to Damaged). Each card's condition shows on the reveal and in My Vault; its value and sell-back offer use that condition's price."
             : p.conditions.length > 1
               ? `  Card condition: ${p.conditions.slice(0, -1).join(", ")} or ${p.conditions[p.conditions.length - 1]}. The pack page's Condition Guide dropdown explains each grade.`
               : `  Card condition: ${p.conditions[0] ?? "Near Mint"} only.`,
-          odds ? `  Each card's tier chance right now: ${odds}.` : "",
-          top.length ? `  Top cards in the pool now: ${top.join("; ")}.` : "",
+          full && tierChance.length
+            ? `  Chance of at least one card of each tier in one pack right now (as shown on the pack page): ${tierChance.map(([tier, x]) => `${tier} ${pct(x)}`).join(", ")}.`
+            : "",
+          full && top.length ? `  Top cards in the pool now: ${top.join("; ")}.` : "",
         ]
           .filter(Boolean)
           .join("\n");
@@ -145,10 +181,12 @@ export async function packFacts(db: PrismaClient, now = Date.now()): Promise<str
   } catch (e) {
     console.warn("[help] pack facts failed", (e as Error).message);
   }
-  packCache = { at: now, text };
+  if (full) packCache = { at: now, text };
+  else packCacheLite = { at: now, text };
   return text;
 }
 
 export const resetPackFacts = () => {
   packCache = null;
+  packCacheLite = null;
 };

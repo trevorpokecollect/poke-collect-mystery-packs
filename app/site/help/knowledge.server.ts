@@ -52,6 +52,17 @@ const WAITLIST_NOTE = `- Cardbit opens Friday, December 4, 2026 at 5 PM Central 
 const LAUNCHED_NOTE = `- Cardbit is open: anyone eligible can sign up, buy Cardbits and open packs now. The waitlist has closed.
 - The page above is the old coming-soon page, kept only for the Founding Collector terms of people who joined before launch.`;
 
+/**
+ * How It Works ships placeholder pack prices that its script swaps for the live ones in the browser. The bot
+ * reads the HTML, not the browser, so those placeholders went stale (Dec 4 2026: it quoted old prices). Drop
+ * them and the calculator; live prices come from the pack list in every request (facts.server packFacts).
+ */
+export function withoutPlaceholderPrices(html: string): string {
+  return html
+    .replace(/<form\b[^>]*data-hiw-calc[\s\S]*?<\/form>/gi, " ")
+    .replace(/<span class="hiw-pack-price">[\s\S]*?<span data-hiw-price>[^<]*<\/span><\/span>/gi, " ");
+}
+
 let cached: string | null = null;
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
@@ -59,7 +70,7 @@ export function knowledge(): string {
   if (cached) return cached;
   const plans = subscriptionsReady();
   const parts = [
-    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withPlanCopy(howItWorks, plans))],
+    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withPlanCopy(howItWorks, plans)))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
     ["POLICIES (cardbit.com/policies)", htmlToText(withPlanCopy(policies, plans))],
     ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],

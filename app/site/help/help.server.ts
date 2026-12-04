@@ -125,9 +125,13 @@ const contextNote = (mode: Mode, signedIn: boolean, now: Date) =>
 
 /** Cached block (rules + pages + site facts), then the uncached per-request part (visitor context + live packs). */
 export function buildSystem(mode: Mode, signedIn: boolean, now = new Date(), packs = ""): Anthropic.Beta.BetaTextBlockParam[] {
-  const live = mode === "site" && packs
-    ? `\n\n<live_packs note="What the pack pages show right now (refreshed every few minutes). Use these for pack prices, packs left, tier chances and which top cards are in a pool. Never state card values or tier value ranges.">\n${packs}\n</live_packs>`
-    : "";
+  // Live packs go in both modes (Dec 4 2026): the coming-soon page used to get none, so the bot fell back to
+  // placeholder prices. Before opening it gets only names, prices, cards per pack, conditions and end times.
+  const live = !packs
+    ? ""
+    : mode === "site"
+      ? `\n\n<live_packs note="What the pack pages show right now (refreshed every few minutes). These are the ONLY pack prices to quote. Use them for pack prices, packs left, tier chances, limited-time end times and which top cards are in a pool. Never state card values or tier value ranges.">\n${packs}\n</live_packs>`
+      : `\n\n<live_packs note="The packs set for opening day, with their current prices (refreshed every few minutes). These are the ONLY pack prices to quote. Pools and prices can still change before opening; odds and contents show on each pack page once Cardbit opens. Never state card values or tier value ranges.">\n${packs}\n</live_packs>`;
   return [
     { type: "text", text: `${RULES}\n\n<reference_pages>\n${knowledge()}\n</reference_pages>`, cache_control: { type: "ephemeral", ttl: "1h" } },
     { type: "text", text: contextNote(mode, signedIn, now) + live },
@@ -246,7 +250,7 @@ export async function askHelp(db: Db, input: AskInput, ask: Ask = claudeAsk, env
     ...history.map((m) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.body })),
     { role: "user", content: question },
   ];
-  const packs = input.mode === "site" ? await packFacts(db) : "";
+  const packs = await packFacts(db, now.getTime(), input.mode === "site");
   const reply = await ask({ system: buildSystem(input.mode, Boolean(input.customer), now, packs), messages });
   const text = tidyReply(reply.text);
   const handoff = text.toLowerCase().includes(SUPPORT_EMAIL);

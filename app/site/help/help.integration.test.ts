@@ -4,7 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { startCoolOff } from "../play/limits.server";
-import { htmlToText, knowledge } from "./knowledge.server";
+import { htmlToText, knowledge, withoutPlaceholderPrices } from "./knowledge.server";
+import howItWorksHtml from "../partials/how-it-works.html?raw";
+import policiesHtml from "../partials/policies.html?raw";
+import { EXCLUDED_STATES } from "../region.server";
+import { TOPUP_PACKAGES } from "../core/ledger.server";
+import { FOUNDING } from "../waitlist/waitlist.server";
+import { MAX_COPIES_PER_POOL } from "../core/restock.server";
 import { type Ask, HelpError, askHelp, helpAllowed, buildSystem, cleanQuestion, helpConversation, helpList, helpMark, helpOn, purgeOld, tidyReply } from "./help.server";
 import { helpTags } from "./tag.server";
 import { packFacts, resetPackFacts, siteFacts } from "./facts.server";
@@ -66,12 +72,44 @@ describe("Ask Latch basics", () => {
     expect(knowledge()).not.toMatch(/maxValueCardbits|min: \d/);
   });
 
-  it("puts live pack numbers after the cache point, only on the open site", () => {
+  it("puts live pack numbers after the cache point, in both modes", () => {
     const [stable, ctx] = buildSystem("site", false, new Date(), "- Gold Pack: 3,500 Cardbits");
     expect(stable.text).not.toContain("Gold Pack: 3,500");
     expect(ctx.text).toContain("<live_packs");
     expect(ctx.text).toContain("Gold Pack: 3,500");
-    expect(buildSystem("waitlist", false, new Date(), "- Gold Pack")[1].text).not.toContain("live_packs");
+    const wl = buildSystem("waitlist", false, new Date(), "- Gold Pack: 3,500 Cardbits")[1].text;
+    expect(wl).toContain("Gold Pack: 3,500");
+    expect(wl).toContain("can still change before opening");
+    expect(buildSystem("site", false, new Date(), "")[1].text).not.toContain("live_packs");
+  });
+
+  // Drift guards (Dec 4 2026): Ask Latch answers from the pages + code, so the pages must agree with the code.
+  // A rule change that forgets How It Works or Policies fails here instead of reaching customers via the bot.
+  it("never reads the placeholder pack prices How It Works swaps out in the browser", () => {
+    const stripped = withoutPlaceholderPrices(howItWorksHtml);
+    expect(howItWorksHtml).toContain("data-hiw-price");
+    expect(stripped).not.toContain("data-hiw-price");
+    expect(stripped).not.toContain("data-hiw-calc");
+    expect(stripped).toContain("See Cards &amp; Odds");
+  });
+
+  it("pages agree with the code on states, top-up bonuses, the Founding bonus and pool copies", () => {
+    const names: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
+    const ex = EXCLUDED_STATES.map((c) => names[c]);
+    expect(ex.every(Boolean)).toBe(true);
+    const orList = `${ex.slice(0, -1).join(", ")} or ${ex[ex.length - 1]}`;
+    expect(policiesHtml).toContain(orList);
+    expect(howItWorksHtml).toContain(ex.slice(0, -1).join(", "));
+    for (const [bits, p] of Object.entries(TOPUP_PACKAGES))
+      if (p.bonus) expect(howItWorksHtml).toContain(`${p.bonus.toLocaleString("en-US")} bonus Cardbits (${Math.round((p.bonus / Number(bits)) * 100)}%)`);
+    const k = knowledge();
+    expect(k).toContain(`${FOUNDING.email} for`);
+    expect(k).toContain(`${FOUNDING.sms} for a`);
+    expect(k).not.toMatch(/confirmed phone number|number confirmed for|once that number is confirmed/i);
+    const facts = siteFacts(true);
+    expect(facts).toContain(`at most ${MAX_COPIES_PER_POOL} copies`);
+    expect(facts).toContain(`except ${ex.slice(0, -1).join(", ")} and ${ex[ex.length - 1]}`);
+    expect(facts).toContain("does NOT need a text confirmation");
   });
 
   it("uses Haiku by default and only asks for a refusal fallback where one exists", () => {
@@ -216,6 +254,15 @@ describe.skipIf(!url)("Ask Latch live pack facts", () => {
     expect(text).toContain("Charizard ex (Obsidian Flames) [Legendary]");
     expect(text).not.toContain("Pidgey");
     expect(text).not.toMatch(/20,?000/);
+
+    // Coming-soon page: prices and shape only, no packs left/odds/top cards. Limited packs say when they end.
+    await db.sitePack.update({ where: { id: PACK }, data: { limitedUntil: new Date("2026-12-11T23:00:00Z"), limitedLabel: "Limited", limitedEnds: true } });
+    resetPackFacts();
+    const lite = await packFacts(db, new Date("2026-12-04T12:00:00Z").getTime(), false);
+    expect(lite).toContain("Help Test Pack: 3,500 Cardbits ($35.00), 1 card per pack.");
+    expect(lite).toContain("sold only until Fri, Dec 11, 5:00 PM CT");
+    expect(lite).not.toContain("packs left");
+    expect(lite).not.toContain("Legendary");
   });
 });
 
