@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "../core/stock.server";
-import { publishRestock, runAutoRestock, savePackEv, stageRestock, stagedRestocks, ruleBreak, fillTargets } from "../core/restock.server";
+import { DONOR_MIN_PACKS, publishRestock, runAutoRestock, savePackEv, stageRestock, stagedRestocks, ruleBreak, fillTargets } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { dailySpin, SITE_SPIN_TABLE_KEY } from "../../lib/cardbit-spinner.server";
 import { rollAmount, fallbackSlice, displayOdds } from "../../lib/cardbit-spinner";
@@ -239,5 +239,42 @@ describe.skipIf(!url)("prize pools", () => {
     const view = (await stagedRestocks(db)).find((x) => x.packId === "sparks-shop")!;
     expect(view.fill).toEqual([{ minBits: 25, maxBits: 99, count: 3, have: 3 }, { minBits: 100, maxBits: 200, count: 2, have: 2 }]);
     expect(cheap.length + mid.length + pricey.length).toBe(10);
+  });
+
+  it("prize pools take fresh listings without the 2-hour hold; packs still wait", async () => {
+    const now = new Date();
+    await stock("Fresh", 3, 150);
+    await savePackEv(db, "sparks-shop", { fillTargets: [{ minBits: 100, maxBits: 200, count: 2 }], autoDrafts: true });
+    const r = await runAutoRestock(db, { force: true, now });
+    expect(r.ran).toBe(true);
+    const pooled = await db.siteCopy.findMany({ where: { name: "Fresh", status: "POOLED" } });
+    expect(pooled).toHaveLength(2);
+    expect(pooled.every((c) => c.packId === "sparks-shop")).toBe(true);
+  });
+
+  it("a short prize pool borrows from Booster, closest to its average, and never below the donor floor", async () => {
+    const now = new Date();
+    // One printing holds at most 5 copies per pool, so spread the Booster pool over many printings.
+    const ids: string[] = [];
+    for (let i = 0, left = DONOR_MIN_PACKS * 5 + 4; left > 0; i++, left -= 5) ids.push(...(await stock(`Lend${i}`, Math.min(5, left), 300)).map((c) => c.id));
+    await pool("prism", ids);
+    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5 + 4);
+    await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 2 }], autoDrafts: true });
+    const r = await runAutoRestock(db, { force: true, now });
+    expect(r.borrowed).toBe(2);
+    expect(await db.siteCopy.count({ where: { packId: "spin-basic", status: "POOLED" } })).toBe(2);
+    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5 + 2);
+    const notes = (await db.siteRestock.findMany({ where: { status: "LIVE", auto: true }, select: { packId: true, note: true } })).map((x) => `${x.packId}:${x.note}`);
+    expect(notes.some((n) => n.startsWith("prism:Lent To"))).toBe(true);
+    expect(notes.some((n) => n.startsWith("spin-basic:Borrowed From"))).toBe(true);
+    // Needs 8 more, but Booster may only lend down to its floor (2 more).
+    await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 10 }], autoDrafts: true });
+    const r2 = await runAutoRestock(db, { force: true, now: new Date(now.getTime() + 60_000) });
+    expect(r2.borrowed).toBe(2);
+    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5);
+    // Full again: nothing borrowed.
+    await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 4 }], autoDrafts: true });
+    const r3 = await runAutoRestock(db, { force: true, now: new Date(now.getTime() + 120_000) });
+    expect(r3.borrowed ?? 0).toBe(0);
   });
 });

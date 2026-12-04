@@ -927,7 +927,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"
     WHERE "AppValue"."updatedAt" <= ${since}
     RETURNING "key"`;
-  const none = { routed: 0, held: 0, drafts: 0, listed: 0, versions: [] as { packId: string; version: number }[] };
+  const none = { routed: 0, held: 0, drafts: 0, listed: 0, borrowed: 0, versions: [] as { packId: string; version: number }[] };
   if (!claimed.length) return { ran: false, ...none, retiered: 0 };
   const retiered = await dailyTiers(db, now);
   const draftPacks = await db.sitePack.count({ where: { autoDrafts: true, OR: [{ targetEvPct: { not: null } }, { kind: { not: "pack" } }] } });
@@ -940,18 +940,27 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     orderBy: { updatedAt: "asc" },
     take: 3000,
   });
-  if (!waiting.length) return { ran: true, ...none, retiered };
+  // Prize pools skip the 2-hour hold (Trevor, Dec 3 2026: spins must stay full all the time). Fresh listings
+  // may go to Daily Spins / Spark Shop only; packs still wait the full hold.
+  const freshForPrizes = await db.siteCopy.findMany({
+    where: { ...free, autoRestock: false, demo: false, createdAt: { gt: listedBefore } },
+    orderBy: { createdAt: "asc" },
+    take: 1000,
+  });
   const values = await retailOf(db, waiting);
+  const freshValues = await retailOf(db, freshForPrizes);
   const states = await poolStates(db);
   const build = await buildModeOn(db);
   const base = new Map([...states].map(([id, st]) => [id, { cards: st.cards, retail: st.retail }]));
   const valueOf = new Map(waiting.map((c, i) => [c.id, values[i] ?? 0]));
+  freshForPrizes.forEach((c, i) => valueOf.set(c.id, freshValues[i] ?? 0));
   const draftStates = [...states.values()].filter((st) => st.pack.autoDrafts);
   const plan = new Map<string, SiteCopy[]>();
   // Prize pools first (Trevor, Dec 3 2026: Daily Spins must stay full all the time): each Fill Rule range with
   // Auto-Fill on is topped up before any pack routes, and packs never get those cards.
   const prizeTaken = new Set<string>();
-  for (const [packId, cards] of await planPrizeFill(db, states, waiting, valueOf)) {
+  const prizeShort = new Map<string, PrizeShort[]>();
+  for (const [packId, cards] of await planPrizeFill(db, states, [...waiting, ...freshForPrizes], valueOf, prizeShort)) {
     plan.set(packId, cards);
     for (const c of cards) prizeTaken.add(c.id);
   }
@@ -1037,7 +1046,8 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     }
   }
   const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build };
+  const borrowed = await borrowForPrizes(db, prizeShort, versions);
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed };
 }
 
 /**
@@ -1061,7 +1071,7 @@ async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
  * Cards each prize pool (Daily Spins, Spark Shop) with Auto-Fill on needs to top up its Fill Rule ranges, oldest
  * listing first. Prize pools pick before packs (Dec 3 2026). Updates the pools' states in place.
  */
-async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: SiteCopy[], valueOf: Map<string, number>) {
+async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: SiteCopy[], valueOf: Map<string, number>, short?: Map<string, PrizeShort[]>) {
   const plan = new Map<string, SiteCopy[]>();
   const taken = new Set<string>();
   const prizePools = [...states.values()].filter((st) => isPrizePool(st.pack) && st.pack.autoDrafts && fillTargets(st.pack.fillTargets).length);
@@ -1086,9 +1096,90 @@ async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: Si
         mine.push({ c: { packId: st.pack.id, printingKey: c.printingKey, condition: c.condition, retailBits: c.retailBits }, v });
         plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
       }
+      if (need > 0 && short) short.set(st.pack.id, [...(short.get(st.pack.id) ?? []), { target: t, need }]);
     }
   }
   return plan;
+}
+
+type PrizeShort = { target: FillTarget; need: number };
+/** Packs a Daily Spin / Spark Shop pool may borrow from when no free card fits (Trevor, Dec 3 2026). */
+export const PRIZE_DONORS = ["prism", "amethyst"]; // Booster, Wildcard
+/** A donor keeps at least this many packs' worth of cards; it never lends below that. */
+export const DONOR_MIN_PACKS = 20;
+
+/**
+ * Prize pools still short after every free card was tried borrow pooled cards from Booster or Wildcard
+ * (Trevor, Dec 3 2026: spins must stay full even when packs sell out). Each move is one transaction that holds
+ * both pack locks (fixed order) and publishes a donor version ("Lent To Daily Spins") and a prize version
+ * ("Borrowed From <pack>"). Picks the in-range card closest to the donor's average value so its EV barely moves,
+ * never its last top-tier card, never a card staged elsewhere, and keeps the 5-copy cap.
+ */
+async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]>, versions: { packId: string; version: number }[]) {
+  if (!short.size) return 0;
+  let borrowed = 0;
+  const states = await poolStates(db);
+  const donors = PRIZE_DONORS.map((id) => states.get(id)).filter((st): st is PoolState => !!st && !packEnded(st.pack));
+  if (!donors.length) return 0;
+  const pooled = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: donors.map((d) => d.pack.id) }, ownerId: null, restockId: null, demo: false } });
+  const vals = await retailOf(db, pooled);
+  const cands = pooled.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0);
+  const used = new Set<string>();
+  for (const [prizeId, gaps] of short) {
+    const prize = states.get(prizeId);
+    if (!prize) continue;
+    const copies = await db.siteCopy.groupBy({ by: ["printingKey"], where: { status: "POOLED", packId: prizeId }, _count: { _all: true } });
+    const have = new Map(copies.map((r) => [r.printingKey, r._count._all]));
+    const moves = new Map<string, SiteCopy[]>();
+    for (const g of gaps) {
+      for (let n = 0; n < g.need; n++) {
+        let best: { c: SiteCopy; v: number; d: PoolState; score: number } | null = null;
+        for (const x of cands) {
+          if (used.has(x.c.id) || !inRange(x.v, g.target) || ruleBreak(prize.pack, x.c, x.v)) continue;
+          if ((have.get(x.c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL) continue;
+          if (prize.mix && capBreak(prize.pack, addType(prize.mix, x.c), prize.cards + 1)) continue;
+          const d = donors.find((st) => st.pack.id === x.c.packId)!;
+          if (d.cards - 1 < DONOR_MIN_PACKS * Math.max(1, d.pack.cardsPerPack)) continue;
+          if (d.top <= 1 && tierFor(x.v, tierRules(d.pack.tierRules)) === d.topTier) continue;
+          const score = Math.abs(x.v - d.retail / Math.max(1, d.cards)) / Math.max(1, d.cards - 1);
+          if (!best || score < best.score) best = { ...x, d, score };
+        }
+        if (!best) break;
+        used.add(best.c.id);
+        have.set(best.c.printingKey, (have.get(best.c.printingKey) ?? 0) + 1);
+        best.d.cards--;
+        best.d.retail -= best.v;
+        if (tierFor(best.v, tierRules(best.d.pack.tierRules)) === best.d.topTier) best.d.top--;
+        prize.cards++;
+        if (prize.mix) prize.mix = addType(prize.mix, best.c);
+        moves.set(best.d.pack.id, [...(moves.get(best.d.pack.id) ?? []), best.c]);
+      }
+    }
+    for (const [donorId, cards] of moves) {
+      const donor = states.get(donorId)!;
+      const out = await db.$transaction(
+        async (tx) => {
+          for (const id of [donorId, prizeId].sort(cmp)) await lockPack(tx, id);
+          const dPrev = await ensureBaseline(tx, donorId, "auto-restock");
+          const pPrev = await ensureBaseline(tx, prizeId, "auto-restock");
+          const fresh = await tx.siteCopy.findMany({ where: { id: { in: cards.map((c) => c.id) }, status: "POOLED", packId: donorId, ownerId: null, restockId: null } });
+          if (!fresh.length) return null;
+          const dv = await applyRestock(tx, donor.pack, dPrev, fresh, null, { actor: "auto-restock", note: `Lent To ${prize.pack.title}`, auto: true }, "DRAFT");
+          if (!dv) return null;
+          const lent = await tx.siteCopy.findMany({ where: { id: { in: dv.removeIds as string[] }, status: "DRAFT", packId: null } });
+          const pv = await applyRestock(tx, prize.pack, pPrev, lent, null, { actor: "auto-restock", note: `Borrowed From ${donor.pack.title}`, auto: true });
+          if (!pv || (pv.addIds as string[]).length !== lent.length) throw new Error("borrow: prize pool refused lent cards");
+          return { dv, pv };
+        },
+        { timeout: 20_000 },
+      );
+      if (!out) continue;
+      versions.push({ packId: donorId, version: out.dv.version! }, { packId: prizeId, version: out.pv.version! });
+      borrowed += (out.pv.addIds as string[]).length;
+      console.info(`[cardbit-site] ${prizeId} borrowed ${(out.pv.addIds as string[]).length} card(s) from ${donorId}`);
+    }
+  }
+  return borrowed;
 }
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
