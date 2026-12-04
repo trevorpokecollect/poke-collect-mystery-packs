@@ -39,3 +39,8 @@ startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
 import { startFoundingBackfillClock } from "./waitlist/waitlist.server";
 startFoundingBackfillClock(db);
+
+// Cardbit Tips (Trevor, Dec 4 2026): Latch posts a short feature tip in the Everyone chat room about once an hour
+// (never two in a row; one copy posts, under an advisory lock). SITE_CHAT_TIPS=off disables; SITE_CHAT_TIPS_MINUTES sets the gap.
+import { startChatTipsClock } from "./play/chat-tips.server";
+startChatTipsClock(db);

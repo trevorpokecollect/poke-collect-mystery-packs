@@ -27,6 +27,7 @@ import { type FilterHit, filterMessage } from "./chat-filter.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
 import { EmoteError, assertReactPace, emoteArtFor } from "./emotes.server";
 import { emoteById, groupReactions, isEmoteId, emoteUrl, emoteStillUrl } from "./emotes";
+import { tipLink } from "./chat-tips.server";
 
 type Db = PrismaClient;
 export const ROOMS = ["main", "club"] as const;
@@ -185,7 +186,9 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     const em = emote ? emoteById(emote.slice(emote.lastIndexOf("-") + 1)) : null;
     const emoteOut = emote && em ? { id: em.id, name: em.name, art: emote, url: emoteUrl(emote), still: emoteStillUrl(emote) } : null;
     const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
-    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile };
+    // Cardbit Tips (Dec 4 2026): Latch's feature tips carry a Learn More button to the feature.
+    const tip = tipLink(customerId);
+    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...(tip ? { tip } : {}) };
   });
 }
 

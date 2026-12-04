@@ -91,6 +91,11 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-list{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:8px 0;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2a3b40 transparent}
 .cb-chat-msg{position:relative;padding:8px 10px;border-radius:12px;background:var(--ch-card);border:1px solid #1d2c30}
 .cb-chat-msg.is-staff{border-color:#00e6e155;background:#0f2a2b}
+/* Cardbit Tips from Latch (Dec 4 2026) */
+.cb-chat-msg.is-tip{border-color:#00e6e140;background:linear-gradient(135deg,#0f2a2b,#122233)}
+.cb-chat-badge-bot{background:#163a40;color:var(--ch-cyan-2);border:1px solid #00e6e155}
+.cb-chat-tip-cta{display:inline-flex;align-items:center;min-height:32px;margin-top:7px;padding:5px 12px;border-radius:9px;background:var(--ch-cyan);color:#062022;font:800 .8rem/1.2 "Cardbit Outfit",system-ui,sans-serif;text-decoration:none}
+.cb-chat-tip-cta:hover{filter:brightness(1.08)}
 .cb-chat-row{display:flex;gap:10px}
 .cb-chat-main{min-width:0;flex:1}
 .cb-chat-av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;object-fit:cover;font:800 .72rem "Cardbit Outfit",system-ui,sans-serif}

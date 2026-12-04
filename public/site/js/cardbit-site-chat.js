@@ -19,7 +19,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const icons = () => window.CardbitRewardIcons || {};
   const PLAN = Object.assign({ name: 'Pack Pass', short: 'Pass', path: '/pass' }, window.cardbitPlan || {});
-  const BADGE = { staff: 'Staff', plus: PLAN.short + ' Plus', pro: PLAN.short + ' Pro', ultimate: PLAN.short + ' Ultimate' };
+  const BADGE = { staff: 'Staff', bot: 'Cardbit Tip', plus: PLAN.short + ' Plus', pro: PLAN.short + ' Pro', ultimate: PLAN.short + ' Ultimate' };
   const PASS_TIERS = { plus: 1, pro: 1, ultimate: 1 };
   const ROOM_NAME = { main: 'Everyone', club: PLAN.short, friends: 'Friends' };
   const BIG = { Legendary: 1, Epic: 1 };
@@ -100,6 +100,14 @@
     // Pack Pass members: portrait frame around the icon instead of a text tag.
     return PASS_TIERS[m.badge] && window.CardbitPass ? window.CardbitPass.wrap(face, m.badge, true) : face;
   }
+  // Staff posts and Latch's Cardbit Tips (badge 'bot', Dec 4 2026) can't be reported, friended, blocked or hidden.
+  const team = m => m.badge === 'staff' || m.badge === 'bot';
+  // A tip's Learn More button: site paths only.
+  function tipCta(m) {
+    const t = m.tip;
+    if (!t || typeof t.link !== 'string' || !/^\/(?![\/\\])/.test(t.link)) return '';
+    return '<a class="cb-chat-tip-cta" href="' + esc(t.link) + '"' + (t.link === '/?giveaway=open' ? ' data-chat-tip-giveaway' : '') + '>' + esc(t.cta || 'Learn More') + '</a>';
+  }
   function messageHtml(m) {
     const badge = m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
     const level = m.level ? '<span class="cb-chat-lv" title="Level ' + esc(m.level) + '">' + esc(m.level) + '</span>' : '';
@@ -110,16 +118,16 @@
     const acts = '<span class="cb-chat-acts">' +
       (canReply ? '<button type="button" data-chat-menu="react:' + esc(m.id) + '" aria-label="React to ' + esc(m.name) + '" title="React" aria-expanded="' + (menu === 'react:' + m.id) + '">' + svg(I.react, 15) + '</button>' : '') +
       (canReply ? '<button type="button" data-chat-reply="' + esc(m.id) + '" aria-label="Reply to ' + esc(m.name) + '" title="Reply">' + svg(I.reply, 15) + '</button>' : '') +
-      (m.badge !== 'staff' && !m.mine && data && data.access && data.access.canRead ? '<button type="button" data-chat-report="' + esc(m.id) + '" aria-label="Report message from ' + esc(m.name) + '" title="Report">' + svg(I.flag, 15) + '</button>' : '') +
-      (m.badge !== 'staff' && !m.mine && socialOn() ? '<button type="button" data-chat-addf="' + esc(m.id) + '" aria-label="Add ' + esc(m.name) + ' as a friend" title="Add Friend">' + svg(I.addf, 15) + '</button>' : '') +
-      (m.badge !== 'staff' && !m.mine && socialOn() ? '<button type="button" data-chat-block="' + esc(m.id) + '" aria-label="Block ' + esc(m.name) + '" title="Block">' + svg(I.block, 15) + '</button>' : '') +
-      (m.badge !== 'staff' && !socialOn() ? '<button type="button" data-chat-hide="' + esc(m.name) + '" aria-label="Hide messages from ' + esc(m.name) + '" title="Hide this user">' + svg(I.hide, 15) + '</button>' : '') +
+      (!team(m) && !m.mine && data && data.access && data.access.canRead ? '<button type="button" data-chat-report="' + esc(m.id) + '" aria-label="Report message from ' + esc(m.name) + '" title="Report">' + svg(I.flag, 15) + '</button>' : '') +
+      (!team(m) && !m.mine && socialOn() ? '<button type="button" data-chat-addf="' + esc(m.id) + '" aria-label="Add ' + esc(m.name) + ' as a friend" title="Add Friend">' + svg(I.addf, 15) + '</button>' : '') +
+      (!team(m) && !m.mine && socialOn() ? '<button type="button" data-chat-block="' + esc(m.id) + '" aria-label="Block ' + esc(m.name) + '" title="Block">' + svg(I.block, 15) + '</button>' : '') +
+      (!team(m) && !socialOn() ? '<button type="button" data-chat-hide="' + esc(m.name) + '" aria-label="Hide messages from ' + esc(m.name) + '" title="Hide this user">' + svg(I.hide, 15) + '</button>' : '') +
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
-    return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
+    return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
       '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
-      (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') +
+      (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') + tipCta(m) +
       (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
       (menu === 'react:' + m.id ? reactPop('chat-react', m.id) : '') + '</li>';
   }
@@ -562,6 +570,11 @@
       // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
       if (t === root && open) return setOpen(false, false);
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
+      // Giveaway tip: open the giveaway panel right here when this page has it (else the link goes home and opens it).
+      if (t.closest('[data-chat-tip-giveaway]')) {
+        const gw = document.querySelector('.cbg-shortcut [data-giveaway-open]');
+        if (gw && !gw.closest('[hidden]')) { e.preventDefault(); if (innerWidth < 641) setOpen(false, false); gw.click(); return; }
+      }
       const jump = t.closest('.cb-chat-jump');
       if (jump) { const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; unseenBelow = 0; jump.hidden = true; return; }
       const se = t.closest('[data-chat-sendemote]');
