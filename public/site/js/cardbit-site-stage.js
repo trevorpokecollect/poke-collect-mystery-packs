@@ -233,23 +233,36 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   }
   const size = (p, Wd, Ht, scale) => { const w = Math.max(2, Math.round(Wd * scale)), h = Math.max(2, Math.round(Ht * scale)); if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; p.gl.viewport(0, 0, w, h); } return [w, h]; };
   const dpr = () => Math.min(1.5, window.devicePixelRatio || 1);
-  /* Quality governor: if frames keep running slow (under ~30 fps), render both layers at lower resolution. */
-  let quality = 1, slow = 0, lastFrame = 0;
-  const govern = t => { const dt = t - lastFrame; lastFrame = t; if (!(dt > 0 && dt < 250)) return; if (dt > 34) slow++; else if (slow > 0) slow--; if (slow > 40 && quality > .5) { quality *= .8; slow = 0; } };
+  const dprHi = () => Math.min(2, window.devicePixelRatio || 1); // pack opening: crisp on retina phones and laptops
+  /* Quality governor: if frames keep running slow (under ~25 fps), render both layers at lower resolution.
+     Dec 4 2026 fix (Trevor: the opening suddenly looked lower quality): the old governor only ever stepped DOWN, to as low
+     as 41%, and kept that for the whole visit, so one busy moment (song loading, animated icons, a toast) left every later
+     opening blurry. Now it ignores the first ~3/4 s of each opening, never goes below 70%, steps back up when frames are
+     fast again, and every new opening starts at full quality. */
+  let quality = 1, slow = 0, fast = 0, warm = 0, lastFrame = 0;
+  const govern = t => {
+    const dt = t - lastFrame; lastFrame = t;
+    if (!(dt > 0 && dt < 250)) { warm = 0; return; } // tab hidden or paused: start over
+    if (++warm < 45) return;
+    if (dt > 40) { slow++; fast = 0; } else { if (slow > 0) slow--; if (dt < 24) fast++; }
+    if (slow > 60 && quality > .7) { quality = Math.max(.7, quality * .85); slow = 0; fast = 0; }
+    else if (fast > 180 && quality < 1) { quality = Math.min(1, quality / .85); fast = 0; }
+  };
+  const freshQuality = () => { quality = 1; slow = 0; fast = 0; warm = 0; };
 
   /* ---------- Background: Nebula Vault sky over a see-through digital floor ---------- */
   let bg; const bs = { W: null, mood: null, energy: 0, burst: 0, lastFinal: null, lastT: 0, time: 0 };
   const mixc = (a, b2, k) => a.map((v, i) => v + (b2[i] - v) * k);
   const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
   /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
-  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560, soft = 0) {
+  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560, soft = 0, crisp = false) {
     const mk = () => program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat', 'uSoft'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     // st.own: a second, small canvas on the same page (home Latest Hit tile) gets its own program, so the banner's
     // shared canvas isn't resized back and forth every frame.
     let P; if (st.own) { if (st.prog === undefined) st.prog = mk(); P = st.prog; } else { if (bg === undefined) bg = mk(); P = bg; }
     if (!P || !P.ok) return false;
     const { gl, U } = P; if (!st.own) govern(t);
-    const [w, h] = size(P, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * dpr() * quality); // opening: about half resolution (the soft shader upscales cleanly); banners ask for more
+    const [w, h] = size(P, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * (crisp ? dprHi() : dpr()) * quality); // opening: res 1000 at up to 2x (crisp floor grid, Dec 4 2026); banners pass their own res
     const dt = Math.max(0, Math.min(64, t - (st.lastT || t))); st.lastT = t; // clock can jump back (banner restart, seek)
     target = nearWhite(target);
     if (!st.mood) st.mood = target; st.mood = mixc(st.mood, target, 1 - Math.pow(.992, dt));
@@ -264,13 +277,13 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   }
   function background(g, t, o) {
     const { Wd, Ht, L, W, S } = o;
-    if (bs.W !== W) { bs.W = W; bs.mood = null; bs.energy = 0; bs.burst = 0; bs.lastFinal = null; bs.lastT = 0; } // a new opening starts calm
+    if (bs.W !== W) { bs.W = W; bs.mood = null; bs.energy = 0; bs.burst = 0; bs.lastFinal = null; bs.lastT = 0; freshQuality(); } // a new opening starts calm, at full quality
     const dt = Math.min(64, t - (bs.lastT || t));
     if (W.ring.final && W.ring.final !== bs.lastFinal) bs.burst = 1; bs.lastFinal = W.ring.final; bs.burst *= Math.pow(.96, dt / 16);
     // Floor camera: the platform stands ON the floor. The horizon sits .2 of the height above it, so the platform's
     // .2 ellipse is true perspective; platform() and the floor rings use the same camera (L.hzY, L.platY, L.k).
     const platY = L.cy + L.ph * .53, hzY = Math.max(Ht * .3, platY - Ht * .2); L.hzY = hzY; L.platY = platY; L.k = .32;
-    return nebula(g, t, Wd, Ht, L.cx, L.cy, hzY, platY, rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor)), Math.max(W.platform, W.beams, W.core.a * .6), bs.burst, S.reduced, bs);
+    return nebula(g, t, Wd, Ht, L.cx, L.cy, hzY, platY, rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor)), Math.max(W.platform, W.beams, W.core.a * .6), bs.burst, S.reduced, bs, 1000, 0, true);
   }
   /* Same nebula + floor for other canvases (home page banners). o: {Wd, Ht, cx, cy, platY, ratio, color, energy, burst, reduced, state}.
      ratio is the platform ellipse's height/width, so the floor's perspective matches what the caller draws on it. */
@@ -309,8 +322,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (fx === undefined) fx = program(FX_FRAG, FX_U, { premultipliedAlpha: true, antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!fx || !fx.ok) return false;
     const { gl, U, cv } = fx;
-    // o.res: home banners ask for near full resolution (their ring and core are small, so the opening's ~half-res pass looks soft).
-    const [w, h] = size(fx, Wd, Ht, Math.min(1, (o.res || 1100) / Math.max(Wd, Ht)) * dpr() * (o.res ? 1 : .85) * quality);
+        const [w, h] = size(fx, Wd, Ht, Math.min(1, (o.res || 1600) / Math.max(Wd, Ht)) * (o.res ? dpr() : dprHi()) * quality); // opening: near full res at up to 2x (was 85% of 1100, Dec 4 2026)
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uPx, Wd / w); gl.uniform1f(U.uH, Ht); gl.uniform1f(U.uT, (S.reduced ? 0 : t) / 1000); gl.uniform2f(U.uC, L.cx, L.cy);
     gl.uniform4f(U.uCore, W.core.a, W.core.r, 0, 0); gl.uniform3fv(U.uCoreCol, rgb(W.core.color));
     const R = L.R * W.ring.scale; gl.uniform4f(U.uRing, W.ring.a, R, Math.max(6, R * .085), W.ring.shatter); gl.uniform4f(U.uRing2, W.ring.seek, W.ring.seekOn ? 1 : 0, 0, 0);
