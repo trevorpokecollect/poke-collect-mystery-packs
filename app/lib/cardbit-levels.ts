@@ -93,15 +93,54 @@ export const ICONS: Icon[] = [
   { id: "blazebit", name: "Blazebit", minLevel: 1 },
   { id: "driplink", name: "Driplink", minLevel: 1 },
   { id: "mossbit", name: "Mossbit", minLevel: 1 },
+  // Wave 2 (Dec 4 2026): a new BitBot every 5 levels up to 50.
+  { id: "bouldrive", name: "Bouldrive", minLevel: 1 },
+  { id: "chirpix", name: "Chirpix", minLevel: 1 },
   { id: "zappix", name: "Zappix", minLevel: 5 },
   { id: "cryobyte", name: "Cryobyte", minLevel: 5 },
+  { id: "gloopix", name: "Gloopix", minLevel: 5 },
   { id: "glitchog", name: "Glitchog", minLevel: 10 },
   { id: "phantab", name: "Phantab", minLevel: 10 },
+  { id: "clickbug", name: "Clickbug", minLevel: 10 },
   { id: "nimbyte", name: "Nimbyte", minLevel: 15 },
   { id: "wyrmware", name: "Wyrmware", minLevel: 15 },
+  { id: "punchkard", name: "Punchkard", minLevel: 15 },
   { id: "latch-gold", name: "Latch Gold", minLevel: 20 },
+  { id: "gearbit", name: "Gearbit", minLevel: 25 },
   { id: "latch-holo", name: "Latch Holo", minLevel: 30 },
+  { id: "noctix", name: "Noctix", minLevel: 35 },
+  { id: "mindloop", name: "Mindloop", minLevel: 40 },
+  { id: "latch-shadow", name: "Latch Shadow", minLevel: 45 },
+  { id: "latch-mythic", name: "Latch Mythic", minLevel: 50 },
 ];
+/** BitBot idle animations (Dec 4 2026): every BitBot has three; "still" turns motion off. null = the default (Aura). */
+export const IDLE_STYLES = [
+  { id: "aura", name: "Aura" },
+  { id: "play", name: "Playful" },
+  { id: "hype", name: "Hyped" },
+  { id: "still", name: "Still" },
+] as const;
+export type IdleStyle = (typeof IDLE_STYLES)[number]["id"];
+export const DEFAULT_IDLE: IdleStyle = "aura";
+export const isIdleStyle = (v: unknown): v is IdleStyle => IDLE_STYLES.some((s) => s.id === v);
+export const idleOf = (v: string | null | undefined): IdleStyle => (isIdleStyle(v) ? v : DEFAULT_IDLE);
+/** The animated file for a BitBot icon and idle style, or null (Still, initials, unknown icon). */
+export const idleIconPath = (iconId: string | null | undefined, idle: string | null | undefined): string | null => {
+  const s = idleOf(idle);
+  if (!iconId || s === "still" || !ICONS.some((i) => i.id === iconId)) return null;
+  return `/site/img/idles/${iconId}-${s}.svg`;
+};
+/** Icon id as shown everywhere (Trevor Dec 4 2026: "anywhere you can see the icon it should animate"):
+ *  "<bitbot>~<style>" for an animated idle, the plain id for Still / initials / anything else. */
+export const withIdle = (iconId: string | null | undefined, idle: string | null | undefined): string | null => {
+  if (!iconId) return null;
+  const s = idleOf(idle);
+  return s !== "still" && ICONS.some((i) => i.id === iconId) ? `${iconId}~${s}` : iconId;
+};
+/** URL map for every "<bitbot>~<style>" id (merged into the client icon maps). */
+export const IDLE_ICON_URLS: Record<string, string> = Object.fromEntries(
+  ICONS.flatMap((i) => IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [`${i.id}~${s.id}`, `/site/img/idles/${i.id}-${s.id}.svg`])),
+);
 export const iconUnlocked = (icon: Icon, level: number) =>
   !icon.subscription && level >= icon.minLevel;
 

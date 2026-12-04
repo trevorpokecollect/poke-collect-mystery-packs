@@ -5,7 +5,7 @@
 // the Legendary emotes are for Ultimate only. Frames show around a member's icon in chat, on the
 // leaderboard, in the header and on the Rewards page. Trevor (Nov 25): Plus gets the frame only; emotes
 // start at Pro, so each tier adds something.
-import { ICONS, iconUnlocked } from "../../lib/cardbit-levels";
+import { ICONS, IDLE_ICON_URLS, iconUnlocked } from "../../lib/cardbit-levels";
 
 export const PASS_EMOTES = [
   { id: "hype", name: "Hype", ultimate: false },
@@ -32,7 +32,7 @@ export const passIconAllowed = (id: unknown, tier: string | null | undefined) =>
   return Boolean(p && (tier === "pro" || tier === "ultimate") && (!p.ultimate || tier === "ultimate"));
 };
 const emoteUrl = (p: PassIcon) => `/site/img/pass/emotes/${p.character}-${p.emote}.svg`;
-export const PASS_ICON_URLS: Record<string, string> = Object.fromEntries([...BY_ID].map(([id, p]) => [id, emoteUrl(p)]));
+export const PASS_ICON_URLS: Record<string, string> = { ...Object.fromEntries([...BY_ID].map(([id, p]) => [id, emoteUrl(p)])), ...IDLE_ICON_URLS }; // + BitBot idle animations (Dec 4 2026)
 export const PASS_FRAME_URLS: Record<PassTierId, string> = {
   plus: "/site/img/pass/frames/plus.svg",
   pro: "/site/img/pass/frames/pro.svg",

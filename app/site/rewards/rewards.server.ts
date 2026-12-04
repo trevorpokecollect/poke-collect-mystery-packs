@@ -11,7 +11,7 @@ import { SITE_REWARDS_SHOP, featureOn } from "../../lib/cardbit-flags.server";
 import { awardPackXp, awardXp, levelsEnabled, reverseXp } from "../../lib/cardbit-levels.server";
 import { packXp } from "../../lib/cardbit-levels";
 import { eventMultiplier } from "../engage/events.server";
-import { defaultColor, levelProgress } from "../../lib/cardbit-levels";
+import { defaultColor, levelProgress, withIdle } from "../../lib/cardbit-levels";
 import { sparksForOpening } from "../../lib/cardbit-sparks";
 import { WEEKLY_PRIZES, weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { activeTiers } from "../play/subscriptions.server";
@@ -170,7 +170,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   const profiles = top.length
     ? await db.cardbitProfile.findMany({
         where: { shop: SITE_SHOP, customerId: { in: top.map((r) => r.customerId) } },
-        select: { customerId: true, iconId: true, iconColor: true },
+        select: { customerId: true, iconId: true, iconColor: true, iconIdle: true },
       })
     : [];
   // Pack Pass: frame for members, and an emote whose plan ended shows as the regular character right away.
@@ -185,7 +185,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
     top: top.map((r, i) => {
       const p = profiles.find((x) => x.customerId === r.customerId);
       const tier = tiers.get(r.customerId)?.id ?? null;
-      return { rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: shownIcon(p?.iconId, tier), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
+      return { rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
     }),
     you: mine >= 0 ? { rank: mine + 1, score: ranked[mine].score } : null,
   };

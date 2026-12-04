@@ -5,7 +5,7 @@
 // see it, Dec 1 2026) and can hide their vault cards from it.
 import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import { defaultColor, levelProgress, rankFor } from "../../lib/cardbit-levels";
+import { defaultColor, levelProgress, rankFor, withIdle } from "../../lib/cardbit-levels";
 import { shownIcon } from "../play/pass-icons";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { displayNames } from "./social/usernames.server";
@@ -75,7 +75,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   }
   if (!c.profilePublic && !own && friend !== "friends") return null;
   const [profile, tiers, badges, dex, names] = await Promise.all([
-    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, bestStreak: true } }),
+    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, iconIdle: true, bestStreak: true } }),
     activeTiers(db, [c.id], at),
     badgesOf(db, c.id),
     dexView(db, c.id),
@@ -112,6 +112,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     takesRequests: c.friendRequests,
     online: friend === "friends" && onlineSet([c.id]).has(c.id),
     iconId: shownIcon(profile?.iconId, tiers.get(c.id)?.id ?? null),
+    iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),
     tier: tiers.get(c.id)?.id ?? null,
     level: level.level,
@@ -144,7 +145,7 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
   const shown = rows.map((r) => r.id);
   if (!shown.length) return out;
   const [profiles, tiers, links, names] = await Promise.all([
-    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true } }),
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true } }),
     activeTiers(db, shown, at),
     profileLinks(db, shown),
     displayNames(db, shown),
@@ -154,7 +155,7 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
     if (!href) continue;
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
-    out.set(id, { name: names.get(id)!, iconId: shownIcon(p?.iconId, tier), color: p?.iconColor ?? defaultColor(id), tier, profile: href });
+    out.set(id, { name: names.get(id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), color: p?.iconColor ?? defaultColor(id), tier, profile: href });
   }
   return out;
 }

@@ -5,6 +5,7 @@ import policies from "./partials/policies.html?raw";
 import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
+import { idleIconPath } from "../lib/cardbit-levels";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE } from "./engage/missions.server";
@@ -145,7 +146,7 @@ export function collectorPage(p: CollectorView | null): string {
   if (!p) {
     main = `<h1>Collector Not Found</h1><p class="cbcp-muted">This profile is private or doesn't exist.</p><p><a class="cb-secondary" href="/packs">Browse Packs</a></p>`;
   } else {
-    const icon = rewardIconUrl(p.iconId);
+    const icon = idleIconPath(p.iconId, p.iconIdle) ?? rewardIconUrl(p.iconId); // animated BitBot (Dec 4 2026), else still
     const initials = /^Collector\s/.test(p.name) ? p.name.replace(/^Collector\s*/, "").slice(0, 2) : p.name.slice(0, 2).toUpperCase();
     const since = new Date(p.since).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Chicago" });
     const own = p.own

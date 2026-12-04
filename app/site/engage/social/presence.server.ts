@@ -1,7 +1,7 @@
 // "Who's Here" in the chat room (Dec 1 2026): faces and names of collectors seen in the room in the last minute.
 // Only public profiles are shown by name (with a profile link); private ones and staff are counted, never named.
 import type { PrismaClient } from "@prisma/client";
-import { AVATAR_COLORS, defaultColor, levelForXp } from "../../../lib/cardbit-levels";
+import { AVATAR_COLORS, defaultColor, levelForXp, withIdle } from "../../../lib/cardbit-levels";
 import { shownIcon } from "../../play/pass-icons";
 import { activeTiers } from "../../play/subscriptions.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
@@ -18,7 +18,7 @@ export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: strin
   const pub = rows.filter((r) => r.profileSlug && !hidden.has(r.id)).sort((a, b) => Number(b.id === viewerId) - Number(a.id === viewerId) || order.get(a.id)! - order.get(b.id)!).slice(0, show);
   const pids = pub.map((r) => r.id);
   const [profiles, tiers, names] = await Promise.all([
-    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: pids } }, select: { customerId: true, iconId: true, iconColor: true, xp: true } }),
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: pids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, xp: true } }),
     activeTiers(db, pids),
     displayNames(db, pids),
   ]);
@@ -26,7 +26,7 @@ export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: strin
     const p = profiles.find((x) => x.customerId === r.id);
     const tier = tiers.get(r.id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(r.id))) ?? AVATAR_COLORS[0];
-    return { name: names.get(r.id)!, iconId: shownIcon(p?.iconId, tier), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId };
+    return { name: names.get(r.id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId };
   });
   return { shown, more: Math.max(0, ids.length - shown.length) };
 }

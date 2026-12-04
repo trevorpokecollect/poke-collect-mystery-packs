@@ -9,6 +9,7 @@ import { CHARACTERS, EMOTES } from "./characters.mjs";
 
 const SRC = "public/site/assets";
 const OUT = "public/site/img/pass/emotes";
+const IDLE_OUT = "public/site/img/idles"; // <character>-<aura|play|hype>.svg (app/lib/cardbit-levels.ts IDLE_STYLES)
 const LOOP = 2.4; // seconds, every emote
 
 // ---------- base art ----------
@@ -34,17 +35,22 @@ function baseParts(c) {
   const open = inner.match(/<g clip-path="[^"]*">/)[0];
   let rest = inner.slice(inner.indexOf(open) + open.length, inner.lastIndexOf("</g>"));
   const els = rest.split(/(?=<)/);
-  const bg = [], body = [];
+  const bg = [], body = [], face = [];
   let i = 0;
   for (const e of els) {
     if (!e.trim()) continue;
     if (i < 2 && e.startsWith("<rect width=\"256\"")) { bg.push(e); i++; continue; }
     i = 2;
-    if (c.strip.some((s) => e.startsWith("<" + s))) continue;
+    if (c.blinkEyes && c.blinkEyes.some((s) => e.startsWith("<" + s))) {
+      // Idles keep the starter face; its two eye marks blink.
+      body.push(`<g class="blink" style="transform-origin:${c.face.cx}px ${c.face.eyeY}px">${e}</g>`);
+      continue;
+    }
+    if (c.strip.some((s) => e.startsWith("<" + s))) { face.push(e); continue; }
     body.push(e);
   }
   // Keep the shared ids unique per emote file is unnecessary (one character per file).
-  return { bg: bg.join(""), body: body.join(""), defs: defs.replace(/^<defs>|<\/defs>$/g, "") };
+  return { bg: bg.join(""), body: body.join(""), face: face.join(""), defs: defs.replace(/^<defs>|<\/defs>$/g, "") };
 }
 
 // ---------- shapes ----------
@@ -62,6 +68,17 @@ const PARTICLE = {
   card: (c) => `<rect x="-6" y="-9" width="12" height="17" rx="2" fill="#141820" stroke="${c.colors.rim}" stroke-width="2.4"/><rect x="2" y="-11" width="4" height="4" fill="${c.colors.rim}"/>`,
   gold: (c) => `<circle r="8" fill="${c.colors.rim}" stroke="${c.colors.deep}" stroke-width="2"/><path d="M-2,-4 H2 M0,-4 V4 M-2,4 H2" stroke="${c.colors.deep}" stroke-width="2"/>`,
   holo: (c) => `<polygon points="0,-11 3,-3 11,0 3,3 0,11 -3,3 -11,0 -3,-3" fill="${c.colors.pop}"/><polygon points="0,-6 1.6,-1.6 6,0 1.6,1.6 0,6 -1.6,1.6 -6,0 -1.6,-1.6" fill="${c.colors.accent}"/>`,
+  // Wave 2 (Dec 4 2026)
+  earth: (c) => `<polygon points="-8,-6 -1,-10 8,-5 9,4 2,9 -7,7" fill="${c.colors.rim}" stroke="${c.colors.deep}" stroke-width="1.6"/><rect x="-2" y="-3" width="4" height="4" fill="${c.colors.accent}"/>`,
+  sound: (c) => `<rect x="2" y="-11" width="3" height="16" fill="${c.colors.accent}"/><ellipse cx="-1" cy="6" rx="6" ry="4.5" fill="${c.colors.accent}"/><path d="M5,-11 Q12,-8 10,-2 Q8,-6 5,-6 Z" fill="${c.colors.accent}"/>`,
+  toxic: (c) => `<circle r="8" fill="${c.colors.rim}" opacity=".85"/><circle cx="-3" cy="-3" r="2.5" fill="#fff" opacity=".8"/><circle cx="9" cy="-8" r="3" fill="${c.colors.pop}"/>`,
+  bug: (c) => `<ellipse rx="6" ry="8" fill="${c.colors.rim}"/><path d="M0,-8 V8" stroke="${c.colors.deep}" stroke-width="1.6"/><path d="M-3,-8 L-6,-12 M3,-8 L6,-12" stroke="${c.colors.accent}" stroke-width="1.6" stroke-linecap="round"/>`,
+  fighting: (c) => `<polygon points="0,-12 3,-4 12,-4 5,2 8,11 0,6 -8,11 -5,2 -12,-4 -3,-4" fill="${c.colors.accent}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`,
+  steel: (c) => `<polygon points="0,-10 8.7,-5 8.7,5 0,10 -8.7,5 -8.7,-5" fill="${c.colors.rim}" stroke="${c.colors.deep}" stroke-width="1.6"/><circle r="3.5" fill="${c.colors.pop}"/>`,
+  night: (c) => `<path d="M-2,-10 A10,10 0 1 0 8,6 A8,8 0 1 1 -2,-10 Z" fill="${c.colors.accent}"/><rect x="6" y="-10" width="3" height="3" fill="${c.colors.rim}"/>`,
+  psychic: (c) => `<circle r="8" fill="none" stroke="${c.colors.rim}" stroke-width="3" stroke-dasharray="8 4"/><rect x="-2" y="-2" width="4" height="4" fill="${c.colors.pop}"/>`,
+  shadow: (c) => `<path d="M0,-12 C6,-4 8,2 4,8 C2,11 -2,11 -4,8 C-8,2 -6,-4 0,-12 Z" fill="${c.colors.rim}"/><path d="M0,-4 C3,0 4,3 2,6 C1,7 -1,7 -2,6 C-4,3 -3,0 0,-4 Z" fill="#1a0a10"/>`,
+  mythic: (c) => `<polygon points="0,-11 3,-3 11,0 3,3 0,11 -3,3 -11,0 -3,-3" fill="${c.colors.rim}"/><polygon points="0,-6 1.6,-1.6 6,0 1.6,1.6 0,6 -1.6,1.6 -6,0 -1.6,-1.6" fill="${c.colors.accent}"/>`,
 };
 const sparkle = (fill) => `<polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="${fill}"/>`;
 
@@ -97,6 +114,9 @@ function eyes(kind, c, cls = "") {
     case "side": // looking up and to the side, pupils drifting
       return g(`<circle cx="${L}" cy="${y}" r="${w / 2}" fill="#fff"/><circle cx="${R}" cy="${y}" r="${w / 2}" fill="#fff"/>
 <g class="look"><circle cx="${L + 3}" cy="${y - 3}" r="4" fill="#141820"/><circle cx="${R + 3}" cy="${y - 3}" r="4" fill="#141820"/></g>`);
+    case "wink": // left ^ closed, right open
+      return g(`<path d="M${L - 10},${y + 5} L${L},${y - 6} L${L + 10},${y + 5}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="${R}" cy="${y}" r="${w / 2}" fill="#fff"/>`);
     case "wide":
       return g(`<circle cx="${L}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/><circle cx="${R}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/>
 <circle class="pupil" cx="${L}" cy="${y}" r="3.6" fill="#141820"/><circle class="pupil" cx="${R}" cy="${y}" r="3.6" fill="#141820"/>`);
@@ -126,8 +146,9 @@ const blush = (c) => {
 <rect x="${cx + dx + 5}" y="${y + 11}" width="9" height="4" rx="2"/><rect x="${cx + dx - 1}" y="${y + 11}" width="5" height="4" rx="2" opacity=".6"/></g>`;
 };
 // Raster Latch: cover the starter face with a screen-colored patch first.
-const patch = (c) => {
+const patch = (c, layer = false) => {
   if (!c.raster) return "";
+  if (layer) { const p = c.face.patch; return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="url(#patch-g)" filter="url(#patch-f)"/>`; }
   const p = c.face.patch;
   return `<defs><linearGradient id="patch-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35373d"/><stop offset="1" stop-color="#25292e"/></linearGradient>
 <filter id="patch-f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>
@@ -156,6 +177,43 @@ function rise(c, { n = 3, xs, y0 = 210, h = 120, size = 1, shape, cls = "rise" }
   }).join("\n");
 }
 const heartShape = (c) => () => `<path d="${HEART}" fill="#FF4D8D" stroke="#fff" stroke-width="1.2"/><g transform="translate(7,-8) scale(.45)">${PARTICLE[c.element](c)}</g>`;
+
+// ---------- idle animations ----------
+export const IDLES = [
+  { id: "idle-play", name: "Playful", note: "Looks around, giggles and winks, swaying and hopping." },
+  { id: "idle-hype", name: "Hyped", note: "Pumps up with three jumps and an element burst, then puts on shades and nods." },
+  { id: "idle-aura", name: "Aura", note: "Floats and blinks while its element drifts up around it." },
+];
+const IDLE = 6; // seconds, every idle
+const IDLE_CSS = `.fl{opacity:0}.fl .shades,.fl .look,.fl .chomp{animation-duration:${IDLE}s}
+.p0{animation:p0 ${IDLE}s steps(1) infinite}@keyframes p0{0%{opacity:1}25%{opacity:0}92%{opacity:1}}
+.p1{animation:p1 ${IDLE}s steps(1) infinite}@keyframes p1{0%{opacity:0}25%{opacity:1}50%{opacity:0}}
+.p2{animation:p2 ${IDLE}s steps(1) infinite}@keyframes p2{0%{opacity:0}50%{opacity:1}72%{opacity:0}}
+.p3{animation:p3 ${IDLE}s steps(1) infinite}@keyframes p3{0%{opacity:0}72%{opacity:1}92%{opacity:0}}
+.iplay{animation:iplay ${IDLE}s ease-in-out infinite}
+@keyframes iplay{0%,20%{transform:rotate(0) translateY(0)}30%{transform:rotate(-7deg)}40%{transform:rotate(7deg)}48%{transform:rotate(0)}
+53%{transform:translateY(3px) scale(1.05,.94)}57%{transform:translateY(-16px) scale(.97,1.04)}61%{transform:translateY(0) scale(1.04,.95)}
+65%{transform:translateY(-10px)}69%{transform:translateY(0) scale(1)}76%{transform:rotate(-5deg) translateX(-3px)}88%{transform:rotate(-5deg) translateX(-3px)}94%,100%{transform:rotate(0)}}
+.pfx{animation:pfx ${IDLE}s steps(1) infinite}@keyframes pfx{0%{opacity:0}50%{opacity:1}72%{opacity:0}}
+.h0{animation:h0 ${IDLE}s steps(1) infinite}@keyframes h0{0%{opacity:1}18%{opacity:0}88%{opacity:1}}
+.h1{animation:h1 ${IDLE}s steps(1) infinite}@keyframes h1{0%{opacity:0}18%{opacity:1}55%{opacity:0}}
+.h2{animation:h2 ${IDLE}s steps(1) infinite}@keyframes h2{0%{opacity:0}55%{opacity:1}88%{opacity:0}}
+.ihype{animation:ihype ${IDLE}s cubic-bezier(.3,0,.3,1) infinite}
+@keyframes ihype{0%,16%{transform:translateY(0) scale(1)}20%{transform:translateY(4px) scale(1.07,.92)}26%{transform:translateY(-24px) scale(.95,1.06)}32%{transform:translateY(0) scale(1.06,.93)}
+37%{transform:translateY(-20px) scale(.96,1.05)}43%{transform:translateY(0) scale(1.05,.94)}48%{transform:translateY(-14px)}54%{transform:translateY(0) scale(1)}
+62%{transform:rotate(-4deg) translateY(2px)}68%{transform:rotate(0) translateY(-2px)}74%{transform:rotate(-4deg) translateY(2px)}80%{transform:rotate(0)}100%{transform:none}}
+.hfx{animation:hfx ${IDLE}s steps(1) infinite}@keyframes hfx{0%{opacity:0}18%{opacity:1}55%{opacity:0}}
+.ox{animation:ox ${IDLE}s ease-in-out infinite}@keyframes ox{0%,100%{transform:translateX(-96px)}50%{transform:translateX(96px)}}
+.oy{animation:oyf ${IDLE}s ease-in-out infinite}.oy.ob{animation-name:oyb}
+@keyframes oyf{0%,50%,100%{transform:translateY(0) scale(1);opacity:1}25%{transform:translateY(22px) scale(1.25);opacity:1}75%{transform:translateY(-22px) scale(.7);opacity:0}}
+@keyframes oyb{0%,50%,100%{opacity:0}25%{opacity:0}75%{transform:translateY(-22px) scale(.7);opacity:.75}}
+.glowp{animation:glowp 3s ease-in-out infinite;opacity:.25}@keyframes glowp{0%,100%{opacity:.18;transform:scale(.9)}50%{opacity:.4;transform:scale(1.1)}}
+.glowp,.ox,.oy{transform-box:fill-box;transform-origin:center}
+.ifloat{animation:ifloat 4.8s ease-in-out infinite}
+@keyframes ifloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.blink{animation:blink 4.8s linear infinite}
+@keyframes blink{0%,44%,50%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
+@media (prefers-reduced-motion:reduce){.p0,.h0{opacity:1!important}}`;
 
 // ---------- emote recipes ----------
 // Signature move per element for Hype; shared vocabulary everywhere else, colored and shaped per character.
@@ -218,7 +276,9 @@ function happySignature(c) {
 // Used by the Rewards spin art; Pack Pass emotes pass nothing and are unchanged.
 function emoteSvg(c, emote, fit, freeze = false) {
   const still = emote === "still"; // the starter icon's own face, no motion (locked spins)
-  const base = baseParts(still ? { ...c, strip: [] } : c);
+  const idle = emote.startsWith("idle-"); // Dec 4 2026 idle animations
+  const layered = emote === "idle-play" || emote === "idle-hype"; // starter face + expression layers
+  const base = baseParts(still ? { ...c, strip: [] } : idle && !layered ? { ...c, strip: [], blinkEyes: (c.strip || []).slice(0, 2) } : c);
   const cx = c.face.cx;
   let back = "", front = "", face = "", bodyCls = "", extraCss = "";
   const glitch = c.element === "crystal";
@@ -279,6 +339,43 @@ function emoteSvg(c, emote, fit, freeze = false) {
     }
     case "still":
       break;
+    // ---- Idle animations (Dec 4 2026, Trevor: "idle animations for each BitBot, choose between 3"). ----
+    // Calm loops that keep the BitBot's own face. Raster Latches don't blink (no separate eye marks).
+    // Playful (Trevor Dec 4: "more movement and facial expression"): looks around, giggles, winks.
+    // Faces are layers that take turns (f0 = its own face, which blinks). 6s loop.
+    case "idle-play": {
+      bodyCls = "iplay";
+      const own = c.raster ? "" : `<g class="blink" style="transform-origin:${cx}px ${c.face.eyeY}px">${base.face}</g>`;
+      const alt = (inner) => patch(c, true) + inner;
+      face = `<g class="fl p0">${own}</g>` +
+        `<g class="fl p1">${alt(eyes("side", c) + mouth("smile", c))}</g>` +
+        `<g class="fl p2">${alt(eyes("happy", c) + mouth("open", c) + blush(c))}</g>` +
+        `<g class="fl p3">${alt(eyes("wink", c) + mouth("smirk", c))}</g>`;
+      back = `<g class="pfx">${burst(c, { n: 4, ox: cx, oy: 120, dist: 96, cls: "twinkle", size: 0.8, delayStep: 0.6, shape: () => sparkle(c.colors.accent) })}</g>`;
+      extraCss = IDLE_CSS;
+      break;
+    }
+    // Hyped: gets pumped (>< eyes, open grin, three jumps with an element burst), then shades on and a cool nod.
+    case "idle-hype": {
+      bodyCls = "ihype";
+      const own = c.raster ? "" : `<g class="blink" style="transform-origin:${cx}px ${c.face.eyeY}px">${base.face}</g>`;
+      const alt = (inner) => patch(c, true) + inner;
+      face = `<g class="fl h0">${own}</g>` +
+        `<g class="fl h1">${alt(eyes("squint", c) + mouth("open", c))}</g>` +
+        `<g class="fl h2">${alt(eyes("shades", c) + mouth("smirk", c))}</g>`;
+      back = `<g class="hfx">${hypeSignature(c)}${burst(c, { n: 6, ox: cx, oy: 140, dist: 100, size: 1.3 })}</g>`;
+      extraCss = IDLE_CSS;
+      break;
+    }
+    case "idle-aura": { // floats while its element orbits around it and a glow pulses under its feet (no backdrop circle)
+      bodyCls = "ifloat";
+      const orbit = (i, back) => `<g transform="translate(${cx},150)"><g class="ox" style="animation-delay:-${(i * IDLE / 3).toFixed(2)}s"><g class="oy${back ? " ob" : ""}" style="animation-delay:-${(i * IDLE / 3).toFixed(2)}s"><g transform="scale(.95)">${PARTICLE[c.element](c)}</g></g></g></g>`;
+      back = `<ellipse class="glowp" cx="${cx}" cy="224" rx="52" ry="8" fill="${c.colors.rim}"/>` + [0, 1, 2].map((i) => orbit(i, true)).join("");
+      front = [0, 1, 2].map((i) => orbit(i, false)).join("") +
+        burst(c, { n: 3, ox: cx, oy: 130, dist: 92, cls: "twinkle", size: 0.6, delayStep: 0.9, shape: () => sparkle(c.colors.pop) });
+      extraCss = IDLE_CSS;
+      break;
+    }
     case "happy": {
       const h = happySignature(c);
       bodyCls = h.body;
@@ -411,7 +508,8 @@ function emoteSvg(c, emote, fit, freeze = false) {
 .bub,.dot,.shades,.glint{transform-box:fill-box;transform-origin:center}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}}
 ${extraCss}${freeze ? "\n*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}" : ""}`;
-  const bodyInner = `${base.body}${still ? "" : patch(c)}<g class="face">${face}</g>`;
+  const patchDefs = c.raster && layered ? patch(c).replace(/<rect[^>]*\/>$/, "") : "";
+  const bodyInner = `${base.body}${still || idle ? patchDefs : patch(c)}<g class="face">${face}</g>`;
   let bodyBlock = `<g class="body ${bodyCls}${ghost ? " ghost-a" : ""}">${bodyInner}</g>`;
   if (glitch && emote === "hype") {
     bodyBlock = `<g class="body ${bodyCls}"><g class="gl-r" style="filter:url(#tint-r)">${bodyInner}</g><g class="gl-c" style="filter:url(#tint-c)">${bodyInner}</g>${bodyInner}</g>`;
@@ -444,6 +542,12 @@ for (const c of CHARACTERS) {
     n++;
   }
 }
-console.log(`wrote ${n} emotes to ${OUT}`);
+// Idle animations (Dec 4 2026) + their still frames (reduced motion, lists).
+mkdirSync(IDLE_OUT, { recursive: true });
+for (const c of CHARACTERS) {
+  if (only.length && !only.includes(c.id)) continue;
+  for (const e of IDLES) writeFileSync(join(IDLE_OUT, `${c.id}-${e.id.slice(5)}.svg`), emoteSvg(c, e.id));
+}
+console.log(`wrote ${n} emotes to ${OUT} and idles to ${IDLE_OUT}`);
 }
 export { emoteSvg };

@@ -32,6 +32,17 @@ export const REVEAL_FX: Record<string, { element: string; colors: [string, strin
   phantab: { element: "ghost", colors: ["#C7B4FF", "#E3D8FF", "#FFFFFF"] },
   nimbyte: { element: "wind", colors: ["#6FD3FF", "#BFF0FF", "#FFFFFF"] },
   wyrmware: { element: "dragon", colors: ["#FF4D6D", "#FF8A5C", "#FFD24D"] },
+  // Wave 2 (Dec 4 2026)
+  bouldrive: { element: "earth", colors: ["#D4B483", "#E8CFA8", "#7CFF8A"] },
+  chirpix: { element: "sound", colors: ["#FF6FB5", "#FFB3DA", "#FFFFFF"] },
+  gloopix: { element: "toxic", colors: ["#A6FF3D", "#D4FF7A", "#C77DFF"] },
+  clickbug: { element: "bug", colors: ["#2FE0B0", "#8FF5E0", "#FF5C7A"] },
+  punchkard: { element: "fighting", colors: ["#6C83FF", "#FFB65C", "#FFFFFF"] },
+  gearbit: { element: "steel", colors: ["#9FB4CC", "#E3EAF5", "#4DE8FF"] },
+  noctix: { element: "night", colors: ["#DCD4FF", "#FFD86B", "#FFFFFF"] },
+  mindloop: { element: "psychic", colors: ["#E85CFF", "#F5A8FF", "#FFFFFF"] },
+  "latch-shadow": { element: "shadow", colors: ["#FF3D5A", "#FF7A8A", "#FFFFFF"] },
+  "latch-mythic": { element: "mythic", colors: ["#FFB65C", "#4057F5", "#FAF8F3"] },
 };
 
 const proUp = (tier: string | null | undefined) => tier === "pro" || tier === "ultimate";
