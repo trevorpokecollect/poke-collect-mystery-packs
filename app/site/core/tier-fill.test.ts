@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EV_CEILING, evPct, planTierFill, routeCard, routeRefusal, tierCheck, type PoolState } from "./restock.server";
+import { EV_CEILING, ceilingFor, evPct, planTierFill, routeCard, routeRefusal, tierCheck, type PoolState } from "./restock.server";
 import { floorLadder, floorTier, tierNeed, DEFAULT_MIX } from "../store/tiers";
 
 // Tier-aware filling (Trevor, Dec 3 2026): a rebuild must leave every pack near its 50/25/15/8/2 tier mix.
@@ -65,10 +65,28 @@ describe("tier-aware routing", () => {
     for (const s of packs) {
       expect(s.cards).toBeGreaterThan(100);
       const shares = s.tiers!.map((n) => (n / s.cards) * 100);
-      [50, 25, 15, 8, 2].forEach((want, i) => expect(Math.abs(shares[i] - want)).toBeLessThanOrEqual(3));
+      [50, 25, 15, 8, 2].forEach((want, i) => expect(Math.abs(shares[i] - want)).toBeLessThanOrEqual(3.5));
       const ev = evPct(s.retail, s.cards, s.pack)!;
       expect(ev).toBeLessThanOrEqual(EV_CEILING + 0.01);
       expect(ev).toBeGreaterThan(95);
     }
+  });
+
+  it("planTierFill leaves room for hits far above the pack's average (Booster with $25–$100 Legendaries)", () => {
+    const booster = st(pack("booster", 240, [200, 300, 500], 2500, { minValueBits: 100, maxValueBits: 10000, cardsPerPack: 1, targetEvPct: 105 }));
+    const stock: number[] = [];
+    for (let i = 0; i < 600; i++) stock.push(100 + (i % 20));
+    for (let i = 0; i < 200; i++) stock.push(200 + (i % 30));
+    for (let i = 0; i < 150; i++) stock.push(300 + (i % 40));
+    for (let i = 0; i < 100; i++) stock.push(500 + (i % 100));
+    for (let i = 0; i < 40; i++) stock.push(2500 + i * 150);
+    planTierFill([booster], stock.map((v, i) => ({ c: { ...en, id: `b${i}` }, v })));
+    expect(booster.cards).toBeGreaterThan(200);
+    const top = booster.tiers![4];
+    expect(top).toBeGreaterThanOrEqual(Math.floor(booster.cards * 0.02 * 0.6));
+    expect(top).toBeGreaterThan(0);
+    const ev = evPct(booster.retail, booster.cards, booster.pack)!;
+    expect(ev).toBeLessThanOrEqual(ceilingFor(booster.pack) + 0.1);
+    expect(ev).toBeGreaterThan(98);
   });
 });

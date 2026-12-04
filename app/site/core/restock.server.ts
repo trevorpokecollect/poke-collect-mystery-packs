@@ -560,8 +560,22 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
  * ceiling. A pack stops when no tier can take a card. Only packs with a full set of tier floors (routeFloors) and a
  * Target EV take part; the states are updated in place. Returns the cards planned per pack.
  */
+/** A pack holds room for hits when its cheapest top-tier card is at least this many times a card's share of the price. */
+const HIT_ROOM_RATIO = 8;
 export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c: C; v: number }[]) {
-  type Lane = { st: PoolState; floors: number[]; mix: ReturnType<typeof tierMix>; bands: { c: C; v: number; i: number }[][]; done: boolean };
+  type Lane = {
+    st: PoolState;
+    floors: number[];
+    mix: ReturnType<typeof tierMix>;
+    bands: { c: C; v: number; i: number }[][];
+    done: boolean;
+    /** Typical top-tier card: the median of the eligible top band. */
+    topAvg: number;
+    /** Set once due top-tier cards keep failing to fit (EV, caps): stop holding room for hits. */
+    noTop: boolean;
+    /** Picks in a row where a due top-tier card didn't fit. */
+    miss: number;
+  };
   const used = new Uint8Array(cards.length);
   const lanes: Lane[] = [];
   for (const st of states) {
@@ -574,7 +588,22 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
       if (x.v > 0 && !ruleBreak(p, x.c, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
     });
     st.tiers ??= floors.map(() => 0);
-    lanes.push({ st, floors, mix, bands, done: false });
+    // Typical hit: the median free top-tier card, but never more than the pack can afford once the other tiers sit at
+    // their lower quartiles (if even the cheapest hit can't be afforded, no room is held and hits only go in if they fit).
+    const q = (xs: number[], f: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length * f)] : 0);
+    const med = (xs: number[]) => q(xs, 0.5);
+    const top = floors.length - 1;
+    const per = p.priceBits / Math.max(p.cardsPerPack, 1);
+    // The fill favors the cheaper cards of each lower tier when room is held, so price them at the lower quartile.
+    const lowSpend = mix.slice(0, top).reduce((a, m, t) => a + (m.pct / 100) * (q(bands[t].map((x) => x.v), 0.25) || floors[t]), 0);
+    const afford = mix[top].pct > 0 ? ((evBand(p)!.aim / 100) * per - lowSpend) / (mix[top].pct / 100) : 0;
+    const tops = bands[top].map((x) => x.v).sort((a, b) => a - b);
+    const typical = Math.min(med(tops), afford);
+    // Only for packs whose cheapest hit is far above a card's share of the price (Booster: $25 hits on $2.40 a card).
+    // Elsewhere the plain closest-to-target pick already lands hits, and holding room would cost cards and EV.
+    const farHits = tops.length > 0 && tops[0] >= HIT_ROOM_RATIO * per;
+    const topAvg = farHits && typical >= tops[0] ? Math.max(typical, tops[0]) : 0;
+    lanes.push({ st, floors, mix, bands, done: false, topAvg, noTop: !topAvg, miss: 0 });
   }
   const plan = new Map<string, C[]>();
   for (let guard = 0; guard < cards.length + lanes.length; guard++) {
@@ -585,12 +614,27 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const p = st.pack;
     const { aim } = evBand(p)!;
     const per = p.priceBits / Math.max(p.cardsPerPack, 1);
-    const want = (aim / 100) * per * (st.cards + 1) - st.retail;
+    const topTier = mix.length - 1;
     const before = evPct(st.retail, st.cards, p);
+    // Room for the hits (Dec 3 2026: Booster needs real top cards): lower-tier picks aim under the target by the
+    // top-tier cards now due (its share so far minus what it has, while free top cards remain), at a typical top value.
+    // The room is sized to the hit that would go in next (the free top card nearest the typical value).
+    let nextTop = 0;
+    let topLeft = 0;
+    for (const x of lane.bands[topTier]) {
+      if (used[x.i]) continue;
+      topLeft++;
+      if (!nextTop || Math.abs(x.v - lane.topAvg) < Math.abs(nextTop - lane.topAvg)) nextTop = x.v;
+    }
+    const due = lane.noTop ? 0 : Math.min(topLeft, Math.max(0, (mix[topTier].pct / 100) * (st.cards + 1) - st.tiers![topTier]));
+    const lowWant = (aim / 100) * per * (st.cards + 1) - st.retail - due * nextTop;
     const order = mix.map((_, t) => t).sort((a, b) => (mix[b].pct / 100) * (st.cards + 1) - st.tiers![b] - ((mix[a].pct / 100) * (st.cards + 1) - st.tiers![a]));
     let pick: { c: C; v: number; i: number; t: number } | null = null;
     for (const t of order) {
       if ((mix[t].pct / 100) * (st.cards + 1) - st.tiers![t] < -TIER_SLACK) continue;
+      // A hit goes in only once a whole one is due, when the room held for it covers it.
+      if (!lane.noTop && t === topTier && st.cards > 0 && due < 1) continue;
+      const want = t === topTier && !lane.noTop ? nextTop : lowWant;
       for (const x of lane.bands[t]) {
         if (used[x.i]) continue;
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
@@ -599,6 +643,14 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
         if (!pick || Math.abs(x.v - want) < Math.abs(pick.v - want)) pick = { ...x, t };
       }
       if (pick) break;
+      // A due hit that doesn't fit yet: the lower tiers keep aiming under target until it does, but give up after
+      // about one top-tier share of picks (50 cards at 2%) so a pool never starves waiting for it.
+      if (t === topTier && due >= 1 && ++lane.miss > 100 / Math.max(mix[topTier].pct, 1)) lane.noTop = true;
+    }
+    if (pick?.t === topTier) lane.miss = 0;
+    if (!pick && !lane.noTop && due > 0) {
+      lane.noTop = true; // nothing fits while room is held: drop the room and try again at the plain target
+      continue;
     }
     if (!pick) {
       lane.done = true;
