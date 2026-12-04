@@ -75,12 +75,12 @@ export async function action({ request }: ActionFunctionArgs) {
     const shipped = await ship(request, customer, input);
     if (shipped instanceof Response) return shipped;
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
-    return json({ ...shipped, state: await storeState(db, fresh) });
+    return json({ ...shipped, state: await storeState(db, fresh, { fresh: true }) });
   }
   try {
     const result = await storeAction(db, customer, input);
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
-    return json({ ...result, state: await storeState(db, fresh) });
+    return json({ ...result, state: await storeState(db, fresh, { fresh: true }) });
   } catch (e) {
     return storeErrorResponse(e);
   }

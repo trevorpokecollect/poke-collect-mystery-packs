@@ -4,6 +4,7 @@
 // cached by browsers for a year, since a new file always gets a new URL. Unversioned files keep a 1-hour cache.
 // react-router-serve serves build/client with max-age=0, so every visit re-checked every image and font, and
 // Railway's CDN (Edge settings on app-site) could not keep them. Pages and API responses set their own headers.
+import cluster from "node:cluster";
 import path from "node:path";
 import url from "node:url";
 import express from "express";
@@ -31,7 +32,31 @@ export function createApp(build, buildModule) {
   return app;
 }
 
-if (import.meta.url === url.pathToFileURL(process.argv[1] || "").href) {
+/** SITE_WORKERS: Node processes per copy of the site (default 1). Node runs page code on one CPU core, so a
+ * copy with many vCPUs serves more visitors with a few workers. Each worker has its own database pool
+ * (DATABASE_URL connection_limit), so keep workers x copies x connection_limit under the database's limit
+ * unless DATABASE_URL points at the PgBouncer pooler. Exported for tests. */
+export function workerCount(env = process.env) {
+  const n = Number.parseInt(String(env.SITE_WORKERS ?? ""), 10);
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 16) : 1;
+}
+
+const isMain = import.meta.url === url.pathToFileURL(process.argv[1] || "").href;
+const workers = workerCount();
+if (isMain && workers > 1 && cluster.isPrimary) {
+  console.log(`[cardbit-site-serve] starting ${workers} workers`);
+  for (let i = 0; i < workers; i++) cluster.fork();
+  let stopping = false;
+  cluster.on("exit", (worker, code, signal) => {
+    if (stopping) return;
+    console.error(`[cardbit-site-serve] worker ${worker.process.pid} exited (${signal || code}); starting a new one`);
+    setTimeout(() => cluster.fork(), 1000);
+  });
+  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
+    stopping = true;
+    for (const w of Object.values(cluster.workers ?? {})) w?.process.kill(signal);
+  });
+} else if (isMain) {
   const buildPath = path.resolve(process.argv[2] || "build/server/index.js");
   const buildModule = await import(url.pathToFileURL(buildPath).href);
   const port = Number(process.env.PORT) || 3000;

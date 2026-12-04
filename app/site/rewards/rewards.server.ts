@@ -1,6 +1,7 @@
 // Rewards on the standalone site: Levels/XP, daily check-in, Latch & the BitBots icons, Daily Spins,
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
+import { memo } from "../core/memo.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { profileLinks } from "../engage/profiles.server";
 import { mailInPoints } from "../promos/mail-in.server";
@@ -133,7 +134,21 @@ export const alias = (customerId: string) =>
 /** Official Rules A2: the Program Period starts Fri Dec 4 2026, 5:00 PM CT (Trevor, Dec 3 2026). */
 export const PROGRAM_START = new Date("2026-12-04T23:00:00Z");
 
-export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | null, at = new Date()) {
+export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | null, at?: Date) {
+  // The ranking is the same for every visitor: shared for 15 s per copy of the site (launch load, Dec 4 2026).
+  // Only "you" (the viewer's own rank) is worked out per request. An explicit `at` (tests, staff tools) reads fresh.
+  const board = at ? await weeklyBoard(db, at) : await memo("rewards/weekly-board", { ttlMs: 15_000, maxStaleMs: 60_000 }, () => weeklyBoard(db, new Date()));
+  const mine = viewerId ? board.ranked.findIndex((r) => r.customerId === viewerId) : -1;
+  return {
+    start: board.start,
+    end: board.end,
+    prizes: board.prizes,
+    top: board.top.map(({ customerId, ...row }) => ({ ...row, you: customerId === viewerId })),
+    you: mine >= 0 ? { rank: mine + 1, score: board.ranked[mine].score } : null,
+  };
+}
+
+async function weeklyBoard(db: PrismaClient, at: Date) {
   const { start, end } = weekWindow(at);
   // Official Rules A2/D1: the first Week starts with the Program Period (launch), so spending before it
   // (staff tests) never counts. Mail-In points stay keyed by the Week's Monday start.
@@ -175,7 +190,6 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
     : [];
   // Pack Pass: frame for members, and an emote whose plan ended shows as the regular character right away.
   const tiers = await activeTiers(db, top.map((r) => r.customerId), at);
-  const mine = viewerId ? ranked.findIndex((r) => r.customerId === viewerId) : -1;
   const links = await profileLinks(db, top.map((r) => r.customerId)).catch(() => new Map<string, string>());
   const names = await displayNames(db, top.map((r) => r.customerId));
   return {
@@ -185,8 +199,8 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
     top: top.map((r, i) => {
       const p = profiles.find((x) => x.customerId === r.customerId);
       const tier = tiers.get(r.customerId)?.id ?? null;
-      return { rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, you: r.customerId === viewerId, profile: links.get(r.customerId) ?? null };
+      return { customerId: r.customerId, rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, profile: links.get(r.customerId) ?? null };
     }),
-    you: mine >= 0 ? { rank: mine + 1, score: ranked[mine].score } : null,
+    ranked,
   };
 }

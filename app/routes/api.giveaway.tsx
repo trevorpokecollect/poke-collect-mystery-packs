@@ -8,6 +8,7 @@ import { enterOrBonus } from "../giveaway/entries.server";
 import { customerView, promptView } from "../giveaway/service.server";
 import { SITE_GIVEAWAY_SHOP as shop, giveawayHeld, settleDueSiteRounds, subscribedToEmail } from "../site/promos/promos.server";
 import { gateApi } from "../site/waitlist/gate.server";
+import { throttle } from "../site/core/memo.server";
 
 const SAFE = /^(Enter today|Choose an|Your entry|Visit Whatnot|Confirm you|The daily|Email subscription)/;
 
@@ -19,7 +20,8 @@ async function handle(request: Request, mutate: boolean) {
   if (mutate && (!customer || request.method !== "POST")) return json({ error: "Sign in to enter." }, 403);
   if (mutate && !sameOriginJson(request)) return json({ error: "Use the giveaway page to enter." }, 415);
   try {
-    if (!mutate) await settleDueSiteRounds(db).catch(() => 0); // Lazy close; never blocks the window.
+    // Lazy close; never blocks the window. At most every 30 s per copy of the site (the giveaway clock job also settles).
+    if (!mutate) await throttle("giveaway/settle", 30_000, () => settleDueSiteRounds(db)).catch(() => 0);
     const held = customer ? await giveawayHeld(db, customer) : false;
     const prompt = new URL(request.url).searchParams.get("view") === "prompt";
     if (prompt && !mutate) {

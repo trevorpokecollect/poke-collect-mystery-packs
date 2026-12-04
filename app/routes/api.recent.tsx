@@ -8,6 +8,7 @@ import db from "../db.server";
 import { currentStaffCandidate } from "../site/core/auth.server";
 import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
+import { memo } from "../site/core/memo.server";
 import { demoPackPulls, latestHit, recentPulls } from "../site/store/store.server";
 
 /** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
@@ -32,7 +33,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" } });
   }
   // ?hit=1 adds latestHit: the newest Epic or Legendary pull, for the home page's Latest Hit tile.
-  const [pulls, hit] = await Promise.all([recentPulls(db, limit, pack), params.get("hit") === "1" ? latestHit(db) : Promise.resolve(undefined)]);
+  // Same feed for every visitor: one read per few seconds per copy of the site (launch load, Dec 4 2026).
+  const wantHit = params.get("hit") === "1";
+  const ttl = { ttlMs: 5_000, maxStaleMs: 15_000 };
+  const [pulls, hit] = await Promise.all([
+    memo(`recent/${Math.min(Math.max(Math.floor(limit) || 12, 1), 24)}/${pack ?? ""}`, ttl, () => recentPulls(db, limit, pack)),
+    wantHit ? memo("recent/latest-hit", ttl, () => latestHit(db)) : Promise.resolve(undefined),
+  ]);
   return new Response(JSON.stringify(hit === undefined ? { pulls } : { pulls, latestHit: hit }), {
     headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" },
   });

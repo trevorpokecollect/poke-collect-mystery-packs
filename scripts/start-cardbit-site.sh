@@ -28,5 +28,11 @@ fi
 export CARDBIT_SITE=on
 export DAILY_SCHEDULER=off
 # Same as `npm run docker-start` (migrations, then serve), with long browser caching for versioned assets.
-npm run setup
+# Connection pooler (PgBouncer, transaction mode): the app talks to the pooler through DATABASE_URL (with
+# ?pgbouncer=true), while migrations need a direct database session, so they run on DATABASE_DIRECT_URL when set.
+if [ -n "${DATABASE_DIRECT_URL:-}" ]; then
+  DATABASE_URL="$DATABASE_DIRECT_URL" npm run setup
+else
+  npm run setup
+fi
 exec node scripts/site/serve.mjs build/server/index.js

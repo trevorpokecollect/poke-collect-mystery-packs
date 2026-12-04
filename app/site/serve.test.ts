@@ -38,3 +38,14 @@ describe("cardbit.com static cache headers", () => {
     }
   });
 });
+
+describe("cardbit.com worker count", () => {
+  it("defaults to one process and caps SITE_WORKERS at 16", async () => {
+    const { workerCount } = await import("../../scripts/site/serve.mjs");
+    expect(workerCount({})).toBe(1);
+    expect(workerCount({ SITE_WORKERS: "abc" })).toBe(1);
+    expect(workerCount({ SITE_WORKERS: "1" })).toBe(1);
+    expect(workerCount({ SITE_WORKERS: "4" })).toBe(4);
+    expect(workerCount({ SITE_WORKERS: "99" })).toBe(16);
+  });
+});

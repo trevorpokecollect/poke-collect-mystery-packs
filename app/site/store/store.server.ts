@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient, SiteCopy, SiteCustomer } from "@prisma/clien
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
 import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
+import { forget, memo } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
@@ -98,17 +99,27 @@ export function copiesPerPrinting(pool: readonly { printingKey: string }[]) {
   return [...m.values()];
 }
 
-export async function storeState(db: PrismaClient, customer: SiteCustomer | null) {
+/** Shop catalog cache key prefix (forget(CATALOG_KEY) after a write that changes pools or the Card Shop). */
+export const CATALOG_KEY = "store/catalog";
+/** How long every visitor shares one catalog read (display only; paid actions re-read inside their transaction). */
+const CATALOG_TTL_MS = 5_000;
+
+/**
+ * Packs (pools, odds, restock history) and Card Shop singles: the same for every visitor, so one read serves
+ * everyone for a few seconds (Dec 4 2026 launch load). The returned object is shared: never mutate it.
+ */
+export function shopCatalog(db: PrismaClient) {
+  return memo(CATALOG_KEY, { ttlMs: CATALOG_TTL_MS, maxStaleMs: 15_000 }, () => loadShopCatalog(db));
+}
+
+async function loadShopCatalog(db: PrismaClient) {
   const [packs, pooled, forSale] = await Promise.all([
     db.sitePack.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
     // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
     db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: { createdAt: "asc" } }),
   ]);
-  const owned = customer
-    ? await db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } })
-    : [];
-  const prices = await pricesFor(db, [...pooled, ...forSale, ...owned].map(pk));
+  const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
   const restocks = await restockHistory(db, packs.map((p) => p.id));
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
@@ -154,10 +165,18 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // Tiers belong to pools only (pack pages, odds, pool contents, pack reveals), never to Shop Singles.
     .map(([k, g]) => ({ ...cardView(g.copy, prices.get(pk(g.copy)), k), tier: null, editionId: null, available: g.available }))
     .filter((c) => c.priceBits != null && c.priceBits > 0);
+  return { packViews, singles };
+}
 
+export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
+  // fresh: right after this customer's own purchase or Sell Back, so the reply shows the pool they just changed.
+  if (opts.fresh) forget(CATALOG_KEY);
+  const { packViews, singles } = await shopCatalog(db);
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
+  const owned = await db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } });
+  const prices = await pricesFor(db, owned.map(pk));
 
   const [openings, wants, ledger, shipments, balance] = await Promise.all([
     db.siteOpening.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 200 }),
