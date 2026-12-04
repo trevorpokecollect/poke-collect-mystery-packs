@@ -13,6 +13,7 @@
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
 import { settleFounding } from "../waitlist/waitlist.server";
+import { promoIneligibleEmail } from "../shipping/staff.server";
 import { activeRound, lockDesk, post, sha } from "../../giveaway/entries.server";
 import { drawWinners, snapshotHash } from "../../giveaway/draw";
 import { drawWindow, giveawayRegionOk, giveawayTotals, paidEntries, PRIZE, rulesLink, STATES } from "../../giveaway/rules";
@@ -197,10 +198,11 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
         const [people, marketing, customers] = await Promise.all([
           tx.cardbitGiveawayPerson.findMany({ where: { shop, customerId: { in: ids }, held: false } }),
           tx.siteMarketing.findMany({ where: { customerId: { in: ids } } }),
-          tx.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, frozenAt: true, closedAt: true } }),
+          tx.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, frozenAt: true, closedAt: true } }),
         ]);
         const subscribed = new Set(marketing.filter(emailOn).map((m) => m.customerId));
-        const active = new Set(customers.filter((c) => !c.frozenAt && !c.closedAt).map((c) => c.id));
+        // Staff can enter to test, but Official Rules A3 makes them ineligible: never drawn (Trevor, Dec 4 2026).
+        const active = new Set(customers.filter((c) => !c.frozenAt && !c.closedAt && !promoIneligibleEmail(c.email)).map((c) => c.id));
         // Official Rules A3 + B2/B3: everyone must be active, not held and outside the excluded states. Online
         // entries also need the Whatnot visit and email news at the drawing; Mail-In entries need neither.
         const allowed = people.filter((p) => active.has(p.customerId) && giveawayRegionOk(p.region));

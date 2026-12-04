@@ -1,6 +1,7 @@
 // Rewards on the standalone site: Levels/XP, daily check-in, Latch & the BitBots icons, Daily Spins,
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
+import { promoIneligibleEmail } from "../shipping/staff.server";
 import { profileLinks } from "../engage/profiles.server";
 import { mailInPoints } from "../promos/mail-in.server";
 import { displayNames } from "../engage/social/usernames.server";
@@ -152,9 +153,18 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   for (const r of refunds) if (totals.has(r.customerId)) totals.set(r.customerId, totals.get(r.customerId)! - r.delta);
   // Official Rules D2: 1,000 points per accepted Mail-In postcard logged this week.
   for (const [customerId, points] of await mailInPoints(db, start)) totals.set(customerId, (totals.get(customerId) ?? 0) + points);
+  // Official Rules A3: staff accounts never rank (Trevor, Dec 4 2026), so they can't take a prize place.
+  const scored = [...totals.keys()];
+  const staff = new Set(
+    scored.length
+      ? (await db.siteCustomer.findMany({ where: { id: { in: scored } }, select: { id: true, email: true } }))
+          .filter((c) => promoIneligibleEmail(c.email))
+          .map((c) => c.id)
+      : [],
+  );
   const ranked = [...totals]
     .map(([customerId, score]) => ({ customerId, score }))
-    .filter((r) => r.score > 0)
+    .filter((r) => r.score > 0 && !staff.has(r.customerId))
     .sort((a, b) => b.score - a.score || a.customerId.localeCompare(b.customerId));
   const top = ranked.slice(0, 25);
   const profiles = top.length

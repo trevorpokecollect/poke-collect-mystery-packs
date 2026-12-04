@@ -8,6 +8,7 @@ import {
   SITE_GIVEAWAY_SHOP as shop, confirmSms, joinEmail, leave, PromoError, requestSms, setSiteGiveaway,
   settleDueSiteRounds, siteFundEntries, subscribedToEmail, usPhone, voidSiteFundEntries, welcomeView,
 } from "./promos.server";
+import { promoIneligibleEmail } from "../shipping/staff.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -19,6 +20,18 @@ const wipe = async () => {
     await t.deleteMany({ where: { shop } });
   await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@promo.test" } } });
 };
+
+describe("promoIneligibleEmail", () => {
+  it("treats SITE_STAFF_EMAILS and company domains as staff", () => {
+    const env = { SITE_STAFF_EMAILS: "Helper@Gmail.com" } as NodeJS.ProcessEnv;
+    expect(promoIneligibleEmail("helper@gmail.com", env)).toBe(true);
+    expect(promoIneligibleEmail("trevor+test@poke-collect.com", env)).toBe(true);
+    expect(promoIneligibleEmail("Support@Cardbit.com", env)).toBe(true);
+    expect(promoIneligibleEmail("fan@notcardbit.com", env)).toBe(false);
+    expect(promoIneligibleEmail("fan@gmail.com", env)).toBe(false);
+    expect(promoIneligibleEmail(null, env)).toBe(false);
+  });
+});
 
 describe("usPhone", () => {
   it("accepts 10-digit US mobiles only", () => {
@@ -91,6 +104,28 @@ describe.skipIf(!url)("site promos", () => {
     expect(closed.participantCount).toBe(1);
     expect(await balanceOf(db, a.id)).toBe(200 + 10000);
     expect(await settleDueSiteRounds(db)).toBe(0);
+  });
+
+  it("lets staff enter to test but never draws them (Official Rules A3)", async () => {
+    process.env.SITE_STAFF_EMAILS = "a@promo.test";
+    try {
+      await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
+      for (const c of [a, b]) {
+        await enterOrBonus(db, c.id, { intent: "whatnot", adult: true, region: "TX" }, shop);
+        await enterOrBonus(db, c.id, { intent: "enter" }, shop);
+        await joinEmail(db, c, true);
+      }
+      expect(await customerView(db, a.id, true, shop)).toMatchObject({ entered: true }); // staff entry is recorded
+      const round = await activeRound(db as never, new Date(), shop);
+      await db.cardbitGiveawayRound.update({ where: { shop_day: { shop, day: round.day } }, data: { closesAt: new Date(Date.now() - 1000) } });
+      expect(await settleDueSiteRounds(db)).toBe(1);
+      const closed = await db.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } });
+      expect(closed.winnerId).toBe(b.id);
+      expect(closed.participantCount).toBe(1);
+      expect(await balanceOf(db, a.id)).toBe(200);
+    } finally {
+      delete process.env.SITE_STAFF_EMAILS;
+    }
   });
 
   it("adds 1 entry per 100 paid Cardbits only while entries are open, and voids them on refund", async () => {

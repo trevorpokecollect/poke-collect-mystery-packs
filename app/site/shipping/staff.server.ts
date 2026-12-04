@@ -23,6 +23,20 @@ export function staffEmails(env: NodeJS.ProcessEnv = process.env): Set<string> {
   );
 }
 
+/**
+ * Official Rules A3: employees can't win any promotion. Trevor (Dec 4 2026): staff accounts may enter to
+ * test, but are skipped in every drawing and ranking. Staff = SITE_STAFF_EMAILS, plus any account on a
+ * company email domain (Poke-Collect and Cardbit staff desks, test aliases like name+test@).
+ */
+export const STAFF_EMAIL_DOMAINS = ["poke-collect.com", "cardbit.com"] as const;
+export function promoIneligibleEmail(email: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  const e = (email ?? "").trim().toLowerCase();
+  if (!e) return false;
+  if (staffEmails(env).has(e)) return true;
+  const domain = e.slice(e.lastIndexOf("@") + 1);
+  return STAFF_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith("." + d));
+}
+
 export async function staffUser(
   request: Request,
   resolve: SessionResolver,
