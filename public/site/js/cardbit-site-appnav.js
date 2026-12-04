@@ -193,7 +193,7 @@
   // Desktop header (and any page header): swap the old one-color mask icons for the same set.
   function upgradeHeaderIcons() {
     for (const span of document.querySelectorAll('.cb-nav .cb-nav-icon:not(.cb-ic-host)')) {
-      const id = (span.className.match(/cb-nav-(packs|pokedex|chase|shop|help|pass)\b/) || [])[1];
+      const id = (span.className.match(/cb-nav-(packs|pokedex|chase|shop|help|partners|pass)\b/) || [])[1];
       if (!id) continue;
       span.classList.add('cb-ic-host');
       span.innerHTML = icon(id);

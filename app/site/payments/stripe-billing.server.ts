@@ -12,7 +12,7 @@
 //   the customer's default (from the page right away, and again from the webhook if the tab was closed).
 import type Stripe from "stripe";
 import type { PrismaClient, SiteSubscription } from "@prisma/client";
-import { siteStripe, siteStripeConfig, type SiteStripeConfig } from "./stripe-site.server";
+import { SITE_PAYMENT_METHODS, siteStripe, siteStripeConfig, type SiteStripeConfig } from "./stripe-site.server";
 import { ensurePassPrice } from "./stripe-subscriptions.server";
 import { SubscriptionError, TIERS, tierById, type Tier } from "../play/subscriptions.server";
 import { PLAN } from "../play/plan-brand";
@@ -157,7 +157,7 @@ export async function startCardUpdate(stripe: BillingStripe, s: SiteSubscription
       currency: "usd",
       customer: idOf(sub.customer)!,
       return_url: returnUrl,
-      allowed_payment_method_types: ["card", "link", "cashapp"],
+      allowed_payment_method_types: SITE_PAYMENT_METHODS,
       client_reference_id: s.customerId,
       metadata: { site: SITE, kind: CARD_KIND, customerId: s.customerId, subscription: sub.id },
       setup_intent_data: { metadata: { site: SITE, kind: CARD_KIND, customerId: s.customerId, subscription: sub.id } },
