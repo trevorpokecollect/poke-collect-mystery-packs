@@ -107,5 +107,83 @@
     });
   }
 
-  window.CardbitPay = Object.freeze({ mount, preload: () => { loadStripe().catch(() => {}); } });
+
+  /*
+   * Buy Cardbits sheet (Dec 5 2026): Apple Pay / Google Pay first, card form only when the shopper picks Card.
+   *   CardbitPay.sheet(root, pay, hooks) -> Promise<controller>
+   *     root:  holds [data-cbs-express] (wallet button), [data-cbs-card] (card form) and the card Pay button [data-cbs-pay]
+   *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid(), onWallets(names[]), checkWallet(billing) -> error|null, onChange(session) }
+   *     controller: { update(fn) runs fn (a server call that changes the Checkout Session) through runServerUpdate,
+   *                   showCard() mounts the card form once, total() }
+   * The amount can change while the buttons stay mounted: the server updates the same Checkout Session.
+   */
+  async function sheet(root, pay, h) {
+    const button = root.querySelector('[data-cbs-pay]');
+    let actions = null, sdk, card = null;
+    const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); };
+    try {
+      const Stripe = await loadStripe();
+      sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
+      const loaded = await sdk.loadActions();
+      if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Checkout Could Not Start. Please Try Again.');
+      actions = loaded.actions;
+    } catch (e) { fail(e.message); h.onWallets([]); return null; }
+    if (!h.active()) return null;
+    try { sdk.on?.('change', s => { try { h.onChange?.(s); } catch {} }); } catch {}
+    const confirm = opts => {
+      const session = actions.getSession();
+      if (!session?.total?.total?.amount) throw new Error('Checkout total unavailable');
+      return actions.confirm({ ...opts, redirect: 'if_required' });
+    };
+    const finish = result => {
+      if (result?.type === 'success') { h.onPaid(); return; }
+      fail(result?.error?.message || FAILED);
+    };
+    // One big wallet button (Apple Pay on iPhone/Safari, Google Pay on Android/Chrome). Link and Cash App Pay stay in the card form.
+    const exp = sdk.createExpressCheckoutElement({
+      buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
+      layout: { maxColumns: 1, maxRows: 1, overflow: 'never' },
+      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', klarna: 'never', amazonPay: 'never', paypal: 'never' },
+    });
+    exp.on('ready', e => {
+      const a = e.availablePaymentMethods || {};
+      h.onWallets(['applePay', 'googlePay'].filter(k => a[k]));
+    });
+    exp.on('loaderror', () => h.onWallets([]));
+    exp.on('confirm', async event => {
+      if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
+      // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
+      const problem = h.checkWallet?.(event.billingDetails || null);
+      if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
+      h.setError(''); h.setBusy(true);
+      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
+    });
+    exp.mount(root.querySelector('[data-cbs-express]'));
+    button?.addEventListener('click', async e => {
+      e.preventDefault();
+      if (h.isBusy() || !actions || !card) return;
+      h.setError(''); h.setBusy(true);
+      try { finish(await confirm({})); }
+      catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
+    });
+    return {
+      showCard() {
+        if (card) return;
+        const host = root.querySelector('[data-cbs-card]');
+        card = sdk.createPaymentElement({ layout: { type: 'accordion', radios: 'always', spacedAccordionItems: true, defaultCollapsed: false } });
+        card.on('ready', () => { host.querySelector('[data-cbx-loading]')?.remove(); if (button) button.disabled = false; });
+        card.on('loaderror', e => { host.querySelector('[data-cbx-loading]')?.remove(); card = null; fail(e.error?.message || 'The Secure Card Form Could Not Load. Please Try Again.'); });
+        card.mount(host);
+      },
+      async update(fn) {
+        const r = await actions.runServerUpdate(fn);
+        if (r?.type === 'error') throw new Error(r.error?.message || 'That Amount Couldn’t Be Set. Please Try Again.');
+        return actions.getSession();
+      },
+      session: () => actions.getSession(),
+    };
+  }
+
+  window.CardbitPay = Object.freeze({ mount, sheet, preload: () => { loadStripe().catch(() => {}); } });
 })();

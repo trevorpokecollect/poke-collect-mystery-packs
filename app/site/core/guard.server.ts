@@ -73,7 +73,7 @@ const STORE_ACTION: Record<string, GuardAction | undefined> = { open: "pack", "o
 
 /** Per-customer limit for a storefront action (open, buy, buyback, ship). Other actions pass. */
 export async function assertRate(customerId: string, action: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()) {
-  const g = STORE_ACTION[action] ?? (action === "topup" ? "topup" : undefined);
+  const g = STORE_ACTION[action] ?? (action === "topup" || action === "topup-amount" ? action : undefined);
   if (!g) return;
   if (!(await takeToken(`c:${customerId}:${g}`, RATE_LIMITS[g], now)))
     refuse(new GuardRefused("rate_limited", "You're going a little fast. Wait a minute and try again."), env);

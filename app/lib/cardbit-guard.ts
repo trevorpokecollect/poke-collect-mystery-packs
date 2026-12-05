@@ -13,6 +13,7 @@ export type GuardAction =
   | "ship-cancel"
   | "spark-shop"
   | "topup"
+  | "topup-amount"
   | "giveaway";
 
 /**
@@ -38,6 +39,8 @@ export const RATE_LIMITS: Record<GuardAction, { perMinute: number; perHour: numb
   "ship-cancel": { perMinute: 5, perHour: 20 },
   "spark-shop": { perMinute: 10, perHour: 120 },
   topup: { perMinute: 5, perHour: 20 },
+  // Buy Cardbits sheet: changing the amount or promo on an open checkout (keypad taps are debounced).
+  "topup-amount": { perMinute: 40, perHour: 400 },
   giveaway: { perMinute: 10, perHour: 60 },
 };
 

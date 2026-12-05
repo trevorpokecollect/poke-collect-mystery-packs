@@ -61,6 +61,46 @@ export function siteStripe(config: SiteStripeConfig) {
   return client.stripe;
 }
 
+/** The one line item of a top-up session: the Cardbits (with any bonus) at the pre-tax price. Shared by session
+ *  create and the Buy Cardbits sheet's amount change, so both describe the purchase the same way. */
+export function topupLineItem(t: Pick<SiteTopup, "cents" | "baseBits" | "bonusBits" | "kind">, taxed: boolean, env: Env = process.env) {
+  const total = t.baseBits + t.bonusBits;
+  const gift = t.kind === "GIFT";
+  return {
+    quantity: 1,
+    price_data: {
+      currency: "usd",
+      unit_amount: t.cents,
+      product_data: {
+        name: gift ? `Cardbits Gift Card (${total.toLocaleString("en-US")} Cardbits)` : `${total.toLocaleString("en-US")} Cardbits`,
+        description: gift ? "Emailed to your recipient. Gift cards are final sale." : "Cardbits are final sale.",
+        ...(taxed ? { tax_code: topupTaxCode(env) } : {}),
+      },
+      ...(taxed ? { tax_behavior: "exclusive" as const } : {}),
+    },
+  };
+}
+
+/**
+ * Buy Cardbits sheet (Dec 5 2026): the shopper changed the amount or promo code after the payment buttons loaded.
+ * The open Checkout Session gets the new line item (Stripe Tax recomputes any tax), so Apple Pay / Google Pay and
+ * the card form charge the new total without a new session. Call with the SiteTopup already updated inside the
+ * caller's transaction, so a Stripe failure rolls the row back too. Returns what the shopper now pays.
+ */
+export async function updateStripeTopupSession(stripe: Pick<Stripe, "checkout">, sessionId: string, t: SiteTopup, env: Env = process.env) {
+  const s = await stripe.checkout.sessions.update(sessionId, { line_items: [topupLineItem(t, taxesTopup(t.billingState, env), env)] });
+  const taxCents = s.total_details?.amount_tax ?? 0;
+  return { totalCents: s.amount_total ?? t.cents + taxCents, taxCents };
+}
+
+/** Whether an open elements session can still take an amount change for this top-up, and its 3-D Secure setting. */
+export async function openTopupSession(stripe: Pick<Stripe, "checkout">, sessionId: string, topupId: string) {
+  if (!/^cs_(test|live)_\w+$/.test(sessionId)) return null;
+  const s = await stripe.checkout.sessions.retrieve(sessionId);
+  if (s.metadata?.topupId !== topupId || s.status !== "open" || s.payment_status !== "unpaid" || s.ui_mode !== "elements") return null;
+  return { threeDS: (s.payment_method_options?.card?.request_three_d_secure ?? "automatic") as string };
+}
+
 export async function createStripeCheckout(
   stripe: Pick<Stripe, "checkout"> & Partial<Pick<Stripe, "customers">>,
   t: SiteTopup,
@@ -70,7 +110,6 @@ export async function createStripeCheckout(
   ui: CheckoutUi = "hosted",
   env: Env = process.env,
 ): Promise<CheckoutStart> {
-  const total = t.baseBits + t.bonusBits;
   const gift = t.kind === "GIFT";
   const meta = { topupId: t.id, customerId: t.customerId, site: "cardbit-site", ...(gift ? { kind: "gift_card" } : {}) };
   // Sales tax (Alabama only, SITE_TAX_STATES): Stripe Tax adds state + local tax on top of the package price from
@@ -89,21 +128,7 @@ export async function createStripeCheckout(
     {
       mode: "payment",
       ...who,
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            unit_amount: t.cents,
-            product_data: {
-              name: gift ? `Cardbits Gift Card (${total.toLocaleString("en-US")} Cardbits)` : `${total.toLocaleString("en-US")} Cardbits`,
-              description: gift ? "Emailed to your recipient. Gift cards are final sale." : "Cardbits are final sale.",
-              ...(taxed ? { tax_code: topupTaxCode(env) } : {}),
-            },
-            ...(taxed ? { tax_behavior: "exclusive" as const } : {}),
-          },
-        },
-      ],
+      line_items: [topupLineItem(t, taxed, env)],
       ...(taxed ? { automatic_tax: { enabled: true } } : {}),
       ...(ui === "elements"
         ? { ui_mode: "elements" as const, return_url: urls.success, billing_address_collection: "auto" as const }

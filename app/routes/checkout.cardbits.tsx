@@ -9,7 +9,7 @@ import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink, topupPackage } from "../site/payments/coinflow.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../site/play/limits.server";
-import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, topupProvider } from "../site/payments/stripe-site.server";
+import { createStripeCheckout, embeddedCheckout, openTopupSession, siteStripe, siteStripeConfig, topupProvider, updateStripeTopupSession } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
@@ -110,14 +110,30 @@ export async function action({ request }: ActionFunctionArgs) {
   const returnTo = earlyReturn(request, String(fd.get("return_to") || "/"));
   const g = await guard(request, String(fd.get("amount") || ""), returnTo);
   if (g.res) return asJson ? json({ error: g.problem.error, code: g.problem.code }, g.problem.status) : g.res;
-  const state = String(fd.get("state") || "").trim().toUpperCase();
-  const zip = String(fd.get("zip") || "").trim();
+  if (asJson && fd.get("intent") === "amount") return changeAmount(request, fd, g.customer, g.amount);
+  let state = String(fd.get("state") || "").trim().toUpperCase();
+  let zip = String(fd.get("zip") || "").trim();
   const deviceId = String(fd.get("device_id") || "").slice(0, 200) || null;
   const promoRaw = String(fd.get("promo") || "").slice(0, 64);
   const again = (error: string, status = 400, code?: string) =>
     asJson ? json({ error, ...(code ? { code } : {}) }, status) : htmlResponse(form({ amount: g.amount, returnTo, state, zip, promo: promoRaw, error }), status);
   const go = (location: string) => (asJson ? json({ redirect: location }) : new Response(null, { status: 303, headers: { Location: location } }));
-  if (!/^\d{5}$/.test(zip)) return again("Enter a 5-digit ZIP code.");
+  // Buy Cardbits sheet (Dec 5 2026): no typing before Apple Pay / Google Pay. The sheet sends the state the shopper
+  // used last time, or none, and then the state comes from their connection (the same IP lookup the region check
+  // already runs). If the connection can't place them, the sheet asks for the state. ZIP is only needed where top-ups
+  // are taxed (Stripe Tax finds the local rate from it); elsewhere the wallet or card form supplies the billing ZIP.
+  let stateFromIp = false;
+  if (asJson && !state) {
+    const geo = geoLookupFor(g.customer.email);
+    const ipNow = clientIp(request);
+    const found = geo && ipNow ? await geo(ipNow).catch(() => null) : null;
+    const region = found?.country === "US" ? String(found.region || "").toUpperCase() : "";
+    if (!US_STATES.has(region)) return json({ error: "Choose Your Billing State.", code: "state" }, 400);
+    state = region;
+    stateFromIp = true;
+  }
+  if (asJson && !zip && !taxesTopup(state)) zip = "";
+  else if (!/^\d{5}$/.test(zip)) return asJson && taxesTopup(state) ? json({ error: `Enter Your ${STATE_NAMES[state] ?? state} Billing ZIP Code for Sales Tax.`, code: "zip", state }, 400) : again("Enter a 5-digit ZIP code.");
   // Taxed states (Alabama): the ZIP must be in that state, since Stripe Tax finds the local rate from it, and the
   // top-up must go through Stripe (the only processor with tax wired).
   if (taxesTopup(state)) {
@@ -205,6 +221,10 @@ export async function action({ request }: ActionFunctionArgs) {
             taxCents: start.taxCents ?? 0,
             taxLabel: start.taxCents ? `${STATE_NAMES[state] ?? state} Sales Tax` : null,
             bits: p.baseBits + p.bonusBits,
+            amount: p.baseBits,
+            promo: topup.promoCode,
+            state,
+            stateFromIp,
           },
         });
       return go(start.url!);
@@ -219,5 +239,87 @@ export async function action({ request }: ActionFunctionArgs) {
   } catch (e) {
     if (e instanceof CoinflowError) return again(e.message, 502);
     throw e;
+  }
+}
+
+/**
+ * Buy Cardbits sheet: the shopper changed the amount (presets / keypad) or the promo code while Apple Pay, Google Pay
+ * and the card form were already loaded. Updates the same PENDING top-up and its open Stripe session together, under
+ * the same per-customer lock and checks as a new top-up, so the one-tap buttons always charge what the sheet shows.
+ * Answers {restart: true} when the session can't be changed (paid, expired, different 3-D Secure rule): the sheet
+ * then starts a fresh checkout for the new amount.
+ */
+async function changeAmount(request: Request, fd: FormData, customer: { id: string; email: string; createdAt: Date }, amount: number) {
+  const topupId = String(fd.get("topup") || "");
+  const sessionId = String(fd.get("session") || "");
+  const promoRaw = String(fd.get("promo") || "").slice(0, 64);
+  const restart = () => json({ restart: true });
+  const config = siteStripeConfig();
+  if (!config || topupProvider() !== "stripe" || !embeddedCheckout(config) || !topupId) return restart();
+  try {
+    await assertRate(customer.id, "topup-amount");
+  } catch (e) {
+    if (e instanceof GuardRefused) return json({ error: e.message }, e.status);
+    throw e;
+  }
+  const current = await db.siteTopup.findFirst({ where: { id: topupId, customerId: customer.id, status: "PENDING", provider: "stripe", kind: "CARDBITS" } });
+  if (!current) return restart();
+  const stripe = siteStripe(config);
+  const open = await openTopupSession(stripe, sessionId, current.id).catch(() => null);
+  if (!open || open.threeDS !== (await threeDSecureFor(db, customer, amount))) return restart();
+  const pkg = topupPackage(amount)!;
+  try {
+    await quotePromo(db, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
+  } catch (e) {
+    if (e instanceof PromoCodeError) return json({ error: e.message, code: "promo" }, 400);
+    throw e;
+  }
+  try {
+    const out = await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-topup:${customer.id}`}, 0))::text`;
+        const t = await tx.siteTopup.findFirst({ where: { id: current.id, status: "PENDING" } });
+        if (!t) return null;
+        await assertNotPaused(tx, customer.id);
+        await assertWithinLimits(tx, customer.id, "topup", pkg.cents);
+        await assertTopupAllowed(tx, customer, pkg.cents);
+        let p = { ...pkg };
+        const promo = await quotePromo(tx, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
+        if (promo) {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-promo:${promo.code}`}, 0))::text`;
+          await quotePromo(tx, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
+          await releasePendingUses(tx, promo.code, customer.id);
+          p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
+        }
+        const updated = await tx.siteTopup.update({
+          where: { id: t.id },
+          data: { baseBits: p.baseBits, bonusBits: p.bonusBits, cents: p.cents, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0 },
+        });
+        // Stripe last: if it fails, the row rolls back and the sheet keeps the old amount.
+        const totals = await updateStripeTopupSession(stripe, sessionId, updated);
+        return { updated, totals };
+      },
+      { timeout: 20000 },
+    );
+    if (!out) return restart();
+    const { updated, totals } = out;
+    return json({
+      updated: {
+        topupId: updated.id,
+        cents: totals.totalCents,
+        subtotalCents: updated.cents,
+        taxCents: totals.taxCents,
+        taxLabel: totals.taxCents ? `${STATE_NAMES[updated.billingState] ?? updated.billingState} Sales Tax` : null,
+        bits: updated.baseBits + updated.bonusBits,
+        amount: updated.baseBits,
+        promo: updated.promoCode,
+      },
+    });
+  } catch (e) {
+    if (e instanceof PlayPaused || e instanceof LimitReached) return json({ error: e.message, code: e.code }, 403);
+    if (e instanceof GuardRefused) return json({ error: e.message, code: e.code }, e.status);
+    if (e instanceof PromoCodeError) return json({ error: e.message, code: "promo" }, 400);
+    console.error("[site] stripe amount change failed", (e as Error).message);
+    return json({ error: "That Amount Couldn't Be Set. Please Try Again." }, 502);
   }
 }
