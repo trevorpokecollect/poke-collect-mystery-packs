@@ -146,7 +146,7 @@ const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</sp
 function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px") {
   if (!primary && !secondary) return "";
   const p = primary
-    ? `<td class="btn stack" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${esc(primary.label)}</a></td>`
+    ? `<td class="btn stack" bgcolor="${BRAND.kicker}" style="border-radius:14px;background:${BRAND.kicker};border:2px solid ${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:13px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${esc(primary.label)}</a></td>`
     : "";
   const gap = primary && secondary ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : "";
   const s = secondary
@@ -168,17 +168,21 @@ ${p.cta ? buttons(undefined, p.cta) : ""}
 
 function footer(base: string, footnote?: string, noPromo = false) {
   const icon = (href: string, file: string, alt: string) =>
-    `<td style="padding:0 7px"><a href="${href}"><img src="${img(base, file)}" width="26" height="26" alt="${alt}" style="width:26px;height:26px"></a></td>`;
+    `<td style="padding:0 7px"><a href="${href}"><img src="${img(base, file)}" width="36" height="36" alt="${alt}" style="width:36px;height:36px"></a></td>`;
   const link = (href: string, label: string) => `<a href="${href}" style="color:${BRAND.label};text-decoration:underline">${label}</a>`;
   return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
 <div style="font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};margin-bottom:12px">Find Cardbit Online</div>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord.png", "Discord")}</tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram-badge.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook-badge.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord-badge.png", "Discord")}</tr></table>
 ${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b></a></td></tr></table>
 <p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
 <p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
 <p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${BRAND.muted}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</p>
 </td></tr>`;
 }
+
+// Primary buttons are a dark teal fill with a cyan border and cyan text, not solid cyan with dark text:
+// Gmail on iPhone in dark mode re-colors dark emails, which erased the solid button's label (Dec 5 2026).
+// The logo and social icons sit on their own dark badges baked into the image for the same reason.
 
 // Up to five real card pictures in a row on the teal glow, sized so they fit a phone.
 function showcase(cards: { image: string; title: string; href: string }[]) {
@@ -220,7 +224,7 @@ a{color:${BRAND.cobalt}}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-dark.png")}" width="140" height="28" alt="cardbit" style="width:140px;height:28px"></a></td>
+<td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-badge.png")}" width="164" height="44" alt="cardbit" style="width:164px;height:44px"></a></td>
 <td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;text-decoration:none">Visit Cardbit</a></td>
 </tr></table></td></tr>
 <tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -503,14 +507,14 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           // Same line for every delivery, no reward, no "how was it?" step first (Trustpilot + FTC rules).
           panels: [
             {
-              title: "How Did We Do?",
-              sub: "An honest review on Trustpilot, good or bad, helps other collectors.",
-              cta: { label: "Review Us On Trustpilot", href: review },
+              title: "Share Your Cardbit Experience",
+              sub: "We'd love to hear how it went! A quick review on Trustpilot helps other collectors find Cardbit and means a lot to our small team.",
+              cta: { label: "Write A Review On Trustpilot", href: review },
             },
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nHow did we do? An honest review on Trustpilot, good or bad, helps other collectors: ${review}${tf}`,
+        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nShare your Cardbit experience: we'd love to hear how it went! A quick review on Trustpilot helps other collectors find Cardbit and means a lot to our small team: ${review}${tf}`,
       };
     }
     case "plan_payment": {
