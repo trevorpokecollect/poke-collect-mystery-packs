@@ -836,11 +836,28 @@
       '<ul class="cbm-chips"><li class="cbm-chip"><b data-member-streak>0</b><span data-member-streak-label>Day Streak</span></li><li class="cbm-chip cbm-spins"><b data-member-spins>0</b><span>Spins Ready</span></li>'+lvl+'</ul>'+
       '<a class="cbm-go" href="/rewards">Daily Rewards'+icon('arrow',14)+'</a></div></section>';
   }
+  /* SITE: Promotions strip between Live Pulls and Shop Packs (Trevor, Dec 4 2026). Tiles come from the server
+     (data-promos on #cardbit-store, app/site/promos/strip.ts) so a promo shows or hides with its own switch. */
+  function promoStrip() {
+    if (!site()) return '';
+    let list = [];
+    try { list = JSON.parse(root.dataset.promos || '[]'); } catch { list = []; }
+    list = (Array.isArray(list) ? list : []).filter(p => p && p.title).slice(0, 4);
+    if (!list.length) return '';
+    return '<section class="cbx-promos" aria-label="Promotions"><ul class="cbx-promo-list" style="--cbx-count:'+list.length+'">'+list.map(p => {
+      const art = '<span class="cbx-promo-art" aria-hidden="true">'+(p.art ? '<img src="'+esc(p.art)+'" alt="" loading="lazy" decoding="async">' : '')+
+        (p.badge ? '<b class="cbx-promo-badge">'+esc(p.badge)+'</b>' : '')+'</span>';
+      const copy = '<span class="cbx-promo-copy">'+(p.kicker ? '<em>'+esc(p.kicker)+'</em>' : '')+'<strong>'+esc(p.title)+'</strong><small>'+esc(p.text || '')+'</small></span>';
+      const tail = p.href ? '<span class="cbx-promo-go">'+esc(p.cta || 'Learn More')+icon('arrow',14)+'</span>' : '<span class="cbx-promo-soon">'+esc(p.cta || 'Coming Soon')+'</span>';
+      const kind = String(p.kind || '').replace(/[^a-z0-9-]/gi, '');
+      return '<li class="cbx-promo cbx-promo-'+kind+'">'+(p.href ? '<a href="'+esc(p.href)+'">'+art+copy+tail+'</a>' : '<div>'+art+copy+tail+'</div>')+'</li>';
+    }).join('')+'</ul></section>';
+  }
   function home() {
     const counter = shelfOrder();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
-    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE */(site() ? pullFeed() : '')+
+    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE */(site() ? pullFeed()+promoStrip() : '')+
       '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
