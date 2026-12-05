@@ -680,7 +680,7 @@ export async function metrics(db: PrismaClient, input: { from?: unknown; to?: un
         WHERE NOT o.demo AND o."createdAt" >= ${r.start} AND o."createdAt" < ${r.end} AND ${notStaff(Prisma.sql`o."customerId"`, ids)}
       ),
       c AS (
-        SELECT c.id, c."openingId", ${value} v FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey"
+        SELECT c.id, c."openingId", ${value} v FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g'))
         WHERE c."openingId" IN (SELECT id FROM o)
       ),
       b AS (SELECT l.ref, sum(l.delta) bits FROM "SiteLedger" l WHERE l.kind = 'BUYBACK' AND l.ref IN (SELECT id FROM c) GROUP BY l.ref)
@@ -691,7 +691,7 @@ export async function metrics(db: PrismaClient, input: { from?: unknown; to?: un
       GROUP BY o."packId" ORDER BY bits DESC`,
     db.$queryRaw<{ tier: string | null; n: bigint; value: bigint }[]>`
       SELECT c."pulledTier" tier, count(*) n, coalesce(sum(${value}), 0) value
-      FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey"
+      FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g'))
       JOIN "SiteOpening" o ON o.id = c."openingId"
       WHERE NOT o.demo AND o."createdAt" >= ${r.start} AND o."createdAt" < ${r.end} AND ${notStaff(Prisma.sql`o."customerId"`, ids)}
       GROUP BY 1 ORDER BY value DESC`,
@@ -703,12 +703,12 @@ export async function metrics(db: PrismaClient, input: { from?: unknown; to?: un
              (SELECT max("liveAt") FROM "SiteRestock" s WHERE s."packId" = p.id AND s.status = 'LIVE') live_at
       FROM "SitePack" p
       LEFT JOIN "SiteCopy" c ON c."packId" = p.id AND c.status = 'POOLED' AND NOT c.demo
-      LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey"
+      LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g'))
       WHERE p.kind = 'pack'
       GROUP BY p.id ORDER BY p.active DESC, p."sortOrder", p.title`,
     db.$queryRaw<{ status: string; n: bigint; value: bigint; holders: bigint }[]>`
       SELECT c.status, count(*) n, coalesce(sum(${value}), 0) value, count(DISTINCT c."ownerId") holders
-      FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey"
+      FROM "SiteCopy" c LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g'))
       WHERE NOT c.demo AND c.status IN ('VAULTED', 'SHIP_LOCKED', 'FOR_SALE', 'DRAFT') AND (c."ownerId" IS NULL OR ${ns('c."ownerId"')})
       GROUP BY 1`,
     db.$queryRaw<{ n: bigint; cards: bigint; fee_cents: bigint; fee_bits: bigint; postage: bigint; labeled: bigint; shipped: bigint; delivered: bigint; avg_hours: number | null }[]>`

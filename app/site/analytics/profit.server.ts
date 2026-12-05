@@ -159,7 +159,7 @@ export async function profit(db: PrismaClient, input: { from?: unknown; to?: unk
     copyIds.length
       ? db.$queryRaw<{ id: string; demo: boolean; retail: number | null }[]>`
           SELECT c.id, c.demo, coalesce(c."retailBits", sp."retailBits") retail FROM "SiteCopy" c
-          LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" WHERE c.id = ANY(${copyIds}::text[])`
+          LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g')) WHERE c.id = ANY(${copyIds}::text[])`
       : Promise.resolve([]),
     openingIds.length ? db.siteOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, packId: true } }) : Promise.resolve([]),
     db.sitePack.findMany({ select: { id: true, title: true, kind: true } }),
