@@ -42,5 +42,15 @@
    "<li>treat any remaining shortfall as an amount you owe Cardbit.</li>\n</ol>",
    "<li>treat any remaining shortfall as an amount you owe Cardbit.</li>\n</ol>\n<p><strong>Gift cards.</strong> If the payment for a Cardbits Gift Card is disputed or reversed, the gift card is canceled if it hasn&rsquo;t been redeemed. If it has been redeemed, steps 1, 2 and 4 apply to the account that redeemed it and step 3 applies to the buyer&rsquo;s account, and the account that redeemed it may be reviewed.</p>"
   ]
+ ],
+ "cardbit-storefront.js": [
+  [
+   "<span>Partners</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\"",
+   "<span>Partners</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink\" href=\"/gift-cards\"><span class=\"cb-nav-icon cb-nav-gift-cards\" aria-hidden=\"true\"></span><span>Gift Cards</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\""
+  ],
+  [
+   "<a href=\"/cardbits\">Buy Cardbits</a><a href=\"/help#hiw-sell-own\">",
+   "<a href=\"/cardbits\">Buy Cardbits</a><a href=\"/gift-cards\">Gift Cards</a><a href=\"/help#hiw-sell-own\">"
+  ]
  ]
 }
