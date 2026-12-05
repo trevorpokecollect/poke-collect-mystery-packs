@@ -374,7 +374,6 @@
   /* ---------- Free Welcome Pack (Dec 5 2026, preview; server switch SITE_WELCOME_PACK) ---------- */
   // A banner at the top of the storefront while the signed-in account still has its free pack. The server picks a
   // random pack from the lineup (store action "welcome-open") and it opens like any other pack.
-  let welcomeBusy = false;
   function welcomeBanner() {
     const root = store(), s = liveState();
     const old = root?.querySelector('[data-cbw-pack]');
@@ -387,29 +386,212 @@
     const box = document.createElement('section');
     box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
     box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
-      '<p>Open One Free Pack on Us. We Pick It at Random From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
+      '<p>Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
       '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
-      '<button type="button" class="cb-primary" data-cbw-open>Open My Free Pack</button>';
+      '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>';
     main.prepend(box);
   }
-  document.addEventListener('click', async e => {
-    const b = e.target.closest?.('[data-cbw-open]');
-    if (!b || welcomeBusy) return;
-    const ctx = window.CardbitStoreContext;
-    welcomeBusy = true; b.disabled = true; b.textContent = 'Opening…';
-    const err = b.closest('[data-cbw-pack]')?.querySelector('[data-cbw-err]');
-    let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
-    try {
-      const r = await window.CardbitStore.action({ action: 'welcome-open', requestId: req });
-      if (r?.state) ctx?.setState?.(r.state);
-      welcomeBusy = false;
-      if (r?.openingId) { ctx?.go?.('openings/' + encodeURIComponent(r.openingId) + '/reveal'); return; }
-      ctx?.render?.();
-    } catch (x) {
-      welcomeBusy = false; b.disabled = false; b.textContent = 'Open My Free Pack';
-      if (err) err.textContent = x?.message || 'This Could Not Be Opened. Try Again.';
+  /* ---------- Spin For Your Free Pack (Trevor, Dec 5 2026: "It should be a spinner when someone signs up") ----------
+   * A window with a reel of every pack on sale. Spin asks the server FIRST (action "welcome-open": it picks the pack,
+   * draws the cards and stores the opening), and the reel then slows onto the pack the server picked. The reel is only
+   * a picture of that stored result: closing, refreshing or spinning again can never pick again or give a second pack.
+   * It opens by itself once per visit while the account still has its free pack (after any age or claim window), and
+   * the banner's button opens it any time. Reduced motion: no spin, the pack just appears. */
+  const THUMBS = ['mystery', 'booster', 'gold', 'japanese', 'wildcard', 'chase', 'collector', 'bit'];
+  const slugOf = p => { const w = String(p?.title || '').trim().split(/\s+/)[0].toLowerCase(); return THUMBS.includes(w) ? w : 'mystery'; };
+  const wrapperOf = p => window.cardbitPackThumbs?.[slugOf(p)] || '';
+  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
+  const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
+  let spinDlg = null;
+
+  function closeSpin(go) {
+    if (!spinDlg || spinDlg.dataset.busy === '1') return;
+    const d = spinDlg; spinDlg = null;
+    if (d._raf) cancelAnimationFrame(d._raf);
+    if (d.open) d.close();
+    d.remove();
+    document.documentElement.classList.remove('cbws-lock');
+    if (go) window.CardbitStoreContext?.go?.(go);
+    else window.CardbitStoreContext?.render?.();
+  }
+
+  function openSpin() {
+    const s = liveState();
+    if (spinDlg || !s?.account?.welcomePack) return;
+    const packs = (s.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0);
+    if (!packs.length) return;
+    const d = spinDlg = document.createElement('dialog');
+    d.className = 'cbws'; d.setAttribute('aria-labelledby', 'cbws-title');
+    d._packs = packs.slice();
+    d.innerHTML =
+      '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
+      '<p class="cbws-kicker">Free Welcome Pack</p>' +
+      '<h2 id="cbws-title" class="cbws-h"><span>Spin For Your</span><b>Free Pack</b></h2>' +
+      '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
+      '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
+      '<p class="cbws-name"><span data-cbws-name></span></p>' +
+      '<p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
+      '<p class="cbws-err" role="alert" data-cbws-err></p>' +
+      '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
+      '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
+      '<p class="cbws-fine">One Free Pack per Person. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>';
+    (store() || document.body).append(d);
+    d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
+    buildReel(d);
+    if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+    document.documentElement.classList.add('cbws-lock');
+    d.querySelector('[data-cbws=spin]')?.focus({ preventScroll: true });
+  }
+
+  // Same reel as the free pack ad: the pack in the frame is big and bright, neighbours shrink, fade and sit lower,
+  // and everything motion-blurs with speed. A cyan frame with pointers top and bottom; the pill names the pack in it.
+  function buildReel(d) {
+    const strip = d.querySelector('.cbws-strip'), packs = d._packs, REP = 9;
+    let html = '';
+    for (let r = 0; r < REP; r++) for (const p of packs) html += '<div class="cbws-it"><img alt="" src="' + esc(wrapperOf(p)) + '" decoding="async"></div>';
+    strip.innerHTML = html;
+    d._items = [...strip.children];
+    d._pos = packs.length * 2; d._vel = 0;
+    placeReel(d);
+  }
+  function placeReel(d) {
+    const win = d.querySelector('.cbws-win'), W = win.clientWidth, H = win.clientHeight;
+    const pw = Math.min(H * 0.62 / 1.805, W * 0.34), slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
+    const blur = Math.min(10, Math.abs(d._vel || 0) * 0.32);
+    d._items.forEach((it, i) => {
+      const dx = (i - d._pos) * slot;
+      if (Math.abs(dx) > W * 0.75) { if (it.style.visibility !== 'hidden') it.style.visibility = 'hidden'; return; }
+      const nd = Math.min(1, Math.abs(dx) / (slot * 2.2));
+      const sc = 1.12 - 0.38 * nd, op = 1 - 0.55 * nd, y = nd * 18;
+      it.style.visibility = '';
+      it.style.width = pw + 'px'; it.style.height = ph + 'px';
+      it.style.transform = 'translate3d(' + (W / 2 + dx - pw / 2) + 'px,' + (H / 2 - ph / 2 + y) + 'px,0) scale(' + sc.toFixed(3) + ')';
+      it.style.opacity = op.toFixed(3);
+      it.style.zIndex = String(100 - Math.round(Math.abs(dx) / slot));
+      it.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : '';
+    });
+    const f = d.querySelector('.cbws-frame');
+    f.style.width = (pw * 1.12 + 24) + 'px'; f.style.height = (ph * 1.12 + 24) + 'px';
+    d.style.setProperty('--cbws-ph', (ph * 1.12) + 'px');
+    const p = d._packs[((Math.round(d._pos) % N) + N) % N];
+    const pill = d.querySelector('[data-cbws-name]');
+    if (pill && !d.classList.contains('is-land')) { pill.textContent = String(p?.title || '').replace(/\s+Edition$/i, ''); pill.style.color = TINT[slugOf(p)] || '#00e6e1'; }
+  }
+  function tint(d, p) { d.style.setProperty('--cbws-c', TINT[slugOf(p)] || '#00e6e1'); }
+
+  async function spin(d) {
+    if (d.dataset.busy === '1' || d._done) return;
+    const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
+    d.dataset.busy = '1'; btn.disabled = true; btn.textContent = 'Spinning…'; later.hidden = true; err.textContent = '';
+    d.classList.remove('is-land');
+    const N = d._packs.length, still = stillMotion();
+    // Phase 1: spin at full speed while the server picks (it decides; the reel never does).
+    const v = 0.024; // items per ms
+    let last = performance.now(), result = null, failure = null, t0 = last;
+    const ask = (async () => {
+      let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
+      try { result = await window.CardbitStore.action({ action: 'welcome-open', requestId: req }); }
+      catch (x) { failure = x; }
+    })();
+    if (!still) {
+      await new Promise(res => {
+        const step = now => {
+          const dt = Math.min(48, now - last); last = now;
+          d._pos += v * dt; d._vel = v * 1000;
+          if (d._pos > N * 6) d._pos -= N * 3;
+          placeReel(d);
+          if ((result || failure) && now - t0 > 900) { res(); return; }
+          d._raf = requestAnimationFrame(step);
+        };
+        d._raf = requestAnimationFrame(step);
+      });
     }
+    await ask;
+    if (failure || !result?.openingId) {
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
+      d._pos = Math.round(d._pos); placeReel(d);
+      const code = failure?.code || failure?.data?.code;
+      err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
+      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }
+      return;
+    }
+    if (result.state) window.CardbitStoreContext?.setState?.(result.state);
+    // The server's pick. Make sure it's on the reel (a pack can appear between renders).
+    let k = d._packs.findIndex(p => String(p.id) === String(result.packId));
+    const picked = (result.state?.packs || []).find(p => String(p.id) === String(result.packId)) || packOf(result.packId) || d._packs[0];
+    if (k < 0) { k = 0; d._packs[0] = picked; const strip = d.querySelector('.cbws-strip'); d._items.forEach((it, i) => { if (i % N === 0) it.querySelector('img').src = wrapperOf(picked); }); void strip; }
+    const land = () => {
+      d._done = 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
+      d.dataset.busy = '0';
+      tint(d, picked); d._vel = 0; placeReel(d); d.classList.add('is-land');
+      const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+Edition$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
+      d._items.forEach((it, i) => it.classList.toggle('is-win', i === Math.round(d._pos)));
+      sparks(d);
+      const name = String(picked?.title || 'Pack');
+      d.querySelector('[data-cbws-got]').innerHTML = 'You Got A <b>' + esc(name) + '</b>!';
+      btn.textContent = 'Open It'; btn.disabled = false; btn.dataset.cbws = 'open'; btn.focus({ preventScroll: true });
+      d.querySelector('.cbws-x').setAttribute('aria-label', 'Open It');
+    };
+    if (still) { d._pos = N * 2 + k; placeReel(d); land(); return; }
+    // Phase 2: ease out from the current speed onto the picked pack, at least two laps ahead.
+    const from = d._pos, base = Math.floor(from / N) * N + k;
+    let to = base; while (to - from < N * 2) to += N;
+    const D = to - from, T = Math.max(1600, Math.min(4200, 2 * D / v));
+    const s0 = performance.now();
+    await new Promise(res => {
+      const step = now => {
+        const t = Math.min(1, (now - s0) / T), e = 1 - (1 - t) * (1 - t);
+        // Like the ad: run a hair past the pack, then settle back onto it.
+        const over = t < 0.9 ? 0 : Math.sin((t - 0.9) / 0.1 * Math.PI) * 0.18;
+        const prev = d._pos; d._pos = from + D * e + over; d._vel = (d._pos - prev) * 60; placeReel(d);
+        if (t < 1) d._raf = requestAnimationFrame(step); else { d._pos = to; d._vel = 0; placeReel(d); res(); }
+      };
+      d._raf = requestAnimationFrame(step);
+    });
+    land();
+  }
+
+  function sparks(d) {
+    if (stillMotion()) return;
+    const cv = d.querySelector('.cbws-fx'), cx = cv?.getContext?.('2d'); if (!cx) return;
+    const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = getComputedStyle(d).getPropertyValue('--cbws-c').trim() || '#5ff0f2', parts = [];
+    for (let i = 0; i < 70; i++) { const a = Math.random() * 6.283, sp = 2 + Math.random() * 4.5; parts.push({ x: r.width / 2, y: r.height / 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, l: 1, c: Math.random() < .35 ? '#fff' : (Math.random() < .5 ? c : '#ffd27e'), s: 1.2 + Math.random() * 2.2 }); }
+    const draw = () => {
+      cx.clearRect(0, 0, r.width, r.height); cx.globalCompositeOperation = 'lighter';
+      for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += .07; p.vx *= .97; p.vy *= .97; p.l -= .018; if (p.l <= 0) { parts.splice(i, 1); continue; } cx.globalAlpha = p.l; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, p.s, 0, 6.283); cx.fill(); }
+      cx.globalAlpha = 1; if (parts.length && d.isConnected) requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
+
+  document.addEventListener('click', e => {
+    if (e.target.closest?.('[data-cbw-open]')) { e.preventDefault(); openSpin(); return; }
+    const a = e.target.closest?.('[data-cbws]'); if (!a || !spinDlg) return;
+    const k = a.dataset.cbws;
+    if (k === 'spin') spin(spinDlg);
+    else if (k === 'open') closeSpin(spinDlg._done);
+    else if (k === 'later') { try { sessionStorage.setItem(laterKey(), '1'); } catch {} closeSpin(); }
+    else if (k === 'close') { if (!spinDlg._done) { try { sessionStorage.setItem(laterKey(), '1'); } catch {} } closeSpin(spinDlg._done); }
   });
+  window.addEventListener('resize', () => { if (spinDlg && spinDlg.dataset.busy !== '1') placeReel(spinDlg); }, { passive: true });
+
+  // Opens by itself once per visit, after any age or Welcome Rewards window, never over another window or a pack opening.
+  let autoTries = 0, autoTimer = 0;
+  function autoSpin() {
+    clearTimeout(autoTimer);
+    const s = liveState();
+    if (!s?.account?.welcomePack || spinDlg) return;
+    try { if (sessionStorage.getItem(laterKey())) return; } catch {}
+    const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
+    if (busyPage) return;
+    if (document.querySelector('dialog[open]')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
+    openSpin();
+  }
+  let autoArmed = false;
+  window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, 3800); } });
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));
 
   window.CardbitMultiPack = {
