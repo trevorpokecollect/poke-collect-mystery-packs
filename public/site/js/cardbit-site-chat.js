@@ -345,9 +345,9 @@
     const list = rail.querySelector('.cb-chat-list');
     const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
     const top = list ? list.scrollTop : 0;
-    const liveImgs = {}; rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { if ((playing.get(n.dataset.cbeKey) || 0) > Date.now()) liveImgs[n.dataset.cbeKey] = n; });
+    const liveImgs = {}; rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { if ((playing.get(n.dataset.cbemKey) || 0) > Date.now()) liveImgs[n.dataset.cbemKey] = n; });
     rail.innerHTML = railHtml();
-    rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { const o = liveImgs[n.dataset.cbeKey]; if (o) n.replaceWith(o); else if (!n.cbeT && EM()) EM().play(n, Math.max(400, playing.get(n.dataset.cbeKey) - Date.now())); });
+    rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { const o = liveImgs[n.dataset.cbemKey]; if (o) n.replaceWith(o); else if (!n.cbeT && EM()) EM().play(n, Math.max(400, playing.get(n.dataset.cbemKey) - Date.now())); });
     for (const id in drafts) { const el = rail.querySelector('#' + CSS.escape(id)); if (el && drafts[id] && !el.value) el.value = drafts[id]; }
     if (act) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el) { el.focus(); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) {} } }
     const nl = rail.querySelector('.cb-chat-list');
@@ -579,15 +579,15 @@
       if (jump) { const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; unseenBelow = 0; jump.hidden = true; return; }
       const se = t.closest('[data-chat-sendemote]');
       if (se) {
-        if (se.dataset.cbeLocked) return emoteLockNote(se, se.dataset.chatSendemote);
+        if (se.dataset.cbemLocked) return emoteLockNote(se, se.dataset.chatSendemote);
         menu = null; paint();
         if (await post({ action: 'emote', emote: se.dataset.chatSendemote })) { unseenBelow = 0; paint(); const l = root.querySelector('.cb-chat-list'); if (l) l.scrollTop = l.scrollHeight; }
         return;
       }
       const rx = t.closest('[data-chat-react]');
       if (rx) {
-        if (rx.dataset.cbeLocked) return emoteLockNote(rx, rx.dataset.chatReact);
-        const id = rx.dataset.cbeTarget, msg = data && data.messages.find(x => x.id === id);
+        if (rx.dataset.cbemLocked) return emoteLockNote(rx, rx.dataset.chatReact);
+        const id = rx.dataset.cbemTarget, msg = data && data.messages.find(x => x.id === id);
         const mineNow = msg && (msg.reactions || []).find(g => g.mine);
         const clear = rx.classList.contains('cbem-pill') && mineNow && mineNow.emote === rx.dataset.chatReact;
         menu = null;
@@ -596,8 +596,8 @@
       }
       const prx = t.closest('[data-chat-preact]');
       if (prx) {
-        if (prx.dataset.cbeLocked) return emoteLockNote(prx, prx.dataset.chatPreact);
-        const id = prx.dataset.cbeTarget, cur = pullReacts[id] || (pulls.find(p => p.id === id) || {}).reactions;
+        if (prx.dataset.cbemLocked) return emoteLockNote(prx, prx.dataset.chatPreact);
+        const id = prx.dataset.cbemTarget, cur = pullReacts[id] || (pulls.find(p => p.id === id) || {}).reactions;
         const mineNow = cur && (cur.pills || []).find(g => g.mine);
         const clear = prx.classList.contains('cbem-pill') && mineNow && mineNow.emote === prx.dataset.chatPreact;
         menu = null; paint();

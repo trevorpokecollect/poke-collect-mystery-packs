@@ -80,9 +80,9 @@
   }
   /** Play an emote image once, then rest on the still pose. */
   function play(el, ms) {
-    if (!el || !el.dataset || !el.dataset.cbeArt || reduce()) return;
+    if (!el || !el.dataset || !el.dataset.cbemArt || reduce()) return;
     clearTimeout(el.cbeT);
-    const art = el.dataset.cbeArt;
+    const art = el.dataset.cbemArt;
     el.src = url(art) + '#p' + Date.now(); // new fragment restarts the SVG's animation
     el.cbeT = setTimeout(() => { el.src = still(art); }, ms || PLAY_MS);
   }
