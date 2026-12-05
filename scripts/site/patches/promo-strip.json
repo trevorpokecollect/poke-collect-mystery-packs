@@ -1,0 +1,12 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  function home() {\n",
+   "  /* SITE: Promotions strip between Live Pulls and Shop Packs (Trevor, Dec 4 2026). Tiles come from the server\n     (data-promos on #cardbit-store, app/site/promos/strip.ts) so a promo shows or hides with its own switch. */\n  function promoStrip() {\n    if (!site()) return '';\n    let list = [];\n    try { list = JSON.parse(root.dataset.promos || '[]'); } catch { list = []; }\n    list = (Array.isArray(list) ? list : []).filter(p => p && p.title).slice(0, 4);\n    if (!list.length) return '';\n    return '<section class=\"cbx-promos\" aria-label=\"Promotions\"><ul class=\"cbx-promo-list\" style=\"--cbx-count:'+list.length+'\">'+list.map(p => {\n      const art = '<span class=\"cbx-promo-art\" aria-hidden=\"true\">'+(p.art ? '<img src=\"'+esc(p.art)+'\" alt=\"\" loading=\"lazy\" decoding=\"async\">' : '')+\n        (p.badge ? '<b class=\"cbx-promo-badge\">'+esc(p.badge)+'</b>' : '')+'</span>';\n      const copy = '<span class=\"cbx-promo-copy\">'+(p.kicker ? '<em>'+esc(p.kicker)+'</em>' : '')+'<strong>'+esc(p.title)+'</strong><small>'+esc(p.text || '')+'</small></span>';\n      const tail = p.href ? '<span class=\"cbx-promo-go\">'+esc(p.cta || 'Learn More')+icon('arrow',14)+'</span>' : '<span class=\"cbx-promo-soon\">'+esc(p.cta || 'Coming Soon')+'</span>';\n      const kind = String(p.kind || '').replace(/[^a-z0-9-]/gi, '');\n      return '<li class=\"cbx-promo cbx-promo-'+kind+'\">'+(p.href ? '<a href=\"'+esc(p.href)+'\">'+art+copy+tail+'</a>' : '<div>'+art+copy+tail+'</div>')+'</li>';\n    }).join('')+'</ul></section>';\n  }\n  function home() {\n"
+  ],
+  [
+   "/* SITE */(site() ? pullFeed() : '')+\n      '<section id=\"cb-pack-counter\"",
+   "/* SITE */(site() ? pullFeed()+promoStrip() : '')+\n      '<section id=\"cb-pack-counter\""
+  ]
+ ]
+}

@@ -1,0 +1,78 @@
+// Promotions strip on the cardbit.com home page, between Live Pulls and Shop Packs (Trevor, Dec 4 2026: "a thin
+// section ... for special promotions ... Gift Cards, the 2000 Cardbit Bonus, then the Christmas Event").
+//
+// The tiles are built here and sent to the storefront as JSON in data-promos on #cardbit-store; the storefront's
+// promoStrip() (scripts/site/patches/promo-strip.json) draws them. Each tile follows its feature's own switch, so
+// turning a promo off also takes it off the home page:
+//   Gift Cards        SITE_GIFT_CARDS=off      (app/routes/gift-cards.tsx)
+//   2,000 Bonus       SITE_WHATNOT_BONUS=off   (app/site/promos/whatnot-bonus.server.ts)
+//   Christmas Event   HOLIDAY_PATH below: empty until the holiday events (/holiday) ship, which shows a
+//                     "Coming Soon" tile that links nowhere. SITE_PROMO_HOLIDAY=off hides it.
+// SITE_PROMOS=off hides the whole strip.
+import manifest from "../assets-manifest.json";
+
+const WHATNOT_ART = `/site/assets/cardbit-giveaway-whatnot.png?v=${(manifest as Record<string, string>)["cardbit-giveaway-whatnot.png"]}`;
+
+export type Promo = {
+  kind: string;
+  kicker?: string;
+  title: string;
+  text: string;
+  /** Empty = not clickable yet (shows `cta` as a "Coming Soon" pill). */
+  href: string;
+  cta: string;
+  art?: string;
+};
+
+/** Set to "/holiday" when the holiday events page goes live (branch cardbit-site-holiday-2). */
+export const HOLIDAY_PATH = "";
+
+// public/site/img/promos/* are not in the theme asset manifest; ?v= is the file's sha256 prefix (checked in strip.test.ts).
+export const PROMO_ART = {
+  gift: "/site/img/promos/gift.webp?v=560df0495e",
+  holiday: "/site/img/promos/holiday.svg?v=18bcc64b06",
+};
+
+export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH): Promo[] {
+  if (env.SITE_PROMOS === "off") return [];
+  const list: Promo[] = [];
+  if (env.SITE_GIFT_CARDS !== "off")
+    list.push({
+      kind: "gift",
+      kicker: "Holiday Gifts",
+      title: "Cardbits Gift Cards",
+      text: "Give $10 to $500 in Cardbits.",
+      href: "/gift-cards",
+      cta: "Send a Gift",
+      art: PROMO_ART.gift,
+    });
+  if (env.SITE_WHATNOT_BONUS !== "off")
+    list.push({
+      kind: "whatnot",
+      kicker: "Whatnot Welcome Bonus",
+      title: "Get 2,000 Bonus Cardbits",
+      text: "New to Whatnot? Shop Poke-Collect.",
+      href: "/whatnot-bonus",
+      cta: "Claim Bonus",
+      art: WHATNOT_ART,
+    });
+  if (env.SITE_PROMO_HOLIDAY !== "off")
+    list.push({
+      kind: "holiday",
+      kicker: "Holiday Event",
+      title: "Christmas Event",
+      text: holidayPath
+        ? "Advent Calendar, 12 Days and a Giveaway."
+        : "Advent Calendar, 12 Days and more.",
+      href: holidayPath,
+      cta: holidayPath ? "See the Event" : "Coming Soon",
+      art: PROMO_ART.holiday,
+    });
+  return list;
+}
+
+/** Value for data-promos ("" when there is nothing to show, so the storefront skips the strip). */
+export function homePromosAttr(env: NodeJS.ProcessEnv = process.env): string {
+  const list = homePromos(env);
+  return list.length ? JSON.stringify(list) : "";
+}

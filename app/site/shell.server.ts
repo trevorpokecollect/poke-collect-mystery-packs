@@ -68,6 +68,7 @@ import { passReady as subscriptionsReady } from "./payments/stripe-subscriptions
 import { helpTags } from "./help/tag.server";
 import { LOADER_HEAD, loaderMarkup } from "./loader.server";
 import { FAVICON_TAGS } from "./core/favicon";
+import { homePromosAttr } from "./promos/strip";
 
 const files = manifest as Record<string, string>;
 // Cache-busting versions for the site's own files (not part of the theme port).
@@ -332,6 +333,8 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     // Whatnot Welcome Bonus home banner (Dec 4 2026); empty when SITE_WHATNOT_BONUS=off hides the slide.
     // Animated version approved by Trevor Dec 4 9:50 PM CT.
     "data-whatnot-bonus": process.env.SITE_WHATNOT_BONUS === "off" ? "" : "/whatnot-bonus",
+    // Promotions strip between Live Pulls and Shop Packs (Dec 4 2026): Gift Cards, 2,000 Bonus, Christmas Event.
+    "data-promos": homePromosAttr(),
     "data-shelf-title": "Shop Packs",
     // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
     "data-order": "chase,collector,bit,mystery,booster,gold,japanese,wildcard",

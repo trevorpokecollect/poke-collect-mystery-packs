@@ -715,3 +715,46 @@
   #cardbit-store .cbh-whatnot .cbh-copy h2 { font-size:clamp(1.8rem,8vw,2.4rem); }
   #cardbit-store .cbh-whatnot .cbh-copy p:not(.cbh-fine) { display:none; }
 }
+
+/* Promotions strip between Live Pulls and Shop Packs (Trevor, Dec 4 2026). Tiles: app/site/promos/strip.ts. */
+#cardbit-store .cbx-promos{min-width:0;margin:calc(clamp(2.4rem,4vw,4.5rem) * -.45) 0}
+#cardbit-store .cbx-promo-list{display:grid;grid-template-columns:repeat(var(--cbx-count,3),minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0}
+#cardbit-store .cbx-promo{min-width:0}
+#cardbit-store .cbx-promo>a,#cardbit-store .cbx-promo>div{position:relative;display:flex;align-items:center;gap:12px;height:100%;min-height:66px;padding:8px 14px 8px 8px;border:1px solid #23393d;border-radius:14px;background:linear-gradient(100deg,var(--cbx-tint,#00e6e11a),transparent 46%),#0e181b;color:inherit;text-decoration:none;overflow:hidden;transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+#cardbit-store .cbx-promo>a:hover{border-color:var(--cbx-edge,#3fd6e8);transform:translateY(-1px);box-shadow:0 6px 18px #0007}
+#cardbit-store .cbx-promo>a:focus-visible{outline:2px solid #7fe7f2;outline-offset:2px;border-color:var(--cbx-edge,#3fd6e8)}
+#cardbit-store .cbx-promo-gift{--cbx-tint:#4057f533;--cbx-edge:#8b99ff}
+#cardbit-store .cbx-promo-whatnot{--cbx-tint:#ffb65c29;--cbx-edge:#ffb65c}
+#cardbit-store .cbx-promo-holiday{--cbx-tint:#00e6e11f;--cbx-edge:#3fd6e8}
+#cardbit-store .cbx-promo-art{flex:none;position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:11px;overflow:hidden;background:#17213b}
+#cardbit-store .cbx-promo-art img{width:100%;height:100%;object-fit:cover;display:block}
+#cardbit-store .cbx-promo-gift .cbx-promo-art{width:76px;height:48px;border-radius:7px;box-shadow:0 2px 8px #0008,inset 0 0 0 1px #ffffff22}
+#cardbit-store .cbx-promo-whatnot .cbx-promo-art{background:#fff}
+#cardbit-store .cbx-promo-whatnot .cbx-promo-art img{width:72%;height:72%;object-fit:contain}
+#cardbit-store .cbx-promo-badge{position:absolute;right:-2px;bottom:-2px;padding:1px 5px;border-radius:999px;background:#ffb65c;color:#17213b;font:800 10px/1.3 'Cardbit Outfit',var(--cb-sans)}
+#cardbit-store .cbx-promo-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#cardbit-store .cbx-promo-copy em{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--cbx-edge,#7fe7f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cardbit-store .cbx-promo-copy strong{font:800 15.5px/1.2 'Cardbit Outfit',var(--cb-sans);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cardbit-store .cbx-promo-copy small{font-size:13px;line-height:1.3;color:#b6c4c5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cardbit-store .cbx-promo-go{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:#7fe7f2;white-space:nowrap}
+#cardbit-store .cbx-promo>a:hover .cbx-promo-go{text-decoration:underline}
+#cardbit-store .cbx-promo-soon{flex:none;padding:4px 9px;border:1px solid #2b4448;border-radius:999px;font-size:12px;font-weight:700;color:#b6c4c5;white-space:nowrap}
+/* Narrower screens: arrow only, so the copy keeps its room. */
+@media (max-width:1399px){
+  #cardbit-store .cbx-promo-go{font-size:0;gap:0}
+  #cardbit-store .cbx-promo-go svg{width:18px;height:18px}
+}
+/* Tablets and phones: one swipeable row, so the strip stays one tile tall. */
+@media (max-width:1100px){
+  #cardbit-store .cbx-promo-list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 0 4px;gap:10px;scrollbar-width:none;overscroll-behavior-x:contain}
+  #cardbit-store .cbx-promo-list::-webkit-scrollbar{display:none}
+  #cardbit-store .cbx-promo{flex:0 0 min(46%,380px);scroll-snap-align:start}
+  #cardbit-store .cbx-promo-list:has(> :only-child) .cbx-promo{flex-basis:100%}
+}
+@media (max-width:760px){
+  #cardbit-store .cbx-promos{margin:calc(clamp(2.4rem,4vw,4.5rem) * -.5) 0}
+  #cardbit-store .cbx-promo{flex-basis:min(86%,340px)}
+  #cardbit-store .cbx-promo>a,#cardbit-store .cbx-promo>div{min-height:62px;padding-right:12px}
+  #cardbit-store .cbx-promo-gift .cbx-promo-art{width:64px;height:40px}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbx-promo>a{transition:none}#cardbit-store .cbx-promo>a:hover{transform:none}}
