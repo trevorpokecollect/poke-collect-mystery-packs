@@ -243,10 +243,15 @@
       const k = it.dataset.item;
       if (it.tagName === 'A') { closeMenus(); return; } // plain links
       closeMenus();
-      if (k === 'chat') chatBtn()?.click();
-      else if (k === 'help') helpBtn()?.click();
-      else if (k === 'daily') document.querySelector('.cb-launch .cb-launch-btn')?.click();
-      else if (k === 'giveaway') giveawayButton()?.click();
+      // Open the widget after this tap finishes. Clicking it synchronously let the same tap bubble on to the
+      // widgets' own "tap outside closes me" listeners, which shut the Daily Rewards panel the instant it opened
+      // (Dec 4 2026 support report: phones couldn't open Daily Rewards).
+      setTimeout(() => {
+        if (k === 'chat') chatBtn()?.click();
+        else if (k === 'help') helpBtn()?.click();
+        else if (k === 'daily') document.querySelector('.cb-launch .cb-launch-btn')?.click();
+        else if (k === 'giveaway') giveawayButton()?.click();
+      }, 0);
     });
     m.addEventListener('keydown', e => {
       const items = [...m.querySelectorAll('[role="menuitem"]')], i = items.indexOf(document.activeElement);
