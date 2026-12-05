@@ -72,7 +72,7 @@
       const sc = g.createLinearGradient(0, cy + ch * .35, 0, H); sc.addColorStop(0, 'rgba(3,9,11,0)'); sc.addColorStop(1, 'rgba(3,9,11,.82)'); g.fillStyle = sc; g.fillRect(0, cy + ch * .35, W, H);
       burst = Math.max(0, burst - dt * 1.1);
     }
-    function frame(now) { raf = 0; if (!running()) return; const lite = window.CardbitStage?.lite; if (lite && last && now - last < 30) { raf = requestAnimationFrame(frame); return; } /* Safari lite mode: ~30 fps */ const dt = last ? Math.min(lite ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt, now); raf = requestAnimationFrame(frame); }
+    function frame(now) { raf = 0; if (!running()) return; const lite = window.CardbitStage?.lite, gate = window.CardbitStage?.frameGate; if (gate && !gate(now)) { raf = requestAnimationFrame(frame); return; } /* Safari lite mode: same 60/30 fps frames as the banner */ const dt = last ? Math.min(lite ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt, now); raf = requestAnimationFrame(frame); }
     const running = () => want && seen && !document.hidden && !reduced();
     function tick() { if (running()) { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } } else if (raf) { cancelAnimationFrame(raf); raf = 0; } if (!running() && W) draw(0, performance.now()); }
     return {

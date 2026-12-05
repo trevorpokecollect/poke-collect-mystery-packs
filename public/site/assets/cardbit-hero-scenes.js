@@ -1024,8 +1024,9 @@
     }
     function frame(now) {
       raf = 0; if (!running) return;
-      const lite = isLite(); if (lite && last && now - last < 30) { raf = requestAnimationFrame(frame); return; } // lite: ~30 fps
-      const dt = last ? Math.min(lite ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt);
+      const S = window.CardbitStage; if (S?.frameGate && !S.frameGate(now)) { raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
+      const dt = last ? Math.min(isLite() ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt;
+      const t0 = performance.now(); draw(dt); S?.frameCost?.(performance.now() - t0, now);
       raf = requestAnimationFrame(frame);
     }
     // Reduced motion: fast-forward to a composed moment and hold it.

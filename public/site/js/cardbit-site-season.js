@@ -6,7 +6,8 @@
    - One small 2D canvas per banner slide, between the scene and the text (z-index 1), pointer-events none.
    - Draws only the active slide, only while the banner is on screen and the tab is visible.
    - Flakes are a pre-rendered soft dot drawn with drawImage (no shadowBlur), so Safari stays cheap.
-   - Safari lite mode (?fx=lite, CardbitStage.lite): half the flakes, ~30 fps, 1x canvas.
+   - Safari lite mode (?fx=lite, CardbitStage.lite): half the flakes, 1x canvas, and it draws on the same frames as the
+     banner (CardbitStage.frameGate: 60 fps, or an even 30 when the phone can't keep up).
    - Reduced motion: a still dusting of snow, redrawn only when the slide changes. */
 (() => {
   if (!window.cardbitSeason || window.CardbitSeasonFx) return;
@@ -72,7 +73,8 @@
   }
   function frame(now) {
     raf = 0; if (!canvas || !visible || document.hidden || motion.matches) return;
-    if (lite() && last && now - last < 30) { raf = requestAnimationFrame(frame); return; }
+    const gate = window.CardbitStage && window.CardbitStage.frameGate; // lite: same frames as the banner (cardbit-site-stage.js)
+    if (gate && !gate(now)) { raf = requestAnimationFrame(frame); return; }
     const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now;
     draw(dt, now / 1000); raf = requestAnimationFrame(frame);
   }

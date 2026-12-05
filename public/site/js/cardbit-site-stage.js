@@ -273,6 +273,33 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     else if (fast > 180 && quality < 1) { quality = Math.min(1, quality / .85); fast = 0; }
   };
   const freshQuality = () => { quality = 1; slow = 0; fast = 0; warm = 0; };
+  /* Shared phone frame pace (Dec 5 2026, Trevor: "the frame rate on the banners on mobile is a little low").
+     Lite mode used to cap each home canvas (banner, snowfall, Latest Hit) at ~30 fps with its own timer, so they stepped on
+     different frames and the banner sky only moved every 3rd step (~10 fps). Now every canvas asks frameGate(now): rAF
+     gives all callbacks in one frame the same timestamp, so they all draw on the same frames. The banner reports what each
+     frame costs (frameCost); lite starts at the full 60 fps and drops to 30 only when this phone can't keep up, then tries
+     60 again later (waiting longer after each miss). Desktop and Android Chrome: always every frame. */
+  const pace = { rate: 60, cost: 0, gap: 0, prev: 0, since: 0, retry: 8000, warm: 0, shown: -1 };
+  function frameGate(now) {
+    if (!LITE || pace.rate === 60) return true;
+    if (now === pace.shown) return true; // another canvas already drew on this display frame: draw too
+    if (now - pace.shown < 1000 / 30 - 5) return false; // wait for the next 30 fps step (a late frame always draws)
+    pace.shown = now; return true;
+  }
+  function frameCost(ms, now) {
+    if (!LITE) return;
+    const d = now - pace.prev; pace.prev = now;
+    if (!(d > 0 && d < 250)) { pace.warm = 0; return; } // slide change, hidden tab: start measuring again
+    if (++pace.warm < 30) return; // ignore loading and the first half second
+    pace.cost = pace.cost ? pace.cost * .9 + ms * .1 : ms;
+    pace.gap = pace.gap ? pace.gap * .9 + d * .1 : d;
+    if (!pace.since) pace.since = now;
+    if (pace.rate === 60 && (pace.gap > 21 || pace.cost > 11)) { // missing frames at 60: settle at an even 30
+      pace.rate = 30; pace.retry = now - pace.since < 3000 ? Math.min(60000, pace.retry * 2) : pace.retry; pace.since = now; pace.gap = 0; pace.warm = 0;
+    } else if (pace.rate === 30 && pace.cost < 6.5 && now - pace.since > pace.retry) { // plenty of headroom: try 60 again
+      pace.rate = 60; pace.since = now; pace.gap = 0; pace.warm = 0;
+    }
+  }
 
   /* ---------- Background: Nebula Vault sky over a see-through digital floor ---------- */
   let bg; const bs = { W: null, mood: null, energy: 0, burst: 0, lastFinal: null, lastT: 0, time: 0 };
@@ -295,7 +322,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
     gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); gl.uniform1f(U.uSoft, soft); // null: sky only, no floor or label scrim
-    const every = crisp ? 2 : 3, reuse = LITE && st.cache && st.cache.width === w && st.cache.height === h && st.age < every - 1;
+    const every = 2, reuse = /* lite: sky every 2nd frame (banners were every 3rd, ~10 fps on phones; Dec 5 2026) */ LITE && st.cache && st.cache.width === w && st.cache.height === h && st.age < every - 1;
     if (!reuse) gl.drawArrays(gl.TRIANGLES, 0, 3); // lite reuse frame: the clock still advances, only the GPU pass is skipped
     cached(g, st, P.cv, Wd, Ht, every);
     return true;
@@ -366,5 +393,5 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const sprites = new Map();
   function glow(c) { if (!sprites.has(c)) { const s = document.createElement('canvas'); s.width = s.height = 32; const x = s.getContext('2d'); const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(c, s); } return sprites.get(c); }
 
-  window.CardbitStage = { background, backdrop, platform, effects, glow, lite: LITE };
+  window.CardbitStage = { background, backdrop, platform, effects, glow, lite: LITE, frameGate, frameCost, pace };
 })();

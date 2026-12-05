@@ -33,4 +33,14 @@ describe("seasonal theme", () => {
     expect(js).toMatch(/CardbitStage\.lite/);
     expect(js).not.toMatch(/\.shadowBlur\s*=/);
   });
+  it("steps the snow, banner and Latest Hit on the same shared phone frames", () => {
+    const stage = readFileSync("public/site/js/cardbit-site-stage.js", "utf8");
+    expect(stage).toContain("lite: LITE, frameGate, frameCost, pace");
+    for (const f of ["public/site/js/cardbit-site-season.js", "public/site/js/cardbit-site-live-pulls.js", "public/site/assets/cardbit-hero-scenes.js"]) {
+      const js = readFileSync(f, "utf8");
+      expect(js).toMatch(/frameGate/);
+      expect(js).not.toMatch(/now - last < 30/);
+    }
+    expect(readFileSync("public/site/assets/cardbit-hero-scenes.js", "utf8")).toContain("S?.frameCost?.(performance.now() - t0, now)");
+  });
 });
