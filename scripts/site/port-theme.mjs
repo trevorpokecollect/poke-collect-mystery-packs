@@ -325,6 +325,8 @@ const PATCHES = {
     ["      login.searchParams.set('return_url',back.pathname + back.search);", "      login.searchParams.set(/* SITE */ script.dataset.endpoint === '/api/giveaway' ? 'return_to' : 'return_url',back.pathname + back.search);"],
     ["      extraLink.href = root + '?cb=cardbits';", "      extraLink.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/cardbits' : root + '?cb=cardbits';"],
     ["    if (key === 'email') preferences.href = root + '?cb=welcome';", "    if (key === 'email') preferences.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/welcome' : root + '?cb=welcome';"],
+    // ?giveaway=open opens the window once, then leaves the address so a refresh doesn't reopen it (Trevor, Dec 5).
+    ["    if (home && !wasHome && requested) openPanel(null);\n", "    if (home && !wasHome && requested) { openPanel(null); /* SITE */ if (!onlySample) try { const u = new URL(location.href); u.searchParams.delete('giveaway'); history.replaceState(history.state,'',u.pathname + u.search + u.hash); } catch {} } // open once: a refresh must not reopen it\n"],
   ],
   'cardbit-flair.css': [
     // Home banners: much lighter left-side scrim; the nebula sky is already dark, the heavy one made the left look black on phones (Trevor, Dec 1).

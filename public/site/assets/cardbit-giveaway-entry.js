@@ -475,7 +475,7 @@
     const home = onHome();
     if (!home && dialog.open) dialog.close();
     const requested = onlySample || new URLSearchParams(location.search).get('giveaway') === 'open';
-    if (home && !wasHome && requested) openPanel(null);
+    if (home && !wasHome && requested) { openPanel(null); /* SITE */ if (!onlySample) try { const u = new URL(location.href); u.searchParams.delete('giveaway'); history.replaceState(history.state,'',u.pathname + u.search + u.hash); } catch {} } // open once: a refresh must not reopen it
     wasHome = home; render();
   }
   window.addEventListener('cardbit:storefront-rendered',routeChanged);
