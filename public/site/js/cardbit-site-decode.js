@@ -29,6 +29,18 @@
   // in a row. Only the picked file loads, and only when sound is on; the built-in chiptune plays if it can't load.
   const MUSIC_URLS = String(document.currentScript?.dataset.music || '').split(/[\s,]+/).filter(Boolean);
   const musicBufs = new Map(); // url -> Promise<AudioBuffer> | false (failed)
+  // A decoded song is raw audio (about 11 MB each, 131 MB for all 12), so only the last two stay in memory; keeping
+  // every song made phones lag and then drop the music after many openings (Dec 4 2026). A failed load is retried
+  // after a minute instead of silencing that song for the rest of the visit.
+  const MUSIC_KEEP = 2;
+  function keepMusic(url, value) {
+    musicBufs.delete(url); musicBufs.set(url, value);
+    if (value === false) { setTimeout(() => { if (musicBufs.get(url) === false) musicBufs.delete(url); }, 60000); return value; }
+    for (const k of [...musicBufs.keys()]) { if ([...musicBufs.values()].filter(v => v !== false).length <= MUSIC_KEEP) break; if (k !== url && musicBufs.get(k) !== false) musicBufs.delete(k); }
+    return value;
+  }
+  // Card pictures and x-ray scans are cached for quick replays, capped so a long session doesn't keep every picture.
+  function capCache(map, max) { while (map.size > max) map.delete(map.keys().next().value); }
   // "holo-hunt.mp3?v=s1" -> slug "holo-hunt", title "Holo Hunt". Full versions download from /pass/soundtrack/<slug>
   // (Pack Pass members; everyone else lands on the Pack Pass page).
   const songSlug = url => (String(url).split('?')[0].split('/').pop() || '').replace(/\.mp3$/, '').replace(/[^a-z0-9-]/g, '');
@@ -109,15 +121,15 @@
       let src = null, t0 = 0, stopped = false;
       const bus = c.createGain(); bus.gain.setValueAtTime(.0001, c.currentTime); bus.connect(master);
       const me = music = { stop() { stopped = true; const t = c.currentTime; if (src) musicPos = (musicPos + t - t0) % src.buffer.duration; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .5); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch {} }, 700); } };
-      (musicBufs.get(MUSIC_URL) || musicBufs.set(MUSIC_URL, fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))).get(MUSIC_URL))
+      (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))))
         .then(buf => {
-          musicBufs.set(MUSIC_URL, Promise.resolve(buf));
+          keepMusic(MUSIC_URL, Promise.resolve(buf));
           if (stopped || music !== me) return;
           src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(bus);
           t0 = c.currentTime; src.start(t0, musicPos % buf.duration);
           bus.gain.exponentialRampToValueAtTime(.32, t0 + 1);
         })
-        .catch(() => { musicBufs.set(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { music = null; startSynth(c); } });
+        .catch(() => { keepMusic(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { music = null; startSynth(c); } });
     }
     function startSynth(c) {
       const bus = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
@@ -170,6 +182,8 @@
   const imgCache = new Map();
   function loadImg(src) {
     if (!src) return Promise.resolve(null);
+    if (imgCache.has(src)) { const hit = imgCache.get(src); imgCache.delete(src); imgCache.set(src, hit); return hit; }
+    capCache(imgCache, 40);
     if (!imgCache.has(src)) imgCache.set(src, new Promise(res => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
     return imgCache.get(src);
   }
@@ -184,7 +198,7 @@
       for (let i = 0; i < p.length; i += 4) { const e = Math.pow((p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) / 255, 1.4); p[i] = 10 + e * 150; p[i + 1] = 40 + e * 215; p[i + 2] = 50 + e * 205; }
       x.putImageData(d, 0, 0); out = c;
     } catch { out = null; } // cross-origin wrapper: scan without the x-ray tint
-    xrayCache.set(src, out);
+    capCache(xrayCache, 8); xrayCache.set(src, out);
     return out;
   }
 

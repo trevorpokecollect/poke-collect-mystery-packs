@@ -35,7 +35,10 @@
     }
     return ac;
   }
+  // Only the two most recent songs stay decoded (raw audio is about 11 MB a song); older ones reload when picked again.
   const decode = song => {
+    if (bufs.has(song.url)) { const hit = bufs.get(song.url); bufs.delete(song.url); bufs.set(song.url, hit); return hit; }
+    while (bufs.size >= 2) bufs.delete(bufs.keys().next().value);
     if (!bufs.has(song.url)) bufs.set(song.url, fetch(song.url).then(r => { if (!r.ok) throw new Error('song'); return r.arrayBuffer(); })
       .then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).catch(e => { bufs.delete(song.url); throw e; }));
     return bufs.get(song.url);
