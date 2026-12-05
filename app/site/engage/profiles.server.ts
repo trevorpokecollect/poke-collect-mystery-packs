@@ -13,7 +13,7 @@ import { onlineSet } from "../play/chat.server";
 import { activeTiers } from "../play/subscriptions.server";
 import { badgesOf } from "./missions.server";
 import { dexView } from "./dex.server";
-import { hatIcon, hatHolders } from "./santa-hat.server";
+import { hatIcon, hatHolders, scarfField } from "./santa-hat.server";
 
 const TIER_ORDER = ["Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
@@ -116,7 +116,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),
     tier: tiers.get(c.id)?.id ?? null,
-    hat: (await hatHolders(db, [c.id])).has(c.id), // Santa Hat (Dec 2026 holiday event)
+    ...(await hatHolders(db, [c.id]).then((h) => ({ hat: h.has(c.id), noScarf: h.noScarf.has(c.id) }))), // Santa Hat + Winter Scarf choice (Dec 2026)
     level: level.level,
     rank: rankFor(level.level),
     since: c.createdAt.toISOString(),
@@ -138,7 +138,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
 /** Who pulled each card in Live Pulls (Trevor, Dec 1 2026): the same name (username or "Collector XXXX"), icon, color and
  *  Pack Pass frame that chat and the Leaderboard show, plus the profile link. Private profiles and closed accounts
  *  are left out, so their pulls show an anonymous "Private Collector" badge. Never an email, real name or value. */
-export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string };
+export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string; noScarf?: true };
 export async function pullCollectors(db: PrismaClient, customerIds: string[], at = new Date()): Promise<Map<string, PullCollector>> {
   const ids = [...new Set(customerIds.filter((id) => id && !id.startsWith("staff:")))];
   const out = new Map<string, PullCollector>();
@@ -158,7 +158,7 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
     if (!href) continue;
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
-    out.set(id, { name: names.get(id)!, iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), color: p?.iconColor ?? defaultColor(id), tier, profile: href });
+    out.set(id, { name: names.get(id)!, iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), color: p?.iconColor ?? defaultColor(id), tier, profile: href, ...scarfField(hats, id) });
   }
   return out;
 }

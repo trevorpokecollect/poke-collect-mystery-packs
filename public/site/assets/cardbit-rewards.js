@@ -84,6 +84,36 @@
     else { node.textContent = initials; node.style.background = color.bg; node.style.color = color.fg; }
   }
 
+  /* SITE */ // Holiday Look (Dec 2026, Trevor: earned looks go on automatically, but nobody is forced to wear one).
+  // Switches for the Santa Hat (once earned) and the Winter Scarf frame (while the winter theme is on). data.looks: /api/rewards.
+  function looksPicker(data) {
+    const L = data.looks || {};
+    const items = [
+      L.hat && { look: 'santa-hat', on: L.hat.on, name: 'Santa Hat', note: 'Your BitBot wears it everywhere your icon shows.' },
+      L.scarf && { look: 'winter-scarf', on: L.scarf.on, name: 'Winter Scarf', note: 'The winter frame around your icon (Pack Pass frames always show).' },
+    ].filter(Boolean);
+    let set = root.querySelector('.cbr-looks');
+    if (!items.length) { if (set) set.hidden = true; return; }
+    if (!set) {
+      const after = root.querySelector('.cbr-idles') || root.querySelector('.cbr-icons'); if (!after) return;
+      set = el('fieldset', 'cbr-icons cbr-looks'); set.append(el('legend', null, 'Holiday Look'), el('div', 'cbr-looks-list'));
+      after.after(set);
+    }
+    set.hidden = false;
+    set.querySelector('.cbr-looks-list').replaceChildren(...items.map((it) => {
+      const b = el('button', 'cbr-look'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(it.on));
+      b.append(el('span', 'cbr-look-knob'), el('span', 'cbr-look-name', it.name), el('small', null, it.note));
+      b.addEventListener('click', async () => {
+        b.disabled = true; const note = $('[data-rw-icon-status]');
+        try {
+          const saved = await call({ action: 'look', look: it.look, show: !it.on });
+          render(saved); if (note) note.textContent = it.name + (it.on ? ' Hidden' : ' On');
+          window.CardbitRewardsNav?.update({ hat: saved.hat, noScarf: saved.noScarf, avatar: saved.avatar, pass: saved.pass });
+        } catch (e) { if (note) note.textContent = (e && e.message) || 'Could Not Save. Try Again.'; b.disabled = false; }
+      });
+      return b;
+    }));
+  }
   /* SITE */ // Idle Animation picker: shown under the BitBots once a BitBot is the icon. Each choice previews that BitBot.
   function idlePicker(data) {
     let set = root.querySelector('.cbr-idles');
@@ -145,7 +175,7 @@
   function render(data) {
     state = data;
     avatar($('[data-rw-avatar]'), data);
-    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false });
+    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false, noScarf: !!data.noScarf });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
     $('[data-rw-level]').textContent = 'Level ' + data.level;
     const bar = $('[data-rw-bar]'), pct = data.nextLevelXp ? Math.min(100, (data.levelXp / data.nextLevelXp) * 100) : 100;
@@ -227,6 +257,7 @@
       return b;
     }));
     /* SITE */ idlePicker(data);
+    /* SITE */ looksPicker(data);
     /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));
     const r = data.rules;
     $('[data-rw-earn]').replaceChildren(...[

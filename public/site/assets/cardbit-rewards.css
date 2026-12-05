@@ -307,3 +307,14 @@ html.cbr-lock-scroll{overflow:hidden}
 .cbr .cbr-ss-pips li.is-lit{background:linear-gradient(180deg,#5ff3ee,#00b9b5);border-color:#00e6e1;color:#03282a;box-shadow:0 0 10px rgba(0,230,225,.45)}
 .cbr .cbr-ss-pips li.is-lit.is-bonus{background:linear-gradient(180deg,#ffe2b0,#ffb65c);border-color:#ffb65c;color:#2a1700}
 @media (max-width:640px){.cbr .cbr-ss-pips{grid-template-columns:repeat(7,minmax(0,1fr));width:100%}}
+/* Holiday Look switches (Dec 2026): Santa Hat + Winter Scarf can be hidden in Customize */
+.cbr .cbr-looks-list{display:grid;gap:8px}
+.cbr .cbr-look{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:10px 12px;border-radius:14px;background:var(--cbr-high);border:2px solid transparent;color:inherit;cursor:pointer}
+.cbr .cbr-look:focus-visible{outline:2px solid var(--cbr-cyan);outline-offset:2px}
+.cbr .cbr-look-knob{grid-row:1/3;position:relative;width:44px;height:24px;border-radius:999px;background:#2b3d42;transition:background .2s}
+.cbr .cbr-look-knob::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#cfe0e2;transition:transform .2s}
+.cbr .cbr-look[aria-checked=true] .cbr-look-knob{background:var(--cbr-cyan)}
+.cbr .cbr-look[aria-checked=true] .cbr-look-knob::after{transform:translateX(20px);background:#06272b}
+.cbr .cbr-look-name{font:800 14px/1.2 var(--cbr-display)}
+.cbr .cbr-look small{opacity:.75;font:500 12px/1.35 system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){.cbr .cbr-look-knob,.cbr .cbr-look-knob::after{transition:none}}

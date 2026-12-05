@@ -20,7 +20,7 @@ import { addNotice } from "../notices.server";
 import { ChatError, MAX_LEN, chatAccess, cleanBody, onlineSet, type Viewer } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 import { alias, usernameKey } from "./usernames.server";
-import { hatIcon, hatHolders } from "../santa-hat.server";
+import { hatIcon, hatHolders, scarfField } from "../santa-hat.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -72,13 +72,13 @@ async function people(db: Db, ids: string[]) {
     profileLinks(db, ids).catch(() => new Map<string, string>()),
   ]);
   const [online, hats] = await Promise.all([onlineSet(db, ids), hatHolders(db, ids)]);
-  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean}>();
+  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean; noScarf?: true }>();
   for (const id of ids) {
     const c = customers.find((x) => x.id === id);
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(id))) ?? AVATAR_COLORS[0];
-    out.set(id, { name: c?.username ?? alias(id), iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt });
+    out.set(id, { name: c?.username ?? alias(id), iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt, ...scarfField(hats, id) });
   }
   return out;
 }
@@ -349,6 +349,6 @@ export async function suggestions(db: Db, me: string, now = new Date(), limit = 
   const chatted = new Set(chatters.map((c) => c.customerId));
   return top.map((c) => {
     const p = who.get(c.id)!;
-    return { name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, level: p.level, profile: p.profile, slug: c.profileSlug, why: chatted.has(c.id) ? "Active in Chat" : "Opened Packs This Week" };
+    return { name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, level: p.level, profile: p.profile, ...(p.noScarf ? { noScarf: true as const } : {}), slug: c.profileSlug, why: chatted.has(c.id) ? "Active in Chat" : "Opened Packs This Week" };
   });
 }

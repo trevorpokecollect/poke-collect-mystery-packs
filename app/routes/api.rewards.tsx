@@ -18,7 +18,8 @@ import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
 import { clientIp, defaultGeoLookup } from "../site/region.server";
 import { staffEmails } from "../site/shipping/staff.server";
-import { hatHolders } from "../site/engage/santa-hat.server";
+import { hatEarners, hatHolders, isLook, LOOKS } from "../site/engage/santa-hat.server";
+import { seasonOn } from "../site/core/season.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -47,8 +48,14 @@ async function viewWithClub(customerId: string) {
   // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
   const spinStreak = view.features.spinner && view.sparks ? await spinStreakView(db, SITE_SHOP, customerId) : null;
   // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
-  const hat = (await hatHolders(db, [customerId])).has(customerId);
-  return { ...view, spinStreak, hat, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // Customize (Dec 2026): earned looks go on automatically; looks lists what the member can switch off or back on.
+  const [hats, earned] = await Promise.all([hatHolders(db, [customerId]), hatEarners(db, [customerId])]);
+  const hat = hats.has(customerId);
+  const looks = {
+    hat: earned.has(customerId) ? { on: hat } : null, // only once earned
+    scarf: seasonOn() ? { on: !hats.noScarf.has(customerId) } : null, // only while the winter theme is on
+  };
+  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -60,7 +67,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as
-    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; idle?: unknown }
+    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; idle?: unknown; look?: unknown; show?: unknown }
     | null;
   try {
     if (input?.action === "confirm-age") {
@@ -105,6 +112,16 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
       await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data });
+      return json(await viewWithClub(customer.id));
+    }
+    // Customize: wear or hide a look (Santa Hat, Winter Scarf). Never forced on anyone (Trevor, Dec 4 2026).
+    if (input?.action === "look") {
+      if (!isLook(input.look) || typeof input.show !== "boolean") return json({ error: "Pick a look." }, 400);
+      await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
+      const key = { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } };
+      const cur = (await db.cardbitProfile.findUnique({ where: key, select: { hideLooks: true } }))?.hideLooks ?? [];
+      const next = LOOKS.filter((l) => (l === input.look ? !input.show : cur.includes(l)));
+      await db.cardbitProfile.update({ where: key, data: { hideLooks: next } });
       return json(await viewWithClub(customer.id));
     }
     if (input?.action === "avatar") {

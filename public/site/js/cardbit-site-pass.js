@@ -109,7 +109,8 @@
   // Seasonal theme (Dec 5 2026): avatars without a Pack Pass frame wear the Winter Scarf while the theme is on.
   // The server sends window.cardbitSeason and cfg.frames.winter only then (app/site/core/season.server.ts).
   const SEASON_FRAME = window.cardbitSeason && window.cardbitSeason.frame && cfg.frames[window.cardbitSeason.frame] ? window.cardbitSeason.frame : null;
-  const shown = (tier) => (tier && TIER_NAME[tier] && cfg.frames[tier] ? tier : SEASON_FRAME);
+  // noScarf: the member hid the Winter Scarf in Customize (their icon then shows no seasonal frame anywhere).
+  const shown = (tier, noScarf) => (tier && TIER_NAME[tier] && cfg.frames[tier] ? tier : noScarf ? null : SEASON_FRAME);
   const frameUrl = (tier, small) => (small ? cfg.framesSm : cfg.frames)[tier] || null;
   const label = (tier) => (TIER_NAME[tier] ? plan().name + ' ' + TIER_NAME[tier] + ' Member' : 'Winter Scarf');
   function frame(node, tier, opts) {
@@ -118,7 +119,7 @@
     node.classList.remove('cbpf-host', 'cbpf-lg', 'cbpf-sm');
     node.removeAttribute('data-pass-tier');
     const small = opts && 'small' in opts ? opts.small : node.getBoundingClientRect().width < 48;
-    tier = shown(tier);
+    tier = shown(tier, opts && opts.noScarf);
     const url = tier && frameUrl(tier, small);
     if (!url) return;
     node.classList.add('cbpf-host');
@@ -136,15 +137,15 @@
     node.append(img, sr);
   }
   /** Frame markup for code that builds HTML strings (chat, header). Put it inside a .cbpf-mini wrapper with the face. */
-  function html(tier, small) {
-    tier = shown(tier);
+  function html(tier, small, noScarf) {
+    tier = shown(tier, noScarf);
     const url = tier && frameUrl(tier, small);
     return url ? '<img class="cbpf-ring" alt="" aria-hidden="true" src="' + esc(url) + '"><span class="cbpf-sr">' + esc(label(tier)) + '</span>' : '';
   }
   /** A face (img or initials markup) wrapped with its frame; returns the face unchanged without a plan. */
-  function wrap(faceHtml, tier, small) {
-    const f = html(tier, small);
-    return f ? '<span class="cbpf-mini cbpf-host" data-pass-tier="' + esc(shown(tier)) + '">' + faceHtml + f + '</span>' : faceHtml;
+  function wrap(faceHtml, tier, small, noScarf) {
+    const f = html(tier, small, noScarf);
+    return f ? '<span class="cbpf-mini cbpf-host" data-pass-tier="' + esc(shown(tier, noScarf)) + '">' + faceHtml + f + '</span>' : faceHtml;
   }
 
   // Rewards page: emotes grouped by character, after the regular icon grid.
