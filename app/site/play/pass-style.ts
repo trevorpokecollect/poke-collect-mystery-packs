@@ -43,6 +43,8 @@ export const REVEAL_FX: Record<string, { element: string; colors: [string, strin
   mindloop: { element: "psychic", colors: ["#E85CFF", "#F5A8FF", "#FFFFFF"] },
   "latch-shadow": { element: "shadow", colors: ["#FF3D5A", "#FF7A8A", "#FFFFFF"] },
   "latch-mythic": { element: "mythic", colors: ["#FFB65C", "#4057F5", "#FAF8F3"] },
+  // Holiday Tree (Dec 2026)
+  baublebit: { element: "ice", colors: ["#FF5466", "#FFD36B", "#FFFFFF"] },
 };
 
 const proUp = (tier: string | null | undefined) => tier === "pro" || tier === "ultimate";

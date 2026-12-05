@@ -318,3 +318,32 @@ html.cbr-lock-scroll{overflow:hidden}
 .cbr .cbr-look-name{font:800 14px/1.2 var(--cbr-display)}
 .cbr .cbr-look small{opacity:.75;font:500 12px/1.35 system-ui,sans-serif}
 @media (prefers-reduced-motion:reduce){.cbr .cbr-look-knob,.cbr .cbr-look-knob::after{transition:none}}
+/* Holiday Tree (Dec 2026): ornaments from paid packs, Baublebit for a full tree. */
+.cbr-tree { grid-column:1 / -1; }
+.cbr-tree[hidden] { display:none; }
+.cbr-tree-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px; }
+.cbr .cbr-tree .cbr-tree-head h2, #cardbit-store .cbr-tree-head h2 { margin:0; font-size:24px; }
+.cbr-tree-count { font:800 14px/1.2 'Cardbit Outfit',system-ui,sans-serif; color:#FFD36B; }
+.cbr-tree-limited { padding:2px 8px; border-radius:999px; background:#4a0b12; border:1px solid #e8424f; color:#ffd6da; font:800 11px/1.4 'Cardbit Outfit',system-ui,sans-serif; white-space:nowrap; }
+.cbr-tree-body { display:grid; grid-template-columns:minmax(180px,250px) minmax(0,1fr); gap:22px; align-items:start; }
+.cbr-tree-side { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:6px 22px; align-content:start; }
+.cbr-tree-side .cbr-tree-list { grid-column:2; grid-row:1 / span 3; }
+@media (max-width: 900px) { .cbr-tree-side { grid-template-columns:1fr; } .cbr-tree-side .cbr-tree-list { grid-column:auto; grid-row:auto; } }
+.cbr-tree-wrap { border-radius:16px; background:radial-gradient(120% 90% at 50% 20%, #17344a 0%, #0b1418 70%); padding:10px 8px 4px; }
+.cbr-tree-art { display:block; width:100%; height:auto; }
+.cbr-tree-empty circle { fill:rgba(255,255,255,.04); stroke:rgba(255,255,255,.4); stroke-width:1.5; stroke-dasharray:3 4; }
+.cbr-tree-orn.is-new { animation:cbr-orn-pop .7s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes cbr-orn-pop { from { transform:scale(0) rotate(-20deg); opacity:0; } to { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .cbr-tree-orn.is-new { animation:none; } }
+.cbr-tree-reward { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:14px; background:rgba(255,84,102,.08); border:1px solid rgba(255,84,102,.35); }
+.cbr-tree-reward img { border-radius:50%; flex:none; }
+.cbr-tree-reward:not(.is-owned) img { filter:grayscale(.5) brightness(.75); }
+.cbr-tree-reward strong { display:block; font:800 16px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbr-tree-reward small { color:#FFD36B; font-weight:700; }
+.cbr-tree-note { margin:10px 0; }
+.cbr-tree-cta { display:inline-flex; margin-bottom:10px; text-decoration:none; }
+.cbr-tree-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; }
+.cbr-tree-list li { display:flex; align-items:center; gap:8px; font-size:13px; opacity:.45; }
+.cbr-tree-list li.is-on { opacity:1; }
+.cbr-tree-list li:not(.is-on) img { filter:grayscale(1); }
+@media (max-width: 640px) { .cbr-tree-body { grid-template-columns:1fr; } .cbr-tree-wrap { max-width:260px; margin:0 auto; width:100%; } }

@@ -86,7 +86,7 @@ export const RANKS = [
 ] as const;
 export const rankFor = (level: number) => [...RANKS].reverse().find((r) => level >= r.minLevel)!.name;
 
-export type Icon = { id: string; name: string; minLevel: number; animated?: boolean; subscription?: boolean };
+export type Icon = { id: string; name: string; minLevel: number; animated?: boolean; subscription?: boolean; mission?: string };
 /** Latch & the BitBots. Basic static icons are open at level 1; the rest unlock by level. */
 export const ICONS: Icon[] = [
   { id: "latch", name: "Latch", minLevel: 1 },
@@ -112,6 +112,8 @@ export const ICONS: Icon[] = [
   { id: "mindloop", name: "Mindloop", minLevel: 40 },
   { id: "latch-shadow", name: "Latch Shadow", minLevel: 45 },
   { id: "latch-mythic", name: "Latch Mythic", minLevel: 50 },
+  // Holiday Tree (Dec 2026): exclusive, unlocked only by claiming the Full Tree mission (app/site/engage/ornaments.server.ts).
+  { id: "baublebit", name: "Baublebit", minLevel: 1, mission: "winter-full-tree-2026" },
 ];
 /** BitBot idle animations (Dec 4 2026): every BitBot has three; "still" turns motion off. null = the default (Aura). */
 export const IDLE_STYLES = [
@@ -157,8 +159,11 @@ export const HAT_ICON_URLS: Record<string, string> = Object.fromEntries(
   ]),
 );
 Object.assign(IDLE_ICON_URLS, HAT_ICON_URLS);
-export const iconUnlocked = (icon: Icon, level: number) =>
-  !icon.subscription && level >= icon.minLevel;
+/** missions = mission ids the member claimed (needed for a mission icon such as Baublebit). */
+export const iconUnlocked = (icon: Icon, level: number, missions?: ReadonlySet<string>) =>
+  !icon.subscription && level >= icon.minLevel && (!icon.mission || Boolean(missions?.has(icon.mission)));
+/** Mission ids that unlock an icon. */
+export const ICON_MISSIONS = ICONS.flatMap((i) => (i.mission ? [i.mission] : []));
 
 /** Initials avatar colors. Text color keeps contrast on each background. */
 export const AVATAR_COLORS = [

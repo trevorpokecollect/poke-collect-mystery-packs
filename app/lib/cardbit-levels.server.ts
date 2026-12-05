@@ -14,6 +14,7 @@ import {
   cardbitDay,
   defaultColor,
   iconUnlocked,
+  ICON_MISSIONS,
   levelProgress,
   packXp,
   previousDay,
@@ -139,6 +140,13 @@ export async function dailyCheckIn(db: PrismaClient, shop: string, customerId: s
   });
 }
 
+/** Claimed missions that unlock icons (Baublebit), for iconUnlocked. Empty when there are none. */
+async function iconMissionsOf(db: Db, customerId: string): Promise<Set<string>> {
+  if (!ICON_MISSIONS.length) return new Set();
+  const rows = await db.siteMissionClaim.findMany({ where: { customerId, missionId: { in: ICON_MISSIONS } }, select: { missionId: true } }).catch(() => []);
+  return new Set(rows.map((r) => r.missionId));
+}
+
 export async function setAvatar(
   db: Db,
   shop: string,
@@ -157,7 +165,8 @@ export async function setAvatar(
     else {
       const icon = ICONS.find((i) => i.id === input.iconId);
       if (!icon) throw new LevelError("Choose an icon from the list.");
-      if (!iconUnlocked(icon, level)) throw new LevelError(`Reach Level ${icon.minLevel} to unlock ${icon.name}.`);
+      if (icon.mission && !iconUnlocked(icon, level, await iconMissionsOf(db, customerId))) throw new LevelError(`Fill your Holiday Tree to unlock ${icon.name}.`);
+      if (!iconUnlocked(icon, level, new Set(icon.mission ? [icon.mission] : []))) throw new LevelError(`Reach Level ${icon.minLevel} to unlock ${icon.name}.`);
       data.iconId = icon.id;
     }
   }
@@ -169,9 +178,10 @@ export async function setAvatar(
 }
 
 export async function rewardsView(db: PrismaClient, shop: string, customerId: string, at = new Date()) {
-  const [profile, sparkWallet] = await Promise.all([
+  const [profile, sparkWallet, iconMissions] = await Promise.all([
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop, customerId } } }),
     sparksEnabled(shop, customerId) ? db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop, customerId } } }) : null,
+    iconMissionsOf(db, customerId),
   ]);
   const features = engagementFlags(shop, customerId);
   const xp = profile?.xp ?? 0;
@@ -199,7 +209,7 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     },
     idles: IDLE_STYLES,
     colors: AVATAR_COLORS,
-    icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level) })),
+    icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level, iconMissions) })),
     rank: rankFor(progress.level),
     monthXp,
     spinner: { current: spinnerFor(progress.level), tiers: SPINNER_TIERS },

@@ -75,10 +75,19 @@
 .cbpr-sparks.is-none { background:#171d22; border-color:#2f3b40; }
 .cbpr-sparks.is-none b { color:#d9e6e6; font-size:17px; }
 .cbpr-sparks.is-none img { opacity:.55; }
+.cbpr-ornament { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; background:#1b0f13; border:1px solid #6a2430; color:inherit; text-decoration:none; }
+.cbpr-ornament b { display:block; font:800 18px/1.1 'Cardbit Outfit',system-ui,sans-serif; color:#ffd36b; }
+.cbpr-ornament small { display:block; margin-top:3px; color:#e7c9cd; font-size:13px; }
+.cbpr-ornament:hover, .cbpr-ornament:focus-visible { border-color:#ff5466; }
+.cbpr-rewards.is-fresh .cbpr-ornament { animation:cbx-pop .6s 1.1s both cubic-bezier(.2,1.5,.4,1); }
+.cbd-fit .cbpr-ornament { padding:6px 10px; gap:8px; border-radius:10px; }
+.cbd-fit .cbpr-ornament img { width:24px; height:24px; }
+.cbd-fit .cbpr-ornament b { font-size:14px; }
+.cbd-fit .cbpr-ornament small { display:none; }
 .cbpr-rewards.is-fresh .cbpr-sparks:not(.is-none) { animation:cbx-pop .6s .9s both cubic-bezier(.2,1.5,.4,1); }
 .cbpr-rewards.is-level-up { border-color:#8a6a2a; box-shadow:0 0 0 1px rgba(255,207,107,.25),0 0 28px rgba(255,207,107,.18); }
 @keyframes cbx-pop { from { transform:scale(.7); opacity:0; } to { transform:none; opacity:1; } }
-@media (prefers-reduced-motion: reduce) { .cbpr-bar i { transition:none; } .cbpr-level-up, .cbpr-rewards.is-fresh .cbpr-sparks { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .cbpr-bar i { transition:none; } .cbpr-level-up, .cbpr-rewards.is-fresh .cbpr-sparks, .cbpr-rewards.is-fresh .cbpr-ornament { animation:none; } }
 @media (max-width: 560px) { .cbpr-row { grid-template-columns:1fr; } .cbpr-rewards { padding:14px; } }
 
 /* Footer: community Discord + Facebook, Instagram, Whatnot. */

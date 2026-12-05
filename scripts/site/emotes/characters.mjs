@@ -195,6 +195,16 @@ export const CHARACTERS = [
     fx: "Moons and stars",
   },
   {
+    id: "baublebit", name: "Baublebit", element: "ice", base: "cardbit-icon-baublebit.svg",
+    colors: { rim: "#FF5466", accent: "#FFD36B", deep: "#8A1E2E", pop: "#FFFFFF" },
+    face: { crownY: 54, cx: 132, eyeY: 141, dx: 18, mouthY: 162, eyeW: 18 },
+    strip: ['rect x="104" y="133"', 'rect x="140" y="133"', 'path d="M122.0,160'],
+    body: "Round holiday ornament with a red neon rim, a gold ribbed cap and hook on top, a gold garland band with three gold diamonds.",
+    traits: ["Round ornament body", "Gold cap and hook", "Gold garland band"],
+    personality: "Cheerful and cozy. Lights up every celebration.",
+    fx: "Snowflakes and frost",
+  },
+  {
     id: "mindloop", name: "Mindloop", element: "psychic", base: "cardbit-icon-mindloop.svg",
     colors: { rim: "#E85CFF", accent: "#F5A8FF", deep: "#8A1FA8", pop: "#FFFFFF" },
     face: { crownY: 49, cx: 132, eyeY: 136, dx: 18, mouthY: 158, eyeW: 18 },

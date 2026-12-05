@@ -83,13 +83,13 @@ export function passIconLock(id: unknown, tier: string | null | undefined, level
 }
 
 /** Emote picker data for the Rewards page, grouped by character. `level` adds the character level locks. */
-export function passPicker(tier: string | null | undefined, frame = true, level: number | null = null) {
+export function passPicker(tier: string | null | undefined, frame = true, level: number | null = null, missions?: ReadonlySet<string>) {
   return {
     tier: isPassTier(tier) ? tier : null,
     frame: frame && isPassTier(tier) ? PASS_FRAME_URLS[tier] : null,
     emotes: PASS_EMOTES.map((e) => ({ id: e.id, name: e.name, ultimate: e.ultimate })),
     characters: ICONS.map((i) => {
-      const levelOk = level == null || iconUnlocked(i, level);
+      const levelOk = level == null ? !i.mission || Boolean(missions?.has(i.mission)) : iconUnlocked(i, level, missions);
       return {
         id: i.id,
         name: i.name,

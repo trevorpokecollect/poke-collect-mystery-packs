@@ -20,6 +20,7 @@ import { PLAN } from "../site/play/plan-brand";
 import { clientIp, defaultGeoLookup } from "../site/region.server";
 import { staffEmails } from "../site/shipping/staff.server";
 import { hatEarners, hatHolders, isLook, LOOKS } from "../site/engage/santa-hat.server";
+import { treeView } from "../site/engage/ornaments.server";
 import { seasonOn } from "../site/core/season.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -59,7 +60,9 @@ async function viewWithClub(customerId: string) {
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
   const rings = ringPicker(saved?.ringId, tier?.id);
-  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
+  const tree = await treeView(db, customerId);
+  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {

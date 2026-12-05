@@ -184,7 +184,8 @@
   const pct = lv => (lv && lv.nextLevelXp ? Math.max(0, Math.min(100, (lv.levelXp / lv.nextLevelXp) * 100)) : 100);
   function rewardsNode(openingId, rewards, level, sparksOn) {
     const earnedXp = rewards?.xp || 0, earnedSparks = rewards?.sparks || 0;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn) return null;
+    const orn = rewards?.ornament || null;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -243,6 +244,16 @@
         el('small', '', earnedSparks ? 'Added to Your Sparks. Spend Them in the Spark Shop.' : 'Sparks Are Earned When Your Pulls Come In Under the Pack Price.'));
       sp.append(icon, text);
       row.append(sp);
+    }
+    // Holiday Tree (Dec 2026): the ornament this pack hung.
+    if (orn) {
+      const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
+      const pic = el('img'); pic.alt = ''; pic.width = 34; pic.height = 34; pic.src = orn.url;
+      const text = el('div');
+      text.append(el('b', '', orn.name + ' Ornament'),
+        el('small', '', orn.n >= orn.goal ? 'Your Holiday Tree Is Full! Claim Baublebit in Rewards.' : 'Ornament ' + orn.n + ' of ' + orn.goal + ' on Your Holiday Tree.'));
+      o.append(pic, text);
+      row.append(o);
     }
     if (!row.children.length) return null;
     box.append(row);

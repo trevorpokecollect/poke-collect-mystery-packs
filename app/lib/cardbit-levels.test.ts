@@ -76,8 +76,13 @@ describe("Cardbit levels", () => {
 describe("BitBots wave 2 + idle animations (Dec 4 2026)", () => {
   it("has 22 BitBots, a new one every 5 levels up to 50, each with art, emotes and idles", async () => {
     const { existsSync } = await import("node:fs");
-    expect(ICONS).toHaveLength(22);
-    expect(new Set(ICONS.map((i) => i.id)).size).toBe(22);
+    // 22 level BitBots + Baublebit (Holiday Tree, Dec 2026: unlocked only by the Full Tree mission).
+    expect(ICONS.filter((i) => !i.mission)).toHaveLength(22);
+    expect(ICONS.filter((i) => i.mission).map((i) => i.id)).toEqual(["baublebit"]);
+    expect(new Set(ICONS.map((i) => i.id)).size).toBe(23);
+    const bauble = ICONS.find((i) => i.id === "baublebit")!;
+    expect(iconUnlocked(bauble, 50)).toBe(false);
+    expect(iconUnlocked(bauble, 1, new Set(["winter-full-tree-2026"]))).toBe(true);
     for (let lv = 5; lv <= 50; lv += 5) expect(ICONS.some((i) => i.minLevel === lv)).toBe(true);
     for (const i of ICONS) {
       const ext = i.id.startsWith("latch") ? "webp" : "svg";

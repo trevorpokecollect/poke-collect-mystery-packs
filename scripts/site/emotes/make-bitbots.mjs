@@ -144,6 +144,20 @@ const BOTS = {
       `<rect x="104" y="128" width="20" height="16" rx="8" fill="#fff"/><rect x="140" y="128" width="20" height="16" rx="8" fill="#fff"/>` +
       `<path d="M124.0,158 Q132,164 140.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
+  // Holiday (Dec 2026, exclusive): a round tree ornament with a gold cap and hook. Earned by filling the Holiday Tree.
+  baublebit: (id) => {
+    const rim = "#FF5466";
+    return head(id, rim, "#5a1622", "#170a10") +
+      feet(rim, 102, 146) + hands(rim, 70, 194, 168) +
+      `<g filter="url(#glow-${id})" fill="none"><path d="M124,78 Q124,54 132,54 Q140,54 140,78" stroke="#FFD36B" stroke-width="5" stroke-linecap="round"/></g>` +
+      `<rect x="112" y="76" width="40" height="18" rx="4" fill="#FFD36B" filter="url(#glow-${id})"/><g stroke="#B8862A" stroke-width="2.5"><path d="M120,79 V91"/><path d="M128,79 V91"/><path d="M136,79 V91"/><path d="M144,79 V91"/></g>` +
+      `<circle cx="132" cy="148" r="56" fill="url(#face-${id})" stroke="${rim}" stroke-width="7" filter="url(#glow-${id})"/>` +
+      `<path d="M80,170 Q132,190 184,170" stroke="#FFD36B" stroke-width="5" fill="none" opacity=".75" stroke-linecap="round"/>` +
+      `<g fill="#FFD36B" opacity=".9"><rect x="100" y="174" width="5" height="5" transform="rotate(45 102.5 176.5)"/><rect x="129" y="180" width="6" height="6" transform="rotate(45 132 183)"/><rect x="159" y="174" width="5" height="5" transform="rotate(45 161.5 176.5)"/></g>` +
+      `<path d="M98,124 Q108,108 124,102" stroke="#fff" stroke-width="4" fill="none" opacity=".35" stroke-linecap="round"/>` +
+      `<rect x="104" y="133" width="20" height="16" rx="8" fill="#fff"/><rect x="140" y="133" width="20" height="16" rx="8" fill="#fff"/>` +
+      `<path d="M122.0,160 Q132,168 142.0,160" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
 };
 
 for (const [id, draw] of Object.entries(BOTS)) {

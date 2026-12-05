@@ -20,7 +20,7 @@
   const TIERS = [['basic', 'Sprout Spin', 1], ['bronze', 'Ember Spin', 5], ['silver', 'Frost Spin', 10],
     ['gold', 'Gold Rush Spin', 20], ['cobalt', 'Dragon Spin', 30], ['holo', 'Prism Spin', 40]];
   const BASE_ODDS = { basic: [5, 50, 2], bronze: [7, 75, 3], silver: [10, 100, 4], gold: [15, 150, 8], cobalt: [20, 250, 15], holo: [30, 400, 22] };
-  const ICONS = [['latch', 'Latch', 1], ['blazebit', 'Blazebit', 1], ['driplink', 'Driplink', 1], ['mossbit', 'Mossbit', 1], ['bouldrive', 'Bouldrive', 1], ['chirpix', 'Chirpix', 1], ['zappix', 'Zappix', 5], ['cryobyte', 'Cryobyte', 5], ['gloopix', 'Gloopix', 5], ['glitchog', 'Glitchog', 10], ['phantab', 'Phantab', 10], ['clickbug', 'Clickbug', 10], ['nimbyte', 'Nimbyte', 15], ['wyrmware', 'Wyrmware', 15], ['punchkard', 'Punchkard', 15], ['latch-gold', 'Latch Gold', 20], ['gearbit', 'Gearbit', 25], ['latch-holo', 'Latch Holo', 30], ['noctix', 'Noctix', 35], ['mindloop', 'Mindloop', 40], ['latch-shadow', 'Latch Shadow', 45], ['latch-mythic', 'Latch Mythic', 50]];
+  const ICONS = [['latch', 'Latch', 1], ['blazebit', 'Blazebit', 1], ['driplink', 'Driplink', 1], ['mossbit', 'Mossbit', 1], ['bouldrive', 'Bouldrive', 1], ['chirpix', 'Chirpix', 1], ['zappix', 'Zappix', 5], ['cryobyte', 'Cryobyte', 5], ['gloopix', 'Gloopix', 5], ['glitchog', 'Glitchog', 10], ['phantab', 'Phantab', 10], ['clickbug', 'Clickbug', 10], ['nimbyte', 'Nimbyte', 15], ['wyrmware', 'Wyrmware', 15], ['punchkard', 'Punchkard', 15], ['latch-gold', 'Latch Gold', 20], ['gearbit', 'Gearbit', 25], ['latch-holo', 'Latch Holo', 30], ['noctix', 'Noctix', 35], ['mindloop', 'Mindloop', 40], ['latch-shadow', 'Latch Shadow', 45], ['latch-mythic', 'Latch Mythic', 50], ['baublebit', 'Baublebit', 1, 'tree']];
   const COLORS = [['cobalt', '#4057F5', '#FAF8F3'], ['apricot', '#FFB65C', '#17213B'], ['navy', '#17213B', '#FAF8F3'], ['mint', '#3DD6A3', '#17213B'],
     ['berry', '#C2417A', '#FAF8F3'], ['sky', '#5FC3F2', '#17213B'], ['violet', '#7A52E0', '#FAF8F3'], ['ember', '#E8553B', '#FAF8F3']];
   /** A brand-new account's view, used until the app returns this customer's own rewards. */
@@ -29,7 +29,7 @@
     avatar: { iconId: null, color: 'cobalt', idle: 'aura' },
     idles: [{ id: 'aura', name: 'Aura' }, { id: 'play', name: 'Playful' }, { id: 'hype', name: 'Hyped' }, { id: 'still', name: 'Still' }],
     colors: COLORS.map(([id, bg, fg]) => ({ id, bg, fg })),
-    icons: ICONS.map(([id, name, minLevel]) => ({ id, name, minLevel, unlocked: minLevel <= 1 })),
+    icons: ICONS.map(([id, name, minLevel, mission]) => ({ id, name, minLevel, mission: mission || null, unlocked: !mission && minLevel <= 1 })),
     rules: { perCardbitsSpent: 0.02, perPackOpened: 0, dailyCheckIn: 5 },
     streakBonus: { perDay: 0.1, maxDays: 7 },
     spins: TIERS.map(([id, name, minLevel]) => {
@@ -113,6 +113,56 @@
       });
       return b;
     }));
+  }
+  /* SITE */ // Holiday Tree (Dec 2026): every paid pack hangs the next of 12 ornaments; a full tree unlocks Baublebit.
+  const TREE_SPOTS = [[62, 206], [102, 214], [142, 214], [180, 204], [80, 156], [122, 162], [162, 154], [94, 106], [148, 108], [120, 122], [120, 70], [120, 24]];
+  function treePanel(data) {
+    let sec = root.querySelector('.cbr-tree');
+    const t = data.tree;
+    if (!t) { if (sec) sec.hidden = true; return; }
+    if (!sec) {
+      const after = root.querySelector('.cbr-streak') || root.querySelector('.cbr-hero'); if (!after) return;
+      sec = el('section', 'cbr-card cbr-tree'); sec.setAttribute('aria-labelledby', 'rw-tree'); after.after(sec);
+    }
+    sec.hidden = false;
+    const prev = Number(sec.dataset.hung || t.hung);
+    sec.dataset.hung = String(t.hung);
+    const NS = 'http://www.w3.org/2000/svg';
+    const spots = t.ornaments.map((o, i) => {
+      const [x, y] = TREE_SPOTS[i]; const star = i === t.ornaments.length - 1; const size = star ? 40 : 30;
+      if (!o.on) return `<g class="cbr-tree-empty"><circle cx="${x}" cy="${y}" r="${star ? 15 : 11}"/><title>${o.name}</title></g>`;
+      const pop = i >= prev && i < t.hung ? ' is-new' : '';
+      return `<g class="cbr-tree-orn${pop}" style="transform-origin:${x}px ${y}px"><image href="${o.url}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/><title>${o.name}</title></g>`;
+    }).join('');
+    const svg = `<svg xmlns="${NS}" viewBox="0 0 240 262" class="cbr-tree-art" role="img" aria-label="Holiday Tree with ${t.hung} of ${t.goal} ornaments">` +
+      `<defs><linearGradient id="cbr-tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FBF6A"/><stop offset="1" stop-color="#1F7A44"/></linearGradient></defs>` +
+      `<rect x="108" y="234" width="24" height="22" rx="3" fill="#7A4E25"/>` +
+      `<path d="M120,122 L30,236 H210 Z" fill="url(#cbr-tg)"/><path d="M120,72 L48,180 H192 Z" fill="url(#cbr-tg)"/><path d="M120,28 L68,122 H172 Z" fill="url(#cbr-tg)"/>` +
+      `<path d="M58,196 Q120,226 186,190 M76,142 Q122,168 170,136 M90,96 Q122,114 154,92" fill="none" stroke="#FFD36B" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" opacity=".8"/>` +
+      spots + `</svg>`;
+    const icon = iconUrls.baublebit;
+    let note, cta = null;
+    if (t.claimed) note = 'Baublebit Is Yours. Pick It in Your Icon Below.';
+    else if (t.full) { note = 'Your Tree Is Full! Claim Full Tree in Missions to Unlock Baublebit.'; cta = el('a', 'cb-primary cbr-tree-cta', 'Claim in Missions'); cta.href = '#missions'; }
+    else note = 'Every Paid Pack, Any Pack, Hangs the Next Ornament. Next Up: ' + t.next + '. Fill All ' + t.goal + ' to Unlock Baublebit, Only Here.';
+    const head = el('div', 'cbr-tree-head');
+    const h = el('h2', null, 'Holiday Tree'); h.id = 'rw-tree';
+    head.append(h, el('span', 'cbr-tree-count', t.hung + ' of ' + t.goal + ' Ornaments'));
+    if (t.open && !t.claimed) head.append(el('span', 'cbr-tree-limited', 'Limited · Ends Dec 31'));
+    const body = el('div', 'cbr-tree-body');
+    const art = el('div', 'cbr-tree-wrap'); art.innerHTML = svg;
+    const side = el('div', 'cbr-tree-side');
+    const reward = el('div', 'cbr-tree-reward' + (t.claimed ? ' is-owned' : ''));
+    if (icon) reward.append(img(icon, 64, 64));
+    reward.append(el('div', null), el('span', null, ''));
+    reward.children[icon ? 1 : 0].append(el('strong', null, 'Baublebit'), el('small', null, t.claimed ? 'Unlocked' : 'Full Tree Reward'));
+    const list = el('ol', 'cbr-tree-list');
+    t.ornaments.forEach((o) => { const li = el('li', o.on ? 'is-on' : ''); li.append(img(o.url, 24, 24), el('span', null, o.name)); list.append(li); });
+    side.append(reward, el('p', 'cbr-muted cbr-tree-note', note));
+    if (cta) side.append(cta);
+    side.append(list);
+    body.append(art, side);
+    sec.replaceChildren(head, body);
   }
   /* SITE */ // Idle Animation picker: shown under the BitBots once a BitBot is the icon. Each choice previews that BitBot.
   function idlePicker(data) {
@@ -247,17 +297,18 @@
       b.addEventListener('click', () => save({ color: c.id, iconId: null }));
       return b;
     }));
-    $('[data-rw-icons]').replaceChildren(...data.icons.map((i) => {
+    $('[data-rw-icons]').replaceChildren(...data.icons.filter((i) => /* SITE */ !i.mission || i.unlocked || data.tree).map((i) => {
       const b = el('button', 'cbr-icon' + (i.unlocked ? '' : ' is-locked')); b.type = 'button'; /* SITE */ if (!i.unlocked) b.setAttribute('aria-disabled', 'true');
       b.setAttribute('aria-pressed', String(data.avatar.iconId === i.id));
-      b.append(img(iconUrls[i.id], 64, 64), el('span', null, i.name), el('small', null, i.unlocked ? '' : /* SITE */ i.club ? ((window.cardbitPlan || {}).short || 'Pass') : 'Level ' + i.minLevel));
-      b.setAttribute('aria-label', i.unlocked ? i.name : i.name + (/* SITE */ i.club ? ', For ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members' : ', Unlocks at Level ' + i.minLevel));
+      b.append(img(iconUrls[i.id], 64, 64), el('span', null, i.name), el('small', null, i.unlocked ? '' : /* SITE */ i.mission ? 'Holiday Tree' : i.club ? ((window.cardbitPlan || {}).short || 'Pass') : 'Level ' + i.minLevel));
+      b.setAttribute('aria-label', i.unlocked ? i.name : i.name + (/* SITE */ i.mission ? ', Unlocks When You Fill Your Holiday Tree' : i.club ? ', For ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members' : ', Unlocks at Level ' + i.minLevel));
       if (i.unlocked) b.addEventListener('click', () => (data.avatar.iconId === i.id ? ($('[data-rw-icon-status]').textContent = i.name + ' Is Already Your Icon.') : save({ iconId: i.id })));
-      /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\'re Level ' + data.level + '.'; });
+      /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = i.mission ? 'Fill Your Holiday Tree to Unlock ' + i.name + '. Every Paid Pack Hangs an Ornament.' : i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\'re Level ' + data.level + '.'; });
       return b;
     }));
     /* SITE */ idlePicker(data);
     /* SITE */ looksPicker(data);
+    /* SITE */ treePanel(data);
     /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));
     const r = data.rules;
     $('[data-rw-earn]').replaceChildren(...[

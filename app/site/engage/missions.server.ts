@@ -16,6 +16,7 @@ import { badgeArt } from "./badge-art";
 import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 import { SANTA_HAT } from "./santa-hat.server";
+import { HOLIDAY_TREE } from "./ornaments.server";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
@@ -163,6 +164,9 @@ export const MISSIONS: Mission[] = [
   // Winter event (Trevor, Dec 4 2026; 25 paid packs, any pack): the exclusive Santa Hat for your icon + its badge.
   M("Packs", SANTA_HAT.id, "Santa Hat", `Open ${SANTA_HAT.goal} paid packs, any pack. Your icon wears the hat everywhere, for good. It can't be bought.`,
     "holidayPacks", SANTA_HAT.goal, 150, 0, "Santa Hat", { limited: { startUtc: SANTA_HAT.startUtc, endUtc: SANTA_HAT.endUtc, perk: "Your icon now wears the Santa Hat everywhere it shows." } }),
+  // Holiday Tree (Trevor, Dec 5 2026): every paid pack hangs an ornament; 12 fill the tree and unlock Baublebit.
+  M("Packs", HOLIDAY_TREE.id, "Full Tree", `Open ${HOLIDAY_TREE.goal} paid packs, any pack, to hang all ${HOLIDAY_TREE.goal} ornaments on your Holiday Tree. Unlocks Baublebit, a BitBot you can't get any other way.`,
+    "holidayPacks", HOLIDAY_TREE.goal, 100, 0, "Full Tree", { limited: { startUtc: HOLIDAY_TREE.startUtc, endUtc: HOLIDAY_TREE.endUtc, perk: "Baublebit joined your BitBots. Pick it in Customize." } }),
 
   // ---- Achievements (Pokédex) ----
   ...tiers("Pokédex", "dex", "dex", [

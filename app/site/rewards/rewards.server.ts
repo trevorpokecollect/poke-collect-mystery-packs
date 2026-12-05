@@ -19,6 +19,7 @@ import { activeTiers } from "../play/subscriptions.server";
 import { shownIcon } from "../play/pass-icons";
 import { shownRing } from "../play/pass-rings";
 import { hatIcon, hatHolders, scarfField } from "../engage/santa-hat.server";
+import { HOLIDAY_TREE, ORNAMENTS, ornamentUrl } from "../engage/ornaments.server";
 
 type Tx = Prisma.TransactionClient;
 export const SITE_SHOP = SITE_REWARDS_SHOP;
@@ -74,7 +75,7 @@ export async function siteRewardsForOpening(
   return { xp, sparks };
 }
 
-export type OpeningRewards = { xp: number; sparks: number };
+export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string } };
 const xpKey = (openingId: string) => "pack:site-open:" + openingId;
 const sparkKey = (openingId: string) => "spark:site-open:" + openingId;
 // Cardbit Club bonus on top of the base award (see subscriberBonusForOpening).
@@ -93,6 +94,19 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
     const x = xp.filter((e) => e.eventKey === xpKey(id) || e.eventKey === subXpKey(id)).reduce((n, e) => n + e.xp, 0);
     const s = sparks.filter((e) => e.eventKey === sparkKey(id) || e.eventKey === subSparkKey(id)).reduce((n, e) => n + e.delta, 0);
     if (x || s) out.set(id, { xp: x, sparks: s });
+  }
+  // Holiday Tree (Dec 2026): the ornament each paid opening hung (the member's 1st–12th counting opening), shown on
+  // the pack results. Worked out from the openings themselves, so replays and refreshes show the same ornament.
+  if (Date.now() < HOLIDAY_TREE.endUtc + 10 * 86_400_000) {
+    const tree = await db.siteOpening.findMany({
+      where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 }, createdAt: { gte: new Date(HOLIDAY_TREE.startUtc), lt: new Date(HOLIDAY_TREE.endUtc) } },
+      select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: HOLIDAY_TREE.goal,
+    }).catch(() => []);
+    tree.forEach((o, i) => {
+      if (!openingIds.includes(o.id)) return;
+      const orn = ORNAMENTS[i];
+      out.set(o.id, { ...(out.get(o.id) ?? { xp: 0, sparks: 0 }), ornament: { n: i + 1, goal: HOLIDAY_TREE.goal, name: orn.name, url: ornamentUrl(orn.id) } });
+    });
   }
   return out;
 }
