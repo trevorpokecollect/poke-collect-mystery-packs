@@ -223,7 +223,16 @@
     // Song banner (Trevor, Nov 27): on the whole animation, paid and demo, from the first frame until the results.
     // Hidden only if the song file can't load (the built-in tune plays then) and on the results screen.
     const sfx = makeSfx(() => S.sound && !S.destroyed, MUSIC, ok => { if (!ok && npEl) npEl.remove(); });
-    const vib = p => { if (S.reduced) return; try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+    // iPhone has no navigator.vibrate; inside the Cardbit app the same beats play as native haptics (Dec 5 2026).
+    const appHaptic = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cardbit;
+    const vib = p => {
+      if (S.reduced) return;
+      try { navigator.vibrate && navigator.vibrate(p); } catch {}
+      if (appHaptic) try {
+        const ms = Array.isArray(p) ? 999 : Number(p) || 0;
+        appHaptic.postMessage({ type: 'haptic', tier: ms >= 100 ? 'legendary' : ms >= 60 ? 'epic' : ms >= 25 ? 'rare' : 'common' });
+      } catch {}
+    };
     const events = new AbortController(), on = (t, e, f, o) => t.addEventListener(e, f, { signal: events.signal, ...(o || {}) });
 
     host.replaceChildren();
