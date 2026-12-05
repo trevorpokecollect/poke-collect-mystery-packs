@@ -39,6 +39,8 @@ export async function welcomeOpeningIds(db: Db, customerId: string) {
 /** Why this customer can't open a Welcome Pack now, or null when they can. */
 export async function welcomeBlock(db: Db, customerId: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
   if (!welcomePackOn(env)) return "off";
+  // Draft site only (Trevor, Dec 5 2026: test the spin on phone and desktop): every account can spin again.
+  if (env.CARDBIT_DRAFT_SITE === "on" && env.SITE_WELCOME_PACK_RETEST === "on") return null;
   if ((await welcomeOpeningIds(db, customerId)).length) return "used";
   const ips = (await db.siteSession.findMany({ where: { customerId, ip: { not: null } }, select: { ip: true }, distinct: ["ip"], take: 20 })).map((s) => s.ip!);
   if (ips.length) {

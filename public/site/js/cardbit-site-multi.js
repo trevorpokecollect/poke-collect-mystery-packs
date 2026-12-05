@@ -498,10 +498,13 @@
   }
   function placeReel(d) {
     const win = d.querySelector('.cbws-win'), W = win.clientWidth, H = win.clientHeight;
-    const pw = Math.min(H * 0.62 / 1.805, W * 0.34), slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
+    const pw = Math.max(40, Math.min((H - 84) / 2.02, W * 0.34)) /* frame + pointers always fit inside the stage */, slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
     const blur = Math.min(10, Math.abs(d._vel || 0) * 0.32);
+    const M = d._items.length;
     d._items.forEach((it, i) => {
-      const dx = (i - d._pos) * slot;
+      // The strip is a ring (it repeats every N packs), so the reel never runs off its end, however far it spins.
+      let rel = ((i - d._pos) % M + M) % M; if (rel > M / 2) rel -= M;
+      const dx = rel * slot;
       if (Math.abs(dx) > W * 0.75) { if (it.style.visibility !== 'hidden') it.style.visibility = 'hidden'; return; }
       const nd = Math.min(1, Math.abs(dx) / (slot * 2.2));
       const sc = 1.12 - 0.38 * nd, op = 1 - 0.55 * nd, y = nd * 18;
@@ -570,8 +573,8 @@
       d._done = 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
       d.dataset.busy = '0';
       tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
-      const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+Edition$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
-      d._items.forEach((it, i) => it.classList.toggle('is-win', i === Math.round(d._pos)));
+      const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
+      const M = d._items.length, wi = ((Math.round(d._pos) % M) + M) % M; d._items.forEach((it, i) => it.classList.toggle('is-win', i === wi));
       sparks(d);
       const name = String(picked?.title || 'Pack');
       d.querySelector('[data-cbws-got]').innerHTML = 'You Got A <b>' + esc(name) + '</b>!';

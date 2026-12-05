@@ -206,3 +206,45 @@ dialog.cbws { box-sizing:border-box; }
   .cbws-acts .cb-primary { padding:13px 24px; font-size:18px; }
   .cbws-fine { margin-top:14px; }
 }
+/* Buy Pack on each pack card, home + Shop Packs (Trevor, Dec 5 2026). The button sits at the bottom of the card so
+   buttons line up across a row; on phones it goes under the chases, beside the pack art. */
+@media (min-width:601px) {
+  #cardbit-store .cb-pack-tile:has(> .cb-tile-buy) { display:flex; flex-direction:column; }
+  #cardbit-store .cb-pack-tile:has(> .cb-tile-buy) > .cb-pack-info { flex:1 1 auto; }
+}
+#cardbit-store .cb-tile-buy { padding:4px 12px 12px; margin-top:auto; }
+#cardbit-store .cb-tile-buy button { width:100%; min-height:44px; margin:0; justify-content:center; white-space:nowrap; font-size:15px; padding:10px 12px; }
+#cardbit-store .cb-tile-buy button:disabled { opacity:.6; cursor:not-allowed; }
+@media (max-width:600px) {
+  #cardbit-store .cb-pack-tile:has(> .cb-tile-buy) { grid-template-rows:auto 1fr auto; }
+  #cardbit-store .cb-pack-tile:has(> .cb-tile-buy) > .cb-pack-art { grid-row:1 / 4; }
+  #cardbit-store .cb-pack-tile > .cb-tile-buy { grid-column:2; grid-row:3; padding:6px 12px 12px; }
+  #cardbit-store .cb-tile-buy button { min-height:40px; font-size:14px; }
+}
+/* Landing pop goes on the picture, not the slot: a scale on the slot also scaled its position and pushed the
+   winning pack off the frame's center (Trevor's "off center"). */
+.cbws.is-land .cbws-it.is-win { scale:none; animation:none; }
+.cbws-it img { transform-origin:50% 50%; }
+.cbws.is-land .cbws-it.is-win img { scale:1.06; animation:cbwsPop .55s cubic-bezier(.3,1.7,.5,1); }
+/* Room around the main button's glow ring so nothing touches it. */
+.cbws-acts { padding-bottom:6px; }
+.cbws-fine { margin-top:28px; }
+@media (max-height:700px) { .cbws-fine { margin-top:20px; } }
+/* Same spacing with the store's own text and button rules in play (they carry an id, so restate with it). */
+#cardbit-store dialog.cbws .cbws-name { margin:26px 0 0; }
+#cardbit-store dialog.cbws .cbws-got { margin:18px 0 0; }
+#cardbit-store dialog.cbws .cbws-err { margin:12px 0 0; }
+#cardbit-store dialog.cbws .cbws-acts { margin:22px 0 0; padding:6px 0; gap:14px; }
+#cardbit-store dialog.cbws .cbws-acts > button { margin:0; }
+#cardbit-store dialog.cbws .cbws-fine { margin:26px 0 4px; }
+@media (max-height:700px) {
+  #cardbit-store dialog.cbws .cbws-name { margin-top:18px; }
+  #cardbit-store dialog.cbws .cbws-got { margin-top:12px; }
+  #cardbit-store dialog.cbws .cbws-acts { margin-top:14px; }
+  #cardbit-store dialog.cbws .cbws-fine { margin-top:18px; }
+}
+/* Final layout (Dec 5 2026): the window has a fixed height (screen height on phones) and the reel stage takes
+   whatever room is left, so text and buttons keep their gaps and never overlap at any screen size. */
+dialog.cbws { height:min(800px,100dvh); }
+#cardbit-store dialog.cbws .cbws-stage, dialog.cbws .cbws-stage { flex:1 1 0; height:auto; min-height:170px; margin:18px 0 0; }
+@media (max-width:700px) { dialog.cbws { height:100dvh; } }
