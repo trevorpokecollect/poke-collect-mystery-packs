@@ -590,6 +590,9 @@ for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(
 // Holiday events (Trevor, Dec 4 2026): Advent Calendar, 12 Days of Cardbit, Christmas Eve Mega Giveaway; app/site/promos/holiday.server.ts.
 const HOLIDAY = JSON.parse(readFileSync(join(here, 'patches/holiday-dec2026.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...HOLIDAY[name]);
+// Delete Account by the customer, on the site and in the iPhone app (Dec 5 2026).
+const IOS_APP = JSON.parse(readFileSync(join(here, 'patches/ios-app.json'), 'utf8'));
+PAGE_COPY['policies.html'].push(...IOS_APP['policies.html']);
 // Promotions strip between Live Pulls and Shop Packs (Trevor, Dec 4 2026); tiles from app/site/promos/strip.ts.
 const PROMO_STRIP = JSON.parse(readFileSync(join(here, 'patches/promo-strip.json'), 'utf8'));
 (PATCHES['cardbit-storefront.js'] ||= []).push(...PROMO_STRIP['cardbit-storefront.js']);

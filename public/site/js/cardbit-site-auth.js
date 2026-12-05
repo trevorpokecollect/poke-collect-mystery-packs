@@ -228,21 +228,32 @@
   let S = null; // the open sheet
   const sheetOpen = () => !!(S && dlg && dlg.classList.contains('cbx-sheet') && dlg === S.dlg);
 
-  // Which Buy Cardbits window to show (Trevor, Dec 5 2026: "I like this for the app but not yet for the website").
-  // The one-tap sheet shows in the iPhone app (user agent "CardbitApp/") and in the payment sheet the app opens
-  // (?cb_app=1, remembered for that tab); everywhere else the classic window stays.
-  const APP_SHEET = (() => {
-    const KEY = 'cardbit:app-sheet';
+  // Which Buy Cardbits window to show (Trevor, Dec 5 2026: "I like this for the app but not yet for the website"):
+  // the one-tap sheet only when FROM_APP (Safari's payment sheet the app opens); everywhere else the classic window.
+  // iPhone app (Dec 5 2026): payments run in Safari's sheet so Apple Pay always works. The app's bridge
+  // (window.webkit.messageHandlers.cardbit) signs that sheet in and opens /cardbits?cb_buy=..., which opens this
+  // same window there. Signed-out and age checks still happen here first.
+  const IN_APP = /\bCardbitApp\//.test(navigator.userAgent);
+  // FROM_APP: this page is the app itself or Safari's sheet the app opened (/app-link adds cb_app=1; kept for the
+  // tab's life). App-only screens, like the one-tap Buy sheet, check this (Trevor, Dec 5 2026: app first, site later).
+  const FROM_APP = IN_APP || (() => {
     try {
-      if (/\bCardbitApp\//.test(navigator.userAgent)) return true;
-      if (/[?&]cb_app=1(?:&|$)/.test(location.search)) { sessionStorage.setItem(KEY, '1'); return true; }
-      return sessionStorage.getItem(KEY) === '1';
+      if (/[?&]cb_app=1(&|$)/.test(location.search)) { sessionStorage.setItem('cardbit:from-app', '1'); return true; }
+      return sessionStorage.getItem('cardbit:from-app') === '1';
     } catch { return false; }
   })();
+  window.CardbitFromApp = FROM_APP;
+  const appPay = path => { try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path }); return true; } catch { return false; } };
   async function buy(amount, opts = {}) {
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }
+    if (IN_APP) {
+      const need = Math.ceil(Number(opts.need) || 0);
+      const q = new URLSearchParams({ cb_buy: String(Number(amount) || '') });
+      if (need > 0) q.set('cb_need', String(need));
+      if (appPay('/cardbits?' + q)) return;
+    }
     if (await needsAge()) { agePrompt(() => buy(amount, opts)); return; }
-    return APP_SHEET ? buySheet(amount, opts) : buyClassic(amount, opts);
+    return FROM_APP ? buySheet(amount, opts) : buyClassic(amount, opts);
   }
   async function buySheet(amount, opts = {}) {
     const need = Math.ceil(Number(opts.need) || 0);
@@ -822,6 +833,15 @@
     }).observe(root, { childList: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchStorefront); else watchStorefront();
+  // Opened from the iPhone app's payment sheet (/cardbits?cb_buy=<amount>[&cb_need=<n>]): open Buy Cardbits right away.
+  (() => {
+    let q; try { q = new URLSearchParams(location.search); } catch { return; }
+    if (!q.has('cb_buy') || IN_APP) return;
+    const amount = Number(q.get('cb_buy')) || undefined, need = Number(q.get('cb_need')) || 0;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
+    const go = () => buy(amount, need > 0 ? { need } : {});
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  })();
 
   // After a reload or a Google round trip: reopen what the shopper was doing, or show a sign-in error.
   // ---------- 18+ confirmation for signed-in accounts that haven't confirmed yet ----------

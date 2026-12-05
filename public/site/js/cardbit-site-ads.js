@@ -11,6 +11,9 @@
 (() => {
   const me = document.currentScript;
   if (!me) return;
+  // The iPhone app (user agent "CardbitApp/") never loads ad pixels or shows the banner: in an app that would be
+  // tracking under Apple's App Tracking Transparency rules (Dec 5 2026).
+  if (/\bCardbitApp\//.test(navigator.userAgent)) return;
   const cfg = { meta: me.dataset.meta || '', tiktok: me.dataset.tiktok || '', gads: me.dataset.gads || '', gadsPurchase: me.dataset.gadsPurchase || '' };
   if (!cfg.meta && !cfg.tiktok && !cfg.gads) return;
   const COOKIE = 'cb_consent';
