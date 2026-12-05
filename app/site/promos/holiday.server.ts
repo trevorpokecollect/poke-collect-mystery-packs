@@ -357,7 +357,7 @@ export const MEGA_DAY = "2026-12-24";
 export const MEGA_OPENS = new Date("2026-12-07T06:00:00Z");
 export const MEGA_CLOSES = new Date("2026-12-25T02:00:00Z");
 /** Official Rules F: a mail-in postcard = MEGA_MAIL_IN_ENTRIES entries, one per person per day received, received by Dec 22. */
-export const MEGA_MAIL_IN_ENTRIES = 100;
+export const MEGA_MAIL_IN_ENTRIES = 1; // Trevor Dec 4 2026: 1 entry per postcard (was 100)
 export const MEGA_MAIL_IN_LAST_RECEIVED = "2026-12-22";
 export const megaOpen = (now = new Date()) => now >= MEGA_OPENS && now < MEGA_CLOSES;
 

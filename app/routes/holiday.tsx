@@ -66,7 +66,7 @@ main{max-width:1080px!important;padding:22px 18px 40px!important}
 .hd-stage{position:relative;z-index:2;height:260px}
 .hd-latch{position:absolute;left:50%;bottom:24px;width:170px;transform:translateX(-50%);filter:drop-shadow(0 16px 30px rgba(0,0,0,.5))}
 .hd-latch img{display:block;width:100%;height:auto}
-.hd-latch svg.hat{position:absolute;left:2%;top:-19%;width:66%;transform:rotate(-14deg)}
+.hd-latch svg.hat{position:absolute;left:22.5%;top:-24%;width:58%;transform:rotate(-6deg);transform-origin:40% 80%}
 .hd-gifts{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
 .hd-tree{position:absolute;right:-6px;bottom:18px;width:96px}
 .hd-ground{position:absolute;left:0;right:0;bottom:0;height:44px;z-index:1;background:radial-gradient(60% 120% at 20% 100%,#eef7fb 60%,transparent 61%),radial-gradient(70% 120% at 80% 100%,#e3f0f5 60%,transparent 61%);opacity:.95}
@@ -147,7 +147,7 @@ main{max-width:1080px!important;padding:22px 18px 40px!important}
 .hd-big{margin:14px 0 2px;font:800 clamp(2.6rem,7vw,3.8rem)/1 'Cardbit Outfit',sans-serif;color:#ffd27a;text-shadow:0 6px 30px rgba(255,190,90,.35)}
 .hd-big+span{display:block;font:800 1rem 'Cardbit Outfit',sans-serif;color:#fff}
 .hd-plus{margin:10px 0 16px;color:#e5ecef}
-.hd-ways{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hd-ways{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .hd-ways div{padding:12px 6px;border-radius:12px;background:rgba(8,14,15,.7);border:1px solid #2c3a3c}
 .hd-ways b{display:block;margin:4px 0 2px;font:800 1.15rem 'Cardbit Outfit',sans-serif;color:#fff}
 .hd-ways span{font-size:.74rem;color:#a7b6b9;line-height:1.25;display:block}
@@ -198,7 +198,7 @@ main{max-width:1080px!important;padding:22px 18px 40px!important}
   .hd-orn{margin-top:0!important}
   .hd-today{grid-template-columns:auto 1fr}
   .hd-today .hd-btn{grid-column:1/-1}
-  .hd-ways{grid-template-columns:repeat(2,1fr)}
+  .hd-ways{grid-template-columns:repeat(3,1fr)}
   .hd-join{grid-template-columns:1fr}
 }
 @media (max-width:520px){
@@ -352,7 +352,6 @@ async function render(request: Request, err?: string, status = 200) {
           <div>${SVG.gift()}<b>10</b><span>per Advent door</span></div>
           <div>${SVG.coin()}<b>1</b><span>per 100 Cardbits topped up</span></div>
           <div>${SVG.tree()}<b>Bonus</b><span>on 12 Days deal days</span></div>
-          <div>${SVG.mail()}<b>${MEGA_MAIL_IN_ENTRIES}</b><span>per <a href="/official-rules#mega">free postcard</a></span></div>
         </div>
       </div>
       ${side}
@@ -380,6 +379,7 @@ async function render(request: Request, err?: string, status = 200) {
         <li>For signed-in collectors 18+ in the US. One account per person. Each door allows 3 accounts per internet connection.</li>
         <li>Doors open at 12:00 AM Central and lock at 11:59 PM. A missed door can't be reopened. The Catch-Up Door is open Dec 7–13.</li>
         <li>Door rewards are fixed. The Door 25 card is picked at random from the Advent card pool. If the pool is empty, or you opened fewer than ${ADVENT_CARD_MIN_DOORS} doors, you get Bonus Cardbits instead. There's a free mail-in alternative.</li>
+        <li>Free Mega Giveaway entry by mail: ${MEGA_MAIL_IN_ENTRIES} entry per postcard marked "Mega Giveaway", one per person per day, received Dec 7–22. A postcard also joins you to the drawing. See the <a href="/official-rules#mega">Official Rules</a>.</li>
         <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Cool-off and self-exclusion pause doors. Staff can't win.</li>
         ${mega.commitment ? `<li>Mega drawing commitment (SHA-256 of the secret seed, shown before the drawing): <span class="hd-hash">${esc(mega.commitment)}</span></li>` : ""}
         <li><a href="/official-rules#advent">Official Rules</a> · <a href="/help">How It Works</a> · <a href="/policies">Policies</a></li>
