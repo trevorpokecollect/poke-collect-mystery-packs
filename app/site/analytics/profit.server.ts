@@ -206,7 +206,7 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
   }
   const l = liab[0];
   return {
-    range: { from: r.from, to: r.to, days: r.days, tz },
+    range: { from: r.from, to: r.to, days: r.days, tz, until: r.cut ? r.end.toISOString() : null },
     days,
     moves,
     packs: packs.map((p) => ({ id: p.id, title: p.title, kind: p.kind })),
