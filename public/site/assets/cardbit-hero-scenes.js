@@ -897,6 +897,11 @@
     const host = slide.querySelector('.cbh-scene') || slide.insertBefore(Object.assign(document.createElement('div'), { className: 'cbh-scene' }), slide.firstChild);
     const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true'); host.appendChild(canvas);
     const g = canvas.getContext('2d');
+    // Safari lite mode (see cardbit-site-stage.js): 1.5x canvas, 30 fps, half-radius glows. Safari's 2D canvas blurs
+    // shadows on the CPU, so a 22 px glow costs far more there than in Chrome.
+    // Read lazily: this can mount before cardbit-site-stage.js has run.
+    const isLite = () => !!window.CardbitStage?.lite;
+    { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); if (d?.set) Object.defineProperty(g, 'shadowBlur', { get() { return d.get.call(this); }, set(v) { d.set.call(this, isLite() ? v * .5 : v); } }); }
     // Nothing downloads until the slide is first shown (start()). Scenes ask art.img(file) for what they draw; it returns null until loaded.
     const imgs = {}; let live = false;
     const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(asset(f)).then(i => imgs[f] = i); } return imgs[f]; } };
@@ -906,7 +911,7 @@
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const reduced = () => opts.reduced ? opts.reduced() : motion.matches;
     function size() {
-      const r = host.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const r = host.getBoundingClientRect(), dpr = Math.min(isLite() ? 1.5 : 2, window.devicePixelRatio || 1);
       if (!r.width) return;
       W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas._dpr = dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; resized = true;
       if (!running && ready) still();
@@ -924,7 +929,8 @@
     }
     function frame(now) {
       raf = 0; if (!running) return;
-      const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt);
+      const lite = isLite(); if (lite && last && now - last < 30) { raf = requestAnimationFrame(frame); return; } // lite: ~30 fps
+      const dt = last ? Math.min(lite ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(dt);
       raf = requestAnimationFrame(frame);
     }
     // Reduced motion: fast-forward to a composed moment and hold it.

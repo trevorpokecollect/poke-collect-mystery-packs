@@ -232,8 +232,32 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     return p;
   }
   const size = (p, Wd, Ht, scale) => { const w = Math.max(2, Math.round(Wd * scale)), h = Math.max(2, Math.round(Ht * scale)); if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; p.gl.viewport(0, 0, w, h); } return [w, h]; };
-  const dpr = () => Math.min(1.5, window.devicePixelRatio || 1);
-  const dprHi = () => Math.min(2, window.devicePixelRatio || 1); // pack opening: crisp on retina phones and laptops
+  /* Safari lite mode (Dec 4 2026, Trevor: "very slow on Safari compared to desktop and Chrome"). Every GPU layer here is
+     drawn on a WebGL canvas and then copied into a 2D canvas each frame; Chrome does that copy on the GPU, but Safari
+     (every iPhone browser is Safari underneath) stalls the page on each copy, and its 2D canvas is slower at large sizes.
+     In lite mode the layers render at a lower pixel ratio and the slow-moving sky is re-rendered every 2nd frame (banners:
+     every 3rd) and reused from a plain 2D copy in between. Compare with ?fx=full or ?fx=lite (remembered on this device). */
+  const LITE = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get('fx');
+      if (q === 'full' || q === 'lite') localStorage.setItem('cardbit.fx', q);
+      const pick = localStorage.getItem('cardbit.fx');
+      if (pick === 'full') return false; if (pick === 'lite') return true;
+    } catch (e) { /* private mode: fall through to detection */ }
+    const ua = navigator.userAgent || '';
+    const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return ios || (/AppleWebKit/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android/.test(ua));
+  })();
+  const dpr = () => Math.min(LITE ? 1.25 : 1.5, window.devicePixelRatio || 1);
+  const dprHi = () => Math.min(LITE ? 1.5 : 2, window.devicePixelRatio || 1); // pack opening: crisp on retina phones and laptops
+  // Lite: reuse the last sky for `every - 1` frames. The copy is a plain 2D canvas, which Safari draws without a GPU stall.
+  function cached(g, st, src, Wd, Ht, every) {
+    if (!LITE) { g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, Wd, Ht); return; }
+    const c = st.cache || (st.cache = document.createElement('canvas'));
+    if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; st.age = every; }
+    if (!(st.age < every - 1)) { const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0); st.age = 0; } else st.age++;
+    g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, Wd, Ht);
+  }
   /* Quality governor: if frames keep running slow (under ~25 fps), render both layers at lower resolution.
      Dec 4 2026 fix (Trevor: the opening suddenly looked lower quality): the old governor only ever stepped DOWN, to as low
      as 41%, and kept that for the whole visit, so one busy moment (song loading, animated icons, a toast) left every later
@@ -262,7 +286,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     let P; if (st.own) { if (st.prog === undefined) st.prog = mk(); P = st.prog; } else { if (bg === undefined) bg = mk(); P = bg; }
     if (!P || !P.ok) return false;
     const { gl, U } = P; if (!st.own) govern(t);
-    const [w, h] = size(P, Wd, Ht, Math.min(1, res / Math.max(Wd, Ht)) * (crisp ? dprHi() : dpr()) * quality); // opening: res 1000 at up to 2x (crisp floor grid, Dec 4 2026); banners pass their own res
+    const [w, h] = size(P, Wd, Ht, Math.min(1, res * (LITE ? .7 : 1) / Math.max(Wd, Ht)) * (crisp ? dprHi() : dpr()) * quality); // opening: res 1000 at up to 2x (crisp floor grid, Dec 4 2026); banners pass their own res
     const dt = Math.max(0, Math.min(64, t - (st.lastT || t))); st.lastT = t; // clock can jump back (banner restart, seek)
     target = nearWhite(target);
     if (!st.mood) st.mood = target; st.mood = mixc(st.mood, target, 1 - Math.pow(.992, dt));
@@ -271,8 +295,9 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
     gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); gl.uniform1f(U.uSoft, soft); // null: sky only, no floor or label scrim
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    g.imageSmoothingQuality = 'high'; g.drawImage(P.cv, 0, 0, Wd, Ht);
+    const every = crisp ? 2 : 3, reuse = LITE && st.cache && st.cache.width === w && st.cache.height === h && st.age < every - 1;
+    if (!reuse) gl.drawArrays(gl.TRIANGLES, 0, 3); // lite reuse frame: the clock still advances, only the GPU pass is skipped
+    cached(g, st, P.cv, Wd, Ht, every);
     return true;
   }
   function background(g, t, o) {
@@ -341,5 +366,5 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const sprites = new Map();
   function glow(c) { if (!sprites.has(c)) { const s = document.createElement('canvas'); s.width = s.height = 32; const x = s.getContext('2d'); const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(c, s); } return sprites.get(c); }
 
-  window.CardbitStage = { background, backdrop, platform, effects, glow };
+  window.CardbitStage = { background, backdrop, platform, effects, glow, lite: LITE };
 })();
