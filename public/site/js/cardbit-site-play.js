@@ -1,6 +1,6 @@
 /*
  * Cardbit standalone site: safer-play extras (site-only, not part of the theme port).
- * - Adds "Chase", "<Plan> & Billing", "Gift Cards", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
+ * - Adds "Chase", "<Plan> & Billing", "Gift Cards", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out (and "Delete Account" after it) on My Account, and footer links to it and Verified Shuffle.
  * - Shows a banner while a cool-off or self-exclusion is active (GET /api/play).
  * - Floating Daily Rewards launcher (GET/POST /api/rewards): a Cardbit emblem bubble with a badge for
  *   today's unclaimed check-in and spins, opening a drawer with level, streak, check-in, spins and the
@@ -20,6 +20,12 @@
     a.className = 'cb-play-link cb-ghost';
     a.textContent = 'Limits & Breaks';
     out.insertAdjacentElement('beforebegin', a);
+    // Delete Account (Dec 5 2026; Apple requires it in the iPhone app): last, after Sign Out.
+    const del = document.createElement('a');
+    del.href = '/account/delete';
+    del.className = 'cb-play-link cb-ghost cb-play-delete';
+    del.textContent = 'Delete Account';
+    out.insertAdjacentElement('afterend', del);
     const d = document.createElement('a');
     d.href = '/account/discord';
     d.className = 'cb-play-link cb-ghost';

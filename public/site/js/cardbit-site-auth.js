@@ -198,8 +198,19 @@
   // opts.need: the shopper is short this many Cardbits for a pack (Dec 4 2026, Trevor: buying a pack without enough
   // Cardbits must open this window, not the full-page checkout, which only takes the four package amounts and showed
   // "Choose a Cardbits package."). Preselects the smallest package that covers it.
+  // iPhone app (Dec 5 2026): payments run in Safari's sheet so Apple Pay always works. The app's bridge
+  // (window.webkit.messageHandlers.cardbit) signs that sheet in and opens /cardbits?cb_buy=..., which opens this
+  // same window there. Signed-out and age checks still happen here first.
+  const IN_APP = /\bCardbitApp\//.test(navigator.userAgent);
+  const appPay = path => { try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path }); return true; } catch { return false; } };
   async function buy(amount, opts = {}) {
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }
+    if (IN_APP) {
+      const need = Math.ceil(Number(opts.need) || 0);
+      const q = new URLSearchParams({ cb_buy: String(Number(amount) || '') });
+      if (need > 0) q.set('cb_need', String(need));
+      if (appPay('/cardbits?' + q)) return;
+    }
     if (await needsAge()) { agePrompt(() => buy(amount, opts)); return; }
     const need = Math.ceil(Number(opts.need) || 0);
     if (need > 0) {
@@ -458,6 +469,15 @@
     }).observe(root, { childList: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchStorefront); else watchStorefront();
+  // Opened from the iPhone app's payment sheet (/cardbits?cb_buy=<amount>[&cb_need=<n>]): open Buy Cardbits right away.
+  (() => {
+    let q; try { q = new URLSearchParams(location.search); } catch { return; }
+    if (!q.has('cb_buy') || IN_APP) return;
+    const amount = Number(q.get('cb_buy')) || undefined, need = Number(q.get('cb_need')) || 0;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
+    const go = () => buy(amount, need > 0 ? { need } : {});
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  })();
 
   // After a reload or a Google round trip: reopen what the shopper was doing, or show a sign-in error.
   // ---------- 18+ confirmation for signed-in accounts that haven't confirmed yet ----------

@@ -1,0 +1,16 @@
+{
+ "policies.html": [
+  [
+   "Before closing your account, you may spend your balance and request shipment of cards in My Vault, as described in Section 7.</p>",
+   "Before closing your account, you may spend your balance and request shipment of cards in My Vault, as described in Section 7. If you delete your account yourself (My Account → Delete Account, on the website or in the Cardbit app), you must first wait for any shipment being packed to go out, and any cards still in My Vault are given up and returned to Cardbit's inventory; you will be asked to confirm this before deleting.</p>"
+  ],
+  [
+   "<p>You may close your account at any time by emailing <a href=\"mailto:Support@cardbit.com\">Support@cardbit.com</a>.",
+   "<p>You may close your account at any time by emailing <a href=\"mailto:Support@cardbit.com\">Support@cardbit.com</a>, or delete it yourself under My Account → <a href=\"/account/delete\">Delete Account</a> (Section 4.8)."
+  ],
+  [
+   "<p>Access, correct or delete your data by email.",
+   "<p>Access, correct or delete your data by email, or delete your account yourself under My Account → Delete Account."
+  ]
+ ]
+}

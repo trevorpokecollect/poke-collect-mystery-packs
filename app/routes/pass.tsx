@@ -302,6 +302,10 @@ dialog.paydlg::backdrop{background:#050a0bcc}
   form.addEventListener('submit', function (e) {
     if (native) return;
     e.preventDefault();
+    // iPhone app (Dec 5 2026): pay in Safari's sheet so Apple Pay works; the app signs the sheet in and opens this page.
+    if (/\bCardbitApp\//.test(navigator.userAgent)) {
+      try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path: location.pathname + '#join' }); return; } catch (err) {}
+    }
     if (busy || !window.CardbitPay) { if (!window.CardbitPay) { native = true; form.requestSubmit(e.submitter); } return; }
     var submitter = e.submitter, fd = new FormData(form);
     if (submitter && submitter.name) fd.set(submitter.name, submitter.value);

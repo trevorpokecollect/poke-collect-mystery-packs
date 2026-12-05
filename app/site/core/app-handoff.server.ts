@@ -64,3 +64,37 @@ export async function redeemHandoff(db: PrismaClient, code: unknown, verifier: u
   });
   return { token, expiresAt, customer };
 }
+
+// ---------- App -> Safari sheet (Buy Cardbits, Pack Pass) ----------
+// The iPhone app opens payment pages in Safari's sheet (SFSafariViewController) so Apple Pay always works. That
+// sheet has its own cookies, so the app asks for a one-time link: POST /api/app/web-link {path} (signed in) ->
+// {url}. Opening /app-link?code=..&to=<path> signs that sheet in as the same customer and redirects to <path>.
+// Same table as the sign-in hand-off; the code is bound to the target path, lasts 60 seconds and works once.
+const WEB_LINK_SECONDS = 60;
+const webBinding = (to: string) => b64urlSha("web:" + to);
+
+/** Only first-party paths: "/x...", never "//host" or a scheme, no control characters, at most 300 characters. */
+export const validWebPath = (p: unknown): p is string =>
+  typeof p === "string" && p.length <= 300 && /^\/(?!\/)[\x21-\x7e]*$/.test(p) && !p.includes("\\");
+
+export async function startWebLink(db: PrismaClient, customerId: string, to: unknown) {
+  if (!validWebPath(to)) throw new HandoffError("Invalid link.", "invalid");
+  const code = randomBytes(32).toString("base64url");
+  await db.siteAppHandoff.create({
+    data: { id: sha(code), customerId, challenge: webBinding(to), expiresAt: new Date(Date.now() + WEB_LINK_SECONDS * 1000) },
+  });
+  return { code, path: `/app-link?code=${encodeURIComponent(code)}&to=${encodeURIComponent(to)}` };
+}
+
+/** Claims a web link once. Returns the customer and the target path; throws HandoffError otherwise. */
+export async function redeemWebLink(db: PrismaClient, code: unknown, to: unknown) {
+  if (typeof code !== "string" || code.length > 100 || !validWebPath(to)) throw new HandoffError("This link expired.", "expired");
+  const id = sha(code);
+  const row = await db.siteAppHandoff.findUnique({ where: { id } });
+  if (!row || row.usedAt || row.expiresAt < new Date() || row.challenge !== webBinding(to)) throw new HandoffError("This link expired.", "expired");
+  const claimed = await db.siteAppHandoff.updateMany({ where: { id, usedAt: null }, data: { usedAt: new Date() } });
+  if (claimed.count !== 1) throw new HandoffError("This link expired.", "expired");
+  const customer = await db.siteCustomer.findUnique({ where: { id: row.customerId } });
+  if (!customer || customer.closedAt) throw new HandoffError("This link expired.", "expired");
+  return { customer, to };
+}
