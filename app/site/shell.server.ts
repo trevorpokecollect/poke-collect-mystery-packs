@@ -426,6 +426,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
       window.cardbitTurnstileKey = ${JSON.stringify(turnstileSiteKey())};
+      window.cardbitWelcomeRetest = ${process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on" ? "true" : "false"};
     </script>
     ${passTag()}
     ${protectionScript()}

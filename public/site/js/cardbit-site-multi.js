@@ -633,7 +633,8 @@
     clearTimeout(autoTimer);
     const s = liveState();
     if (!s?.account?.welcomePack || spinDlg) return;
-    try { if (sessionStorage.getItem(laterKey())) return; } catch {}
+    // Draft site test mode: the window comes back on every page load, even after Not Now.
+    try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
     if (busyPage) return;
     if (document.querySelector('dialog[open]')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
