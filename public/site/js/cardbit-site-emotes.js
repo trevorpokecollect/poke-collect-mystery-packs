@@ -5,7 +5,7 @@
      rests on its still pose. Tap any emote to play it again. Reduced motion: still pose only, never animated.
    - window.CardbitEmotes = { load, setTray, tray, img, play, burst, pickerHtml, pillsHtml, resultsBar, lockText }
      load() fetches the viewer's Emote Tray from /api/emotes (cached); chat hands its copy in with setTray().
-   - resultsBar(box, {cards, sample}) adds the "React" row to the pack results (cardbit-site-decode.js). A reaction on a
+   - resultsBar(box, {cards, sample}) adds the "React" button + menu to the pack results (cardbit-site-decode.js). A reaction on a
      paid opening is saved on its pulls (POST /api/emotes {action:"pull"}) and shows in Live Pulls and chat's big-pull
      cards. Demo Openings play the emote locally and post nothing. */
 (() => {
@@ -44,20 +44,24 @@
     '.cbem-pop.out{transform:translate(-50%,-30%) scale(.5);opacity:0;transition:transform .45s ease-in,opacity .45s}',
     '.cbem-pop img{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 4px rgba(46,230,240,.55),0 18px 50px rgba(0,0,0,.6)}',
     '.cbem-pop b{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:#2EE6F0;color:#06272b;font:800 .85rem/1 "Cardbit Outfit",system-ui,sans-serif;white-space:nowrap}',
-    // results bar
-    '.cbem-bar{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;max-width:100%}',
-    '.cbem-bar>span{font:800 .78rem/1 "Cardbit Outfit",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#a5f5ed}',
-    '.cbem-bar .cbem-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn{position:relative;width:40px;height:40px;padding:0;border:1px solid #23383d;border-radius:50%;background:#0b1719;cursor:pointer;line-height:0;transition:transform .15s}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn img{width:100%;height:100%;border-radius:50%}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn:hover{transform:translateY(-2px);border-color:#2EE6F0}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn.is-locked img{filter:grayscale(.9) brightness(.45)}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn.is-locked i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#2a1e0e;color:#FFB65C}',
-    ':is(#cardbit-store,html) .cbem-bar button.cbem-btn:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
-    '.cbem-bar p{flex:1 1 100%;margin:0;text-align:center;color:#a8b3c7;font:600 .8rem/1.3 "Atkinson Hyperlegible Next","Cardbit Atkinson",system-ui,sans-serif;min-height:1.2em}',
-    '.cbem-bar p.is-ok{color:#7df3a8}.cbem-bar p.is-lock{color:#FFD59A}.cbem-bar p.is-err{color:#ff8a8a}.cbem-bar p a{color:#2EE6F0}',
-    '@media (max-width:560px){:is(#cardbit-store,html) .cbem-bar button.cbem-btn{width:36px;height:36px}.cbem-bar>span{flex:1 1 100%;text-align:center}}',
+    // results: one React button + its menu
+    '.cbem-bar{display:contents}.cbem-bar[hidden]{display:none}',
+    ':is(#cardbit-store,html) .cbd-btn.cbem-react{display:inline-flex;align-items:center;gap:6px}',
+    ':is(#cardbit-store,html) .cbd-btn.cbem-react img{width:22px;height:22px;margin:-4px 0;border-radius:50%;flex:none}',
+    ':is(#cardbit-store,html) .cbd-btn.cbem-react[aria-expanded="true"],:is(#cardbit-store,html) .cbd-btn.cbem-react.is-set{border-color:#2EE6F0}',
+    '.cbem-menu{position:absolute;z-index:25;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:10px;border:1px solid #2EE6F0;border-radius:14px;background:rgba(6,16,19,.97);box-shadow:0 14px 40px rgba(0,0,0,.6)}',
+    '.cbem-menu[hidden]{display:none}',
+    '.cbem-menu .cbem-row{display:grid;grid-template-columns:repeat(5,40px);gap:8px;justify-content:center}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn{position:relative;width:40px;height:40px;padding:0;border:1px solid #23383d;border-radius:50%;background:#0b1719;cursor:pointer;line-height:0;transition:transform .15s}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn img{width:100%;height:100%;border-radius:50%}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn:hover{transform:translateY(-2px);border-color:#2EE6F0}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked img{filter:grayscale(.9) brightness(.45)}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#2a1e0e;color:#FFB65C}',
+    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
+    '.cbem-menu p{margin:0;max-width:240px;text-align:center;color:#a8b3c7;font:600 .8rem/1.3 "Atkinson Hyperlegible Next","Cardbit Atkinson",system-ui,sans-serif}',
+    '.cbem-menu p:not(:empty){margin-top:8px}',
+    '.cbem-menu p.is-ok{color:#7df3a8}.cbem-menu p.is-lock{color:#FFD59A}.cbem-menu p.is-err{color:#ff8a8a}.cbem-menu p a{color:#2EE6F0}',
     '@media (prefers-reduced-motion:reduce){.cbem-pop,.cbem-pop.on,.cbem-pop.out{transition:none}}',
   ].join('');
   document.head.append(css);
@@ -118,22 +122,61 @@
     if (b) play(b.querySelector('img[data-cbem-art]'));
   });
 
-  /* Pack results: "React" row under the pulls. Unlocked emotes first; locked ones say how to unlock. */
+  /* Pack results: one "React" button beside the other result buttons; it opens a small menu of emotes (Trevor, Dec 5
+     2026: "The react button should just be one button that opens a react menu"). Unlocked emotes first; locked ones say
+     how to unlock. */
   function resultsBar(box, o) {
     if (!box || box.querySelector('.cbem-bar')) return;
     const cards = (o && o.cards) || [];
     const ids = cards.map((c) => c && c.copyId).filter((x) => typeof x === 'string' && x);
     const bar = document.createElement('div'); bar.className = 'cbem-bar'; bar.hidden = true;
-    const rew = box.querySelector('.cbd-rewards');
-    const anchor = rew && rew.parentNode === box ? rew : box.querySelector(':scope > .cbd-acts');
-    if (anchor) box.insertBefore(bar, anchor); else box.append(bar);
+    const place = () => {
+      const ab = box.querySelector('.cbd-actbar');
+      if (ab) { ab.append(bar); return; }
+      const acts = box.querySelector(':scope > .cbd-acts');
+      if (acts) acts.append(bar); else box.append(bar);
+    };
+    place();
     let chosen = null, busy = false;
     load().then((t) => {
       if (!t || !bar.isConnected) return;
+      place(); // the results may have moved their buttons into one bar meanwhile
       const list = t.emotes.filter((e) => e.unlocked).concat(t.emotes.filter((e) => !e.unlocked && e.lockCode !== 'ultimate'));
-      bar.innerHTML = '<span>React</span><div class="cbem-row" role="group" aria-label="React to Your Pulls"></div><p role="status" aria-live="polite"></p>';
-      const row = bar.querySelector('.cbem-row'), note = bar.querySelector('p');
+      const first = list.find((e) => e.unlocked) || list[0];
+      const stage = box.parentNode;
+      bar.innerHTML = '<button type="button" class="cbd-btn cbem-react" aria-haspopup="true" aria-expanded="false" aria-label="React" title="React">' +
+        (first ? '<img alt="" src="' + esc(first.still) + '" width="22" height="22">' : '') + '<span>React</span></button>';
+      const btn = bar.querySelector('.cbem-react');
+      const menu = document.createElement('div'); menu.className = 'cbem-menu'; menu.hidden = true;
+      menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'React to Your Pulls');
+      menu.innerHTML = '<div class="cbem-row" role="group" aria-label="Emotes"></div><p role="status" aria-live="polite"></p>';
+      stage.append(menu);
+      const row = menu.querySelector('.cbem-row'), note = menu.querySelector('p');
       const say = (text, kind, link) => { note.className = kind ? 'is-' + kind : ''; note.innerHTML = esc(text) + (link ? ' <a href="' + esc(link[0]) + '">' + esc(link[1]) + '</a>' : ''); };
+      let closeT = 0;
+      const position = () => {
+        const sr = stage.getBoundingClientRect(), br = btn.getBoundingClientRect();
+        menu.style.bottom = Math.max(8, sr.bottom - br.top + 8) + 'px';
+      };
+      const open = (on) => {
+        clearTimeout(closeT);
+        menu.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+        if (on) { say('', ''); position(); (row.querySelector('[aria-pressed="true"]') || row.querySelector('.cbem-btn:not(.is-locked)') || row.querySelector('.cbem-btn'))?.focus({ preventScroll: true }); }
+      };
+      btn.addEventListener('click', () => open(menu.hidden));
+      const away = (ev) => {
+        if (!menu.isConnected || !box.isConnected) { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); menu.remove(); return; }
+        if (!menu.hidden && !menu.contains(ev.target) && !btn.contains(ev.target)) open(false);
+      };
+      const esc_ = (ev) => { if (ev.key === 'Escape' && !menu.hidden) { ev.stopPropagation(); open(false); btn.focus({ preventScroll: true }); } };
+      document.addEventListener('pointerdown', away, true);
+      document.addEventListener('keydown', esc_, true);
+      new MutationObserver((m, mo) => { if (!box.isConnected) { menu.remove(); mo.disconnect(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); } }).observe(stage, { childList: true });
+      const showChosen = (e) => {
+        const im = btn.querySelector('img'); if (im && e) im.src = e.still;
+        btn.querySelector('span').textContent = e ? e.name : 'React'; btn.setAttribute('aria-label', e ? 'Reaction: ' + e.name : 'React');
+        btn.classList.toggle('is-set', !!e);
+      };
       for (const e of list) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cbem-btn' + (e.unlocked ? '' : ' is-locked');
         b.dataset.emote = e.id; b.setAttribute('aria-pressed', 'false');
@@ -143,11 +186,10 @@
         b.addEventListener('click', async () => {
           if (!e.unlocked) { say(lockText(e), 'lock', ['/rewards?tab=emote', 'See Emote Tray']); return; }
           if (busy) return;
-          const stage = box.parentNode;
           burst(stage, e.art, e.name);
           row.querySelectorAll('.cbem-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-          if (o && o.sample) { say('Demo Opening: Your Reaction Plays Here but Isn’t Posted.', ''); return; }
-          if (!ids.length) return;
+          if (o && o.sample) { showChosen(e); say('Demo Opening: Your Reaction Plays Here but Isn’t Posted.', ''); closeT = setTimeout(() => open(false), 1600); return; }
+          if (!ids.length) { open(false); return; }
           const clear = chosen === e.id;
           busy = true;
           try {
@@ -155,8 +197,9 @@
             const d = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(d.error || 'We Couldn’t Save Your Reaction.');
             chosen = clear ? null : e.id;
-            if (clear) { b.setAttribute('aria-pressed', 'false'); say('Reaction Removed.', ''); }
-            else say('Your ' + e.name + ' Reaction Shows on ' + (ids.length > 1 ? 'These Pulls' : 'This Pull') + ' in Live Pulls.', 'ok');
+            if (clear) { b.setAttribute('aria-pressed', 'false'); showChosen(null); say('Reaction Removed.', ''); }
+            else { showChosen(e); say('Shows on ' + (ids.length > 1 ? 'These Pulls' : 'This Pull') + ' in Live Pulls.', 'ok'); }
+            closeT = setTimeout(() => open(false), 1600);
           } catch (err) { say(err.message, 'err'); b.setAttribute('aria-pressed', 'false'); }
           finally { busy = false; }
         });
