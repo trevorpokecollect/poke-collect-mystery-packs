@@ -27,8 +27,8 @@ export type Promo = {
   art?: string;
 };
 
-/** Set to "/holiday" when the holiday events page goes live (branch cardbit-site-holiday-2). */
-export const HOLIDAY_PATH = "";
+/** The holiday events page (app/routes/holiday.tsx; shows "Opens Monday, Dec 7" until staff turn the Advent on). "" = Coming Soon teaser. */
+export const HOLIDAY_PATH = "/holiday";
 
 // public/site/img/promos/* are not in the theme asset manifest; ?v= is the file's sha256 prefix (checked in strip.test.ts).
 export const PROMO_ART = {
@@ -64,11 +64,11 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
   if (env.SITE_PROMO_HOLIDAY !== "off")
     list.push({
       kind: "holiday",
-      kicker: holidayPath ? "Now Through Christmas" : "This December",
+      kicker: holidayPath ? "Dec 7 to Christmas" : "This December",
       title: "Holiday Event",
       short: "Holiday Event",
       text: holidayPath
-        ? "Advent Calendar and a Christmas Eve Giveaway."
+        ? "Advent doors and a Christmas Eve Giveaway."
         : "Advent Calendar, 12 Days and more.",
       href: holidayPath,
       cta: holidayPath ? "See the Event" : "Coming Soon",

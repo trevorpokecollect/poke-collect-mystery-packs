@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { PROMO_ART, homePromos, homePromosAttr } from "./strip";
 
 describe("home promotions strip", () => {
-  it("shows Gift Cards, the 2,000 bonus, then the Christmas Event", () => {
+  it("shows Gift Cards, the 2,000 bonus, then the Holiday Event", () => {
     expect(homePromos({}).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
-    expect(homePromos({}).map((p) => p.href)).toEqual(["/gift-cards", "/whatnot-bonus", ""]);
+    expect(homePromos({}).map((p) => p.href)).toEqual(["/gift-cards", "/whatnot-bonus", "/holiday"]);
     expect(homePromos({}).every((p) => p.text.length <= 42)).toBe(true); // one line in a tile
   });
 
@@ -18,7 +18,7 @@ describe("home promotions strip", () => {
   });
 
   it("keeps the Holiday Event tile a Coming Soon teaser until the holiday page exists", () => {
-    const teaser = homePromos({}).find((p) => p.kind === "holiday")!;
+    const teaser = homePromos({}, "").find((p) => p.kind === "holiday")!;
     expect(teaser).toMatchObject({ href: "", cta: "Coming Soon" });
     expect(teaser.text).not.toMatch(/giveaway/i);
     expect(teaser.title).toBe("Holiday Event"); // "Christmas" only for dates (Trevor, Dec 4 2026)
