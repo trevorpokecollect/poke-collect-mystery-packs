@@ -594,9 +594,9 @@ for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(
 const PROMO_STRIP = JSON.parse(readFileSync(join(here, 'patches/promo-strip.json'), 'utf8'));
 (PATCHES['cardbit-storefront.js'] ||= []).push(...PROMO_STRIP['cardbit-storefront.js']);
 (PATCHES['cardbit-storefront.js'] ||= []).push(...GIFT_CARDS['cardbit-storefront.js']); // footer Gift Cards link (Dec 5 2026; Trevor: not in the header)
-// Buy Cardbits one-tap sheet (Dec 5 2026): Apple Pay / Google Pay first, billing state from the connection, presets + keypad.
+// Buy Cardbits one-tap sheet (Dec 5 2026, iPhone app only per Trevor): Privacy notes for wallet billing details + state from the connection.
 const APPLE_PAY_SHEET = JSON.parse(readFileSync(join(here, 'patches/apple-pay-sheet.json'), 'utf8'));
-for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...APPLE_PAY_SHEET[name]);
+for (const name of ['policies.html']) PAGE_COPY[name].push(...APPLE_PAY_SHEET[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
