@@ -67,7 +67,8 @@ describe("Trustpilot review asks", () => {
   it("the delivery email carries the same honest review line for everyone", () => {
     const r = renderEmail("shipment_delivered", { shipmentId: "s1", cardCount: 2, trackingUrl: null }, { CARDBIT_SITE_URL: "https://site.test" });
     expect(r.html).toContain("https://www.trustpilot.com/evaluate/cardbit.com");
-    expect(r.text).toContain("good or bad");
+    expect(r.text).toContain("we'd love to hear how it went");
+    expect(r.text.toLowerCase()).not.toMatch(/5.star|five.star|positive review|if you.re happy|loving/);
     expect(r.html).not.toMatch(/Cardbits for|bonus|reward/i);
   });
 });

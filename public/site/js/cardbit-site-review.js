@@ -4,7 +4,8 @@
  * - Signed-in collectors get one small, dismissible card at two outcome-neutral moments, the same for everyone:
  *   a shipment marked delivered (within 14 days), and their 30th paid pack opening. Each shows once, at most one
  *   ask every 90 days. The server decides (/api/review-ask); this file only draws it.
- * - Rules: no reward for reviewing, no "how was it?" step first, and the same honest wording for everyone.
+ * - Rules: no reward for reviewing, no "how was it?" step first, and the same wording for everyone. Warm and upbeat is fine
+ *   (Trevor, Dec 5 2026); never ask for a positive or 5-star review, and never word it as "if you're happy".
  * - Footer: a "Review Us On Trustpilot" link for every visitor (Help & Trust column).
  * - Widget: a Trustpilot Micro Review Count in the footer only when the server sends widget (TRUSTPILOT_WIDGET=on).
  * Styles: public/site/css/cardbit-site-review.css. Loaded with the app nav on every page that has the site header.
@@ -58,8 +59,8 @@
   // ---- the ask -------------------------------------------------------------------------------------
   function copy(ask) {
     if (ask.reason === 'delivered')
-      return { h: 'Your Cards Arrived', p: 'How did Cardbit do? An honest review on Trustpilot, good or bad, helps other collectors decide.' };
-    return { h: ask.packs + ' Packs Opened', p: 'You have opened ' + ask.packs + ' packs with us. Would you share how Cardbit has been on Trustpilot? Honest reviews help other collectors.' };
+      return { h: 'Your Cards Arrived!', p: "We'd love to hear how it went. A quick review on Trustpilot helps other collectors find Cardbit and means a lot to our small team." };
+    return { h: ask.packs + ' Packs Opened!', p: 'Thanks for ripping ' + ask.packs + " packs with us! We'd love to hear about your Cardbit experience. A quick review on Trustpilot helps other collectors find us." };
   }
   function opening() {
     // Never cover a pack opening; wait for the results to settle.
@@ -79,7 +80,7 @@
     card.className = 'cbrv-card'; card.dataset.key = ask.key;
     card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'Review Cardbit');
     card.innerHTML = '<span class="cbrv-star">' + STAR + '</span><div class="cbrv-text"><strong>' + esc(c.h) + '</strong><span>' + esc(c.p) + '</span>' +
-      '<div class="cbrv-actions"><a class="cbrv-btn" href="' + esc(ask.reviewUrl) + '" target="_blank" rel="noopener" data-cbrv-go>Review Us On Trustpilot</a>' +
+      '<div class="cbrv-actions"><a class="cbrv-btn" href="' + esc(ask.reviewUrl) + '" target="_blank" rel="noopener" data-cbrv-go>Write A Review</a>' +
       '<button type="button" class="cbrv-later" data-cbrv-later>Not Now</button></div></div>' +
       '<button type="button" class="cbrv-x" data-cbrv-later aria-label="Dismiss">×</button>';
     card.addEventListener('click', e => {
