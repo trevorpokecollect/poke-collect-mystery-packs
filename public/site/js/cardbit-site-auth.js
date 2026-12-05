@@ -381,6 +381,12 @@
 
   // ---------- wiring ----------
   document.addEventListener('submit', e => {
+    const form = e.target.closest?.('[data-cbx-form=claim]');
+    if (!form || !dlg?.contains(form)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!busy) claimSubmit(form);
+  }, true);
+  document.addEventListener('submit', e => {
     const form = e.target.closest?.('[data-cbx-form]');
     if (!form || !dlg?.contains(form)) return;
     e.preventDefault();
@@ -415,6 +421,8 @@
       else if (act === 'reload') { e.preventDefault(); location.assign('/'); }
       else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount); }
       else if (act === 'paid-done') { e.preventDefault(); close(); location.reload(); }
+      else if (act === 'claim-later') { e.preventDefault(); close(); }
+      else if (act === 'claim-done') { e.preventDefault(); close(); location.assign(t.getAttribute('href') || '/packs'); }
       else if (act === 'provider') {
         if (!ageTicked()) { e.preventDefault(); return; }
         if (signInState.after) session.set(AFTER_KEY, signInState.after);
@@ -437,7 +445,7 @@
     }
   }, true);
 
-  window.CardbitSiteAuth = Object.freeze({ signIn, buy, close });
+  window.CardbitSiteAuth = Object.freeze({ signIn, buy, close, claim: maybeClaim });
 
   // The storefront asks signed-out shoppers to sign in with its own small dialog that links to
   // /sign-in. Swap it straight for the sign-in window so it takes one click, not two.
@@ -493,6 +501,70 @@
     } catch { return false; }
   }
 
+  // ---------- Claim Your Free Cardbits (Trevor, Dec 5 2026) ----------
+  // Google, Apple and Discord sign-ups never see an email checkbox, so many new accounts started with 0 Cardbits and
+  // never found Welcome Rewards. Once per account on this device, a signed-in collector who can still earn a Welcome
+  // Reward (email 200, texts 300; same /api/welcome rules and wording as the Welcome Rewards page) gets this window.
+  const CLAIM_SEEN_KEY = 'cardbit:claim-seen:';
+  const SMS_LEGAL = 'Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase. US numbers only. See our <a href="/policies#sms-terms" target="_blank" rel="noopener">Text Message Terms</a> and <a href="/policies#privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.';
+  const claimable = c => !!c && !c.status && !c.awardedAt;
+  async function welcomeAsk(payload) {
+    let res, data;
+    try { res = await fetch('/api/welcome', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) }); }
+    catch { throw new Error('Cardbit Could Not Be Reached. Check Your Connection and Try Again.'); }
+    try { data = await res.json(); } catch { data = {}; }
+    if (!res.ok || data.error) throw new Error(data.error || 'That Didn’t Save. Please Try Again.');
+    return data;
+  }
+  async function maybeClaim() {
+    const id = window.CardbitSiteSession?.id;
+    if (!signedIn() || !id || dlg || local.get(CLAIM_SEEN_KEY + id)) return;
+    if (/^\/(?:welcome|sign-in|checkout|early|opening)(?:[/?#]|$)/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root')) return;
+    let view;
+    try { const r = await fetch('/api/welcome', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }); if (!r.ok) return; view = await r.json(); } catch { return; }
+    if (!view?.enabled || !view.signedIn || dlg) return;
+    const email = claimable(view.email), sms = claimable(view.sms);
+    if (!email && !sms) return;
+    local.set(CLAIM_SEEN_KEY + id, Date.now());
+    const total = (email ? 200 : 0) + (sms ? 300 : 0);
+    open('Claim Your Free Cardbits',
+      head('Welcome Rewards', 'Claim ' + num(total) + ' Free Cardbits', 'Enough to Open Your First Pack. Choose Email, Texts, or Both.') +
+      '<form class="cbx-form cbx-claim" data-cbx-form="claim" novalidate>' +
+      (email ? '<label class="cbx-claim-opt"><input type="checkbox" name="email" data-cbx-focus><span><b>Email News <em>+200</em></b>Email Me Cardbit News and Offers. Sent to ' + esc(view.email.address || 'Your Email') + '.</span></label>' : '') +
+      (sms ? '<div class="cbx-claim-opt cbx-claim-sms"><label><input type="checkbox" name="sms"><span><b>Text Alerts <em>+300</em></b>I Agree to Recurring Automated Marketing Texts from Cardbit at This Number.</span></label>' +
+        '<label class="cbx-sr" for="cbx-claim-phone">Mobile Number</label><input id="cbx-claim-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Mobile Number (555) 555-0123">' +
+        '<p class="cbx-fine">' + SMS_LEGAL + '</p></div>' : '') +
+      errorLine +
+      '<button type="submit" class="cb-primary cbx-wide">Claim My Cardbits</button>' +
+      '<button type="button" class="cb-secondary cbx-wide" data-cbx="claim-later">Not Now</button></form>' +
+      '<p class="cbx-fine">One Reward per Channel per Account. No Purchase Required. You Keep Earned Cardbits If You Unsubscribe. You Can Also Claim Later Under <a href="/welcome">Welcome Rewards</a>.</p>',
+      'cbx-claim-win');
+  }
+  async function claimSubmit(form) {
+    const wantEmail = !!form.querySelector('[name=email]')?.checked;
+    const smsBox = form.querySelector('[name=sms]'), phone = String(form.querySelector('[name=phone]')?.value || '').trim();
+    const wantSms = !!smsBox?.checked;
+    setError('');
+    if (wantSms && !phone) { setError('Enter Your Mobile Number for Text Alerts.'); form.querySelector('[name=phone]')?.focus(); return; }
+    if (phone && !wantSms) { setError('Check the Text Alerts Box to Get Texts at This Number.'); smsBox?.focus(); return; }
+    if (!wantEmail && !wantSms) { setError('Choose Email, Texts, or Both.'); return; }
+    const button = form.querySelector('[type=submit]');
+    setBusy(button, true, 'Claiming…');
+    let added = 0, problem = '';
+    try {
+      if (wantEmail) { const r = await welcomeAsk({ action: 'email', consent: true }); if (r.email?.awardedAt) added += 200; }
+      if (wantSms) {
+        try { const r = await welcomeAsk({ action: 'sms', consent: true, phone }); if (r.sms?.awardedAt) added += 300; }
+        catch (err) { problem = err.message; }
+      }
+    } catch (err) { problem = err.message; }
+    busy = false;
+    if (!added) { setBusy(button, false); setError(problem || 'That Didn’t Save. Please Try Again.'); return; }
+    open('Cardbits Added',
+      head('Welcome to Cardbit', num(added) + ' Cardbits Added', (problem ? esc(problem) + ' ' : '') + 'Pick a Pack and Rip It. Every Card Is Real.') +
+      '<a class="cb-primary cbx-wide" href="/packs" data-cbx="claim-done" data-cbx-focus>Open a Pack</a>', 'cbx-claim-win cbx-done');
+  }
+
   // After a reload or a sign-in round trip: confirm age if needed, reopen what the shopper was
   // doing, or show a sign-in error.
   async function resume() {
@@ -507,8 +579,10 @@
     const after = session.get(AFTER_KEY);
     session.set(AFTER_KEY, null);
     const continueAfter = () => { if (after && after.startsWith('buy:') && signedIn()) buy(Number(after.slice(4)) || undefined); };
-    if (await needsAge()) { if (!dlg) agePrompt(continueAfter); return; }
+    if (await needsAge()) { if (!dlg) agePrompt(() => { continueAfter(); setTimeout(() => { if (!dlg) maybeClaim(); }, 1200); }); return; }
     continueAfter();
+    // Give the page a moment first, and never cover a window the shopper opened.
+    setTimeout(() => { if (!dlg) maybeClaim(); }, 2500);
   }
   // Wait for the first account read so we know whether the shopper is signed in.
   let tries = 0;

@@ -105,3 +105,13 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx input#cbx-custom:focus,#cardbit-store .cbx input#cbx-custom:focus-visible{outline:none}
 #cardbit-store .cbx-custom-in:focus-within{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
 #cardbit-store .cbx-custom.is-on .cbx-custom-in{border-color:var(--cb-accent,#00e6e1);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 9%,#0f181b)}
+/* Claim Your Free Cardbits window (Dec 5 2026): Welcome Rewards choices for accounts that haven't opted in. */
+#cardbit-store .cbx-claim{display:grid;gap:10px;margin-top:4px}
+#cardbit-store .cbx-claim-opt{display:block;padding:12px 14px;border:1px solid #2b4448;border-radius:12px;background:#10201f}
+#cardbit-store .cbx .cbx-claim .cbx-claim-opt label:not(.cbx-sr),#cardbit-store .cbx .cbx-claim label.cbx-claim-opt{display:flex;margin:0;font-weight:400;gap:10px;align-items:flex-start;cursor:pointer;font-size:14px;line-height:1.35;color:#c9d6d6}
+#cardbit-store .cbx-claim-opt input[type=checkbox]{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#00e6e1}
+#cardbit-store .cbx-claim-opt b{display:block;margin-bottom:2px;font:800 15px/1.2 var(--cb-display,'Cardbit Outfit',sans-serif);color:#fff}
+#cardbit-store .cbx-claim-opt em{margin-left:6px;font-style:normal;color:#00e6e1}
+#cardbit-store .cbx-claim-sms input[type=tel]{width:100%;margin-top:10px;min-height:44px}
+#cardbit-store .cbx-claim-sms .cbx-fine{margin:8px 0 0;font-size:11.5px}
+#cardbit-store .cbx-claim .cbx-wide{margin-top:2px}

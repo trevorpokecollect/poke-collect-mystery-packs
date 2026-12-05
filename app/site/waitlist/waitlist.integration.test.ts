@@ -5,7 +5,7 @@ import { balanceOf } from "../core/ledger.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { confirmSms, joinEmail, requestSms } from "../promos/promos.server";
 import { upsertCustomer } from "../core/auth.server";
-import { FOUNDING_TAG, backfillFounding, foundingView, joinWaitlist, waitlistList, WaitlistError } from "./waitlist.server";
+import { FOUNDING_TAG, backfillFounding, backfillFoundingStarter, foundingView, joinWaitlist, waitlistList, WaitlistError } from "./waitlist.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -121,6 +121,9 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
   it("backfill pays the text bonus once to founders who topped up before the change", async () => {
     await joinWaitlist(db, { email: "founder7@wl.test", phone: "2565550177", smsConsent: true, ...consent });
     const c = await upsertCustomer(db, { email: "founder7@wl.test", method: "email" });
+    // Before the Dec 5 founding starter nothing was paid at sign-up: undo it to recreate that state.
+    await db.siteLedger.deleteMany({ where: { customerId: c.id, idempotencyKey: { startsWith: "welcome:" } } });
+    await db.siteWallet.update({ where: { customerId: c.id }, data: { balance: 0 } });
     await topup(c.id, 1000);
     // Before the change only the email part was paid: undo the text part to recreate that state.
     await db.siteLedger.deleteMany({ where: { customerId: c.id, idempotencyKey: "founding:sms-phone:+12565550177" } });
@@ -151,12 +154,47 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: c.id } })).tags).toContain(FOUNDING_TAG);
     const m = await db.siteMarketing.findUniqueOrThrow({ where: { customerId: c.id } });
     expect(m).toMatchObject({ smsPhone: "+12565550155", smsSource: "waitlist", smsConfirmedAt: null, emailSource: "waitlist" });
-    expect(await bonusTotal(c.id)).toBe(0); // nothing until a top-up / confirmation
-    expect((await confirmSms(db, c.id, "+12565550155")).credited).toBe(300); // regular 300; founding waits for a top-up
+    expect(await bonusTotal(c.id)).toBe(500); // founding starter (Dec 5 2026): Welcome Rewards 200 + 300; the rest waits for a top-up
+    expect((await confirmSms(db, c.id, "+12565550155")).credited).toBe(0); // the 300 is already paid
     await topup(c.id, 1000);
     expect(await bonusTotal(c.id)).toBe(1000);
     expect((await joinEmail(db, c, true)).credited).toBe(0); // no extra 200 after the founding email bonus
     expect(await bonusTotal(c.id)).toBe(1000);
+  });
+
+  it("founding starter: 200 + 300 at sign-up, the rest of the 1,000 with the first top-up", async () => {
+    {
+      await joinWaitlist(db, { email: "founder6@wl.test", phone: "2565550166", smsConsent: true, ...consent });
+      const c = await upsertCustomer(db, { email: "founder6@wl.test", method: "google" });
+      expect(await balanceOf(db, c.id)).toBe(500);
+      expect(await foundingView(db, c)).toMatchObject({ locked: 500, toppedUp: false });
+      expect((await joinEmail(db, c, true)).credited).toBe(0); // same ledger key: never a second 200
+      await topup(c.id, 1000);
+      expect(await bonusTotal(c.id)).toBe(1000); // 500 starter + 500 founding, never more
+      expect(await foundingView(db, c)).toMatchObject({ locked: 0, toppedUp: true });
+      // Email-only founder gets 200 now, 200 later.
+      await joinWaitlist(db, { email: "founder7@wl.test", ...consent });
+      const d = await upsertCustomer(db, { email: "founder7@wl.test", method: "email" });
+      expect(await balanceOf(db, d.id)).toBe(200);
+      expect(await foundingView(db, d)).toMatchObject({ locked: 200 });
+    }
+  });
+
+  it("starter backfill pays earlier founders once, only when switched on, never after a top-up", async () => {
+    await joinWaitlist(db, { email: "founder8@wl.test", phone: "2565550188", smsConsent: true, ...consent });
+    await joinWaitlist(db, { email: "founder9@wl.test", ...consent });
+    delete process.env.CARDBIT_SITE_WELCOME; // sign-ups from before the starter existed
+    const a = await upsertCustomer(db, { email: "founder8@wl.test", method: "email" }); // welcome off: 0 at sign-up
+    const b = await upsertCustomer(db, { email: "founder9@wl.test", method: "email" });
+    await topup(b.id, 1000); // b already has the full founding bonus
+    expect(await balanceOf(db, a.id)).toBe(0);
+    const env = { CARDBIT_SITE_WELCOME: "on", SITE_FOUNDING_STARTER_BACKFILL: "on" } as NodeJS.ProcessEnv;
+    expect(await backfillFoundingStarter(db, { CARDBIT_SITE_WELCOME: "on" } as NodeJS.ProcessEnv)).toEqual({ credited: 0, accounts: 0 });
+    process.env.CARDBIT_SITE_WELCOME = "on";
+    expect(await backfillFoundingStarter(db, env)).toEqual({ credited: 500, accounts: 1 });
+    expect(await backfillFoundingStarter(db, env)).toEqual({ credited: 0, accounts: 0 });
+    expect(await balanceOf(db, a.id)).toBe(500);
+    expect(await bonusTotal(b.id)).toBe(400);
   });
 
   it("people who never joined the waitlist get nothing extra", async () => {

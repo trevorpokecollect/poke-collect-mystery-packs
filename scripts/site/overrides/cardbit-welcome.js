@@ -1,5 +1,5 @@
 /* Cardbit standalone site: Welcome Rewards, backed by /api/welcome (replaces the theme's on-device preview).
-   200 Cardbits for email news (credited at signup), 300 for text alerts (credited after the number confirms).
+   200 Cardbits for email news, 300 for text alerts (both credited on consent; founders get them at sign-up).
    The storefront renders page() at /welcome and calls bind(); the home band is <cardbit-welcome-summary>. */
 (() => {
   'use strict';
@@ -24,9 +24,14 @@
     if (loading && !force) return loading;
     loading = fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error('unavailable'))))
-      .then(v => { view = v; document.querySelectorAll('cardbit-welcome-summary').forEach(el => el.paint()); return v; })
+      .then(v => { view = v; claimedClass(); document.querySelectorAll('cardbit-welcome-summary').forEach(el => el.paint()); return v; })
       .catch(e => { loading = null; throw e; });
     return loading;
+  }
+  // Home promo strip (Dec 5 2026): the "500 Free Cardbits" tile leaves once a signed-in collector has nothing left to claim.
+  function claimedClass() {
+    const open = channels.some(k => !view?.[k]?.status && !view?.[k]?.awardedAt);
+    document.documentElement.classList.toggle('cbw-claimed', !!(view?.signedIn && !open));
   }
   const earned = v => channels.reduce((n, k) => n + (v?.[k]?.awardedAt ? methods[k].amount : 0), 0);
 
@@ -39,6 +44,14 @@
       const started = channels.some(k => view[k]?.status);
       // U7 (Trevor, Dec 1 2026): signed-in members get a one-line band; once both rewards are earned it leaves Home.
       if (view.signedIn) {
+        // Founding Collectors (Trevor, Dec 5 2026): one line says the rest of their 1,000 unlocks with any top-up.
+        const locked = Number(view.founding?.locked) || 0;
+        if (locked > 0) {
+          this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
+            '<p><b>Founding Collector</b><span>' + locked.toLocaleString('en-US') + ' More Cardbits Unlock With Your First Top-Up.</span></p>' +
+            '<button type="button" class="cb-primary" data-cb-buy-cardbits>Buy Cardbits</button></section>';
+          return;
+        }
         if (!account && total >= maxReward) { this.innerHTML = ''; return; }
         const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
         this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +

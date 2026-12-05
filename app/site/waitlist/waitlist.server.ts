@@ -11,7 +11,7 @@
 // processor-confirmed payment. A refund or chargeback of the unlocking top-up takes the bonus back.
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
-import { usPhone } from "../promos/promos.server";
+import { usPhone, welcomeOn } from "../promos/promos.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -160,7 +160,19 @@ export async function foundingRow(db: PrismaClient | Tx, email: string) {
 export async function foundingView(db: PrismaClient, customer: { id: string; email: string }) {
   const row = await foundingRow(db, customer.email);
   if (!row || (row.customerId && row.customerId !== customer.id)) return null;
+  // What the first top-up still adds (Trevor, Dec 5 2026: one line on the site says so). Welcome Rewards already paid
+  // count toward the 1,000, so a founder who got the 200 + 300 starter sees "500 More".
+  const [paid, topup] = await Promise.all([
+    db.siteLedger.findMany({ where: { idempotencyKey: { in: [`welcome:email:${customer.id}`, `welcome:sms:${customer.id}`] } }, select: { idempotencyKey: true, delta: true } }),
+    db.siteTopup.findFirst({ where: { customerId: customer.id, status: "CREDITED" }, select: { id: true } }),
+  ]);
+  const welcome = (c: "email" | "sms") => Math.min(paid.find((p) => p.idempotencyKey === `welcome:${c}:${customer.id}`)?.delta ?? 0, WELCOME_PAID[c]);
+  const phoneOk = !!(row.phone && row.smsConsentAt);
+  const locked = topup ? 0
+    : (row.emailBonusAt ? 0 : FOUNDING.email - welcome("email")) + (row.smsBonusAt || !phoneOk ? 0 : FOUNDING.sms - welcome("sms"));
   return {
+    locked: Math.max(0, locked),
+    toppedUp: !!topup,
     badge: "Founding Collector",
     bonus: FOUNDING_TOTAL,
     amounts: FOUNDING,
@@ -264,16 +276,78 @@ let foundingTimer: ReturnType<typeof setInterval> | null = null;
 /** Production only: 2 minutes after boot, then every 10 minutes. SITE_FOUNDING_BACKFILL=off disables it. */
 export function startFoundingBackfillClock(db: PrismaClient) {
   if (foundingTimer || process.env.NODE_ENV !== "production" || process.env.SITE_FOUNDING_BACKFILL === "off") return;
-  const tick = () => backfillFounding(db).catch((e) => console.error("[founding] backfill run failed", e));
+  const tick = () => {
+    backfillFounding(db).catch((e) => console.error("[founding] backfill run failed", e));
+    backfillFoundingStarter(db).catch((e) => console.error("[founding] starter backfill run failed", e));
+  };
   setTimeout(tick, 2 * 60_000).unref?.();
   foundingTimer = setInterval(tick, 10 * 60_000);
   foundingTimer.unref?.();
 }
 
 /**
+ * Founding starter (Trevor, Dec 5 2026): the waitlist already gave email/text consent, so Welcome Rewards showed
+ * "Preference Saved" and paid nothing; founders signed up with 0 Cardbits and couldn't try a pack. Pay the regular
+ * Welcome Rewards (200 email, 300 text) for the consent the waitlist carried over. They count toward the 1,000
+ * (settleFounding subtracts them), so the total never goes over 1,000. Same ledger keys as Welcome Rewards, so it
+ * can never pay twice. Nothing if a founding bonus is already paid or Welcome Rewards is off.
+ */
+export async function payFoundingStarter(tx: Tx, customerId: string, carried: { email: boolean; sms: boolean }) {
+  if (!welcomeOn() || (!carried.email && !carried.sms)) return 0;
+  let credited = 0;
+  for (const channel of ["email", "sms"] as const) {
+    if (!carried[channel]) continue;
+    const founding = await tx.siteLedger.findFirst({
+      where: { customerId, idempotencyKey: { startsWith: channel === "email" ? "founding:email:" : "founding:sms-phone:" } },
+    });
+    if (founding) continue;
+    const { replay } = await applyLedger(tx, {
+      customerId, delta: WELCOME_PAID[channel], kind: "BONUS", idempotencyKey: `welcome:${channel}:${customerId}`, ref: "welcome",
+      note: channel === "email" ? "Welcome Rewards: Email Signup (Founding Collector)" : "Welcome Rewards: Text Signup (Founding Collector)",
+    });
+    if (!replay) credited += WELCOME_PAID[channel];
+  }
+  return credited;
+}
+
+/**
+ * Founders who signed up before the starter existed (SITE_FOUNDING_STARTER_BACKFILL=on, Trevor's call): pay the
+ * same starter to claimed founders with waitlist consent still on and no credited top-up (a top-up already paid
+ * them the full 1,000). Idempotent (ledger keys), 500 accounts a run.
+ */
+export async function backfillFoundingStarter(db: PrismaClient, env: NodeJS.ProcessEnv = process.env) {
+  if (env.SITE_FOUNDING_STARTER_BACKFILL !== "on" || !welcomeOn(env)) return { credited: 0, accounts: 0 };
+  const rows = await db.$queryRaw<{ customerId: string; email: boolean; sms: boolean }[]>`
+    SELECT w."customerId",
+      (m."emailSource" = 'waitlist' AND m."emailOptInAt" IS NOT NULL AND (m."emailOptOutAt" IS NULL OR m."emailOptOutAt" < m."emailOptInAt")
+        AND NOT EXISTS (SELECT 1 FROM "SiteLedger" l WHERE l."idempotencyKey" = 'welcome:email:' || w."customerId")) AS email,
+      (m."smsSource" = 'waitlist' AND m."smsPhone" IS NOT NULL AND (m."smsOptOutAt" IS NULL OR m."smsOptOutAt" < m."smsRequestedAt")
+        AND NOT EXISTS (SELECT 1 FROM "SiteLedger" l WHERE l."idempotencyKey" = 'welcome:sms:' || w."customerId")) AS sms
+    FROM "SiteWaitlist" w
+    JOIN "SiteMarketing" m ON m."customerId" = w."customerId"
+    JOIN "SiteCustomer" c ON c.id = w."customerId"
+    WHERE c."closedAt" IS NULL AND c."frozenAt" IS NULL AND c."signupMethod" <> 'demo'
+      AND NOT EXISTS (SELECT 1 FROM "SiteTopup" t WHERE t."customerId" = w."customerId" AND t.status = 'CREDITED')
+    LIMIT 2000`;
+  let credited = 0;
+  let accounts = 0;
+  for (const r of rows.filter((x) => x.email || x.sms).slice(0, 500)) {
+    try {
+      const n = await db.$transaction((tx) => payFoundingStarter(tx, r.customerId, { email: !!r.email, sms: !!r.sms }));
+      if (n) { credited += n; accounts++; }
+    } catch (e) {
+      console.error("[founding] starter backfill failed", r.customerId, e);
+    }
+  }
+  if (credited) console.log(`[founding] starter backfill credited ${credited} Cardbits to ${accounts} accounts`);
+  return { credited, accounts };
+}
+
+/**
  * New account whose email is on the waitlist: claim the spot, add the badge tag, and carry the waitlist
  * consent into SiteMarketing (email opt-in, plus the phone as a pending text request with smsSource
- * "waitlist"). The text bonus still waits for the number to confirm (confirmSms); nothing is credited here.
+ * "waitlist"), then pay the founding starter for that consent (payFoundingStarter; the rest of the 1,000 waits for the
+ * first top-up).
  * Never throws: sign-in must not fail because of the waitlist.
  */
 export async function adoptWaitlist(db: PrismaClient, customer: { id: string; email: string }, now = new Date()) {
@@ -296,6 +370,7 @@ export async function adoptWaitlist(db: PrismaClient, customer: { id: string; em
         create: { customerId: customer.id, ...data, termsVersion: WAITLIST_TERMS, syncedAt: null },
         update: { ...data, syncedAt: null },
       });
+      await payFoundingStarter(tx, customer.id, { email: "emailOptInAt" in data, sms: "smsPhone" in data });
     });
     return true;
   } catch (e) {

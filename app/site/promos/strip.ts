@@ -5,6 +5,7 @@
 // The tiles are built here and sent to the storefront as JSON in data-promos on #cardbit-store; the storefront's
 // promoStrip() (scripts/site/patches/promo-strip.json) draws them. Each tile follows its feature's own switch, so
 // turning a promo off also takes it off the home page:
+//   Welcome Rewards   SITE_PROMO_WELCOME=off
 //   Gift Cards        SITE_GIFT_CARDS=off      (app/routes/gift-cards.tsx)
 //   2,000 Bonus       SITE_WHATNOT_BONUS=off   (app/site/promos/whatnot-bonus.server.ts)
 //   Holiday Event     HOLIDAY_PATH below: empty until the holiday events (/holiday) ship, which shows a
@@ -12,6 +13,7 @@
 // SITE_PROMOS=off hides the whole strip.
 import manifest from "../assets-manifest.json";
 
+const WELCOME_ART = `/site/assets/cardbit-bits-card-emblem.png?v=${(manifest as Record<string, string>)["cardbit-bits-card-emblem.png"]}`;
 const WHATNOT_ART = `/site/assets/cardbit-giveaway-whatnot.png?v=${(manifest as Record<string, string>)["cardbit-giveaway-whatnot.png"]}`;
 
 export type Promo = {
@@ -39,6 +41,19 @@ export const PROMO_ART = {
 export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH): Promo[] {
   if (env.SITE_PROMOS === "off") return [];
   const list: Promo[] = [];
+  // Welcome Rewards first (Trevor, Dec 5 2026): Google/Apple/Discord sign-ups never see an email box, so the
+  // free-Cardbits offer leads the strip. cardbit-welcome.js hides it once a signed-in collector has claimed both.
+  if (env.SITE_PROMO_WELCOME !== "off" && env.CARDBIT_SITE_WELCOME !== "off")
+    list.push({
+      kind: "welcome",
+      kicker: "Welcome Rewards",
+      title: "500 Free Cardbits",
+      short: "500 Free Cardbits",
+      text: "Join email news or texts.",
+      href: "/welcome",
+      cta: "Claim Now",
+      art: WELCOME_ART,
+    });
   if (env.SITE_GIFT_CARDS !== "off")
     list.push({
       kind: "gift",

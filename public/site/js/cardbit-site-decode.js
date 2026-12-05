@@ -749,8 +749,21 @@
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-demo-again' + (sample ? ' cbd-primary' : ''); b.textContent = sample ? 'Another Demo Opening' : 'Try a Demo Opening';
         on(b, 'click', () => options.onAnotherDemo()); demoBtn = b;
       }
+      // Out of Cardbits after a real opening (Trevor, Dec 5 2026): most new collectors open one pack with their free
+      // Welcome Cardbits and stop. When the balance can't cover the next pack, "Buy Cardbits" leads and opens the Buy
+      // Cardbits window with the smallest amount that covers it; Open Another steps down.
+      let buyBtn = null;
+      const nextPrice = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
+      const bal = Number(window.CardbitSiteSession?.bits);
+      if (!sample && paidBtn && nextPrice && Number.isFinite(bal) && bal < nextPrice && window.CardbitSiteAuth?.buy) {
+        buyBtn = document.createElement('button'); buyBtn.type = 'button'; buyBtn.className = 'cbd-btn cbd-primary cbd-buy';
+        buyBtn.innerHTML = 'Buy Cardbits <span class="cbd-price">From $10</span>';
+        buyBtn.setAttribute('aria-label', 'Buy Cardbits to Open Another ' + name + '. You Need ' + fmtBits(nextPrice - bal) + ' More Cardbits.');
+        on(buyBtn, 'click', () => window.CardbitSiteAuth.buy(undefined, { need: nextPrice - bal }));
+        paidBtn.classList.remove('cbd-primary');
+      }
       if (sample) { if (demoBtn) extra.push(demoBtn); if (paidBtn) extra.push(paidBtn); }
-      else { if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
+      else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
       if (extra.length) {
         // The new buttons lead; the page's own button steps down to a secondary style.
         primary.classList.remove('cbd-primary');
