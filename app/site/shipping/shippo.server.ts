@@ -195,6 +195,16 @@ export class ShippoClient implements ShippingProvider {
   async registerTracking(carrier: string, trackingNumber: string, metadata: string) {
     await this.call("POST", "/tracks/", { carrier, tracking_number: trackingNumber, metadata: metadata.slice(0, 100) });
   }
+
+  /** Account webhooks (live and test). */
+  async listWebhooks(): Promise<ShippoWebhook[]> {
+    const r = await this.call<{ results?: ShippoWebhook[] }>("GET", "/webhooks/");
+    return r?.results ?? [];
+  }
+
+  async createWebhook(url: string, event: string, isTest: boolean): Promise<ShippoWebhook> {
+    return this.call<ShippoWebhook>("POST", "/webhooks/", { url, event, is_test: isTest, active: true });
+  }
 }
 
 export function trackingFrom(r: ShippoTrack, carrier: string, trackingNumber: string): Tracking {
@@ -213,6 +223,8 @@ export function trackingFrom(r: ShippoTrack, carrier: string, trackingNumber: st
 }
 
 // ---- wire types (subset) ----
+
+export type ShippoWebhook = { object_id?: string; url?: string; event?: string; is_test?: boolean; active?: boolean };
 type ShippoMessage = { code?: string; text?: string };
 type ShippoAddress = {
   name?: string; company?: string; street1?: string; street2?: string; city?: string; state?: string;

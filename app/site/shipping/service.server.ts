@@ -604,7 +604,7 @@ export async function handleEasyPostWebhook(deps: ShippingDeps, body: unknown) {
   return refreshTracking(deps, String(b.result.tracking_code ?? ""), String(b.result.carrier ?? "").toLowerCase(), "easypost");
 }
 
-async function refreshTracking(deps: ShippingDeps, number: string, carrier: string, actor: string) {
+export async function refreshTracking(deps: ShippingDeps, number: string, carrier: string, actor: string) {
   if (!number) return { ok: true, ignored: "no_number" as const };
   const s = await deps.db.siteShipment.findFirst({ where: { trackingNumber: number } });
   if (!s) return { ok: true, ignored: "unknown_number" as const };

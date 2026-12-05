@@ -5,6 +5,13 @@ import { sqlCopyStore } from "./shipping/sql-copy-store";
 
 if (process.env.CARDBIT_SITE === "on") registerSiteShipping({ copies: sqlCopyStore(), fees: ledgerFeePayer });
 
+// Shippo tracking (Dec 5 2026): adds the Live track_updated webhook if it's missing, then re-reads tracking for
+// open shipments hourly as a safety net. SITE_TRACKING_SYNC=off stops it.
+import { startTrackingClock } from "./shipping/tracking-sync.server";
+import { siteShippingDeps } from "./shipping/wire.server";
+import dbForTracking from "../db.server";
+startTrackingClock(dbForTracking, () => siteShippingDeps(process.env, "shippo"));
+
 // Hourly automatic buyback restock (verified restocks). Production only; SITE_AUTO_RESTOCK=off disables it.
 import db from "../db.server";
 import { startAutoRestockClock } from "./core/restock.server";
