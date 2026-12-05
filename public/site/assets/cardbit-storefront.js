@@ -847,7 +847,7 @@
     return '<section class="cbx-promos" aria-label="Promotions"><ul class="cbx-promo-list" style="--cbx-count:'+list.length+'">'+list.map(p => {
       const art = '<span class="cbx-promo-art" aria-hidden="true">'+(p.art ? '<img src="'+esc(p.art)+'" alt="" loading="lazy" decoding="async">' : '')+
         (p.badge ? '<b class="cbx-promo-badge">'+esc(p.badge)+'</b>' : '')+'</span>';
-      const copy = '<span class="cbx-promo-copy">'+(p.kicker ? '<em>'+esc(p.kicker)+'</em>' : '')+'<strong>'+esc(p.title)+'</strong><small>'+esc(p.text || '')+'</small></span>';
+      const copy = '<span class="cbx-promo-copy">'+(p.kicker ? '<em>'+esc(p.kicker)+'</em>' : '')+'<strong>'+esc(p.title)+'</strong><b class="cbx-promo-short">'+esc(p.short || p.title)+'</b><small>'+esc(p.text || '')+'</small></span>';
       const tail = p.href ? '<span class="cbx-promo-go">'+esc(p.cta || 'Learn More')+icon('arrow',14)+'</span>' : '<span class="cbx-promo-soon">'+esc(p.cta || 'Coming Soon')+'</span>';
       const kind = String(p.kind || '').replace(/[^a-z0-9-]/gi, '');
       return '<li class="cbx-promo cbx-promo-'+kind+'">'+(p.href ? '<a href="'+esc(p.href)+'">'+art+copy+tail+'</a>' : '<div>'+art+copy+tail+'</div>')+'</li>';

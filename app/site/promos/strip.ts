@@ -18,6 +18,8 @@ export type Promo = {
   kind: string;
   kicker?: string;
   title: string;
+  /** Phone title (three tiles share one row). */
+  short: string;
   text: string;
   /** Empty = not clickable yet (shows `cta` as a "Coming Soon" pill). */
   href: string;
@@ -42,6 +44,7 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       kind: "gift",
       kicker: "Holiday Gifts",
       title: "Cardbits Gift Cards",
+      short: "Gift Cards",
       text: "Give $10 to $500 in Cardbits.",
       href: "/gift-cards",
       cta: "Send a Gift",
@@ -52,6 +55,7 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       kind: "whatnot",
       kicker: "Whatnot Welcome Bonus",
       title: "Get 2,000 Bonus Cardbits",
+      short: "2,000 Bonus Cardbits",
       text: "New to Whatnot? Shop Poke-Collect.",
       href: "/whatnot-bonus",
       cta: "Claim Bonus",
@@ -62,6 +66,7 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       kind: "holiday",
       kicker: holidayPath ? "Now Through Christmas" : "This December",
       title: "Holiday Event",
+      short: "Holiday Event",
       text: holidayPath
         ? "Advent Calendar and a Christmas Eve Giveaway."
         : "Advent Calendar, 12 Days and more.",
