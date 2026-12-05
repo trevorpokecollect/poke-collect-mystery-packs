@@ -198,7 +198,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   ]);
   const [firstPack, guaranteeOf, welcomeIds] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[])]);
   const welcomeSet = new Set(welcomeIds);
-  const welcomeReady = welcomePackOn() && !welcomeIds.length;
+  const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
   const shipmentOf = new Map<string, string>();
   for (const s of shipments) if (s.status !== "CANCELED") for (const i of s.items) shipmentOf.set(i.copyId, s.id);
   const sealed = new Set(openings.filter((o) => o.sealed).map((o) => o.id));
