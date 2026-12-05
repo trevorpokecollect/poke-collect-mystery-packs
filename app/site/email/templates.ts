@@ -107,8 +107,10 @@ export type Rendered = { subject: string; preheader: string; html: string; text:
 // intro, buttons), optional extra panels, then the "Find Cardbit Online" footer. Every image lives on
 // cardbit.com/site/assets/email/ (built by design/site-email/make-assets.py from the site's own art).
 
-type Cta = { label: string; href: string };
-type Panel = { title: string; sub?: string; body?: string; cta?: Cta };
+/** img = a baked button picture on cardbit.com/site/assets/email/ (newsletter style, Dec 5 2026): Gmail on iPhone
+ * re-colors live buttons, a picture keeps its look. w/h are the CSS size. */
+type Cta = { label: string; href: string; img?: { file: string; w: number; h: number } };
+type Panel = { title: string; sub?: string; body?: string; cta?: Cta; base?: string };
 type Layout = {
   base: string;
   preheader: string;
@@ -145,8 +147,15 @@ const img = (base: string, file: string) => `${base}/site/assets/email/${file}`;
 /** Accent a phrase inside a heading (cyan, like the Klaviyo emails). */
 const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</span>`;
 
-function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px") {
+const imgBtn = (base: string, c: Cta) =>
+  `<a href="${esc(c.href)}" style="text-decoration:none"><img src="${img(base, c.img!.file)}" width="${c.img!.w}" height="${c.img!.h}" alt="${esc(c.label)}" style="width:${c.img!.w >= 400 ? "100%" : `${c.img!.w}px`};max-width:${c.img!.w}px;height:auto;border-radius:14px;color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:16px"></a>`;
+
+function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px", base = "") {
   if (!primary && !secondary) return "";
+  if ((primary?.img || !primary) && (secondary?.img || !secondary)) {
+    const cells = [primary, secondary].filter((c): c is Cta => !!c).map((c) => `<td class="stack" style="padding:0 10px 10px 0">${imgBtn(base, c)}</td>`).join("");
+    return `<tr><td class="pad" style="padding:${pad}"><table role="presentation" cellpadding="0" cellspacing="0" width="${primary?.img && primary.img.w >= 400 ? "100%" : ""}"><tr>${cells}</tr></table></td></tr>`;
+  }
   const p = primary
     ? `<td class="btn btn-p stack" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
     : "";
@@ -164,7 +173,7 @@ function panel(p: Panel) {
 <tr><td class="pad" style="padding:26px 32px 0"><h2 class="h2" style="margin:0 0 6px;font-family:${H};font-weight:800;font-size:24px;line-height:29px;color:${BRAND.navy}">${esc(p.title)}</h2></td></tr>
 ${p.sub ? `<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.label}">${p.sub}</p></td></tr>` : ""}
 ${p.body ? `<tr><td class="pad" style="padding:10px 32px ${p.cta ? "0" : "26px"};font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${p.body}</td></tr>` : ""}
-${p.cta ? buttons(undefined, p.cta) : ""}
+${p.cta ? buttons(undefined, p.cta, undefined, p.base) : ""}
 </table></td></tr>`;
 }
 
@@ -187,8 +196,9 @@ ${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" sty
 // background-image gradient (Gmail leaves images alone), every text run sits in <span class="gs"><span class="gd">
 // whose screen/difference blend undoes Gmail's inversion (only Gmail matches `u + .body`), and the logo and social
 // icons are baked onto their own dark badges. gmailSafe() applies the first two to the finished HTML.
-// The blend only restores neutral colors (cyan text came out pink, dark text on cyan vanished: win-back test Dec 5),
-// so in Gmail only (`u + .body`) all wrapped text is near-white and primary buttons turn dark teal with a cyan border.
+// The blend only restores neutral colors (dark text on a live cyan button vanished: win-back test Dec 5), so emails
+// moving to the newsletter standard (Dec 5 2026) use baked button pictures (imgBtn). Keep this style block exactly like
+// the approved newsletter's: Gmail drops the WHOLE block on a selector it doesn't support (e.g. a universal "*").
 const g = (html: string) => `<span class="gs"><span class="gd">${html}</span></span>`;
 const LEAF =
   /(<(a|h1|h2|p|div|td|span|b)\b[^>]*>)((?:(?!<\/?(?:h1|h2|p|div|td|table|tr|img|span class="gs")\b|<span class="gs"|<span[^>]*display:inline-block)[\s\S])*?)(<\/\2>)/g;
@@ -223,15 +233,10 @@ function showcase(cards: { image: string; title: string; href: string }[]) {
  * and require any rating shown to be accurate). Every star goes to the same page; the customer picks the rating there.
  */
 function reviewBlock(base: string, r: NonNullable<Layout["review"]>) {
-  const star = `<td style="padding:0 3px"><a href="${esc(r.href)}"><img src="${img(base, "tp-star-empty.png")}" width="44" height="44" alt="&#9733;" style="width:44px;height:44px"></a></td>`;
-  return `<tr><td class="pad" style="padding:22px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.kicker}" style="background:${BRAND.kicker};border:1px solid #1d4a4b;border-radius:18px"><tr><td align="center" style="padding:26px 20px 24px">
-<a href="${esc(r.href)}"><img src="${img(base, "tp-logo-white-on-teal.png")}" width="140" height="34" alt="Trustpilot" style="width:140px;height:34px;margin:0 auto"></a>
-<h2 class="h2" style="margin:16px 0 8px;font-family:${H};font-weight:800;font-size:26px;line-height:31px;color:${BRAND.navy}">${esc(r.title)}</h2>
-<p style="margin:0 auto;max-width:430px;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${esc(r.sub)}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px auto 6px"><tr>${star.repeat(5)}</tr></table>
-<p style="margin:0 0 18px;font-family:${B};font-size:12px;line-height:18px;color:${BRAND.muted}">${esc(r.caption)}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td class="btn btn-p" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(r.href)}" style="display:inline-block;padding:15px 30px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(r.cta))}</a></td></tr></table>
-</td></tr></table></td></tr>`;
+  return `<tr><td class="pad" style="padding:24px 32px 0"><a href="${esc(r.href)}" style="text-decoration:none"><img src="${img(base, "cb-tp-review.png")}" width="536" alt="Trustpilot: tap a star to review us" style="width:100%;max-width:536px;border-radius:20px;color:${BRAND.ink};font-family:${B};font-size:15px"></a></td></tr>
+<tr><td class="pad" align="center" style="padding:20px 32px 0"><h2 class="h2" style="margin:0 0 8px;font-family:${H};font-weight:800;font-size:26px;line-height:31px;color:${BRAND.navy}">${esc(r.title)}</h2>
+<p style="margin:0 auto;max-width:460px;font-family:${B};font-size:16px;line-height:24px;color:${BRAND.ink}">${esc(r.sub)}</p></td></tr>
+<tr><td class="pad" style="padding:18px 32px 0">${imgBtn(base, { label: r.cta, href: r.href, img: { file: "cb-btn-write-review.png", w: 536, h: 64 } })}</td></tr>`;
 }
 
 function layout(o: Layout) {
@@ -254,9 +259,7 @@ table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-r
 img{border:0;outline:none;display:block;height:auto}
 a{color:${BRAND.cobalt}}
 u + .body .gs{background:#000;mix-blend-mode:screen}
-u + .body .gd{background:#000;mix-blend-mode:difference;color:#f6faf9!important}
-u + .body .gd *{color:#f6faf9!important}
-u + .body .btn-p{background-color:#0f2a2b!important;background-image:linear-gradient(#0f2a2b,#0f2a2b)!important;border:2px solid #00e6e1!important}
+u + .body .gd{background:#000;mix-blend-mode:difference}
 @media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
 </style></head>
 <body class="body" style="margin:0;padding:0;background:${BRAND.bg}">
@@ -273,7 +276,7 @@ ${hero}${kicker}
 <tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:17px;line-height:27px;color:${BRAND.ink}">${o.intro}</p></td></tr>
 ${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${o.body}</td></tr>` : ""}
 ${o.review ? reviewBlock(base, o.review) : ""}
-${buttons(o.cta, o.cta2) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
+${buttons(o.cta, o.cta2, undefined, base) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
 </table></td></tr>
 ${(o.panels ?? []).map(panel).join("")}
 ${footer(base, o.footnote, o.noPromo)}
@@ -542,8 +545,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           base,
           preheader,
           noPromo: true,
-          hero: hero("cb-hero-delivered.jpg", "Delivered", `${base}/vault`),
-          kicker: "Delivered",
+          hero: hero("cb-hero-delivered-v2.jpg", "Your Cardbit cards, delivered", `${base}/vault`),
           heading: "Your Cards Made It Home!",
           headingHtml: `Your Cards ${accent("Made It Home!")}`,
           intro: `Tracking shows your ${cards} arrived. We hope they look even better in person.`,
@@ -554,12 +556,14 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             cta: "Write A Review",
             href: review,
           },
-          cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
+          cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl, img: { file: "cb-obtn-tracking.png", w: 172, h: 48 } } : undefined,
           panels: [
             {
               title: "Ready For Your Next Rip?",
               sub: "Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.",
-              cta: { label: "Open A Pack", href: `${base}/packs` },
+              body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="All eight Cardbit packs" style="width:100%;max-width:536px;border-radius:16px"></a>`,
+              cta: { label: "Open A Pack", href: `${base}/packs`, img: { file: "cb-obtn-open-pack.png", w: 172, h: 48 } },
+              base,
             },
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
