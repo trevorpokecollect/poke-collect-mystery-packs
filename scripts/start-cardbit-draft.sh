@@ -31,6 +31,9 @@ for v in SITE_STRIPE_SECRET_KEY SITE_STRIPE_PUBLISHABLE_KEY SITE_STRIPE_WEBHOOK_
   unset "$v"
 done
 if [ -z "${CARDBIT_DRAFT_MAIL_ONLY:-}" ]; then unset CARDBIT_SITE_RESEND_API_KEY; fi
+# The Shopify library needs values at start-up; the draft never calls Shopify, so these are placeholders.
+export SHOPIFY_API_KEY=draft-disabled
+export SHOPIFY_API_SECRET=draft-disabled
 export CARDBIT_SITE=on
 export DAILY_SCHEDULER=off
 export CARDBIT_WAITLIST=on
