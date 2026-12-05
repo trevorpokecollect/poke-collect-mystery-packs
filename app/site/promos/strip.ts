@@ -1,12 +1,13 @@
 // Promotions strip on the cardbit.com home page, between Live Pulls and Shop Packs (Trevor, Dec 4 2026: "a thin
-// section ... for special promotions ... Gift Cards, the 2000 Cardbit Bonus, then the Christmas Event").
+// section ... for special promotions ... Gift Cards, the 2000 Cardbit Bonus, then the Christmas Event"; Trevor Dec 4 11:02 PM CT: call it the Holiday Event, say Christmas
+// only for dates such as the Christmas Eve Giveaway).
 //
 // The tiles are built here and sent to the storefront as JSON in data-promos on #cardbit-store; the storefront's
 // promoStrip() (scripts/site/patches/promo-strip.json) draws them. Each tile follows its feature's own switch, so
 // turning a promo off also takes it off the home page:
 //   Gift Cards        SITE_GIFT_CARDS=off      (app/routes/gift-cards.tsx)
 //   2,000 Bonus       SITE_WHATNOT_BONUS=off   (app/site/promos/whatnot-bonus.server.ts)
-//   Christmas Event   HOLIDAY_PATH below: empty until the holiday events (/holiday) ship, which shows a
+//   Holiday Event     HOLIDAY_PATH below: empty until the holiday events (/holiday) ship, which shows a
 //                     "Coming Soon" tile that links nowhere. SITE_PROMO_HOLIDAY=off hides it.
 // SITE_PROMOS=off hides the whole strip.
 import manifest from "../assets-manifest.json";
@@ -59,10 +60,10 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
   if (env.SITE_PROMO_HOLIDAY !== "off")
     list.push({
       kind: "holiday",
-      kicker: "Holiday Event",
-      title: "Christmas Event",
+      kicker: holidayPath ? "Now Through Christmas" : "This December",
+      title: "Holiday Event",
       text: holidayPath
-        ? "Advent Calendar, 12 Days and a Giveaway."
+        ? "Advent Calendar and a Christmas Eve Giveaway."
         : "Advent Calendar, 12 Days and more.",
       href: holidayPath,
       cta: holidayPath ? "See the Event" : "Coming Soon",
