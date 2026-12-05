@@ -110,12 +110,15 @@ export type Rendered = { subject: string; preheader: string; html: string; text:
 /** img = a baked button picture on cardbit.com/site/assets/email/ (newsletter style, Dec 5 2026): Gmail on iPhone
  * re-colors live buttons, a picture keeps its look. w/h are the CSS size. */
 type Cta = { label: string; href: string; img?: { file: string; w: number; h: number } };
-type Panel = { title: string; sub?: string; body?: string; cta?: Cta; base?: string };
+/** bakedTitle: the title and sub are drawn into the body picture (Gmail on iPhone darkens live text). */
+type Panel = { title: string; sub?: string; body?: string; cta?: Cta; base?: string; bakedTitle?: boolean };
 type Layout = {
   base: string;
   preheader: string;
   /** Plain-text heading (also the <title>). */
   heading: string;
+  /** Heading and intro are drawn into the hero picture (Gmail on iPhone darkens live text); skip the live copies. */
+  bakedHeading?: boolean;
   /** Optional HTML heading, e.g. with an accent span. Defaults to the escaped heading. */
   headingHtml?: string;
   kicker?: string;
@@ -170,24 +173,27 @@ const spacer = `<tr><td style="height:16px;font-size:0;line-height:0">&nbsp;</td
 
 function panel(p: Panel) {
   return `${spacer}<tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td class="pad" style="padding:26px 32px 0"><h2 class="h2" style="margin:0 0 6px;font-family:${H};font-weight:800;font-size:24px;line-height:29px;color:${BRAND.navy}">${esc(p.title)}</h2></td></tr>
-${p.sub ? `<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.label}">${p.sub}</p></td></tr>` : ""}
+${p.bakedTitle ? `<tr><td style="height:16px;font-size:0;line-height:0">&nbsp;</td></tr>` : `<tr><td class="pad" style="padding:26px 32px 0"><h2 class="h2" style="margin:0 0 6px;font-family:${H};font-weight:800;font-size:24px;line-height:29px;color:${BRAND.navy}">${esc(p.title)}</h2></td></tr>`}
+${p.sub && !p.bakedTitle ? `<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.label}">${p.sub}</p></td></tr>` : ""}
 ${p.body ? `<tr><td class="pad" style="padding:10px 32px ${p.cta ? "0" : "26px"};font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${p.body}</td></tr>` : ""}
 ${p.cta ? buttons(undefined, p.cta, undefined, p.base) : ""}
 </table></td></tr>`;
 }
 
+// Footer text is a neutral mid gray: Gmail on iPhone inverts live text colors, and mid gray reads about the same
+// either way (light grays came out near-black on the dark page, Dec 5 2026 phone test).
+const FOOT = "#8c8c8c";
 function footer(base: string, footnote?: string, noPromo = false) {
   const icon = (href: string, file: string, alt: string) =>
     `<td style="padding:0 7px"><a href="${href}"><img src="${img(base, file)}" width="36" height="36" alt="${alt}" style="width:36px;height:36px"></a></td>`;
-  const link = (href: string, label: string) => `<a href="${href}" style="color:${BRAND.label};text-decoration:underline">${label}</a>`;
+  const link = (href: string, label: string) => `<a href="${href}" style="color:${FOOT};text-decoration:underline">${label}</a>`;
   return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
-<div style="font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};margin-bottom:12px">Find Cardbit Online</div>
+<div style="font-family:${H};font-weight:800;font-size:15px;color:${FOOT};margin-bottom:12px">Find Cardbit Online</div>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram-badge.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook-badge.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord-badge.png", "Discord")}</tr></table>
 ${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">${g(`New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b>`)}</a></td></tr></table>
-<p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
+<p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${FOOT}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
 <p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
-<p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${BRAND.muted}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</p>
+<p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${FOOT}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${FOOT}">support@cardbit.com</a>.</p>
 </td></tr>`;
 }
 
@@ -233,9 +239,8 @@ function showcase(cards: { image: string; title: string; href: string }[]) {
  * and require any rating shown to be accurate). Every star goes to the same page; the customer picks the rating there.
  */
 function reviewBlock(base: string, r: NonNullable<Layout["review"]>) {
-  return `<tr><td class="pad" style="padding:24px 32px 0"><a href="${esc(r.href)}" style="text-decoration:none"><img src="${img(base, "cb-tp-review.png")}" width="536" alt="Trustpilot: tap a star to review us" style="width:100%;max-width:536px;border-radius:20px;color:${BRAND.ink};font-family:${B};font-size:15px"></a></td></tr>
-<tr><td class="pad" align="center" style="padding:20px 32px 0"><h2 class="h2" style="margin:0 0 8px;font-family:${H};font-weight:800;font-size:26px;line-height:31px;color:${BRAND.navy}">${esc(r.title)}</h2>
-<p style="margin:0 auto;max-width:460px;font-family:${B};font-size:16px;line-height:24px;color:${BRAND.ink}">${esc(r.sub)}</p></td></tr>
+  // Title, copy, logo, stars and caption are all one picture (Gmail on iPhone darkens live text); alt carries the words.
+  return `<tr><td class="pad" style="padding:22px 32px 0"><a href="${esc(r.href)}" style="text-decoration:none"><img src="${img(base, "cb-tp-review.png")}" width="536" alt="${esc(`${r.title}. ${r.sub} ${r.caption}.`)}" style="width:100%;max-width:536px;color:${BRAND.ink};font-family:${B};font-size:15px"></a></td></tr>
 <tr><td class="pad" style="padding:18px 32px 0">${imgBtn(base, { label: r.cta, href: r.href, img: { file: "cb-btn-write-review.png", w: 536, h: 64 } })}</td></tr>`;
 }
 
@@ -272,8 +277,8 @@ u + .body .gd{background:#000;mix-blend-mode:difference}
 </tr></table></td></tr>
 <tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${hero}${kicker}
-<tr><td class="pad" style="padding:${topPad} 32px 0"><h1 class="h1" style="margin:14px 0 12px;font-family:${H};font-weight:800;font-size:38px;line-height:42px;letter-spacing:-1px;color:${BRAND.navy}">${o.headingHtml ?? esc(o.heading)}</h1></td></tr>
-<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:17px;line-height:27px;color:${BRAND.ink}">${o.intro}</p></td></tr>
+${o.bakedHeading ? "" : `<tr><td class="pad" style="padding:${topPad} 32px 0"><h1 class="h1" style="margin:14px 0 12px;font-family:${H};font-weight:800;font-size:38px;line-height:42px;letter-spacing:-1px;color:${BRAND.navy}">${o.headingHtml ?? esc(o.heading)}</h1></td></tr>
+<tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:17px;line-height:27px;color:${BRAND.ink}">${o.intro}</p></td></tr>`}
 ${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${o.body}</td></tr>` : ""}
 ${o.review ? reviewBlock(base, o.review) : ""}
 ${buttons(o.cta, o.cta2, undefined, base) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
@@ -545,7 +550,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           base,
           preheader,
           noPromo: true,
-          hero: hero("cb-hero-delivered-v2.jpg", "Your Cardbit cards, delivered", `${base}/vault`),
+          hero: hero("cb-hero-delivered-v2.jpg", "Your Cards Made It Home! Tracking shows your package arrived. We hope your cards look even better in person.", `${base}/vault`),
+          bakedHeading: true,
           heading: "Your Cards Made It Home!",
           headingHtml: `Your Cards ${accent("Made It Home!")}`,
           intro: `Tracking shows your ${cards} arrived. We hope they look even better in person.`,
@@ -561,9 +567,10 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             {
               title: "Ready For Your Next Rip?",
               sub: "Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.",
-              body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="All eight Cardbit packs" style="width:100%;max-width:536px;border-radius:16px"></a>`,
+              body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="Ready For Your Next Rip? Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back." style="width:100%;max-width:536px;border-radius:16px"></a>`,
               cta: { label: "Open A Pack", href: `${base}/packs`, img: { file: "cb-obtn-open-pack.png", w: 172, h: 48 } },
               base,
+              bakedTitle: true,
             },
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
