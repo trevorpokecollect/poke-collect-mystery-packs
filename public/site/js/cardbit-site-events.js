@@ -49,7 +49,7 @@
     let html;
     if (!isLive && hol) {
       // Holiday events (Dec 7-25): today's Advent door when no deal is live.
-      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">🎁</span><strong>Advent Calendar</strong><span>Door ' + Number(hol.door) + ' Is Open Today' + (hol.mega && hol.door < 25 ? ' · Mega Giveaway Entries Inside' : '') + '</span><a href="/holiday">Open Door ' + Number(hol.door) + '</a></div>';
+      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">🎁</span><strong>Holiday Advent Calendar</strong><span>Door ' + Number(hol.door) + ' Is Open Today' + (hol.mega && hol.door < 25 ? ' · Mega Giveaway Entries Inside' : '') + '</span><a href="/holiday">Open Door ' + Number(hol.door) + '</a></div>';
     } else {
       const [href, cta] = dealLink(pick);
       html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">' + (pick.series ? '🎁' : '⚡') + '</span><strong>' + esc(pick.title) + '</strong><span>' + esc(what(pick)) + '</span>' +

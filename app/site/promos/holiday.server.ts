@@ -1,6 +1,6 @@
 // Holiday events on cardbit.com (Trevor, Dec 4 2026: "Let's do 1, 2, 3, 4, 5, 6"). This file holds two of them:
 //
-// 1. Latch's Advent Calendar (Dec 7-25). One door a day for signed-in collectors. Every door pays a FIXED reward, the
+// 1. Holiday Advent Calendar (Dec 7-25). One door a day for signed-in collectors. Every door pays a FIXED reward, the
 //    same for everyone (no chance), so the doors themselves aren't a sweepstakes. Doors 1-6 come back once as the
 //    Catch-Up Door (Dec 7-13). A door you don't open on its day locks. The Dec 25 door holds one card from the
 //    "holiday-advent" prize pool for collectors who opened at least ADVENT_CARD_MIN_DOORS doors (or sent a mail-in
@@ -84,7 +84,7 @@ export class HolidayError extends Error {
   }
 }
 
-// ---------- Advent Calendar ----------
+// ---------- Holiday Advent Calendar ----------
 
 export const ADVENT_EVENT = "advent-2026";
 export const ADVENT_YEAR_MONTH = "2026-12";
@@ -268,7 +268,7 @@ async function addSparks(tx: Tx, customerId: string, eventKey: string, amount: n
 export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustomer, "id" | "email" | "frozenAt" | "closedAt">, door: unknown, opts: { ip?: string | null; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   const s = await holidaySettings(db, true);
-  if (!s.advent) throw new HolidayError("The Advent Calendar isn't open right now.");
+  if (!s.advent) throw new HolidayError("The Holiday Advent Calendar isn't open right now.");
   if (customer.frozenAt || customer.closedAt) throw new HolidayError("This account can't open doors right now. Email Support@cardbit.com.", 403);
   const n = Number(door);
   if (!Number.isInteger(n)) throw new HolidayError("Choose a door.", 400);
@@ -320,7 +320,7 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
       const saved = await tx.siteAdventClaim.update({ where: { id: claim.id }, data: { bits, sparks, xp, entries, copyId, valueBits } });
       if (copyId)
         await tx.siteNotice.createMany({
-          data: [{ customerId, kind: "advent", title: "Your Advent Card Is in Your Vault", body: "Latch left a card behind Door 25. Merry Christmas!", href: "/vault", dedupeKey: `${customerId}:advent-card-2026` }],
+          data: [{ customerId, kind: "advent", title: "Your Advent Card Is in Your Vault", body: "Latch left a card behind Door 25. Happy Holidays!", href: "/vault", dedupeKey: `${customerId}:advent-card-2026` }],
           skipDuplicates: true,
         });
       return { claim: saved, replay: false };
@@ -478,7 +478,7 @@ export async function settleMega(db: PrismaClient, clock = () => new Date()) {
         });
         // ON CONFLICT DO NOTHING: a caught unique error would abort this transaction (addNotice catches P2002).
         await tx.siteNotice.createMany({
-          data: [{ customerId: w.customerId, kind: "giveaway", title: `You Won the Mega Giveaway: ${w.prize.toLocaleString("en-US")} Cardbits`, body: "Merry Christmas from Latch and the Cardbit team. Your Cardbits are in your balance.", href: "/holiday", dedupeKey: `${w.customerId}:mega-2026-win` }],
+          data: [{ customerId: w.customerId, kind: "giveaway", title: `You Won the Mega Giveaway: ${w.prize.toLocaleString("en-US")} Cardbits`, body: "Happy Holidays from Latch and the Cardbit team. Your Cardbits are in your balance.", href: "/holiday", dedupeKey: `${w.customerId}:mega-2026-win` }],
           skipDuplicates: true,
         });
       }

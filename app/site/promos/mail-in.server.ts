@@ -10,7 +10,7 @@
 //   run by the same engine as an online spin.
 // - Christmas Eve Mega Giveaway (Official Rules F): MEGA_MAIL_IN_ENTRIES per postcard, one per person per day received,
 //   received by Dec 22, 2026. The postcard also joins the person to the drawing (state + 18+ from the card).
-// - Advent Calendar card (Official Rules E): one postcard per person, received by Dec 23, 2026, qualifies for the
+// - Holiday Advent Calendar card (Official Rules E): one postcard per person, received by Dec 23, 2026, qualifies for the
 //   Dec 25 card without opening ADVENT_CARD_MIN_DOORS doors (the person still opens Door 25 online on Dec 25).
 import type { PrismaClient } from "@prisma/client";
 import { cardbitDay, levelProgress, SPINNER_TIERS } from "../../lib/cardbit-levels";
