@@ -111,7 +111,9 @@ describe("Cardbit site pages", () => {
     expect(tools).toContain("const freeShip = (n, v) => n >= FREE_CARDS || v >= FREE_VALUE;");
     // Live Pulls card feed on home (no text ticker), plain footer Policies link.
     expect(js).toContain("window.CardbitSite.api('recent?limit=12')");
-    expect(js).toContain("(site() ? pullFeed()+promoStrip() : '')");
+    // Top Chases on top, Live Pulls under the packs (Trevor, Dec 5 2026).
+    expect(js).toContain("(site() ? topChases()+promoStrip() : '')");
+    expect(js).toContain("shelf+'</section>'+(site() ? pullFeed() : '')");
     expect(js).toContain("(site() ? '' : '<div class=\"cbf-ticker\"");
     expect(js).toContain("Policies</a>' : policyLink('Policies'))");
     // Holo follows the pack image; hero conveyor spacing, desktop column and Ship Home fixes.

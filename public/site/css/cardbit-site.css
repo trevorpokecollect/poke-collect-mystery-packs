@@ -798,12 +798,12 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
 .cbpr-welcome .cbpr-welcome-note { flex:1 1 100%; margin:0; color:#8fb3b5; font-size:12px; }
 
 /* Home Top Chases (Dec 5 2026): top chase per pack + quick buy. */
-.cbtc { margin:6px 0 4px; min-width:0; max-width:100%; }
+.cbtc { margin:6px 0 4px; min-width:0; max-width:100%; contain:inline-size; }
 .cbtc-head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .cbtc-head h2 { margin:0; font:800 clamp(24px,3vw,34px)/1.05 'Cardbit Outfit',system-ui,sans-serif; }
 .cbtc-head p { margin:0; color:#9fb9bc; font-size:14px; }
-.cbtc-list { list-style:none; margin:0; padding:0 0 6px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(200px,1fr); gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; }
-.cbtc-item { scroll-snap-align:start; display:flex; flex-direction:column; gap:10px; padding:12px; border-radius:16px; background:linear-gradient(180deg,#152427,#0f191b); border:1px solid color-mix(in srgb,var(--cbtc-tier,#2a4a50) 55%,#1c2f33); }
+.cbtc-list { position:relative; list-style:none; margin:0; padding:0 0 6px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(200px,1fr); gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; }
+.cbtc-item { position:relative; scroll-snap-align:start; display:flex; flex-direction:column; gap:10px; padding:12px; border-radius:16px; background:linear-gradient(180deg,#152427,#0f191b); border:1px solid color-mix(in srgb,var(--cbtc-tier,#2a4a50) 55%,#1c2f33); }
 .cbtc-card { display:flex; flex-direction:column; gap:10px; color:inherit; text-decoration:none; }
 .cbtc-art { display:grid; place-items:center; aspect-ratio:63/88; border-radius:10px; overflow:hidden; background:#0b1416; color:#486; box-shadow:0 0 0 2px var(--cbtc-tier,#2a4a50), 0 10px 30px -12px var(--cbtc-tier,#000); }
 .cbtc-art img { width:100%; height:100%; object-fit:cover; }
@@ -816,4 +816,11 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
 .cbtc-buy button { width:100%; min-height:44px; }
 .cbtc-card:focus-visible .cbtc-art { outline:2px solid #5ff0f2; outline-offset:3px; }
 @media (min-width:1100px) { .cbtc-list { grid-auto-flow:row; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); overflow:visible; } }
-@media (max-width:640px) { .cbtc-list { grid-auto-columns:72%; } }
+@media (max-width:640px) {
+  .cbtc-list { grid-auto-columns:84%; }
+  .cbtc-card { flex-direction:row; align-items:center; gap:12px; }
+  .cbtc-art { flex:0 0 92px; width:92px; }
+  .cbtc-buy { grid-template-columns:1.35fr 1fr; }
+  .cbtc-buy button { white-space:nowrap; font-size:15px; padding-inline:10px; }
+  .cbtc-buy .cb-secondary { padding-inline:14px; }
+}

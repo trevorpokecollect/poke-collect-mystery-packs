@@ -77,7 +77,7 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
   });
   afterAll(async () => {
     await wipe();
-    await db.sitePack.updateMany({ data: { active: false } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: false } });
     await db.$disconnect();
   });
 
