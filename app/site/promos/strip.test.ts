@@ -17,10 +17,11 @@ describe("home promotions strip", () => {
     expect(homePromosAttr({ SITE_PROMOS: "off" })).toBe("");
   });
 
-  it("keeps the Christmas tile a Coming Soon teaser until the holiday page exists", () => {
+  it("keeps the Holiday Event tile a Coming Soon teaser until the holiday page exists", () => {
     const teaser = homePromos({}).find((p) => p.kind === "holiday")!;
     expect(teaser).toMatchObject({ href: "", cta: "Coming Soon" });
     expect(teaser.text).not.toMatch(/giveaway/i);
+    expect(teaser.title).toBe("Holiday Event"); // "Christmas" only for dates (Trevor, Dec 4 2026)
     const live = homePromos({}, "/holiday").find((p) => p.kind === "holiday")!;
     expect(live).toMatchObject({ href: "/holiday", cta: "See the Event" });
   });
