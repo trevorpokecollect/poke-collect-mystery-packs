@@ -210,8 +210,8 @@ code{font:800 1rem 'Cardbit Outfit',monospace;letter-spacing:2px;color:var(--ink
 details summary{cursor:pointer;color:var(--accent);font-size:.88rem}
 .fix{display:flex;gap:6px;align-items:center}.fix input{min-height:38px;padding:6px 10px;font-size:.9rem;width:210px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media (max-width:860px){.grid{grid-template-columns:1fr}.side{position:static;order:-1}}
-@media (max-width:560px){.two{grid-template-columns:1fr}.amts{grid-template-columns:repeat(2,minmax(0,1fr))}.gc{grid-template-columns:72px 1fr}.gc img{width:72px;height:45px}.fix{grid-column:1/-1}.fix input{flex:1;width:auto}}
+@media (max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}}
+@media (max-width:560px){.two{grid-template-columns:1fr}.amts{grid-template-columns:repeat(2,minmax(0,1fr))}.gc{grid-template-columns:72px 1fr}.gc img{width:72px;height:45px}.fix{grid-column:1/-1;min-width:0}.fix input{flex:1;width:auto;min-width:0}}
 @media (prefers-reduced-motion:reduce){.pcard,.pcard:hover{transform:none;transition:none}}
 `;
 
