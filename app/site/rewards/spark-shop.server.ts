@@ -12,6 +12,18 @@ import { cardImage } from "../core/card-image";
 import { tierFor, tierRules } from "../store/tiers";
 import { copyValues } from "./spin-pools.server";
 import { SITE_SHOP, siteSparksOn } from "./rewards.server";
+import { liveEvent } from "../engage/events.server";
+
+/** 12 Days of Cardbit "Spark Shop Sale": % off every price while the deal is live (rounded up, never below 1 Spark). */
+export async function sparkSalePct(db: Db, fresh = false) {
+  const e = await liveEvent(db, "spark_shop_off", new Date(), { fresh });
+  return e ? Math.min(50, Math.max(0, e.multiplier)) : 0;
+}
+export function salePrice(value: number | null, pct: number) {
+  const full = siteSparkPrice(value);
+  if (full == null || !pct) return full;
+  return Math.max(1, Math.ceil((full * (100 - pct)) / 100));
+}
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -52,8 +64,9 @@ export async function sparkShopCards(db: Db): Promise<ShopCard[]> {
   const values = await copyValues(db, copies);
   const rules = tierRules(pool.tierRules);
   const groups = new Map<string, ShopCard>();
+  const pct = await sparkSalePct(db);
   copies.forEach((c, i) => {
-    const sparks = siteSparkPrice(values[i]);
+    const sparks = salePrice(values[i], pct);
     if (sparks == null) return;
     const key = shopKey(c.printingKey, c.condition);
     const g = groups.get(key);
@@ -109,7 +122,7 @@ export async function redeemSparkCard(db: PrismaClient, customerId: string, key:
       const mine = copies.filter((c) => shopKey(c.printingKey, c.condition) === key);
       if (!mine.length) throw new SparkShopError("sold_out", "That card was just redeemed by someone else. Pick another one.", 409);
       const [value] = await copyValues(tx, [mine[0]]);
-      const price = siteSparkPrice(value);
+      const price = salePrice(value, await sparkSalePct(tx, true));
       if (price == null) throw new SparkShopError("sold_out", "That card isn't available right now. Pick another one.", 409);
       if (!Number.isSafeInteger(want) || want !== price)
         throw new SparkShopError("price_changed", `This card's price changed to ${price.toLocaleString("en-US")} Sparks. Check it and redeem again.`, 409, price);

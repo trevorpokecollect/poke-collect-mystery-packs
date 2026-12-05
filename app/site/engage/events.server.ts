@@ -6,23 +6,54 @@
 // - Limited packs: staff can mark a pack Limited until a date (SitePack.limitedUntil + limitedLabel). It shows a
 //   Limited badge and countdown; when the date passes the badge goes away. Staff still decide when to retire it.
 // Staff manage both from Card Broker through /internal/site-admin (ops "events", "event-create", "event-end", "pack-limited").
+//
+// 12 Days of Cardbit (Trevor, Dec 4 2026): one deal a day Dec 14-25, stored as SiteEvent rows with series "12days-2026".
+// Deal kinds beyond Double XP / Double Sparks (each checked on the server where it applies):
+// - free_shipping: every ship request ships free (app/site/shipping/service.server.ts). No Pack Pass free shipment used.
+// - spark_shop_off: multiplier = % off Spark Shop prices (app/site/rewards/spark-shop.server.ts), max 50.
+// - bits_back: multiplier = % of a paid pack's price back as Bonus Cardbits (ledger BONUS, ref promo:12days), up to
+//   capBits per customer per deal; packId limits it to one pack. Max 10%.
+// - mega_entries: multiplier = Christmas Eve Mega Giveaway entries per paid pack opened (packId optional).
+// - spin_sparks: multiplier = bonus Sparks for each Daily Spin (online or mail-in).
+// None changes pack odds, prices, top-up bonuses (the 5% cap on $500 stays) or Sell Back offers.
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
-export const EVENT_KINDS = { double_xp: "Double XP", double_sparks: "Double Sparks" } as const;
+export const EVENT_KINDS = {
+  double_xp: "Double XP",
+  double_sparks: "Double Sparks",
+  free_shipping: "Free Shipping",
+  spark_shop_off: "Spark Shop Sale",
+  bits_back: "Bonus Cardbits Back",
+  mega_entries: "Mega Giveaway Entries",
+  spin_sparks: "Daily Spin Bonus Sparks",
+} as const;
 export type EventKind = keyof typeof EVENT_KINDS;
+export const TWELVE_DAYS = "12days-2026";
 const MAX_MULTIPLIER = 3;
 const MAX_DAYS = 14;
+/** Limits per kind for the event's number (multiplier column). */
+const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string }> = {
+  double_xp: { min: 1.01, max: MAX_MULTIPLIER, label: "Multiplier" },
+  double_sparks: { min: 1.01, max: MAX_MULTIPLIER, label: "Multiplier" },
+  free_shipping: { min: 0, max: 1000, label: "Value" },
+  spark_shop_off: { min: 1, max: 50, label: "Percent off" },
+  bits_back: { min: 1, max: 10, label: "Percent back" },
+  mega_entries: { min: 1, max: 100, label: "Entries per pack" },
+  spin_sparks: { min: 1, max: 500, label: "Sparks per spin" },
+};
 
-let cache: { at: number; rows: { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string }[] } | null = null;
+type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
+let cache: { at: number; rows: Row[] } | null = null;
 const CACHE_MS = 30_000;
+const SELECT = { id: true, kind: true, title: true, multiplier: true, startsAt: true, endsAt: true, capBits: true, packId: true, series: true } as const;
 
 async function upcoming(db: Db, now: Date) {
   if (cache && now.getTime() - cache.at < CACHE_MS) return cache.rows;
   const rows = await db.siteEvent.findMany({
     where: { endsAt: { gt: now }, startsAt: { lt: new Date(now.getTime() + 7 * 86_400_000) } },
     orderBy: { startsAt: "asc" },
-    select: { id: true, kind: true, title: true, multiplier: true, startsAt: true, endsAt: true },
+    select: SELECT,
   });
   cache = { at: now.getTime(), rows };
   return rows;
@@ -30,32 +61,58 @@ async function upcoming(db: Db, now: Date) {
 export const clearEventCache = () => { cache = null; };
 
 /** The multiplier for a kind right now (1 when no event). Overlapping events of one kind don't stack: the highest wins. */
-export async function eventMultiplier(db: Db, kind: EventKind, now = new Date()) {
+export async function eventMultiplier(db: Db, kind: "double_xp" | "double_sparks", now = new Date()) {
   const rows = await upcoming(db, now);
   const live = rows.filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now);
   return live.length ? Math.min(MAX_MULTIPLIER, Math.max(1, ...live.map((r) => r.multiplier))) : 1;
 }
 
+/**
+ * The live event of a kind (12 Days deals), the one with the biggest number when several overlap. With `packId`, only
+ * events for every pack or for that pack count. Reads the database directly (no cache) when `fresh`, for money paths.
+ */
+export async function liveEvent(db: Db, kind: EventKind, now = new Date(), opts: { packId?: string; fresh?: boolean } = {}) {
+  const rows = opts.fresh
+    ? await db.siteEvent.findMany({ where: { kind, startsAt: { lte: now }, endsAt: { gt: now } }, select: SELECT })
+    : (await upcoming(db, now)).filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now);
+  const ok = rows.filter((r) => !r.packId || !opts.packId || r.packId === opts.packId);
+  return ok.sort((a, b) => b.multiplier - a.multiplier)[0] ?? null;
+}
+
+const viewOf = (r: Row, now: Date) => ({ id: r.id, kind: r.kind, title: r.title, multiplier: r.multiplier, capBits: r.capBits, packId: r.packId, series: r.series, live: r.startsAt <= now, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString() });
+
 /** Live and upcoming (next 7 days) events for the site banner. */
 export async function eventsView(db: Db, now = new Date()) {
   const rows = await upcoming(db, now);
-  return rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, multiplier: r.multiplier, live: r.startsAt <= now, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString() }));
+  return rows.map((r) => viewOf(r, now));
+}
+
+/** Every deal in a series (12 Days of Cardbit), in order, for the holiday page. */
+export async function seriesView(db: Db, series = TWELVE_DAYS, now = new Date()) {
+  const rows = await db.siteEvent.findMany({ where: { series }, orderBy: { startsAt: "asc" }, select: SELECT });
+  return rows.map((r) => ({ ...viewOf(r, now), ended: r.endsAt <= now }));
 }
 
 export class EventError extends Error {}
 
 export async function createEvent(db: PrismaClient, actor: string, b: Record<string, unknown>) {
   const kind = String(b.kind ?? "") as EventKind;
-  if (!(kind in EVENT_KINDS)) throw new EventError("Pick Double XP or Double Sparks.");
-  const multiplier = Number(b.multiplier ?? 2);
-  if (!Number.isFinite(multiplier) || multiplier <= 1 || multiplier > MAX_MULTIPLIER) throw new EventError(`Multiplier must be above 1 and at most ${MAX_MULTIPLIER}.`);
+  if (!(kind in EVENT_KINDS)) throw new EventError("Pick an event type from the list.");
+  const rule = NUMBER_RULES[kind];
+  const multiplier = Number(b.multiplier ?? (kind === "free_shipping" ? 1 : 2));
+  if (!Number.isFinite(multiplier) || multiplier < rule.min || multiplier > rule.max) throw new EventError(`${rule.label} must be from ${rule.min} to ${rule.max}.`);
+  const capBits = b.capBits == null || b.capBits === "" ? null : Number(b.capBits);
+  if (kind === "bits_back" && (!Number.isInteger(capBits) || capBits! < 1 || capBits! > 5000)) throw new EventError("Set the most Bonus Cardbits one collector can get (1 to 5,000).");
+  const packId = b.packId ? String(b.packId).slice(0, 60) : null;
+  if (packId && !(await db.sitePack.findUnique({ where: { id: packId }, select: { id: true } }))) throw new EventError("Pack not found.");
+  const series = b.series ? String(b.series).slice(0, 40) : null;
   const startsAt = new Date(String(b.startsAt ?? ""));
   const endsAt = new Date(String(b.endsAt ?? ""));
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) throw new EventError("Set a start and an end after it.");
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
   const title = String(b.title ?? "").trim().slice(0, 60) || `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`;
-  const row = await db.siteEvent.create({ data: { kind, title, multiplier, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
+  const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;
 }
@@ -88,4 +145,59 @@ export async function setPackLimited(db: PrismaClient, b: Record<string, unknown
   const label = String(b.label ?? "").trim().slice(0, 32) || "Limited";
   await db.sitePack.update({ where: { id: packId }, data: { limitedUntil: until, limitedLabel: label } });
   return { packId, limitedUntil: until.toISOString(), label };
+}
+
+// ---------- 12 Days of Cardbit (Dec 14-25, 2026) ----------
+
+/** Central time is UTC-6 all December, so a Cardbit day D runs D 06:00Z to D+1 06:00Z. */
+const ctDay = (d: number) => new Date(Date.UTC(2026, 11, d, 6));
+type Plan = { day: number; kind: EventKind; multiplier: number; title: string; capBits?: number; packId?: string; endsAt?: Date };
+/** Proposed to Trevor Dec 4 2026. "prism" is the Booster Pack. */
+export const TWELVE_DAYS_PLAN: Plan[] = [
+  { day: 14, kind: "free_shipping", multiplier: 1, title: "Day 1: Free Shipping Day" },
+  { day: 15, kind: "double_xp", multiplier: 2, title: "Day 2: Double XP" },
+  { day: 16, kind: "double_sparks", multiplier: 2, title: "Day 3: Double Sparks" },
+  { day: 17, kind: "spark_shop_off", multiplier: 20, title: "Day 4: Spark Shop 20% Off" },
+  { day: 18, kind: "bits_back", multiplier: 5, capBits: 500, title: "Day 5: 5% Bonus Cardbits Back" },
+  { day: 19, kind: "double_xp", multiplier: 3, title: "Day 6: Triple XP" },
+  { day: 20, kind: "spin_sparks", multiplier: 25, title: "Day 7: Spin Bonus Sparks" },
+  { day: 21, kind: "bits_back", multiplier: 5, capBits: 500, packId: "prism", title: "Day 8: 5% Back on Booster Packs" },
+  { day: 22, kind: "mega_entries", multiplier: 10, title: "Day 9: +10 Mega Entries per Pack" },
+  { day: 23, kind: "double_xp", multiplier: 2, title: "Day 10: Double XP + Double Sparks" },
+  // Last Call ends with the Mega Giveaway drawing (8 PM CT).
+  { day: 24, kind: "mega_entries", multiplier: 25, title: "Day 11: Last Call, +25 Mega Entries", endsAt: new Date("2026-12-25T02:00:00Z") },
+  { day: 25, kind: "bits_back", multiplier: 5, capBits: 1000, title: "Day 12: Christmas Day 5% Back" },
+];
+/** Day 7 also doubles pack Sparks and Day 10 pairs Double XP with Double Sparks. */
+const PLAN_EXTRAS: Plan[] = [
+  { day: 20, kind: "double_sparks", multiplier: 2, title: "Day 7: Double Sparks" },
+  { day: 23, kind: "double_sparks", multiplier: 2, title: "Day 10: Double XP + Double Sparks" },
+];
+
+/** Staff "Load 12 Days Schedule" (Card Broker → Holiday): creates the plan once. Staff can then end or add deals. */
+export async function loadTwelveDays(db: PrismaClient, actor: string) {
+  if (await db.siteEvent.count({ where: { series: TWELVE_DAYS } })) throw new EventError("The 12 Days schedule is already loaded. End or add single deals instead.");
+  const rows = [...TWELVE_DAYS_PLAN, ...PLAN_EXTRAS].map((p) => ({
+    kind: p.kind, title: p.title, multiplier: p.multiplier, capBits: p.capBits ?? null, packId: p.packId ?? null, series: TWELVE_DAYS,
+    startsAt: ctDay(p.day), endsAt: p.endsAt ?? ctDay(p.day + 1), createdBy: actor.slice(0, 120),
+  }));
+  await db.siteEvent.createMany({ data: rows });
+  clearEventCache();
+  return { created: rows.length };
+}
+
+/** Short customer wording for a deal ("2× XP on Every Paid Pack"). Same text as the site banner. */
+export function dealText(e: { kind: string; multiplier: number; capBits?: number | null; packId?: string | null }, packTitle?: string | null) {
+  const n = e.multiplier;
+  const on = packTitle ? ` on ${packTitle}s` : " on Every Paid Pack";
+  switch (e.kind) {
+    case "double_xp": return `${n === 2 ? "2×" : n + "×"} XP${on}`;
+    case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${on}`;
+    case "free_shipping": return "Every Ship Request Ships Free";
+    case "spark_shop_off": return `${n}% Off Everything in the Spark Shop`;
+    case "bits_back": return `${n}% Back in Bonus Cardbits${on} (Up to ${(e.capBits ?? 0).toLocaleString("en-US")})`;
+    case "mega_entries": return `+${n} Mega Giveaway Entries for Each Paid Pack`;
+    case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
+    default: return "";
+  }
 }

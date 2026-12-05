@@ -14,7 +14,7 @@
     const freeShip = (n, v) => n >= FREE_CARDS || v >= FREE_VALUE;
     // Pack Pass: free shipments each month, Pro 1 and Ultimate 2 (server re-checks).
     const passShip = () => get().account?.passFreeShip || null;
-    const passShipNote = () => { const p = passShip(); if (!p) return ''; const n = Number(p.left) || 1; return 'Free With Pack Pass '+(p.tier === 'ultimate' ? 'Ultimate' : 'Pro')+' ('+n+' Free Shipment'+(n === 1 ? '' : 's')+' Left This Month)'; };
+    const passShipNote = () => { const p = passShip(); if (!p) return ''; if (p.tier === 'holiday') return 'Free Shipping Day: Every Shipment Ships Free Today'; const n = Number(p.left) || 1; return 'Free With Pack Pass '+(p.tier === 'ultimate' ? 'Ultimate' : 'Pro')+' ('+n+' Free Shipment'+(n === 1 ? '' : 's')+' Left This Month)'; };
     const fee = (n, v) => freeShip(n, v) || passShip() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
@@ -51,7 +51,7 @@
     }
     function siteSummary() {
       const n = selected.size, v = valueOfIds([...selected]), cost = fee(n, v), balance = get().account?.bits ?? 0;
-      const line = !n ? '—' : cost ? bits(cost) : (passShip() && !freeShip(n, v) ? 'Free With Pack Pass' : 'Free Shipping');
+      const line = !n ? '—' : cost ? bits(cost) : (passShip() && !freeShip(n, v) ? (passShip().tier === 'holiday' ? 'Free Shipping Day' : 'Free With Pack Pass') : 'Free Shipping');
       const short = n && cost > balance;
       return '<p class="ct-price"><span aria-live="polite">'+n+' Selected</span><strong>'+line+'</strong></p>'+
         freeBars(n, v)+

@@ -1,6 +1,7 @@
 // Vault shipping for the standalone site: quote -> create (lock copies + take fee) -> buy label
 // (staff) -> tracking webhooks -> delivered. Shopify is not involved.
 
+import { liveEvent } from "../engage/events.server";
 import { addNotice } from "../engage/notices.server";
 import { NO_HOLD, holdBlocker, type ShipHold } from "./hold.server";
 import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
@@ -175,6 +176,8 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   const valueBits = await shipmentValueBits(db, input.customerId, copyIds);
   let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
+  // 12 Days of Cardbit "Free Shipping Day": every ship request ships free, and no Pack Pass free shipment is used.
+  if (fee.kind !== "FREE" && (await liveEvent(db, "free_shipping", deps.now?.() ?? new Date(), { fresh: true }))) fee = { kind: "FREE", bits: 0, cents: 0 };
   const passPerk = fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
   if (passPerk) fee = { kind: "FREE", bits: 0, cents: 0 };
 

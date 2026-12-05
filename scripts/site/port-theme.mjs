@@ -582,6 +582,9 @@ PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily 
 const WHATNOT_BONUS = JSON.parse(readFileSync(join(here, 'patches/whatnot-bonus.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...WHATNOT_BONUS[name]);
 (PATCHES['cardbit-storefront.js'] ||= []).push(...WHATNOT_BONUS['cardbit-storefront.js']); // home banner slide
+// Holiday events (Trevor, Dec 4 2026): Advent Calendar, 12 Days of Cardbit, Christmas Eve Mega Giveaway; app/site/promos/holiday.server.ts.
+const HOLIDAY = JSON.parse(readFileSync(join(here, 'patches/holiday-dec2026.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...HOLIDAY[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

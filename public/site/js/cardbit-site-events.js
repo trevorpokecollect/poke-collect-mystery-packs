@@ -15,23 +15,47 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-  const what = e => (e.kind === 'double_xp' ? (e.multiplier === 2 ? '2× XP' : e.multiplier + '× XP') : (e.multiplier === 2 ? '2× Sparks' : e.multiplier + '× Sparks')) + ' on Every Paid Pack';
+  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack' };
+  // Same wording as dealText() in app/site/engage/events.server.ts (12 Days of Cardbit deals, Dec 2026).
+  function what(e) {
+    const n = e.multiplier, on = e.packId && PACKS[e.packId] ? ' on ' + PACKS[e.packId] + 's' : ' on Every Paid Pack';
+    switch (e.kind) {
+      case 'double_xp': return (n === 2 ? '2×' : n + '×') + ' XP' + on;
+      case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + on;
+      case 'free_shipping': return 'Every Ship Request Ships Free';
+      case 'spark_shop_off': return n + '% Off Everything in the Spark Shop';
+      case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';
+      case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
+      case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
+      default: return '';
+    }
+  }
+  const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : ['/packs', 'Open Packs'];
 
   function banner() {
     const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now());
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());
     const soon = evs.filter(e => Date.parse(e.startsAt) > now() && Date.parse(e.startsAt) - now() < 48 * 3600000);
-    const pick = live[0] || soon[0];
+    // A 12 Days deal that pairs with Double Sparks (Day 7, Day 10) shows its main deal, not the Sparks half.
+    const pick = live.find(e => e.kind !== 'double_sparks') || live[0] || soon[0];
     let bar = document.querySelector('.cbe-bar');
-    if (!pick || /^\/open(\/|$)/.test(location.pathname)) { bar?.remove(); return; }
+    const hol = data?.holiday;
+    if ((!pick && !hol) || /^\/(open|holiday)(\/|$)/.test(location.pathname)) { bar?.remove(); return; }
     const head = document.querySelector('#cardbit-store .cb-header, .cb-header');
     if (!head) return;
     if (!bar) { bar = document.createElement('div'); bar.className = 'cbe-bar'; bar.setAttribute('role', 'status'); }
     if (bar.previousElementSibling !== head) head.after(bar);
-    const isLive = live.includes(pick);
-    const html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">⚡</span><strong>' + esc(pick.title) + '</strong><span>' + esc(what(pick)) + '</span>' +
-      '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
-      (isLive ? '<a href="/packs">Open Packs</a>' : '') + '</div>';
+    const isLive = pick && live.includes(pick);
+    let html;
+    if (!isLive && hol) {
+      // Holiday events (Dec 7-25): today's Advent door when no deal is live.
+      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">🎁</span><strong>Advent Calendar</strong><span>Door ' + Number(hol.door) + ' Is Open Today' + (hol.mega && hol.door < 25 ? ' · Mega Giveaway Entries Inside' : '') + '</span><a href="/holiday">Open Door ' + Number(hol.door) + '</a></div>';
+    } else {
+      const [href, cta] = dealLink(pick);
+      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">' + (pick.series ? '🎁' : '⚡') + '</span><strong>' + esc(pick.title) + '</strong><span>' + esc(what(pick)) + '</span>' +
+        '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
+        (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
+    }
     if (bar.innerHTML !== html) bar.innerHTML = html;
   }
 
