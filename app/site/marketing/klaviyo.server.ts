@@ -30,7 +30,8 @@ const MAX_ATTEMPTS = 8;
 
 type Env = NodeJS.ProcessEnv;
 export type Fetch = typeof fetch;
-export type KlaviyoDeps = { db: PrismaClient; env?: Env; fetch?: Fetch; now?: () => Date };
+export type KlaviyoDeps = { db: PrismaClient; env?: Env; fetch?: Fetch; now?: () => Date; sleep?: (ms: number) => Promise<void> };
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function klaviyoConfig(env: Env = process.env) {
   const key = (env.KLAVIYO_PRIVATE_KEY || "").trim();
@@ -77,7 +78,18 @@ const hashKey = (k: string) => createHash("sha256").update(k).digest("hex");
 export async function verifyAccount(deps: KlaviyoDeps, cfg: Config) {
   const keyHash = hashKey(cfg.key);
   if (verified?.keyHash === keyHash) return verified;
-  const res = await call(deps, cfg, "GET", "/accounts");
+  // Klaviyo allows about 1 /accounts call a second; every app-site copy checks after a deploy, so wait and retry a
+  // throttled check a couple of times instead of failing the whole sync pass (Dec 5 2026 logs: 429 every 5 minutes).
+  let res: { data?: { attributes?: { contact_information?: { organization_name?: string; default_sender_name?: string } } }[] } | null = null;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await call(deps, cfg, "GET", "/accounts");
+      break;
+    } catch (e) {
+      if (!(e instanceof KlaviyoHttpError) || e.status !== 429 || attempt >= 2) throw e;
+      await (deps.sleep ?? sleep)(1000 + Math.floor(Math.random() * 2000));
+    }
+  }
   const a = res?.data?.[0]?.attributes;
   const name = String(a?.contact_information?.organization_name || a?.contact_information?.default_sender_name || "");
   verified = { keyHash, ok: name.toLowerCase().includes(cfg.accountName), name };
@@ -454,6 +466,13 @@ export function startKlaviyoClock(db: PrismaClient) {
         running = false;
       });
   };
-  timer = setInterval(tick, 5 * 60_000);
-  timer.unref();
+  // Each copy starts at its own random point in the 5-minute cycle, so the copies don't all call Klaviyo in the
+  // same second and get throttled.
+  const start = setTimeout(() => {
+    tick();
+    timer = setInterval(tick, 5 * 60_000);
+    timer.unref();
+  }, Math.floor(Math.random() * 5 * 60_000));
+  start.unref();
+  timer = start as unknown as ReturnType<typeof setInterval>;
 }

@@ -75,6 +75,22 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     expect(await db.siteKlaviyoEvent.count()).toBe(0);
   });
 
+  it("waits and retries a throttled account check instead of failing the sync (Dec 5 2026)", async () => {
+    let throttled = 2;
+    const k = fakeKlaviyo("Cardbit", (c) => (c.path === "/accounts" && throttled-- > 0 ? 429 : null));
+    const waits: number[] = [];
+    const r = await runKlaviyoSync({ db, env, fetch: k.fetch, sleep: async (ms) => { waits.push(ms); } });
+    expect(r).toMatchObject({ enabled: true });
+    expect(k.calls.filter((c) => c.path === "/accounts")).toHaveLength(3);
+    expect(waits).toHaveLength(2);
+  });
+
+  it("gives up after three throttled account checks", async () => {
+    const k = fakeKlaviyo("Cardbit", (c) => (c.path === "/accounts" ? 429 : null));
+    await expect(runKlaviyoSync({ db, env, fetch: k.fetch, sleep: async () => {} })).rejects.toThrow(/429/);
+    expect(k.calls.filter((c) => c.path === "/accounts")).toHaveLength(3);
+  });
+
   it("subscribes opted-in customers to the Email List and marks them synced", async () => {
     await db.siteMarketing.create({ data: { customerId: quiet.id, emailOptInAt: new Date(Date.now() - 120_000), emailOptOutAt: new Date(Date.now() - 60_000) } });
     const k = fakeKlaviyo();
