@@ -418,6 +418,7 @@
     if (!spinDlg || spinDlg.dataset.busy === '1') return;
     const d = spinDlg; spinDlg = null;
     if (d._raf) cancelAnimationFrame(d._raf);
+    try { if (window.turnstile && d._tsId !== undefined) window.turnstile.remove(d._tsId); } catch {}
     if (d.open) d.close();
     d.remove();
     document.documentElement.classList.remove('cbws-lock');
@@ -496,6 +497,7 @@
     d._pos = packs.length * 2; d._vel = 0;
     placeReel(d);
   }
+  const LITE = matchMedia('(pointer:coarse)').matches || /iPhone|iPad|iPod/.test(navigator.userAgent);
   function placeReel(d) {
     const win = d.querySelector('.cbws-win'), W = win.clientWidth, H = win.clientHeight;
     const pw = Math.max(40, Math.min((H - 84) / 2.02, W * 0.34)) /* frame + pointers always fit inside the stage */, slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
@@ -505,15 +507,16 @@
       // The strip is a ring (it repeats every N packs), so the reel never runs off its end, however far it spins.
       let rel = ((i - d._pos) % M + M) % M; if (rel > M / 2) rel -= M;
       const dx = rel * slot;
-      if (Math.abs(dx) > W * 0.75) { if (it.style.visibility !== 'hidden') it.style.visibility = 'hidden'; return; }
+      if (Math.abs(dx) > W * 0.75) { if (it.style.display !== 'none') it.style.display = 'none'; return; }
       const nd = Math.min(1, Math.abs(dx) / (slot * 2.2));
       const sc = 1.12 - 0.38 * nd, op = 1 - 0.55 * nd, y = nd * 18;
-      it.style.visibility = '';
+      if (it.style.display) it.style.display = '';
       it.style.width = pw + 'px'; it.style.height = ph + 'px';
       it.style.transform = 'translate3d(' + (W / 2 + dx - pw / 2) + 'px,' + (H / 2 - ph / 2 + y) + 'px,0) scale(' + sc.toFixed(3) + ')';
       it.style.opacity = op.toFixed(3);
       it.style.zIndex = String(100 - Math.round(Math.abs(dx) / slot));
-      it.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : '';
+      // Motion blur on desktop only: on iPhone Safari a blur per pack every frame ran the GPU out of memory (Dec 5 2026).
+      if (!LITE) it.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : '';
     });
     const f = d.querySelector('.cbws-frame');
     f.style.width = (pw * 1.12 + 24) + 'px'; f.style.height = (ph * 1.12 + 24) + 'px';

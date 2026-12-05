@@ -247,20 +247,7 @@
       g.append(icon, text);
       row.append(g);
     }
-    // Free Welcome Pack: free on us, plus the next step (the first paid pack is protected).
-    if (welcome) {
-      const w = el('div', 'cbpr-welcome');
-      const text = el('div');
-      text.append(el('b', '', 'Free Welcome Pack'), el('small', '', 'On Us'));
-      w.append(text);
-      if (lastAccount?.firstPack) {
-        const go = el('a', 'cb-primary cbpr-welcome-go', 'Buy Your First Pack');
-        go.href = '/packs';
-        const note = el('small', 'cbpr-welcome-note', 'Protected by the First Pack Guarantee');
-        w.append(go, note);
-      }
-      row.append(w);
-    }
+    // Free Welcome Pack: no note on results (Trevor, Dec 5 2026: it made the card too small); no Sparks either.
     if ((sparksOn || earnedSparks) && !welcome) {
       const sp = el('div', 'cbpr-sparks' + (earnedSparks ? '' : ' is-none'));
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = sparksIcon();
