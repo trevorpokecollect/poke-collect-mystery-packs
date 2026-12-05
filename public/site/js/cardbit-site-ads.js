@@ -5,6 +5,8 @@
  * (shell.server.ts adsTag); with none set this script is never included. No email, name or phone is
  * sent to ad partners (no advanced matching). Events: PageView, and Purchase on the Cardbits Added page
  * (<meta name="cb-ad-event">, sent once per top-up; also from the Buy Cardbits window via CardbitAds.purchased).
+ * The server sends the same Purchase to Meta (Conversions API, same event ID) for buyers who accepted here
+ * (app/site/marketing/meta-capi.server.ts).
  */
 (() => {
   const me = document.currentScript;

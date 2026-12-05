@@ -1537,6 +1537,7 @@ model SiteTopup {
   taxCents     Int      @default(0) // sales tax charged on top of `cents` (Alabama, Dec 4 2026). Never Cardbits; `cents` stays pre-tax
   taxState     String? // state the tax was collected for (AL)
   taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
+  adMatch      Json? // {fbp, fbc}: Meta cookie IDs saved at checkout only when cb_consent=granted and no GPC; used by the server-side Purchase (meta-capi.server.ts)
   kind         String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

@@ -2,6 +2,7 @@
 // GET shows the package + billing state/ZIP; POST checks the state block (billing + IP),
 // records a PENDING SiteTopup and sends the shopper to Coinflow's hosted checkout.
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { adMatchFromRequest } from "../site/marketing/meta-capi.server";
 import db from "../db.server";
 import { clientIp, currentCustomer, safeReturn, siteOrigin } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
@@ -165,7 +166,7 @@ export async function action({ request }: ActionFunctionArgs) {
         p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
       }
       return tx.siteTopup.create({
-        data: { customerId: g.customer.id, ...p, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, provider, billingState: state, billingZip: zip, ip, ipRegion: region.ipRegion, deviceId, userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null },
+        data: { customerId: g.customer.id, ...p, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, provider, billingState: state, billingZip: zip, ip, ipRegion: region.ipRegion, deviceId, userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null, adMatch: adMatchFromRequest(request) ?? undefined },
       });
     });
   } catch (e) {
