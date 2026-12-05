@@ -21,6 +21,7 @@ import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { staffEmails } from "../shipping/staff.server";
 import { PLAN } from "./plan-brand";
 import { shownIcon } from "./pass-icons";
+import { shownRing } from "./pass-rings";
 import { profileLinks } from "../engage/profiles.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { type FilterHit, filterMessage } from "./chat-filter.server";
@@ -166,9 +167,10 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   const names = await displayNames(db, authors).catch(() => new Map<string, string>());
   // BitBot idle animations (Dec 4 2026): every message shows its author's current idle style, old messages too.
   const authorIds = [...new Set(rows.map((r) => r.customerId))];
-  const idles = new Map(
-    (authorIds.length ? await db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: authorIds } }, select: { customerId: true, iconIdle: true } }).catch(() => []) : []).map((p) => [p.customerId, p.iconIdle]),
-  );
+  // Icon Rings (Dec 5 2026): each author's current ring pick, judged against the plan they had when they sent it.
+  const looks = authorIds.length ? await db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: authorIds } }, select: { customerId: true, iconIdle: true, ringId: true } }).catch(() => []) : [];
+  const idles = new Map(looks.map((p) => [p.customerId, p.iconIdle]));
+  const rings = new Map(looks.map((p) => [p.customerId, p.ringId]));
   const hats = await hatHolders(db, authorIds); // Santa Hat (Dec 2026)
   // Staff (Trevor, Dec 1 2026): a staff member who picked a username shows it, still with the Staff badge; without one,
   // "Cardbit Staff". Never the anonymous alias for staff.
@@ -190,7 +192,8 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
     // Cardbit Tips (Dec 4 2026): Latch's feature tips carry a Learn More button to the feature.
     const tip = tipLink(customerId);
-    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...scarfField(hats, customerId), ...(tip ? { tip } : {}) };
+    const ring = shownRing(rings.get(customerId), r.badge === "staff" ? null : r.badge);
+    return { ...r, ring, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...scarfField(hats, customerId), ...(tip ? { tip } : {}) };
   });
 }
 

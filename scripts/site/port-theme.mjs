@@ -67,7 +67,7 @@ const PATCHES = {
   ],
   'cardbit-leaderboard.js': [
     // Pack Pass: frame around members' icons (public/site/js/cardbit-site-pass.js).
-    ["  function face(node, r) {\n", "  function face(node, r) { /* SITE */ siteFace(node, r); window.CardbitPass?.frame(node, r && r.tier, { small: !node.classList.contains('cbr-pod-avatar'), noScarf: !!(r && r.noScarf) }); }\n  function siteFace(node, r) {\n"],
+    ["  function face(node, r) {\n", "  function face(node, r) { /* SITE */ siteFace(node, r); window.CardbitPass?.frame(node, r && (r.ring || r.tier), { small: !node.classList.contains('cbr-pod-avatar'), noScarf: !!(r && r.noScarf) }); }\n  function siteFace(node, r) {\n"],
   ],
   'cardbit-share-pull.js': [
     // Share This Pull: TCGplayer's image CDN sends no CORS header, so the export canvas read every card as missing
@@ -290,15 +290,15 @@ const PATCHES = {
     ["    if (!res.ok) throw Object.assign(new Error(data.error || 'Something Went Wrong.'), { status: res.status });",
      "    /* SITE */ if (!res.ok && data.code === 'AGE_REQUIRED' && body && body.action !== 'confirm-age' && await siteConfirmAge()) return call(body);\n    if (!res.ok) throw Object.assign(new Error(data.error || 'Something Went Wrong.'), { status: res.status });"],
     // Pack Pass: frame around the member's icon and the emote picker (public/site/js/cardbit-site-pass.js).
-    ["    avatar($('[data-rw-avatar]'), data);\n", "    avatar($('[data-rw-avatar]'), data);\n    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false, noScarf: !!data.noScarf });\n"],
+    ["    avatar($('[data-rw-avatar]'), data);\n", "    avatar($('[data-rw-avatar]'), data);\n    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.ring || (data.pass && data.pass.tier), { small: false, noScarf: !!data.noScarf });\n"],
     ["    const r = data.rules;\n", "    /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));\n    const r = data.rules;\n"],
-    ["avatar: saved.avatar });", "avatar: saved.avatar, pass: saved.pass });"],
+    ["avatar: saved.avatar });", "avatar: saved.avatar, pass: saved.pass, ring: saved.ring });"],
     // Icon picks report back (Trevor, Nov 30): locked icons say why, save() returns ok/error for the Pack Pass picker.
     ["  const friendly = (e, fallback) => (e && e.status === 403 && e.message ? e.message : fallback);", "  const friendly = (e, fallback) => (e && (e.status === 403 || /* SITE */ e.status === 409) && e.message ? e.message : fallback);"],
     ["      const b = el('button', 'cbr-icon'); b.type = 'button'; b.disabled = !i.unlocked;", "      const b = el('button', 'cbr-icon' + (i.unlocked ? '' : ' is-locked')); b.type = 'button'; /* SITE */ if (!i.unlocked) b.setAttribute('aria-disabled', 'true');"],
     ["      if (i.unlocked) b.addEventListener('click', () => save({ iconId: i.id }));\n", "      if (i.unlocked) b.addEventListener('click', () => (data.avatar.iconId === i.id ? ($('[data-rw-icon-status]').textContent = i.name + ' Is Already Your Icon.') : save({ iconId: i.id })));\n      /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\\'re Level ' + data.level + '.'; });\n"],
     ["    if (busy) return; busy = true;\n    const note = $('[data-rw-icon-status]');", "    if (busy) return { ok: false, busy: true }; busy = true;\n    const note = $('[data-rw-icon-status]');"],
-    ["pass: saved.pass }); }\n", "pass: saved.pass }); return { ok: true }; }\n"],
+    ["ring: saved.ring }); }\n", "ring: saved.ring }); return { ok: true }; }\n"],
     ["    catch (e) { note.textContent = friendly(e, \"We Couldn't Save Your Icon. Please Try Again.\"); }", "    catch (e) { const msg = friendly(e, \"We Couldn't Save Your Icon. Please Try Again.\"); note.textContent = msg; /* SITE */ return { ok: false, error: msg }; }"],
   ],
   'cardbit-rewards-nav.js': [
@@ -309,9 +309,9 @@ const PATCHES = {
     ["  function href() {\n", "  function href() {\n    /* SITE */ if (store.dataset.mode === 'site') return '/rewards';\n"],
     ["      data = d && d.enabled && d.signedIn ? d : START;", "      /* SITE */ if (store.dataset.mode === 'site' && !(d && d.enabled && d.signedIn)) return;\n      data = d && d.enabled && d.signedIn ? d : START;"],
     // Pack Pass: frame around the header badge (public/site/js/cardbit-site-pass.js).
-    ["  function badge() {\n", "  function badge() { /* SITE */ const t = data.pass && data.pass.tier; return window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true, data.noScarf) : siteBadge(); }\n  function siteBadge() {\n"],
+    ["  function badge() {\n", "  function badge() { /* SITE */ const t = data.ring || (data.pass && data.pass.tier); return window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true, data.noScarf) : siteBadge(); }\n  function siteBadge() {\n"],
     // Pack results: the framed icon beside the XP (cardbit-site-store.js).
-    ["  /* SITE */ window.CardbitRewardsNav = { update(next) {", "  /* SITE */ window.CardbitRewardsNav = {\n  /** The member's icon with its Pack Pass frame at `px` (for the pack results Pack Rewards panel). Null until loaded. */\n  face(px) {\n    if (!data || data === START) return null;\n    const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];\n    const url = data.avatar.iconId && icons[data.avatar.iconId];\n    const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';\n    const f = url ? '<img src=\"' + esc(url) + '\" alt=\"\" width=\"' + px + '\" height=\"' + px + '\" style=\"' + s + ';background:#17213B\">' : '<span style=\"' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '\">' + esc(store.dataset.initials || '?') + '</span>';\n    const t = data.pass && data.pass.tier;\n    return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;\n  },\n  update(next) {"],
+    ["  /* SITE */ window.CardbitRewardsNav = { update(next) {", "  /* SITE */ window.CardbitRewardsNav = {\n  /** The member's icon with its Pack Pass frame at `px` (for the pack results Pack Rewards panel). Null until loaded. */\n  face(px) {\n    if (!data || data === START) return null;\n    const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];\n    const url = data.avatar.iconId && icons[data.avatar.iconId];\n    const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';\n    const f = url ? '<img src=\"' + esc(url) + '\" alt=\"\" width=\"' + px + '\" height=\"' + px + '\" style=\"' + s + ';background:#17213B\">' : '<span style=\"' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '\">' + esc(store.dataset.initials || '?') + '</span>';\n    const t = data.ring || (data.pass && data.pass.tier);\n    return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;\n  },\n  update(next) {"],
   ],
   'cardbit-how-it-works.js': [
     // Never leave a tile invisible: anything at or above the viewport bottom shows (fast jumps, anchors, find-in-page, print).

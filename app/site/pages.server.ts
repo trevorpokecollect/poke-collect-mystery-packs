@@ -189,7 +189,7 @@ export function collectorPage(p: CollectorView | null): string {
       ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
     main = own +
-      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}"${p.noScarf ? " data-noscarf=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
+      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.ring ?? p.tier ?? "")}"${p.noScarf ? " data-noscarf=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +

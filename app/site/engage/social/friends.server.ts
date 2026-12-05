@@ -13,6 +13,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { AVATAR_COLORS, defaultColor, levelForXp, withIdle } from "../../../lib/cardbit-levels";
 import { shownIcon } from "../../play/pass-icons";
+import { shownRing } from "../../play/pass-rings";
 import { activeTiers } from "../../play/subscriptions.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
 import { profileLinks } from "../profiles.server";
@@ -67,18 +68,18 @@ async function assertSocial(db: Db, v: Viewer, env: NodeJS.ProcessEnv) {
 async function people(db: Db, ids: string[]) {
   const [customers, profiles, tiers, links] = await Promise.all([
     db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, closedAt: true } }),
-    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: ids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, xp: true } }),
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: ids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, ringId: true, xp: true } }),
     activeTiers(db, ids),
     profileLinks(db, ids).catch(() => new Map<string, string>()),
   ]);
   const [online, hats] = await Promise.all([onlineSet(db, ids), hatHolders(db, ids)]);
-  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean; noScarf?: true }>();
+  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; ring: string | null; level: number; online: boolean; profile: string | null; closed: boolean; noScarf?: true }>();
   for (const id of ids) {
     const c = customers.find((x) => x.id === id);
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(id))) ?? AVATAR_COLORS[0];
-    out.set(id, { name: c?.username ?? alias(id), iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt, ...scarfField(hats, id) });
+    out.set(id, { name: c?.username ?? alias(id), iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), bg: col.bg, fg: col.fg, tier, ring: shownRing(p?.ringId, tier), level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt, ...scarfField(hats, id) });
   }
   return out;
 }
@@ -349,6 +350,6 @@ export async function suggestions(db: Db, me: string, now = new Date(), limit = 
   const chatted = new Set(chatters.map((c) => c.customerId));
   return top.map((c) => {
     const p = who.get(c.id)!;
-    return { name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, level: p.level, profile: p.profile, ...(p.noScarf ? { noScarf: true as const } : {}), slug: c.profileSlug, why: chatted.has(c.id) ? "Active in Chat" : "Opened Packs This Week" };
+    return { name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, ring: p.ring, level: p.level, profile: p.profile, ...(p.noScarf ? { noScarf: true as const } : {}), slug: c.profileSlug, why: chatted.has(c.id) ? "Active in Chat" : "Opened Packs This Week" };
   });
 }

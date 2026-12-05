@@ -102,6 +102,35 @@
     '.cbp-pv-rk button:focus-visible,.cbp-pv-play:focus-visible{outline:2px solid #fff;outline-offset:2px}',
     '.cbp-pv-fine{margin:0;color:#8796a0;font-size:.78rem}',
     '@media (max-width:560px){.cbp-pv{flex-direction:column;align-items:stretch}.cbp-pv-stage{width:100%;height:250px}}',
+    // Icon Ring tab (Dec 5 2026). Shown only on the Ring tab; the emote/style panel hides there.
+    '[data-rw-tab]:not([data-rw-tab="ring"]) .cbp-rings{display:none}',
+    '[data-rw-tab="ring"] .cbp-panel,[data-rw-tab="ring"] :is(.cbr-colors,.cbr-icons,[data-rw-icon-status]){display:none!important}',
+    '.cbp-rings{margin-top:6px;padding:18px;border:1px solid #2b3d42;border-radius:16px;background:linear-gradient(160deg,#10262b,#0c1a1e)}',
+    '.cbp-rings h3{margin:0;font:800 1.15rem "Cardbit Outfit",system-ui,sans-serif}',
+    '.cbp-rings h4{margin:18px 0 8px;font:800 .95rem "Cardbit Outfit",system-ui,sans-serif;color:#d7e3e4}',
+    '.cbp-ring-pv{display:flex;align-items:center;gap:22px;margin:14px 0 4px;padding:14px 18px;border:1px solid #23383c;border-radius:14px;background:#0a1416}',
+    '.cbp-ring-big{display:grid;place-items:center;width:150px;height:150px;flex:none}',
+    '.cbp-ring-big .cbp-ring-face{width:96px;height:96px;font-size:32px}',
+    '.cbp-ring-pv-title{margin:0 0 6px;font:800 1.05rem "Cardbit Outfit",system-ui,sans-serif;color:#fff}',
+    '.cbp-ring-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:1.4em;margin:0;font:700 .88rem "Cardbit Outfit",system-ui,sans-serif;color:#a8b3c7}',
+    '.cbp-ring-status.is-ok{color:#7DF3EA}.cbp-ring-status.is-lock{color:#FFB65C}.cbp-ring-status.is-err{color:#FF8A8A}',
+    '.cbp-ring-status a{color:#2EE6F0;font-weight:800}',
+    '.cbp-ring-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}',
+    ':is(#cardbit-store,body) .cbp-rings button.cbp-ring{position:relative;display:grid;justify-items:center;align-content:start;gap:4px;padding:14px 6px 10px;border:1px solid #2b3d42;border-radius:14px;background:#0b1719;color:#e8f4f3;font:700 .84rem "Cardbit Outfit",system-ui,sans-serif;cursor:pointer;min-height:132px}',
+    ':is(#cardbit-store,body) .cbp-rings button.cbp-ring[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0 inset}',
+    '.cbp-ring:hover{border-color:#3d5a60}.cbp-ring:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '.cbp-ring small{font:600 .7rem "Cardbit Outfit",system-ui,sans-serif;color:#a8b3c7}',
+    '.cbp-ring.is-locked small{color:#FFB65C}.cbp-ring.is-ult small{color:#FFC94D}',
+    '.cbp-ring.is-locked .cbp-ring-art{filter:saturate(.6) brightness(.75)}',
+    '.cbp-ring[aria-busy="true"]{opacity:.7}',
+    '.cbp-ring-art{display:grid;place-items:center;width:84px;height:80px}',
+    '.cbp-ring-art .cbp-ring-face{width:54px;height:54px;font-size:18px}',
+    '.cbp-ring-face{display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#17213B;color:#fff;font-family:"Cardbit Outfit",system-ui,sans-serif;font-weight:800}',
+    '.cbp-ring-face img{width:100%;height:100%;object-fit:cover}',
+    '.cbp-ring .cbp-on,.cbp-ring .cbp-lock{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%}',
+    '.cbp-ring .cbp-on{background:#2EE6F0;color:#06272b}.cbp-ring .cbp-lock{background:#2a1e0e;color:#FFB65C}',
+    '.cbp-rings .cbp-join{display:inline-block;margin-top:10px}',
+    '@media (max-width:560px){.cbp-rings{padding:14px}.cbp-ring-pv{gap:12px;padding:10px}.cbp-ring-big{width:112px;height:112px}.cbp-ring-big .cbp-ring-face{width:72px;height:72px}.cbp-ring-grid{grid-template-columns:repeat(3,1fr);gap:8px}:is(#cardbit-store,body) .cbp-rings button.cbp-ring{min-height:118px;padding:10px 4px 8px}.cbp-ring-art{width:70px;height:68px}.cbp-ring-art .cbp-ring-face{width:44px;height:44px}}',
     '@media (prefers-reduced-motion:reduce){.cbp-shake,.cbp-pv-card.is-shown{animation:none}.cbp-pv-card.is-printing .cbp-pv-sleeve,.cbp-pv-card.is-printing .cbp-pv-line{transition:none}}',
   ].join('');
   document.head.append(css);
@@ -110,9 +139,12 @@
   // The server sends window.cardbitSeason and cfg.frames.winter only then (app/site/core/season.server.ts).
   const SEASON_FRAME = window.cardbitSeason && window.cardbitSeason.frame && cfg.frames[window.cardbitSeason.frame] ? window.cardbitSeason.frame : null;
   // noScarf: the member hid the Winter Scarf in Customize (their icon then shows no seasonal frame anywhere).
-  const shown = (tier, noScarf) => (tier && TIER_NAME[tier] && cfg.frames[tier] ? tier : noScarf ? null : SEASON_FRAME);
+  // Icon Rings (Dec 5 2026): callers pass the collector's ring (from the server, already checked against their plan)
+  // or, without one, their plan tier. "none" = they chose no ring. Ring art rides in cfg.frames / cfg.framesSm.
+  const RINGS = cfg.rings || {};
+  const shown = (tier, noScarf) => (tier === 'none' ? null : tier && RINGS[tier] && cfg.frames[tier] ? tier : tier && TIER_NAME[tier] && cfg.frames[tier] ? tier : noScarf ? null : SEASON_FRAME);
   const frameUrl = (tier, small) => (small ? cfg.framesSm : cfg.frames)[tier] || null;
-  const label = (tier) => (TIER_NAME[tier] ? plan().name + ' ' + TIER_NAME[tier] + ' Member' : 'Winter Scarf');
+  const label = (tier) => (RINGS[tier] ? RINGS[tier] : TIER_NAME[tier] ? plan().name + ' ' + TIER_NAME[tier] + ' Member' : 'Winter Scarf');
   function frame(node, tier, opts) {
     if (!node) return;
     node.querySelectorAll(':scope > .cbpf-ring, :scope > .cbpf-sr').forEach((n) => n.remove());
@@ -199,7 +231,8 @@
       list.append(card);
     }
     if (data.style) stylePanel(panel, data.style, JSON.parse(root.dataset.icons || '{}'), data.avatar.iconId);
-    tabs(root, !!data.style);
+    if (data.rings) ringPanel(root, data);
+    tabs(root, !!data.style, !!data.rings);
   }
   async function buy(root, data, e, btn) {
     const panel = root.querySelector('.cbp-panel');
@@ -217,11 +250,11 @@
   /* One picker with tabs (Trevor, Dec 1 2026, U10): Icon / Emote / Sleeve / Reveal instead of the BitBot grid,
      the emote grid and the opening style stacked one after another. The pieces stay where they are; the
      section's data-rw-tab picks which one shows (CSS in cardbit-site.css). The tab is remembered per browser. */
-  const TABS = [['icon', 'Icon'], ['emote', 'Emotes'], ['sleeve', 'Sleeve'], ['reveal', 'Reveal']];
-  function tabs(root, hasStyle) {
+  const TABS = [['icon', 'Icon'], ['ring', 'Ring'], ['emote', 'Emotes'], ['sleeve', 'Sleeve'], ['reveal', 'Reveal']];
+  function tabs(root, hasStyle, hasRings) {
     const sec = root.querySelector('[data-rw-icon-panel]');
     if (!sec) return;
-    const list = TABS.filter(([id]) => hasStyle || (id !== 'sleeve' && id !== 'reveal'));
+    const list = TABS.filter(([id]) => (hasStyle || (id !== 'sleeve' && id !== 'reveal')) && (hasRings || id !== 'ring'));
     let bar = sec.querySelector('.cbp-tabs');
     if (!bar) {
       bar = document.createElement('div'); bar.className = 'cbp-tabs'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Customize');
@@ -248,6 +281,106 @@
     }
     if (!list.some(([id]) => id === sec.dataset.rwTab)) sec.dataset.rwTab = 'icon';
     paint();
+  }
+
+  /* Icon Ring (Trevor, Dec 5 2026: "customizable icon rings like the subscriptions. Free ones and then animated ones
+     for subscribers"). The Ring tab: Default (the plan frame, or nothing), No Ring, the free rings, the animated
+     Pack Pass rings and the member frames. Every tile shows the member's own icon in that ring. Locked tiles
+     preview in the big icon and say what unlocks them; nothing is ever forced on (Trevor: never force a cosmetic).
+     data.rings comes from /api/rewards (app/site/play/pass-rings.ts); saves POST { action: 'ring', ring }. */
+  const ringPv = { key: undefined };
+  function ringPanel(root, data) {
+    const sec = root.querySelector('[data-rw-icon-panel]');
+    const rg = data.rings;
+    if (!sec || !rg) return;
+    let box = sec.querySelector('.cbp-rings');
+    if (!box) { box = document.createElement('section'); box.className = 'cbp-rings'; box.setAttribute('aria-labelledby', 'cbp-rings-title'); }
+    const panel = sec.querySelector('.cbp-panel');
+    (panel || sec.querySelector('[data-rw-icon-status]') || sec.lastElementChild).after(box);
+    const p = plan();
+    const tier = rg.tier;
+    const avatar = root.querySelector('[data-rw-avatar]');
+    const faceHtml = () => {
+      if (!avatar) return '<span class="cbp-ring-face"></span>';
+      // A plain <span> copy of the avatar's picture or initials (the avatar itself can be a <button>, and a button
+      // inside the tile buttons would break the markup).
+      const c = document.createElement('span'); c.className = 'cbp-ring-face';
+      const pic = avatar.tagName === 'IMG' ? avatar : avatar.querySelector('img:not(.cbpf-ring)');
+      if (pic) { const i = document.createElement('img'); i.src = pic.currentSrc || pic.src; i.alt = ''; c.append(i); }
+      else c.textContent = (avatar.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 3);
+      const cs = getComputedStyle(avatar); c.style.background = cs.backgroundColor; c.style.color = cs.color;
+      return c.outerHTML;
+    };
+    const face = faceHtml();
+    const savedKey = rg.saved === null ? 'default' : rg.saved;
+    const defaultKey = tier || null; // what shows with no pick: the plan frame, else the season frame or nothing
+    const keyShown = (k) => (k === 'default' ? defaultKey : k);
+    const tiles = [
+      { key: 'default', name: 'Default', tag: tier ? TIER_NAME[tier] + ' Frame' : 'Automatic', unlocked: true },
+      { key: 'none', name: 'No Ring', tag: 'Free', unlocked: true },
+      ...rg.rings.filter((r) => !r.animated).map((r) => ({ key: r.id, name: r.name, tag: 'Free', unlocked: r.unlocked })),
+    ];
+    const passTiles = rg.rings.filter((r) => r.animated).map((r) => ({ key: r.id, name: r.name, tag: TIER_NAME[r.tier] + (r.tier === 'ultimate' ? '' : '+'), unlocked: r.unlocked, how: r.how, tier: r.tier }));
+    const frameTiles = rg.frames.map((f) => ({ key: f.id, name: f.name, tag: TIER_NAME[f.id], unlocked: f.unlocked, how: f.how, tier: f.id }));
+    if (ringPv.key === undefined) ringPv.key = savedKey;
+    const tileHtml = (t) => '<button type="button" class="cbp-ring' + (t.unlocked ? '' : ' is-locked') + (t.tier === 'ultimate' ? ' is-ult' : '') + '" data-ring="' + esc(t.key) + '" aria-pressed="' + (t.key === savedKey) + '"' +
+      ' aria-label="' + esc(t.name + (t.unlocked ? (t.key === savedKey ? ', Wearing' : '') : ', Locked: ' + (t.how || '') + ' Tap to Preview')) + '">' +
+      '<span class="cbp-ring-art">' + (keyShown(t.key) === null && t.key === 'default' ? wrap(face, null, false) : wrap(face, keyShown(t.key), false)) + '</span>' +
+      (t.unlocked ? (t.key === savedKey ? '<i class="cbp-on">' + CHECK_SVG + '</i>' : '') : '<i class="cbp-lock">' + LOCK_SVG + '</i>') +
+      '<span>' + esc(t.name) + '</span><small>' + esc(t.unlocked && t.tier ? 'With ' + p.short : t.tag) + '</small></button>';
+    const all = tier === 'ultimate';
+    box.innerHTML = '<h3 id="cbp-rings-title">Icon Ring</h3><p class="cbp-note">Pick the Ring Around Your Icon in Chat, Live Pulls, the Leaderboard and Your Profile. Free Rings Are for Everyone; Animated Rings Come With ' + esc(p.name) + '. Tap Any Ring to Preview It.</p>' +
+      '<div class="cbp-ring-pv"><span class="cbp-ring-big" aria-hidden="true"></span><div><p class="cbp-ring-pv-title"></p><p class="cbp-ring-status" role="status" aria-live="polite"></p></div></div>' +
+      '<h4>Free Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Free rings">' + tiles.map(tileHtml).join('') + '</div>' +
+      '<h4>Animated ' + esc(p.name) + ' Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Animated rings">' + passTiles.map(tileHtml).join('') + '</div>' +
+      '<h4>Member Frames</h4><div class="cbp-ring-grid" role="group" aria-label="Member frames">' + frameTiles.map(tileHtml).join('') + '</div>' +
+      (all ? '' : '<p class="cbp-note">' + esc(p.name) + ' Plus Unlocks 3 Animated Rings, Pro Unlocks 6, and Ultimate Unlocks All 8.</p><a class="cb-primary cbp-join" href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>');
+    const big = box.querySelector('.cbp-ring-big');
+    const say = (text, kind, join) => {
+      const n = box.querySelector('.cbp-ring-status');
+      n.className = 'cbp-ring-status' + (kind ? ' is-' + kind : '');
+      n.innerHTML = (kind === 'ok' ? CHECK_SVG : kind === 'lock' ? LOCK_SVG : '') + '<span>' + esc(text) + '</span>' + (join ? ' <a href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>' : '');
+    };
+    const byKey = new Map([...tiles, ...passTiles, ...frameTiles].map((t) => [t.key, t]));
+    const preview = (k) => {
+      ringPv.key = k;
+      const t = byKey.get(k) || byKey.get('default');
+      big.innerHTML = wrap(face, keyShown(t.key), false);
+      box.querySelector('.cbp-ring-pv-title').textContent = t.name + (t.key === savedKey ? ' · Wearing' : t.unlocked ? '' : ' · Preview');
+    };
+    preview(byKey.has(ringPv.key) ? ringPv.key : savedKey);
+    if (!box.cbpBound) { box.cbpBound = true; box.addEventListener('click', (e) => box.cbpClick && box.cbpClick(e)); }
+    box.cbpClick = (e) => {
+      const b = e.target.closest('[data-ring]'); if (!b || !box.contains(b)) return;
+      const t = byKey.get(b.dataset.ring); if (!t) return;
+      preview(t.key);
+      if (!t.unlocked) { say('Preview Only. ' + (t.how || ''), 'lock', true); return; }
+      if (t.key === savedKey) { say('You’re Already Wearing ' + t.name + '.', 'ok'); return; }
+      saveRing(root, data, t, b);
+    };
+  }
+  async function saveRing(root, data, t, btn) {
+    const box = root.querySelector('.cbp-rings');
+    const st = box && box.querySelector('.cbp-ring-status');
+    if (st) { st.className = 'cbp-ring-status is-wait'; st.textContent = 'Saving…'; }
+    btn.setAttribute('aria-busy', 'true');
+    try {
+      const r = await fetch('/api/rewards', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'ring', ring: t.key === 'default' ? null : t.key }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.rings) throw new Error(d.error || 'Could Not Save. Try Again.');
+      data.rings = d.rings; data.ring = d.ring; data.pass = d.pass || data.pass;
+      ringPv.key = undefined;
+      frame(root.querySelector('[data-rw-avatar]'), d.ring || (d.pass && d.pass.tier) || null, { small: false });
+      if (window.CardbitRewardsNav) window.CardbitRewardsNav.update({ ring: d.ring, pass: d.pass });
+      ringPanel(root, data);
+      const b2 = root.querySelector('.cbp-rings [data-ring="' + t.key + '"]'); if (b2) b2.focus({ preventScroll: true });
+      const s2 = root.querySelector('.cbp-ring-status'); if (s2) { s2.className = 'cbp-ring-status is-ok'; s2.innerHTML = CHECK_SVG + '<span>Saved. You’re Wearing ' + esc(t.name) + '.</span>'; }
+    } catch (e) {
+      btn.removeAttribute('aria-busy');
+      if (st) { st.className = 'cbp-ring-status is-err'; st.textContent = e.message; }
+      ringPanel(root, data);
+      const s2 = root.querySelector('.cbp-ring-status'); if (s2) { s2.className = 'cbp-ring-status is-err'; s2.textContent = e.message; }
+    }
   }
 
   // My Opening Style: sleeve + reveal effect, with a live preview of both. Saves straight to /api/rewards

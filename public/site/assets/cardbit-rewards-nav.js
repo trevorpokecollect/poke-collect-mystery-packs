@@ -19,7 +19,7 @@
     if (p) u.searchParams.set('preview_theme_id', p);
     return u.href;
   }
-  function badge() { /* SITE */ const t = data.pass && data.pass.tier; return window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true, data.noScarf) : siteBadge(); }
+  function badge() { /* SITE */ const t = data.ring || (data.pass && data.pass.tier); return window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true, data.noScarf) : siteBadge(); }
   function siteBadge() {
     const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];
     const url = idleUrl(data.avatar);
@@ -47,7 +47,7 @@
     const url = idleUrl(data.avatar);
     const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';
     const f = url ? '<img src="' + esc(url) + '" alt="" width="' + px + '" height="' + px + '" style="' + s + ';background:#17213B">' : '<span style="' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '">' + esc(store.dataset.initials || '?') + '</span>';
-    const t = data.pass && data.pass.tier;
+    const t = data.ring || (data.pass && data.pass.tier);
     return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;
   },
   update(next) {

@@ -90,7 +90,7 @@
     const L = data.looks || {};
     const items = [
       L.hat && { look: 'santa-hat', on: L.hat.on, name: 'Santa Hat', note: 'Your BitBot wears it everywhere your icon shows.' },
-      L.scarf && { look: 'winter-scarf', on: L.scarf.on, name: 'Winter Scarf', note: 'The winter frame around your icon (Pack Pass frames always show).' },
+      L.scarf && { look: 'winter-scarf', on: L.scarf.on, name: 'Winter Scarf', note: 'The winter frame around your icon, unless you pick a ring in the Ring tab.' },
     ].filter(Boolean);
     let set = root.querySelector('.cbr-looks');
     if (!items.length) { if (set) set.hidden = true; return; }
@@ -175,7 +175,7 @@
   function render(data) {
     state = data;
     avatar($('[data-rw-avatar]'), data);
-    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false, noScarf: !!data.noScarf });
+    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.ring || (data.pass && data.pass.tier), { small: false, noScarf: !!data.noScarf });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
     $('[data-rw-level]').textContent = 'Level ' + data.level;
     const bar = $('[data-rw-bar]'), pct = data.nextLevelXp ? Math.min(100, (data.levelXp / data.nextLevelXp) * 100) : 100;
@@ -275,7 +275,7 @@
   async function save(body) {
     if (busy) return { ok: false, busy: true }; busy = true;
     const note = $('[data-rw-icon-status]'); note.textContent = 'Saving…';
-    try { const saved = await call({ action: 'avatar', ...body }); render(saved); note.textContent = 'Icon Saved'; /* SITE */ savedFlash(note); window.CardbitRewardsNav?.update({ level: saved.level, avatar: saved.avatar, pass: saved.pass }); return { ok: true }; }
+    try { const saved = await call({ action: 'avatar', ...body }); render(saved); note.textContent = 'Icon Saved'; /* SITE */ savedFlash(note); window.CardbitRewardsNav?.update({ level: saved.level, avatar: saved.avatar, pass: saved.pass, ring: saved.ring }); return { ok: true }; }
     catch (e) { const msg = friendly(e, "We Couldn't Save Your Icon. Please Try Again."); note.textContent = msg; /* SITE */ return { ok: false, error: msg }; }
     finally { busy = false; }
   }

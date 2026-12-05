@@ -44,7 +44,7 @@
     const url = p.iconId && icons()[p.iconId];
     const st = ' style="background:' + esc(p.bg || '#4057F5') + ';color:' + esc(p.fg || '#FAF8F3') + ';width:' + size + 'px;height:' + size + 'px"';
     const f = url ? '<img class="cbfr-av" alt="" width="' + size + '" height="' + size + '"' + st + ' src="' + esc(url) + '">' : '<span class="cbfr-av"' + st + '>' + esc(initials(p.name)) + '</span>';
-    return window.CardbitPass && window.CardbitPass.wrap ? window.CardbitPass.wrap(f, PASS[p.tier] ? p.tier : null, true, p.noScarf) : f;
+    return window.CardbitPass && window.CardbitPass.wrap ? window.CardbitPass.wrap(f, p.ring || (PASS[p.tier] ? p.tier : null), true, p.noScarf) : f;
   }
   function card(c, opts = {}) {
     const color = TIER[c.tier] || '#2a3b40';

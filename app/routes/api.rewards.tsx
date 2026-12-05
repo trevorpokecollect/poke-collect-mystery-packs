@@ -13,6 +13,7 @@ import { activeTier } from "../site/play/subscriptions.server";
 import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
 import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
+import { isRingChoice, ringLock, ringPicker } from "../site/play/pass-rings";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
@@ -42,7 +43,7 @@ async function viewWithClub(customerId: string) {
   }
   const saved = await db.cardbitProfile.findUnique({
     where: { shop_customerId: { shop: SITE_SHOP, customerId } },
-    select: { sleeveId: true, revealFx: true },
+    select: { sleeveId: true, revealFx: true, ringId: true },
   });
   // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
   // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
@@ -55,7 +56,10 @@ async function viewWithClub(customerId: string) {
     hat: earned.has(customerId) ? { on: hat } : null, // only once earned
     scarf: seasonOn() ? { on: !hats.noScarf.has(customerId) } : null, // only while the winter theme is on
   };
-  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
+  // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
+  const rings = ringPicker(saved?.ringId, tier?.id);
+  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -67,7 +71,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as
-    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; idle?: unknown; look?: unknown; show?: unknown }
+    | { action?: unknown; iconId?: unknown; color?: unknown; tier?: unknown; sleeve?: unknown; reveal?: unknown; idle?: unknown; look?: unknown; show?: unknown; ring?: unknown }
     | null;
   try {
     if (input?.action === "confirm-age") {
@@ -94,6 +98,18 @@ export async function action({ request }: ActionFunctionArgs) {
     // Old emote icon ids (from a cached page) save as the same BitBot's still icon: characters are idle by default.
     if (input?.action === "avatar" && isPassIcon(input.iconId)) {
       await setAvatar(db, SITE_SHOP, customer.id, { iconId: passIcon(input.iconId)!.character, color: input.color });
+      return json(await viewWithClub(customer.id));
+    }
+    // Icon Ring (Dec 5 2026): free rings for everyone, animated rings by plan, "none" for no ring, null for the default.
+    if (input?.action === "ring") {
+      const ring = input.ring ?? null;
+      if (ring !== null && !isRingChoice(ring)) return json({ error: "Pick a Ring." }, 400);
+      if (ring !== null) {
+        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id);
+        if (lock) return json({ error: lock.text, code: "ring_locked" }, 403);
+      }
+      await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
+      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { ringId: ring as string | null } });
       return json(await viewWithClub(customer.id));
     }
     // My Opening Style: card sleeve and reveal effect (Pro and Ultimate; Gold Legendary sleeve is Ultimate only).

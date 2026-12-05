@@ -488,6 +488,7 @@ model CardbitProfile {
   sleeveId       String? // Pack Pass card sleeve (site; shown only while perks apply)
   revealFx       String? // Pack Pass reveal effect: character id, "off", or null = icon's character
   iconIdle       String? // Dec 4 2026 BitBot idle animation: aura | play | hype | still; null = aura
+  ringId         String? // Dec 5 2026 Icon Ring (app/site/play/pass-rings.ts): ring id, plus|pro|ultimate frame, "none"; null = default
   streak         Int      @default(0)
   lastCheckInDay String?
   saverUsedDay   String? // F10 streak saver: the missed day it last covered (Central date), one per 7 days

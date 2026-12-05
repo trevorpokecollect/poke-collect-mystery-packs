@@ -6,6 +6,7 @@
 // leaderboard, in the header and on the Rewards page. Trevor (Nov 25): Plus gets the frame only; emotes
 // start at Pro, so each tier adds something.
 import { ICONS, IDLE_ICON_URLS, iconUnlocked } from "../../lib/cardbit-levels";
+import { RING_NAMES, RING_SM_URLS, RING_URLS } from "./pass-rings";
 
 export const PASS_EMOTES = [
   { id: "hype", name: "Hype", ultimate: false },
@@ -48,10 +49,12 @@ export const PASS_FRAME_SM_URLS: Record<PassTierId, string> = {
 /** Seasonal Winter Scarf frame (Dec 5 2026): sent only while the seasonal theme is on (app/site/core/season.server.ts). */
 export const SEASON_FRAME_URLS = { winter: "/site/img/pass/frames/winter.svg" };
 export const SEASON_FRAME_SM_URLS = { winter: "/site/img/pass/frames/winter-sm.svg" };
+// Icon Rings (Dec 5 2026, app/site/play/pass-rings.ts) ride along in the same maps; `rings` lists their ids and names.
 export const passClientJson = (season = false) =>
   JSON.stringify({
-    frames: season ? { ...PASS_FRAME_URLS, ...SEASON_FRAME_URLS } : PASS_FRAME_URLS,
-    framesSm: season ? { ...PASS_FRAME_SM_URLS, ...SEASON_FRAME_SM_URLS } : PASS_FRAME_SM_URLS,
+    frames: { ...RING_URLS, ...(season ? { ...PASS_FRAME_URLS, ...SEASON_FRAME_URLS } : PASS_FRAME_URLS) },
+    framesSm: { ...RING_SM_URLS, ...(season ? { ...PASS_FRAME_SM_URLS, ...SEASON_FRAME_SM_URLS } : PASS_FRAME_SM_URLS) },
+    rings: RING_NAMES,
   }).replace(/</g, "\\u003c");
 
 /**

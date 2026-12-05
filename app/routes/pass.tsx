@@ -80,6 +80,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>
         <li>${ICON.spark}<span><b>+${t.sparksBonusPct}% Sparks</b> on every paid pack</span></li>
         <li>${ICON.star}<span><b>${esc(t.name)} portrait frame</b> around your icon</span></li>
+        <li>${ICON.star}<span><b>${t.id === "plus" ? "3" : t.id === "pro" ? "6" : "All 8"} animated icon rings</b>${t.id === "plus" ? "" : t.id === "pro" ? ", including Prism, Circuit and Ember" : ", including Nova and Galaxy"}</span></li>
         <li>${ICON.note}<span><b>Pack opening soundtrack:</b> download all 12 songs in full</span></li>
         ${t.id === "plus" ? "" : `<li>${ICON.star}<span><b>Every emote unlocked</b> for chat and pack reactions</span></li>`}
         ${t.id === "ultimate" ? `<li>${ICON.star}<span><b>Legendary emote</b>, only on Ultimate</span></li>` : ""}

@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { defaultColor, levelProgress, rankFor, withIdle } from "../../lib/cardbit-levels";
 import { shownIcon } from "../play/pass-icons";
+import { shownRing } from "../play/pass-rings";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { displayNames } from "./social/usernames.server";
 import { onlineSet } from "../play/chat.server";
@@ -76,7 +77,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   }
   if (!c.profilePublic && !own && friend !== "friends") return null;
   const [profile, tiers, badges, dex, names] = await Promise.all([
-    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, iconIdle: true, bestStreak: true } }),
+    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: c.id } }, select: { xp: true, iconId: true, iconColor: true, iconIdle: true, ringId: true, bestStreak: true } }),
     activeTiers(db, [c.id], at),
     badgesOf(db, c.id),
     dexView(db, c.id),
@@ -116,6 +117,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),
     tier: tiers.get(c.id)?.id ?? null,
+    ring: shownRing(profile?.ringId, tiers.get(c.id)?.id ?? null), // Icon Ring (Dec 5 2026)
     ...(await hatHolders(db, [c.id]).then((h) => ({ hat: h.has(c.id), noScarf: h.noScarf.has(c.id) }))), // Santa Hat + Winter Scarf choice (Dec 2026)
     level: level.level,
     rank: rankFor(level.level),
@@ -138,7 +140,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
 /** Who pulled each card in Live Pulls (Trevor, Dec 1 2026): the same name (username or "Collector XXXX"), icon, color and
  *  Pack Pass frame that chat and the Leaderboard show, plus the profile link. Private profiles and closed accounts
  *  are left out, so their pulls show an anonymous "Private Collector" badge. Never an email, real name or value. */
-export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string; noScarf?: true };
+export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; ring: string | null; profile: string; noScarf?: true };
 export async function pullCollectors(db: PrismaClient, customerIds: string[], at = new Date()): Promise<Map<string, PullCollector>> {
   const ids = [...new Set(customerIds.filter((id) => id && !id.startsWith("staff:")))];
   const out = new Map<string, PullCollector>();
@@ -147,7 +149,7 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
   const shown = rows.map((r) => r.id);
   if (!shown.length) return out;
   const [profiles, tiers, links, names, hats] = await Promise.all([
-    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true } }),
+    db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, ringId: true } }),
     activeTiers(db, shown, at),
     profileLinks(db, shown),
     displayNames(db, shown),
@@ -158,7 +160,7 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
     if (!href) continue;
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
-    out.set(id, { name: names.get(id)!, iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), color: p?.iconColor ?? defaultColor(id), tier, profile: href, ...scarfField(hats, id) });
+    out.set(id, { name: names.get(id)!, iconId: hatIcon(hats, id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), color: p?.iconColor ?? defaultColor(id), tier, ring: shownRing(p?.ringId, tier), profile: href, ...scarfField(hats, id) });
   }
   return out;
 }
