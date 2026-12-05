@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, cleanUsername, denyClaim, listClaims, myClaim, orderKeyOf, submitClaim,
+  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, billClaims, cleanUsername, denyClaim, listClaims, myClaim, orderKeyOf, submitClaim,
 } from "./whatnot-bonus.server";
 import { partnersPage } from "../partners.server";
 import { MISSIONS, claimMission, missionsView } from "../engage/missions.server";
@@ -130,5 +130,9 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
     expect(pending.counts).toMatchObject({ pending: 1, approved: 1, denied: 0, bitsGiven: 2000, approvedByMonth: [{ month: "2026-12", approved: 1 }] });
     expect((await listClaims(db, { view: "all", q: "@CARDFAN" })).claims).toHaveLength(1);
     expect((await listClaims(db, { view: "all", q: "b-5555" })).claims[0].username).toBe("bee");
+    // Bill feed: approved claims only, Central day and month of approval (Dec 5 18:00 UTC = Dec 5 noon CT).
+    const bill = await billClaims(db);
+    expect(bill.claims).toHaveLength(1);
+    expect(bill.claims[0]).toMatchObject({ day: "2026-12-05", month: "2026-12", bits: 2000, username: "CardFan_1", email: "wn-a@example.com", approvedBy: "cardbroker:trevor@x.com" });
   });
 });

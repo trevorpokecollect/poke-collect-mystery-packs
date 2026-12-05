@@ -147,6 +147,43 @@ export async function submitClaim(
 
 const monthOf = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit" }); // "2026-12"
 
+const dayOf = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ }); // "2026-12-05"
+
+/**
+ * Every approved claim, lean, for Card Broker's monthly bill to Poke-Collect (Trevor, Dec 4 2026: Poke-Collect gets the
+ * Whatnot referral and the sale, so Cardbit bills it for the bonus Cardbits) and the Profit tab offset. Days and months
+ * are Central, by approval time.
+ */
+export async function billClaims(db: PrismaClient) {
+  const rows = await db.siteWhatnotClaim.findMany({
+    where: { status: "APPROVED", reviewedAt: { not: null } },
+    orderBy: { reviewedAt: "asc" },
+    select: { id: true, customerId: true, username: true, orderNumber: true, bits: true, reviewedAt: true, reviewedBy: true, submittedAt: true },
+    take: 50_000,
+  });
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  const people = ids.length ? await db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, createdAt: true } }) : [];
+  const who = new Map(people.map((p) => [p.id, p]));
+  return {
+    bitsPerClaim: WHATNOT_BONUS_BITS,
+    claims: rows.map((r) => {
+      const p = who.get(r.customerId);
+      return {
+        id: r.id,
+        day: dayOf(r.reviewedAt!),
+        month: monthOf(r.reviewedAt!),
+        approvedAt: r.reviewedAt!.toISOString(),
+        approvedBy: r.reviewedBy,
+        username: r.username,
+        orderNumber: r.orderNumber,
+        bits: r.bits,
+        email: p?.email ?? null,
+        joined: p?.createdAt.toISOString() ?? null,
+      };
+    }),
+  };
+}
+
 /** Claims for the review queue plus the counts Trevor compares against Poke-Collect's $25 Whatnot referral payouts. */
 export async function listClaims(db: PrismaClient, input: { view?: unknown; q?: unknown } = {}) {
   const v = String(input.view ?? "pending");

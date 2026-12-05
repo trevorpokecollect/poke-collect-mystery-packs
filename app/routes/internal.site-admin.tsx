@@ -23,6 +23,7 @@
 // POST {op:"whatnot-claims", view:"pending"|"approved"|"denied"|"all", q?}    → Whatnot Welcome Bonus queue + counts
 // POST {op:"whatnot-approve", id}                                            → credits the bonus once {status, bits, ledgerId}
 // POST {op:"whatnot-deny", id, reason}                                       → {status:"DENIED"} (reason shown to the collector)
+// POST {op:"whatnot-bill"}                                                   → every approved claim (Central day/month) for the Poke-Collect bill
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -37,7 +38,7 @@ import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
 import { refundPayment } from "../site/payments/staff-refund.server";
 import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/support/email-tasks.server";
-import { WhatnotClaimError, approveClaim, denyClaim, listClaims } from "../site/promos/whatnot-bonus.server";
+import { WhatnotClaimError, approveClaim, billClaims, denyClaim, listClaims } from "../site/promos/whatnot-bonus.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -108,6 +109,8 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await approveClaim(db, actor, { id: b.id }));
       case "whatnot-deny":
         return ok(await denyClaim(db, actor, { id: b.id, reason: b.reason }));
+      case "whatnot-bill":
+        return ok(await billClaims(db));
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
