@@ -45,10 +45,6 @@
  ],
  "cardbit-storefront.js": [
   [
-   "<span>Partners</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\"",
-   "<span>Partners</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink\" href=\"/gift-cards\"><span class=\"cb-nav-icon cb-nav-gift-cards\" aria-hidden=\"true\"></span><span>Gift Cards</span></a>' : '')+/* SITE */(site() ? '<a class=\"cb-navlink cb-nav-passlink\""
-  ],
-  [
    "<a href=\"/cardbits\">Buy Cardbits</a><a href=\"/help#hiw-sell-own\">",
    "<a href=\"/cardbits\">Buy Cardbits</a><a href=\"/gift-cards\">Gift Cards</a><a href=\"/help#hiw-sell-own\">"
   ]

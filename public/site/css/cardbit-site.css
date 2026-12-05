@@ -151,9 +151,7 @@
 @keyframes cb-nav-ticket{40%{transform:translateY(-2px) rotate(-10deg)}72%{transform:rotate(6deg)}}
 @media(prefers-reduced-motion:no-preference){.cb-nav-pass{--cb-move:cb-nav-ticket}}
 /* Phones: the header row has room for four links; Pack Pass stays in the footer. */
-@media(max-width:640px){#cardbit-store .cb-nav .cb-nav-passlink,.cb-nav .cb-nav-passlink,#cardbit-store .cb-nav a[href="/partners"],.cb-nav a[href="/partners"],#cardbit-store .cb-nav a[href="/gift-cards"],.cb-nav a[href="/gift-cards"]{display:none}}
-/* Gift Cards nav icon (gift box), Dec 5 2026. */
-.cb-nav-gift-cards{--nav-art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11h16v9H4zM2 7h20v4H2zM12 7v13M12 7c-2-4-6-4-6-1.5S10 7 12 7c2 0 6-1 6-1.5S14 3 12 7'/%3E%3C/svg%3E")}
+@media(max-width:640px){#cardbit-store .cb-nav .cb-nav-passlink,.cb-nav .cb-nav-passlink,#cardbit-store .cb-nav a[href="/partners"],.cb-nav a[href="/partners"]{display:none}}
 /* Partners nav icon fallback (two chain links) until cardbit-site-appnav.js swaps in public/site/img/nav/partners.webp. */
 .cb-nav-partners{--nav-art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E")}
 
