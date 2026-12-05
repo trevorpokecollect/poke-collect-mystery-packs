@@ -202,6 +202,15 @@
   // (window.webkit.messageHandlers.cardbit) signs that sheet in and opens /cardbits?cb_buy=..., which opens this
   // same window there. Signed-out and age checks still happen here first.
   const IN_APP = /\bCardbitApp\//.test(navigator.userAgent);
+  // FROM_APP: this page is the app itself or Safari's sheet the app opened (/app-link adds cb_app=1; kept for the
+  // tab's life). App-only screens, like the one-tap Buy sheet, check this (Trevor, Dec 5 2026: app first, site later).
+  const FROM_APP = IN_APP || (() => {
+    try {
+      if (/[?&]cb_app=1(&|$)/.test(location.search)) { sessionStorage.setItem('cardbit:from-app', '1'); return true; }
+      return sessionStorage.getItem('cardbit:from-app') === '1';
+    } catch { return false; }
+  })();
+  window.CardbitFromApp = FROM_APP;
   const appPay = path => { try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path }); return true; } catch { return false; } };
   async function buy(amount, opts = {}) {
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }

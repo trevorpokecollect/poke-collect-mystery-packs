@@ -8,11 +8,20 @@ import { HandoffError, redeemWebLink, validWebPath } from "../site/core/app-hand
 
 const noStore = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 
+// Marks the page as opened from the app (cb_app=1) so the site can show app-only screens in Safari's sheet,
+// whose user agent is plain Safari (Trevor, Dec 5 2026: one-tap Buy sheet in the app only, not the website yet).
+function markFromApp(path: string): string {
+  const hash = path.indexOf("#");
+  const base = hash < 0 ? path : path.slice(0, hash);
+  const frag = hash < 0 ? "" : path.slice(hash);
+  return base + (base.includes("?") ? "&" : "?") + "cb_app=1" + frag;
+}
+
 export async function loader({ request }: LoaderFunctionArgs) {
   if (process.env.CARDBIT_SITE !== "on") return new Response("Not found", { status: 404 });
   const url = new URL(request.url);
   const to = url.searchParams.get("to");
-  const fallback = validWebPath(to) ? to : "/";
+  const fallback = markFromApp(validWebPath(to) ? to : "/");
   try {
     const { customer } = await redeemWebLink(db, url.searchParams.get("code"), to);
     const { token, expiresAt } = await createSessionToken(db, customer.id, request, "app-web:");
