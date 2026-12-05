@@ -54,7 +54,7 @@ main{max-width:1080px!important;padding:22px 18px 40px!important}
 /* Hero */
 .hd-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:1fr 260px;gap:12px;align-items:end;min-height:300px;padding:30px 30px 0;border-radius:24px;
   background:radial-gradient(420px 300px at 0% 0%,rgba(214,40,57,.42),transparent 70%),radial-gradient(460px 320px at 100% 10%,rgba(28,140,90,.42),transparent 70%),linear-gradient(180deg,#1b1420,#0e1a1c 70%);border:1px solid rgba(255,214,140,.25)}
-.hd-hero .txt{position:relative;z-index:2;align-self:center;padding-bottom:40px}
+.hd-hero .txt{position:relative;z-index:3;align-self:center;padding-bottom:40px}
 .hd-kick{display:inline-flex;gap:6px;align-items:center;margin:0 0 12px;padding:7px 13px;border-radius:999px;font:800 12px/1 'Cardbit Outfit',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffe2a8;background:rgba(214,40,57,.28);border:1px solid rgba(255,140,140,.45)}
 .hd-hero h1{text-align:left;font-size:clamp(2rem,5.2vw,3.3rem);line-height:1.02;margin:0 0 10px;text-shadow:0 4px 30px rgba(214,40,57,.45)}
 .hd-hero h1 em{font-style:normal;color:#ffd27a}
@@ -63,7 +63,7 @@ main{max-width:1080px!important;padding:22px 18px 40px!important}
 .hd-count a{display:inline-flex;gap:7px;align-items:center;min-height:42px;padding:8px 14px;border-radius:12px;background:rgba(8,16,18,.55);border:1px solid rgba(255,255,255,.14);color:#fff;font:800 .92rem 'Cardbit Outfit',sans-serif;text-decoration:none}
 .hd-count a:hover{border-color:#ffd27a}
 .hd-count .big{background:linear-gradient(135deg,#e2394a,#a8172a);border-color:rgba(255,190,190,.5)}
-.hd-stage{position:relative;z-index:2;height:260px}
+.hd-stage{position:relative;z-index:1;height:260px;pointer-events:none}
 .hd-latch{position:absolute;left:50%;bottom:24px;width:170px;transform:translateX(-50%);filter:drop-shadow(0 16px 30px rgba(0,0,0,.5))}
 .hd-latch img{display:block;width:100%;height:auto}
 .hd-latch svg.hat{position:absolute;left:22.5%;top:-24%;width:58%;transform:rotate(-6deg);transform-origin:40% 80%}
@@ -236,7 +236,9 @@ const SVG = {
 const LIGHT_COLORS = ["#ff4d5e", "#ffd27a", "#2fd47f", "#38e6e1", "#ff8a3d"];
 const lights = () => `<div class="hd-lights" aria-hidden="true"><ul>${Array.from({ length: 22 }, (_, i) => `<li style="--c:${LIGHT_COLORS[i % 5]};--d:-${(i * 0.37) % 1.6}s;--y:${8 + Math.round(10 * Math.sin((i / 21) * Math.PI))}px"></li>`).join("")}</ul></div>`;
 const snow = () => `<div class="hd-snow" aria-hidden="true">${Array.from({ length: 30 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-duration:${6 + (i % 5)}s;animation-delay:-${(i * 1.3) % 8}s;transform:scale(${0.5 + (i % 4) * 0.25})"></i>`).join("")}</div>`;
-const latch = (w = 170) => `<div class="hd-latch" style="width:${w}px"><img alt="" src="${assetUrl("cardbit-latch-cheer.webp")}" width="${w}">${SVG.hat()}</div>`;
+// Hero Latch takes its size from the CSS (phones shrink it); only the reveal box passes a fixed width.
+const latch = (w?: number) =>
+  `<div class="hd-latch"${w ? ` style="width:${w}px"` : ""}><img alt="" src="${assetUrl("cardbit-latch-cheer.webp")}" width="${w ?? 170}">${SVG.hat()}</div>`;
 const confetti = () => `<div class="hd-confetti" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 41) % 100}%;--c:${LIGHT_COLORS[i % 5]};--d:${(i % 9) * 0.08}s"></i>`).join("")}</div>`;
 
 /** Short reward chips for a door (no sentences). */
