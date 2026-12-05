@@ -4,9 +4,13 @@
    - Slim bottom tab bar (.cb-tabbar) replaces the header menu row.
    - The round widget buttons (Chat, Daily Giveaway, Ask Latch, Daily Rewards) shrink to 40px static circles in one
      slim row just above the tab bar (the script sets left/bottom on each; sizes live here). */
-:root{--cb-tab-h:52px;--cb-dock-h:48px;--cb-safe-b:env(safe-area-inset-bottom,0px);--cb-tabbar-total:calc(var(--cb-tab-h) + var(--cb-safe-b));--cb-dock-bottom:calc(var(--cb-tabbar-total) + 8px)}
+/* Dec 5 2026 (Trevor: bottom buttons hard to tap, bar cut off in iPhone Chrome): the pages now use viewport-fit=cover so
+   env(safe-area-inset-bottom) is real (it was always 0, so the labels sat under the home indicator). Taller tabs, bigger
+   icons/labels, and a small floor for phones that report no inset. */
+:root{--cb-tab-h:62px;--cb-dock-h:48px;--cb-safe-b:max(env(safe-area-inset-bottom,0px),8px);--cb-tabbar-total:calc(var(--cb-tab-h) + var(--cb-safe-b));--cb-dock-bottom:calc(var(--cb-tabbar-total) + 8px)}
 html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 .cb-tabbar,.cb-dockbar,.cb-head-pass,.cb-friends-btn{display:none}
+@media (orientation:landscape){html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}}
 
 /* ---- Cardbit nav icons (shared by the tab bar and the desktop header): art images in full color (Dec 4 2026: the old
    gray-when-idle look read as disabled on phones; the current tab still glows and gets the top marker) ---- */
@@ -35,10 +39,10 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
     height:var(--cb-tabbar-total);padding:0 max(4px,env(safe-area-inset-right)) var(--cb-safe-b) max(4px,env(safe-area-inset-left));box-sizing:border-box;
     background:rgba(10,18,20,.94);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
     border-top:1px solid #1f3236;box-shadow:0 -8px 24px #0007;font-family:"Cardbit Outfit",var(--cb-display,system-ui),sans-serif}
-  .cb-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:var(--cb-tab-h);
-    color:#d3e2e4;text-decoration:none;font-weight:800;font-size:10.5px;line-height:1;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}
+  .cb-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;height:var(--cb-tab-h);
+    color:#d3e2e4;text-decoration:none;font-weight:800;font-size:12px;line-height:1;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}
   .cb-tab .cb-tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cb-tab .cb-ic{width:28px;height:28px;flex:none}
+  .cb-tab .cb-ic{width:32px;height:32px;flex:none}
   .cb-tab[aria-current="page"] .cb-ic{transform:translateY(-1px) scale(1.1);animation:cb-tab-pop .32s cubic-bezier(.2,.9,.3,1.4)}
   .cb-tab[aria-current="page"]{color:#00e6e1}
   .cb-tab[aria-current="page"]::before{content:"";position:absolute;top:0;left:50%;width:26px;height:3px;margin-left:-13px;border-radius:0 0 3px 3px;background:#00e6e1;box-shadow:0 0 10px #00e6e1aa}
@@ -49,8 +53,8 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-tab:focus-visible{outline:2px solid #FFB65C;outline-offset:-4px;border-radius:12px}
 
   /* ---- Account tab: the header's account menu, person glyph + unread count ---- */
-  .cb-tab-ic{position:relative;display:grid;place-items:center;width:28px;height:28px;flex:none}
-  .cb-tab .cb-ic-me{width:24px;height:24px;filter:none;opacity:1;color:#d3e2e4}
+  .cb-tab-ic{position:relative;display:grid;place-items:center;width:32px;height:32px;flex:none}
+  .cb-tab .cb-ic-me{width:27px;height:27px;filter:none;opacity:1;color:#d3e2e4}
   .cb-tab-account:is([aria-current="page"],[aria-expanded="true"]) .cb-ic-me{color:#00e6e1;filter:drop-shadow(0 0 5px #00e6e199)}
   .cb-tab-account[aria-expanded="true"]{color:#00e6e1}
   .cb-tab-n{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ff5d73;color:#fff;
@@ -116,7 +120,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   /* Rewards orb (cleaned up Dec 4 2026): a solid apricot circle with a gift, raised out of the middle of the bar. It
      opens the Rewards menu (Daily Rewards, Daily Giveaway, Rewards Profile). */
   .cb-tab-rewards{overflow:visible}
-  .cb-orb{position:relative;display:grid;place-items:center;width:56px;height:56px;margin-top:-26px;flex:none;border-radius:50%;
+  .cb-orb{position:relative;display:grid;place-items:center;width:58px;height:58px;margin-top:-22px;flex:none;border-radius:50%;
     background:linear-gradient(160deg,#ffd08a 0%,#FFB65C 48%,#f0973c 100%);color:#17213B;box-shadow:0 0 0 4px #0a1214,0 6px 16px #000b;transition:transform .2s,box-shadow .2s}
   .cb-orb-ic{display:block}
   /* Signed in: the player's framed icon fills the orb (the frame art from cardbit-rewards-nav.js, scaled up). */

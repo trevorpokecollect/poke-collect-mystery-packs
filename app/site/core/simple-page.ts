@@ -14,7 +14,7 @@ const backBar = (href: string) =>
  *  (Trevor, Dec 1 2026, U9: Pack Pass should feel like part of the site). The caller adds its stylesheets. */
 export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false; chrome?: string; footer?: string } = {}) {
   const back = opts.chrome ? `<div id="cardbit-store" data-mode="site" class="cb-standalone sp-chrome">${opts.chrome}</div>` : opts.back === false ? "" : backBar(opts.back || "/");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)} · cardbit</title><meta name="robots" content="noindex">${FAVICON_TAGS}${protectionScript()}${pulseTag()}${extraHead}
 <style>
 @font-face{font-family:'Cardbit Outfit';src:url('/site/assets/cardbit-outfit-800-latin.woff2') format('woff2');font-weight:800;font-display:swap}
