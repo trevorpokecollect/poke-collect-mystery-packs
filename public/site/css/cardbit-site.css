@@ -699,3 +699,35 @@
 @media (min-width:731px){
   #cardbit-store .cb-shelf:has(> .cb-pack-tile:nth-child(6)){grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Whatnot Welcome Bonus home banner (Trevor, Dec 4 2026): static slide, no canvas scene. Apricot = Poke-Collect/Whatnot promo. */
+#cardbit-store .cbh-whatnot { background:radial-gradient(70% 120% at 78% 50%,rgba(255,182,92,.22),transparent 60%),radial-gradient(60% 90% at 20% 0%,rgba(0,230,225,.10),transparent 70%),linear-gradient(180deg,#0f191c,#0b1315); }
+#cardbit-store .cbh-whatnot .cbh-copy .cbh-kicker { color:#ffd29a; }
+#cardbit-store .cbh-whatnot .cbh-count { color:#ffb65c; }
+#cardbit-store .cbh-whatnot .cbh-copy { max-width:min(56%,720px); }
+#cardbit-store .cbh-whatnot .cbh-copy h2 { font-size:clamp(2rem,3.6vw,3.4rem); line-height:1.02; margin-bottom:.35em; }
+#cardbit-store .cbh-whatnot .cbh-copy p:not(.cbh-kicker):not(.cbh-fine) { margin:0 0 .9em; }
+#cardbit-store .cbh-whatnot .cbh-fine { margin-top:.6em; margin-bottom:0; }
+#cardbit-store .cbh-wn-art { position:absolute; z-index:1; right:max(4%,calc((100% - 1180px)/2)); top:50%; transform:translateY(-54%); width:min(40%,440px); aspect-ratio:1.45; pointer-events:none; }
+#cardbit-store .cbh-wn-glow { position:absolute; left:18%; top:12%; width:64%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle,rgba(255,182,92,.45),rgba(255,182,92,0) 68%); }
+#cardbit-store .cbh-wn-latch { position:absolute; left:4%; bottom:0; height:92%; width:auto; filter:drop-shadow(0 18px 30px rgba(0,230,225,.3)); }
+#cardbit-store .cbh-wn-token { position:absolute; right:2%; top:18%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.35em; width:46%; aspect-ratio:1; border-radius:50%; text-align:center; container-type:inline-size; background:radial-gradient(circle at 35% 30%,#ffe2b3,#ffb65c 45%,#d9822a 100%); box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),inset 0 0 0 6px rgba(255,255,255,.18),0 18px 40px -12px rgba(255,182,92,.7); color:#17213B; }
+#cardbit-store .cbh-wn-token b { display:block; font:800 23cqi/1 var(--cb-display,'Cardbit Outfit',sans-serif); letter-spacing:-.02em; }
+#cardbit-store .cbh-wn-token small { display:block; max-width:80%; font:800 7.5cqi/1.15 var(--cb-display,'Cardbit Outfit',sans-serif); letter-spacing:.1em; text-transform:uppercase; }
+#cardbit-store .cbh-wn-chip { position:absolute; right:8%; bottom:4%; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:#0f1c1fe6; border:1px solid rgba(255,182,92,.5); color:#ffe2b3; font:800 .8rem/1 var(--cb-display,'Cardbit Outfit',sans-serif); }
+#cardbit-store .cbh-wn-chip img { width:18px; height:18px; border-radius:4px; }
+#cardbit-store .cbh-whatnot.is-active .cbh-wn-token { animation:cbh-wn-pop .7s cubic-bezier(.2,1.4,.4,1) .15s both, cbh-wn-bob 4s ease-in-out 1s infinite; }
+#cardbit-store .cbh-whatnot.is-active .cbh-wn-latch { animation:cbh-rise .7s cubic-bezier(.2,.8,.3,1) both; }
+#cardbit-store .cbh-whatnot.is-active .cbh-copy > * { animation:cbh-rise .7s cubic-bezier(.2,.8,.3,1) both; }
+#cardbit-store .cbh-whatnot.is-active .cbh-copy > :nth-child(2) { animation-delay:.08s; }
+#cardbit-store .cbh-whatnot.is-active .cbh-copy > :nth-child(3) { animation-delay:.16s; }
+@keyframes cbh-wn-pop { from { opacity:0; transform:scale(.6) rotate(-12deg); } to { opacity:1; transform:none; } }
+@keyframes cbh-wn-bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
+@media (max-width:760px) {
+  #cardbit-store .cbh-wn-art { right:2%; top:auto; bottom:52px; transform:none; width:44%; }
+  #cardbit-store .cbh-wn-chip { display:none; }
+  #cardbit-store .cbh-whatnot .cbh-copy { max-width:58%; }
+  #cardbit-store .cbh-whatnot .cbh-copy h2 { font-size:clamp(1.8rem,8vw,2.4rem); }
+  #cardbit-store .cbh-whatnot .cbh-copy p:not(.cbh-fine) { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { #cardbit-store .cbh-whatnot .cbh-wn-token, #cardbit-store .cbh-whatnot .cbh-wn-latch { animation:none !important; } }

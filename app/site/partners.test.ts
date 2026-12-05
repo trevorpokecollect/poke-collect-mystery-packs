@@ -5,12 +5,16 @@ import { readFileSync } from "node:fs";
 
 describe("Partners page (Dec 4 2026)", () => {
   const html = partnersPage();
-  it("links Poke-Collect's shop and buylist and the footer's Whatnot invite", () => {
+  it("links Poke-Collect's shop and buylist and the footer's Whatnot bonus button", () => {
     expect(html).toContain("https://poke-collect.com/?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=partners");
     expect(html).toContain("https://poke-collect.com/apps/buylist?utm_source=cardbit");
     expect(WHATNOT_INVITE).toBe("https://whatnot.com/invite/pokecollectcards");
-    expect(html.split(WHATNOT_INVITE).length - 1).toBe(3); // two page buttons + the footer button
-    expect(siteFooter()).toContain("https://whatnot.com/invite/pokecollectcards");
+    expect(html.split(WHATNOT_INVITE).length - 1).toBe(2); // two page buttons; the footer button now opens the Whatnot Welcome Bonus page
+    expect(siteFooter()).toContain('href="/whatnot-bonus"');
+    expect(siteFooter()).toContain("+2,000 Cardbits");
+    const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    expect(store).toContain("kind:'whatnot'");
+    expect(store).toContain('href="/whatnot-bonus" aria-label="Whatnot Welcome Bonus');
   });
   it("frames Whatnot as Poke-Collect's, never Cardbit's", () => {
     expect(html).toContain("Cardbit doesn't sell or stream on Whatnot");

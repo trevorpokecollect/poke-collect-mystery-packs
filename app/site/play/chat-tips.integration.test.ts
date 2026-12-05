@@ -51,7 +51,7 @@ describe.skipIf(!url)("Cardbit Tips in chat", () => {
     await db.siteChatMessage.create({ data: { room: "main", customerId: TIP_PREFIX + "missions", name: "Latch", badge: "bot", body: "x", createdAt: new Date(t - 2 * 3_600_000) } });
     await say("yo again", t + 500);
     await db.cardbitGiveawayConfig.deleteMany({ where: { shop: "cardbit-site" } });
-    expect(await postTipIfDue(db, env, t + 1000)).toBe("vault"); // giveaway, closed Pass and Daily Spins (flag off) skipped
+    expect(await postTipIfDue(db, { ...env, SITE_WHATNOT_BONUS: "off" }, t + 1000)).toBe("vault"); // giveaway, paused Whatnot bonus, closed Pass and Daily Spins (flag off) skipped
   });
 
   it("shows tips in chat as Latch with a Learn More link, without a profile", async () => {

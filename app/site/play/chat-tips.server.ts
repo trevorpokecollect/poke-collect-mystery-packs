@@ -57,6 +57,14 @@ export const TIPS: readonly Tip[] = [
     on: (c) => c.giveawayOn,
   },
   {
+    // Whatnot Welcome Bonus (Trevor, Dec 4 2026). The Whatnot shop and invite are Poke-Collect's.
+    id: "whatnot-bonus",
+    body: "New to Whatnot? Join with Poke-Collect's invite, buy anything from Poke-Collect on Whatnot, then send us your Whatnot username and order number. We'll add 2,000 Bonus Cardbits once staff confirm it.",
+    cta: "Claim 2,000 Cardbits",
+    link: "/whatnot-bonus",
+    on: (c) => c.env.SITE_WHATNOT_BONUS !== "off",
+  },
+  {
     id: "pass",
     body: `${PLAN.name} adds Cardbits plus bonus Cardbits every month, extra XP and Sparks on paid packs, a portrait frame around your icon and the members' chat room. Cancel any time.`,
     cta: `See ${PLAN.name}`,
