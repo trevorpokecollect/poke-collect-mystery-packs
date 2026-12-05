@@ -57,7 +57,9 @@ describe.skipIf(!url)("profit feed", () => {
   afterAll(() => db.$disconnect());
 
   it("reports cash, card moves and unspent Cardbits without staff or demo", async () => {
-    const r = await profit(db, { from: "2026-12-01", to: "2026-12-02" }, { now, env });
+    const r = (await profit(db, { from: "2026-12-01", to: "2026-12-02" }, { now, env }))!;
+    const before = (await profit(db, { from: "2026-12-01", to: "2026-12-02", side: "compare" }, { now, env }))!;
+    expect(before.range).toMatchObject({ from: "2026-11-01", to: "2026-11-02" }); // starts on the 1st: same days a month earlier
     expect(r.days.map((d) => d.day)).toEqual(["2026-12-01", "2026-12-02"]);
     expect(r.days[0]).toMatchObject({ topups: 2, topupCents: 6000, bonusBits: 500, adjustBits: 0 });
     expect(r.days[1]).toMatchObject({ refundCents: 1000, shipUsd: 1, shipCents: 600, postageCents: 450, labels: 1 });

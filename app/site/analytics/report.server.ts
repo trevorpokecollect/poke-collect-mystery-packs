@@ -41,32 +41,111 @@ const addDays = (day: string, n: number) => {
 };
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-export type Range = { from: string; to: string; start: Date; end: Date; days: number; hourly: boolean };
+export type Range = { from: string; to: string; start: Date; end: Date; days: number; hourly: boolean; cut?: boolean };
 
 /** Inclusive local days → [start, end) instants. Defaults to the last 30 days; at most 400 days. */
 export function parseRange(fromRaw: unknown, toRaw: unknown, now = new Date(), tz = TZ): Range {
-  const ok = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
   const today = localDay(now, tz);
-  let to = ok(toRaw) ? (toRaw as string) : today;
+  let to = okDay(toRaw) ? (toRaw as string) : today;
   if (to > today) to = today;
-  let from = ok(fromRaw) ? (fromRaw as string) : addDays(to, -29);
+  let from = okDay(fromRaw) ? (fromRaw as string) : addDays(to, -29);
   if (from > to) from = to;
   if (daysBetween(from, to) > 399) from = addDays(to, -399);
   const days = daysBetween(from, to) + 1;
   return { from, to, start: zonedMidnight(from, tz), end: zonedMidnight(addDays(to, 1), tz), days, hourly: days === 1 };
 }
+const okDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
+/** The period right before, same length. Kept for callers that want it; reports use compareRange. */
 export function previousRange(r: Range, tz = TZ): Range {
   const to = addDays(r.from, -1);
   const from = addDays(to, -(r.days - 1));
   return { from, to, start: zonedMidnight(from, tz), end: r.start, days: r.days, hourly: r.hourly };
 }
 
+// ---------- Compare to (Trevor 2026-12-05: compare like Shopify, in real time) ----------
+
+export type CompareMode = "period" | "year" | "year_weekday" | "custom" | "none";
+export type CompareInput = { compare?: unknown; compareFrom?: unknown; compareTo?: unknown };
+const MODES: CompareMode[] = ["period", "year", "year_weekday", "custom", "none"];
+
+const lastOfMonth = (day: string) => {
+  const [y, m] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+/** Same day of the month `n` months away, clamped to that month's last day (Mar 31 − 1 month = Feb 28). */
+const addMonths = (day: string, n: number) => {
+  const [y, m, d] = day.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
+  const last = Number(lastOfMonth(first).slice(8));
+  return first.slice(0, 8) + String(Math.min(d, last)).padStart(2, "0");
+};
+const monthSpan = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1;
+
+/**
+ * The range to compare against, or null for "No Comparison".
+ * - period (default): ranges that start on the 1st of a month (Month/Quarter/Year to Date, Last Month, Last Year…)
+ *   compare with the same days that many months earlier (Dec 1–5 → Nov 1–5; Nov → Oct); any other range compares with
+ *   the same number of days right before it (Last 7 Days → the 7 days before).
+ * - year: the same dates a year earlier. year_weekday: 364 days earlier, so weekdays line up.
+ * - custom: compareFrom–compareTo as given.
+ * Like Shopify, when this range runs through right now (it includes today), the comparison stops at the same point in
+ * time: today until 9:18 AM is compared with yesterday until 9:18 AM, not with all of yesterday. A custom range of a
+ * different length is compared whole.
+ */
+export function compareRange(r: Range, input: CompareInput = {}, now = new Date(), tz = TZ): Range | null {
+  let mode: CompareMode = MODES.includes(input.compare as CompareMode) ? (input.compare as CompareMode) : "period";
+  if (mode === "none") return null;
+  let from: string, to: string;
+  if (mode === "custom" && okDay(input.compareFrom) && okDay(input.compareTo)) {
+    [from, to] = [input.compareFrom as string, input.compareTo as string].sort();
+    const today = localDay(now, tz);
+    if (to > today) to = today;
+    if (from > to) from = to;
+    if (daysBetween(from, to) > 399) from = addDays(to, -399);
+  } else if (mode === "year") {
+    from = addMonths(r.from, -12);
+    to = r.to === lastOfMonth(r.to) ? lastOfMonth(addMonths(r.to, -12)) : addMonths(r.to, -12);
+  } else if (mode === "year_weekday") {
+    from = addDays(r.from, -364);
+    to = addDays(r.to, -364);
+  } else {
+    mode = "period";
+    if (r.days > 1 && r.from.endsWith("-01")) {
+      const n = monthSpan(r.from, r.to);
+      from = addMonths(r.from, -n);
+      to = r.to === lastOfMonth(r.to) ? lastOfMonth(addMonths(r.to, -n)) : addMonths(r.to, -n);
+    } else {
+      to = addDays(r.from, -1);
+      from = addDays(to, -(r.days - 1));
+    }
+  }
+  const days = daysBetween(from, to) + 1;
+  const start = zonedMidnight(from, tz);
+  let end = zonedMidnight(addDays(to, 1), tz);
+  let cut = false;
+  if (r.end.getTime() > now.getTime() && (mode !== "custom" || days === r.days)) {
+    // Same day number and the same clock time (wall clock, so a daylight-saving change in between doesn't shift it).
+    const today = localDay(now, tz);
+    const sinceMidnight = now.getTime() - zonedMidnight(today, tz).getTime();
+    const until = new Date(zonedMidnight(addDays(from, daysBetween(r.from, today)), tz).getTime() + sinceMidnight);
+    if (until < end) (end = until), (cut = true);
+  }
+  return { from, to, start, end, days, hourly: days === 1, cut };
+}
+
+/** What the reports send back about the comparison: its days, and the time it stops at when cut to match now. */
+export const compareInfo = (c: Range | null, tz = TZ) =>
+  c ? { from: c.from, to: c.to, until: c.cut ? c.end.toISOString() : null, untilLabel: c.cut ? timeLabel(c.end, tz) : null } : null;
+const timeLabel = (at: Date, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(at);
+
 /** Bucket keys for a chart: hours of one day, or every day of the range. */
 function buckets(r: Range, now: Date, tz: string): string[] {
   if (r.hourly) {
-    // Today stops at the current hour, like Shopify; past days show all 24.
-    const hours = r.from === localDay(now, tz) ? Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(now)) + 1 : 24;
+    // Today stops at the current hour, like Shopify; past days show all 24 (a comparison day cut to match now stops there too).
+    const hours = r.cut
+      ? Math.min(24, Math.max(1, Math.ceil((r.end.getTime() - r.start.getTime()) / 3600_000)))
+      : r.from === localDay(now, tz) ? Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(now)) + 1 : 24;
     return Array.from({ length: hours }, (_, h) => `${r.from} ${String(h).padStart(2, "0")}`);
   }
   return Array.from({ length: r.days }, (_, i) => addDays(r.from, i));
@@ -235,18 +314,35 @@ async function seriesFor(db: PrismaClient, r: Range, ids: string[], tz: string, 
   }));
 }
 
-export type AnalyticsDeps = { now?: Date; env?: NodeJS.ProcessEnv; tz?: string };
+export type AnalyticsDeps = { now?: Date; env?: NodeJS.ProcessEnv; tz?: string; range?: Range };
+export type ReportInput = { from?: unknown; to?: unknown } & CompareInput;
 
-export async function overview(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+/** This report's range and the range it is compared with (none when deps.range is given: that is a comparison run). */
+function rangesFor(input: ReportInput, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
-  const p = previousRange(r, tz);
+  const now = deps.now ?? new Date();
+  const r = deps.range ?? parseRange(input.from, input.to, now, tz);
+  return { tz, now, r, c: deps.range ? null : compareRange(r, input, now, tz) };
+}
+
+/**
+ * Runs a report for its range and, unless "No Comparison", again for the comparison range, so every tab can show
+ * changes. `previous` is the whole report for the comparison range.
+ */
+async function withCompare<T extends object>(input: ReportInput, deps: AnalyticsDeps, run: (d: AnalyticsDeps) => Promise<T>) {
+  const { tz, r, c } = rangesFor(input, deps);
+  const [current, previous] = await Promise.all([run({ ...deps, range: r }), c ? run({ ...deps, range: c }) : Promise.resolve(null)]);
+  return { ...current, previousRange: compareInfo(c, tz), previous };
+}
+
+export async function overview(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  const { tz, r, c: p } = rangesFor(input, deps);
   const ids = await staffIds(db, deps.env ?? process.env);
   const [current, previous, series, previousSeries, topPacks] = await Promise.all([
     totalsFor(db, r.start, r.end, ids),
-    totalsFor(db, p.start, p.end, ids),
+    p ? totalsFor(db, p.start, p.end, ids) : Promise.resolve(null),
     seriesFor(db, r, ids, tz, deps.now),
-    seriesFor(db, p, ids, tz, deps.now),
+    p ? seriesFor(db, p, ids, tz, deps.now) : Promise.resolve(null),
     db.$queryRaw<{ id: string; title: string | null; n: bigint; bits: bigint }[]>`
       SELECT o."packId" id, max(p.title) title, count(*) n, coalesce(sum(o."priceBits"), 0) bits
       FROM "SiteOpening" o LEFT JOIN "SitePack" p ON p.id = o."packId"
@@ -255,7 +351,7 @@ export async function overview(db: PrismaClient, input: { from?: unknown; to?: u
   ]);
   return {
     range: { from: r.from, to: r.to, days: r.days, hourly: r.hourly, tz },
-    previousRange: { from: p.from, to: p.to },
+    previousRange: compareInfo(p, tz),
     current,
     previous,
     series,
@@ -269,12 +365,17 @@ export type { Totals };
 
 // ---------- Live view ----------
 
+const dayStats = (from: string, t: Totals) => ({
+  from, grossCents: t.grossCents, orders: t.orders, sessions: t.sessions, visitors: t.visitors, conversionRate: t.conversionRate, signups: t.customers.signups,
+});
+
 export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
   const tz = deps.tz ?? TZ;
   const now = deps.now ?? new Date();
   const ids = await staffIds(db, deps.env ?? process.env);
   const since = new Date(now.getTime() - LIVE_MS);
   const today = parseRange(localDay(now, tz), localDay(now, tz), now, tz);
+  const yday = compareRange(today, { compare: "period" }, now, tz)!; // yesterday up to this time of day
   const hour = new Date(now.getTime() - 3600_000);
   const half = new Date(now.getTime() - 30 * 60_000);
   const liveV = Prisma.sql`
@@ -285,7 +386,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     db.$queryRaw<{ key: string | null; n: bigint }[]>`
       WITH v AS (${liveV}) SELECT ${Prisma.raw(col)} key, count(*) n FROM v GROUP BY 1 ORDER BY n DESC LIMIT ${limit}`;
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
-  const [count, pages, sources, devices, places, minutes, todayTotals, checkout, feedTopups, feedOpens, feedLedger, feedShip, feedSignups] = await Promise.all([
+  const [count, pages, sources, devices, places, minutes, todayTotals, ydayTotals, checkout, feedTopups, feedOpens, feedLedger, feedShip, feedSignups] = await Promise.all([
     db.$queryRaw<{ n: bigint; signed: bigint }[]>`WITH v AS (${liveV}) SELECT count(*) n, count(*) FILTER (WHERE "customerId" IS NOT NULL) signed FROM v`,
     group(`"exitPath"`, 10),
     group(`source`),
@@ -297,6 +398,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
       WHERE pv."createdAt" >= ${half} AND NOT v.staff AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
       GROUP BY 1`,
     totalsFor(db, today.start, today.end, ids),
+    totalsFor(db, yday.start, yday.end, ids),
     db.$queryRaw<{ pending: bigint; paid: bigint }[]>`
       SELECT count(*) FILTER (WHERE status = 'PENDING') pending, count(*) FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])) paid
       FROM "SiteTopup" WHERE "createdAt" >= ${half} AND ${ns('"customerId"')}`,
@@ -350,17 +452,17 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     places: rows(places),
     perMinute,
     checkout: { pending: num(checkout[0].pending), paid: num(checkout[0].paid) },
-    today: { from: today.from, grossCents: todayTotals.grossCents, orders: todayTotals.orders, sessions: todayTotals.sessions, visitors: todayTotals.visitors, conversionRate: todayTotals.conversionRate, signups: todayTotals.customers.signups },
+    today: dayStats(today.from, todayTotals),
+    // Same totals for yesterday up to this time of day, so Live compares like Shopify.
+    yesterday: { ...dayStats(yday.from, ydayTotals), until: yday.end.toISOString(), untilLabel: timeLabel(yday.end, tz) },
     feed: feed.map((f) => ({ ...f, email: emails.get(f.customerId) ?? null })),
   };
 }
 
 // ---------- Traffic ----------
 
-export async function traffic(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
-  const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
-  const p = previousRange(r, tz);
+export async function traffic(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  const { tz, r, c: p } = rangesFor(input, deps);
   const ids = await staffIds(db, deps.env ?? process.env);
   const V = visitsSql(r.start, r.end, ids);
   const totals = (start: Date, end: Date) =>
@@ -380,7 +482,7 @@ export async function traffic(db: PrismaClient, input: { from?: unknown; to?: un
       FROM v WHERE ${Prisma.raw(where)} GROUP BY 1 ORDER BY sessions DESC LIMIT ${limit}`;
   const [cur, prev, series, sources, referrers, campaigns, devices, browsers, oses, countries, regions, landing, pages] = await Promise.all([
     totals(r.start, r.end),
-    totals(p.start, p.end),
+    p ? totals(p.start, p.end) : Promise.resolve(null),
     seriesFor(db, r, ids, tz, deps.now),
     breakdown("source", 12),
     breakdown(`coalesce("sourceName", "referrerHost")`, 15, `source <> 'direct'`),
@@ -415,9 +517,9 @@ export async function traffic(db: PrismaClient, input: { from?: unknown; to?: un
     x.map((row) => ({ key: row.key ?? "Unknown", sessions: num(row.sessions), visitors: num(row.visitors), converted: num(row.converted), pageviews: num(row.pageviews) }));
   return {
     range: { from: r.from, to: r.to, days: r.days, hourly: r.hourly, tz },
-    previousRange: { from: p.from, to: p.to },
+    previousRange: compareInfo(p, tz),
     current: t(cur[0]),
-    previous: t(prev[0]),
+    previous: prev ? t(prev[0]) : null,
     series: series.map(({ k, sessions, visitors, converted }) => ({ k, sessions, visitors, converted })),
     sources: rows(sources),
     referrers: rows(referrers),
@@ -439,10 +541,8 @@ export async function traffic(db: PrismaClient, input: { from?: unknown; to?: un
  * pack or single during the visit). Accounts: new accounts in the range → paid a top-up → opened a
  * paid pack → bought again (2+ purchases), counted up to the end of the range.
  */
-export async function funnel(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
-  const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
-  const p = previousRange(r, tz);
+export async function funnel(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  const { tz, r, c: p } = rangesFor(input, deps);
   const ids = await staffIds(db, deps.env ?? process.env);
   const sessionSteps = (start: Date, end: Date) =>
     db.$queryRaw<{ sessions: bigint; signed: bigint; checkout: bigint; bought: bigint }[]>`
@@ -469,9 +569,9 @@ export async function funnel(db: PrismaClient, input: { from?: unknown; to?: unk
       FROM c`;
   const [s, sp, a, ap, abandoned] = await Promise.all([
     sessionSteps(r.start, r.end),
-    sessionSteps(p.start, p.end),
+    p ? sessionSteps(p.start, p.end) : Promise.resolve(null),
     accountSteps(r.start, r.end),
-    accountSteps(p.start, p.end),
+    p ? accountSteps(p.start, p.end) : Promise.resolve(null),
     db.$queryRaw<{ id: string; createdAt: Date; cents: number; baseBits: number; bonusBits: number; email: string; paidLater: boolean }[]>`
       SELECT t.id, t."createdAt", t.cents, t."baseBits", t."bonusBits", c.email,
              EXISTS (SELECT 1 FROM "SiteTopup" t2 WHERE t2."customerId" = t."customerId" AND t2.status = ANY(${PAID_TOPUP}::text[]) AND t2."createdAt" > t."createdAt") "paidLater"
@@ -494,11 +594,11 @@ export async function funnel(db: PrismaClient, input: { from?: unknown; to?: unk
   ];
   return {
     range: { from: r.from, to: r.to, days: r.days, hourly: r.hourly, tz },
-    previousRange: { from: p.from, to: p.to },
+    previousRange: compareInfo(p, tz),
     sessions: sess(s[0]),
-    previousSessions: sess(sp[0]),
+    previousSessions: sp ? sess(sp[0]) : null,
     accounts: acct(a[0]),
-    previousAccounts: acct(ap[0]),
+    previousAccounts: ap ? acct(ap[0]) : null,
     abandoned: abandoned.map((t) => ({ id: t.id, at: t.createdAt.toISOString(), cents: t.cents, bits: t.baseBits + t.bonusBits, email: t.email, paidLater: t.paidLater })),
   };
 }
@@ -506,9 +606,12 @@ export async function funnel(db: PrismaClient, input: { from?: unknown; to?: unk
 // ---------- Sales reports (stage 2) ----------
 
 /** Sales by day, by product, top-ups by tier, top-ups by billing state (tax), refunds, and the Cardbits owed to customers. */
-export async function sales(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+export function sales(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  return withCompare(input, deps, (d) => salesFor(db, d));
+}
+async function salesFor(db: PrismaClient, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
+  const r = deps.range!;
   const ids = await staffIds(db, deps.env ?? process.env);
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
   const day = (col: string) => bucketSql(Prisma.raw(col), { ...r, hourly: false }, tz);
@@ -598,9 +701,12 @@ export async function sales(db: PrismaClient, input: { from?: unknown; to?: unkn
 // ---------- Customers (stage 2) ----------
 
 /** New vs returning buyers, signups by method, top spenders, lifetime value and weekly cohort retention. */
-export async function customers(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+export function customers(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  return withCompare(input, deps, (d) => customersFor(db, d));
+}
+async function customersFor(db: PrismaClient, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
+  const r = deps.range!;
   const ids = await staffIds(db, deps.env ?? process.env);
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
   const purchases = Prisma.sql`
@@ -666,9 +772,12 @@ export async function customers(db: PrismaClient, input: { from?: unknown; to?: 
  * retail Cardbits (Poke-Collect retail basis, 100 Cardbits = $1), falling back to the printing's price.
  * Range numbers cover openings, buybacks, shipments and rewards in the range; pools and vault are "now".
  */
-export async function metrics(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+export function metrics(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  return withCompare(input, deps, (d) => metricsFor(db, d));
+}
+async function metricsFor(db: PrismaClient, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
+  const r = deps.range!;
   const ids = await staffIds(db, deps.env ?? process.env);
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
   const value = Prisma.sql`coalesce(c."retailBits", sp."retailBits", 0)`;
@@ -778,9 +887,12 @@ export async function metrics(db: PrismaClient, input: { from?: unknown; to?: un
  * Which channels bring accounts and money (first-touch: the source of the customer's first recorded visit),
  * plus email and text consent rates. Revenue = paid top-up dollars in the range.
  */
-export async function marketing(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+export function marketing(db: PrismaClient, input: ReportInput, deps: AnalyticsDeps = {}) {
+  return withCompare(input, deps, (d) => marketingFor(db, d));
+}
+async function marketingFor(db: PrismaClient, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
-  const r = parseRange(input.from, input.to, deps.now, tz);
+  const r = deps.range!;
   const ids = await staffIds(db, deps.env ?? process.env);
   const firstTouch = Prisma.sql`
     SELECT DISTINCT ON ("customerId") "customerId", source, "sourceName",

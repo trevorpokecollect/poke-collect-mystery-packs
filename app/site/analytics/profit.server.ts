@@ -14,7 +14,7 @@
 // - Unspent Cardbits: the ledger summed for non-staff customers at the start and end of the range.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { staffEmails } from "../shipping/staff.server";
-import { localDay, parseRange, type AnalyticsDeps } from "./report.server";
+import { compareRange, localDay, parseRange, type AnalyticsDeps, type ReportInput } from "./report.server";
 
 const PAID_TOPUP = ["CREDITED", "REFUNDED", "CHARGEBACK", "CHARGEBACK_WON", "CHARGEBACK_LOST"];
 const REFUNDED_TOPUP = ["REFUNDED", "CHARGEBACK", "CHARGEBACK_LOST"];
@@ -103,9 +103,16 @@ export function cardMoves(
   return out;
 }
 
-export async function profit(db: PrismaClient, input: { from?: unknown; to?: unknown }, deps: AnalyticsDeps = {}) {
+/**
+ * The profit feed for the range, or (`side: "compare"`) for the range it is compared with, cut at the same time of day
+ * when the range runs through now. Card Broker prices each feed and shows the change (Trevor 2026-12-05).
+ */
+export async function profit(db: PrismaClient, input: ReportInput & { side?: unknown }, deps: AnalyticsDeps = {}) {
   const tz = deps.tz ?? "America/Chicago";
-  const r = parseRange(input.from, input.to, deps.now, tz);
+  const now = deps.now ?? new Date();
+  const main = deps.range ?? parseRange(input.from, input.to, now, tz);
+  const r = input.side === "compare" ? compareRange(main, input, now, tz) : main;
+  if (!r) return null;
   const emails = [...staffEmails(deps.env ?? process.env)];
   const ids = emails.length ? (await db.siteCustomer.findMany({ where: { email: { in: emails } }, select: { id: true } })).map((c) => c.id) : [];
   const ns = (col: string) => Prisma.sql`(${Prisma.raw(col)} IS NULL OR NOT (${Prisma.raw(col)} = ANY(${ids}::text[])))`;

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { classifySource, cleanPath, parseUserAgent, recordPulse } from "./track.server";
-import { customers, funnel, live, marketing, metrics, overview, parseRange, sales, traffic, zonedMidnight } from "./report.server";
+import { compareRange, customers, funnel, live, marketing, metrics, overview, parseRange, sales, traffic, zonedMidnight } from "./report.server";
 import { assertAllowedRegion, geoLookupFor, isAnonymous } from "../region.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -63,6 +63,47 @@ describe("classification", () => {
     const r = parseRange("2026-11-20", "2026-11-25", new Date("2026-11-25T18:00:00Z"));
     expect(r.days).toBe(6);
     expect(r.end.toISOString()).toBe("2026-11-26T06:00:00.000Z");
+  });
+});
+
+describe("compare to (like Shopify)", () => {
+  const now = new Date("2026-12-05T15:18:00Z"); // Dec 5, 9:18 AM Central
+  const days = (c: ReturnType<typeof compareRange>) => c && [c.from, c.to];
+  it("compares today so far with yesterday until the same time", () => {
+    const r = parseRange("2026-12-05", "2026-12-05", now);
+    const c = compareRange(r, {}, now)!;
+    expect(days(c)).toEqual(["2026-12-04", "2026-12-04"]);
+    expect(c.cut).toBe(true);
+    expect(c.end.toISOString()).toBe("2026-12-04T15:18:00.000Z");
+    // A finished day is compared whole.
+    const y = compareRange(parseRange("2026-12-04", "2026-12-04", now), {}, now)!;
+    expect(y.cut).toBe(false);
+    expect(y.end.toISOString()).toBe("2026-12-04T06:00:00.000Z");
+  });
+  it("lines calendar ranges up with the same days earlier", () => {
+    const mtd = compareRange(parseRange("2026-12-01", "2026-12-05", now), {}, now)!;
+    expect(days(mtd)).toEqual(["2026-11-01", "2026-11-05"]);
+    expect(mtd.end.toISOString()).toBe("2026-11-05T15:18:00.000Z");
+    expect(days(compareRange(parseRange("2026-11-01", "2026-11-30", now), {}, now))).toEqual(["2026-10-01", "2026-10-31"]);
+    expect(days(compareRange(parseRange("2026-10-01", "2026-12-05", now), {}, now))).toEqual(["2026-07-01", "2026-09-05"]);
+    expect(days(compareRange(parseRange("2025-01-01", "2025-12-31", now), {}, now))).toEqual(["2024-01-01", "2024-12-31"]);
+    expect(days(compareRange(parseRange("2026-03-01", "2026-03-31", now), {}, now))).toEqual(["2026-02-01", "2026-02-28"]);
+    const last7 = compareRange(parseRange("2026-11-29", "2026-12-05", now), {}, now)!;
+    expect(days(last7)).toEqual(["2026-11-22", "2026-11-28"]);
+    expect(last7.end.toISOString()).toBe("2026-11-28T15:18:00.000Z");
+  });
+  it("compares with last year, weekday-matched, a custom range, or nothing", () => {
+    const r = parseRange("2026-12-01", "2026-12-05", now);
+    expect(days(compareRange(r, { compare: "year" }, now))).toEqual(["2025-12-01", "2025-12-05"]);
+    expect(days(compareRange(r, { compare: "year_weekday" }, now))).toEqual(["2025-12-02", "2025-12-06"]);
+    expect(compareRange(r, { compare: "none" }, now)).toBeNull();
+    const whole = compareRange(r, { compare: "custom", compareFrom: "2026-11-01", compareTo: "2026-11-30" }, now)!;
+    expect(days(whole)).toEqual(["2026-11-01", "2026-11-30"]);
+    expect(whole.cut).toBe(false); // a different length is compared whole
+    const same = compareRange(r, { compare: "custom", compareFrom: "2026-11-24", compareTo: "2026-11-28" }, now)!;
+    expect(same.cut).toBe(true);
+    expect(same.end.toISOString()).toBe("2026-11-28T15:18:00.000Z");
+    expect(days(compareRange(r, { compare: "custom", compareFrom: "nope" }, now))).toEqual(["2026-11-01", "2026-11-05"]); // falls back to period
   });
 });
 
@@ -221,6 +262,30 @@ describe.skipIf(!url)("analytics", () => {
     expect(m.vault).toMatchObject({ cards: 1, valueBits: 1500, holders: 1 });
     expect(m.shipping).toMatchObject({ requests: 2, cards: 4, feeCents: 600, feeBits: 600, postageCents: 450, shipped: 1, delivered: 1, avgHoursToShip: 0.5, netCents: 750, late: 1 });
     expect(m.rewards).toEqual({ bits: 200, rows: [{ kind: "REWARD", source: "welcome", n: 1, bits: 200 }] });
+  });
+  it("compares today with yesterday up to the same time, on every report", async () => {
+    const now = new Date();
+    const dayMs = 864e5;
+    // Yesterday: one top-up an hour before this time of day, one two hours after it (not counted against today so far).
+    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", paymentId: "an:y1", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - dayMs - 3600_000) } });
+    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 5000, bonusBits: 0, cents: 5000, status: "CREDITED", paymentId: "an:y2", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - dayMs + 2 * 3600_000) } });
+    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 2000, bonusBits: 0, cents: 2000, status: "CREDITED", paymentId: "an:t1", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - 60_000) } });
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const midnight = zonedMidnight(day);
+    // Only meaningful once yesterday's top-ups fall on yesterday (the test may run just after midnight).
+    if (now.getTime() - midnight.getTime() < 3 * 3600_000 || midnight.getTime() + dayMs - now.getTime() < 3 * 3600_000) return;
+    const o = await overview(db, { from: day, to: day }, { env, now });
+    expect(o.current.grossCents).toBe(2000);
+    expect(o.previous!.grossCents).toBe(1000);
+    expect(o.previousRange!.until).toBe(new Date(now.getTime() - dayMs).toISOString());
+    const whole = await overview(db, { from: day, to: day, compare: "none" }, { env, now });
+    expect(whole.previous).toBeNull();
+    expect(whole.previousRange).toBeNull();
+    const s = await sales(db, { from: day, to: day }, { env, now });
+    expect(s.previous!.days.reduce((a, d) => a + d.topupCents, 0)).toBe(1000);
+    const l = await live(db, { env, now });
+    expect(l.today.grossCents).toBe(2000);
+    expect(l.yesterday.grossCents).toBe(1000);
   });
   it("credits signups and top-ups to the first visit's channel and reports consent", async () => {
     const now = new Date();
