@@ -156,10 +156,33 @@ export async function foundingRow(db: PrismaClient | Tx, email: string) {
   return parsed ? db.siteWaitlist.findUnique({ where: { emailKey: parsed.key } }) : null;
 }
 
-/** For the account pages: badge + bonus status. */
-export async function foundingView(db: PrismaClient, customer: { id: string; email: string }) {
+/**
+ * For the account pages, the header notice and Buy Cardbits: badge + bonus status. `locked` is what the first top-up
+ * will add right now (Dec 4 2026, launch confusion: founders saw 200/300 signup rewards land and thought that was the
+ * founding bonus). Signup rewards already paid count toward the 1,000, exactly as settleFounding pays it.
+ */
+export async function foundingView(db: PrismaClient | Tx, customer: { id: string; email: string }) {
   const row = await foundingRow(db, customer.email);
   if (!row || (row.customerId && row.customerId !== customer.id)) return null;
+  const [toppedUp, m] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId: customer.id, status: "CREDITED" }, select: { id: true } }),
+    db.siteMarketing.findUnique({ where: { customerId: customer.id } }),
+  ]);
+  const phoneOnList = !!(row.phone && row.smsConsentAt);
+  const phoneCounts = phoneOnList || !!(m?.smsPhone && m.smsConfirmedAt);
+  const welcome = await db.siteLedger.findMany({
+    where: { idempotencyKey: { in: [`welcome:email:${customer.id}`, `welcome:sms:${customer.id}`] } },
+    select: { idempotencyKey: true, delta: true },
+  });
+  const paid = (ch: "email" | "sms") => {
+    const r = welcome.find((w) => w.idempotencyKey === `welcome:${ch}:${customer.id}`);
+    return r ? Math.min(r.delta, WELCOME_PAID[ch]) : 0;
+  };
+  const lockedEmail = row.emailBonusAt ? 0 : Math.max(0, FOUNDING.email - paid("email"));
+  const lockedSms = row.smsBonusAt || !phoneCounts ? 0 : Math.max(0, FOUNDING.sms - paid("sms"));
+  // The most this account can reach: 400 + 600 with a waitlist phone, else 400 + the regular 300 text reward.
+  const target = FOUNDING.email + (phoneCounts ? FOUNDING.sms : WELCOME_PAID.sms);
+  const locked = toppedUp ? 0 : lockedEmail + lockedSms;
   return {
     badge: "Founding Collector",
     bonus: FOUNDING_TOTAL,
@@ -167,6 +190,12 @@ export async function foundingView(db: PrismaClient, customer: { id: string; ema
     emailCredited: !!row.emailBonusAt,
     smsCredited: !!row.smsBonusAt,
     unlocksWith: "first-topup" as const,
+    toppedUp: !!toppedUp,
+    phoneOnList,
+    locked,
+    target,
+    // Signup rewards already in the balance that count toward the founding total.
+    have: toppedUp ? target : paid("email") + paid("sms"),
   };
 }
 

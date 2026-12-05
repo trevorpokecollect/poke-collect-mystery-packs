@@ -17,6 +17,7 @@ import { htmlToText } from "./knowledge.server";
 import { TOPUP_PACKAGES } from "../core/ledger.server";
 import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
+import { WELCOME } from "../promos/promos.server";
 import { MAX_COPIES_PER_POOL } from "../core/restock.server";
 
 const STATE_LABEL: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
@@ -44,6 +45,8 @@ export function siteFacts(plansOpen: boolean): string {
     "## Founding Collector bonus (people who joined the waitlist before launch)",
     `- Up to ${n(FOUNDING_TOTAL)} promotional Cardbits plus a Founding Collector badge: ${n(FOUNDING.email)} for the waitlist email and ${n(FOUNDING.sms)} for a U.S. mobile number given on the waitlist with the text-alert box ticked. The phone part does NOT need a text confirmation or a YES reply (changed December 3, 2026).`,
     "- Both parts are added together after the first top-up of any amount (confirmed by the payment processor) on a Cardbit account that uses the same email as the waitlist. Nothing is added before a top-up. Signup rewards already received count toward the total. One bonus per person, email and phone number. Missing bonus after a top-up: email support.",
+    // Dec 4 2026: many launch founders thought the 200/300 signup rewards were their whole founding bonus.
+    `- Many Founding Collectors ask where their ${n(FOUNDING_TOTAL)} went. Say it plainly: the Founding Collector bonus is NOT added at sign-up; it unlocks with the first top-up. If they got ${n(WELCOME.email)} or ${n(WELCOME.sms)} Cardbits when they signed up, those are signup rewards that count toward the ${n(FOUNDING_TOTAL)}; the rest (up to ${n(FOUNDING_TOTAL - WELCOME.email - WELCOME.sms)} more with both) is added the moment their first top-up clears. Signed-in Founding Collectors who haven't topped up see a Founding Collector bar at the top of the site and a note in Buy Cardbits with the exact number waiting. If they signed in with a different email than the waitlist one, the bonus can't find them: they should sign in with the waitlist email, or email support. If they gave no phone on the waitlist, the ${n(FOUNDING.sms)} part doesn't apply; the regular text-alert signup reward still does.",`,
     "",
     "## Pack pools",
     `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing). A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page.`,

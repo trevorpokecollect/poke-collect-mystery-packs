@@ -6,6 +6,9 @@ vi.mock("../db.server", () => ({
   default: {
     siteWallet: { findUnique: vi.fn(async () => ({ balance: st.balance })) },
     siteWaitlist: { findUnique: vi.fn(async () => st.waitlist) },
+    siteTopup: { findFirst: vi.fn(async () => null) },
+    siteMarketing: { findUnique: vi.fn(async () => null) },
+    siteLedger: { findMany: vi.fn(async () => []) },
   },
 }));
 vi.mock("./core/auth.server", async (orig) => ({

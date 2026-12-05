@@ -95,3 +95,35 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-secure{display:flex;align-items:flex-start;justify-content:center;gap:6px;margin:0;color:#8fa0a3;font-size:12px;line-height:1.45;text-align:left}
 #cardbit-store .cbx-secure svg{flex:none;margin-top:1px}
 #cardbit-store .cbx-done h2{color:var(--cb-accent,#00e6e1)}
+
+/* Founding Collector notice (Dec 4 2026): bar above the site, apricot wallet "+", callout in Buy Cardbits. */
+.cbx-founding-bar{position:relative;z-index:4;background:linear-gradient(90deg,#2a1d0c,#1a1712 55%,#122224);border-bottom:1px solid #FFB65C55;color:#f6faf9;
+  font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif}
+.cbx-founding-in{display:flex;align-items:center;gap:12px;max-width:1240px;margin:0 auto;padding:9px max(16px,env(safe-area-inset-right)) 9px max(16px,env(safe-area-inset-left))}
+.cbx-founding-star{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#FFB65C;color:#2a1d0c}
+.cbx-founding-bar p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.3;color:#d9d3c8}
+.cbx-founding-bar p b{display:block;font:800 15px/1.25 'Cardbit Outfit',system-ui,sans-serif;color:#FFB65C}
+.cbx-founding-go{flex:none;min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#FFB65C;color:#1d1408;font:800 14px/1 'Cardbit Outfit',system-ui,sans-serif;cursor:pointer}
+.cbx-founding-go:hover{background:#ffc983}
+.cbx-founding-go:focus-visible,.cbx-founding-x:focus-visible{outline:2px solid #FFB65C;outline-offset:2px}
+.cbx-founding-x{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:transparent;color:#b6a98f;cursor:pointer}
+.cbx-founding-x:hover{background:#ffffff12;color:#fff}
+@media (max-width:640px){
+  .cbx-founding-in{gap:9px;padding-top:8px;padding-bottom:8px}
+  .cbx-founding-star{display:none}
+  .cbx-founding-bar p{font-size:12px}
+  .cbx-founding-bar p b{font-size:14px}
+  .cbx-founding-go{padding:0 12px;font-size:13px}
+  .cbx-founding-x{width:32px}
+}
+/* The pack opening stage fits the screen without scrolling; keep the bar off it. */
+body:has(#cardbit-store .cbd) .cbx-founding-bar{display:none}
+html[data-cb-founding] #cardbit-store .cb-wallet-link::after{background:#FFB65C;color:#1d1408}
+html[data-cb-founding] #cardbit-store .cb-wallet-link:hover::after{background:#ffc983}
+#cardbit-store .cbx-founding-note{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:11px 12px;border-radius:12px;background:#FFB65C14;border:1px solid #FFB65C66;color:#e9e1d3;font-size:14px;line-height:1.35}
+#cardbit-store .cbx-founding-note svg{flex:none;margin-top:2px;color:#FFB65C}
+#cardbit-store .cbx-founding-note p{margin:0}
+#cardbit-store .cbx-founding-note p>b:first-child{display:block;color:#FFB65C;font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800}
+#cardbit-store .cbx-founding-note.is-done{margin:4px 0 14px}
+#cardbit-store .cbw-founding{max-width:760px;margin:0 auto 18px}
+#cardbit-store .cbw-founding-go{display:inline;margin:0 0 0 4px;padding:0;border:0;background:none;color:#FFB65C;font:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

@@ -187,6 +187,66 @@
     if (to && to !== here()) location.assign(to); else location.reload();
   }
 
+  // ---------- Founding Collector notice (Trevor, Dec 4 2026) ----------
+  // Launch founders didn't realize their Founding Cardbits wait for the first top-up. Until they top up, a slim bar
+  // above the site, the wallet "+" in apricot and a callout in Buy Cardbits say how many unlock (GET /api/founding).
+  const FOUND_KEY = 'cardbit:founding:v1';
+  let founding; // undefined = not asked yet, null = not a founder (or nothing locked)
+  const foundCached = () => { try { return JSON.parse(session.get(FOUND_KEY) || 'null'); } catch { return null; } };
+  async function loadFounding(force) {
+    const id = window.CardbitSiteSession?.id;
+    if (!id) { founding = null; paintFounding(); return null; }
+    const c = foundCached();
+    if (!force && c && c.id === id && Date.now() - c.at < 10 * 60000) { founding = c.f; paintFounding(); return founding; }
+    try {
+      const res = await fetch('/api/founding', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      const d = res.ok ? await res.json() : null;
+      founding = d && d.founding && d.founding.locked > 0 ? d.founding : null;
+      session.set(FOUND_KEY, JSON.stringify({ id, at: Date.now(), f: founding }));
+    } catch { if (founding === undefined) founding = null; }
+    paintFounding();
+    return founding;
+  }
+  const STAR = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
+  function foundingSub(f) {
+    if (!f.phoneOnList) return 'Your Waitlist Spot Has No Phone, So Your Founding Bonus Is ' + num(f.amounts.email) + '. Text Alerts in Welcome Rewards Add ' + num(f.target - f.amounts.email) + ' More.';
+    if (f.have > 0) return 'You Have ' + num(f.have) + ' From Signup Rewards. Together That’s Your ' + num(f.target) + '.';
+    return 'Any Amount Counts. Added the Moment Your Payment Clears.';
+  }
+  function paintFounding() {
+    const f = founding, root = document.documentElement;
+    let bar = document.querySelector('.cbx-founding-bar');
+    if (!f || session.get(FOUND_KEY + ':hide') === '1') {
+      bar?.remove();
+      if (!f) root.removeAttribute('data-cb-founding');
+      else root.setAttribute('data-cb-founding', 'locked');
+      return;
+    }
+    root.setAttribute('data-cb-founding', 'locked');
+    if (!bar) {
+      bar = document.createElement('aside');
+      bar.className = 'cbx-founding-bar';
+      bar.setAttribute('aria-label', 'Founding Collector Bonus');
+      const st = store();
+      if (st) st.before(bar); else document.body.prepend(bar);
+    }
+    bar.innerHTML = '<div class="cbx-founding-in"><span class="cbx-founding-star">' + STAR + '</span>' +
+      '<p><b>Founding Collector: Any Top-Up Unlocks +' + num(f.locked) + ' Cardbits</b><span>' + esc(foundingSub(f)) + '</span></p>' +
+      '<button type="button" class="cbx-founding-go" data-cb-buy-cardbits>Unlock Now</button>' +
+      '<button type="button" class="cbx-founding-x" data-cbx-founding-hide aria-label="Hide Until Next Visit">' + CLOSE + '</button></div>';
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('[data-cbx-founding-hide]')) return;
+    session.set(FOUND_KEY + ':hide', '1');
+    paintFounding();
+  });
+  function foundingCallout() {
+    const f = founding;
+    if (!f) return '';
+    return '<div class="cbx-founding-note" role="note">' + STAR + '<p><b>Founding Collector Bonus</b>This Top-Up Also Unlocks <b>+' + num(f.locked) +
+      ' Founding Cardbits</b>, Any Amount. ' + (f.phoneOnList && f.have > 0 ? 'That Completes Your ' + num(f.target) + '.' : '') + '</p></div>';
+  }
+
   // ---------- Buy Cardbits ----------
   let buyState = { amount: 10000 };
   async function buy(amount) {
@@ -206,6 +266,7 @@
     const options = STATES.map(([c, n]) => '<option value="' + c + '"' + (billing.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
     open('Buy Cardbits',
       head('Cardbits Wallet', 'Buy Cardbits', Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
+      foundingCallout() +
       '<form class="cbx-form" data-cbx-form="buy" novalidate><fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
       '<div class="cbx-total" data-cbx-total></div>' +
       '<div class="cbx-row"><div><label for="cbx-state">Billing State</label><select id="cbx-state" name="state" autocomplete="billing address-level1" required><option value="">Choose…</option>' + options + '</select></div>' +
@@ -222,7 +283,9 @@
     const el = dlg?.querySelector('[data-cbx-total]');
     if (!el || !p) return;
     buyState.amount = p.bits;
-    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus) + ' Cardbits</b>' + (p.bonus ? ' <small>(' + num(p.bits) + ' + ' + num(p.bonus) + ' Bonus)</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+    const fb = founding ? founding.locked : 0; // Founding Collector bonus this top-up unlocks
+    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + fb) + ' Cardbits</b>' +
+      (p.bonus || fb ? ' <small>(' + num(p.bits) + (p.bonus ? ' + ' + num(p.bonus) + ' Bonus' : '') + (fb ? ' + ' + num(fb) + ' Founding' : '') + ')</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
   // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact
@@ -324,8 +387,14 @@
         document.head.append(m);
         try { window.CardbitAds?.purchased(); } catch {}
       }
+      // Founding Collector: say the bonus unlocked (the server adds it in the same step as the top-up).
+      const before = founding ? founding.locked : 0;
+      if (before) await loadFounding(true);
+      const unlocked = before && !founding ? before : 0;
+      if (dlg !== me) return;
       open('Cardbits Added',
-        head('All Set', num(last.bits) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
+        head('All Set', num(last.bits + unlocked) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
+        (unlocked ? '<div class="cbx-founding-note is-done" role="status">' + STAR + '<p><b>Founding Collector Bonus Unlocked</b>+' + num(unlocked) + ' Founding Cardbits Are in Your Balance.</p></div>' : '') +
         '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
         '<p class="cbx-fine">A Receipt Is on Its Way to Your Email. <a href="/cardbits">Balance History</a></p>', 'cbx-buy cbx-done');
       return;
@@ -475,6 +544,6 @@
   // Wait for the first account read so we know whether the shopper is signed in.
   let tries = 0;
   (function waitForSession() {
-    if (window.CardbitSiteSession || tries++ > 50) resume(); else setTimeout(waitForSession, 100);
+    if (window.CardbitSiteSession || tries++ > 50) { resume(); if (window.CardbitSiteSession?.signedIn) loadFounding(); } else setTimeout(waitForSession, 100);
   })();
 })();

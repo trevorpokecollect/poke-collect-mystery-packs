@@ -560,6 +560,9 @@ for (const name of ['how-it-works.html']) PAGE_COPY[name].push(...NAV_DEC3[name]
 // Vintage tag and "English Singles" text. Applied last.
 const LAUNCH_FIXES = JSON.parse(readFileSync(join(here, 'patches/launch-fixes-dec4.json'), 'utf8'));
 for (const name of Object.keys(LAUNCH_FIXES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...LAUNCH_FIXES[name]);
+// Founding Collector bonus unlocks with the first top-up, said plainly (Dec 4 2026 launch confusion).
+const FOUNDING_CLARITY = JSON.parse(readFileSync(join(here, 'patches/founding-clarity.json'), 'utf8'));
+for (const name of Object.keys(FOUNDING_CLARITY)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FOUNDING_CLARITY[name]);
 // More missions/achievements/badges + Spin Streaks (Trevor, Dec 4 2026). Applied last.
 const MISSIONS_DEC4 = JSON.parse(readFileSync(join(here, 'patches/missions-dec4.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MISSIONS_DEC4[name]);

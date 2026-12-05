@@ -28,6 +28,14 @@
       .catch(e => { loading = null; throw e; });
     return loading;
   }
+  // Founding Collectors (Dec 4 2026): these rewards count toward the founding 1,000; the rest unlocks with the first top-up.
+  const fnum = n => Number(n).toLocaleString('en-US');
+  const foundingLocked = v => (v && v.founding && v.founding.locked > 0 ? v.founding : null);
+  function foundingNote(f) {
+    return '<div class="cbx-founding-note cbw-founding" role="note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>' +
+      '<p><b>Founding Collector</b>These Signup Rewards Count Toward Your ' + fnum(f.target) + ' Founding Cardbits. Your First Top-Up, Any Amount, Adds the Other <b>+' + fnum(f.locked) + '</b>. ' +
+      '<button type="button" class="cbw-founding-go" data-cb-buy-cardbits>Unlock Now</button></p></div>';
+  }
   const earned = v => channels.reduce((n, k) => n + (v?.[k]?.awardedAt ? methods[k].amount : 0), 0);
 
   class WelcomeSummary extends HTMLElement {
@@ -42,7 +50,8 @@
         if (!account && total >= maxReward) { this.innerHTML = ''; return; }
         const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
         this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
-          '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') + '</span></p>' +
+          '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') +
+          (foundingLocked(view) ? ' · Founding Collector: +' + fnum(view.founding.locked) + ' Unlock With Your First Top-Up' : '') + '</span></p>' +
           '<a class="cb-secondary" href="/welcome" data-cb-route="welcome">' + (total >= maxReward ? 'View' : started ? 'View Rewards' : 'Earn ' + (maxReward - total)) + '</a></section>';
         return;
       }
@@ -95,7 +104,7 @@
       '<p>Choose How You Hear About New Packs and Singles. Each Signup Earns Its Reward Once.</p></div>' +
       (view.signedIn ? '<div class="cbw-total">' + coin() + '<div><b>' + earned(view) + ' <span>/ ' + maxReward + '</span></b><small>Cardbits Earned</small></div></div>' : '') + '</header>';
     if (!view.signedIn) return intro + '<div class="cbw-after"><p>Sign In to Choose Your Rewards.</p><div class="cbw-controls"><button type="button" class="cb-primary" data-cbw-signin>Sign In</button></div></div>';
-    return intro + '<div class="cbw-methods">' + channels.map(methodCard).join('') + '</div>' +
+    return intro + (foundingLocked(view) ? foundingNote(view.founding) : '') + '<div class="cbw-methods">' + channels.map(methodCard).join('') + '</div>' +
       '<p class="cbw-feedback" role="status" aria-live="polite" tabindex="-1">' + esc(flash) + '</p>' +
       '<div class="cbw-after"><p>One Reward per Channel per Account. No Purchase Required. You Keep Earned Cardbits If You Unsubscribe. ' +
       '<a href="' + esc(policies) + '" target="_blank" rel="noopener">Cardbit Policies</a>.</p>' +

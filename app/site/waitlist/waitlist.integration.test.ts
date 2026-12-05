@@ -87,15 +87,32 @@ describe.skipIf(!url)("Founding Collector bonus", () => {
     expect((await requestSms(db, c, "2565550111", true)).credited).toBe(300); // no top-up yet: only the regular 300, paid on consent
     expect((await confirmSms(db, c.id, "+12565550111")).credited).toBe(0);
     expect(await bonusTotal(c.id)).toBe(500);
+    // The notice shows exactly what the first top-up will add (Dec 4 2026).
+    expect(await foundingView(db, c)).toMatchObject({ locked: 500, have: 500, target: 1000, toppedUp: false, phoneOnList: true });
 
     await topup(c.id, 1000);
     expect(await bonusTotal(c.id)).toBe(1000); // founding tops it up to 1,000
+    expect(await foundingView(db, c)).toMatchObject({ locked: 0, toppedUp: true });
     expect(await balanceOf(db, c.id)).toBe(1000 + 1000);
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: c.id } })).tags).toContain(FOUNDING_TAG);
     expect(await foundingView(db, c)).toMatchObject({ emailCredited: true, smsCredited: true });
 
     await topup(c.id, 1000); // a second top-up pays nothing more
     expect(await bonusTotal(c.id)).toBe(1000);
+  });
+
+  it("tells a founder who hasn't claimed anything that 1,000 are waiting, and an email-only founder 400", async () => {
+    await joinWaitlist(db, { email: "founder.full@wl.test", phone: "2565550133", smsConsent: true, ...consent });
+    const a = await db.siteCustomer.create({ data: { email: "founder.full@wl.test" } });
+    expect(await foundingView(db, a)).toMatchObject({ locked: 1000, have: 0, target: 1000, phoneOnList: true });
+
+    await joinWaitlist(db, { email: "founder.mail@wl.test", ...consent });
+    const b = await db.siteCustomer.create({ data: { email: "founder.mail@wl.test" } });
+    await joinEmail(db, b, true);
+    expect(await foundingView(db, b)).toMatchObject({ locked: 200, have: 200, target: 700, phoneOnList: false });
+    await topup(b.id, 1000);
+    expect(await bonusTotal(b.id)).toBe(400);
+    expect(await foundingView(db, b)).toMatchObject({ locked: 0, toppedUp: true });
   });
 
   it("text part arrives when the number confirms after the first top-up", async () => {
