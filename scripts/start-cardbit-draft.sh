@@ -1,0 +1,49 @@
+#!/bin/sh
+# Draft cardbit.com (Trevor, Dec 5 2026: "a draft website like how Shopify does it"). Runs ONLY in a Railway
+# environment of cardbit-mystery-packs that is NOT the live `site` environment, on a forked copy of the site
+# database, behind the coming-soon gate (open with ?preview=<CARDBIT_PREVIEW_KEY>).
+# Everything that reaches the outside world is cut off here, whatever the environment's variables say:
+# no Stripe/Coinflow payments, no Klaviyo email/SMS, no Discord, no Shippo labels or webhooks, no Card Broker
+# calls, no ad pixels or server-side conversions, no founder backfill. Email goes only to CARDBIT_DRAFT_MAIL_ONLY.
+set -eu
+if [ "${RAILWAY_PROJECT_ID:-}" != "c64fd4e8-87ee-486c-add4-e19daa64cbfc" ]; then
+  echo "The draft site runs only in the cardbit-mystery-packs project." >&2; exit 1
+fi
+if [ "${RAILWAY_ENVIRONMENT_ID:-}" = "4356cf43-d584-4844-981f-dd6276eed503" ] || [ "${RAILWAY_ENVIRONMENT_NAME:-}" = "site" ] || [ "${RAILWAY_ENVIRONMENT_NAME:-}" = "production" ]; then
+  echo "The draft site never runs in the live site or production environment." >&2; exit 1
+fi
+if [ "${CARDBIT_DRAFT_SITE:-}" != "on" ]; then
+  echo "Set CARDBIT_DRAFT_SITE=on for a draft environment." >&2; exit 1
+fi
+case "${DATABASE_URL:-}" in
+  *postgres*) ;;
+  *) echo "The draft needs its own Postgres (DATABASE_URL)." >&2; exit 1 ;;
+esac
+for v in SITE_STRIPE_SECRET_KEY SITE_STRIPE_PUBLISHABLE_KEY SITE_STRIPE_WEBHOOK_SECRET SITE_STRIPE_LIVE_APPROVED \
+  STRIPE_SECRET_KEY CARDBIT_STRIPE_LIVE_APPROVED COINFLOW_API_KEY COINFLOW_WEBHOOK_SECRET COINFLOW_MERCHANT_ID \
+  KLAVIYO_PRIVATE_KEY KLAVIYO_EMAIL_LIST_ID KLAVIYO_WAITLIST_LIST_ID KLAVIYO_SMS_LIST_ID CARDBIT_DESK_SECRET MARKET_VERIFY_SECRET CRON_SECRET \
+  DISCORD_BOT_TOKEN DISCORD_PULLS_WEBHOOK_URL DISCORD_CLIENT_SECRET \
+  SHIPPO_API_TOKEN SHIPPO_LIVE_API_TOKEN SHIPPO_WEBHOOK_TOKEN EASYPOST_API_KEY EASYPOST_WEBHOOK_SECRET EASYPOST_WEBHOOK_TOKEN \
+  CARDBROKER_API_KEY CARDBROKER_API_URL CARDBIT_SITE_INTAKE_SECRET PC_BUYLIST_SECRET SUPPORT_TASKS_SECRET SLAB_RENDER_WORKER_TOKEN \
+  CARDBIT_SITE_META_PIXEL_ID CARDBIT_SITE_META_CAPI_TOKEN CARDBIT_SITE_TIKTOK_PIXEL_ID \
+  CARDBIT_SITE_GOOGLE_ADS_ID CARDBIT_SITE_GOOGLE_ADS_LEAD_LABEL CARDBIT_SITE_GOOGLE_ADS_PURCHASE_LABEL \
+  SITE_FOUNDING_STARTER_BACKFILL APPLE_PRIVATE_KEY SHOPIFY_API_KEY SHOPIFY_API_SECRET; do
+  unset "$v"
+done
+if [ -z "${CARDBIT_DRAFT_MAIL_ONLY:-}" ]; then unset CARDBIT_SITE_RESEND_API_KEY; fi
+export CARDBIT_SITE=on
+export DAILY_SCHEDULER=off
+export CARDBIT_WAITLIST=on
+export COINFLOW_ENV=sandbox
+export KLAVIYO_SYNC=off
+export SITE_DISCORD_PULLS=off
+export SITE_DISCORD_ROLES=off
+export SITE_TRACKING_SYNC=off
+export CARDBIT_SITE_INDEXING=off
+export SITE_REVIEW_ASK=off
+if [ -n "${DATABASE_DIRECT_URL:-}" ]; then
+  DATABASE_URL="$DATABASE_DIRECT_URL" npm run setup
+else
+  npm run setup
+fi
+exec node scripts/site/serve.mjs build/server/index.js

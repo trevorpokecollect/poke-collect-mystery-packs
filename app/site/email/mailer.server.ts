@@ -33,7 +33,21 @@ export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env, fetcher: typ
   const key = env.CARDBIT_SITE_RESEND_API_KEY;
   const from = env.CARDBIT_SITE_MAIL_FROM || "Cardbit <support@cardbit.com>";
   const replyTo = env.CARDBIT_SITE_MAIL_REPLY_TO || "support@cardbit.com";
-  return key ? new ResendMailer(key, from, replyTo, fetcher) : new LogMailer();
+  if (!key) return new LogMailer();
+  // Draft site (scripts/start-cardbit-draft.sh): mail only reaches the listed staff addresses; the rest is logged.
+  const only = (env.CARDBIT_DRAFT_MAIL_ONLY || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (only.length) return new DraftMailer(new ResendMailer(key, from, replyTo, fetcher), new Set(only));
+  return new ResendMailer(key, from, replyTo, fetcher);
+}
+
+export class DraftMailer implements Mailer {
+  readonly live = true;
+  constructor(private inner: Mailer, private only: Set<string>) {}
+  async send(mail: OutgoingMail): Promise<SendResult> {
+    if (this.only.has(mail.to.trim().toLowerCase())) return this.inner.send({ ...mail, subject: "[DRAFT] " + mail.subject });
+    console.info(`[site-mail:draft-skip] subject=${JSON.stringify(mail.subject)}`);
+    return { id: null };
+  }
 }
 
 export class ResendMailer implements Mailer {
