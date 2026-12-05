@@ -68,8 +68,8 @@ def hero():
         for x, t, s, c in ((60, 60, 4, "#00e6e1"), (120, 180, 3, "#fff"), (510, 70, 4, "#ffb65c"),
                            (540, 200, 3, "#00e6e1"), (90, 300, 3, "#ffb65c"), (470, 300, 4, "#fff"),
                            (200, 40, 3, "#fff"), (420, 30, 3, "#00e6e1")))
-    shot("cb-hero-delivered-v2", 600, 380, f"""
-<div style="position:relative;width:600px;height:380px;overflow:hidden;
+    shot("cb-hero-delivered-v2", 600, 560, f"""
+<div style="position:relative;width:600px;height:560px;overflow:hidden;background:{PANEL}"><div style="position:relative;width:600px;height:380px;overflow:hidden;
   background:radial-gradient(60% 70% at 50% 62%,#0f5a5c 0%,#0b2a2c 50%,{PANEL} 100%)">
  {stars}
  {cards}
@@ -84,11 +84,19 @@ def hero():
    background:#00e6e1;box-shadow:0 0 0 7px rgba(0,230,225,.18),0 0 44px rgba(0,230,225,.65);display:flex;align-items:center;justify-content:center">
    <svg viewBox="0 0 48 48" width="50" height="50" fill="none" stroke="#062022" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 25l9 9 17-19"/></svg>
  </div>
-</div>""", fmt="jpg")
+</div>
+<div style="padding:8px 32px 0">
+ <div class="o" style="font-size:44px;line-height:48px;letter-spacing:-1px;color:#f6faf9">Your Cards <span style="color:#00e6e1">Made It Home!</span></div>
+ <div style="margin-top:12px;font-size:24px;line-height:33px;color:#e3ecec">Tracking shows your package arrived. We hope your cards look even better in person.</div>
+</div></div>""", fmt="jpg")
 
 
 def tp_block():
-    shot("cb-tp-review", 536, 196, f"""
+    shot("cb-tp-review", 536, 390, f"""
+<div style="text-align:center;padding:0 6px 22px">
+ <div class="o" style="font-size:32px;line-height:38px;color:#f6faf9">Share Your Experience</div>
+ <div style="margin-top:10px;font-size:22px;line-height:31px;color:#e3ecec">Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!</div>
+</div>
 <div style="width:536px;height:196px;border-radius:20px;background:linear-gradient(180deg,#0f2f30,#0c2324);
   border:1.5px solid #1f5354;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
   box-shadow:inset 0 0 60px rgba(0,230,225,.08)">
@@ -109,7 +117,8 @@ def packs_row():
     names = ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit"]
     imgs = "".join(f'<img src="file://{S}/assets/cardbit-{n}-edition.webp" style="width:62px;border-radius:5px;'
                    f'box-shadow:0 8px 18px rgba(0,0,0,.55)">' for n in names)
-    shot("cb-packs-row", 536, 150, f"""<div style="width:536px;height:150px;border-radius:16px;
+    shot("cb-packs-row", 536, 290, f"""<div style="padding:0 0 18px"><div class="o" style="font-size:30px;line-height:36px;color:#f6faf9">Ready For Your <span style="color:#00e6e1">Next Rip?</span></div>
+<div style="margin-top:8px;font-size:22px;line-height:31px;color:#e3ecec">Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.</div></div><div style="width:536px;height:150px;border-radius:16px;
   background:radial-gradient(70% 90% at 50% 60%,#0f4a4c 0%,#0b2224 60%,#0e1619 100%);display:flex;align-items:center;
   justify-content:center;gap:4px">{imgs}</div>""", fmt="jpg")
 
