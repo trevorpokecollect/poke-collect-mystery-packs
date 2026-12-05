@@ -5,7 +5,7 @@ import { currentCustomer } from "../site/core/auth.server";
 import { storeAction, storeState } from "../site/store/store.server";
 import { json, sameOriginJson, siteOn, storeErrorResponse } from "../site/store/http.server";
 import { clientIp } from "../site/core/auth.server";
-import { RegionBlocked } from "../site/region.server";
+import { RegionBlocked, assertWelcomeRegion, geoLookupFor } from "../site/region.server";
 import { CopyLockError, FeePaymentError, ShippingError, createShipment, parseAddress } from "../site/shipping/service.server";
 import { siteShippingDeps } from "../site/shipping/wire.server";
 import { staffEmails } from "../site/shipping/staff.server";
@@ -76,6 +76,14 @@ export async function action({ request }: ActionFunctionArgs) {
     if (shipped instanceof Response) return shipped;
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
     return json({ ...shipped, state: await storeState(db, fresh, { fresh: true }) });
+  }
+  if (input?.action === "welcome-open") {
+    try {
+      await assertWelcomeRegion(clientIp(request), geoLookupFor(customer.email));
+    } catch (e) {
+      if (e instanceof RegionBlocked) return json({ error: e.message, code: "region_blocked" }, 403);
+      throw e;
+    }
   }
   try {
     const result = await storeAction(db, customer, input);

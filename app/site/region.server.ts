@@ -225,3 +225,26 @@ export function geoLookupFor(email: string | null | undefined, env: NodeJS.Proce
   if (email && staffEmails(env).has(email.trim().toLowerCase())) return null;
   return defaultGeoLookup(env);
 }
+
+/**
+ * Free Welcome Pack (Dec 5 2026): no billing address exists, so only the connection is checked. Same rules as a top-up:
+ * no VPN, proxy or Tor (also stops one person rotating connections for extra free packs), US only, not an excluded state.
+ * A lookup failure lets it through, like top-ups; staff accounts skip it (geoLookupFor returns null).
+ */
+export async function assertWelcomeRegion(ip: string | null, geo?: GeoLookup | null) {
+  const addr = (ip ?? "").trim();
+  if (!geo || !addr || isPrivateIp(addr)) return;
+  let found: GeoResult = null;
+  try {
+    found = await geo(addr);
+  } catch {
+    return;
+  }
+  if (!found || !found.country) return;
+  if (found.anonymous)
+    throw new RegionBlocked("IP_ANONYMOUS", "ip", "It looks like you're using a VPN or proxy. Turn it off and try again to open your Welcome Pack.");
+  if (norm(found.country) !== "US") throw new RegionBlocked("IP_NOT_US", "ip", customerMessage);
+  const region = norm(found.region);
+  if ((EXCLUDED_STATES as readonly string[]).includes(region))
+    throw new RegionBlocked("IP_EXCLUDED_STATE", "ip", `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. The Welcome Pack isn't offered in HI, ID, NV, UT or WA.`);
+}
