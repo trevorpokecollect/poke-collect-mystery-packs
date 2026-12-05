@@ -49,13 +49,26 @@ export function oauthStart(p: OAuthProvider, returnTo: string, opts: { age?: boo
 export const appleAppIds = (env: Env = process.env) =>
   (env.APPLE_APP_BUNDLE_IDS ?? "com.cardbit.app,com.cardbit.app.dev").split(",").map((s) => s.trim()).filter(Boolean);
 
+/**
+ * Apple's .p8 key as a clean PEM, however it was pasted into the environment: with literal "\n", wrapping
+ * quotes, Windows line endings, spaces in place of line breaks (a one-line paste), or the bare base64 body
+ * without the BEGIN/END lines. A key Node can't decode made every Apple sign-in fail (Dec 4 2026).
+ */
+export function appleKeyPem(raw: unknown) {
+  let s = String(raw ?? "").trim().replace(/^["']|["']$/g, "").replace(/\\r/g, "").replace(/\\n/g, "\n").replace(/\r/g, "");
+  const body = s.replace(/-----(BEGIN|END)[A-Z ]*-----/g, "").replace(/\s+/g, "");
+  if (!body) return s;
+  s = body.match(/.{1,64}/g)!.join("\n");
+  return `-----BEGIN PRIVATE KEY-----\n${s}\n-----END PRIVATE KEY-----\n`;
+}
+
 /** The ES256 client secret Apple requires, signed with the .p8 key (valid 5 minutes).
  *  `clientId` is the web Services ID, or an app bundle ID for codes issued to the iPhone app. */
 export function appleClientSecret(env: Env = process.env, now = Math.floor(Date.now() / 1000), clientId = env.APPLE_CLIENT_ID) {
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const head = b64({ alg: "ES256", kid: env.APPLE_KEY_ID });
   const body = b64({ iss: env.APPLE_TEAM_ID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: clientId });
-  const key = createPrivateKey(String(env.APPLE_PRIVATE_KEY).replace(/\\n/g, "\n"));
+  const key = createPrivateKey(appleKeyPem(env.APPLE_PRIVATE_KEY));
   const sig = sign("sha256", Buffer.from(`${head}.${body}`), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
   return `${head}.${body}.${sig}`;
 }

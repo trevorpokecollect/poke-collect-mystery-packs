@@ -345,7 +345,7 @@
   }
   function referralLink() {
     if (!uuid.test(view?.refCode || '')) return '';
-    const address = new URL('/apps/packs/giveaways','https://cardbit.com');
+    /* SITE */ const address = new URL('/?giveaway=open','https://cardbit.com');
     address.searchParams.set('ref',view.refCode); return address.href;
   }
   function showExtra(kind) {
@@ -368,7 +368,7 @@
       heading = t.share_title; detail = sample ? t.share_sample : t.share_alt;
       if (sample) { extraButton.hidden = false; extraButton.textContent = t.share_try; extraButton.dataset.action = 'shared'; }
       else {
-        const address = referralLink() || 'https://cardbit.com/apps/packs/giveaways';
+        const address = referralLink() || 'https://cardbit.com/?giveaway=open';
         extraLink.href = 'mailto:?subject=Cardbit%20Daily%20Giveaway&body=' + encodeURIComponent(address);
         extraLink.textContent = t.share_email; extraLink.hidden = false;
       }
@@ -411,7 +411,7 @@
     if (method === 'share' && mode === 'live' && navigator.share) {
       const day = view.day;
       try {
-        await navigator.share({title:document.getElementById('cbg-title').textContent, url:referralLink() || 'https://cardbit.com/apps/packs/giveaways'});
+        await navigator.share({title:document.getElementById('cbg-title').textContent, url:referralLink() || 'https://cardbit.com/?giveaway=open'});
         if (view?.day === day) await mutate({intent:'share'},t.saved_bonus);
         else notice(t.change_day);
       } catch (err) { if (err.name !== 'AbortError') notice(t.share_problem); }
