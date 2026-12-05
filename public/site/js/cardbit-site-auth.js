@@ -228,7 +228,7 @@
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
       '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
       errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>Continue to Payment</span></button></form>' +
-      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a></p>',
+      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a> · <a href="/gift-cards">Give a Gift Card</a></p>',
       'cbx-buy');
     updateTotal();
   }

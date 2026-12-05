@@ -71,7 +71,8 @@ export async function createStripeCheckout(
   env: Env = process.env,
 ): Promise<CheckoutStart> {
   const total = t.baseBits + t.bonusBits;
-  const meta = { topupId: t.id, customerId: t.customerId, site: "cardbit-site" };
+  const gift = t.kind === "GIFT";
+  const meta = { topupId: t.id, customerId: t.customerId, site: "cardbit-site", ...(gift ? { kind: "gift_card" } : {}) };
   // Sales tax (Alabama only, SITE_TAX_STATES): Stripe Tax adds state + local tax on top of the package price from
   // the billing address. The address we already collected (state + ZIP) is put on the Stripe customer first, so the
   // tax is known when the window opens and shown as its own line before Pay.
@@ -95,8 +96,8 @@ export async function createStripeCheckout(
             currency: "usd",
             unit_amount: t.cents,
             product_data: {
-              name: `${total.toLocaleString("en-US")} Cardbits`,
-              description: "Cardbits are final sale.",
+              name: gift ? `Cardbits Gift Card (${total.toLocaleString("en-US")} Cardbits)` : `${total.toLocaleString("en-US")} Cardbits`,
+              description: gift ? "Emailed to your recipient. Gift cards are final sale." : "Cardbits are final sale.",
               ...(taxed ? { tax_code: topupTaxCode(env) } : {}),
             },
             ...(taxed ? { tax_behavior: "exclusive" as const } : {}),

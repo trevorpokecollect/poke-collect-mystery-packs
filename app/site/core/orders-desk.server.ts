@@ -112,12 +112,12 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
         createdAt: t.createdAt.toISOString(),
         customerId: t.customerId,
         email: null,
-        title: `${(t.baseBits + t.bonusBits).toLocaleString("en-US")} Cardbits`,
+        title: t.kind === "GIFT" ? `Gift Card · ${(t.baseBits + t.bonusBits).toLocaleString("en-US")} Cardbits` : `${(t.baseBits + t.bonusBits).toLocaleString("en-US")} Cardbits`,
         bits: t.baseBits + t.bonusBits,
         cents: t.cents,
         status: t.status,
         demo: false,
-        detail: `${t.provider}${t.bonusBits ? ` · ${t.bonusBits.toLocaleString("en-US")} bonus` : ""}`,
+        detail: `${t.provider}${t.kind === "GIFT" ? " · gift card (no Cardbits to the buyer)" : ""}${t.bonusBits ? ` · ${t.bonusBits.toLocaleString("en-US")} bonus` : ""}`,
         image: null,
       });
   if (query.demo !== "only")

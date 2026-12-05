@@ -9,6 +9,7 @@ import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, 
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
+import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
 
 type Tx = Prisma.TransactionClient;
@@ -78,11 +79,11 @@ export async function createCheckoutLink(i: CheckoutInput, env: Env = process.en
     presentment: "USD",
     email: i.email,
     idempotencyKey: t.id,
-    webhookInfo: { topupId: t.id, customerId: t.customerId, kind: "cardbits_topup" },
+    webhookInfo: { topupId: t.id, customerId: t.customerId, kind: t.kind === "GIFT" ? "cardbits_gift_card" : "cardbits_topup" },
     standaloneLinkConfig: { callbackUrl: i.callbackUrl, endUserDeviceIpAddress: i.ip },
     chargebackProtectionData: [
       {
-        productName: `${total.toLocaleString("en-US")} Cardbits`,
+        productName: t.kind === "GIFT" ? `Cardbits Gift Card (${total.toLocaleString("en-US")} Cardbits)` : `${total.toLocaleString("en-US")} Cardbits`,
         productType: env.COINFLOW_PRODUCT_TYPE || "topUp",
         quantity: 1,
         rawProductData: { sku: `cardbits-${t.baseBits}`, baseBits: t.baseBits, bonusBits: t.bonusBits },
@@ -221,6 +222,14 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         },
       });
       if (taxCents) Object.assign(t, { taxCents, taxState: (d.tax?.state || t.billingState || "").slice(0, 2).toUpperCase() || null }); // receipt shows the tax line
+      if (t.kind === "GIFT") {
+        // Gift card: nothing is credited to the buyer. The fraud review runs on the buyer's payment as usual, and a
+        // flagged payment holds the card (not emailed, can't be redeemed) until staff release it in Card Broker.
+        const risk = await assessTopupRisk(tx, t, d.risk);
+        await activateGiftCard(tx, t, risk.action !== "none");
+        credited = { t, balance: await balanceOf(tx, t.customerId), risk };
+        return "credited:gift";
+      }
       await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: t.provider === "stripe" ? "Stripe top-up" : "Coinflow card top-up" });
       if (t.bonusBits > 0)
         await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
@@ -257,6 +266,15 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const want = Math.max(0, Math.min(bits, full - t.clawedBits));
       if (want === 0) return "replay";
       const key = `refund:${d.refundId || paymentId}`;
+      if (t.kind === "GIFT") {
+        const gr = await reverseGiftCard(tx, t, want, "REFUND", key);
+        if (gr.replay) return "replay";
+        await tx.siteTopup.update({
+          where: { id: t.id },
+          data: { status: "REFUNDED", clawedBits: { increment: want - gr.owed }, owedBits: { increment: gr.owed }, ...(taxBack > 0 ? { taxRefundedCents: { increment: taxBack } } : {}) },
+        });
+        return gr.owed ? `refunded:gift:owed_${gr.owed}` : gr.voided ? "refunded:gift_voided" : "refunded:gift";
+      }
       const r = await clawBack(tx, t, want, "REFUND", key);
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
@@ -285,6 +303,13 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const t = await lockTopup(tx, { paymentId });
       if (!t) return "ignored:unknown_payment";
       const want = t.baseBits + t.bonusBits - t.clawedBits;
+      if (t.kind === "GIFT") {
+        const gr = await reverseGiftCard(tx, t, want, "CHARGEBACK", `chargeback:${paymentId}`);
+        if (gr.replay) return "replay";
+        await tx.siteTopup.update({ where: { id: t.id }, data: { status: "CHARGEBACK", clawedBits: { increment: want - gr.owed }, owedBits: { increment: gr.owed } } });
+        await tx.siteCustomer.update({ where: { id: t.customerId }, data: { frozenAt: new Date() } }); // the buyer, per policy
+        return gr.owed ? `chargeback:gift:owed_${gr.owed}` : "chargeback:gift";
+      }
       const r = want > 0 ? await clawBack(tx, t, want, "CHARGEBACK", `chargeback:${paymentId}`) : { taken: 0, owed: 0, replay: false };
       if (r.replay) return "replay";
       await voidSiteFundEntries(tx, t.id);
@@ -310,6 +335,11 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const t = await lockTopup(tx, { paymentId });
       if (!t) return "ignored:unknown_payment";
       if (t.status !== "CHARGEBACK") return "replay";
+      if (won && t.kind === "GIFT") {
+        await restoreGiftCard(tx, t, `chargeback:${paymentId}`);
+        await tx.siteTopup.update({ where: { id: t.id }, data: { status: "CHARGEBACK_WON", clawedBits: 0, owedBits: 0 } });
+        return "chargeback_won:gift";
+      }
       if (won) {
         const taken = await tx.siteLedger.findUnique({ where: { idempotencyKey: `chargeback:${paymentId}` } });
         if (taken)

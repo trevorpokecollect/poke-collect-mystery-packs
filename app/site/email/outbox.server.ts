@@ -10,7 +10,7 @@ import { renderEmail, type EmailData, type EmailKind } from "./templates";
 
 const MAX_ATTEMPTS = 6;
 /** Fields that must never be stored in the outbox payload. */
-const SECRET_FIELDS: Partial<Record<EmailKind, string[]>> = { signin_code: ["code"] };
+const SECRET_FIELDS: Partial<Record<EmailKind, string[]>> = { signin_code: ["code"], gift_card: ["code"] };
 
 export type EmailDeps = { db: PrismaClient; mailer: Mailer; env?: NodeJS.ProcessEnv };
 

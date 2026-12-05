@@ -117,6 +117,13 @@ export function siteFacts(plansOpen: boolean): string {
     "- Each code works once, and each account can redeem one code per promotion. A code must be redeemed by the expiry date shown on the redeem page. Codes and redeemed Cardbits have no cash value and can't be transferred; redeemed Cardbits don't expire once in the balance.",
     "- The email link cardbit.com/redeem?code=... fills in the code; signed-out visitors sign in or create an account first and come right back. Lost or not-working codes: email Support@cardbit.com (Cardbit can't look up Poke-Collect orders).",
     "",
+    "## Cardbits Gift Cards (cardbit.com/gift-cards, signed in to buy)",
+    "- Buy a gift card for someone else: any whole dollar amount from $10 to $500 (100 Cardbits per $1, no bonus, no promo codes). Pick one of four designs (Winter Wonder, Gift Box, Celebrate, Gold Foil), the recipient's email (or 'Send It to Me Instead' to print or hand over), a From name, an optional message and the day it's emailed (today, or up to 60 days ahead at about 9 AM Central). Pay right on the page; the buyer gets a receipt.",
+    "- The buyer gets no Cardbits. The same rules as a top-up apply to the buyer: 18+, eligible state, no VPN, Top-Up Limits and breaks, and Alabama sales tax. A payment flagged for review holds the card until staff check it, usually within a day.",
+    "- The recipient redeems the code (GIFT-XXXX-XXXX-XXXX) at cardbit.com/redeem with a free Cardbit account (18+, U.S.). The Cardbits are paid Cardbits, show as Gift Card in the history, and never expire. Gift cards never expire, have no fees, are final sale and have no cash value.",
+    "- The buyer sees each card's status and code under My Gift Cards on cardbit.com/gift-cards and can fix a wrong email there (the card is sent again) until it's redeemed. Anyone with the code can redeem it, so keep it private. Lost codes or other problems: email Support@cardbit.com.",
+    "- You still can't move Cardbits from your own balance to another account; a gift card is a new purchase.",
+    "",
     ...(whatnotBonusOn()
       ? [
           "## Whatnot Welcome Bonus (cardbit.com/whatnot-bonus, signed in; also a Rewards mission and the Partners page)",

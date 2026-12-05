@@ -44,3 +44,9 @@ startFoundingBackfillClock(db);
 // (never two in a row; one copy posts, under an advisory lock). SITE_CHAT_TIPS=off disables; SITE_CHAT_TIPS_MINUTES sets the gap.
 import { startChatTipsClock } from "./play/chat-tips.server";
 startChatTipsClock(db);
+
+// Cardbits Gift Cards (Trevor, Dec 4 2026): emails scheduled gift cards on their day and retries failed sends every
+// 5 minutes (SITE_GIFT_DELIVERY=off stops it). Paid-now cards are emailed right when the payment settles.
+import { startGiftCardClock } from "./promos/gift-cards.server";
+import { giftCardMailer } from "./payments/receipts.server";
+startGiftCardClock(db, () => giftCardMailer());

@@ -81,6 +81,21 @@ export type EmailData = {
   want_restock: { cards: { title: string; href: string; where: string; image?: string | null }[] };
   /** F6: referral reward paid (both sides). */
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
+  /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
+  gift_card: { code: string; bits: number; fromName: string; recipientName: string | null; message: string | null; design: string };
+  /** Gift card receipt to the buyer (no code: the card goes to the recipient). */
+  gift_receipt: {
+    orderId: string;
+    paidCents: number;
+    taxCents?: number;
+    taxLabel?: string;
+    paymentLabel: string;
+    bits: number;
+    recipientEmail: string;
+    deliverOn: string | null;
+    held: boolean;
+    maskedCode: string;
+  };
 };
 
 export type EmailKind = keyof EmailData;
@@ -614,6 +629,71 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
         }),
         text: `${intro}\nBalance: ${bits(d.balanceBits)}${tf}`,
+      };
+    }
+    case "gift_card": {
+      const d = data as EmailData["gift_card"];
+      const hi = d.recipientName ? `${d.recipientName}, ` : "";
+      const preheader = `${d.fromName} sent you ${bits(d.bits)} to open packs on Cardbit.`;
+      const redeem = `${base}/redeem?code=${encodeURIComponent(d.code)}`;
+      const note = d.message
+        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.apricot}">${esc(d.fromName)}</div></div>`
+        : "";
+      return {
+        subject: `${d.fromName} Sent You a Cardbits Gift Card`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          hero: { src: `${base}/site/assets/gift/${esc(d.design)}.jpg`, alt: "Cardbits Gift Card", href: redeem },
+          kicker: "Gift Card",
+          heading: `${bits(d.bits)} For You`,
+          headingHtml: `${accent(bits(d.bits))} For You`,
+          intro: `${esc(hi)}${esc(d.fromName)} sent you a Cardbits gift card. Use it to open mystery packs of real Pokémon cards on Cardbit, keep the cards you pull in your Vault, or have them shipped to you.`,
+          body:
+            note +
+            `<div style="font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px;color:${BRAND.label};margin-bottom:6px">Your Gift Card Code</div>` +
+            `<div style="font-family:${H};font-weight:800;font-size:28px;letter-spacing:4px;color:${BRAND.cobalt};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:18px 0;text-align:center">${esc(d.code)}</div>` +
+            small(`Worth ${esc(bits(d.bits))} (100 Cardbits = $1). Tap Redeem, sign in or create a free account, and the Cardbits land in your balance. The code never expires. Keep it private: anyone with the code can redeem it.`),
+          cta: { label: "Redeem Gift Card", href: redeem },
+          cta2: { label: "See How It Works", href: `${base}/help` },
+          panels: [editionsPanel(base)],
+          footnote: "Cardbit is for collectors 18 and older in the US (not available in HI, ID, NV, UT or WA). Gift card Cardbits are store credit: no cash value, not refundable to the recipient. Gift Card Terms are in our Policies.",
+        }),
+        text: `${hi}${d.fromName} sent you a Cardbits gift card worth ${bits(d.bits)}.${d.message ? `\n\n"${d.message}"\n— ${d.fromName}` : ""}\n\nYour code: ${d.code}\nRedeem: ${redeem}\n\nSign in or create a free account and the Cardbits land in your balance. The code never expires. Keep it private: anyone with the code can redeem it.\n\nCardbit is for collectors 18+ in the US (not available in HI, ID, NV, UT or WA).${tf}`,
+      };
+    }
+    case "gift_receipt": {
+      const d = data as EmailData["gift_receipt"];
+      const preheader = `Your ${bits(d.bits)} gift card for ${d.recipientEmail}.`;
+      const when = d.held
+        ? "We're double-checking this payment, which usually takes less than a day. The gift card is emailed as soon as it's verified."
+        : d.deliverOn
+          ? `It will be emailed to ${esc(d.recipientEmail)} on ${esc(d.deliverOn)} at about 9 AM Central.`
+          : `It's on its way to ${esc(d.recipientEmail)} now.`;
+      return {
+        subject: `Receipt: ${bits(d.bits)} Gift Card`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/gift-cards`),
+          kicker: "Gift Card Receipt",
+          heading: "Thanks For Your Gift",
+          intro: when,
+          body:
+            table(
+              (d.taxCents
+                ? row("Gift Card", esc(usd(d.paidCents))) + row(d.taxLabel || "Sales Tax", esc(usd(d.taxCents))) + row("Total Paid", esc(usd(d.paidCents + d.taxCents)))
+                : row("Paid", esc(usd(d.paidCents)))) +
+                row("Payment", esc(d.paymentLabel)) +
+                row("Recipient", esc(d.recipientEmail)) +
+                row("Card", esc(d.maskedCode)) +
+                row("Gift Card Value", esc(bits(d.bits)), true),
+            ) + small(`Order ${esc(d.orderId)}. Gift cards are final sale and never expire. Typed the wrong email? Change it on your Gift Cards page before it's redeemed.`),
+          cta: { label: "My Gift Cards", href: `${base}/gift-cards#mine` },
+        }),
+        text: `Thanks for your gift.\n\n${when.replace(/<[^>]+>/g, "")}\n\nPaid: ${usd(d.paidCents + (d.taxCents ?? 0))} (${d.paymentLabel})\nRecipient: ${d.recipientEmail}\nCard: ${d.maskedCode}\nValue: ${bits(d.bits)}\n\nOrder ${d.orderId}. Gift cards are final sale and never expire.\nMy Gift Cards: ${base}/gift-cards#mine${tf}`,
       };
     }
   }

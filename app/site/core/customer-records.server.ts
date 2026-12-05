@@ -222,7 +222,7 @@ export async function customerRecord(db: PrismaClient, id: string) {
       firstOrderAt: iso(firstTop?.createdAt && firstOpen?.createdAt ? (firstTop.createdAt < firstOpen.createdAt ? firstTop.createdAt : firstOpen.createdAt) : (firstTop?.createdAt ?? firstOpen?.createdAt)),
       lastOrderAt: iso(later(top?._max.createdAt, op?._max.createdAt, si?._max.createdAt)),
       balanceBits: t.wallets.get(id)?.balance ?? 0,
-      paidBits: kind("TOPUP"),
+      paidBits: kind("TOPUP") + kind("GIFT"), // gift card Cardbits are paid Cardbits (the buyer paid)
       bonusBits: kind("BONUS"),
       rewardBits: kind("REWARD"),
       packBits: -kind("PACK"),

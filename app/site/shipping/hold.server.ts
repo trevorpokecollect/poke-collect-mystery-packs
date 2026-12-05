@@ -1,7 +1,9 @@
 // Targeted shipping hold (Trevor, Dec 1 2026), on top of the risk review in payments/risk.server.ts:
 //  - New money: a shipment requested within 72 hours of the account's latest paid top-up or plan payment waits
 //    until 72 hours after that payment. Most stolen-card fraud surfaces in that window (Radar early fraud
-//    warnings, quick disputes). Accounts 30+ days old with a clean payment history skip it.
+//    warnings, quick disputes). Accounts 30+ days old with a clean payment history skip it. A redeemed gift card
+//    counts as new money for the account that redeemed it (from the moment it was redeemed); buying a gift card
+//    doesn't put the buyer's own shipments on hold.
 //  - Big shipments: over $250 of cards (25,000 Cardbits at Cardbit price) from an account under 30 days old
 //    need a staff OK before a label can be bought.
 // Staff ("trusted" risk status or SITE_STAFF_EMAILS) skip both. Staff can release any hold from the shipping desk.
@@ -20,7 +22,7 @@ const DAY = 24 * HOUR;
 export type ShipHold = { holdUntil: Date | null; approvalNeeded: boolean; reasons: string[] };
 export const NO_HOLD: ShipHold = { holdUntil: null, approvalNeeded: false, reasons: [] };
 
-type Db = Pick<PrismaClient, "siteCustomer" | "siteTopup" | "siteSubscriptionPayment">;
+type Db = Pick<PrismaClient, "siteCustomer" | "siteTopup" | "siteSubscriptionPayment" | "siteGiftCard">;
 
 export async function shipHoldFor(
   db: Db,
@@ -30,18 +32,19 @@ export async function shipHoldFor(
   if (input.staff) return NO_HOLD;
   const c = await db.siteCustomer.findUnique({ where: { id: input.customerId }, select: { createdAt: true, riskStatus: true } });
   if (!c || c.riskStatus === "trusted") return NO_HOLD;
-  const [lastTopup, lastPlan, badTopups, badPlans] = await Promise.all([
-    db.siteTopup.findFirst({ where: { customerId: input.customerId, status: { in: ["CREDITED", "CHARGEBACK_WON"] } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+  const [lastTopup, lastPlan, badTopups, badPlans, lastGift] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId: input.customerId, kind: "CARDBITS", status: { in: ["CREDITED", "CHARGEBACK_WON"] } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     db.siteSubscriptionPayment.findFirst({ where: { customerId: input.customerId, status: "CREDITED" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     db.siteTopup.count({ where: { customerId: input.customerId, status: { in: BAD_TOPUP } } }),
     db.siteSubscriptionPayment.count({ where: { customerId: input.customerId, status: { in: BAD_PLAN } } }),
+    db.siteGiftCard.findFirst({ where: { redeemedBy: input.customerId }, orderBy: { redeemedAt: "desc" }, select: { redeemedAt: true } }),
   ]);
   const newer = now.getTime() - c.createdAt.getTime() < TRUSTED_ACCOUNT_DAYS * DAY;
   const clean = !newer && badTopups + badPlans === 0;
   const reasons: string[] = [];
   let holdUntil: Date | null = null;
   if (!clean) {
-    const last = [lastTopup?.createdAt, lastPlan?.createdAt].filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0];
+    const last = [lastTopup?.createdAt, lastPlan?.createdAt, lastGift?.redeemedAt].filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0];
     if (last && last.getTime() + NEW_MONEY_HOLD_HOURS * HOUR > now.getTime()) {
       holdUntil = new Date(last.getTime() + NEW_MONEY_HOLD_HOURS * HOUR);
       reasons.push("new_money");

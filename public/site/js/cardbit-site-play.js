@@ -1,6 +1,6 @@
 /*
  * Cardbit standalone site: safer-play extras (site-only, not part of the theme port).
- * - Adds "Chase", "<Plan> & Billing", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
+ * - Adds "Chase", "<Plan> & Billing", "Gift Cards", "Redeem a Code", "Discord" and "Limits & Breaks" links next to Sign Out on My Account, and footer links to it and Verified Shuffle.
  * - Shows a banner while a cool-off or self-exclusion is active (GET /api/play).
  * - Floating Daily Rewards launcher (GET/POST /api/rewards): a Cardbit emblem bubble with a badge for
  *   today's unclaimed check-in and spins, opening a drawer with level, streak, check-in, spins and the
@@ -30,13 +30,19 @@
     r.className = 'cb-play-link cb-ghost';
     r.textContent = 'Redeem a Code';
     d.insertAdjacentElement('beforebegin', r);
+    // Cardbits Gift Cards (Dec 2026): buy one for someone, see your cards' status and codes.
+    const g = document.createElement('a');
+    g.href = '/gift-cards';
+    g.className = 'cb-play-link cb-ghost';
+    g.textContent = 'Gift Cards';
+    r.insertAdjacentElement('beforebegin', g);
     // Pack Pass: join, cancel renewal or Manage Plan (/pass/manage) live on the plan page.
     const plan = window.cardbitPlan || { name: 'Pack Pass', path: '/pass' };
     const p = document.createElement('a');
     p.href = plan.path;
     p.className = 'cb-play-link cb-ghost';
     p.textContent = plan.name + ' & Billing';
-    r.insertAdjacentElement('beforebegin', p);
+    g.insertAdjacentElement('beforebegin', p);
     // Chase (Want List + every chase card) moved here from the site header and phone tab bar (Trevor, Dec 3 2026).
     const ch = document.createElement('a');
     ch.href = '/chase';

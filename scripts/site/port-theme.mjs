@@ -582,6 +582,9 @@ PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily 
 const WHATNOT_BONUS = JSON.parse(readFileSync(join(here, 'patches/whatnot-bonus.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...WHATNOT_BONUS[name]);
 (PATCHES['cardbit-storefront.js'] ||= []).push(...WHATNOT_BONUS['cardbit-storefront.js']); // home banner slide
+// Cardbits Gift Cards (Trevor, Dec 4 2026): How It Works + Policies (Terms 4.3/4.5/4.9, Refund Policy 2 + 8); app/site/promos/gift-cards.server.ts.
+const GIFT_CARDS = JSON.parse(readFileSync(join(here, 'patches/gift-cards.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...GIFT_CARDS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

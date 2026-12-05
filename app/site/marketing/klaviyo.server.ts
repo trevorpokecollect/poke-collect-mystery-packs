@@ -295,7 +295,8 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   const events: NewEvent[] = [];
 
   // Top-ups: started (R03/R04 trigger) and credited (their conversion filter).
-  const topups = await db.siteTopup.findMany({ where: { createdAt: { gte: since } }, select: { id: true, customerId: true, baseBits: true, bonusBits: true, cents: true, status: true, createdAt: true, updatedAt: true } });
+  const topups = await db.siteTopup.findMany({ where: { createdAt: { gte: since }, kind: "CARDBITS" }, // gift card purchases aren't top-ups for the buyer
+    select: { id: true, customerId: true, baseBits: true, bonusBits: true, cents: true, status: true, createdAt: true, updatedAt: true } });
   for (const t of topups) {
     const props = { cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id };
     events.push({ dedupeKey: `topup-started:${t.id}`, customerId: t.customerId, metric: METRICS.topupStarted, properties: props, value: t.cents / 100, time: t.createdAt });

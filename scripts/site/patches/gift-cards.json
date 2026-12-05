@@ -1,0 +1,46 @@
+{
+ "how-it-works.html": [
+  [
+   "claim the <a href=\"/whatnot-bonus\">Whatnot Welcome Bonus</a> for <strong>2,000 bonus Cardbits</strong> once staff confirm your order.</p>",
+   "claim the <a href=\"/whatnot-bonus\">Whatnot Welcome Bonus</a> for <strong>2,000 bonus Cardbits</strong> once staff confirm your order. Want to give Cardbits to someone? Buy a <a href=\"/gift-cards\">Cardbits Gift Card</a> from $10 to $500, pick a design, and we email the code to them right away or on the day you choose. They redeem it at <a href=\"/redeem\">Redeem a Code</a>, and those Cardbits never expire.</p>"
+  ],
+  [
+   "Cardbits have no cash value, can't be cashed out, and can't be transferred or gifted to another account.",
+   "Cardbits have no cash value, can't be cashed out, and can't be moved from your balance to another account. To give Cardbits, buy a <a href=\"/gift-cards\">Gift Card</a>: it's a new purchase, emailed as a code."
+  ],
+  [
+   "<details><summary>Can I Get Cash for My Cardbits?</summary><p>No. Cardbits have no cash value and can't be cashed out, transferred or gifted.",
+   "<details><summary>Can I Give Cardbits as a Gift?</summary><p>Yes, with a <a href=\"/gift-cards\">Cardbits Gift Card</a>. Choose $10 to $500 and a design, add a message, and we email the code to your recipient now or on the day you pick (up to 60 days ahead). They redeem it at <a href=\"/redeem\">cardbit.com/redeem</a> with a free Cardbit account (18+, U.S.). Gift cards never expire, have no fees and are final sale. You can't move Cardbits from your own balance to someone else.</p></details>\n      <details><summary>Can I Get Cash for My Cardbits?</summary><p>No. Cardbits have no cash value and can't be cashed out, transferred or gifted from your balance."
+  ]
+ ],
+ "policies.html": [
+  [
+   "We track bonus Cardbits separately in your history.</p>",
+   "We track bonus Cardbits separately in your history. <a href=\"/gift-cards\">Cardbits Gift Cards</a> ($10 to $500) let you buy Cardbits for someone else: we email them a code, and its Cardbits are paid Cardbits that never expire.</p>"
+  ],
+  [
+   "<li class=\"is-no\">Cannot be gifted, sold or moved between accounts</li>",
+   "<li class=\"is-no\">Cannot be sold or moved between accounts (give a Gift Card instead)</li>"
+  ],
+  [
+   "Cardbits cannot be sold, gifted, traded, transferred or combined between accounts.",
+   "Cardbits cannot be sold, gifted, traded, transferred or combined between accounts. The only way to give Cardbits to someone else is to buy them a Cardbits Gift Card under Section 4.9, which is a new purchase and not a transfer of your balance."
+  ],
+  [
+   "<p><strong>4.5 Expiration.</strong> Cardbits do not expire.</p>",
+   "<p><strong>4.5 Expiration.</strong> Cardbits do not expire. Purchased Cardbits, including Cardbits from a Cardbits Gift Card, and unredeemed gift cards never expire.</p>"
+  ],
+  [
+   "<p><strong>4.8 Closing an account.</strong> If you close your account or we close it under Section 17, unused Cardbits are forfeited except where the law requires otherwise. Before closing your account, you may spend your balance and request shipment of cards in My Vault, as described in Section 7.</p>",
+   "<p><strong>4.8 Closing an account.</strong> If you close your account or we close it under Section 17, unused Cardbits are forfeited except where the law requires otherwise. Before closing your account, you may spend your balance and request shipment of cards in My Vault, as described in Section 7.</p>\n<p id=\"gift-cards\"><strong>4.9 Cardbits Gift Cards.</strong> You can buy a Cardbits Gift Card at cardbit.com/gift-cards for any whole-dollar amount from $10 to $500. A gift card is a single-use code worth 100 Cardbits for each $1 paid. Gift cards include no bonus Cardbits, and promo codes cannot be used on them. To buy one you must be signed in, 18 or older and in a state where Cardbit purchases are allowed; the same limits, breaks, location and connection checks and sales tax that apply to a top-up apply to you as the buyer, and gift card purchases count toward your Top-Up Limits. Nothing is added to your own balance. We email the code to the recipient you name, right after your payment is confirmed or on the delivery day you choose (up to 60 days ahead, at about 9 AM Central time). We may hold a gift card while we review its payment and send it once the review is done. Until it is redeemed, you can see the code and correct the recipient&rsquo;s email address on your Gift Cards page. Anyone who has the code can redeem it, so keep it private. Cardbit is not responsible for a code that is shared, or that is sent to a wrong email address you entered and redeemed before you correct it. The recipient redeems the code at cardbit.com/redeem with a Cardbit account and must meet Section 2. The gift card&rsquo;s Cardbits are added once, count as purchased Cardbits and show as Gift Card Cardbits in the recipient&rsquo;s history; after that they follow this Section 4, including no cash value and no transfers. <strong>Gift cards and the Cardbits from them never expire and have no fees.</strong> Gift cards are final sale and cannot be returned, reloaded, resold or exchanged for cash, except where the law requires. If the payment for a gift card is refunded, charged back or found to be unauthorized, an unredeemed gift card is canceled (or lowered by the amount refunded); if it was already redeemed, its Cardbits are removed from the account that redeemed it as described in the Refund Policy. Cardbit may cancel gift cards bought with stolen payment details, offered for resale, or obtained through misuse.</p>"
+  ],
+  [
+   "<li><strong>Where required by law.</strong> Nothing in this policy limits a refund that applicable law requires.</li>\n</ul>",
+   "<li><strong>Where required by law.</strong> Nothing in this policy limits a refund that applicable law requires.</li>\n</ul>\n<p><strong>Gift cards.</strong> Cardbits Gift Cards are final sale under the same exceptions. If we refund a gift card that hasn&rsquo;t been redeemed, it is canceled. A gift card that has already been redeemed is refunded only for an unauthorized purchase or where the law requires, and its Cardbits are then removed from the account that redeemed it as described in Section 8.</p>"
+  ],
+  [
+   "<li>treat any remaining shortfall as an amount you owe Cardbit.</li>\n</ol>",
+   "<li>treat any remaining shortfall as an amount you owe Cardbit.</li>\n</ol>\n<p><strong>Gift cards.</strong> If the payment for a Cardbits Gift Card is disputed or reversed, the gift card is canceled if it hasn&rsquo;t been redeemed. If it has been redeemed, steps 1, 2 and 4 apply to the account that redeemed it and step 3 applies to the buyer&rsquo;s account, and the account that redeemed it may be reviewed.</p>"
+  ]
+ ]
+}

@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient, SiteLedger } from "@prisma/client";
 
 export type LedgerKind =
   | "TOPUP"
+  | "GIFT" // Cardbits from a redeemed gift card: paid Cardbits (the buyer's SiteTopup kind GIFT is the payment)
   | "BONUS"
   | "PACK"
   | "SINGLE"

@@ -1431,7 +1431,7 @@ model SiteLedger {
   customerId     String
   delta          Int
   balanceAfter   Int
-  kind           String // TOPUP | BONUS | PACK | SINGLE | BUYBACK | SHIPPING | REFUND | CHARGEBACK | ADJUST | REWARD | SUBSCRIPTION | BUYLIST
+  kind           String // TOPUP | GIFT | BONUS | PACK | SINGLE | BUYBACK | SHIPPING | REFUND | CHARGEBACK | ADJUST | REWARD | SUBSCRIPTION | BUYLIST
   ref            String?
   idempotencyKey String   @unique
   note           String?
@@ -1534,6 +1534,7 @@ model SiteTopup {
   taxCents     Int      @default(0) // sales tax charged on top of `cents` (Alabama, Dec 4 2026). Never Cardbits; `cents` stays pre-tax
   taxState     String? // state the tax was collected for (AL)
   taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
+  kind         String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   @@index([customerId, createdAt])
@@ -1972,6 +1973,39 @@ model SiteRedeemCode {
   createdAt  DateTime  @default(now())
   @@unique([campaign, redeemedBy]) // one code per account per campaign (NULLs don't collide)
   @@index([campaign, createdAt])
+}
+
+// Cardbits Gift Cards (Trevor, Dec 4 2026). A buyer pays for a code (SiteTopup kind GIFT, same checkout as top-ups);
+// the code is emailed to the recipient, who redeems it for paid Cardbits (ledger kind GIFT). See app/site/promos/gift-cards.server.ts.
+model SiteGiftCard {
+  id             String    @id @default(cuid())
+  code           String    @unique // GIFT-XXXX-XXXX-XXXX
+  compact        String    @unique // upper case, no dashes/spaces
+  bits           Int // face value in Cardbits (100 = $1); no bonus
+  cents          Int
+  buyerId        String // SiteCustomer.id (the payer)
+  topupId        String    @unique // the SiteTopup (kind GIFT) that pays for it
+  status         String    @default("PENDING") // PENDING (unpaid) | HELD (payment under fraud review) | ACTIVE | REDEEMED | VOIDED
+  recipientEmail String
+  recipientName  String?
+  fromName       String
+  message        String?
+  design         String    @default("snow")
+  deliverAt      DateTime? // scheduled send (null = as soon as paid)
+  sentAt         DateTime?
+  sendAttempts   Int       @default(0)
+  sendError      String?
+  redeemedBy     String? // SiteCustomer.id
+  redeemedAt     DateTime?
+  voidedAt       DateTime?
+  voidReason     String?
+  clawedBits     Int       @default(0) // taken back from the redeemer after a refund/chargeback
+  owedBits       Int       @default(0) // already spent, could not be taken back
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  @@index([buyerId, createdAt])
+  @@index([status, deliverAt])
+  @@index([redeemedBy])
 }
 
 // Staff notes on one order (Card Broker order page), Shopify-style. orderType + orderRef match the Orders feed row.
