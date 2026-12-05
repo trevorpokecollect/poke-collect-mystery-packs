@@ -36,7 +36,7 @@
     try { n > 1 ? sessionStorage.setItem(qtyKey(id), String(n)) : sessionStorage.removeItem(qtyKey(id)); } catch {}
   }
   const store = () => document.getElementById('cardbit-store');
-  const liveState = () => window.CardbitMultiPack._ctx?.state?.() || null;
+  const liveState = () => window.CardbitMultiPack._ctx?.state?.() || window.CardbitStoreContext?.state?.() || null;
   const seen = new Map(); // pack rows as the pack page last rendered them (fresh on every storefront render)
   const packOf = id => (liveState()?.packs || []).find(p => String(p.id) === String(id)) || seen.get(String(id)) || null;
   const balanceNow = () => { const s = liveState(); if (s?.account) return Number(s.account.bits) || 0; const v = window.CardbitSiteSession; return v?.signedIn ? Number(v.bits) || 0 : null; };
@@ -75,11 +75,24 @@
     // The page's Buy Pack button follows the quantity.
     const buy = store()?.querySelector('[data-cb-do="review"][data-action="open"][data-id="' + CSS.escape(id) + '"]');
     if (buy && !/Check Previous Request/i.test(buy.textContent)) {
-      const label = n > 1 ? 'Buy ' + n + ' Packs' : 'Buy Pack';
+      // Buy & Open (Dec 5 2026): signed in and short on Cardbits -> the button names the dollars it takes.
+      const cover = bal != null && total > bal && window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(total - bal) : 0;
+      const label = (n > 1 ? 'Buy ' + n + ' Packs' : cover ? 'Buy & Open' : 'Buy Pack') + (cover ? ' · $' + fmt(cover / 100) : '');
       const txt = [...buy.childNodes].find(x => x.nodeType === 3);
       if (txt) txt.nodeValue = label; else buy.prepend(document.createTextNode(label));
-      buy.setAttribute('aria-label', label + ' for ' + fmt(total) + ' Cardbits');
+      buy.setAttribute('aria-label', cover ? label.replace(' · ', ' for ') : label + ' for ' + fmt(total) + ' Cardbits');
     }
+    guaranteeLine(box);
+  }
+  // First Pack Guarantee line under the total (Dec 5 2026): shown to signed-out visitors and to members whose
+  // next pack is still protected (account.firstPack from the store state).
+  function guaranteeLine(box) {
+    const s = liveState();
+    const fp = s?.account ? s.account.firstPack : { capBits: 1200 };
+    let line = box.querySelector('[data-cbm-guarantee]');
+    if (!fp) { line?.remove(); return; }
+    if (!line) { line = document.createElement('p'); line.className = 'cbm-guarantee'; line.setAttribute('data-cbm-guarantee', ''); box.append(line); }
+    line.innerHTML = '<b>First Pack Guarantee</b> Your First Pack After Buying Cardbits Is Protected: Cards Worth Less Than the Pack Price? We Add the Difference Back in Bonus Cardbits. <a href="/how-it-works#first-pack">How It Works</a>';
   }
   const paintAll = () => document.querySelectorAll('[data-cbm-qty]').forEach(paint);
   document.addEventListener('click', e => {
@@ -119,7 +132,15 @@
     if (total > balance) {
       const short = total - balance;
       // Straight to the Buy Cardbits window (Dec 4 2026). The full-page checkout only takes package amounts.
-      if (window.CardbitSiteAuth?.buy) { ctx.close?.(); window.CardbitSiteAuth.buy(short, { need: short }); return; }
+      // Buy & Open (Dec 5 2026): pay for exactly these packs, then this confirm comes back with the Cardbits in place.
+      if (window.CardbitSiteAuth?.buy) {
+        ctx.close?.();
+        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n }, then: async () => {
+          try { const next = await window.CardbitStore.state(); if (next) ctx.setState(next); } catch {}
+          review(ctx, id, 'Cardbits Added. Confirm Your Packs Below.');
+        } });
+        return;
+      }
       ctx.modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add ' + esc(fmt(short)) + ' Cardbits?</h2><p>' + n + ' ' + esc(title) + ' Packs Cost ' + esc(fmt(total)) + ' Cardbits. Your Balance Is ' + esc(fmt(balance)) + ' Cardbits. Add the Difference, Then Confirm Your Packs.</p>' +
         ctx.facts([['Packs', n + ' × ' + fmt(price) + ' Cardbits'], ['Total', fmt(total) + ' Cardbits'], ['Add Cardbits', '+' + fmt(short) + ' Cardbits']]) +
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +
@@ -349,6 +370,47 @@
     const label = sealed.length > MAX ? 'Open ' + MAX + ' Packs Back to Back' : 'Open All ' + sealed.length + ' Packs Back to Back';
     return '<div class="cbm-openall">' + link('rip/' + take.map(o => encodeURIComponent(o.id)).join('.'), label, 'cb-secondary') + '</div>';
   }
+
+  /* ---------- Free Welcome Pack (Dec 5 2026, preview; server switch SITE_WELCOME_PACK) ---------- */
+  // A banner at the top of the storefront while the signed-in account still has its free pack. The server picks a
+  // random pack from the lineup (store action "welcome-open") and it opens like any other pack.
+  let welcomeBusy = false;
+  function welcomeBanner() {
+    const root = store(), s = liveState();
+    const old = root?.querySelector('[data-cbw-pack]');
+    const wp = s?.account?.welcomePack;
+    // Home and the pack shelf only, so a pack page still opens on the pack itself.
+    const shelf = /^\/(packs\/?)?$/.test(location.pathname);
+    if (!root || !wp || !shelf) { old?.remove(); return; }
+    const main = root.querySelector('#cb-stage');
+    if (!main || old) return;
+    const box = document.createElement('section');
+    box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
+    box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
+      '<p>Open One Free Pack on Us. We Pick It at Random From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
+      '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
+      '<button type="button" class="cb-primary" data-cbw-open>Open My Free Pack</button>';
+    main.prepend(box);
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('[data-cbw-open]');
+    if (!b || welcomeBusy) return;
+    const ctx = window.CardbitStoreContext;
+    welcomeBusy = true; b.disabled = true; b.textContent = 'Opening…';
+    const err = b.closest('[data-cbw-pack]')?.querySelector('[data-cbw-err]');
+    let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
+    try {
+      const r = await window.CardbitStore.action({ action: 'welcome-open', requestId: req });
+      if (r?.state) ctx?.setState?.(r.state);
+      welcomeBusy = false;
+      if (r?.openingId) { ctx?.go?.('openings/' + encodeURIComponent(r.openingId) + '/reveal'); return; }
+      ctx?.render?.();
+    } catch (x) {
+      welcomeBusy = false; b.disabled = false; b.textContent = 'Open My Free Pack';
+      if (err) err.textContent = x?.message || 'This Could Not Be Opened. Try Again.';
+    }
+  });
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));
 
   window.CardbitMultiPack = {
     max: MAX,

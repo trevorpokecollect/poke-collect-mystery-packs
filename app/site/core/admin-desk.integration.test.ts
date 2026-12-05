@@ -10,6 +10,8 @@ import {
 } from "./admin-desk.server";
 import { bandOf, nexusReport, progress, runNexusAlerts } from "./nexus.server";
 import { listOrders } from "./orders-desk.server";
+// These balances predate the First Pack Guarantee (Dec 5 2026; covered in promos/first-pack.integration.test.ts).
+process.env.SITE_FIRST_PACK_GUARANTEE = "off";
 import { confirmAge } from "../../lib/cardbit-age.server";
 
 const url = process.env.TEST_DATABASE_URL;

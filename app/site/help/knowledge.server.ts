@@ -10,6 +10,7 @@ import { passReady as subscriptionsReady } from "../payments/stripe-subscription
 import { withPlanCopy } from "../play/plan-brand";
 import { siteFacts } from "./facts.server";
 import { seasonOn, withSeasonCopy } from "../core/season.server";
+import { withWelcomeCopy } from "../promos/welcome-pack.server";
 
 const optional = import.meta.glob("../partials/official-rules.html", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const officialRules = optional["../partials/official-rules.html"] ?? "";
@@ -74,9 +75,9 @@ export function knowledge(): string {
   if (hit) return hit;
   const plans = subscriptionsReady();
   const parts = [
-    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, season), plans))))],
+    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, season), plans)))))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
-    ["POLICIES (cardbit.com/policies)", htmlToText(withTaxCopy(withPlanCopy(withSeasonCopy(policies, season), plans)))],
+    ["POLICIES (cardbit.com/policies)", htmlToText(withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(policies, season), plans))))],
     ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],
     waitlistOn()
       ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]

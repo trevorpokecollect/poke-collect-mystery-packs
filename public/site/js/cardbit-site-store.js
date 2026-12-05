@@ -186,7 +186,8 @@
   function rewardsNode(openingId, rewards, level, sparksOn) {
     const earnedXp = rewards?.xp || 0, earnedSparks = rewards?.sparks || 0;
     const orn = rewards?.ornament || null;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn) return null;
+    const guarantee = rewards?.guarantee || 0, welcome = !!rewards?.welcome;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -237,7 +238,30 @@
         }, 350);
       } else fill.style.width = pct(level) + '%';
     }
-    if (sparksOn || earnedSparks) {
+    // First Pack Guarantee (Dec 5 2026): the gap the server already added back as Bonus Cardbits.
+    if (guarantee) {
+      const g = el('a', 'cbpr-guarantee'); g.href = '/cardbits';
+      const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = window.cardbitAssets?.['bits-card-emblem.png'] || sparksIcon();
+      const text = el('div');
+      text.append(el('b', '', 'First Pack Guarantee: +' + fmt(guarantee) + ' Bonus Cardbits'), el('small', '', 'Your Cards Came In Under the Pack Price, So We Added the Difference to Your Balance.'));
+      g.append(icon, text);
+      row.append(g);
+    }
+    // Free Welcome Pack: free on us, plus the next step (the first paid pack is protected).
+    if (welcome) {
+      const w = el('div', 'cbpr-welcome');
+      const text = el('div');
+      text.append(el('b', '', 'Free Welcome Pack'), el('small', '', 'This One Was on Us. Your Cards Are in Your Vault: Keep Them, Ship Them or Sell Them Back.'));
+      w.append(text);
+      if (lastAccount?.firstPack) {
+        const go = el('a', 'cb-primary cbpr-welcome-go', 'Buy Your First Pack');
+        go.href = '/packs';
+        const note = el('small', 'cbpr-welcome-note', 'First Pack Guarantee: Cards Worth Less Than You Paid? We Add the Difference Back.');
+        w.append(go, note);
+      }
+      row.append(w);
+    }
+    if ((sparksOn || earnedSparks) && !welcome) {
       const sp = el('div', 'cbpr-sparks' + (earnedSparks ? '' : ' is-none'));
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = sparksIcon();
       const text = el('div');

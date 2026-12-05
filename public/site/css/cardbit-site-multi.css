@@ -114,3 +114,16 @@
   #cardbit-store .cbm-summary .cbm-stats small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #cardbit-store .cbm-summary .cbm-stats b{font-size:.98rem}
 }
+/* First Pack Guarantee line under the pack total (Dec 5 2026) */
+#cardbit-store .cbm-guarantee { margin:8px 0 0; padding:8px 10px; border-radius:10px; background:#0d2324; border:1px solid #1f6f73; color:#bfd6d7; font-size:13px; line-height:1.4; }
+#cardbit-store .cbm-guarantee b { color:#5ff0f2; margin-right:4px; }
+#cardbit-store .cbm-guarantee a { color:#bfd6d7; }
+/* Free Welcome Pack banner (Dec 5 2026, preview) */
+#cardbit-store .cbw-pack { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; max-width:1180px; margin:16px auto 0; padding:16px 20px; border-radius:16px; background:linear-gradient(120deg,#0d2a2c,#122437); border:1px solid #1f6f73; }
+#cardbit-store .cbw-pack-copy { flex:1 1 320px; }
+#cardbit-store .cbw-pack-kicker { margin:0 0 4px; color:#5ff0f2; font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; }
+#cardbit-store .cbw-pack h2 { margin:0 0 6px; font:800 22px/1.15 'Cardbit Outfit',system-ui,sans-serif; }
+#cardbit-store .cbw-pack p { margin:0; color:#bfd6d7; font-size:14px; line-height:1.45; }
+#cardbit-store .cbw-pack-err:empty { display:none; }
+#cardbit-store .cbw-pack-err { margin-top:6px !important; color:#ff9aa5 !important; }
+@media (max-width:700px) { #cardbit-store .cbw-pack { margin:12px 12px 0; padding:14px; } #cardbit-store .cbw-pack .cb-primary { width:100%; } }

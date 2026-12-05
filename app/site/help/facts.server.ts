@@ -1,6 +1,8 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
+import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
 import type { PrismaClient } from "@prisma/client";
@@ -40,6 +42,13 @@ export function siteFacts(plansOpen: boolean): string {
     `- 100 Cardbits = $1. Top-up packages: ${Object.entries(TOPUP_PACKAGES)
       .map(([bits, p]) => `$${n(p.cents / 100)} = ${n(Number(bits) + p.bonus)} Cardbits${p.bonus ? ` (${n(Number(bits))} + ${n(p.bonus)} bonus, ${Math.round((p.bonus / Number(bits)) * 100)}%)` : ""}`)
       .join("; ")}. Custom amounts: any whole-dollar amount from $${n(TOPUP_MIN_BITS / 100)} to $${n(topupMaxBits() / 100)} per purchase (type it in the Buy Cardbits window). Every purchase of $${n(TOPUP_BONUS_FROM_BITS / 100)} or more gets a ${Math.round(TOPUP_BONUS_RATE * 100)}% bonus (for example $1,000 = 105,000 Cardbits); under $${n(TOPUP_BONUS_FROM_BITS / 100)} has no bonus. Purchased Cardbits never expire and can't be cashed out; top-ups are final sale.`,
+    "- Buy & Open: on a pack page, a signed-in member without enough Cardbits sees a button like \"Buy & Open · $10\". It opens the Buy Cardbits window with the whole-dollar amount that covers the pack ($10 minimum) already picked; after the payment is confirmed the pack opens by itself (for several packs, the multi-pack confirm comes back). Extra Cardbits stay in the balance.",
+    ...(firstPackOn()
+      ? [`- First Pack Guarantee: the first paid pack opened after a member's first credited Cardbits purchase is protected. If the current Sell Back offers for the cards it delivered add up to less than the pack price, the difference is added right away as bonus Cardbits, up to ${n(firstPackCap())}. One pack only (the first after that purchase, even if it covered its price), once per person; not after a refund or chargeback, not when another account with the same payment card or checkout device already got it. Free packs don't count. A staff pack reversal takes the bonus back. Policies: cardbit.com/policies#first-pack.`]
+      : []),
+    ...(welcomePackOn()
+      ? [`- Welcome Pack: each new account can open one free pack. It's picked at random from the packs on sale and in stock (usually an everyday pack like Wildcard or Mystery, now and then a premium pack like Gold); there's no way to choose it. It shows as a "Your Free Pack Is Waiting" banner on the Packs page after signing in. The cards are the member's to keep, ship (normal shipping fees) or sell back. One per person and per internet connection. It doesn't use up the First Pack Guarantee. Policies: cardbit.com/policies#welcome-pack.`]
+      : []),
     "",
     "## Where Cardbit is available",
     `- Cardbit is for people 18 and older in the United States. Buying Cardbits, packs and singles, shipping and trades are available in every state and DC except ${list(states)} (the Excluded States). Anyone can browse from anywhere. Shipping is to U.S. addresses only, never to the Excluded States. If someone asks why a state is excluded, say the Terms list it as an Excluded State and support can answer more; don't guess a reason.`,

@@ -34,6 +34,7 @@ import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
+import { withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
 import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
@@ -437,7 +438,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady()))}
+    ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady())))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;

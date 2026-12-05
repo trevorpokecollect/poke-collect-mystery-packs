@@ -1,0 +1,125 @@
+// Free Welcome Pack (Trevor, Dec 5 2026, 2:54 PM CT): "a free pack on signup and it's a randomizer from any of the
+// packs, with the average being around $10 in value. The sell back is fine, I just think it's a good promo to get
+// people to sign up." PREVIEW: off unless SITE_WELCOME_PACK=on.
+//
+// Every account can open one free pack. The server picks the edition at random from every active, in-stock pack,
+// weighted so the average card value of a Welcome Pack is about SITE_WELCOME_PACK_TARGET Cardbits (default 1,000 =
+// $10). Weights follow each pool's live average value, so they adjust as pools change: cheaper packs come up more
+// often, Gold now and then. Then it is a normal fair draw from that pool, and the cards are ordinary vault cards
+// (keep, ship, sell back, trade).
+//
+// Recorded as an opening with priceBits 0 (demo=false): paid-pack counts (missions, Holiday Tree, Santa Hat, XP and
+// Sparks) already skip priceBits 0, and it never counts as the First Pack Guarantee's pack.
+//
+// One per person: once per account, and not when another account on the same internet connection already opened one
+// (shared IP in sign-in sessions).
+import { randomInt } from "node:crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { packEnded } from "../core/restock.server";
+import { priceKey } from "../core/stock.server";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+
+export function welcomePackOn(env: Record<string, string | undefined> = process.env) {
+  return (env.SITE_WELCOME_PACK ?? "off").trim().toLowerCase() === "on";
+}
+
+export function welcomeTarget(env: Record<string, string | undefined> = process.env) {
+  const n = Number(env.SITE_WELCOME_PACK_TARGET);
+  return Number.isSafeInteger(n) && n >= 100 && n <= 10_000 ? n : 1000;
+}
+
+const WELCOME = { priceBits: 0, demo: false } as const;
+
+/** Opening ids of this customer's Welcome Pack (normally zero or one). */
+export async function welcomeOpeningIds(db: Db, customerId: string) {
+  return (await db.siteOpening.findMany({ where: { customerId, ...WELCOME }, select: { id: true } })).map((o) => o.id);
+}
+
+/** Why this customer can't open a Welcome Pack now, or null when they can. */
+export async function welcomeBlock(db: Db, customerId: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
+  if (!welcomePackOn(env)) return "off";
+  if ((await welcomeOpeningIds(db, customerId)).length) return "used";
+  const ips = (await db.siteSession.findMany({ where: { customerId, ip: { not: null } }, select: { ip: true }, distinct: ["ip"], take: 20 })).map((s) => s.ip!);
+  if (ips.length) {
+    const others = (await db.siteSession.findMany({ where: { ip: { in: ips }, customerId: { not: customerId } }, select: { customerId: true }, distinct: ["customerId"], take: 200 })).map((s) => s.customerId);
+    if (others.length && (await db.siteOpening.count({ where: { customerId: { in: others }, ...WELCOME } }))) return "connection";
+  }
+  return null;
+}
+
+/**
+ * Weights over packs with average value v_i so the weighted average is the target: w_i ∝ exp(-λ·v_i), λ found by
+ * bisection (the most even mix that hits the target). Target at or above every pack: all weight on the dearest;
+ * at or below every pack: all on the cheapest.
+ */
+export function welcomeWeights(values: number[], target: number): number[] {
+  if (!values.length) return [];
+  const lo = Math.min(...values), hi = Math.max(...values);
+  if (hi - lo < 1e-9) return values.map(() => 1 / values.length);
+  if (target <= lo) return values.map((v) => (v === lo ? 1 : 0));
+  if (target >= hi) return values.map((v) => (v === hi ? 1 : 0));
+  const scale = hi - lo;
+  const mix = (lambda: number) => {
+    const raw = values.map((v) => Math.exp((-lambda * (v - lo)) / scale));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    return raw.map((r) => r / sum);
+  };
+  const mean = (w: number[]) => w.reduce((s, x, i) => s + x * values[i], 0);
+  let a = -60, b = 60; // mean falls as lambda rises
+  for (let i = 0; i < 80; i++) {
+    const m = (a + b) / 2;
+    if (mean(mix(m)) > target) a = m;
+    else b = m;
+  }
+  return mix((a + b) / 2);
+}
+
+/** Live candidates: active, not ended, and with at least one full pack left; value = pool average card value × cards per pack. */
+export async function welcomeCandidates(db: Db) {
+  const packs = await db.sitePack.findMany({ where: { active: true, priceBits: { gt: 0 } } });
+  const live = packs.filter((p) => !packEnded(p));
+  if (!live.length) return [];
+  // Pools are small, so read each pooled copy; a copy without its own retail falls back to the printing's SitePrice.
+  const copies = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: live.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
+  const keyOf = (c: { printingKey: string; condition: string }) => priceKey(c.printingKey, c.condition);
+  const missing = [...new Set(copies.filter((c) => c.retailBits == null).map(keyOf))];
+  const prices = missing.length ? await db.sitePrice.findMany({ where: { printingKey: { in: missing } }, select: { printingKey: true, retailBits: true } }) : [];
+  const priceOf = new Map(prices.map((p) => [p.printingKey, p.retailBits]));
+  const byPack = new Map<string, { n: number; sum: number; valued: number }>();
+  for (const c of copies) {
+    const b = byPack.get(c.packId!) ?? { n: 0, sum: 0, valued: 0 };
+    b.n++;
+    const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
+    if (v != null) { b.sum += v; b.valued++; }
+    byPack.set(c.packId!, b);
+  }
+  return live
+    .map((p) => {
+      const b = byPack.get(p.id);
+      const count = b?.n ?? 0;
+      const avg = b && b.valued ? b.sum / b.valued : null;
+      return { id: p.id, value: avg != null ? avg * p.cardsPerPack : null, enough: count >= p.cardsPerPack };
+    })
+    .filter((c): c is { id: string; value: number; enough: true } => c.enough && c.value != null && c.value > 0);
+}
+
+/** Pick the Welcome Pack's edition (pack id) at random, or null when nothing is in stock. */
+export async function pickWelcomePack(db: Db, env: Record<string, string | undefined> = process.env, rand: (n: number) => number = randomInt) {
+  const c = await welcomeCandidates(db);
+  if (!c.length) return null;
+  const w = welcomeWeights(c.map((x) => x.value), welcomeTarget(env));
+  const r = rand(1_000_000) / 1_000_000;
+  let acc = 0;
+  for (let i = 0; i < c.length; i++) {
+    acc += w[i];
+    if (r < acc) return c[i].id;
+  }
+  return c[c.length - 1].id;
+}
+
+const WELCOME_BLOCK = /\s*<!--welcome:start-->[\s\S]*?<!--welcome:end-->/g;
+/** How It Works / Policies / Ask Latch: the Welcome Pack terms show only while SITE_WELCOME_PACK is on. */
+export function withWelcomeCopy(html: string, on: boolean = welcomePackOn()) {
+  return on ? html.replace(/<!--welcome:(start|end)-->/g, "") : html.replace(WELCOME_BLOCK, "");
+}

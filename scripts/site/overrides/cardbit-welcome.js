@@ -52,13 +52,15 @@
             '<button type="button" class="cb-primary" data-cb-buy-cardbits>Buy Cardbits</button></section>';
           return;
         }
-        if (!account && total >= maxReward) { this.innerHTML = ''; return; }
+        // Home band removed (Trevor, Dec 5 2026: the free Welcome Pack leads now); My Account keeps it.
+        if (!account) { this.innerHTML = ''; return; }
         const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
         this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
           '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') + '</span></p>' +
           '<a class="cb-secondary" href="/welcome" data-cb-route="welcome">' + (total >= maxReward ? 'View' : started ? 'View Rewards' : 'Earn ' + (maxReward - total)) + '</a></section>';
         return;
       }
+      if (!account) { this.innerHTML = ''; return; } // Home band removed (Trevor, Dec 5 2026).
       const title = account || started ? 'Welcome Rewards' : 'Get Up to ' + maxReward + ' Free Cardbits';
       const items = channels.map(k => '<li><strong>' + methods[k].amount + '</strong><span>' + methods[k].name +
         (account && view.signedIn ? '<small>' + statusText(view[k]) + '</small>' : '') + '</span></li>').join('');

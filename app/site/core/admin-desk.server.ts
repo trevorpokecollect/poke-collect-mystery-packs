@@ -11,6 +11,7 @@
 // - Erase keeps transaction records (ledger, top-ups, shipments) as the Privacy Policy says, and
 //   removes the personal data that is not needed for them.
 import { reverseHolidayForOpening } from "../promos/holiday.server";
+import { reverseFirstPackForOpening } from "../promos/first-pack.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "./ledger.server";
 import { reverseOpeningRewards } from "../rewards/rewards.server";
@@ -119,6 +120,7 @@ export async function reversePack(db: PrismaClient, actor: string, input: { open
       await tx.siteOpening.update({ where: { id: o.id }, data: { reversedAt: new Date(), reversedBy: actor, reverseReason: reason, sealed: false } });
       await reverseOpeningRewards(tx, [o.id], `reversed by staff: ${reason}`.slice(0, 190));
       await reverseHolidayForOpening(tx, o.id, reason);
+      await reverseFirstPackForOpening(tx, o.id, reason);
       await tx.siteStaffAction.create({
         data: { action: "reverse_pack", actor, customerId: o.customerId, orderType: "PACK", orderRef: o.id, reason, requestId, detail: { refundedBits, copyIds: cards.map((c) => c.id) } },
       });

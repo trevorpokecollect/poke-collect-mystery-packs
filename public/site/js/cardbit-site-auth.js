@@ -244,7 +244,15 @@
   })();
   window.CardbitFromApp = FROM_APP;
   const appPay = path => { try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path }); return true; } catch { return false; } };
+  // Buy & Open (Dec 5 2026, Trevor approved "Buy This Pack $X"): opts.pack {title, count} names the pack(s) the shopper
+  // is short for, and opts.then runs once the payment is credited, so the pack opens without a second click.
+  let afterPaid = null, lastBuyOpts = {};
+  // Smallest whole-dollar top-up that covers `need` Cardbits ($10 minimum), in Cardbits (= cents).
+  const coverFor = need => Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil((Number(need) || 0) / 100) * 100));
+  const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   async function buy(amount, opts = {}) {
+    afterPaid = typeof opts.then === 'function' ? opts.then : null;
+    lastBuyOpts = opts;
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }
     if (IN_APP) {
       const need = Math.ceil(Number(opts.need) || 0);
@@ -540,6 +548,14 @@
         document.head.append(m);
         try { window.CardbitAds?.purchased(); } catch {}
       }
+      // Buy & Open: the pack the shopper paid for opens now (the server checks the balance and price again).
+      if (afterPaid) {
+        const run = afterPaid; afterPaid = null;
+        open('Opening Your Pack', head('Payment Received', 'Opening Your Pack…', num(last.bits) + ' Cardbits Added.', false) +
+          '<p class="cbx-loading" role="status"><span class="cbx-spin" aria-hidden="true"></span>Getting Your Pack Ready…</p>', 'cbx-buy');
+        setTimeout(() => { close(); try { run(); } catch (e) { console.error('[cardbit] buy & open', e); } }, 450);
+        return;
+      }
       open('Cardbits Added',
         head('All Set', num(last.bits) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
         '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
@@ -574,7 +590,13 @@
   // "Choose a Cardbits package."). Preselects the smallest package that covers it.
   async function buyClassic(amount, opts = {}) {
     const need = Math.ceil(Number(opts.need) || 0);
-    if (need > 0) {
+    const pack = need > 0 && opts.pack && opts.pack.title ? opts.pack : null;
+    if (pack) {
+      // Buy & Open: exactly the whole-dollar amount that covers the pack(s), shown as the price of the pack.
+      const cover = coverFor(need);
+      const fit = PACKAGES.find(p => p.bits === cover);
+      buyState = fit ? { amount: fit.bits, custom: false } : { amount: cover, custom: true };
+    } else if (need > 0) {
       const fit = PACKAGES.find(p => p.bits + p.bonus >= need);
       buyState = fit ? { amount: fit.bits, custom: false } : { amount: Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100)), custom: true };
     } else if (PACKAGES.some(p => p.bits === Number(amount))) buyState = { amount: Number(amount), custom: false };
@@ -590,16 +612,28 @@
       '<span class="cbx-pack-math">' + (p.bonus ? '+' + num(p.bonus) + ' Bonus' : 'Cardbits') + '</span>' +
       '<span class="cbx-pack-price">' + usd(p.cents) + '</span></label>').join('');
     const options = STATES.map(([c, n]) => '<option value="' + c + '"' + (billing.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+    const fp = firstPack();
+    const packName = pack ? (pack.count > 1 ? pack.count + ' ' + pack.title + ' Packs' : pack.title + ' Pack') : '';
+    const leftOver = pack ? buyState.amount - need : 0;
+    const packHead = pack
+      ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
+          (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
+          (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back in Bonus Cardbits (Up to ' + num(fp.capBits) + ').</span>' : ''), false)
+      : '';
     open('Buy Cardbits',
-      head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
-      '<form class="cbx-form" data-cbx-form="buy" novalidate><fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
+      packHead || head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
+      '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
+      (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
+      '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
       '<div class="cbx-custom' + (buyState.custom ? ' is-on' : '') + '"><label for="cbx-custom">Or Enter an Amount <small>($' + num(TOPUP_MIN / 100) + ' to $' + num(TOPUP_MAX / 100) + ', 5% Bonus From $' + num(BONUS_FROM / 100) + ')</small></label>' +
-      '<div class="cbx-custom-in"><span aria-hidden="true">$</span><input id="cbx-custom" name="custom" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="Custom" value="' + (buyState.custom ? buyState.amount / 100 : '') + '"' + (buyState.custom ? ' data-cbx-focus' : '') + '></div></div>' +
+      '<div class="cbx-custom-in"><span aria-hidden="true">$</span><input id="cbx-custom" name="custom" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="Custom" value="' + (buyState.custom ? buyState.amount / 100 : '') + '"' + (buyState.custom && !pack ? ' data-cbx-focus' : '') + '></div></div>' +
+      (pack ? '</details>' : '') +
       '<div class="cbx-total" data-cbx-total></div>' +
       '<div class="cbx-row"><div><label for="cbx-state">Billing State</label><select id="cbx-state" name="state" autocomplete="billing address-level1" required><option value="">Choose…</option>' + options + '</select></div>' +
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
       '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
-      errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>Continue to Payment</span></button></form>' +
+      errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>' + (pack ? 'Continue to Payment' : 'Continue to Payment') + '</span></button></form>' +
       '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a> · <a href="/gift-cards">Give a Gift Card</a></p>',
       'cbx-buy');
     updateTotal();
@@ -782,7 +816,7 @@
       else if (act === 'change-email') { e.preventDefault(); emailStep(); }
       else if (act === 'age-yes' || act === 'age-no') { e.preventDefault(); if (!busy) ageAnswer(t, act === 'age-yes'); }
       else if (act === 'reload') { e.preventDefault(); location.assign('/'); }
-      else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount); }
+      else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount, lastBuyOpts.pack ? lastBuyOpts : {}); }
       else if (act === 'preset' && sheetOpen()) { e.preventDefault(); if (!busy) { S.fresh = true; setAmount(Number(t.dataset.bits), ''); } }
       else if (act === 'key' && sheetOpen()) { e.preventDefault(); if (!busy) keypad(t.dataset.key); }
       else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy && S.method === 'card') { S.keypad = true; S.fresh = true; render(); } }
@@ -820,7 +854,7 @@
     }
   }, true);
 
-  window.CardbitSiteAuth = Object.freeze({ signIn, buy, close, claim: maybeClaim });
+  window.CardbitSiteAuth = Object.freeze({ signIn, buy, close, claim: maybeClaim, coverFor: need => coverFor(need) });
 
   // The storefront asks signed-out shoppers to sign in with its own small dialog that links to
   // /sign-in. Swap it straight for the sign-in window so it takes one click, not two.

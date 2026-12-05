@@ -349,6 +349,31 @@
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
 
+  /* SITE: Top Chases (Trevor, Dec 5 2026): the top chase still in each pack, with a quick buy right under it.
+     Amounts are the same Cardbits Sell Back offers the pack tiles show (no retail values). Open runs the normal
+     review; when the balance is short it becomes Buy & Open (pay the covering whole dollars, then the pack opens). */
+  function topChases() {
+    const items = shelfOrder().map(pack => ({pack, top: chaseCards(pack)[0]})).filter(x => x.top);
+    if (!items.length) return '';
+    const acct = account(), bal = Number(acct?.bits);
+    const cover = n => window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(n) : Math.max(1000, Math.ceil(n / 100) * 100);
+    return '<section class="cbtc" aria-labelledby="cbtc-title"><div class="cbtc-head"><h2 id="cbtc-title">Top Chases</h2><p>The Biggest Hit Still in Each Pack.</p></div><ul class="cbtc-list">'+
+      items.map(({pack, top}) => {
+        const card = top.card, src = safeImage(card.thumbnail) || artURL(card);
+        const tier = window.CardbitOpening?.tierFor(card), color = /^#[\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';
+        const offer = cardBuyback(card).amount;
+        const price = Number(pack.priceBits) || 0;
+        const short = acct && Number.isFinite(bal) && price > bal ? price - bal : 0;
+        const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Open'+(price ? ' · '+money(price) : '');
+        return '<li class="cbtc-item"'+(color ? ' style="--cbtc-tier:'+color+'"' : '')+'>'+
+          link('chase/'+enc(top.key), '<span class="cbtc-art">'+(src ? '<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'">' : icon('single',28))+'</span>'+
+            '<span class="cbtc-copy"><em>'+esc(packTitle(pack))+'</em><strong>'+esc(shortName(card))+'</strong><span class="cbtc-meta">'+tierMarkup(card)+'</span>'+
+            (offer ? '<span class="cbtc-offer">'+money(offer)+'</span>' : '')+'</span>', 'cbtc-card', 'aria-label="'+esc([cardName(card), packTitle(pack), tier?.name || ''].filter(Boolean).join(' · '))+'"')+
+          '<div class="cbtc-buy"><button type="button" class="cb-primary" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'">'+esc(label)+'</button>'+
+          '<button type="button" class="cb-secondary" data-cb-buy-cardbits>Buy Cardbits</button></div></li>';
+      }).join('')+'</ul></section>';
+  }
+
   function pullFeed() {
     if (!site() && (root.dataset.mode !== 'demo' || !(inBrowser() || isDemoShopper()))) return '';
     return '<section class="cb-pull-feed" aria-labelledby="cb-feed-title"><div class="cb-feed-heading">'+
@@ -857,8 +882,8 @@
     const counter = shelfOrder();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
-    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE */(site() ? pullFeed()+promoStrip() : '')+
-      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+
+    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Top Chases first, Live Pulls under the packs (Trevor, Dec 5 2026) */(site() ? topChases()+promoStrip() : '')+
+      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1711,9 +1736,9 @@
     const balance=Number(account().bits);
     const price=(action==='open'||action==='buy')?Number(item.priceBits):0;
     if(price>balance&&!retry){
-      if(isDemoShopper()){closeDialog();navigate('cardbits');return;}
+      if(isDemoShopper()&&!(site()&&window.CardbitSiteAuth?.buy)){closeDialog();navigate('cardbits');return;} /* SITE: Buy & Open window instead of the Cardbits page (Dec 5 2026) */
       const short=price-balance;
-      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short,{need:short}); return; } // Buy Cardbits window, not the package-only checkout page (Dec 4 2026)
+      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' ? {need:short,pack:{title:packTitle(item),count:1},then:()=>{pendingAction={action,id,amount};submitAction();}} : {need:short}); return; } // Buy Cardbits window (Dec 4 2026); Buy & Open: pays for exactly this pack, then opens it (Dec 5 2026)
       pendingAction={action:'topup',amount:short,returnTo:{action,id}};
       modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add '+money(short)+'?</h2><p>This Selection Costs '+money(price)+'. Your balance is '+money(balance)+'. Add the difference and then confirm the purchase.</p>'+facts([['Add Cardbits','+'+money(short)],['Balance After',money(balance+short)]])+demoPayment(short)+confirmRow('Add Cardbits'));return;
     }

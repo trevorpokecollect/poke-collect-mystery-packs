@@ -600,6 +600,12 @@ const PROMO_STRIP = JSON.parse(readFileSync(join(here, 'patches/promo-strip.json
 // Buy Cardbits one-tap sheet (Dec 5 2026, iPhone app only per Trevor): Privacy notes for wallet billing details + state from the connection.
 const APPLE_PAY_SHEET = JSON.parse(readFileSync(join(here, 'patches/apple-pay-sheet.json'), 'utf8'));
 for (const name of ['policies.html']) PAGE_COPY[name].push(...APPLE_PAY_SHEET[name]);
+// Buy & Open + First Pack Guarantee (Dec 5 2026): single pack Buy & Open hand-off, How It Works + Policies copy.
+const FIRST_PACK = JSON.parse(readFileSync(join(here, 'patches/first-pack.json'), 'utf8'));
+for (const name of Object.keys(FIRST_PACK)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_PACK[name]);
+// Home: Top Chases with quick buy on top, Live Pulls under the packs (Trevor, Dec 5 2026).
+const HOME_CHASES = JSON.parse(readFileSync(join(here, 'patches/home-chases.json'), 'utf8'));
+(PATCHES['cardbit-storefront.js'] ||= []).push(...HOME_CHASES['cardbit-storefront.js']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

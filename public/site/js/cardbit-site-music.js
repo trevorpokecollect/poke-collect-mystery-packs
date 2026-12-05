@@ -168,18 +168,20 @@
     box.classList.toggle('is-on', P.on);
   }
 
-  // Home page panel, after the pack shelf. The storefront redraws the page on its own, so keep putting it back.
+  // Home page panel at the bottom of the page, under Shop Singles (Trevor, Dec 5 2026; was after the pack shelf).
+  // The storefront redraws the page on its own, so keep putting it back.
   function homePanel() {
     if (location.pathname !== '/') return null;
     const shelf = document.getElementById('cb-pack-counter'); if (!shelf) return null;
+    const stack = shelf.parentElement;
     let box = document.querySelector('.cbm-home');
-    if (box && box.previousElementSibling === shelf) return box;
+    if (box && box.parentElement === stack && !box.nextElementSibling) return box;
     box?.remove();
     box = document.createElement('section');
     box.className = 'cbm-home'; box.setAttribute('aria-labelledby', 'cbm-home-h');
     box.innerHTML = `<div class="cbm-home-copy"><span class="cbm-badge" aria-hidden="true">${NOTE}</span><div><h2 id="cbm-home-h">Game Music</h2>
       <p>Play our original 8-bit songs while you browse. Pick a favorite or shuffle them all.</p></div></div><div class="cbm-box">${controlsHtml('cbm-home')}</div>`;
-    wire(box); shelf.after(box); syncBox(box);
+    wire(box); stack.append(box); syncBox(box);
     return box;
   }
   // Floating note button on every page while music is on.
