@@ -69,6 +69,12 @@
   }
   const loadCat = () => { try { const h = location.hash.slice(1); if (CATS.some(c => c.id === h)) return h; return localStorage.getItem('cbms-cat') || 'missions'; } catch (e) { return 'missions'; } };
   let cat = 'missions', caseFilter = 'all';
+  // Shorter Rewards page (Trevor, Dec 5 2026): each mission group shows its first few, the rest behind Show More.
+  const narrow = () => { try { return matchMedia('(max-width:760px)').matches; } catch (e) { return false; } };
+  const openGroups = new Set();
+  let GROUP_SHOW = 3, CASE_SHOW = 10;
+  const sizeGroups = () => { GROUP_SHOW = narrow() ? 2 : 3; CASE_SHOW = narrow() ? 8 : 10; };
+  sizeGroups();
   function catCounts(c) {
     const list = c.id === 'badges' ? data.missions : data.missions.filter(m => c.groups.includes(m.group));
     const extra = c.id === 'missions' && data.period ? data.period.missions.filter(m => m.state === 'ready').length : 0;
@@ -111,9 +117,11 @@
     const groups = c.groups.map(g => {
       const list = visible(all.filter(m => m.group === g).sort((a, b) => a.goal - b.goal));
       if (!list.length) return '';
+      const open = openGroups.has(g), cut = !open && list.length > GROUP_SHOW + 1;
+      const more = list.length > GROUP_SHOW + 1 ? '<button type="button" class="cbms-more" data-more-group="' + esc(g) + '" aria-expanded="' + open + '">' + (open ? 'Show Less' : 'Show ' + (list.length - GROUP_SHOW) + ' More') + '</button>' : '';
       return '<div class="cbms-group"><h3>' + esc(GROUP_LABEL[g] || g) + (g === 'Pokédex' || g === 'Collections' || g === 'Regions' ? ' <a class="cbms-link" href="/pokedex">Open My Pokédex</a>' : '') + '</h3>' +
         (g === 'Follow' ? '<p class="cbms-note">We can’t check these, so tapping Follow or Join completes the mission. XP and a badge only.</p>' : '') +
-        '<ul class="cbms-list">' + list.map(missionRow).join('') + '</ul></div>';
+        '<ul class="cbms-list">' + (cut ? list.slice(0, GROUP_SHOW) : list).map(missionRow).join('') + '</ul>' + more + '</div>';
     }).join('');
     const earned = all.filter(m => m.state === 'claimed').sort((a, b) => Date.parse(b.claimedAt || 0) - Date.parse(a.claimedAt || 0));
     return (c.id === 'missions' ? periodPanel() : '') + (groups || '<p class="cbr-muted">You’ve Finished Everything Here. More Coming Soon.</p>') +
@@ -123,7 +131,10 @@
     const shown = m => caseFilter === 'all' || (caseFilter === 'earned' ? m.state === 'claimed' : m.state !== 'claimed');
     const rows = GROUPS.map(g => {
       const list = data.missions.filter(m => m.group === g && shown(m));
-      return list.length ? '<div class="bcase-row"><h3>' + esc(GROUP_LABEL[g] || g) + '</h3><ul class="bcase-grid">' + list.map(m => caseSlot(m)).join('') + '</ul></div>' : '';
+      if (!list.length) return '';
+      const key = 'case:' + g, open = openGroups.has(key), cut = !open && list.length > CASE_SHOW + 2;
+      const more = list.length > CASE_SHOW + 2 ? '<button type="button" class="cbms-more" data-more-group="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show Less' : 'Show All ' + list.length) + '</button>' : '';
+      return '<div class="bcase-row"><h3>' + esc(GROUP_LABEL[g] || g) + '</h3><ul class="bcase-grid">' + (cut ? list.slice(0, CASE_SHOW) : list).map(m => caseSlot(m)).join('') + '</ul>' + more + '</div>';
     }).join('');
     const seg = '<div class="dx-seg cbms-seg" role="group" aria-label="Show Badges">' + [['all', 'All'], ['earned', 'Earned'], ['locked', 'Not Yet']].map(([v, l]) => '<button type="button" data-case="' + v + '" aria-pressed="' + (caseFilter === v) + '">' + l + '</button>').join('') + '</div>';
     return seg + (rows ? '<div class="bcase">' + rows + '</div>' : '<p class="cbr-muted">' + (caseFilter === 'earned' ? 'No Badges Yet. Finish a Mission or Achievement to Earn Your First.' : 'You’ve Earned Every Badge!') + '</p>');
@@ -175,8 +186,8 @@
   // ---- /rewards: Invite Friends (F6) ----
   async function mountInvite(after) {
     let v;
-    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
-    if (!v.on) return;
+    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; v = await r.json(); } catch (e) { return false; }
+    if (!v.on) return false;
     const sec = document.createElement('section');
     sec.id = 'invite'; sec.className = 'cbr-card cbms cbms-invite'; sec.setAttribute('aria-labelledby', 'rw-invite');
     sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-invite">Invite Friends, Get ' + fmt(v.bits) + ' Cardbits Each</h2>' +
@@ -194,7 +205,7 @@
         try { await navigator.share({ title: 'Cardbit', text: 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:', url: v.link }); } catch (err) { /* closed */ }
       }
     });
-    if (location.hash === '#invite') sec.scrollIntoView({ block: 'start' });
+    return true;
   }
 
   // ---- /pokedex ----
@@ -297,6 +308,100 @@
       '<section class="dx-sec" aria-labelledby="dx-cols"><div class="dx-sec-head"><div><h2 id="dx-cols">Themed Collections</h2><p class="cbr-muted">Short collections you can actually finish. Any card of each Pokémon counts.</p></div></div><ul class="dx-cols">' + cols + '</ul></section>' + list;
   }
 
+
+  // ---- /rewards: one section at a time (Trevor, Dec 5 2026: "this entire page is getting really long") ----
+  // Level + streak stay on top; a section bar below them shows Daily Spins, Missions & Badges, Customize,
+  // Invite Friends or How to Earn XP. The sections stay where cardbit-rewards.js and cardbit-site-pass.js
+  // draw them; data-rw-view on [data-rw-content] picks which one shows (CSS in cardbit-site-missions.css).
+  // Old links keep working: #missions/#achievements/#badges, #invite and ?tab=emote open their section.
+  const VIEWS = [
+    { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins' },
+    { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions' },
+    { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize' },
+    { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite' },
+    { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]' },
+  ];
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
+  let viewRoot = null, viewBar = null;
+  const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function wantedView() {
+    const h = location.hash.slice(1);
+    if (HASH_VIEW[h]) return HASH_VIEW[h];
+    try { if (new URLSearchParams(location.search).get('tab')) return 'look'; } catch (e) { /* old browser */ }
+    return 'spins';
+  }
+  function markSections() { for (const v of VIEWS) viewRoot.querySelector(v.sel)?.setAttribute('data-rw-sec', v.id); }
+  function paintViews() {
+    if (!viewBar) return;
+    markSections();
+    const left = Number((document.querySelector('[data-rw-left]')?.textContent || '').replace(/\D/g, '')) || 0;
+    const ready = data ? CATS.slice(0, 2).reduce((n, c) => n + catCounts(c).ready, 0) : 0;
+    const keep = document.activeElement && viewBar.contains(document.activeElement) ? document.activeElement.dataset.view : null;
+    viewBar.innerHTML = VIEWS.filter(v => viewRoot.querySelector('[data-rw-sec="' + v.id + '"]')).map(v => {
+      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : 0;
+      const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
+      const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
+      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '>' + name + tag + '</button>';
+    }).join('');
+    if (keep) viewBar.querySelector('[data-view="' + keep + '"]')?.focus({ preventScroll: true });
+  }
+  function showView(id, opts) {
+    const o = opts || {};
+    markSections();
+    if (!viewRoot.querySelector('[data-rw-sec="' + id + '"]')) id = 'spins';
+    viewRoot.dataset.rwView = id;
+    paintViews();
+    if (o.remember) {
+      const v = VIEWS.find(x => x.id === id), h = v.hash || id;
+      const keepCat = id === 'missions' && ['#achievements', '#badges'].includes(location.hash);
+      try { if (!keepCat) history.replaceState(history.state, '', location.pathname + location.search + '#' + h); } catch (e) { /* file:// */ }
+    }
+    if (o.scroll) {
+      const sec = viewRoot.querySelector('[data-rw-sec="' + id + '"]'), head = sec && sec.querySelector('h2');
+      if (!sec) return;
+      const target = o.scroll === 'bar' ? viewBar : sec;
+      if (target.getBoundingClientRect().top < 0 || target.getBoundingClientRect().top > innerHeight * 0.6) target.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
+      if (o.focus && head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+    }
+  }
+  function setupViews(content) {
+    if (viewRoot || !content.querySelector('.cbr-spins')) return;
+    viewRoot = content;
+    markSections();
+    viewRoot.dataset.rwView = wantedView() === 'invite' ? 'invite' : 'spins';
+    viewBar = document.createElement('nav');
+    viewBar.className = 'cbrv-bar';
+    viewBar.setAttribute('aria-label', 'Rewards Sections');
+    (content.querySelector('.cbr-top') || content.firstElementChild).after(viewBar);
+    showView(wantedView() === 'invite' ? 'spins' : wantedView());
+    if (wantedView() === 'invite') viewRoot.dataset.rwView = 'invite'; // the invite card loads a moment later
+    viewBar.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) showView(b.dataset.view, { remember: true, scroll: 'bar' }); });
+    viewBar.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const bs = [...viewBar.querySelectorAll('[data-view]')], i = bs.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault(); bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus();
+    });
+    // Customize button above the profile card (Trevor, Dec 5 2026: "hard to find where you can customize your character").
+    const tabs = document.querySelector('.cbr-tabs');
+    if (tabs && !document.querySelector('.cbrv-custom')) {
+      const row = document.createElement('div');
+      row.className = 'cbrv-toprow';
+      tabs.before(row); row.append(tabs);
+      const btn = document.createElement('a');
+      btn.className = 'cbrv-custom'; btn.href = '#customize';
+      btn.innerHTML = PAINT_SVG + '<span>Customize<span class="cbrv-long"> Your Look</span></span>';
+      btn.addEventListener('click', e => { e.preventDefault(); showView('look', { remember: true, scroll: 'section', focus: true }); });
+      row.append(btn);
+    }
+    // The avatar on the level card opens Customize too (cardbit-rewards.js then scrolls to it).
+    document.querySelector('[data-rw-open-icons]')?.addEventListener('click', () => showView('look', { remember: true }), true);
+    addEventListener('hashchange', () => { const h = location.hash.slice(1); if (HASH_VIEW[h]) showView(HASH_VIEW[h], { scroll: 'section' }); });
+    const left = document.querySelector('[data-rw-left]');
+    if (left && window.MutationObserver) new MutationObserver(() => paintViews()).observe(left, { childList: true, characterData: true, subtree: true });
+  }
+
   async function start() {
     const dexRoot = document.querySelector('[data-pokedex]');
     if (dexRoot) {
@@ -323,13 +428,17 @@
     }
     const sec = mountRewards();
     if (!sec) return;
+    setupViews(sec.parentElement);
     sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">Loading Missions…</p>';
     try { await load(); } catch (e) { sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">We Couldn’t Load Missions. Refresh to Try Again.</p>'; return; }
     cat = loadCat();
-    const draw = note => renderRewards(sec, note);
+    const draw = note => { renderRewards(sec, note); paintViews(); };
     draw();
-    mountInvite(sec);
+    paintViews();
+    mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
     sec.addEventListener('click', e => {
+      const mg = e.target.closest('[data-more-group]');
+      if (mg) { const g = mg.dataset.moreGroup; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); draw(); sec.querySelector('[data-more-group="' + CSS.escape(g) + '"]')?.focus({ preventScroll: true }); return; }
       const t = e.target.closest('[data-cat]');
       if (t) { cat = t.dataset.cat; try { localStorage.setItem('cbms-cat', cat); } catch (err) { /* private mode */ } draw(); sec.querySelector('[data-cat="' + cat + '"]')?.focus(); return; }
       const f = e.target.closest('[data-case]');
@@ -349,6 +458,6 @@
     if (e.detail && e.detail.source === 'page') return;
     const sec = document.getElementById('missions'), dex = document.querySelector('[data-pokedex]');
     if (!data || (!sec && !dex)) return;
-    load().then(() => { if (dex) renderDex(dex, { view: 'mine', q: '', note: '', gen: 0 }); else if (sec) renderRewards(sec, ''); }).catch(() => {});
+    load().then(() => { if (dex) renderDex(dex, { view: 'mine', q: '', note: '', gen: 0 }); else if (sec) { renderRewards(sec, ''); paintViews(); } }).catch(() => {});
   });
 })();
