@@ -249,11 +249,17 @@ dialog.cbws { height:min(800px,100dvh); }
   #cardbit-store .cb-edition-name button.cb-tile-buy.cb-tile-price { padding:5px 10px 5px 11px; font-size:14px; gap:6px; }
   #cardbit-store .cb-edition-name button.cb-tile-buy.cb-tile-price .cb-tile-buy-word { padding-right:6px; }
 }
-/* Wider screens: the full pack name gets its own line and the Buy pill sits under it (as the price did). Phones: one
-   row, and the word "Edition" drops so the name fits beside the pill. */
-@media (min-width:601px) {
-  #cardbit-store .cb-edition-buy { flex-wrap:wrap; row-gap:10px; }
-  #cardbit-store .cb-edition-buy .cb-edition-link { flex:1 0 100%; }
-  #cardbit-store .cb-edition-name button.cb-tile-buy.cb-tile-price { margin-left:0; }
-}
+/* One row everywhere (Trevor, Dec 5 2026): pack name, then the Buy pill on the right. The arrow goes, and on narrow
+   cards the word "Edition" drops so the name fits beside the pill. */
+#cardbit-store .cb-pack-tile:has(.cb-edition-buy) { container-type:inline-size; }
+#cardbit-store .cb-pack-tile .cb-edition-name.cb-edition-buy { flex-wrap:nowrap !important; }
+#cardbit-store .cb-edition-buy .cb-edition-link { flex:1 1 auto; min-width:0; }
+#cardbit-store .cb-edition-buy .cb-tile-head svg { display:none; }
+@container (max-width:420px) { #cardbit-store .cb-edition-buy .cb-ed-word { display:none; } }
 @media (max-width:600px) { #cardbit-store .cb-edition-buy .cb-ed-word { display:none; } }
+/* Results: the Free Welcome Pack note is a compact chip, not a full-width banner (Trevor, Dec 5 2026). */
+.cbpr-welcome { flex:0 1 auto !important; grid-column:auto !important; padding:8px 14px !important; gap:8px 12px !important; }
+.cbpr-welcome > div { flex:0 1 auto !important; display:flex; align-items:baseline; gap:8px; }
+.cbpr-welcome b { font-size:16px !important; white-space:nowrap; }
+.cbpr-welcome small { margin:0 !important; white-space:nowrap; }
+.cbpr-welcome .cbpr-welcome-note { white-space:normal; }

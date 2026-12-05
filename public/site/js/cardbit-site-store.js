@@ -243,7 +243,7 @@
       const g = el('a', 'cbpr-guarantee'); g.href = '/cardbits';
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = window.cardbitAssets?.['bits-card-emblem.png'] || sparksIcon();
       const text = el('div');
-      text.append(el('b', '', 'First Pack Guarantee: +' + fmt(guarantee) + ' Bonus Cardbits'), el('small', '', 'Your Cards Came In Under the Pack Price, So We Added the Difference to Your Balance.'));
+      text.append(el('b', '', 'First Pack Guarantee: +' + fmt(guarantee) + ' Bonus Cardbits'), el('small', '', 'Under the Pack Price, So We Added the Difference'));
       g.append(icon, text);
       row.append(g);
     }
@@ -251,12 +251,12 @@
     if (welcome) {
       const w = el('div', 'cbpr-welcome');
       const text = el('div');
-      text.append(el('b', '', 'Free Welcome Pack'), el('small', '', 'This One Was on Us. Your Cards Are in Your Vault: Keep Them, Ship Them or Sell Them Back.'));
+      text.append(el('b', '', 'Free Welcome Pack'), el('small', '', 'On Us'));
       w.append(text);
       if (lastAccount?.firstPack) {
         const go = el('a', 'cb-primary cbpr-welcome-go', 'Buy Your First Pack');
         go.href = '/packs';
-        const note = el('small', 'cbpr-welcome-note', 'First Pack Guarantee: Cards Worth Less Than You Paid? We Add the Difference Back.');
+        const note = el('small', 'cbpr-welcome-note', 'Protected by the First Pack Guarantee');
         w.append(go, note);
       }
       row.append(w);
