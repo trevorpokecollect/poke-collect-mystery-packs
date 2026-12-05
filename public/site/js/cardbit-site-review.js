@@ -79,7 +79,12 @@
     card = document.createElement('div');
     card.className = 'cbrv-card'; card.dataset.key = ask.key;
     card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'Review Cardbit');
-    card.innerHTML = '<span class="cbrv-star">' + STAR + '</span><div class="cbrv-text"><strong>' + esc(c.h) + '</strong><span>' + esc(c.p) + '</span>' +
+    // Official Trustpilot logo + five official empty (0-star) stars, all one link to the review page. Empty on purpose:
+    // filled 5 stars would read as our rating (Trustpilot brand rules: no static star-rating images, ratings must be accurate).
+    const stars = '<a class="cbrv-tp" href="' + esc(ask.reviewUrl) + '" target="_blank" rel="noopener" data-cbrv-go aria-label="Rate Cardbit on Trustpilot (opens in a new tab)">' +
+      '<img class="cbrv-tp-logo" src="/site/assets/trustpilot-logo-white.svg" alt="Trustpilot" width="92" height="23">' +
+      '<span class="cbrv-tp-stars" aria-hidden="true">' + '<img src="/site/assets/email/tp-star-empty.png" alt="" width="24" height="24">'.repeat(5) + '</span></a>';
+    card.innerHTML = '<span class="cbrv-star">' + STAR + '</span><div class="cbrv-text"><strong>' + esc(c.h) + '</strong><span>' + esc(c.p) + '</span>' + stars +
       '<div class="cbrv-actions"><a class="cbrv-btn" href="' + esc(ask.reviewUrl) + '" target="_blank" rel="noopener" data-cbrv-go>Write A Review</a>' +
       '<button type="button" class="cbrv-later" data-cbrv-later>Not Now</button></div></div>' +
       '<button type="button" class="cbrv-x" data-cbrv-later aria-label="Dismiss">×</button>';

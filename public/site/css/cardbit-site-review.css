@@ -4,6 +4,11 @@
 .cbrv-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .cbrv-text strong { font:800 16px/1.2 'Cardbit Outfit','Outfit',system-ui,sans-serif; }
 .cbrv-text > span { color:#b9c7c9; font-size:13.5px; }
+.cbrv-tp { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; padding:8px 10px; border-radius:10px; background:#0f2a2b; text-decoration:none !important; }
+.cbrv-tp:hover { background:#123536; }
+.cbrv-tp-logo { display:block; height:23px; width:auto; }
+.cbrv-tp-stars { display:flex; gap:3px; }
+.cbrv-tp-stars img { display:block; width:24px; height:24px; }
 .cbrv-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:8px; }
 .cbrv-btn { display:inline-flex; align-items:center; min-height:38px; padding:8px 14px; border-radius:999px; background:#00e6e1; color:#062022 !important; font:800 13.5px/1 'Cardbit Outfit','Outfit',system-ui,sans-serif; text-decoration:none !important; }
 .cbrv-btn:hover { background:#3ff0ec; }
