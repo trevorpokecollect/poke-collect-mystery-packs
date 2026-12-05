@@ -164,7 +164,7 @@ export function partnersPage(): string {
   const pc = PC_ON_WHATNOT;
   // Whatnot Welcome Bonus (Dec 4 2026): Bonus Cardbits for a first purchase from Poke-Collect on Whatnot, claimed on /whatnot-bonus.
   const bonus = whatnotBonusOn()
-    ? `<div class="cbpt-bonus" id="whatnot-bonus"><p class="amt">+${WHATNOT_BONUS_BITS.toLocaleString("en-US")}<small>Bonus Cardbits</small></p><div><h3>Whatnot Welcome Bonus</h3><p>Use your $25 credit on any purchase from Poke-Collect's Whatnot shop or live shows, then send us your Whatnot username and order number. We'll add ${WHATNOT_BONUS_BITS.toLocaleString("en-US")} Bonus Cardbits to your Cardbit account.</p></div><a class="cbpt-btn cbpt-btn--ap" href="/whatnot-bonus">Claim Your Bonus</a></div>`
+    ? `<div class="cbpt-bonus" id="whatnot-bonus"><p class="amt">+${WHATNOT_BONUS_BITS.toLocaleString("en-US")}<small>Bonus Cardbits</small></p><div><h3>Whatnot Welcome Bonus</h3><p>Use your $25 credit on any purchase from Poke-Collect's Whatnot Shop, then send us your Whatnot username and order number. We'll add ${WHATNOT_BONUS_BITS.toLocaleString("en-US")} Bonus Cardbits to your Cardbit account.</p></div><a class="cbpt-btn cbpt-btn--ap" href="/whatnot-bonus">Claim Your Bonus</a></div>`
     : "";
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader("partners")}
 <style>${CSS}</style>

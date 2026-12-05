@@ -1,5 +1,5 @@
 // Whatnot Welcome Bonus claim page (Trevor, Dec 4 2026): cardbit.com/whatnot-bonus.
-// 1) Join Whatnot with Poke-Collect's invite link ($25 new-buyer credit). 2) Buy anything from Poke-Collect on Whatnot.
+// 1) Join Whatnot with Poke-Collect's invite link ($25 new-buyer credit). 2) Buy anything from Poke-Collect's Whatnot Shop.
 // 3) Enter your Whatnot username and order number here. Staff check it against Poke-Collect's Whatnot sales and add
 // 2,000 Bonus Cardbits. Rules and staff tools: app/site/promos/whatnot-bonus.server.ts.
 // 404 unless CARDBIT_SITE=on; the waitlist gate applies like every other page.
@@ -67,17 +67,17 @@ input[aria-invalid=true],select[aria-invalid=true]{border-color:#ff8a8a}
 
 const steps = `<ol class="wb-steps">
   <li><b>Join Whatnot With Poke-Collect's Link</b><span>New Whatnot buyers get $25 to spend. Use the link below so your account counts.</span></li>
-  <li><b>Buy From Poke-Collect on Whatnot</b><span>Any purchase from Poke-Collect's Whatnot shop or live shows, using your $25 credit.</span></li>
+  <li><b>Buy From Poke-Collect's Whatnot Shop</b><span>Any purchase from Poke-Collect's Whatnot Shop, using your $25 credit.</span></li>
   <li><b>Claim Here</b><span>Enter your Whatnot username and order number. We check it against Poke-Collect's Whatnot sales and add ${num(WHATNOT_BONUS_BITS)} Bonus Cardbits.</span></li>
 </ol>
 <div class="wb-links"><a class="wb-btn" href="${WHATNOT_INVITE}"${NEW_TAB}>Get $25 on Whatnot${sr("opens whatnot.com in a new tab")}</a><a class="wb-btn ghost" href="${PC_WHATNOT}"${NEW_TAB}>Poke-Collect's Whatnot Shop${sr("opens whatnot.com in a new tab")}</a></div>`;
 
 const rules = `<ul class="wb-rules">
-  <li>For new Whatnot buyers who sign up with Poke-Collect's link and buy from Poke-Collect on Whatnot (not other sellers).</li>
+  <li>For new Whatnot buyers who sign up with Poke-Collect's link and buy from Poke-Collect's Whatnot Shop (not other sellers).</li>
   <li>One bonus per Cardbit account, per Whatnot account and per order. 18+, US only, not available in ${EXCLUDED_STATES.join(", ")}.</li>
   <li>Staff check claims by hand, usually within 2 business days. A canceled or refunded Whatnot order doesn't qualify, and a bonus can be taken back if it was.</li>
   <li>Bonus Cardbits are promotional: no cash value, can't be transferred, and show as a bonus in your history. <a href="/policies#terms">Terms</a></li>
-  <li>Cardbit isn't affiliated with or endorsed by Whatnot. Cardbit doesn't sell or stream on Whatnot; the shop and shows are Poke-Collect's.</li>
+  <li>Cardbit isn't affiliated with or endorsed by Whatnot. Cardbit doesn't sell or stream on Whatnot; the Whatnot Shop is Poke-Collect's.</li>
 </ul>`;
 
 type Form = { username: string; orderNumber: string; state: string };

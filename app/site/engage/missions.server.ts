@@ -151,7 +151,7 @@ export const MISSIONS: Mission[] = [
   M("Community", "discord-link", "Linked Up", "Link your Discord account from My Account.", "discord", 1, 15, 0),
   // Whatnot Welcome Bonus (Dec 4 2026): staff-approved claim on /whatnot-bonus (Poke-Collect's Whatnot shop and link).
   // The 2,000 Bonus Cardbits come with the approval; the mission adds XP and the badge.
-  M("Shop", "whatnot-bonus", "Whatnot Welcome", "Join Whatnot with Poke-Collect's link, buy from Poke-Collect on Whatnot, then claim 2,000 Bonus Cardbits.", "whatnot", 1, 25, 0, "Whatnot Welcome", { go: { href: "/whatnot-bonus", label: "Get Started" } }),
+  M("Shop", "whatnot-bonus", "Whatnot Welcome", "Join Whatnot with Poke-Collect's link, buy from Poke-Collect's Whatnot Shop, then claim 2,000 Bonus Cardbits.", "whatnot", 1, 25, 0, "Whatnot Welcome", { go: { href: "/whatnot-bonus", label: "Get Started" } }),
   // Click-only (Trevor: outside actions can't be verified): opening the link completes the mission.
   M("Follow", "follow-instagram", "Insta Fan", "Follow Cardbit on Instagram.", "click", 1, 10, 0, "Insta Fan", { href: "https://www.instagram.com/cardbitshop" }),
   M("Follow", "follow-facebook", "Facebook Fan", "Follow Cardbit on Facebook.", "click", 1, 10, 0, "Facebook Fan", { href: "https://www.facebook.com/cardbitshop" }),

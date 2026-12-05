@@ -678,8 +678,8 @@
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},
       /* SITE */...(site() && root.dataset.whatnotBonus ? [{name:'Whatnot Welcome Bonus', kind:'whatnot', html:
-        '<div class="cbh-copy"><p class="cbh-kicker">Poke-Collect on Whatnot</p><h2>Get <span class="cbh-count" data-count-to="2000">2,000</span> Bonus Cardbits</h2>'+
-        '<p>Join Whatnot With Poke-Collect\'s $25 Invite, Buy Anything From Poke-Collect, Then Claim Your Bonus Here.</p>'+
+        '<div class="cbh-copy"><p class="cbh-kicker">Poke-Collect\'s Whatnot Shop</p><h2>Get <span class="cbh-count" data-count-to="2000">2,000</span> Bonus Cardbits</h2>'+
+        '<p>Join Whatnot With Poke-Collect\'s $25 Invite, Buy Anything From Poke-Collect\'s Whatnot Shop, Then Claim Your Bonus Here.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="'+esc(root.dataset.whatnotBonus)+'">Claim Your Bonus'+icon('arrow',17)+'</a></div>'+
         '<p class="cbh-fine">New Whatnot Buyers. One Per Account. 18+. Staff Confirm Each Order.</p></div>'}] : []),
       {name:'Daily 10,000 Cardbits Giveaway', kind:'giveaway', html:
