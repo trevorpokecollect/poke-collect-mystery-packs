@@ -146,7 +146,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbs-get{display:inline-flex;align-items:center;gap:6px}
 #cardbit-store .cbs-get img{width:18px;height:20px;object-fit:contain}
 #cardbit-store .cbs-opens{min-height:20px;margin:6px 0 0;text-align:center;font-size:13px;color:var(--cb-gold,#73e6dc)}
-#cardbit-store .cbs-opens em{font-style:normal;font-weight:700;color:#ffb65c;margin-left:4px}
+#cardbit-store .cbs-opens em{font-style:normal;font-weight:700;color:#ffb65c}
 #cardbit-store .cbs-opens em.cbs-hint{font-weight:400;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbs-tax{display:flex;justify-content:center;gap:16px;margin:4px 0 0;font-size:12px;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbs-tax[hidden]{display:none}

@@ -133,7 +133,6 @@
     // Only N Left / Just Restocked chips on pack tiles (cardbit-site-events.js), from the same live pool counts.
     if (Array.isArray(state.packs)) window.CardbitPackStock = state.packs.map(p => ({ id: String(p.id), remaining: p.remaining, restocks: p.restocks || [] }));
     // Buy Cardbits sheet "Opens 2 Wildcard Packs" line: packs in stock and their prices.
-    if (Array.isArray(state.packs)) window.CardbitPackPrices = state.packs.filter(p => Number(p.priceBits) > 0 && Number(p.remaining) > 0).map(p => ({ title: String(p.title || ''), priceBits: Number(p.priceBits) }));
     // Header level badge (cardbit-rewards-nav.js) follows level-ups without a reload.
     if (state.account?.level?.level) window.CardbitRewardsNav?.update({ level: state.account.level.level });
     // For the Sign In / Buy Cardbits dialogs (cardbit-site-auth.js).
