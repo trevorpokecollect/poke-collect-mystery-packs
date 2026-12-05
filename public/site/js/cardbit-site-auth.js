@@ -619,7 +619,7 @@
       ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
           (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
           (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
-          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back in Bonus Cardbits (Up to ' + num(fp.capBits) + ').</span>' : ''), false)
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : ''), false)
       : '';
     open('Buy Cardbits',
       packHead || head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +

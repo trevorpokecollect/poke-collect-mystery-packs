@@ -92,7 +92,7 @@
     let line = box.querySelector('[data-cbm-guarantee]');
     if (!fp) { line?.remove(); return; }
     if (!line) { line = document.createElement('p'); line.className = 'cbm-guarantee'; line.setAttribute('data-cbm-guarantee', ''); box.append(line); }
-    line.innerHTML = '<b>First Pack Guarantee</b> Your First Pack After Buying Cardbits Is Protected: Cards Worth Less Than the Pack Price? We Add the Difference Back in Bonus Cardbits. <a href="/how-it-works#first-pack">How It Works</a>';
+    line.innerHTML = '<b>First Pack Guarantee</b> Your First Pack After Buying Cardbits Is Protected: Cards Worth Less Than the Pack Price? We Add the Difference Back: Up to ' + Number(fp.capBits || 1200).toLocaleString('en-US') + ' Bonus Cardbits. <a href="/how-it-works#first-pack">How It Works</a>';
   }
   const paintAll = () => document.querySelectorAll('[data-cbm-qty]').forEach(paint);
   document.addEventListener('click', e => {
