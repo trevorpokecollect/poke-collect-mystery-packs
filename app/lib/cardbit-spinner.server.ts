@@ -1,3 +1,4 @@
+import { liveEvent } from "../site/engage/events.server";
 import { randomInt, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { featureOn } from "./cardbit-flags.server";
@@ -155,7 +156,7 @@ export async function dailySpin(
     const stored = await tx.cardbitSpin.findUnique({
       where: { shop_customerId_day_tier: { shop, customerId, day, tier } },
     });
-    if (stored) return { ...stored, replay: true, spinStreak: null };
+    if (stored) return { ...stored, replay: true, spinStreak: null, dealSparks: 0 };
     if (ipKey) {
       // One lock per connection, so simultaneous spins from several accounts can't slip past the limit.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"cardbit-spin-ip:" + shop + ":" + day + ":" + ipKey}))`;
@@ -226,7 +227,18 @@ export async function dailySpin(
       }
       spinStreak = { days, sparks: bonus };
     }
-    return { ...spin, replay: false, spinStreak };
+    // 12 Days of Cardbit "Spin Bonus Sparks": each spin while the deal is live pays extra Sparks (never changes odds).
+    let dealSparks = 0;
+    if (isSite(shop) && sparksEnabled(shop, customerId)) {
+      const deal = await liveEvent(tx, "spin_sparks", at, { fresh: true });
+      if (deal) {
+        dealSparks = Math.floor(deal.multiplier);
+        await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${shop}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;
+        await tx.cardbitSparkTxn.create({ data: { shop, customerId, eventKey: `spark-12days:${deal.id}:${spin.id}`, kind: "holiday", delta: dealSparks, source: spin.id, note: deal.title } });
+        await tx.cardbitSparkWallet.update({ where: { shop_customerId: { shop, customerId } }, data: { balance: { increment: dealSparks } } });
+      }
+    }
+    return { ...spin, replay: false, spinStreak, dealSparks };
   });
   return { ...result, card: isSite(shop) ? await siteSpinCard(db, result.copyId) : await spinCard(db, result.pullId) };
 }

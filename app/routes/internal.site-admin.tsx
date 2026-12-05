@@ -23,6 +23,11 @@
 // POST {op:"whatnot-claims", view:"pending"|"approved"|"denied"|"all", q?}    → Whatnot Welcome Bonus queue + counts
 // POST {op:"whatnot-approve", id}                                            → credits the bonus once {status, bits, ledgerId}
 // POST {op:"whatnot-deny", id, reason}                                       → {status:"DENIED"} (reason shown to the collector)
+// POST {op:"holiday"}                                                        → holiday switches, Advent stats, Mega Giveaway stats, 12 Days deals
+// POST {op:"holiday-set", advent?, mega?, level?}                            → saves the switches (level locks after the first claim)
+// POST {op:"holiday-12days-load"}                                            → creates the 12 Days of Cardbit deals once
+// POST {op:"mega-hold", customerId, held}                                    → hold or release one Mega Giveaway entrant
+// POST {op:"mega-settle"}                                                    → runs the Mega drawing if it's due (also runs on its own)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -38,6 +43,8 @@ import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.serve
 import { refundPayment } from "../site/payments/staff-refund.server";
 import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/support/email-tasks.server";
 import { WhatnotClaimError, approveClaim, denyClaim, listClaims } from "../site/promos/whatnot-bonus.server";
+import { HolidayError, adventStats, holdMegaEntrant, holidaySettings, megaStats, setHolidaySettings, settleMega } from "../site/promos/holiday.server";
+import { loadTwelveDays, seriesView } from "../site/engage/events.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -108,6 +115,16 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await approveClaim(db, actor, { id: b.id }));
       case "whatnot-deny":
         return ok(await denyClaim(db, actor, { id: b.id, reason: b.reason }));
+      case "holiday":
+        return ok({ settings: await holidaySettings(db, true), advent: await adventStats(db), mega: await megaStats(db), deals: await seriesView(db) });
+      case "holiday-set":
+        return ok({ settings: await setHolidaySettings(db, actor, b) });
+      case "holiday-12days-load":
+        return ok(await loadTwelveDays(db, actor));
+      case "mega-hold":
+        return ok(await holdMegaEntrant(db, actor, String(b.customerId ?? ""), b.held === true));
+      case "mega-settle":
+        return ok({ drawn: await settleMega(db), mega: await megaStats(db) });
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
@@ -119,6 +136,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422, headers });
     if (e instanceof EmailTaskError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof WhatnotClaimError) return Response.json({ error: e.message }, { status: e.status, headers });
+    if (e instanceof HolidayError) return Response.json({ error: e.message }, { status: e.status, headers });
     throw e;
   }
   return Response.json({ error: "Unknown op." }, { status: 422, headers });

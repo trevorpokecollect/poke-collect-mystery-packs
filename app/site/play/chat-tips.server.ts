@@ -31,7 +31,7 @@ const MAX_LEN = 280; // chat.server.ts MAX_LEN
 const GIVEAWAY_SHOP = "cardbit-site"; // promos.server.ts SITE_GIVEAWAY_SHOP
 const chatOn = (env: Env) => env.SITE_CHAT === "on";
 
-type Ctx = { env: Env; giveawayOn: boolean };
+type Ctx = { env: Env; giveawayOn: boolean; adventOn?: boolean; megaOn?: boolean; dealOn?: boolean };
 export type Tip = { id: string; body: string; cta: string; link: string; on?: (c: Ctx) => boolean };
 
 // Copy rules: truthful for the live site, "Cardbits" wording, Title Case buttons, no card values or odds numbers.
@@ -123,6 +123,29 @@ export const TIPS: readonly Tip[] = [
     cta: "Browse Chase",
     link: "/chase",
   },
+  // Holiday events (Trevor, Dec 4 2026). Shown only while each is live (Advent Dec 7-25, Mega to Dec 24 8 PM CT,
+  // a 12 Days deal live today).
+  {
+    id: "advent",
+    body: "Latch's Advent Calendar is open! A new door unlocks every day through Dec 25 with Bonus Cardbits, Sparks or XP. Skip a day and that door locks. Open 10 doors to unlock a real card behind Door 25.",
+    cta: "Open Today's Door",
+    link: "/holiday",
+    on: (c) => c.adventOn === true,
+  },
+  {
+    id: "twelve-days",
+    body: "It's the 12 Days of Cardbit: a new deal every day through Dec 25, like Free Shipping Day, Double XP and Bonus Cardbits back on packs. Check today's deal before you open.",
+    cta: "See Today's Deal",
+    link: "/holiday#hd-deals",
+    on: (c) => c.dealOn === true,
+  },
+  {
+    id: "mega",
+    body: "The Christmas Eve Mega Giveaway draws 11 winners on Dec 24 at 8 PM Central. Earn entries from Advent doors and top-ups, and join once so they count. No purchase necessary; see the Official Rules.",
+    cta: "Join the Mega Giveaway",
+    link: "/holiday#hd-mega",
+    on: (c) => c.megaOn === true,
+  },
 ];
 
 const tipById = new Map(TIPS.map((t) => [t.id, t]));
@@ -160,7 +183,15 @@ export function nextTip(lastId: string | null, ctx: Ctx): Tip | null {
 export async function postTipIfDue(db: Db, env: Env = process.env, now = Date.now()): Promise<string | null> {
   if (!tipsOn(env)) return null;
   const giveawayOn = Boolean((await db.cardbitGiveawayConfig.findUnique({ where: { shop: GIVEAWAY_SHOP }, select: { enabled: true } }).catch(() => null))?.enabled);
-  const ctx: Ctx = { env, giveawayOn };
+  const at = new Date(now);
+  let hol: { advent?: boolean; mega?: boolean } = {};
+  try { hol = JSON.parse((await db.appValue.findUnique({ where: { key: "cardbit-site:holiday" } }).catch(() => null))?.value ?? "{}"); } catch { /* off */ }
+  const dealOn = (await db.siteEvent.count({ where: { series: "12days-2026", startsAt: { lte: at }, endsAt: { gt: at } } }).catch(() => 0)) > 0;
+  const ctx: Ctx = {
+    env, giveawayOn, dealOn,
+    adventOn: hol.advent === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-26T06:00:00Z"),
+    megaOn: hol.mega === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-25T02:00:00Z"),
+  };
   const gapMs = tipMinutes(env) * 60_000;
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK_KEY}, 0))`;

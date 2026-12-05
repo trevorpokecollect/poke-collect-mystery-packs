@@ -127,7 +127,7 @@ describe.skipIf(!url)("prize pools", () => {
     const prize = await db.sitePack.findMany({ where: { kind: { not: "pack" } }, orderBy: { sortOrder: "asc" } });
     expect(prize.map((p) => [p.id, p.kind, p.active, p.priceBits])).toEqual([
       ["spin-basic", "spin", false, 0], ["spin-bronze", "spin", false, 0], ["spin-silver", "spin", false, 0],
-      ["spin-gold", "spin", false, 0], ["spin-cobalt", "spin", false, 0], ["spin-holo", "spin", false, 0], ["sparks-shop", "sparks", false, 0],
+      ["spin-gold", "spin", false, 0], ["spin-cobalt", "spin", false, 0], ["spin-holo", "spin", false, 0], ["sparks-shop", "sparks", false, 0], ["holiday-advent", "holiday", false, 0],
     ]);
     const view = await stagedRestocks(db);
     expect(view.find((r) => r.packId === "sparks-shop")).toMatchObject({ kind: "sparks", fill: [] });
