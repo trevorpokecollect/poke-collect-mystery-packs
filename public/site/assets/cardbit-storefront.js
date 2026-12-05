@@ -681,9 +681,7 @@
         '<div class="cbh-copy"><p class="cbh-kicker">Poke-Collect on Whatnot</p><h2>Get <span class="cbh-count" data-count-to="2000">2,000</span> Bonus Cardbits</h2>'+
         '<p>Join Whatnot With Poke-Collect\'s $25 Invite, Buy Anything From Poke-Collect, Then Claim Your Bonus Here.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="'+esc(root.dataset.whatnotBonus)+'">Claim Your Bonus'+icon('arrow',17)+'</a></div>'+
-        '<p class="cbh-fine">New Whatnot Buyers. One Per Account. 18+. Staff Confirm Each Order.</p></div>'+
-        '<div class="cbh-wn-art" aria-hidden="true"><span class="cbh-wn-glow"></span>'+(root.dataset.whatnotArt ? '<img class="cbh-wn-latch" src="'+esc(root.dataset.whatnotArt)+'" alt="" width="190" height="201" loading="lazy" decoding="async">' : '')+
-        '<span class="cbh-wn-token"><b>+2,000</b><small>Bonus Cardbits</small></span><span class="cbh-wn-chip"><img src="'+esc(asset('giveaway-whatnot.png'))+'" alt="" width="18" height="18">$25 Whatnot Credit</span></div>'}] : []),
+        '<p class="cbh-fine">New Whatnot Buyers. One Per Account. 18+. Staff Confirm Each Order.</p></div>'}] : []),
       {name:'Daily 10,000 Cardbits Giveaway', kind:'giveaway', html:
         '<div class="cbh-copy"><p class="cbh-kicker">Daily Giveaway</p><h2>Win <span class="cbh-bits">'+(asset('brand-emblem.png') ? '<img src="'+esc(asset('brand-emblem.png'))+'" alt="" width="22" height="26">' : '')+'<span class="cbh-count" data-count-to="10000">10,000</span></span> Cardbits</h2>'+
         '<p class="cbh-clock">Next Draw In <b data-draw-clock>--:--:--</b></p><div class="cb-actions">'+giveawayButton+'</div>'+
@@ -722,7 +720,7 @@
     let elapsed = 0, last = 0, raf = 0, preloaded = -1, dragging = false;
     // Scenes download their art on first start(), so only the slide on screen (plus the next one, just before it slides in) loads anything.
     const scenes = slides.map(slide => {
-      const kind = (/\bcbh-(packs|giveaway|levels|how)\b/.exec(slide.className) || [])[1];
+      const kind = (/\bcbh-(packs|giveaway|levels|how|whatnot)\b/.exec(slide.className) || [])[1];
       try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
     });
     box._scenes = scenes;

@@ -332,7 +332,6 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     // Whatnot Welcome Bonus home banner (Dec 4 2026); empty when SITE_WHATNOT_BONUS=off hides the slide.
     // Home banner slide stays hidden until its animated version ships (Trevor, Dec 4 9:21 PM CT).
     "data-whatnot-bonus": process.env.SITE_WHATNOT_BONUS !== "off" && process.env.SITE_WHATNOT_BANNER === "on" ? "/whatnot-bonus" : "",
-    "data-whatnot-art": fastUrl("latch-cheer.webp"),
     "data-shelf-title": "Shop Packs",
     // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
     "data-order": "chase,collector,bit,mystery,booster,gold,japanese,wildcard",
