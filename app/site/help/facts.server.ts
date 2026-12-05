@@ -1,6 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
 import type { PrismaClient } from "@prisma/client";
 import { ICONS, MAX_LEVEL, RANKS, SPINNER_TIERS, XP_RULES, xpForLevel } from "../../lib/cardbit-levels";
@@ -19,6 +20,7 @@ import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
 import { MAX_COPIES_PER_POOL } from "../core/restock.server";
 import { MAX_ATTEMPTS, WHATNOT_BONUS_BITS, whatnotBonusOn } from "../promos/whatnot-bonus.server";
+const HL = LEVELS.standard;
 
 const STATE_LABEL: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -134,6 +136,13 @@ export function siteFacts(plansOpen: boolean): string {
           "",
         ]
       : []),
+    // Holiday events (Trevor, Dec 4 2026). Amounts come from app/site/promos/holiday.server.ts (Standard level).
+    "## Holiday Events, Dec 7-25 2026 (cardbit.com/holiday; footer Rewards > Holiday Events)",
+    `- Latch's Advent Calendar: signed in, open one door a day Dec 7-25 (doors open 12:00 AM and lock 11:59 PM Central). Each door's reward is fixed and shown on the door: Mon/Wed/Fri ${n(HL.weekdayBits)} Bonus Cardbits; Tue/Thu ${n(HL.tueThu.sparks)} Sparks + ${n(HL.tueThu.xp)} XP; Sat/Sun Big Doors ${n(HL.weekend.bits)} Bonus Cardbits + ${n(HL.weekend.sparks)} Sparks; Dec 24 ${n(HL.eve.bits)} Bonus Cardbits. The Catch-Up Door covers doors 1-6 once (Dec 7-13): ${n(HL.catchUp.sparks)} Sparks + ${n(HL.catchUp.xp)} XP. A door not opened on its day locks for good; staff can't reopen it.`,
+    `- Door 25 (Dec 25): a real card worth $${HL.card.minBits / 100}-$${HL.card.maxBits / 100} goes to My Vault for anyone who opened at least ${ADVENT_CARD_MIN_DOORS} doors Dec 7-24 (Catch-Up counts as one) or sent an "Advent Calendar" mail-in postcard received by Dec 23. Which card is random. Without 10 doors, or if the card pool runs out, Door 25 gives ${n(HL.card.fallbackBits)} Bonus Cardbits. Limit 3 accounts per internet connection per door; cool-off and self-exclusion pause doors. Most a collector can earn: ${n(adventMax("standard").bits)} Bonus Cardbits, ${n(adventMax("standard").sparks)} Sparks, ${n(adventMax("standard").xp)} XP and a card.`,
+    "- 12 Days of Cardbit (Dec 14-25): one deal a day, shown on cardbit.com/holiday and the site bar: Dec 14 Free Shipping Day (every ship request ships free), Dec 15 Double XP, Dec 16 Double Sparks, Dec 17 Spark Shop 20% Off, Dec 18 5% Bonus Cardbits back on paid packs (max 500 per person), Dec 19 Triple XP, Dec 20 +25 Sparks per Daily Spin and Double Sparks, Dec 21 5% back on Booster Packs (max 500), Dec 22 +10 Mega Giveaway entries per paid pack, Dec 23 Double XP + Double Sparks, Dec 24 +25 Mega entries per paid pack until 8 PM CT, Dec 25 5% back on all paid packs (max 1,000). Deals run 12:00 AM-11:59 PM Central and never change pack odds, prices, top-up bonuses or Sell Back offers. Bonus Cardbits back are taken back if a pack is reversed.",
+    `- Christmas Eve Mega Giveaway: join once on cardbit.com/holiday (state + 18+). Entries Dec 7 - Dec 24 7:59 PM CT: 10 per Advent door (20 on Dec 24), 1 per 100 purchased Cardbits topped up (bonus Cardbits never count), the Dec 22/Dec 24 deals, and free mail-in postcards marked "Mega Giveaway" worth ${MEGA_MAIL_IN_ENTRIES} entries each (one per day received, Dec 7-22). Drawing Dec 24 at 8 PM CT: 1st place ${n(HL.mega[0])} Cardbits, 10 runners-up ${n(HL.mega[1])} each. Staff can't win. Official Rules Parts E and F (cardbit.com/official-rules#mega).`,
+    "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
     htmlToText(SHUFFLE_HOW),
     "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",

@@ -6,19 +6,24 @@ import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { memo } from "../site/core/memo.server";
 import { eventsView } from "../site/engage/events.server";
+import { holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
+import { cardbitDay } from "../lib/cardbit-levels";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   // Public and the same for everyone: shared for 15 s per copy of the site (launch load, Dec 4 2026). `now` stays live.
   const now = new Date();
-  const { events, limited } = await memo("events", { ttlMs: 15_000, maxStaleMs: 60_000 }, async () => {
+  const { events, limited, holiday } = await memo("events", { ttlMs: 15_000, maxStaleMs: 60_000 }, async () => {
     const at = new Date();
-    const [events, packs] = await Promise.all([
+    const [events, packs, hs] = await Promise.all([
       eventsView(db, at),
       db.sitePack.findMany({ where: { active: true, limitedUntil: { gt: at } }, select: { id: true, limitedUntil: true, limitedLabel: true } }),
+      holidaySettings(db),
     ]);
-    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })) };
+    // Holiday events (Dec 7-25): today's Advent door for the site bar when no deal is live.
+    const door = hs.advent ? openDoorsOn(cardbitDay(at)).today : null;
+    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega } : null };
   });
-  return json({ now: now.toISOString(), events, limited });
+  return json({ now: now.toISOString(), events, limited, holiday });
 }
