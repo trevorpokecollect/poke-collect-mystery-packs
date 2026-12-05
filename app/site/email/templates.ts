@@ -148,7 +148,7 @@ const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</sp
 function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px") {
   if (!primary && !secondary) return "";
   const p = primary
-    ? `<td class="btn stack" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
+    ? `<td class="btn btn-p stack" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
     : "";
   const gap = primary && secondary ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : "";
   const s = secondary
@@ -187,6 +187,8 @@ ${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" sty
 // background-image gradient (Gmail leaves images alone), every text run sits in <span class="gs"><span class="gd">
 // whose screen/difference blend undoes Gmail's inversion (only Gmail matches `u + .body`), and the logo and social
 // icons are baked onto their own dark badges. gmailSafe() applies the first two to the finished HTML.
+// The blend only restores neutral colors (cyan text came out pink, dark text on cyan vanished: win-back test Dec 5),
+// so in Gmail only (`u + .body`) all wrapped text is near-white and primary buttons turn dark teal with a cyan border.
 const g = (html: string) => `<span class="gs"><span class="gd">${html}</span></span>`;
 const LEAF =
   /(<(a|h1|h2|p|div|td|span|b)\b[^>]*>)((?:(?!<\/?(?:h1|h2|p|div|td|table|tr|img|span class="gs")\b|<span class="gs"|<span[^>]*display:inline-block)[\s\S])*?)(<\/\2>)/g;
@@ -228,7 +230,7 @@ function reviewBlock(base: string, r: NonNullable<Layout["review"]>) {
 <p style="margin:0 auto;max-width:430px;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${esc(r.sub)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px auto 6px"><tr>${star.repeat(5)}</tr></table>
 <p style="margin:0 0 18px;font-family:${B};font-size:12px;line-height:18px;color:${BRAND.muted}">${esc(r.caption)}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td class="btn" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(r.href)}" style="display:inline-block;padding:15px 30px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(r.cta))}</a></td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td class="btn btn-p" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(r.href)}" style="display:inline-block;padding:15px 30px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(r.cta))}</a></td></tr></table>
 </td></tr></table></td></tr>`;
 }
 
@@ -252,7 +254,9 @@ table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-r
 img{border:0;outline:none;display:block;height:auto}
 a{color:${BRAND.cobalt}}
 u + .body .gs{background:#000;mix-blend-mode:screen}
-u + .body .gd{background:#000;mix-blend-mode:difference}
+u + .body .gd{background:#000;mix-blend-mode:difference;color:#f6faf9!important}
+u + .body .gd *{color:#f6faf9!important}
+u + .body .btn-p{background-color:#0f2a2b!important;background-image:linear-gradient(#0f2a2b,#0f2a2b)!important;border:2px solid #00e6e1!important}
 @media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
 </style></head>
 <body class="body" style="margin:0;padding:0;background:${BRAND.bg}">
