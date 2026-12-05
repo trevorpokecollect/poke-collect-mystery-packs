@@ -76,7 +76,7 @@
     const buy = store()?.querySelector('[data-cb-do="review"][data-action="open"][data-id="' + CSS.escape(id) + '"]');
     if (buy && !/Check Previous Request/i.test(buy.textContent)) {
       // Buy & Open (Dec 5 2026): signed in and short on Cardbits -> the button names the dollars it takes.
-      const cover = bal != null && total > bal && window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(total - bal) : 0;
+      const cover = bal != null && total > bal && total >= DIRECT_BUY_MIN && window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(total - bal) : 0;
       const label = (n > 1 ? 'Buy ' + n + ' Packs' : cover ? 'Buy & Open' : 'Buy Pack') + (cover ? ' · $' + fmt(cover / 100) : '');
       const txt = [...buy.childNodes].find(x => x.nodeType === 3);
       if (txt) txt.nodeValue = label; else buy.prepend(document.createTextNode(label));
@@ -118,7 +118,11 @@
   });
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(paintAll));
 
-  /* ---------- confirm + buy ---------- */
+  /* ---------- buy ---------- */
+  // Trevor, Dec 5 2026: one click. With enough Cardbits the packs are bought and ripped right away (no confirm window,
+  // no Rip Later). Short on Cardbits: orders of 1,000 Cardbits or more pay the covering dollars and then rip; smaller
+  // orders are paid from Cardbits only (card fees on small charges), so the Buy Cardbits window opens instead.
+  const DIRECT_BUY_MIN = 1000;
   let busy = false;
   function review(ctx, id, note) {
     window.CardbitMultiPack._ctx = ctx;
@@ -135,9 +139,10 @@
       // Buy & Open (Dec 5 2026): pay for exactly these packs, then this confirm comes back with the Cardbits in place.
       if (window.CardbitSiteAuth?.buy) {
         ctx.close?.();
+        if (total < DIRECT_BUY_MIN) { window.CardbitSiteAuth.buy(short, { need: short }); return; }
         window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n }, then: async () => {
           try { const next = await window.CardbitStore.state(); if (next) ctx.setState(next); } catch {}
-          review(ctx, id, 'Cardbits Added. Confirm Your Packs Below.');
+          review(ctx, id);
         } });
         return;
       }
@@ -151,13 +156,17 @@
     const cards = n * (Number(pack.cardsPerPack) || 1);
     const ref = id + ':x' + n;
     const retry = !!ctx.state() && sessionPending(ctx, ref);
+    if (!retry && !note) {
+      const pageBtns = [...(store() || document).querySelectorAll('[data-cb-do="review"][data-action="open"][data-id="' + CSS.escape(String(id)) + '"]')];
+      const shim = { set disabled(v) { pageBtns.forEach(b => { b.disabled = v; }); }, set textContent(t) { pageBtns.forEach(b => { if (!b.dataset.cbmLabel) b.dataset.cbmLabel = b.textContent; b.textContent = t === 'Processing…' ? 'Opening…' : t; }); } };
+      ctx.close?.();
+      submit(ctx, pack, n, total, ref, shim).finally(() => pageBtns.forEach(b => { if (b.isConnected && b.dataset.cbmLabel) { b.disabled = false; b.textContent = b.dataset.cbmLabel; delete b.dataset.cbmLabel; } }));
+      return;
+    }
     ctx.modal('<p class="cb-kicker">' + (retry ? 'Previous Request' : 'Multi-Pack') + '</p><h2>Open ' + n + ' ' + esc(title) + ' Packs?</h2>' +
       (note ? '<p class="cbm-note">' + esc(note) + '</p>' : '') +
       '<p>Each Pack Is Drawn Separately From the Live Pool. All ' + fmt(cards) + ' ' + (cards === 1 ? 'Card' : 'Cards') + ' Will Be Saved to Your Vault. If Any Pack Can’t Be Filled, Nothing Is Charged.</p>' +
       ctx.facts([['Packs', n + ' × ' + fmt(price) + ' Cardbits'], ['Total', fmt(total) + ' Cardbits'], ['Current Balance', fmt(balance) + ' Cardbits'], ['Balance After', fmt(balance - total) + ' Cardbits']]) +
-      '<fieldset class="cbm-when"><legend>When Do You Want to Rip Them?</legend>' +
-      '<label><input type="radio" name="cbm-when" value="now" checked><span><b>Rip Now</b><small>Open All ' + n + ' Back to Back</small></span></label>' +
-      '<label><input type="radio" name="cbm-when" value="later"><span><b>Rip Later</b><small>Save Them Sealed in My Packs</small></span></label></fieldset>' +
       '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +
       '<button type="button" class="cb-primary" data-cbm-confirm>' + (retry ? 'Check Request' : 'Confirm & Pay ' + esc(fmt(total)) + ' Cardbits') + '</button></div>');
     const dialog = ctx.dialog();
@@ -171,7 +180,7 @@
   }
   async function submit(ctx, pack, n, total, ref, button) {
     if (busy || ctx.busy()) return;
-    const later = ctx.dialog()?.querySelector('input[name="cbm-when"]:checked')?.value === 'later';
+    const later = false; // Rip Later removed (Trevor, Dec 5 2026)
     busy = true; ctx.setBusy(true); button.disabled = true; button.textContent = 'Processing…';
     const req = ctx.requestId('open-many', ref);
     const done = () => { busy = false; ctx.setBusy(false); };
@@ -560,7 +569,7 @@
     const land = () => {
       d._done = 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
       d.dataset.busy = '0';
-      tint(d, picked); d._vel = 0; placeReel(d); d.classList.add('is-land');
+      tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
       const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+Edition$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
       d._items.forEach((it, i) => it.classList.toggle('is-win', i === Math.round(d._pos)));
       sparks(d);
@@ -570,18 +579,19 @@
       d.querySelector('.cbws-x').setAttribute('aria-label', 'Open It');
     };
     if (still) { d._pos = N * 2 + k; placeReel(d); land(); return; }
-    // Phase 2: ease out from the current speed onto the picked pack, at least two laps ahead.
+    // Phase 2: a long, smooth slow-down from the current speed onto the picked pack (ease-out cubic starts at the
+    // reel's speed, so there's no jump), then a small settle past the pack and back, like the ad.
     const from = d._pos, base = Math.floor(from / N) * N + k;
-    let to = base; while (to - from < N * 2) to += N;
-    const D = to - from, T = Math.max(1600, Math.min(4200, 2 * D / v));
+    let to = base; while (to - from < N * 2 || 3 * (to - from) / v < 3800) to += N;
+    const D = to - from, T = Math.min(6500, 3 * D / v), SETTLE = 420;
     const s0 = performance.now();
     await new Promise(res => {
       const step = now => {
-        const t = Math.min(1, (now - s0) / T), e = 1 - (1 - t) * (1 - t);
-        // Like the ad: run a hair past the pack, then settle back onto it.
-        const over = t < 0.9 ? 0 : Math.sin((t - 0.9) / 0.1 * Math.PI) * 0.18;
-        const prev = d._pos; d._pos = from + D * e + over; d._vel = (d._pos - prev) * 60; placeReel(d);
-        if (t < 1) d._raf = requestAnimationFrame(step); else { d._pos = to; d._vel = 0; placeReel(d); res(); }
+        const el = now - s0, prev = d._pos;
+        if (el < T) { const u = el / T; d._pos = from + D * (1 - Math.pow(1 - u, 3)); }
+        else { const u = Math.min(1, (el - T) / SETTLE); d._pos = to + Math.sin(u * Math.PI) * 0.06 * (1 - u); }
+        d._vel = (d._pos - prev) * 60; placeReel(d);
+        if (el < T + SETTLE) d._raf = requestAnimationFrame(step); else { d._pos = to; d._vel = 0; placeReel(d); res(); }
       };
       d._raf = requestAnimationFrame(step);
     });

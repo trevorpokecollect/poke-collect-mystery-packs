@@ -181,3 +181,28 @@ dialog.cbws::backdrop { background:rgba(2,6,8,.82); backdrop-filter:blur(4px); }
    button, so taps hit them instead. Decorations never take taps; text and buttons sit above them. */
 .cbws-grid, .cbws-rays, .cbws-win, .cbws-it { pointer-events:none; }
 .cbws-name, .cbws-got, .cbws-err, .cbws-ts, .cbws-acts, .cbws-fine { position:relative; z-index:3; }
+/* Dec 5 2026 spacing pass (Trevor: nothing may touch or overlap). The window grows to fit its content up to the
+   screen height and scrolls if it must; every block keeps a clear gap; the reel stage has a set height with room
+   for the pointers above and below the frame. */
+dialog.cbws { height:auto; max-height:100dvh; overflow-x:hidden; overflow-y:auto; gap:0; }
+.cbws-stage { flex:0 0 auto; height:clamp(250px,44vh,400px); min-height:0; margin:22px 0 0; }
+.cbws-name { margin:26px 0 0; min-height:44px; }
+.cbws-got { margin:14px 0 0; }
+.cbws-err { margin:12px 0 0; }
+.cbws-ts { margin:12px 0 0; }
+.cbws-ts:empty { display:none; }
+.cbws-acts { margin-top:20px; gap:12px; }
+.cbws-fine { margin:22px 0 4px; line-height:1.5; }
+@media (max-width:700px) { dialog.cbws { height:100dvh; } .cbws-stage { height:clamp(210px,38vh,340px); margin-top:18px; } .cbws-name { margin-top:22px; } }
+@media (max-height:700px) { .cbws-stage { height:clamp(200px,36vh,300px); } }
+dialog.cbws { overflow:hidden; }
+dialog.cbws { box-sizing:border-box; }
+@media (max-height:700px) {
+  .cbws-h b { font-size:clamp(40px,7.5vh,64px); }
+  .cbws-h span { font-size:clamp(20px,4vh,30px); }
+  .cbws-stage { height:clamp(190px,34vh,280px); margin-top:16px; }
+  .cbws-name { margin-top:18px; }
+  .cbws-acts { margin-top:14px; }
+  .cbws-acts .cb-primary { padding:13px 24px; font-size:18px; }
+  .cbws-fine { margin-top:14px; }
+}

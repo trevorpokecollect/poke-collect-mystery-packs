@@ -2,11 +2,63 @@
   "cardbit-storefront.js": [
     [
       "    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class=\"cb-wrap cb-stack cb-home-stack\">'+/* SITE */(site() ? pullFeed()+promoStrip() : '')+\n      '<section id=\"cb-pack-counter\" tabindex=\"-1\">'+sectionHd(shelfTitle())+shelf+'</section>'+\n      (root.dataset.welcomeShelf",
-      "    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class=\"cb-wrap cb-stack cb-home-stack\">'+/* SITE: Top Chases first, Live Pulls under the packs (Trevor, Dec 5 2026) */(site() ? topChases()+promoStrip() : '')+\n      '<section id=\"cb-pack-counter\" tabindex=\"-1\">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+\n      (root.dataset.welcomeShelf"
+      "    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class=\"cb-wrap cb-stack cb-home-stack\">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+\n      '<section id=\"cb-pack-counter\" tabindex=\"-1\">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+\n      (root.dataset.welcomeShelf"
     ],
     [
       "  function pullFeed() {\n",
       "  /* SITE: Top Chases (Trevor, Dec 5 2026): the top chase still in each pack, with a quick buy right under it.\n     Amounts are the same Cardbits Sell Back offers the pack tiles show (no retail values). Open runs the normal\n     review; when the balance is short it becomes Buy & Open (pay the covering whole dollars, then the pack opens). */\n  function topChases() {\n    const items = shelfOrder().map(pack => ({pack, top: chaseCards(pack)[0]})).filter(x => x.top);\n    if (!items.length) return '';\n    const acct = account(), bal = Number(acct?.bits);\n    const cover = n => window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(n) : Math.max(1000, Math.ceil(n / 100) * 100);\n    return '<section class=\"cbtc\" aria-labelledby=\"cbtc-title\"><div class=\"cbtc-head\"><h2 id=\"cbtc-title\">Top Chases</h2><p>The Biggest Hit Still in Each Pack.</p></div><ul class=\"cbtc-list\">'+\n      items.map(({pack, top}) => {\n        const card = top.card, src = safeImage(card.thumbnail) || artURL(card);\n        const tier = window.CardbitOpening?.tierFor(card), color = /^#[\\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';\n        const offer = cardBuyback(card).amount;\n        const price = Number(pack.priceBits) || 0;\n        const short = acct && Number.isFinite(bal) && price > bal ? price - bal : 0;\n        const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Open'+(price ? ' · '+money(price) : '');\n        return '<li class=\"cbtc-item\"'+(color ? ' style=\"--cbtc-tier:'+color+'\"' : '')+'>'+\n          link('chase/'+enc(top.key), '<span class=\"cbtc-art\">'+(src ? '<img alt=\"\" loading=\"lazy\" decoding=\"async\" src=\"'+esc(src)+'\">' : icon('single',28))+'</span>'+\n            '<span class=\"cbtc-copy\"><em>'+esc(packTitle(pack))+'</em><strong>'+esc(shortName(card))+'</strong><span class=\"cbtc-meta\">'+tierMarkup(card)+'</span>'+\n            (offer ? '<span class=\"cbtc-offer\">'+money(offer)+'</span>' : '')+'</span>', 'cbtc-card', 'aria-label=\"'+esc([cardName(card), packTitle(pack), tier?.name || ''].filter(Boolean).join(' · '))+'\"')+\n          '<div class=\"cbtc-buy\"><button type=\"button\" class=\"cb-primary\" data-cb-do=\"review\" data-action=\"open\" data-id=\"'+esc(pack.id)+'\">'+esc(label)+'</button>'+\n          '<button type=\"button\" class=\"cb-secondary\" data-cb-buy-cardbits>Buy Cardbits</button></div></li>';\n      }).join('')+'</ul></section>';\n  }\n\n  function pullFeed() {\n"
+    ],
+    [
+      "      '<div class=\"cb-pack-info\" data-edition-info=\"'+esc(pack.id)+'\">'+packInfo(pack)+'</div></article>';\n  }\n",
+      "      '<div class=\"cb-pack-info\" data-edition-info=\"'+esc(pack.id)+'\">'+packInfo(pack)+'</div>'+/* SITE */(site() ? tileBuy(pack) : '')+'</article>';\n  }\n  /* SITE: Buy button right on each pack card, home and Shop Packs (Trevor, Dec 5 2026). Runs the normal one-pack\n     review; signed in and short on Cardbits it becomes Buy & Open (pay the covering whole dollars, then it opens). */\n  function tileBuy(pack) {\n    if (!(Number(pack.remaining) > 0)) return '<div class=\"cb-tile-buy\"><button type=\"button\" class=\"cb-secondary\" disabled>Sold Out</button></div>';\n    const acct = account(), bal = Number(acct?.bits), price = Number(pack.priceBits) || 0;\n    const cover = n => window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(n) : Math.max(1000, Math.ceil(n / 100) * 100);\n    const short = acct && Number.isFinite(bal) && price > bal && price >= DIRECT_BUY_MIN ? price - bal : 0;\n    const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Buy Pack'+(price ? ' · '+money(price) : '');\n    return '<div class=\"cb-tile-buy\"><button type=\"button\" class=\"cb-primary\" data-cb-do=\"review\" data-action=\"open\" data-id=\"'+esc(pack.id)+'\" aria-label=\"'+esc(label+' · '+packTitle(pack))+'\">'+esc(label)+'</button></div>';\n  }\n"
+    ],
+    [
+      "      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' ? {need:short,",
+      "      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' && price>=DIRECT_BUY_MIN ? {need:short,"
+    ],
+    [
+      "    const copyName=item?cardName(item):'';\n    const text={",
+      "    /* SITE: one click (Trevor, Dec 5 2026): with enough Cardbits a single pack opens right away, no confirm window. */\n    if (site() && action==='open') { pendingAction={action,id,amount}; oneClick(id); return; }\n    const copyName=item?cardName(item):'';\n    const text={"
+    ],
+    [
+      "+(action==='open' && (inBrowser() || isDemoShopper())?'<label class=\"cc-open-later\">",
+      "+(action==='open' && !site() && (inBrowser() || isDemoShopper())?'<label class=\"cc-open-later\">"
+    ],
+    [
+      "  function demoPayment(amount) {",
+      "  /* SITE: packs under 1,000 Cardbits ($10) are paid from the Cardbits balance only; no direct pay-and-open (Trevor,\n     Dec 5 2026: card fees on small charges). */\n  const DIRECT_BUY_MIN=1000;\n  function oneClick(id){\n    const btns=[...root.querySelectorAll('[data-cb-do=\"review\"][data-action=\"open\"][data-id=\"'+CSS.escape(String(id))+'\"]')];\n    btns.forEach(b=>{b.disabled=true;b.dataset.cbLabel=b.textContent;b.textContent='Opening…';});\n    const restore=()=>btns.forEach(b=>{if(b.isConnected){b.disabled=false;if(b.dataset.cbLabel)b.textContent=b.dataset.cbLabel;}});\n    submitAction().finally(restore);\n  }\n  function demoPayment(amount) {"
+    ]
+  ],
+  "how-it-works.html": [
+    [
+      "If you try to open a pack without enough Cardbits, that same window opens with the package that covers it already picked.",
+      "If you try to open a pack without enough Cardbits, that same window opens with the package that covers it already picked. For packs of 1,000 Cardbits or more, the button reads <strong>Buy &amp; Open</strong>: pay the amount shown and the pack opens by itself. Packs under 1,000 Cardbits are paid from your Cardbits balance only, so buy Cardbits first."
+    ],
+    [
+      "<p>Tap <strong>Open</strong> and confirm the price. The Cardbits leave your balance",
+      "<p>Tap <strong>Buy Pack</strong> on a pack card or pack page. If you have enough Cardbits, that one tap buys it and the opening starts. There’s no extra confirmation, so check the price on the button first. The Cardbits leave your balance"
+    ],
+    [
+      "starts a new purchase of the same pack. You confirm the price first, just like the first one.",
+      "buys another of the same pack in one tap, just like the first one."
+    ],
+    [
+      "You see the total in Cardbits before you confirm, and the packs are bought together or not at all. Choose <b>Rip Now</b> to open them back to back (<b>Next Pack</b>, or <b>Skip All</b> to jump to one summary with <b>Sell</b> and <b>Sell All</b>), or <b>Rip Later</b> to keep them sealed in My Packs, where <b>Open All</b> rips them back to back.",
+      "The total in Cardbits shows above the button, and one tap buys them all together (or none at all) and rips them back to back (<b>Next Pack</b>, or <b>Skip All</b> to jump to one summary with <b>Sell</b> and <b>Sell All</b>). Packs saved sealed before Dec 2026 stay in My Packs, where <b>Open All</b> rips them back to back."
+    ]
+  ],
+  "policies.html": [
+    [
+      "<strong>Buying several packs.</strong>",
+      "<strong>Buying a pack.</strong> When your balance covers it, tapping <strong>Buy Pack</strong> buys the pack at the price on the button and opens it right away; there is no separate confirmation step. If your balance is short, packs of 1,000 Cardbits or more offer <strong>Buy &amp; Open</strong>: you buy the Cardbits that cover the pack and it opens once the payment is confirmed. Packs under 1,000 Cardbits are paid from your Cardbits balance only. <strong>Buying several packs.</strong>"
+    ],
+    [
+      "You can buy up to 20 of the same pack in one purchase. The total in Cardbits is shown before you confirm,",
+      "You can buy up to 20 of the same pack in one purchase. The price or total in Cardbits is shown on the Buy button, and tapping it completes the purchase right away with no separate confirmation step,"
+    ],
+    [
+      "You can open them right away one after another or keep them sealed in your account to open later;",
+      "They open right away one after another (packs saved sealed before this option was removed in December 2026 stay in your account until you open them);"
     ]
   ]
 }

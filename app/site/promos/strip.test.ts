@@ -35,11 +35,11 @@ describe("home promotions strip", () => {
     }
   });
 
-  it("draws the strip between Top Chases and Shop Packs on the home page", () => {
+  it("draws the strip above Shop Packs on the home page", () => {
     const sf = readFileSync(new URL("../../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     const patch = JSON.parse(readFileSync(new URL("../../../scripts/site/patches/promo-strip.json", import.meta.url), "utf8"));
     // The home-order line was later rewritten by home-chases.json (Top Chases first, Live Pulls under the packs, Dec 5 2026).
     for (const [, to] of patch["cardbit-storefront.js"]) if (!to.includes("pullFeed()+promoStrip()")) expect(sf).toContain(to);
-    expect(sf).toContain("site() ? topChases()+promoStrip() : ''");
+    expect(sf).toContain("site() ? promoStrip() : ''");
   });
 });

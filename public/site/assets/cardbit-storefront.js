@@ -346,7 +346,17 @@
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span></div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
-      '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
+      '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div>'+/* SITE */(site() ? tileBuy(pack) : '')+'</article>';
+  }
+  /* SITE: Buy button right on each pack card, home and Shop Packs (Trevor, Dec 5 2026). Runs the normal one-pack
+     review; signed in and short on Cardbits it becomes Buy & Open (pay the covering whole dollars, then it opens). */
+  function tileBuy(pack) {
+    if (!(Number(pack.remaining) > 0)) return '<div class="cb-tile-buy"><button type="button" class="cb-secondary" disabled>Sold Out</button></div>';
+    const acct = account(), bal = Number(acct?.bits), price = Number(pack.priceBits) || 0;
+    const cover = n => window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(n) : Math.max(1000, Math.ceil(n / 100) * 100);
+    const short = acct && Number.isFinite(bal) && price > bal && price >= DIRECT_BUY_MIN ? price - bal : 0;
+    const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Buy Pack'+(price ? ' · '+money(price) : '');
+    return '<div class="cb-tile-buy"><button type="button" class="cb-primary" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc(label+' · '+packTitle(pack))+'">'+esc(label)+'</button></div>';
   }
 
   /* SITE: Top Chases (Trevor, Dec 5 2026): the top chase still in each pack, with a quick buy right under it.
@@ -882,7 +892,7 @@
     const counter = shelfOrder();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
-    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Top Chases first, Live Pulls under the packs (Trevor, Dec 5 2026) */(site() ? topChases()+promoStrip() : '')+
+    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+
       '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
@@ -1738,10 +1748,12 @@
     if(price>balance&&!retry){
       if(isDemoShopper()&&!(site()&&window.CardbitSiteAuth?.buy)){closeDialog();navigate('cardbits');return;} /* SITE: Buy & Open window instead of the Cardbits page (Dec 5 2026) */
       const short=price-balance;
-      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' ? {need:short,pack:{title:packTitle(item),count:1},then:()=>{pendingAction={action,id,amount};submitAction();}} : {need:short}); return; } // Buy Cardbits window (Dec 4 2026); Buy & Open: pays for exactly this pack, then opens it (Dec 5 2026)
+      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' && price>=DIRECT_BUY_MIN ? {need:short,pack:{title:packTitle(item),count:1},then:()=>{pendingAction={action,id,amount};submitAction();}} : {need:short}); return; } // Buy Cardbits window (Dec 4 2026); Buy & Open: pays for exactly this pack, then opens it (Dec 5 2026)
       pendingAction={action:'topup',amount:short,returnTo:{action,id}};
       modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add '+money(short)+'?</h2><p>This Selection Costs '+money(price)+'. Your balance is '+money(balance)+'. Add the difference and then confirm the purchase.</p>'+facts([['Add Cardbits','+'+money(short)],['Balance After',money(balance+short)]])+demoPayment(short)+confirmRow('Add Cardbits'));return;
     }
+    /* SITE: one click (Trevor, Dec 5 2026): with enough Cardbits a single pack opens right away, no confirm window. */
+    if (site() && action==='open') { pendingAction={action,id,amount}; oneClick(id); return; }
     const copyName=item?cardName(item):'';
     const text={
       open:['Open '+(item&&packTitle(item))+'?',plural(item?.cardsPerPack || 5,'card')+' Will Be Saved to Your Vault.','Confirm & Open'],
@@ -1757,7 +1769,16 @@
     }
     let delta=action==='buyback'?amount:action==='topup'?Number(amount)+(isDemoShopper()?topupBonus(Number(amount)):0):-price;
     pendingAction={action,id,amount};
-    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])+(action==='open' && (inBrowser() || isDemoShopper())?'<label class="cc-open-later"><input type="checkbox" data-open-later> Save Sealed Pack to My Account and Open Later</label>':'')+(action==='topup'?demoPayment(amount):'')+policyLink('Read the Policies',true)+confirmRow(text[2]));
+    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])+(action==='open' && !site() && (inBrowser() || isDemoShopper())?'<label class="cc-open-later"><input type="checkbox" data-open-later> Save Sealed Pack to My Account and Open Later</label>':'')+(action==='topup'?demoPayment(amount):'')+policyLink('Read the Policies',true)+confirmRow(text[2]));
+  }
+  /* SITE: packs under 1,000 Cardbits ($10) are paid from the Cardbits balance only; no direct pay-and-open (Trevor,
+     Dec 5 2026: card fees on small charges). */
+  const DIRECT_BUY_MIN=1000;
+  function oneClick(id){
+    const btns=[...root.querySelectorAll('[data-cb-do="review"][data-action="open"][data-id="'+CSS.escape(String(id))+'"]')];
+    btns.forEach(b=>{b.disabled=true;b.dataset.cbLabel=b.textContent;b.textContent='Opening…';});
+    const restore=()=>btns.forEach(b=>{if(b.isConnected){b.disabled=false;if(b.dataset.cbLabel)b.textContent=b.dataset.cbLabel;}});
+    submitAction().finally(restore);
   }
   function demoPayment(amount) {
     if (!isDemoShopper()) return '';

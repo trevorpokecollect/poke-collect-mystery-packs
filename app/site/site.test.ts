@@ -112,7 +112,8 @@ describe("Cardbit site pages", () => {
     // Live Pulls card feed on home (no text ticker), plain footer Policies link.
     expect(js).toContain("window.CardbitSite.api('recent?limit=12')");
     // Top Chases on top, Live Pulls under the packs (Trevor, Dec 5 2026).
-    expect(js).toContain("(site() ? topChases()+promoStrip() : '')");
+    expect(js).toContain("(site() ? promoStrip() : '')");
+    expect(js).toContain("(site() ? tileBuy(pack) : '')");
     expect(js).toContain("shelf+'</section>'+(site() ? pullFeed() : '')");
     expect(js).toContain("(site() ? '' : '<div class=\"cbf-ticker\"");
     expect(js).toContain("Policies</a>' : policyLink('Policies'))");

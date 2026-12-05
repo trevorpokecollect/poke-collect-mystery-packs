@@ -606,6 +606,8 @@ for (const name of Object.keys(FIRST_PACK)) (name.endsWith('.html') ? PAGE_COPY[
 // Home: Top Chases with quick buy on top, Live Pulls under the packs (Trevor, Dec 5 2026).
 const HOME_CHASES = JSON.parse(readFileSync(join(here, 'patches/home-chases.json'), 'utf8'));
 (PATCHES['cardbit-storefront.js'] ||= []).push(...HOME_CHASES['cardbit-storefront.js']);
+PAGE_COPY['how-it-works.html'].push(...HOME_CHASES['how-it-works.html']);
+PAGE_COPY['policies.html'].push(...HOME_CHASES['policies.html']); // one-click Buy Pack, no Rip Later, Buy & Open from 1,000 Cardbits (Dec 5 2026)
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
