@@ -313,7 +313,7 @@ async function playGuard(fn: () => Promise<void>) {
   }
 }
 
-async function lockKey(tx: Tx, key: string) {
+export async function lockKey(tx: Tx, key: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
 }
 
@@ -340,7 +340,7 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
 }
 
 /** Current sell-back offer for one vaulted copy this customer owns (same rules as the vault). Throws when there is none. */
-async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: number) {
+export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: number) {
   const c = await tx.siteCopy.findFirst({ where: { id, ownerId: customerId } });
   if (!c) throw new StoreError("not_found", "This card could not be found in your vault.", 404);
   if (c.status !== "VAULTED") throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
@@ -363,7 +363,7 @@ async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: numb
   return { copy: c, offer: memberBuyback(base, bonus, capAt)! };
 }
 
-async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number }, ledgerKey: string) {
+export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number }, ledgerKey: string) {
   const c = q.copy;
   // Conditional move: a shipment request that locked this copy a moment ago wins, and nothing is credited.
   const moved = await tx.siteCopy.updateMany({

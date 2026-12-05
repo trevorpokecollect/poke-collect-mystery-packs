@@ -176,3 +176,4 @@ dialog.cbws::backdrop { background:rgba(2,6,8,.82); backdrop-filter:blur(4px); }
 .cbws-fine { margin:10px 0 0; max-width:620px; color:#8ea2a5; font-size:11.5px; line-height:1.35; }
 @media (max-width:700px) { dialog.cbws { width:100vw; height:100dvh; border-radius:0; padding:18px 14px 14px; } .cbws-stage { min-height:200px; } }
 @media (prefers-reduced-motion:reduce) { .cbws.is-land .cbws-rays, .cbws.is-land .cbws-it.is-win, .cbws.is-land .cbws-frame, .cbws.is-land .cbws-name span { animation:none; } }
+.cbws-ts { margin-top:6px; min-height:0; } .cbws-ts:empty { display:none; }

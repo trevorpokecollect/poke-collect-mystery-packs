@@ -42,6 +42,7 @@ import siteCard3dCssSource from "../../public/site/css/cardbit-site-card3d.css?r
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
 import siteMultiSource from "../../public/site/js/cardbit-site-multi.js?raw";
 import siteMultiCssSource from "../../public/site/css/cardbit-site-multi.css?raw";
+import { turnstileSiteKey } from "./promos/turnstile.server";
 import siteMusicSource from "../../public/site/js/cardbit-site-music.js?raw";
 import siteMusicCssSource from "../../public/site/css/cardbit-site-music.css?raw";
 import siteChatCssSource from "../../public/site/css/cardbit-site-chat.css?raw";
@@ -424,6 +425,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       window.cardbitPackThumbs = ${JSON.stringify(packThumbs())};
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
+      window.cardbitTurnstileKey = ${JSON.stringify(turnstileSiteKey())};
     </script>
     ${passTag()}
     ${protectionScript()}

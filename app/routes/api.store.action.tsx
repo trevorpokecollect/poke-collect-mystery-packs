@@ -11,6 +11,7 @@ import { siteShippingDeps } from "../site/shipping/wire.server";
 import { staffEmails } from "../site/shipping/staff.server";
 import { GuardRefused, assertRate, assertShipAllowed } from "../site/core/guard.server";
 import { gateApi } from "../site/waitlist/gate.server";
+import { TurnstileFailed, assertTurnstile } from "../site/promos/turnstile.server";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
@@ -80,8 +81,10 @@ export async function action({ request }: ActionFunctionArgs) {
   if (input?.action === "welcome-open") {
     try {
       await assertWelcomeRegion(clientIp(request), geoLookupFor(customer.email));
+      await assertTurnstile(input.turnstile, clientIp(request));
     } catch (e) {
       if (e instanceof RegionBlocked) return json({ error: e.message, code: "region_blocked" }, 403);
+      if (e instanceof TurnstileFailed) return json({ error: e.message, code: e.code }, 403);
       throw e;
     }
   }

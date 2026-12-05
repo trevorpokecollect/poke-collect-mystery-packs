@@ -433,6 +433,7 @@
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
       '<p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
       '<p class="cbws-err" role="alert" data-cbws-err></p>' +
+      '<div class="cbws-ts" data-cbws-ts></div>' +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
       '<p class="cbws-fine">One Free Pack per Person. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>';
@@ -442,7 +443,38 @@
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     document.documentElement.classList.add('cbws-lock');
     d.querySelector('[data-cbws=spin]')?.focus({ preventScroll: true });
+    botCheck(d);
   }
+
+  // Cloudflare Turnstile bot check (server: SITE_TURNSTILE_*). Usually invisible; it asks for a click only when unsure.
+  let tsLoad = null;
+  function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve(window.turnstile);
+    if (!tsLoad) tsLoad = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.async = true;
+      sc.onload = () => res(window.turnstile); sc.onerror = () => { tsLoad = null; rej(Error('turnstile')); };
+      document.head.append(sc);
+    });
+    return tsLoad;
+  }
+  function botCheck(d) {
+    const key = window.cardbitTurnstileKey; if (!key) return;
+    d._ts = null;
+    loadTurnstile().then(ts => {
+      if (!d.isConnected) return;
+      d._tsId = ts.render(d.querySelector('[data-cbws-ts]'), {
+        sitekey: key, action: 'welcome-spin', appearance: 'interaction-only', theme: 'dark',
+        callback: t => { d._ts = t; }, 'expired-callback': () => { d._ts = null; }, 'error-callback': () => { d._ts = null; },
+      });
+    }).catch(() => { const e = d.querySelector('[data-cbws-err]'); if (e) e.textContent = 'The Bot Check Didn’t Load. Check Your Connection and Reopen This Window.'; });
+  }
+  async function botToken(d) {
+    if (!window.cardbitTurnstileKey) return undefined;
+    for (let i = 0; i < 80 && !d._ts && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
+    return d._ts || null;
+  }
+  function botReset(d) { d._ts = null; try { if (window.turnstile && d._tsId !== undefined) window.turnstile.reset(d._tsId); } catch {} }
 
   // Same reel as the free pack ad: the pack in the frame is big and bright, neighbours shrink, fade and sit lower,
   // and everything motion-blurs with speed. A cyan frame with pointers top and bottom; the pill names the pack in it.
@@ -483,7 +515,11 @@
   async function spin(d) {
     if (d.dataset.busy === '1' || d._done) return;
     const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
-    d.dataset.busy = '1'; btn.disabled = true; btn.textContent = 'Spinning…'; later.hidden = true; err.textContent = '';
+    d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
+    btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
+    const tsToken = await botToken(d);
+    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Below, Then Spin.'; return; }
+    btn.textContent = 'Spinning…';
     d.classList.remove('is-land');
     const N = d._packs.length, still = stillMotion();
     // Phase 1: spin at full speed while the server picks (it decides; the reel never does).
@@ -491,7 +527,7 @@
     let last = performance.now(), result = null, failure = null, t0 = last;
     const ask = (async () => {
       let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
-      try { result = await window.CardbitStore.action({ action: 'welcome-open', requestId: req }); }
+      try { result = await window.CardbitStore.action(tsToken ? { action: 'welcome-open', requestId: req, turnstile: tsToken } : { action: 'welcome-open', requestId: req }); }
       catch (x) { failure = x; }
     })();
     if (!still) {
@@ -510,7 +546,7 @@
     await ask;
     if (failure || !result?.openingId) {
       d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
-      d._pos = Math.round(d._pos); placeReel(d);
+      d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d);
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
       if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }

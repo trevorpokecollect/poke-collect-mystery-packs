@@ -42,6 +42,11 @@ startWantAlertClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startReferralClock } from "./engage/referrals.server";
 startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
+// Welcome Pack cards on idle accounts (Trevor, Dec 5 2026): hourly, reminder 7 days before, then the free cards are
+// sold back automatically after 30 idle days (SITE_WELCOME_EXPIRY_DAYS). SITE_WELCOME_EXPIRY=off stops it.
+import { startWelcomeExpiryClock } from "./promos/welcome-expiry.server";
+startWelcomeExpiryClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
 import { startFoundingBackfillClock } from "./waitlist/waitlist.server";

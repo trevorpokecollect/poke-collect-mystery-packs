@@ -79,6 +79,8 @@ export type EmailData = {
   plan_canceled: { tierName: string; perksUntil: string | null; byBreak: boolean };
   /** F2: a Want List card is back in a pack pool or the Card Shop. */
   want_restock: { cards: { title: string; href: string; where: string; image?: string | null }[] };
+  /** Welcome Pack cards still held while the account is idle: sold back automatically on `deadline` unless the member signs in. */
+  welcome_expiring: { cards: string[]; deadline: string; days: number };
   /** F6: referral reward paid (both sides). */
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
   /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
@@ -669,6 +671,29 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "You get this because you added these cards to your Want List. Remove a card from your Want List to stop its alerts.",
         }),
         text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${tf}`,
+      };
+    }
+    case "welcome_expiring": {
+      const d = data as EmailData["welcome_expiring"];
+      const n = d.cards.length;
+      const preheader = `Sign in by ${d.deadline} to keep ${n === 1 ? "your free card" : "your free cards"}.`;
+      const intro = `Your free Welcome Pack ${n === 1 ? "card is" : "cards are"} still in your vault. Welcome Pack cards are sold back automatically after ${d.days} days with no activity, and the Cardbits go to your balance. Sign in or open a pack by ${d.deadline} to keep ${n === 1 ? "it" : "them"}.`;
+      return {
+        subject: `Keep Your Free Welcome Pack ${n === 1 ? "Card" : "Cards"}`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          hero: hero("cb-hero-desk.jpg", "Latch at the desk holding three Cardbits.", `${base}/vault`),
+          kicker: "Welcome Pack",
+          heading: n === 1 ? "Your Free Card Is Waiting" : "Your Free Cards Are Waiting",
+          intro: esc(intro),
+          body: table(d.cards.slice(0, 8).map((t) => row(esc(t), "")).join("")) + (n > 8 ? small(`and ${n - 8} more`) : ""),
+          cta: { label: "Go To My Vault", href: `${base}/vault` },
+          cta2: { label: "Open A Pack", href: `${base}/packs` },
+          footnote: "Only free Welcome Pack cards are sold back this way. Cards from packs you paid for stay in your vault.",
+        }),
+        text: `${intro}\n\n${d.cards.map((t) => `- ${t}`).join("\n")}\n\nYour vault: ${base}/vault${tf}`,
       };
     }
     case "referral_paid": {

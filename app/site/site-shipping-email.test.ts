@@ -117,6 +117,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   plan_payment: { paymentId: "pay_1", first: true, tierName: "Pro", paidCents: 4999, bits: 4999, bonusBits: 151, balanceBits: 5150, renewsAt: "2026-12-25T18:00:00Z" },
   plan_canceled: { tierName: "Pro", perksUntil: "2026-12-25T18:00:00Z", byBreak: false },
   want_restock: { cards: [{ title: "Umbreon ex 161/131", href: "https://site.test/chase/x", where: "In the Gold pack pool" }] },
+  welcome_expiring: { cards: ["Pikachu <ex> 173", "Aipom 026"], deadline: "January 4", days: 30 },
   referral_paid: { bits: 500, friend: false, balanceBits: 1700 },
   gift_card: { code: "GIFT-ABCD-EFGH-JK23", bits: 5000, fromName: "Sam <b>", recipientName: "Ash", message: "Happy holidays & good pulls!", design: "winter" },
   gift_receipt: { orderId: "top_1", paidCents: 5000, paymentLabel: "Paid Securely Through Stripe", bits: 5000, recipientEmail: "ash@example.com", deliverOn: "Fri, December 25, 2026", held: false, maskedCode: "GIFT-••••-••••-JK23" },
