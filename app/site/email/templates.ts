@@ -122,6 +122,8 @@ type Layout = {
   showcase?: { image: string; title: string; href: string }[];
   intro: string;
   body?: string;
+  /** Trustpilot review block inside the main card (delivered email). Same ask for everyone. */
+  review?: { title: string; sub: string; href: string; cta: string; caption: string };
   cta?: Cta;
   cta2?: Cta;
   panels?: Panel[];
@@ -146,11 +148,11 @@ const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</sp
 function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px") {
   if (!primary && !secondary) return "";
   const p = primary
-    ? `<td class="btn stack" bgcolor="${BRAND.kicker}" style="border-radius:14px;background:${BRAND.kicker};border:2px solid ${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:13px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${esc(primary.label)}</a></td>`
+    ? `<td class="btn stack" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
     : "";
   const gap = primary && secondary ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : "";
   const s = secondary
-    ? `<td class="btn stack" style="border-radius:14px;border:1px solid ${BRAND.cobalt}"><a href="${esc(secondary.href)}" style="display:inline-block;padding:14px 22px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${esc(secondary.label)}</a></td>`
+    ? `<td class="btn stack" style="border-radius:14px;border:1px solid ${BRAND.cobalt}"><a href="${esc(secondary.href)}" style="display:inline-block;padding:14px 22px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${g(esc(secondary.label))}</a></td>`
     : "";
   return `<tr><td class="pad" style="padding:${pad}"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${p}${gap}${s}</tr></table></td></tr>`;
 }
@@ -173,16 +175,30 @@ function footer(base: string, footnote?: string, noPromo = false) {
   return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
 <div style="font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};margin-bottom:12px">Find Cardbit Online</div>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram-badge.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook-badge.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord-badge.png", "Discord")}</tr></table>
-${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b></a></td></tr></table>
+${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">${g(`New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b>`)}</a></td></tr></table>
 <p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${BRAND.muted}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
 <p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
 <p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${BRAND.muted}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${BRAND.label}">support@cardbit.com</a>.</p>
 </td></tr>`;
 }
 
-// Primary buttons are a dark teal fill with a cyan border and cyan text, not solid cyan with dark text:
-// Gmail on iPhone in dark mode re-colors dark emails, which erased the solid button's label (Dec 5 2026).
-// The logo and social icons sit on their own dark badges baked into the image for the same reason.
+// Gmail on iPhone in dark mode re-colors dark emails (light page, erased button labels, invisible white logo).
+// Fix (Dec 5 2026, same method as the approved Klaviyo win-back email): every dark background also gets a
+// background-image gradient (Gmail leaves images alone), every text run sits in <span class="gs"><span class="gd">
+// whose screen/difference blend undoes Gmail's inversion (only Gmail matches `u + .body`), and the logo and social
+// icons are baked onto their own dark badges. gmailSafe() applies the first two to the finished HTML.
+const g = (html: string) => `<span class="gs"><span class="gd">${html}</span></span>`;
+const LEAF =
+  /(<(a|h1|h2|p|div|td|span|b)\b[^>]*>)((?:(?!<\/?(?:h1|h2|p|div|td|table|tr|img|span class="gs")\b|<span class="gs"|<span[^>]*display:inline-block)[\s\S])*?)(<\/\2>)/g;
+export function gmailSafe(html: string) {
+  const [head, ...rest] = html.split("<body");
+  let body = "<body" + rest.join("<body");
+  body = body.replace(/background:(#[0-9a-fA-F]{3,6})(?=[;"])/g, "background-color:$1;background-image:linear-gradient($1,$1)");
+  body = body.replace(LEAF, (m, open: string, _tag: string, inner: string, close: string) =>
+    !inner.trim() || inner.trim() === "&nbsp;" || /display:none|class="g[sd]"/.test(open) ? m : `${open}${g(inner)}${close}`,
+  );
+  return head + body;
+}
 
 // Up to five real card pictures in a row on the teal glow, sized so they fit a phone.
 function showcase(cards: { image: string; title: string; href: string }[]) {
@@ -198,6 +214,24 @@ function showcase(cards: { image: string; title: string; href: string }[]) {
   return `<tr><td align="center" bgcolor="#0d3b3d" style="border-radius:22px 22px 0 0;padding:34px 22px 30px;background:#0d3b3d;background-image:radial-gradient(70% 90% at 50% 60%,#0f5a5c 0%,#0b2a2c 55%,#0b1114 100%)"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${n === 1 ? 260 : 556}px"><tr>${cells}</tr></table></td></tr>`;
 }
 
+/**
+ * Trustpilot review block: the official Trustpilot logo (white, brand-assets 4.1.0, unaltered, baked on the block
+ * color) and five official empty (0-star) Trustpilot star squares as one link to the review page. Empty stars on
+ * purpose: a filled 5-star image would read as our rating (Trustpilot's brand rules ban static star-rating images
+ * and require any rating shown to be accurate). Every star goes to the same page; the customer picks the rating there.
+ */
+function reviewBlock(base: string, r: NonNullable<Layout["review"]>) {
+  const star = `<td style="padding:0 3px"><a href="${esc(r.href)}"><img src="${img(base, "tp-star-empty.png")}" width="44" height="44" alt="&#9733;" style="width:44px;height:44px"></a></td>`;
+  return `<tr><td class="pad" style="padding:22px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.kicker}" style="background:${BRAND.kicker};border:1px solid #1d4a4b;border-radius:18px"><tr><td align="center" style="padding:26px 20px 24px">
+<a href="${esc(r.href)}"><img src="${img(base, "tp-logo-white-on-teal.png")}" width="140" height="34" alt="Trustpilot" style="width:140px;height:34px;margin:0 auto"></a>
+<h2 class="h2" style="margin:16px 0 8px;font-family:${H};font-weight:800;font-size:26px;line-height:31px;color:${BRAND.navy}">${esc(r.title)}</h2>
+<p style="margin:0 auto;max-width:430px;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${esc(r.sub)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px auto 6px"><tr>${star.repeat(5)}</tr></table>
+<p style="margin:0 0 18px;font-family:${B};font-size:12px;line-height:18px;color:${BRAND.muted}">${esc(r.caption)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td class="btn" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(r.href)}" style="display:inline-block;padding:15px 30px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(r.cta))}</a></td></tr></table>
+</td></tr></table></td></tr>`;
+}
+
 function layout(o: Layout) {
   const base = o.base;
   const hero = o.hero
@@ -210,33 +244,36 @@ function layout(o: Layout) {
     ? `<tr><td class="pad" style="padding:${top ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
     : "";
   const topPad = o.kicker ? "0" : "30px";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
+  return gmailSafe(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap');
 html,body{margin:0!important;padding:0!important;background:${BRAND.bg}}
 table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt}
 img{border:0;outline:none;display:block;height:auto}
 a{color:${BRAND.cobalt}}
+u + .body .gs{background:#000;mix-blend-mode:screen}
+u + .body .gd{background:#000;mix-blend-mode:difference}
 @media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
 </style></head>
-<body style="margin:0;padding:0;background:${BRAND.bg}">
+<body class="body" style="margin:0;padding:0;background:${BRAND.bg}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(o.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-badge.png")}" width="164" height="44" alt="cardbit" style="width:164px;height:44px"></a></td>
-<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;text-decoration:none">Visit Cardbit</a></td>
+<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;text-decoration:none">${g("Visit Cardbit")}</a></td>
 </tr></table></td></tr>
 <tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${hero}${kicker}
 <tr><td class="pad" style="padding:${topPad} 32px 0"><h1 class="h1" style="margin:14px 0 12px;font-family:${H};font-weight:800;font-size:38px;line-height:42px;letter-spacing:-1px;color:${BRAND.navy}">${o.headingHtml ?? esc(o.heading)}</h1></td></tr>
 <tr><td class="pad" style="padding:0 32px 6px"><p style="margin:0;font-family:${B};font-size:17px;line-height:27px;color:${BRAND.ink}">${o.intro}</p></td></tr>
 ${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font-size:15px;line-height:23px;color:${BRAND.ink}">${o.body}</td></tr>` : ""}
+${o.review ? reviewBlock(base, o.review) : ""}
 ${buttons(o.cta, o.cta2) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
 </table></td></tr>
 ${(o.panels ?? []).map(panel).join("")}
 ${footer(base, o.footnote, o.noPromo)}
-</table></td></tr></table></body></html>`;
+</table></td></tr></table></body></html>`);
 }
 
 const row = (left: string, right: string, strong = false) =>
@@ -489,32 +526,41 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     }
     case "shipment_delivered": {
       const d = data as EmailData["shipment_delivered"];
-      const preheader = "Tracking shows your package was delivered.";
+      const preheader = "Your cards made it home. Tell other collectors how it went.";
       const review = trustpilotConfig(env).reviewUrl;
+      const cards = `${d.cardCount} card${d.cardCount === 1 ? "" : "s"}`;
+      // Same ask for every delivery, no reward, no "how was it?" gate first, never asks for a good or 5-star review
+      // (Trustpilot guidelines + FTC 16 CFR 465). Upbeat wording is fine (Trevor, Dec 5 2026).
       return {
-        subject: "Your Cards Were Delivered",
+        subject: "Your Cards Made It Home!",
         preheader,
         html: layout({
           base,
           preheader,
           noPromo: true,
-          hero: hero("cb-hero-cheer.jpg", "Latch stands ready.", `${base}/packs`),
+          hero: hero("cb-hero-delivered.jpg", "Delivered", `${base}/vault`),
           kicker: "Delivered",
-          heading: "Your Cards Are Home",
-          intro: `Tracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived. Enjoy them.`,
-          cta: { label: "Open Another Pack", href: `${base}/packs` },
+          heading: "Your Cards Made It Home!",
+          headingHtml: `Your Cards ${accent("Made It Home!")}`,
+          intro: `Tracking shows your ${cards} arrived. We hope they look even better in person.`,
+          review: {
+            title: "Share Your Experience",
+            sub: "Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!",
+            caption: "Tap the stars to review us on Trustpilot",
+            cta: "Write A Review",
+            href: review,
+          },
           cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
-          // Same line for every delivery, no reward, no "how was it?" step first (Trustpilot + FTC rules).
           panels: [
             {
-              title: "Share Your Cardbit Experience",
-              sub: "We'd love to hear how it went! A quick review on Trustpilot helps other collectors find Cardbit and means a lot to our small team.",
-              cta: { label: "Write A Review On Trustpilot", href: review },
+              title: "Ready For Your Next Rip?",
+              sub: "Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.",
+              cta: { label: "Open A Pack", href: `${base}/packs` },
             },
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Delivered\n\nTracking shows your ${d.cardCount} card${d.cardCount === 1 ? "" : "s"} arrived.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nShare your Cardbit experience: we'd love to hear how it went! A quick review on Trustpilot helps other collectors find Cardbit and means a lot to our small team: ${review}${tf}`,
+        text: `Your cards made it home!\n\nTracking shows your ${cards} arrived. We hope they look even better in person.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nShare your experience: your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}\n\nReady for your next rip? ${base}/packs${tf}`,
       };
     }
     case "plan_payment": {
