@@ -8,6 +8,10 @@
 // - Weekly Leaderboard: 1,000 points per postcard, up to 7 per person per Week.
 // - Daily Spinner: one spin on each unlocked tier not yet spun that day (or the next day if all are used),
 //   run by the same engine as an online spin.
+// - Christmas Eve Mega Giveaway (Official Rules F): MEGA_MAIL_IN_ENTRIES per postcard, one per person per day received,
+//   received by Dec 22, 2026. The postcard also joins the person to the drawing (state + 18+ from the card).
+// - Advent Calendar card (Official Rules E): one postcard per person, received by Dec 23, 2026, qualifies for the
+//   Dec 25 card without opening ADVENT_CARD_MIN_DOORS doors (the person still opens Door 25 online on Dec 25).
 import type { PrismaClient } from "@prisma/client";
 import { cardbitDay, levelProgress, SPINNER_TIERS } from "../../lib/cardbit-levels";
 import { leaderboardEnabled, weekWindow } from "../../lib/cardbit-leaderboard.server";
@@ -15,6 +19,9 @@ import { dailySpin, SpinError, spinnerEnabled } from "../../lib/cardbit-spinner.
 import { SITE_REWARDS_SHOP } from "../../lib/cardbit-flags.server";
 import { activeRound, lockDesk, post } from "../../giveaway/entries.server";
 import { drawWindow, giveawayRegionOk } from "../../giveaway/rules";
+import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
+
+const ADVENT_MAIL_IN_LAST_RECEIVED = "2026-12-23";
 
 /** Rows for every promotion live under the site's giveaway shop key ("cardbit-site"). */
 export const MAIL_IN_SHOP = SITE_REWARDS_SHOP;
@@ -25,8 +32,8 @@ export const MAIL_IN = {
   lastPostmark: "2027-06-25",
   lastReceived: "2027-06-27",
 } as const;
-export type MailInPromo = "giveaway" | "leaderboard" | "spin";
-const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin"];
+export type MailInPromo = "giveaway" | "leaderboard" | "spin" | "mega" | "advent";
+const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin", "mega", "advent"];
 /** Same list as Card Broker's Mail-In tab. */
 export const REJECT_REASONS = [
   "Missing required information",
@@ -120,7 +127,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
               : "");
   const base = { shop, ref, customerId, promo, receivedOn, postmarkedOn, region: region || null, actor, createdAt: now };
   const periodFor = () =>
-    promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
+    promo === "mega" ? MEGA_DAY : promo === "advent" ? "advent-2026" : promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
 
   if (reason) return db.cardbitMailIn.create({ data: { ...base, period: periodFor(), status: "rejected", reason } });
   const id = customerId as string;
@@ -147,6 +154,31 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
       await tx.cardbitGiveawayAudit.create({ data: { shop, actor, action: "mail-in", detail: ref + " " + id + " " + entries } });
       return row;
     });
+  }
+
+  if (promo === "mega") {
+    if (!(await holidaySettings(db, true)).mega) throw new MailInError("The Mega Giveaway isn't open. Hold the postcard.");
+    if (receivedOn > MEGA_MAIL_IN_LAST_RECEIVED || receivedOn < "2026-12-07")
+      return db.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "rejected", reason: "Received after the promotion ended" } });
+    return db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shop + "/mail-in-mega/" + id}, 0))::text`;
+      const again = await tx.cardbitMailIn.findUnique({ where: { shop_ref: { shop, ref } } });
+      if (again) return again;
+      const used = await tx.cardbitMailIn.count({ where: { shop, promo, customerId: id, receivedOn, status: "accepted" } });
+      if (used >= 1) return tx.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "rejected", reason: "Over the limit for this period" } });
+      const person = await tx.cardbitGiveawayPerson.findUnique({ where: { shop_customerId: { shop: MEGA_SHOP, customerId: id } } });
+      if (person?.held) return tx.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "rejected", reason: HELD } });
+      if (!person) await tx.cardbitGiveawayPerson.create({ data: { shop: MEGA_SHOP, customerId: id, region, ageConfirmedAt: now } });
+      await megaPost(tx, { customerId: id, key: "mail:" + ref, kind: "mail-in", entries: MEGA_MAIL_IN_ENTRIES, actor, note: "Postcard " + ref + " received " + receivedOn });
+      return tx.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "accepted", value: MEGA_MAIL_IN_ENTRIES } });
+    });
+  }
+
+  if (promo === "advent") {
+    const late = receivedOn > ADVENT_MAIL_IN_LAST_RECEIVED;
+    const used = await db.cardbitMailIn.count({ where: { shop, promo, customerId: id, status: "accepted" } });
+    const why = late ? "Received after the promotion ended" : used ? "Over the limit for this period" : null;
+    return db.cardbitMailIn.create({ data: { ...base, period: "advent-2026", status: why ? "rejected" : "accepted", reason: why, value: why ? 0 : 1 } });
   }
 
   if (promo === "leaderboard") {

@@ -8,6 +8,7 @@ import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, topupMaxBits } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
+import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
@@ -234,6 +235,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (t.bonusBits > 0)
         await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
+      await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);
@@ -279,6 +281,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
       await voidSiteFundEntries(tx, t.id);
+      await voidMegaFundEntries(tx, t.id);
       // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key, kind: "REFUND", ref: t.id, label: "Top-up refund" }) : null;
       const recovered = back?.recoveredBits ?? 0;
@@ -313,6 +316,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const r = want > 0 ? await clawBack(tx, t, want, "CHARGEBACK", `chargeback:${paymentId}`) : { taken: 0, owed: 0, replay: false };
       if (r.replay) return "replay";
       await voidSiteFundEntries(tx, t.id);
+      await voidMegaFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;
       const recovered = back?.recoveredBits ?? 0;

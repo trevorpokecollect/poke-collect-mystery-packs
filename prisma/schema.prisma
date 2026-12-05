@@ -705,6 +705,7 @@ model CardbitGiveawayRound {
   snapshot Json?
   snapshotHash String?
   notifiedAt DateTime?
+  winnerIds Json? // multi-winner drawings (Christmas Eve Mega Giveaway): [{customerId, code, place, prize}]
   @@id([shop, day])
   @@index([shop, closedAt, closesAt])
 }
@@ -1686,9 +1687,12 @@ model SiteReferral {
 // F11 events (Double Sparks Weekend, Double XP...) set by staff. Packs can also be marked Limited (SitePack.limitedUntil).
 model SiteEvent {
   id         String   @id @default(cuid())
-  kind       String // double_xp | double_sparks
+  kind       String // double_xp | double_sparks | free_shipping | spark_shop_off | bits_back | mega_entries | spin_sparks
   title      String
-  multiplier Float    @default(2)
+  multiplier Float    @default(2) // x for double_*; % for spark_shop_off / bits_back; entries or Sparks for mega_entries / spin_sparks
+  capBits    Int? // bits_back: most Bonus Cardbits one customer can get from this event
+  packId     String? // bits_back / mega_entries: only this pack (null = every pack)
+  series     String? // "12days-2026" for 12 Days of Cardbit deals
   startsAt   DateTime
   endsAt     DateTime
   createdBy  String?
@@ -2351,4 +2355,24 @@ model SiteWhatnotClaim {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   @@index([status, submittedAt])
+}
+
+/// Latch's Advent Calendar (Dec 2026). One row per customer per door; the stored reward is what the door shows on
+/// every replay. door 0 = the Catch-Up Door (doors 1-6). event = "advent-2026".
+model SiteAdventClaim {
+  id         String   @id @default(cuid())
+  event      String
+  customerId String
+  door       Int
+  day        String // Cardbit day (Central) it was opened
+  ipKey      String?
+  bits       Int      @default(0) // Bonus Cardbits credited (ledger BONUS, ref promo:advent)
+  sparks     Int      @default(0)
+  xp         Int      @default(0)
+  entries    Int      @default(0) // Christmas Eve Mega Giveaway entries
+  copyId     String?  @unique // Dec 25 card prize
+  valueBits  Int? // the card's Cardbit price when awarded (prize cap)
+  createdAt  DateTime @default(now())
+  @@unique([event, customerId, door])
+  @@index([event, day, ipKey])
 }
