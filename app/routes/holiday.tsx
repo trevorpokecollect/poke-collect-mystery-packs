@@ -8,7 +8,7 @@ import { clientIp, currentCustomer } from "../site/core/auth.server";
 import { takeToken } from "../site/core/guard.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { appNavTags, assetUrl, passTag } from "../site/shell.server";
-import { siteChromeHead, siteFooter, siteHeader } from "../site/pages.server";
+import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 import { PlayPaused } from "../site/play/limits.server";
 import { STATES } from "../giveaway/rules";
@@ -387,7 +387,7 @@ async function render(request: Request, err?: string, status = 200) {
         <li><a href="/official-rules#advent">Official Rules</a> · <a href="/help">How It Works</a> · <a href="/policies">Policies</a></li>
       </ul></details>${reveal}`,
       siteChromeHead() + appNavTags() + passTag(),
-      { chrome: siteHeader("holiday"), footer: siteFooter() },
+      { chrome: siteHeader("holiday"), footer: siteFooter() + walletScript },
     ),
     status,
   );

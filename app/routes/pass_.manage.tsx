@@ -6,8 +6,8 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer, siteOrigin } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
-import { SITE_PAY_V, appNavTags } from "../site/shell.server";
-import { siteChromeHead, siteFooter, siteHeader } from "../site/pages.server";
+import { SITE_PAY_V, appNavTags, passTag } from "../site/shell.server";
+import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { cancelAtProcessor } from "../site/payments/stripe-subscriptions.server";
 import { billingStripe, billingView, changePlanAtRenewal, finishCardUpdate, resumeRenewal, startCardUpdate, type BillingView } from "../site/payments/stripe-billing.server";
 import { PLAN } from "../site/play/plan-brand";
@@ -124,7 +124,7 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
   const s = await planOf(customerId);
   const api = billingStripe();
   const shell = (inner: string) =>
-    simplePage(`Manage ${PLAN.name}`, `<style>${CSS}</style><div class="top"><a class="backlink" href="${PLAN.path}">${I.back}${esc(PLAN.name)}</a></div>${inner}`, siteChromeHead() + appNavTags(), { chrome: siteHeader("pass"), footer: siteFooter() });
+    simplePage(`Manage ${PLAN.name}`, `<style>${CSS}</style><div class="top"><a class="backlink" href="${PLAN.path}">${I.back}${esc(PLAN.name)}</a></div>${inner}`, siteChromeHead() + appNavTags() + passTag(), { chrome: siteHeader("pass"), footer: siteFooter() + walletScript });
   if (!s || !api)
     return shell(`<h1 class="m-title">Manage ${esc(PLAN.name)}</h1>${msg}<div class="box"><p class="big">You Don't Have a Plan Right Now</p><p class="small">Pick a plan to get Cardbits every month with a bonus on top.</p><a class="btn" href="${PLAN.path}">See Plans</a></div>`);
   let v: BillingView;

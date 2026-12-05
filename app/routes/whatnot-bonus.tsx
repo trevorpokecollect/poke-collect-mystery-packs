@@ -10,7 +10,7 @@ import { takeToken } from "../site/core/guard.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { siteAgeConfirmed } from "../site/core/age.server";
 import { appNavTags, passTag } from "../site/shell.server";
-import { siteChromeHead, siteFooter, siteHeader } from "../site/pages.server";
+import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { WHATNOT_INVITE } from "../site/partners.server";
 import { EXCLUDED_STATES, geoLookupFor } from "../site/region.server";
 import {
@@ -131,7 +131,7 @@ function page(inner: string, status = 200) {
        <p class="sub">Join Whatnot with Poke-Collect's link, spend your $25 credit with Poke-Collect, and we'll add ${num(WHATNOT_BONUS_BITS)} Bonus Cardbits to your Cardbit account.</p>
        ${steps}${inner}${rules}`,
       siteChromeHead() + appNavTags() + passTag(),
-      { chrome: siteHeader("partners"), footer: siteFooter() },
+      { chrome: siteHeader("partners"), footer: siteFooter() + walletScript },
     ),
     status,
   );
