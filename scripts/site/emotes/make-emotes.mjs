@@ -235,6 +235,18 @@ function beanie(c) {
 ${Array.from({ length: 9 }, (_, i) => `<path d="M${(x - w / 2 + 6 + i * ((w - 8) / 8)).toFixed(1)},${y - 2} v8" stroke="#C9C2B4" stroke-width="2"/>`).join("")}
 <g class="pom" style="transform-origin:${x}px ${y - 38}px"><circle cx="${x}" cy="${y - 40}" r="10" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/><circle cx="${x - 3}" cy="${y - 43}" r="3" fill="#fff"/></g></g>`;
 }
+// Santa Hat (Dec 2026 holiday event: earned by opening 25 paid packs; app/site/engage/santa-hat.server.ts). Drawn on the
+// BitBot's head inside the body group, so it rides along with every idle. Same anchor as the Cozy beanie (just above the eyes).
+function santaHat(c) {
+  const x = c.face.cx, y = c.face.eyeY - (c.raster ? 24 : 26), w = c.raster ? 100 : 86, L = x - w / 2, R = x + w / 2;
+  const tipX = R + 14, tipY = y - 30; // the cone flops over to the right; the pom hangs past the head
+  return `<g class="santa"><path d="M${L + 4},${y} C${L + 6},${y - 40} ${x - 8},${y - 58} ${x + 10},${y - 58} C${x + 30},${y - 58} ${R + 6},${y - 50} ${tipX},${tipY} C${R - 2},${y - 36} ${R - 8},${y - 20} ${R - 4},${y} Z" fill="#D9303D" stroke="#5C0A12" stroke-width="3" stroke-linejoin="round"/>
+<path d="M${x + 10},${y - 58} C${x + 30},${y - 58} ${R + 6},${y - 50} ${tipX},${tipY} C${R - 2},${y - 36} ${R - 8},${y - 20} ${R - 4},${y} L${x + 14},${y} C${x + 18},${y - 24} ${x + 16},${y - 44} ${x + 10},${y - 58} Z" fill="#000" opacity=".18"/>
+<path d="M${L + 14},${y - 8} C${L + 16},${y - 30} ${x - 12},${y - 48} ${x + 2},${y - 52}" stroke="#fff" stroke-opacity=".35" stroke-width="4" fill="none" stroke-linecap="round"/>
+<rect x="${L - 3}" y="${y - 7}" width="${w + 6}" height="17" rx="8.5" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/>
+${Array.from({ length: 7 }, (_, i) => `<circle cx="${(L + 6 + i * ((w - 6) / 6)).toFixed(1)}" cy="${y + 1 + (i % 2 ? -2 : 2)}" r="2.6" fill="#C9C2B4"/>`).join("")}
+<circle cx="${tipX}" cy="${tipY + 4}" r="11" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/><circle cx="${tipX - 3}" cy="${tipY}" r="3.4" fill="#fff"/></g>`;
+}
 // Icicles hang from the top of the round emote, like a frosty window, so they fit every body shape.
 function icicles() {
   const xs = [58, 76, 94, 112, 130, 148, 166, 184, 200];
@@ -315,7 +327,7 @@ function happySignature(c) {
 
 // fit = { cx, cy, s }: re-centers the character (its measured visible center cx,cy) in the circle and scales it by s.
 // Used by the Rewards spin art; Pack Pass emotes pass nothing and are unchanged.
-function emoteSvg(c, emote, fit, freeze = false) {
+function emoteSvg(c, emote, fit, freeze = false, hat = false) {
   const still = emote === "still"; // the starter icon's own face, no motion (locked spins)
   const idle = emote.startsWith("idle-"); // Dec 4 2026 idle animations
   const layered = emote === "idle-play" || emote === "idle-hype"; // starter face + expression layers
@@ -581,7 +593,7 @@ function emoteSvg(c, emote, fit, freeze = false) {
 @media (prefers-reduced-motion:reduce){*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}}
 ${extraCss}${freeze ? "\n*{animation:none!important}.fly,.zing,.pop,.rise,.tear,.twinkle,.echo,.gl-r,.gl-c,.flash,.strike,.ring,.rain,.drip{opacity:0!important}.bub{opacity:1!important}" : ""}`;
   const patchDefs = c.raster && layered ? patch(c).replace(/<rect[^>]*\/>$/, "") : "";
-  const bodyInner = `${base.body}${still || idle ? patchDefs : patch(c)}<g class="face">${face}</g>`;
+  const bodyInner = `${base.body}${still || idle ? patchDefs : patch(c)}<g class="face">${face}</g>${hat ? santaHat(c) : ""}`;
   let bodyBlock = `<g class="body ${bodyCls}${ghost ? " ghost-a" : ""}">${bodyInner}</g>`;
   if (glitch && emote === "hype") {
     bodyBlock = `<g class="body ${bodyCls}"><g class="gl-r" style="filter:url(#tint-r)">${bodyInner}</g><g class="gl-c" style="filter:url(#tint-c)">${bodyInner}</g>${bodyInner}</g>`;
@@ -611,6 +623,7 @@ for (const c of CHARACTERS) {
   if (only.length && !only.includes(c.id)) continue;
   for (const e of EMOTES) {
     if (onlyEmotes && !onlyEmotes.includes(e.id)) continue;
+    if (process.argv.includes("--hats")) break;
     writeFileSync(join(OUT, `${c.id}-${e.id}.svg`), emoteSvg(c, e.id));
     // Still pose (Dec 1 2026): reactions animate once, then rest on this frame (chat pills, tray, Live Pulls).
     writeFileSync(join(OUT, "still", `${c.id}-${e.id}.svg`), emoteSvg(c, e.id, undefined, true));
@@ -619,9 +632,20 @@ for (const c of CHARACTERS) {
 }
 // Idle animations (Dec 4 2026) + their still frames (reduced motion, lists).
 mkdirSync(IDLE_OUT, { recursive: true });
-for (const c of onlyEmotes ? [] : CHARACTERS) {
+for (const c of onlyEmotes || process.argv.includes("--hats") ? [] : CHARACTERS) {
   if (only.length && !only.includes(c.id)) continue;
   for (const e of IDLES) writeFileSync(join(IDLE_OUT, `${c.id}-${e.id.slice(5)}.svg`), emoteSvg(c, e.id));
+}
+// Santa Hat icons (Dec 2026): every BitBot's idles + still pose wearing the hat -> public/site/img/idles/hat/<id>-<style>.svg
+// (app/lib/cardbit-levels.ts HAT_ICON_URLS). --hats writes only these.
+const hats = process.argv.includes("--hats");
+if (hats || !onlyEmotes) {
+  mkdirSync(join(IDLE_OUT, "hat"), { recursive: true });
+  for (const c of CHARACTERS) {
+    if (only.length && !only.includes(c.id)) continue;
+    for (const e of IDLES) writeFileSync(join(IDLE_OUT, "hat", `${c.id}-${e.id.slice(5)}.svg`), emoteSvg(c, e.id, undefined, false, true));
+    writeFileSync(join(IDLE_OUT, "hat", `${c.id}-still.svg`), emoteSvg(c, "still", undefined, true, true));
+  }
 }
 console.log(`wrote ${n} emotes to ${OUT} and idles to ${IDLE_OUT}`);
 }

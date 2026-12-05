@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { claimMission, missionsView, BADGE_CASE, LIMITED_BADGES } from "./missions.server";
-import { SANTA_HAT, hatHolders, hatField } from "./santa-hat.server";
+import { SANTA_HAT, hatHolders, hatIcon } from "./santa-hat.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -43,8 +43,10 @@ describe.skipIf(!url)("Santa Hat", () => {
     await claimMission(db, me.id, SANTA_HAT.id);
     const hats = await hatHolders(db, [me.id, "nobody"]);
     expect([...hats]).toEqual([me.id]);
-    expect(hatField(hats, me.id)).toEqual({ hat: true });
-    expect(hatField(hats, "nobody")).toEqual({});
+    expect(hatIcon(hats, me.id, "latch~aura")).toBe("latch~aura^hat");
+    expect(hatIcon(hats, me.id, "latch")).toBe("latch^hat");
+    expect(hatIcon(hats, me.id, null)).toBeNull();
+    expect(hatIcon(hats, "nobody", "latch~aura")).toBe("latch~aura");
     await claimMission(db, me.id, SANTA_HAT.id).catch(() => null); // a repeat claim never pays twice
     expect(await db.siteMissionClaim.count({ where: { customerId: me.id, missionId: SANTA_HAT.id } })).toBe(1);
   });

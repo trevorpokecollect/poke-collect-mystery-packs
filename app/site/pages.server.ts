@@ -5,7 +5,7 @@ import policies from "./partials/policies.html?raw";
 import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
-import { idleIconPath } from "../lib/cardbit-levels";
+import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
@@ -148,7 +148,7 @@ export function collectorPage(p: CollectorView | null): string {
   if (!p) {
     main = `<h1>Collector Not Found</h1><p class="cbcp-muted">This profile is private or doesn't exist.</p><p><a class="cb-secondary" href="/packs">Browse Packs</a></p>`;
   } else {
-    const icon = idleIconPath(p.iconId, p.iconIdle) ?? rewardIconUrl(p.iconId); // animated BitBot (Dec 4 2026), else still
+    const icon = (p.hat && HAT_ICON_URLS[withHat(withIdle(p.iconId, p.iconIdle), true) ?? ""]) || (idleIconPath(p.iconId, p.iconIdle) ?? rewardIconUrl(p.iconId)); // Santa Hat on the BitBot (Dec 2026), else the animated BitBot (Dec 4 2026), else still
     const initials = /^Collector\s/.test(p.name) ? p.name.replace(/^Collector\s*/, "").slice(0, 2) : p.name.slice(0, 2).toUpperCase();
     const since = new Date(p.since).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Chicago" });
     const own = p.own
@@ -189,7 +189,7 @@ export function collectorPage(p: CollectorView | null): string {
       ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
     main = own +
-      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}"${p.hat ? " data-hat=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
+      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}" style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
@@ -206,7 +206,7 @@ export function collectorPage(p: CollectorView | null): string {
       `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.filter((b) => !LIMITED_BADGES.some((l) => l.id === b.id)).length}</b> of ${BADGE_CASE.length} Collected${limited.length ? ` · ${limited.length} Limited` : ""}</p></div>${badges}</section>`;
   }
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
-    passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;var h=a&&a.dataset.hat==='1';function f(){if((t||h)&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t||null,{hat:h})}if(document.readyState==='complete')f();else addEventListener('load',f);` +
+    passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t||null)}if(document.readyState==='complete')f();else addEventListener('load',f);` +
     `var b=document.querySelector('[data-profile-public]');if(b)b.addEventListener('click',function(){b.disabled=true;fetch('/api/profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({public:b.dataset.profilePublic==='1'})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'');location.reload()})}).catch(function(e){b.disabled=false;document.querySelector('[data-profile-status]').textContent=e.message||'Something Went Wrong. Try Again.'})})})()</script>`;
   return page(p ? p.name : "Collector", "A Cardbit collector's profile: level, badges, best pulls and Pokédex.", body, [...STYLES, "cardbit-rewards.css"], "");
 }

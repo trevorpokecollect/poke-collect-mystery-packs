@@ -6,7 +6,7 @@ import { shownIcon } from "../../play/pass-icons";
 import { activeTiers } from "../../play/subscriptions.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
 import { displayNames } from "./usernames.server";
-import { hatField, hatHolders } from "../santa-hat.server";
+import { hatIcon, hatHolders } from "../santa-hat.server";
 
 export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: string, show = 24) {
   if (!ids.length) return { shown: [], more: 0 };
@@ -28,7 +28,7 @@ export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: strin
     const p = profiles.find((x) => x.customerId === r.id);
     const tier = tiers.get(r.id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(r.id))) ?? AVATAR_COLORS[0];
-    return { name: names.get(r.id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId, ...hatField(hats, r.id) };
+    return { name: names.get(r.id)!, iconId: hatIcon(hats, r.id, withIdle(shownIcon(p?.iconId, tier), p?.iconIdle)), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId };
   });
   return { shown, more: Math.max(0, ids.length - shown.length) };
 }

@@ -7,13 +7,13 @@
 // - Permanent once claimed, never sold, never given for Sparks, Cardbits or a plan. Cosmetic only.
 import type { PrismaClient } from "@prisma/client";
 import { SEASON } from "../core/season.server";
+import { withHat } from "../../lib/cardbit-levels";
 
 export const SANTA_HAT = {
   id: "winter-santa-hat-2026",
   goal: 25,
   startUtc: SEASON.startUtc, // Dec 1 2026, 12:00 AM CT
   endUtc: Date.UTC(2027, 0, 1, 6), // through Dec 31 2026, 11:59 PM CT
-  art: "/site/img/pass/hats/santa.svg",
 } as const;
 
 export const inHatWindow = (at: Date) => at.getTime() >= SANTA_HAT.startUtc && at.getTime() < SANTA_HAT.endUtc;
@@ -25,5 +25,5 @@ export async function hatHolders(db: Pick<PrismaClient, "siteMissionClaim">, ids
   const rows = await db.siteMissionClaim.findMany({ where: { missionId: SANTA_HAT.id, customerId: { in: list } }, select: { customerId: true } }).catch(() => []);
   return new Set(rows.map((r) => r.customerId));
 }
-/** `{ hat: true }` for a holder, else nothing (keeps payloads small). */
-export const hatField = (hats: Set<string>, id: string) => (hats.has(id) ? { hat: true as const } : {});
+/** The icon id with the Santa Hat on the BitBot for a holder ("<bitbot>[~<idle>]^hat", see app/lib/cardbit-levels.ts). */
+export const hatIcon = (hats: Set<string>, id: string, iconId: string | null) => withHat(iconId, hats.has(id));

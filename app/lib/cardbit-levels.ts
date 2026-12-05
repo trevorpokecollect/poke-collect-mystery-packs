@@ -141,6 +141,22 @@ export const withIdle = (iconId: string | null | undefined, idle: string | null 
 export const IDLE_ICON_URLS: Record<string, string> = Object.fromEntries(
   ICONS.flatMap((i) => IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [`${i.id}~${s.id}`, `/site/img/idles/${i.id}-${s.id}.svg`])),
 );
+/** Santa Hat (Dec 2026 holiday event; app/site/engage/santa-hat.server.ts): the BitBot wearing the hat, drawn into
+ *  the art (scripts/site/emotes/make-emotes.mjs --hats -> /site/img/idles/hat/<bitbot>-<style|still>.svg).
+ *  Ids: "<bitbot>^hat" (Still) and "<bitbot>~<style>^hat" (animated idle). Initials and unknown ids stay as they are. */
+export const HAT_SUFFIX = "^hat";
+export const withHat = (iconId: string | null | undefined, hat: boolean): string | null => {
+  if (!iconId) return null;
+  return hat && !iconId.endsWith(HAT_SUFFIX) && ICONS.some((i) => i.id === iconId.split("~")[0]) ? iconId + HAT_SUFFIX : iconId;
+};
+/** URL map for every hat id (merged into IDLE_ICON_URLS, so every client icon map has them). */
+export const HAT_ICON_URLS: Record<string, string> = Object.fromEntries(
+  ICONS.flatMap((i) => [
+    [`${i.id}${HAT_SUFFIX}`, `/site/img/idles/hat/${i.id}-still.svg`],
+    ...IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [`${i.id}~${s.id}${HAT_SUFFIX}`, `/site/img/idles/hat/${i.id}-${s.id}.svg`]),
+  ]),
+);
+Object.assign(IDLE_ICON_URLS, HAT_ICON_URLS);
 export const iconUnlocked = (icon: Icon, level: number) =>
   !icon.subscription && level >= icon.minLevel;
 

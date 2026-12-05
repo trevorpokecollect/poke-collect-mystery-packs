@@ -97,7 +97,7 @@
     const face = url
       ? '<img class="cbx-who-av" alt="" width="22" height="22" style="background:#17213B" src="' + esc(url) + '">'
       : '<span class="cbx-who-av" style="background:' + bg + ';color:' + fg + '">' + esc(name.replace(/^Collector\s*/, '').slice(-2)) + '</span>';
-    const framed = window.CardbitPass?.wrap ? window.CardbitPass.wrap(face, c.tier || null, true, c.hat) : face;
+    const framed = window.CardbitPass?.wrap ? window.CardbitPass.wrap(face, c.tier || null, true) : face;
     const href = /^\/collector\/[a-f0-9]+$/.test(c.profile || '') ? c.profile : '';
     const inner = framed + '<span class="cbx-who-name">' + esc(name) + '</span>';
     return href ? '<a class="cbx-who" href="' + esc(href) + '" aria-label="Pulled by ' + esc(name) + ', view profile">' + inner + '</a>'

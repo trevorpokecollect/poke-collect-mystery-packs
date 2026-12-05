@@ -28,7 +28,7 @@ import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, re
 import { EmoteError, assertReactPace, emoteArtFor } from "./emotes.server";
 import { emoteById, groupReactions, isEmoteId, emoteUrl, emoteStillUrl } from "./emotes";
 import { tipLink } from "./chat-tips.server";
-import { hatField, hatHolders } from "../engage/santa-hat.server";
+import { hatIcon, hatHolders } from "../engage/santa-hat.server";
 
 type Db = PrismaClient;
 export const ROOMS = ["main", "club"] as const;
@@ -179,7 +179,7 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   // Blocked collectors' messages are hidden from the person who blocked them.
   const blocked = viewerId ? new Set((await db.siteBlock.findMany({ where: { blockerId: viewerId }, select: { blockedId: true } })).map((b) => b.blockedId)) : new Set<string>();
   return rows.reverse().filter((r) => !blocked.has(r.customerId)).map(({ customerId, iconColor, replyToId, replyName, replyBody, emote, ...r }) => {
-    r.iconId = withIdle(shownIcon(r.iconId?.split("~")[0]), idles.get(customerId)); // old emote icons show the character; current idle animation
+    r.iconId = hatIcon(hats, customerId, withIdle(shownIcon(r.iconId?.split("~")[0]), idles.get(customerId))); // old emote icons show the character; current idle animation
     if (r.badge !== "staff" && names.has(customerId)) r.name = names.get(customerId)!;
     if (r.badge === "staff") r.name = staffNames.get(customerId) ?? "Cardbit Staff";
     const c = AVATAR_COLORS.find((x) => x.id === iconColor) ?? AVATAR_COLORS[0];
@@ -190,7 +190,7 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
     // Cardbit Tips (Dec 4 2026): Latch's feature tips carry a Learn More button to the feature.
     const tip = tipLink(customerId);
-    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...hatField(hats, customerId), ...(tip ? { tip } : {}) };
+    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...(tip ? { tip } : {}) };
   });
 }
 

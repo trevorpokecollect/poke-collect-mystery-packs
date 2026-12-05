@@ -76,11 +76,11 @@
   const img = (src, w, h, cls) => { const i = new Image(); i.src = src; i.alt = ''; i.width = w; i.height = h; i.decoding = 'async'; if (cls) i.className = cls; return i; };
 
   /* SITE */ // BitBot idle animations (Dec 4 2026): the animated file for an icon + style, else its still icon.
-  const idleUrl = (id, style) => (id && iconUrls[id] && style && style !== 'still' ? '/site/img/idles/' + id + '-' + style + '.svg' : iconUrls[id]);
+  const idleUrl = (id, style, hat) => (hat && id && iconUrls[(style && style !== 'still' ? id + '~' + style : id) + '^hat']) || (id && iconUrls[id] && style && style !== 'still' ? '/site/img/idles/' + id + '-' + style + '.svg' : iconUrls[id]); // + Santa Hat (Dec 2026)
   function avatar(node, data) {
     const color = data.colors.find((c) => c.id === data.avatar.color) || data.colors[0];
     node.replaceChildren();
-    if (data.avatar.iconId && iconUrls[data.avatar.iconId]) { node.append(img(idleUrl(data.avatar.iconId, data.avatar.idle || 'aura'), 112, 112)); node.style.background = '#17213B'; node.style.color = ''; }
+    if (data.avatar.iconId && iconUrls[data.avatar.iconId]) { node.append(img(idleUrl(data.avatar.iconId, data.avatar.idle || 'aura', data.hat), 112, 112)); node.style.background = '#17213B'; node.style.color = ''; }
     else { node.textContent = initials; node.style.background = color.bg; node.style.color = color.fg; }
   }
 
@@ -98,7 +98,7 @@
     const cur = data.avatar.idle || 'aura';
     set.querySelector('[data-rw-idles]').replaceChildren(...(data.idles || START.idles).map((s) => {
       const b = el('button', 'cbr-icon'); b.type = 'button'; b.setAttribute('aria-pressed', String(cur === s.id));
-      b.append(img(idleUrl(id, s.id), 64, 64), el('span', null, s.name), el('small', null, ''));
+      b.append(img(idleUrl(id, s.id, data.hat), 64, 64), el('span', null, s.name), el('small', null, ''));
       b.addEventListener('click', () => (cur === s.id ? ($('[data-rw-icon-status]').textContent = s.name + ' Is Already On.') : save({ idle: s.id })));
       return b;
     }));
@@ -145,7 +145,7 @@
   function render(data) {
     state = data;
     avatar($('[data-rw-avatar]'), data);
-    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false, hat: !!data.hat });
+    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
     $('[data-rw-level]').textContent = 'Level ' + data.level;
     const bar = $('[data-rw-bar]'), pct = data.nextLevelXp ? Math.min(100, (data.levelXp / data.nextLevelXp) * 100) : 100;
