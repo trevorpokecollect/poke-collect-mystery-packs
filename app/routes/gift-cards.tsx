@@ -7,7 +7,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { clientIp, currentCustomer, siteOrigin } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
-import { SITE_PAY_V, appNavTags } from "../site/shell.server";
+import { SITE_PAY_V, appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink } from "../site/payments/coinflow.server";
@@ -132,7 +132,7 @@ async function page(customer: Customer | null, flash?: Flash, prior?: Record<str
     </form>
     ${customer ? mineBox(mine) : ""}
     ${walletScript}${customer && ready ? PAY_IN_PAGE : ""}${FORM_JS}`,
-    siteChromeHead() + appNavTags(),
+    siteChromeHead() + appNavTags() + passTag(),
     { chrome: siteHeader("gift-cards"), footer: siteFooter() },
   );
 }

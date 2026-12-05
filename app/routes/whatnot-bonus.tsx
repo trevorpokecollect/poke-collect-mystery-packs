@@ -9,7 +9,7 @@ import { clientIp, currentCustomer } from "../site/core/auth.server";
 import { takeToken } from "../site/core/guard.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { siteAgeConfirmed } from "../site/core/age.server";
-import { appNavTags } from "../site/shell.server";
+import { appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader } from "../site/pages.server";
 import { WHATNOT_INVITE } from "../site/partners.server";
 import { EXCLUDED_STATES, geoLookupFor } from "../site/region.server";
@@ -130,7 +130,7 @@ function page(inner: string, status = 200) {
        <h1><span class="wb-amt">${num(WHATNOT_BONUS_BITS)} Bonus Cardbits</span>Whatnot Welcome Bonus</h1>
        <p class="sub">Join Whatnot with Poke-Collect's link, spend your $25 credit with Poke-Collect, and we'll add ${num(WHATNOT_BONUS_BITS)} Bonus Cardbits to your Cardbit account.</p>
        ${steps}${inner}${rules}`,
-      siteChromeHead() + appNavTags(),
+      siteChromeHead() + appNavTags() + passTag(),
       { chrome: siteHeader("partners"), footer: siteFooter() },
     ),
     status,

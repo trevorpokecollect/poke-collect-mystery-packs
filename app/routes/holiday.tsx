@@ -7,7 +7,7 @@ import db from "../db.server";
 import { clientIp, currentCustomer } from "../site/core/auth.server";
 import { takeToken } from "../site/core/guard.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
-import { appNavTags, assetUrl } from "../site/shell.server";
+import { appNavTags, assetUrl, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader } from "../site/pages.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 import { PlayPaused } from "../site/play/limits.server";
@@ -386,7 +386,7 @@ async function render(request: Request, err?: string, status = 200) {
         ${mega.commitment ? `<li>Mega drawing commitment (SHA-256 of the secret seed, shown before the drawing): <span class="hd-hash">${esc(mega.commitment)}</span></li>` : ""}
         <li><a href="/official-rules#advent">Official Rules</a> · <a href="/help">How It Works</a> · <a href="/policies">Policies</a></li>
       </ul></details>${reveal}`,
-      siteChromeHead() + appNavTags(),
+      siteChromeHead() + appNavTags() + passTag(),
       { chrome: siteHeader("holiday"), footer: siteFooter() },
     ),
     status,

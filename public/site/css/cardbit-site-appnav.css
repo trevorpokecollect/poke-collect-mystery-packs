@@ -126,6 +126,11 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-orb-face>*{transform:scale(1.75);transform-origin:center}
   .cb-orb-face .cbr-mini{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;overflow:hidden;font-size:10px;font-weight:800;object-fit:cover}
   .cb-orb-face .cbpf-mini{margin:0}
+  /* Pages that don't load cardbit-site-pass.js (Gift Cards, Whatnot, Holiday, Pack Pass) still draw the saved face, so the
+     orb carries the ring geometry itself (Dec 5 2026: the ring showed at full size there). */
+  .cb-orb-face .cbpf-host{position:relative;display:inline-grid;place-items:center;line-height:0;border-radius:50%}
+  .cb-orb-face img.cbpf-ring{position:absolute;inset:auto;left:-24.4%;top:-19.8%;width:148.8%;height:148.8%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;object-fit:fill;pointer-events:none;z-index:2}
+  .cb-orb-face .cbpf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .cb-tab-rewards .cb-tab-label{color:#FFB65C;margin-top:4px}
   .cb-tab-rewards:is([aria-current="page"],[aria-expanded="true"]) .cb-orb{transform:translateY(-2px);box-shadow:0 0 0 4px #0a1214,0 0 0 6px #ffb65c66,0 6px 18px #000b}
   .cb-tab-rewards[aria-current="page"]::before{display:none}
