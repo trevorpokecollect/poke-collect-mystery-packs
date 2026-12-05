@@ -177,3 +177,7 @@ dialog.cbws::backdrop { background:rgba(2,6,8,.82); backdrop-filter:blur(4px); }
 @media (max-width:700px) { dialog.cbws { width:100vw; height:100dvh; border-radius:0; padding:18px 14px 14px; } .cbws-stage { min-height:200px; } }
 @media (prefers-reduced-motion:reduce) { .cbws.is-land .cbws-rays, .cbws.is-land .cbws-it.is-win, .cbws.is-land .cbws-frame, .cbws.is-land .cbws-name span { animation:none; } }
 .cbws-ts { margin-top:6px; min-height:0; } .cbws-ts:empty { display:none; }
+/* Dec 5 2026 fix: the big light rays and grid behind the reel spread past the stage and sat on top of the Spin
+   button, so taps hit them instead. Decorations never take taps; text and buttons sit above them. */
+.cbws-grid, .cbws-rays, .cbws-win, .cbws-it { pointer-events:none; }
+.cbws-name, .cbws-got, .cbws-err, .cbws-ts, .cbws-acts, .cbws-fine { position:relative; z-index:3; }
