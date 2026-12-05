@@ -514,7 +514,11 @@ export async function megaStats(db: PrismaClient) {
 }
 
 /** Staff hold / release one entrant (same as the Daily Giveaway's Entries tab). */
-export async function holdMegaEntrant(db: PrismaClient, actor: string, customerId: string, held: boolean) {
+export async function holdMegaEntrant(db: PrismaClient, actor: string, who: string, held: boolean) {
+  // Staff may type the collector's email or customer id.
+  const byEmail = who.includes("@") ? await db.siteCustomer.findFirst({ where: { email: { equals: who.trim(), mode: "insensitive" } }, select: { id: true } }) : null;
+  if (who.includes("@") && !byEmail) throw new HolidayError("No cardbit.com account has that email.", 404);
+  const customerId = byEmail?.id ?? who.trim();
   return db.$transaction(async (tx) => {
     await lockDesk(tx, MEGA_SHOP);
     const p = await tx.cardbitGiveawayPerson.findUnique({ where: { shop_customerId: { shop: MEGA_SHOP, customerId } } });
