@@ -18,6 +18,7 @@ import { TOPUP_BONUS_FROM_BITS, TOPUP_BONUS_RATE, TOPUP_MIN_BITS, TOPUP_PACKAGES
 import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
 import { MAX_COPIES_PER_POOL } from "../core/restock.server";
+import { MAX_ATTEMPTS, WHATNOT_BONUS_BITS, whatnotBonusOn } from "../promos/whatnot-bonus.server";
 
 const STATE_LABEL: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -116,6 +117,16 @@ export function siteFacts(plansOpen: boolean): string {
     "- Each code works once, and each account can redeem one code per promotion. A code must be redeemed by the expiry date shown on the redeem page. Codes and redeemed Cardbits have no cash value and can't be transferred; redeemed Cardbits don't expire once in the balance.",
     "- The email link cardbit.com/redeem?code=... fills in the code; signed-out visitors sign in or create an account first and come right back. Lost or not-working codes: email Support@cardbit.com (Cardbit can't look up Poke-Collect orders).",
     "",
+    ...(whatnotBonusOn()
+      ? [
+          "## Whatnot Welcome Bonus (cardbit.com/whatnot-bonus, signed in; also a Rewards mission and the Partners page)",
+          `- ${n(WHATNOT_BONUS_BITS)} promotional Bonus Cardbits for collectors new to Whatnot who: 1) sign up for Whatnot with Poke-Collect's invite link (whatnot.com/invite/pokecollectcards, which gives new Whatnot buyers $25 of Whatnot credit), 2) buy anything from Poke-Collect's own Whatnot shop or live shows with that credit, then 3) enter their Whatnot username and that order number on cardbit.com/whatnot-bonus.`,
+          "- Whatnot, its shop and its shows are Poke-Collect's. Cardbit doesn't sell or stream on Whatnot and isn't affiliated with Whatnot. Purchases from other Whatnot sellers don't count. Whatnot credit can't be spent on Cardbit.",
+          `- Cardbit staff check each claim by hand against Poke-Collect's Whatnot sales, usually within 2 business days, then approve it (the Cardbits are added and a notice appears) or deny it with a reason. A denied claim can be fixed and sent again, up to ${MAX_ATTEMPTS} tries in total. Latch can't see or speed up claims; for questions, email Support@cardbit.com.`,
+          `- One bonus per person, Cardbit account, Whatnot account and order. 18+, U.S. only, not available in ${list(EXCLUDED_STATES.map((c) => STATE_LABEL[c] ?? c))}. Canceled or refunded orders don't qualify, and the bonus can be taken back if the order is canceled or refunded later. The Cardbits are promotional: no cash value, no transfers, and they don't expire once in the balance. Completing it also earns the Whatnot Welcome badge on Rewards.`,
+          "",
+        ]
+      : []),
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
     htmlToText(SHUFFLE_HOW),
     "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",

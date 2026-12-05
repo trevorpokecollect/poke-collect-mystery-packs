@@ -19,7 +19,7 @@ import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.serv
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "click" | `collection:${string}` | `gen:${number}`;
+  | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -29,6 +29,8 @@ export type Mission = {
   chain?: string;
   /** Outside actions (follow us, join Discord) can't be checked, so they're click-only: opening the link completes them. */
   href?: string;
+  /** A cardbit.com page that starts the mission (opens in the same tab and never completes it; progress is checked). */
+  go?: { href: string; label: string };
 };
 export const CAT_OF: Record<MissionGroup, MissionCat> = {
   Packs: "Missions", Pulls: "Missions", Daily: "Missions", Levels: "Missions", Vault: "Missions", Shop: "Missions", Community: "Missions", Follow: "Missions",
@@ -147,6 +149,9 @@ export const MISSIONS: Mission[] = [
   ]),
   M("Community", "react-10", "Hype Squad", "React to 10 chat messages or pulls with an emote.", "reactions", 10, 10, 0),
   M("Community", "discord-link", "Linked Up", "Link your Discord account from My Account.", "discord", 1, 15, 0),
+  // Whatnot Welcome Bonus (Dec 4 2026): staff-approved claim on /whatnot-bonus (Poke-Collect's Whatnot shop and link).
+  // The 2,000 Bonus Cardbits come with the approval; the mission adds XP and the badge.
+  M("Shop", "whatnot-bonus", "Whatnot Welcome", "Join Whatnot with Poke-Collect's link, buy from Poke-Collect on Whatnot, then claim 2,000 Bonus Cardbits.", "whatnot", 1, 25, 0, "Whatnot Welcome", { go: { href: "/whatnot-bonus", label: "Get Started" } }),
   // Click-only (Trevor: outside actions can't be verified): opening the link completes the mission.
   M("Follow", "follow-instagram", "Insta Fan", "Follow Cardbit on Instagram.", "click", 1, 10, 0, "Insta Fan", { href: "https://www.instagram.com/cardbitshop" }),
   M("Follow", "follow-facebook", "Facebook Fan", "Follow Cardbit on Facebook.", "click", 1, 10, 0, "Facebook Fan", { href: "https://www.facebook.com/cardbitshop" }),
@@ -190,7 +195,7 @@ async function metrics(db: PrismaClient, customerId: string) {
   const pulled = ids.length
     ? await db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { pulledTier: true, language: true, era: true, setName: true } })
     : [];
-  const [profile, customer, shipped, sellbacks, wants, dex, spins, spinCards, vault, topups, singles, sparkShop, pass, referrals, friends, trades, chat, chatReacts, pullReacts, discord] = await Promise.all([
+  const [profile, customer, shipped, sellbacks, wants, dex, spins, spinCards, vault, topups, singles, sparkShop, pass, referrals, friends, trades, chat, chatReacts, pullReacts, discord, whatnot] = await Promise.all([
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { bestStreak: true, streak: true, xp: true, iconId: true, iconColor: true } }),
     db.siteCustomer.findUnique({ where: { id: customerId }, select: { username: true } }),
     db.siteShipment.count({ where: { customerId, status: { in: SHIPPED } } }),
@@ -211,6 +216,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     db.siteChatReaction.count({ where: { customerId } }),
     db.sitePullReaction.count({ where: { customerId } }),
     db.siteDiscordLink.count({ where: { customerId } }),
+    db.siteWhatnotClaim.count({ where: { customerId, status: "APPROVED" } }),
   ]);
   const value = (m: Metric): number => {
     if (m === "packs") return ids.length;
@@ -241,6 +247,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "chat") return chat;
     if (m === "reactions") return chatReacts + pullReacts;
     if (m === "discord") return discord;
+    if (m === "whatnot") return whatnot;
     if (m === "click") return 0;
     if (m.startsWith("gen:")) return dex.gens.find((g) => g.gen === Number(m.slice(4)))?.have ?? 0;
     const c = dex.collections.find((x) => "collection:" + x.id === m);
@@ -256,7 +263,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
     const progress = Math.min(value(m.metric), m.goal);
     const c = claimed.get(m.id);
     return {
-      id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
+      id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, go: m.go ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
       xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
       emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",

@@ -37,11 +37,12 @@
     const action = m.state === 'ready'
       ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Earned</span>'
+      : m.go ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.go.href) + '">' + esc(m.go.label) + '</a>'
       : m.href ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.href) + '" target="_blank" rel="noopener" data-visit="' + esc(m.id) + '">' + (m.id === 'join-discord' ? 'Join' : 'Follow') + '<span class="cb-sr"> (Opens in a New Tab)</span></a>'
       : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-item is-' + m.state + '"><span class="cbms-badge" aria-hidden="true">' + badgeImg(m) + '</span>' +
       '<div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
-      (m.href ? '' : '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>') +
+      (m.href || m.go ? '' : '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>') +
       '<p class="cbms-reward">' + reward(m) + '</p></div><div class="cbms-act">' + action + '</div></li>';
   }
   // Collectible badge art (Trevor, Dec 1 2026): public/site/img/badges/<id>.svg, URL from the server (m.art).

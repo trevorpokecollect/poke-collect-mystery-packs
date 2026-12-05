@@ -11,6 +11,7 @@ import { STYLES, assetUrl } from "./shell.server";
 import { fastUrl } from "./fast-assets";
 import { page, siteFooter, siteHeader, walletScript } from "./pages.server";
 import { PC_EMBLEM } from "./waitlist/links.server";
+import { WHATNOT_BONUS_BITS, whatnotBonusOn } from "./promos/whatnot-bonus.server";
 
 /** Poke-Collect's Whatnot invite link (same one as the site footer's "Get $25 Credit" button). */
 export const WHATNOT_INVITE = "https://whatnot.com/invite/pokecollectcards";
@@ -136,6 +137,12 @@ const CSS = `
 #cardbit-store .cbpt-final{margin-top:26px;padding:clamp(22px,3vw,32px);border-radius:20px;text-align:center;background:radial-gradient(120% 140% at 50% 0%,rgba(255,182,92,.18),rgba(20,28,31,.95) 60%);border:1px solid rgba(255,182,92,.35)}
 #cardbit-store .cbpt-final h2{font-size:clamp(24px,3vw,34px);margin-bottom:14px}
 #cardbit-store .cbpt-disc{margin-top:18px!important;font-size:12.5px;line-height:1.5;color:#8fa2a5;max-width:80ch}
+#cardbit-store .cbpt-bonus{display:grid;grid-template-columns:auto 1fr auto;gap:8px 18px;align-items:center;margin-top:18px;padding:18px 20px;border-radius:18px;background:radial-gradient(120% 160% at 0% 0%,rgba(255,182,92,.22),rgba(20,28,31,.95) 62%);border:1px solid rgba(255,182,92,.5)}
+#cardbit-store .cbpt-bonus .amt{font:800 clamp(26px,3vw,34px)/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--ap);white-space:nowrap}
+#cardbit-store .cbpt-bonus .amt small{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#ffd29a;margin-top:4px}
+#cardbit-store .cbpt-bonus h3{font-size:19px;margin-bottom:4px}
+#cardbit-store .cbpt-bonus p{font-size:14.5px;line-height:1.45;color:#c8d4d5}
+@media (max-width:640px){#cardbit-store .cbpt-bonus{grid-template-columns:1fr;text-align:center}#cardbit-store .cbpt-bonus .cbpt-btn{width:100%}}
 @media (max-width:860px){
   #cardbit-store .cbpt-sellers,#cardbit-store .cbpt-steps{grid-template-columns:1fr}
 }
@@ -155,6 +162,10 @@ const CSS = `
 export function partnersPage(): string {
   const wn = `<img src="${assetUrl("cardbit-giveaway-whatnot.png")}" alt="" width="16" height="16">`;
   const pc = PC_ON_WHATNOT;
+  // Whatnot Welcome Bonus (Dec 4 2026): Bonus Cardbits for a first purchase from Poke-Collect on Whatnot, claimed on /whatnot-bonus.
+  const bonus = whatnotBonusOn()
+    ? `<div class="cbpt-bonus" id="whatnot-bonus"><p class="amt">+${WHATNOT_BONUS_BITS.toLocaleString("en-US")}<small>Bonus Cardbits</small></p><div><h3>Whatnot Welcome Bonus</h3><p>Use your $25 credit on any purchase from Poke-Collect's Whatnot shop or live shows, then send us your Whatnot username and order number. We'll add ${WHATNOT_BONUS_BITS.toLocaleString("en-US")} Bonus Cardbits to your Cardbit account.</p></div><a class="cbpt-btn cbpt-btn--ap" href="/whatnot-bonus">Claim Your Bonus</a></div>`
+    : "";
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader("partners")}
 <style>${CSS}</style>
 <main id="cbp-main" class="cbpt" tabindex="-1">
@@ -190,6 +201,7 @@ export function partnersPage(): string {
       <li><h3>Pick a Trusted Seller</h3><p>Every shop below is one Poke-Collect knows and buys from. Follow them so you never miss a show.</p></li>
       <li><h3>Bid, Buy and Save</h3><p>Your credit comes off your first order automatically, live or Buy It Now.</p></li>
     </ol>
+${bonus}
 
     <h3 class="cbpt-sub">Watch Poke-Collect Live on Whatnot</h3>
     <p class="cbpt-subp">Sealed Pokémon and card supplies from Poke-Collect's Madison, Alabama store. Cardbit itself doesn't stream on Whatnot.</p>

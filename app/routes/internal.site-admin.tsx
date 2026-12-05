@@ -20,6 +20,9 @@
 // POST {op:"email-tasks", view:"open"|"done"}                                → Email Tasks queue (support inbox AI proposals)
 // POST {op:"email-task-approve", id, confirmEmail?}                          → runs the task {status:"done"|"failed", error?}
 // POST {op:"email-task-reject", id, note?}                                   → {status:"rejected"}
+// POST {op:"whatnot-claims", view:"pending"|"approved"|"denied"|"all", q?}    → Whatnot Welcome Bonus queue + counts
+// POST {op:"whatnot-approve", id}                                            → credits the bonus once {status, bits, ledgerId}
+// POST {op:"whatnot-deny", id, reason}                                       → {status:"DENIED"} (reason shown to the collector)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -34,6 +37,7 @@ import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
 import { refundPayment } from "../site/payments/staff-refund.server";
 import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/support/email-tasks.server";
+import { WhatnotClaimError, approveClaim, denyClaim, listClaims } from "../site/promos/whatnot-bonus.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -98,6 +102,12 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await approveTask(db, actor, b, { cancelAtProcessor, sendPlanCanceledEmail }));
       case "email-task-reject":
         return ok(await rejectTask(db, actor, b));
+      case "whatnot-claims":
+        return ok(await listClaims(db, { view: b.view, q: b.q }));
+      case "whatnot-approve":
+        return ok(await approveClaim(db, actor, { id: b.id }));
+      case "whatnot-deny":
+        return ok(await denyClaim(db, actor, { id: b.id, reason: b.reason }));
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
@@ -108,6 +118,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (e instanceof AdminError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422, headers });
     if (e instanceof EmailTaskError) return Response.json({ error: e.message }, { status: e.status, headers });
+    if (e instanceof WhatnotClaimError) return Response.json({ error: e.message }, { status: e.status, headers });
     throw e;
   }
   return Response.json({ error: "Unknown op." }, { status: 422, headers });

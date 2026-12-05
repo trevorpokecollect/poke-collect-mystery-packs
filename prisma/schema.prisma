@@ -2292,3 +2292,29 @@ model SiteRateHit {
   @@index([key, at])
   @@index([at])
 }
+
+// Whatnot Welcome Bonus (Trevor, Dec 4 2026): a collector who joins Whatnot with Poke-Collect's invite link and makes
+// a purchase from Poke-Collect on Whatnot enters their Whatnot username and order number here. Staff match it against
+// Poke-Collect's own sales in Whatnot Seller Hub by hand (no Whatnot API) and Approve (credits BONUS Cardbits) or Deny.
+// One claim per Cardbit account (customerId) and per Whatnot username and order number (unique keys, kept after a denial).
+model SiteWhatnotClaim {
+  id          String    @id @default(cuid())
+  customerId  String    @unique
+  username    String // as entered, without a leading @
+  usernameKey String    @unique // lower case
+  orderNumber String // as entered
+  orderKey    String    @unique // upper case, letters and digits only
+  state       String // the US state the collector picked
+  ipRegion    String? // state from the request IP when known (staff context)
+  status      String    @default("PENDING") // PENDING | APPROVED | DENIED
+  bits        Int // Cardbits promised when submitted
+  attempts    Int       @default(1)
+  denyReason  String?
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  ledgerId    String?
+  submittedAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  @@index([status, submittedAt])
+}

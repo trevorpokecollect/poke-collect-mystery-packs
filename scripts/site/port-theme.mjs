@@ -578,6 +578,9 @@ for (const [name, list] of Object.entries(SPEED_DEC4)) (PATCHES[name] ||= []).pu
 const CUSTOM_TOPUP = JSON.parse(readFileSync(join(here, 'patches/custom-topup.json'), 'utf8')); // custom top-up amounts + not-enough-Cardbits window (Dec 4 2026)
 for (const name of Object.keys(CUSTOM_TOPUP)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...CUSTOM_TOPUP[name]);
 PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
+// Whatnot Welcome Bonus (Trevor, Dec 4 2026): How It Works + Policies (Terms 4.2, Privacy) copy; app/site/promos/whatnot-bonus.server.ts.
+const WHATNOT_BONUS = JSON.parse(readFileSync(join(here, 'patches/whatnot-bonus.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...WHATNOT_BONUS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
