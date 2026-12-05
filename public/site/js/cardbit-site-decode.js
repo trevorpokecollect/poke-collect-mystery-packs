@@ -735,6 +735,8 @@
       }
       const acts = box.querySelector('.cbd-acts');
       const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'cbd-btn cbd-primary'; primary.textContent = options.finishLabel || 'View My Vault';
+      // Phones: a short label so the extra buttons share one row (Trevor, Dec 5 2026: smaller info, bigger card).
+      if (/^View These \d+ in My Vault$/.test(primary.textContent) && matchMedia('(max-width:600px)').matches) { primary.setAttribute('aria-label', primary.textContent); primary.textContent = 'View in My Vault'; }
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
       if (options.onShare) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn'; sh.textContent = 'Share'; on(sh, 'click', () => options.onShare()); acts.append(sh); }
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn'; again.textContent = 'Watch Again';
@@ -805,7 +807,7 @@
       const fit = () => {
         queued = false;
         if (S.destroyed || !box.isConnected || !box.clientHeight) return;
-        const cap = pulls.children.length === 1 ? 236 : 196;
+        const cap = pulls.children.length === 1 ? 300 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
         const n = pulls.children.length, gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
         // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
         let lo = Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
@@ -816,7 +818,7 @@
       };
       const later = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
       fit();
-      const ro = new ResizeObserver(later); ro.observe(stage); ro.observe(dock);
+      const ro = new ResizeObserver(later); ro.observe(stage); ro.observe(dock); const bar0 = box.querySelector('.cbd-actbar'); if (bar0) ro.observe(bar0); // e.g. the React button arriving later
       events.signal.addEventListener('abort', () => ro.disconnect());
       document.fonts?.ready?.then(later);
       const stop = () => ro.disconnect();

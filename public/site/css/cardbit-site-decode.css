@@ -343,3 +343,48 @@
   .cbd-vol::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px}
   .cbd-readout{top:52px;max-width:calc(100% - 24px)}
 }
+
+/* Phone results (Trevor, Dec 5 2026: "the card is bigger and all of the info is smaller"). The rewards row never
+   pushes past the screen, every info line is one short row, and the React emotes live behind one button. */
+.cbd-summary.cbd-fit{overflow-x:hidden}
+.cbd-fit .cbd-rewards,.cbd-fit .cbpr-rewards,.cbd-fit .cbpr-row{min-width:0;max-width:100%}
+@media (max-width:600px){
+  .cbd-summary.cbd-fit{gap:8px;padding:46px 8px 8px}
+  /* One card: its own value already shows on it, so the total line steps aside for a bigger card */
+  .cbd-fit:has(.cbd-pulls>:only-child) .cbd-dock>.cbd-total{display:none}
+  .cbd-fit .cbd-total>span:not(.cbd-bits){max-width:none;white-space:nowrap;font-size:9px;letter-spacing:.08em}
+  .cbd-fit .cbd-total .cbd-bits{padding:3px 10px 3px 4px}
+  .cbd-fit .cbd-total .cbd-bits img{width:18px;height:18px}
+  .cbd-fit .cbd-total .cbd-bits em{font-size:17px}
+  .cbd-fit .cbpr-rewards{padding:5px 8px;border-radius:10px}
+  .cbd-fit .cbpr-row{gap:6px}
+  .cbd-fit .cbpr-xp.has-face{min-width:0;gap:5px}
+  .cbd-fit .cbpr-face .cbpf-mini>:first-child,.cbd-fit .cbpr-face>img,.cbd-fit .cbpr-face>span{width:24px!important;height:24px!important;font-size:9px!important}
+  .cbd-fit .cbpr-face .cbpf-mini{margin:1px}
+  .cbd-fit .cbpr-xp-gain{font-size:14px}
+  .cbd-fit .cbpr-level{font-size:11px}
+  .cbd-fit .cbpr-bar{height:5px}
+  .cbd-fit .cbpr-sparks{flex:none;padding:4px 7px;gap:5px;border-radius:8px}
+  .cbd-fit .cbpr-sparks img{width:18px;height:18px}
+  .cbd-fit .cbpr-sparks b{font-size:12px;white-space:nowrap}
+  .cbd-fit .cbpr-sparks.is-none b{font-size:11px}
+  /* Ornament: just its picture on phones (still links to the Holiday Tree) */
+  .cbd-fit .cbpr-ornament{flex:none;padding:3px;gap:0;border-radius:8px}
+  .cbd-fit .cbpr-ornament img{width:22px;height:22px}
+  .cbd-fit .cbpr-ornament>div{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .cbd-fit .cbpr-guarantee{padding:4px 7px;gap:5px}
+  .cbd-fit .cbpr-guarantee img{width:18px;height:18px}
+  .cbd-fit .cbpr-guarantee b{font-size:11px;line-height:1.2}
+  .cbd-fit .cbpr-guarantee small{display:none}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{font-size:11.5px;padding:6px 8px;border-radius:8px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-again,:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-demo-again{font-size:12.5px;padding:7px 10px}
+  /* React = just the emote face on phones, so it shares the last row */
+  .cbd-actbar{gap:5px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbem-react{gap:4px;padding:4px 8px 4px 5px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbem-react img{width:20px;height:20px;margin:0}
+}
+@media (max-width:379px){
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbem-react{padding:4px 6px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbem-react span{display:none}
+  .cbd-actbar{gap:5px}
+}
