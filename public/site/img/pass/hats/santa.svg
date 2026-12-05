@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 170" width="200" height="170">
+<!-- Cardbit Santa Hat (Dec 2026 holiday event). Original art: worn over a round avatar, tilted to the left.
+     Placed by public/site/js/cardbit-site-pass.js (.cbpf-hat). Static, no motion. -->
+<defs>
+<linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a64"/><stop offset=".55" stop-color="#d9303d"/><stop offset="1" stop-color="#8e1420"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f3efe6"/><stop offset="1" stop-color="#cfd6de"/></linearGradient>
+<radialGradient id="p" cx=".38" cy=".34" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#eef1f4"/><stop offset="1" stop-color="#b9c4ce"/></radialGradient>
+<filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dy="4" result="b"/><feFlood flood-color="#000" flood-opacity=".45"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<g transform="rotate(-16 100 120)" filter="url(#s)">
+<!-- cone: rises from the band and flops over to the right -->
+<path fill="url(#r)" stroke="#5c0a12" stroke-width="3" stroke-linejoin="round" d="M30 122C34 78 58 40 100 30c34-8 62 8 72 36 4 12 4 24 0 34-8-14-20-22-34-22 8 14 14 30 16 46z"/>
+<path fill="#0000002a" d="M100 30c34-8 62 8 72 36 4 12 4 24 0 34-8-14-20-22-34-22-8-20-22-36-38-48z"/>
+<path fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round" d="M50 104c6-28 22-50 46-60"/>
+<!-- fur band, curved to sit on a round head -->
+<path fill="url(#f)" stroke="#8a96a3" stroke-width="2.5" d="M18 126c0-12 8-18 20-19 40-4 88-4 128 0 12 1 20 7 20 19s-8 19-20 19c-40-4-88-4-128 0-12 0-20-7-20-19z"/>
+<g fill="#c3ccd6" opacity=".8"><circle cx="40" cy="128" r="4"/><circle cx="66" cy="122" r="3.5"/><circle cx="92" cy="131" r="4"/><circle cx="120" cy="123" r="3.5"/><circle cx="146" cy="130" r="4"/><circle cx="168" cy="124" r="3"/></g>
+<!-- pom -->
+<circle cx="174" cy="104" r="19" fill="url(#p)" stroke="#8a96a3" stroke-width="2.5"/>
+<g fill="#c3ccd6" opacity=".75"><circle cx="168" cy="110" r="3"/><circle cx="180" cy="100" r="2.6"/><circle cx="176" cy="114" r="2.4"/></g>
+<!-- a small cyan Cardbit stitch on the band -->
+<path fill="none" stroke="#2EE6F0" stroke-width="3" stroke-linecap="round" d="M96 120l6 6 6-6"/>
+</g>
+</svg>

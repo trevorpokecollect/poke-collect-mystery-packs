@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { SEASON, seasonActive, isSeasonMode } from "./season.server";
+import { passClientJson } from "../play/pass-icons";
+
+// Seasonal theme switch (Dec 5 2026): auto by date, staff on/off, SITE_SEASON=off kill switch.
+describe("seasonal theme", () => {
+  const env = {} as NodeJS.ProcessEnv;
+  it("auto follows the season dates in Central time", () => {
+    expect(seasonActive("auto", Date.UTC(2026, 10, 30, 12), env)).toBe(false);
+    expect(seasonActive("auto", SEASON.startUtc, env)).toBe(true);
+    expect(seasonActive("auto", Date.UTC(2026, 11, 25, 12), env)).toBe(true);
+    expect(seasonActive("auto", Date.UTC(2027, 0, 6, 5, 59), env)).toBe(true); // Jan 5, 11:59 PM CT
+    expect(seasonActive("auto", SEASON.endUtc, env)).toBe(false);
+  });
+  it("staff On/Off override the dates, and SITE_SEASON=off beats everything", () => {
+    expect(seasonActive("on", Date.UTC(2027, 5, 1), env)).toBe(true);
+    expect(seasonActive("off", Date.UTC(2026, 11, 25), env)).toBe(false);
+    expect(seasonActive("on", Date.UTC(2026, 11, 25), { SITE_SEASON: "off" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(isSeasonMode("auto") && isSeasonMode("on") && isSeasonMode("off")).toBe(true);
+    expect(isSeasonMode("winter")).toBe(false);
+  });
+  it("sends the Winter Scarf frame to browsers only in season", () => {
+    expect(JSON.parse(passClientJson(false)).frames.winter).toBeUndefined();
+    const on = JSON.parse(passClientJson(true));
+    expect(on.frames.winter).toBe("/site/img/pass/frames/winter.svg");
+    expect(on.framesSm.winter).toBe("/site/img/pass/frames/winter-sm.svg");
+    expect(on.frames.ultimate).toBeTruthy();
+  });
+  it("never animates on reduced motion and honors lite mode in the snowfall script", () => {
+    const js = readFileSync("public/site/js/cardbit-site-season.js", "utf8");
+    expect(js).toMatch(/prefers-reduced-motion/);
+    expect(js).toMatch(/CardbitStage\.lite/);
+    expect(js).not.toMatch(/\.shadowBlur\s*=/);
+  });
+});

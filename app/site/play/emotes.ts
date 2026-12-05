@@ -15,7 +15,10 @@ export type EmoteSource =
   | { kind: "level"; level: number }
   | { kind: "mission"; mission: string; title: string }
   | { kind: "sparks"; sparks: number }
-  | { kind: "ultimate" };
+  | { kind: "ultimate" }
+  // Seasonal (Dec 5 2026, Trevor: "holiday chat emotes as unlockables"): usable only while the seasonal theme is on
+  // (app/site/core/season.server.ts). Free for everyone, from a level, or bought once with Sparks (kept for next season).
+  | { kind: "season"; season: string; level?: number; sparks?: number };
 
 export type Emote = { id: string; name: string; source: EmoteSource };
 
@@ -29,7 +32,19 @@ export const EMOTES: Emote[] = [
   { id: "cool", name: "Cool", source: { kind: "mission", mission: "packs-10", title: "Pack Ripper" } },
   { id: "shock", name: "Shocked", source: { kind: "sparks", sparks: 2500 } },
   { id: "legend", name: "Legendary", source: { kind: "ultimate" } },
+  // Winter season (Dec 2026). Claude's defaults; Trevor can move any of them.
+  { id: "snowball", name: "Snowball", source: { kind: "season", season: "winter" } },
+  { id: "cozy", name: "Cozy", source: { kind: "season", season: "winter", level: 5 } },
+  { id: "brr", name: "Brr", source: { kind: "season", season: "winter", sparks: 750 } },
 ];
+export const isSeasonEmote = (e: Emote) => e.source.kind === "season";
+/** Sparks price of an emote sold in the Spark Shop (regular or seasonal), else null. */
+export function emoteSparks(e: Emote): number | null {
+  const s = e.source;
+  if (s.kind === "sparks") return s.sparks;
+  if (s.kind === "season" && s.sparks) return s.sparks;
+  return null;
+}
 const BY_ID = new Map(EMOTES.map((e) => [e.id, e]));
 export const emoteById = (id: unknown) => (typeof id === "string" ? BY_ID.get(id) ?? null : null);
 export const isEmoteId = (id: unknown): id is string => emoteById(id) !== null;
@@ -39,7 +54,7 @@ const CHARACTER_IDS = new Set(ICONS.map((i) => i.id));
 export function emoteCharacter(iconId: string | null | undefined): string {
   if (!iconId) return "latch";
   if (CHARACTER_IDS.has(iconId)) return iconId;
-  const m = /^(.+)-(?:hype|love|lol|shock|legend|sad|cool|think|club)$/.exec(iconId);
+  const m = /^(.+)-(?:hype|love|lol|shock|legend|sad|cool|think|snowball|cozy|brr|club)$/.exec(iconId);
   return m && CHARACTER_IDS.has(m[1]) ? m[1] : "latch";
 }
 export const artId = (character: string, emote: string) => `${character}-${emote}`;
@@ -59,13 +74,21 @@ export type EmoteContext = {
   tier: string | null | undefined; // plus | pro | ultimate | null
   missions: ReadonlySet<string>; // claimed mission ids
   bought: ReadonlySet<string>; // Spark Shop emotes
+  season?: boolean; // seasonal theme on (season.server.ts seasonOn())
 };
 
 const passAll = (tier: string | null | undefined) => tier === "pro" || tier === "ultimate";
 
 /** Whether this member can use the emote now, and if not, what unlocks it. */
-export function emoteLock(e: Emote, ctx: EmoteContext): null | { code: "level" | "mission" | "sparks" | "ultimate"; text: string } {
+export function emoteLock(e: Emote, ctx: EmoteContext): null | { code: "level" | "mission" | "sparks" | "ultimate" | "season"; text: string } {
   const s = e.source;
+  if (s.kind === "season") {
+    if (!ctx.season) return { code: "season", text: "Back Next Winter" };
+    if (passAll(ctx.tier)) return null;
+    if (s.level && ctx.level < s.level) return { code: "level", text: `Reach Level ${s.level}` };
+    if (s.sparks && !ctx.bought.has(e.id)) return { code: "sparks", text: `${s.sparks.toLocaleString("en-US")} Sparks in the Spark Shop` };
+    return null;
+  }
   if (s.kind === "ultimate") return ctx.tier === "ultimate" ? null : { code: "ultimate", text: "Pack Pass Ultimate" };
   if (s.kind === "starter" || passAll(ctx.tier)) return null;
   if (s.kind === "level") return ctx.level >= s.level ? null : { code: "level", text: `Reach Level ${s.level}` };
@@ -84,6 +107,7 @@ export function sourceLabel(e: Emote): string {
   if (s.kind === "level") return `Level ${s.level}`;
   if (s.kind === "mission") return `${s.title} Mission`;
   if (s.kind === "sparks") return `${s.sparks.toLocaleString("en-US")} Sparks`;
+  if (s.kind === "season") return s.level ? `Winter · Level ${s.level}` : s.sparks ? `Winter · ${s.sparks.toLocaleString("en-US")} Sparks` : "Winter · Free";
   return "Ultimate Only";
 }
 
@@ -94,10 +118,12 @@ export function emoteTray(ctx: EmoteContext, iconId: string | null | undefined) 
   return {
     character,
     characterName: name,
-    emotes: EMOTES.map((e) => {
+    // Seasonal emotes show only while the season is on.
+    emotes: EMOTES.filter((e) => !isSeasonEmote(e) || ctx.season).map((e) => {
       const lock = emoteLock(e, ctx);
       const art = artId(character, e.id);
-      const viaPass = !lock && e.source.kind !== "starter" && e.source.kind !== "ultimate" && passAll(ctx.tier) && !ownUnlock(e, ctx);
+      const free = e.source.kind === "starter" || e.source.kind === "ultimate" || (e.source.kind === "season" && !e.source.level && !e.source.sparks);
+      const viaPass = !lock && !free && passAll(ctx.tier) && !ownUnlock(e, ctx);
       return {
         id: e.id,
         name: e.name,
@@ -109,7 +135,8 @@ export function emoteTray(ctx: EmoteContext, iconId: string | null | undefined) 
         how: lock?.text ?? null,
         lockCode: lock?.code ?? null,
         viaPass,
-        sparks: e.source.kind === "sparks" ? e.source.sparks : null,
+        sparks: emoteSparks(e),
+        season: isSeasonEmote(e),
       };
     }),
   };
@@ -120,6 +147,7 @@ function ownUnlock(e: Emote, ctx: EmoteContext) {
   if (s.kind === "level") return ctx.level >= s.level;
   if (s.kind === "mission") return ctx.missions.has(s.mission);
   if (s.kind === "sparks") return ctx.bought.has(e.id);
+  if (s.kind === "season") return (!s.level || ctx.level >= s.level) && (!s.sparks || ctx.bought.has(e.id));
   return true;
 }
 

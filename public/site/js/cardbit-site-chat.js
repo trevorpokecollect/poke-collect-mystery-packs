@@ -98,7 +98,8 @@
       ? '<img class="cb-chat-av" alt="" width="32" height="32"' + style + ' src="' + esc(url) + '">'
       : '<span class="cb-chat-av"' + style + '>' + esc(initials(m.name)) + '</span>';
     // Pack Pass members: portrait frame around the icon instead of a text tag.
-    return PASS_TIERS[m.badge] && window.CardbitPass ? window.CardbitPass.wrap(face, m.badge, true) : face;
+    // Seasonal theme: CardbitPass.wrap adds the Winter Scarf frame when there's no Pass frame (cardbit-site-pass.js).
+    return window.CardbitPass ? window.CardbitPass.wrap(face, PASS_TIERS[m.badge] ? m.badge : null, true, m.hat) : face;
   }
   // Staff posts and Latch's Cardbit Tips (badge 'bot', Dec 4 2026) can't be reported, friended, blocked or hidden.
   const team = m => m.badge === 'staff' || m.badge === 'bot';
@@ -195,7 +196,7 @@
     const url = p.iconId && icons()[p.iconId];
     const st = ' style="background:' + esc(p.bg) + ';color:' + esc(p.fg) + '"';
     const f = url ? '<img class="cb-chat-av" alt="" width="' + size + '" height="' + size + '"' + st + ' src="' + esc(url) + '">' : '<span class="cb-chat-av"' + st + '>' + esc(initials(p.name)) + '</span>';
-    return PASS_TIERS[p.tier] && window.CardbitPass ? window.CardbitPass.wrap(f, p.tier, true) : f;
+    return window.CardbitPass ? window.CardbitPass.wrap(f, PASS_TIERS[p.tier] ? p.tier : null, true, p.hat) : f;
   }
   // Who's Here: everyone in the room right now. Public profiles show by name; the rest are counted.
   function herePop() {

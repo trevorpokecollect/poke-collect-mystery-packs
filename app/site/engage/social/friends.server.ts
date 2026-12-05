@@ -20,6 +20,7 @@ import { addNotice } from "../notices.server";
 import { ChatError, MAX_LEN, chatAccess, cleanBody, onlineSet, type Viewer } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 import { alias, usernameKey } from "./usernames.server";
+import { hatField, hatHolders } from "../santa-hat.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -70,14 +71,14 @@ async function people(db: Db, ids: string[]) {
     activeTiers(db, ids),
     profileLinks(db, ids).catch(() => new Map<string, string>()),
   ]);
-  const online = await onlineSet(db, ids);
-  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean }>();
+  const [online, hats] = await Promise.all([onlineSet(db, ids), hatHolders(db, ids)]);
+  const out = new Map<string, { name: string; iconId: string | null; bg: string; fg: string; tier: string | null; level: number; online: boolean; profile: string | null; closed: boolean; hat?: true }>();
   for (const id of ids) {
     const c = customers.find((x) => x.id === id);
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(id))) ?? AVATAR_COLORS[0];
-    out.set(id, { name: c?.username ?? alias(id), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt });
+    out.set(id, { name: c?.username ?? alias(id), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), online: online.has(id), profile: links.get(id) ?? null, closed: !!c?.closedAt, ...hatField(hats, id) });
   }
   return out;
 }

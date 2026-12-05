@@ -8,7 +8,7 @@ import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { idleIconPath } from "../lib/cardbit-levels";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
-import { BADGE_CASE } from "./engage/missions.server";
+import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
 import { fastUrl } from "./fast-assets";
@@ -18,6 +18,7 @@ import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
+import { seasonOn, withSeasonCopy } from "./core/season.server";
 
 // Official Rules body (Trevor approved showing it, Nov 24 2026). Source: the rules thread's
 // official-rules-page.html with the draft banner and counsel review notes removed.
@@ -51,7 +52,7 @@ export function policiesPage(): string {
     "Policies",
     "Cardbit Terms of Service, Refund, Shipping and Privacy policies: Cardbits, packs, vault storage, buybacks and shipping.",
     // One footer on every page (U6): the site footer under the policy page's own support box.
-    withTaxCopy(withPlanCopy(policies, subscriptionsReady())) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
+    withTaxCopy(withPlanCopy(withSeasonCopy(policies, seasonOn()), subscriptionsReady())) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
     ["cardbit-policy-page.css", ...STYLES],
     "/policies",
   );
@@ -180,13 +181,15 @@ export function collectorPage(p: CollectorView | null): string {
       return `<li class="bcase-slot${got ? " is-earned" : " is-locked"}"><span class="bcase-art">${b.art ? `<img src="${e(b.art)}" alt="" width="120" height="120" loading="lazy" decoding="async">` : ""}${got ? "" : `<span class="bcase-lock" aria-hidden="true"></span>`}</span>` +
         `<span class="bcase-name">${e(b.badge)}</span><span class="bcase-sub">${got ? "Earned " + e(when) : "Locked"}</span></li>`;
     };
+    const limited = LIMITED_BADGES.filter((b) => earned.has(b.id));
     const badges = `<div class="bcase" role="group" aria-label="Badge Case">` +
+      (limited.length ? `<div class="bcase-row"><h3>Limited Edition</h3><ul class="bcase-grid">${limited.map(slot).join("")}</ul></div>` : "") +
       caseGroups.map(([label, groups]) => { const list = BADGE_CASE.filter((b) => (groups as readonly string[]).includes(b.group)); return list.length ? `<div class="bcase-row"><h3>${label}</h3><ul class="bcase-grid">${list.map(slot).join("")}</ul></div>` : ""; }).join("") + `</div>`;
     const best = p.best.length
       ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
     main = own +
-      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}" style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
+      `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.tier ?? "")}"${p.hat ? " data-hat=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
@@ -200,10 +203,10 @@ export function collectorPage(p: CollectorView | null): string {
         (p.dex.recent.length ? `<h3 class="cbcp-sub">Newest Entries</h3><ul class="cbcp-dexrow">${p.dex.recent.map((d) => `<li><img src="${e(d.image ?? "")}" alt="" loading="lazy" decoding="async">#${d.dex} ${e(d.name)}</li>`).join("")}</ul>` : "") +
         (p.dex.progress.length ? `<h3 class="cbcp-sub">Collections</h3><ul class="cbcp-colls">${p.dex.progress.map((x) => `<li class="${x.have >= x.total ? "is-done" : ""}"><b>${e(x.title)}</b><small>${x.have} of ${x.total}${x.have >= x.total ? " · Complete" : ""}</small><div class="cbcp-bar"><i style="width:${Math.round((x.have / Math.max(1, x.total)) * 100)}%"></i></div></li>`).join("")}</ul>` : "") +
       `</section>` +
-      `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.length}</b> of ${BADGE_CASE.length} Collected</p></div>${badges}</section>`;
+      `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.filter((b) => !LIMITED_BADGES.some((l) => l.id === b.id)).length}</b> of ${BADGE_CASE.length} Collected${limited.length ? ` · ${limited.length} Limited` : ""}</p></div>${badges}</section>`;
   }
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
-    passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(t&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t)}if(document.readyState==='complete')f();else addEventListener('load',f);` +
+    passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;var h=a&&a.dataset.hat==='1';function f(){if((t||h)&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t||null,{hat:h})}if(document.readyState==='complete')f();else addEventListener('load',f);` +
     `var b=document.querySelector('[data-profile-public]');if(b)b.addEventListener('click',function(){b.disabled=true;fetch('/api/profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({public:b.dataset.profilePublic==='1'})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'');location.reload()})}).catch(function(e){b.disabled=false;document.querySelector('[data-profile-status]').textContent=e.message||'Something Went Wrong. Try Again.'})})})()</script>`;
   return page(p ? p.name : "Collector", "A Cardbit collector's profile: level, badges, best pulls and Pokédex.", body, [...STYLES, "cardbit-rewards.css"], "");
 }

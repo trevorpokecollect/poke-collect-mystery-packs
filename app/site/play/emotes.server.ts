@@ -8,7 +8,8 @@ import type { PrismaClient } from "@prisma/client";
 import { levelForXp } from "../../lib/cardbit-levels";
 import { SITE_SHOP, siteSparksOn } from "../rewards/rewards.server";
 import { activeTier } from "./subscriptions.server";
-import { type EmoteContext, artId, emoteById, emoteCharacter, emoteLock, emoteTray, groupReactions, isEmoteId } from "./emotes";
+import { type EmoteContext, artId, emoteById, emoteCharacter, emoteLock, emoteSparks, emoteTray, groupReactions, isEmoteId } from "./emotes";
+import { seasonOn } from "../core/season.server";
 import { chatAccess, type Viewer } from "./chat.server";
 
 type Db = PrismaClient;
@@ -40,6 +41,7 @@ export async function emoteContext(db: Db, customerId: string) {
     tier: tier?.id ?? null,
     missions: new Set(claims.map((c) => c.missionId)),
     bought: new Set(bought.map((b) => b.emote)),
+    season: seasonOn(),
   };
   return { ctx, iconId: profile?.iconId ?? null, character: emoteCharacter(profile?.iconId) };
 }
@@ -73,9 +75,12 @@ const REQ = /^[A-Za-z0-9_-]{16,64}$/;
 export async function buyEmote(db: Db, customerId: string, emote: unknown, expected: unknown, requestId: unknown) {
   if (!siteSparksOn()) throw new EmoteError("off", "The Spark Shop is not open yet.", 404);
   const e = emoteById(emote);
-  if (!e || e.source.kind !== "sparks") throw new EmoteError("unknown", "That emote isn't in the Spark Shop.");
+  const priced = e ? emoteSparks(e) : null;
+  if (!e || priced === null) throw new EmoteError("unknown", "That emote isn't in the Spark Shop.");
+  // Seasonal Spark Shop emotes are sold only while the season is on (an earlier buy is kept for next season).
+  if (e.source.kind === "season" && !seasonOn()) throw new EmoteError("season", `${e.name} Is Back Next Winter.`, 409);
   if (typeof requestId !== "string" || !REQ.test(requestId)) throw new EmoteError("bad_request", "Refresh the page and try again.");
-  const price = e.source.sparks;
+  const price = priced;
   if (Number(expected) !== price) throw new EmoteError("price_changed", `${e.name} Now Costs ${price.toLocaleString("en-US")} Sparks. Check It and Try Again.`, 409, price);
   const eventKey = `emote:site:${customerId}:${requestId}`;
   return db.$transaction(async (tx) => {

@@ -16,7 +16,7 @@
     // scripts/site/emotes/make-frames.mjs). Host pages style avatar <img>s (width:100%, border-radius,
     // box-shadow rings), so the frame's geometry is !important and the framed avatar is made round.
     '.cbpf-host{position:relative!important;overflow:visible!important;border-radius:50%!important;box-shadow:none!important;outline-offset:6px}',
-    '.cbpf-host>:not(.cbpf-ring):not(.cbpf-sr){border-radius:50%!important}',
+    '.cbpf-host>:not(.cbpf-ring):not(.cbpf-sr):not(.cbpf-hat){border-radius:50%!important}',
     // Big frames (Rewards hero, podium) get room for the ring and the tier plate below it, sized from the
     // avatar's own width (--cbpf-w, kept current by a ResizeObserver) so nothing overlaps the text beside it.
     '.cbpf-host.cbpf-sm{margin-inline:5px!important}',
@@ -24,6 +24,9 @@
     'img.cbpf-ring{position:absolute!important;inset:auto!important;left:-24.4%!important;top:-19.8%!important;width:148.8%!important;height:148.8%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;outline:0!important;filter:none!important;opacity:1!important;transform:none!important;object-fit:fill!important;pointer-events:none;z-index:2}',
     // Small (plate-less) frames: room for the ring so it never covers neighbours.
     '.cbpf-mini{position:relative;display:inline-grid;place-items:center;flex:none;margin:4px;line-height:0;vertical-align:middle}',
+    // Santa Hat (Dec 2026 holiday event, earned by opening 25 paid packs; app/site/engage/santa-hat.server.ts). Sits over the ring.
+    'img.cbpf-hat{position:absolute!important;inset:auto!important;left:-12%!important;top:-34%!important;width:84%!important;height:auto!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;filter:none!important;transform:none!important;pointer-events:none;z-index:3}',
+    '.cbpf-hatted{position:relative!important;overflow:visible!important}',
     '.cbpf-sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important}',
     '.cbp-panel{margin-top:22px;padding:18px;border:1px solid #2b3d42;border-radius:16px;background:linear-gradient(160deg,#10262b,#0c1a1e)}',
     '.cbp-panel h3{margin:0;font:800 1.15rem "Cardbit Outfit",system-ui,sans-serif}',
@@ -106,14 +109,22 @@
   ].join('');
   document.head.append(css);
 
+  // Seasonal theme (Dec 5 2026): avatars without a Pack Pass frame wear the Winter Scarf while the theme is on.
+  // The server sends window.cardbitSeason and cfg.frames.winter only then (app/site/core/season.server.ts).
+  const SEASON_FRAME = window.cardbitSeason && window.cardbitSeason.frame && cfg.frames[window.cardbitSeason.frame] ? window.cardbitSeason.frame : null;
+  const shown = (tier) => (tier && TIER_NAME[tier] && cfg.frames[tier] ? tier : SEASON_FRAME);
   const frameUrl = (tier, small) => (small ? cfg.framesSm : cfg.frames)[tier] || null;
-  const label = (tier) => plan().name + ' ' + TIER_NAME[tier] + ' Member';
+  const HAT_URL = '/site/img/pass/hats/santa.svg?v=1';
+  const hatHtml = () => '<img class="cbpf-hat" alt="" aria-hidden="true" src="' + HAT_URL + '"><span class="cbpf-sr">Santa Hat</span>';
+  const label = (tier) => (TIER_NAME[tier] ? plan().name + ' ' + TIER_NAME[tier] + ' Member' : 'Winter Scarf');
   function frame(node, tier, opts) {
     if (!node) return;
-    node.querySelectorAll(':scope > .cbpf-ring, :scope > .cbpf-sr').forEach((n) => n.remove());
-    node.classList.remove('cbpf-host', 'cbpf-lg', 'cbpf-sm');
+    node.querySelectorAll(':scope > .cbpf-ring, :scope > .cbpf-sr, :scope > .cbpf-hat').forEach((n) => n.remove());
+    node.classList.remove('cbpf-host', 'cbpf-lg', 'cbpf-sm', 'cbpf-hatted');
+    if (opts && opts.hat) { node.classList.add('cbpf-hatted'); node.insertAdjacentHTML('beforeend', hatHtml()); }
     node.removeAttribute('data-pass-tier');
     const small = opts && 'small' in opts ? opts.small : node.getBoundingClientRect().width < 48;
+    tier = shown(tier);
     const url = tier && frameUrl(tier, small);
     if (!url) return;
     node.classList.add('cbpf-host');
@@ -131,14 +142,16 @@
     node.append(img, sr);
   }
   /** Frame markup for code that builds HTML strings (chat, header). Put it inside a .cbpf-mini wrapper with the face. */
-  function html(tier, small) {
+  function html(tier, small, hat) {
+    tier = shown(tier);
     const url = tier && frameUrl(tier, small);
-    return url ? '<img class="cbpf-ring" alt="" aria-hidden="true" src="' + esc(url) + '"><span class="cbpf-sr">' + esc(label(tier)) + '</span>' : '';
+    return (url ? '<img class="cbpf-ring" alt="" aria-hidden="true" src="' + esc(url) + '"><span class="cbpf-sr">' + esc(label(tier)) + '</span>' : '') + (hat ? hatHtml() : '');
   }
   /** A face (img or initials markup) wrapped with its frame; returns the face unchanged without a plan. */
-  function wrap(faceHtml, tier, small) {
-    const f = html(tier, small);
-    return f ? '<span class="cbpf-mini cbpf-host" data-pass-tier="' + esc(tier) + '">' + faceHtml + f + '</span>' : faceHtml;
+  function wrap(faceHtml, tier, small, hat) {
+    const f = html(tier, small, hat);
+    const t = shown(tier);
+    return f ? '<span class="cbpf-mini cbpf-host' + (hat ? ' cbpf-hatted' : '') + '"' + (t ? ' data-pass-tier="' + esc(t) + '"' : '') + '>' + faceHtml + f + '</span>' : faceHtml;
   }
 
   // Rewards page: emotes grouped by character, after the regular icon grid.

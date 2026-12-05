@@ -28,6 +28,7 @@ import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, re
 import { EmoteError, assertReactPace, emoteArtFor } from "./emotes.server";
 import { emoteById, groupReactions, isEmoteId, emoteUrl, emoteStillUrl } from "./emotes";
 import { tipLink } from "./chat-tips.server";
+import { hatField, hatHolders } from "../engage/santa-hat.server";
 
 type Db = PrismaClient;
 export const ROOMS = ["main", "club"] as const;
@@ -168,6 +169,7 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
   const idles = new Map(
     (authorIds.length ? await db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: authorIds } }, select: { customerId: true, iconIdle: true } }).catch(() => []) : []).map((p) => [p.customerId, p.iconIdle]),
   );
+  const hats = await hatHolders(db, authorIds); // Santa Hat (Dec 2026)
   // Staff (Trevor, Dec 1 2026): a staff member who picked a username shows it, still with the Staff badge; without one,
   // "Cardbit Staff". Never the anonymous alias for staff.
   const staffIds = [...new Set(rows.filter((r) => r.badge === "staff").map((r) => r.customerId))];
@@ -188,7 +190,7 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
     // Cardbit Tips (Dec 4 2026): Latch's feature tips carry a Learn More button to the feature.
     const tip = tipLink(customerId);
-    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...(tip ? { tip } : {}) };
+    return { ...r, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...hatField(hats, customerId), ...(tip ? { tip } : {}) };
   });
 }
 

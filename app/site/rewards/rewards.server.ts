@@ -17,6 +17,7 @@ import { sparksForOpening } from "../../lib/cardbit-sparks";
 import { WEEKLY_PRIZES, weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { activeTiers } from "../play/subscriptions.server";
 import { shownIcon } from "../play/pass-icons";
+import { hatField, hatHolders } from "../engage/santa-hat.server";
 
 type Tx = Prisma.TransactionClient;
 export const SITE_SHOP = SITE_REWARDS_SHOP;
@@ -192,6 +193,7 @@ async function weeklyBoard(db: PrismaClient, at: Date) {
   const tiers = await activeTiers(db, top.map((r) => r.customerId), at);
   const links = await profileLinks(db, top.map((r) => r.customerId)).catch(() => new Map<string, string>());
   const names = await displayNames(db, top.map((r) => r.customerId));
+  const hats = await hatHolders(db, top.map((r) => r.customerId));
   return {
     start: start.toISOString(),
     end: end.toISOString(),
@@ -199,7 +201,7 @@ async function weeklyBoard(db: PrismaClient, at: Date) {
     top: top.map((r, i) => {
       const p = profiles.find((x) => x.customerId === r.customerId);
       const tier = tiers.get(r.customerId)?.id ?? null;
-      return { customerId: r.customerId, rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, profile: links.get(r.customerId) ?? null };
+      return { customerId: r.customerId, rank: i + 1, name: names.get(r.customerId) ?? alias(r.customerId), iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), tier, color: p?.iconColor ?? defaultColor(r.customerId), score: r.score, profile: links.get(r.customerId) ?? null, ...hatField(hats, r.customerId) };
     }),
     ranked,
   };

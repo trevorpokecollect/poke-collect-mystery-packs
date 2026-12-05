@@ -50,3 +50,9 @@ startChatTipsClock(db);
 import { startGiftCardClock } from "./promos/gift-cards.server";
 import { giftCardMailer } from "./payments/receipts.server";
 startGiftCardClock(db, () => giftCardMailer());
+// Seasonal theme (Dec 5 2026): keeps the staff Winter Theme switch fresh in every copy (re-read every 30 s).
+import { loadSeasonMode, watchSeason } from "./core/season.server";
+if (process.env.CARDBIT_SITE === "on") {
+  watchSeason(db);
+  loadSeasonMode(db).catch(() => {});
+}

@@ -13,6 +13,7 @@ import { onlineSet } from "../play/chat.server";
 import { activeTiers } from "../play/subscriptions.server";
 import { badgesOf } from "./missions.server";
 import { dexView } from "./dex.server";
+import { hatField, hatHolders } from "./santa-hat.server";
 
 const TIER_ORDER = ["Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
@@ -115,6 +116,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     iconIdle: profile?.iconIdle ?? null, // BitBot idle animation (Dec 4 2026)
     color: profile?.iconColor ?? defaultColor(c.id),
     tier: tiers.get(c.id)?.id ?? null,
+    hat: (await hatHolders(db, [c.id])).has(c.id), // Santa Hat (Dec 2026 holiday event)
     level: level.level,
     rank: rankFor(level.level),
     since: c.createdAt.toISOString(),
@@ -136,7 +138,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
 /** Who pulled each card in Live Pulls (Trevor, Dec 1 2026): the same name (username or "Collector XXXX"), icon, color and
  *  Pack Pass frame that chat and the Leaderboard show, plus the profile link. Private profiles and closed accounts
  *  are left out, so their pulls show an anonymous "Private Collector" badge. Never an email, real name or value. */
-export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string };
+export type PullCollector = { name: string; iconId: string | null; color: string; tier: string | null; profile: string; hat?: true };
 export async function pullCollectors(db: PrismaClient, customerIds: string[], at = new Date()): Promise<Map<string, PullCollector>> {
   const ids = [...new Set(customerIds.filter((id) => id && !id.startsWith("staff:")))];
   const out = new Map<string, PullCollector>();
@@ -144,18 +146,19 @@ export async function pullCollectors(db: PrismaClient, customerIds: string[], at
   const rows = await db.siteCustomer.findMany({ where: { id: { in: ids }, closedAt: null, profilePublic: true }, select: { id: true } });
   const shown = rows.map((r) => r.id);
   if (!shown.length) return out;
-  const [profiles, tiers, links, names] = await Promise.all([
+  const [profiles, tiers, links, names, hats] = await Promise.all([
     db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: shown } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true } }),
     activeTiers(db, shown, at),
     profileLinks(db, shown),
     displayNames(db, shown),
+    hatHolders(db, shown),
   ]);
   for (const id of shown) {
     const href = links.get(id);
     if (!href) continue;
     const p = profiles.find((x) => x.customerId === id);
     const tier = tiers.get(id)?.id ?? null;
-    out.set(id, { name: names.get(id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), color: p?.iconColor ?? defaultColor(id), tier, profile: href });
+    out.set(id, { name: names.get(id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), color: p?.iconColor ?? defaultColor(id), tier, profile: href, ...hatField(hats, id) });
   }
   return out;
 }

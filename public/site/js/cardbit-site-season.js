@@ -1,0 +1,108 @@
+/* Seasonal theme (Dec 5 2026, Trevor: "Snow-themed site"): gentle snowfall over the home page banners.
+   Loaded only while the seasonal theme is on (window.cardbitSeason, app/site/core/season.server.ts); the staff
+   Winter Theme switch turns it off. The Winter Scarf frame and winter emotes live in cardbit-site-pass.js and
+   cardbit-site-emotes.js.
+
+   - One small 2D canvas per banner slide, between the scene and the text (z-index 1), pointer-events none.
+   - Draws only the active slide, only while the banner is on screen and the tab is visible.
+   - Flakes are a pre-rendered soft dot drawn with drawImage (no shadowBlur), so Safari stays cheap.
+   - Safari lite mode (?fx=lite, CardbitStage.lite): half the flakes, ~30 fps, 1x canvas.
+   - Reduced motion: a still dusting of snow, redrawn only when the slide changes. */
+(() => {
+  if (!window.cardbitSeason || window.CardbitSeasonFx) return;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const lite = () => !!(window.CardbitStage && window.CardbitStage.lite);
+  const css = document.createElement('style');
+  css.textContent = '.cbs-snow{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;display:block}';
+  document.head.append(css);
+
+  // Soft flake sprite (white core, icy edge).
+  const sprite = document.createElement('canvas'); sprite.width = sprite.height = 32;
+  { const g = sprite.getContext('2d'); const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.45, 'rgba(244,251,255,.85)'); r.addColorStop(1, 'rgba(200,232,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 32, 32); }
+  // Crystal sprite for the nearest flakes, so they read as snow and not as the nebula's stars.
+  const crystal = document.createElement('canvas'); crystal.width = crystal.height = 48;
+  { const g = crystal.getContext('2d'); g.translate(24, 24); g.strokeStyle = 'rgba(244,251,255,.95)'; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.lineWidth = 3.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -19); g.stroke();
+      g.lineWidth = 2.2; g.beginPath(); g.moveTo(-6, -13); g.lineTo(0, -8); g.lineTo(6, -13); g.stroke(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 3.5, 0, Math.PI * 2); g.fill(); }
+
+  let flakes = [], W = 0, H = 0, dpr = 1, canvas = null, g = null, raf = 0, last = 0, visible = true, box = null;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  function seed(f, top) {
+    const z = Math.random(); // depth: 0 far, 1 near
+    f.z = z; f.r = 1 + z * z * 3.6; f.vy = 14 + z * 46; f.cr = z > .86; f.rot = rand(0, 6.3); f.spin = rand(-.8, .8); f.sway = rand(6, 22) * (0.4 + z); f.ph = rand(0, Math.PI * 2); f.fq = rand(.3, .9);
+    f.a = .35 + z * .6; f.x = rand(-20, W + 20); f.y = top ? rand(-H * .2, -4) : rand(0, H);
+    return f;
+  }
+  function count() { const n = Math.min(200, Math.round((W * H) / 5200)); return lite() ? Math.round(n / 2) : n; }
+  let drift = null;
+  function makeDrift() {
+    const h = Math.round(Math.min(26, H * .07) * dpr), w = Math.round(W * dpr);
+    if (!h || !w) { drift = null; return; }
+    drift = document.createElement('canvas'); drift.width = w; drift.height = h;
+    const d = drift.getContext('2d'), grad = d.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(244,251,255,0)'); grad.addColorStop(.55, 'rgba(232,246,255,.38)'); grad.addColorStop(1, 'rgba(244,251,255,.6)');
+    d.fillStyle = grad; d.beginPath(); d.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8 * dpr) d.lineTo(x, h * (.35 + .3 * Math.sin(x / (90 * dpr)) * Math.sin(x / (37 * dpr) + 1)));
+    d.lineTo(w, h); d.closePath(); d.fill();
+  }
+  function size() {
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect(); if (!r.width) return;
+    dpr = Math.min(lite() ? 1 : 2, window.devicePixelRatio || 1);
+    W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); makeDrift();
+    const n = count();
+    while (flakes.length < n) flakes.push(seed({}, false));
+    flakes.length = n;
+  }
+  function draw(dt, t) {
+    if (!g || !W) return;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const f of flakes) {
+      if (dt) { f.y += f.vy * dt; f.x += Math.sin(t * f.fq + f.ph) * f.sway * dt; f.rot += f.spin * dt; if (f.y > H + 8) seed(f, true); }
+      g.globalAlpha = f.a;
+      if (f.cr) { const s = f.r * 4.2; g.save(); g.translate(f.x, f.y); g.rotate(f.rot); g.drawImage(crystal, -s / 2, -s / 2, s, s); g.restore(); }
+      else { const s = f.r * 2.6; g.drawImage(sprite, f.x - s / 2, f.y - s / 2, s, s); }
+    }
+    g.globalAlpha = 1;
+    // A soft snowdrift along the bottom edge of the banner.
+    if (drift) g.drawImage(drift, 0, H - drift.height / dpr, W, drift.height / dpr);
+  }
+  function frame(now) {
+    raf = 0; if (!canvas || !visible || document.hidden || motion.matches) return;
+    if (lite() && last && now - last < 30) { raf = requestAnimationFrame(frame); return; }
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now;
+    draw(dt, now / 1000); raf = requestAnimationFrame(frame);
+  }
+  function run() {
+    if (raf) cancelAnimationFrame(raf); raf = 0; last = 0;
+    if (!canvas) return;
+    if (motion.matches) { draw(0, 0); return; } // still dusting
+    if (visible && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  // Point the snow at the active slide's canvas (slides change by swipe, arrows or autoplay).
+  function attach() {
+    const slide = box && box.querySelector('.cbh-slide.is-active');
+    if (!slide) return;
+    let c = slide.querySelector(':scope > canvas.cbs-snow');
+    if (!c) { c = document.createElement('canvas'); c.className = 'cbs-snow'; c.setAttribute('aria-hidden', 'true'); slide.insertBefore(c, slide.querySelector('.cbh-inner')); }
+    if (c === canvas) return;
+    if (canvas && g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); }
+    canvas = c; g = c.getContext('2d'); size(); run();
+  }
+  function watch(hero) {
+    if (box === hero) return; box = hero;
+    new MutationObserver(attach).observe(hero, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new ResizeObserver(() => { size(); if (motion.matches) draw(0, 0); }).observe(hero);
+    new IntersectionObserver((e) => { visible = e[0].isIntersecting; run(); }).observe(hero);
+    attach();
+  }
+  function find() { if (box && box.isConnected) return; canvas = null; const t = document.querySelector('.cbh-track'); if (t) watch(t.parentElement || t); }
+  new MutationObserver(find).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('visibilitychange', run);
+  (motion.addEventListener ? motion.addEventListener('change', run) : motion.addListener(run));
+  find();
+  window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach };
+})();

@@ -109,7 +109,7 @@
     return '<div class="cbem-pills">' + list.map((p) => '<button type="button" class="cbem-pill" data-' + attr + '="' + esc(p.emote) + '" data-cbem-target="' + esc(target) + '" aria-pressed="' + !!p.mine + '"' + (disabled ? ' disabled' : '') +
       ' aria-label="' + esc(p.n + ' ' + nameOf(p.emote) + (p.mine ? ', including you' : '')) + '"><img alt="" src="' + esc(p.still || still(p.art)) + '" width="20" height="20" loading="lazy">' + p.n + '</button>').join('') + '</div>';
   }
-  const NAMES = { hype: 'Hype', love: 'Love', sad: 'Unlucky', think: 'Hmm', lol: 'LOL', cool: 'Cool', shock: 'Shocked', legend: 'Legendary' };
+  const NAMES = { hype: 'Hype', love: 'Love', sad: 'Unlucky', think: 'Hmm', lol: 'LOL', cool: 'Cool', shock: 'Shocked', legend: 'Legendary', snowball: 'Snowball', cozy: 'Cozy', brr: 'Brr' };
   const nameOf = (id) => (tray && (tray.emotes.find((e) => e.id === id) || {}).name) || NAMES[id] || 'Emote';
 
   // Any emote image a person taps plays again (chat messages, the tray, Live Pulls badges).

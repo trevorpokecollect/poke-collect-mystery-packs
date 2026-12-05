@@ -6,6 +6,7 @@ import { shownIcon } from "../../play/pass-icons";
 import { activeTiers } from "../../play/subscriptions.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
 import { displayNames } from "./usernames.server";
+import { hatField, hatHolders } from "../santa-hat.server";
 
 export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: string, show = 24) {
   if (!ids.length) return { shown: [], more: 0 };
@@ -17,16 +18,17 @@ export async function whoIsHere(db: PrismaClient, ids: string[], viewerId: strin
   const order = new Map(ids.map((id, i) => [id, i]));
   const pub = rows.filter((r) => r.profileSlug && !hidden.has(r.id)).sort((a, b) => Number(b.id === viewerId) - Number(a.id === viewerId) || order.get(a.id)! - order.get(b.id)!).slice(0, show);
   const pids = pub.map((r) => r.id);
-  const [profiles, tiers, names] = await Promise.all([
+  const [profiles, tiers, names, hats] = await Promise.all([
     db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: pids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, xp: true } }),
     activeTiers(db, pids),
     displayNames(db, pids),
+    hatHolders(db, pids),
   ]);
   const shown = pub.map((r) => {
     const p = profiles.find((x) => x.customerId === r.id);
     const tier = tiers.get(r.id)?.id ?? null;
     const col = AVATAR_COLORS.find((x) => x.id === (p?.iconColor ?? defaultColor(r.id))) ?? AVATAR_COLORS[0];
-    return { name: names.get(r.id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId };
+    return { name: names.get(r.id)!, iconId: withIdle(shownIcon(p?.iconId, tier), p?.iconIdle), bg: col.bg, fg: col.fg, tier, level: levelForXp(p?.xp ?? 0), profile: "/collector/" + r.profileSlug, you: r.id === viewerId, ...hatField(hats, r.id) };
   });
   return { shown, more: Math.max(0, ids.length - shown.length) };
 }

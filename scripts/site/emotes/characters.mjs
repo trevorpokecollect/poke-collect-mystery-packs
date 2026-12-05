@@ -234,4 +234,9 @@ export const EMOTES = [
   { id: "sad", name: "Unlucky", note: "Droops under its own little rain cloud; a tear rolls down." },
   { id: "cool", name: "Cool", note: "Slides on pixel shades with a glint and nods along." },
   { id: "think", name: "Hmm", note: "Tilts its head, eyes drift, a thought bubble of dots pops up." },
+  // Dec 5 2026 winter season (Trevor: holiday chat emotes as unlockables). Bodies stay still (never animate a Latch
+  // cutout with CSS); the face, props and snow move.
+  { id: "snowball", name: "Snowball", note: "Winks with a sly grin; a snowball arcs over and bursts into a puff of snow.", season: true },
+  { id: "cozy", name: "Cozy", note: "Knit beanie with a pom-pom, content closed eyes and blush, snow drifting down.", season: true },
+  { id: "brr", name: "Brr", note: "Wide eyes and chattering teeth, frosty breath puffs, icicles and falling snow.", season: true },
 ];

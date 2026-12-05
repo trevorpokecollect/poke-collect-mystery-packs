@@ -91,6 +91,8 @@ const ICONS = {
   hourglass: `<path ${W} d="M40 28h40v6c0 12-12 18-14 26 2 8 14 14 14 26v6H40v-6c0-12 12-18 14-26-2-8-14-14-14-26z"/><path fill="#0005" d="M48 84c2-8 10-12 12-16 2 4 10 8 12 16zM50 38h20c-2 6-8 10-10 14-2-4-8-8-10-14z"/>`,
   blossom: blossom(),
   wheel: `<circle cx="60" cy="62" r="28" fill="none" stroke="#fff" stroke-width="6"/>${Array.from({ length: 8 }, (_, i) => `<path fill="#fff" opacity="${i % 2 ? 0.5 : 0.95}" d="M60 62L${(60 + 24 * Math.cos((i * 45 - 90) * Math.PI / 180)).toFixed(1)} ${(62 + 24 * Math.sin((i * 45 - 90) * Math.PI / 180)).toFixed(1)}A24 24 0 0 1 ${(60 + 24 * Math.cos(((i + 1) * 45 - 90) * Math.PI / 180)).toFixed(1)} ${(62 + 24 * Math.sin(((i + 1) * 45 - 90) * Math.PI / 180)).toFixed(1)}z"/>`).join("")}<path fill="#fff" d="M52 24h16l-8 14z"/><circle cx="60" cy="62" r="6" fill="#0006"/>`,
+  // Dec 2026 holiday event: original Santa hat (red cone, ivory trim and pom).
+  "santa-hat": `<path fill="#e8424f" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" d="M34 78c2-22 12-40 30-46 10-3 20 2 24 12 2 6 2 12 0 16-3-6-8-9-13-8 4 8 6 18 6 26z"/><path fill="#0003" d="M64 32c10-3 20 2 24 12 2 6 2 12 0 16-3-6-8-9-13-8-2-8-6-15-11-20z"/><rect x="28" y="74" width="60" height="16" rx="8" fill="#fff"/><path fill="none" stroke="#0002" stroke-width="2" d="M34 82h48"/><circle cx="88" cy="62" r="9" fill="#fff"/>`,
   "wheel-star": `<circle cx="60" cy="62" r="28" fill="none" stroke="#fff" stroke-width="6"/><path fill="#ffd84a" stroke="#fff" stroke-width="2" d="M60 42l6 13 14 1-11 9 4 14-13-8-13 8 4-14-11-9 14-1z"/><path fill="#fff" d="M52 24h16l-8 14z"/>`,
   rank: `<path ${W} d="M34 52l26-16 26 16v10L60 46 34 62z"/><path ${W} d="M34 70l26-16 26 16v10L60 64 34 80z"/><path fill="#fff" d="M60 82l4 8 9 1-7 6 2 8-8-4-8 4 2-8-7-6 9-1z" opacity=".9"/>`,
   safe: `<rect x="32" y="32" width="56" height="56" rx="8" ${W}/><circle cx="60" cy="60" r="15" fill="#0005"/><circle cx="60" cy="60" r="9" fill="none" stroke="#fff" stroke-width="3"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M60 45v6M60 69v6M45 60h6M69 60h6"/><rect x="30" y="42" width="5" height="10" rx="2" fill="#0006"/><rect x="30" y="68" width="5" height="10" rx="2" fill="#0006"/>`,
@@ -204,6 +206,8 @@ function EXPANSION() {
   add("spins-10", "Daily", "bronze", SPIN, "wheel", "10");
   add("spins-100", "Daily", "gold", SPIN, "wheel", "100");
   add("spin-card", "Daily", "silver", SPIN, "wheel-star");
+  // Limited: Dec 2026 holiday event (25 paid packs by Dec 31). Never sold.
+  add("winter-santa-hat-2026", "Packs", "holo", ["#e8424f", "#4a0b12"], "santa-hat", "25");
   [5, 10, 20, 30, 40, 50].forEach((n, i) => add(`level-${n}`, "Daily", tier(i, 6), LEVEL, "rank", "LV " + n));
   // Vault
   add("ship-5", "Vault", "silver", VAULT, "first-ship", "5");

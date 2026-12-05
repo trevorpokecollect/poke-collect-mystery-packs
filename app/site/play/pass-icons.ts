@@ -45,7 +45,14 @@ export const PASS_FRAME_SM_URLS: Record<PassTierId, string> = {
   ultimate: "/site/img/pass/frames/ultimate-sm.svg",
 };
 /** Browser config for public/site/js/cardbit-site-pass.js. */
-export const passClientJson = () => JSON.stringify({ frames: PASS_FRAME_URLS, framesSm: PASS_FRAME_SM_URLS }).replace(/</g, "\\u003c");
+/** Seasonal Winter Scarf frame (Dec 5 2026): sent only while the seasonal theme is on (app/site/core/season.server.ts). */
+export const SEASON_FRAME_URLS = { winter: "/site/img/pass/frames/winter.svg" };
+export const SEASON_FRAME_SM_URLS = { winter: "/site/img/pass/frames/winter-sm.svg" };
+export const passClientJson = (season = false) =>
+  JSON.stringify({
+    frames: season ? { ...PASS_FRAME_URLS, ...SEASON_FRAME_URLS } : PASS_FRAME_URLS,
+    framesSm: season ? { ...PASS_FRAME_SM_URLS, ...SEASON_FRAME_SM_URLS } : PASS_FRAME_SM_URLS,
+  }).replace(/</g, "\\u003c");
 
 /**
  * The icon to show for someone. Characters are idle by default (Trevor, Dec 1 2026: emotes are reactions now, not

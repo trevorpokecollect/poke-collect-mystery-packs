@@ -41,9 +41,15 @@
       : m.href ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.href) + '" target="_blank" rel="noopener" data-visit="' + esc(m.id) + '">' + (m.id === 'join-discord' ? 'Join' : 'Follow') + '<span class="cb-sr"> (Opens in a New Tab)</span></a>'
       : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-item is-' + m.state + '"><span class="cbms-badge" aria-hidden="true">' + badgeImg(m) + '</span>' +
-      '<div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
+      '<div class="cbms-copy"><h4>' + esc(m.title) + limitedTag(m) + '</h4><p>' + esc(m.detail) + '</p>' +
       (m.href || m.go ? '' : '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>') +
       '<p class="cbms-reward">' + reward(m) + '</p></div><div class="cbms-act">' + action + '</div></li>';
+  }
+  // Limited-time missions (Dec 2026 holiday event: the Santa Hat). Shown only during their window or once earned.
+  function limitedTag(m) {
+    if (!m.limited) return '';
+    const end = m.endsAt ? new Date(new Date(m.endsAt).getTime() - 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) : '';
+    return ' <span class="cbms-limited">Limited' + (end && m.state !== 'claimed' ? ' · Ends ' + esc(end) : '') + '</span>';
   }
   // Collectible badge art (Trevor, Dec 1 2026): public/site/img/badges/<id>.svg, URL from the server (m.art).
   function badgeImg(m) {

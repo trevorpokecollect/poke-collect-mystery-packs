@@ -117,6 +117,9 @@ function eyes(kind, c, cls = "") {
     case "wink": // left ^ closed, right open
       return g(`<path d="M${L - 10},${y + 5} L${L},${y - 6} L${L + 10},${y + 5}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="${R}" cy="${y}" r="${w / 2}" fill="#fff"/>`);
+    case "content": // closed, upturned arcs (calm, cozy)
+      return g(`<path d="M${L - 10},${y + 1} Q${L},${y - 7} ${L + 10},${y + 1}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/>
+<path d="M${R - 10},${y + 1} Q${R},${y - 7} ${R + 10},${y + 1}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/>`);
     case "wide":
       return g(`<circle cx="${L}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/><circle cx="${R}" cy="${y}" r="${w / 2 + 1}" fill="#fff"/>
 <circle class="pupil" cx="${L}" cy="${y}" r="3.6" fill="#141820"/><circle class="pupil" cx="${R}" cy="${y}" r="3.6" fill="#141820"/>`);
@@ -136,6 +139,8 @@ function mouth(kind, c, cls = "") {
       return `<path d="M${cx - 9},${y + 2} Q${cx + 2},${y + 6} ${cx + 10},${y - 3}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
     case "flat":
       return `<path d="M${cx - 7},${y + 3} H${cx + 5}" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+    case "teeth": // chattering: a white zigzag in a dark mouth
+      return `<rect x="${cx - 14}" y="${y - 2}" width="28" height="13" rx="4" fill="#141820" stroke="#fff" stroke-width="3"/><path d="M${cx - 11},${y + 4.5} l3.6,-4 l3.6,8 l3.6,-8 l3.6,8 l3.6,-8 l3.6,8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`;
     case "o":
       return `<g class="${cls}" style="transform-origin:${cx}px ${y + 3}px"><ellipse cx="${cx}" cy="${y + 3}" rx="6" ry="8" fill="#141820" stroke="#fff" stroke-width="3.5"/></g>`;
   }
@@ -214,6 +219,42 @@ const IDLE_CSS = `.fl{opacity:0}.fl .shades,.fl .look,.fl .chomp{animation-durat
 .blink{animation:blink 4.8s linear infinite}
 @keyframes blink{0%,44%,50%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
 @media (prefers-reduced-motion:reduce){.p0,.h0{opacity:1!important}}`;
+
+
+// ---------- winter props (Dec 5 2026) ----------
+const snowflake = () => `<g stroke="#F4FBFF" stroke-width="2.4" stroke-linecap="round"><path d="M0,-9 V9 M-7.8,-4.5 L7.8,4.5 M-7.8,4.5 L7.8,-4.5"/><path d="M-2.6,-6.4 L0,-3.8 L2.6,-6.4 M-2.6,6.4 L0,3.8 L2.6,6.4" stroke-width="1.6"/></g>`;
+const snowballShape = () => `<circle r="13" fill="#F4FBFF" stroke="#9FC8E6" stroke-width="2"/><path d="M-6,-5 A8,8 0 0 1 4,-8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="4" cy="5" r="2" fill="#C8E3F5"/><circle cx="-5" cy="3" r="1.5" fill="#C8E3F5"/>`;
+// Knit beanie in Cardbit cobalt + apricot with an ivory pom-pom, sitting on the crown.
+function beanie(c) {
+  // Pulled down over the top of the screen, just above the eyes, so it sits on every head shape.
+  const x = c.face.cx, y = c.face.eyeY - (c.raster ? 24 : 26), w = c.raster ? 96 : 82;
+  const knit = Array.from({ length: 7 }, (_, i) => `<path d="M${(x - w / 2 + 8 + i * ((w - 16) / 6)).toFixed(1)},${y - 4} v-26" stroke="#2F45D8" stroke-width="2" opacity=".55"/>`).join("");
+  return `<g class="hat"><path d="M${x - w / 2 + 4},${y} C${x - w / 2 + 2},${y - 44} ${x + w / 2 - 2},${y - 44} ${x + w / 2 - 4},${y} Z" fill="#4057F5" stroke="#17213B" stroke-width="3" stroke-linejoin="round"/>${knit}
+<path d="M${x - w / 2 + 12},${y - 24} Q${x},${y - 30} ${x + w / 2 - 12},${y - 24}" stroke="#FFB65C" stroke-width="5" fill="none"/>
+<rect x="${x - w / 2 - 2}" y="${y - 6}" width="${w + 4}" height="16" rx="7" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/>
+${Array.from({ length: 9 }, (_, i) => `<path d="M${(x - w / 2 + 6 + i * ((w - 8) / 8)).toFixed(1)},${y - 2} v8" stroke="#C9C2B4" stroke-width="2"/>`).join("")}
+<g class="pom" style="transform-origin:${x}px ${y - 38}px"><circle cx="${x}" cy="${y - 40}" r="10" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/><circle cx="${x - 3}" cy="${y - 43}" r="3" fill="#fff"/></g></g>`;
+}
+// Icicles hang from the top of the round emote, like a frosty window, so they fit every body shape.
+function icicles() {
+  const xs = [58, 76, 94, 112, 130, 148, 166, 184, 200];
+  return `<g class="ice-hang"><path d="M30,40 Q128,-6 226,40 L226,0 L30,0 Z" fill="#F4FBFF" opacity=".95"/>${xs.map((x, i) => { const top = 40 - Math.round(46 * Math.sin(((x - 30) / 196) * Math.PI) * 0.5); return `<path d="M${x - 6},${top} L${x},${top + 14 + (i % 3) * 7} L${x + 6},${top} Z" fill="#DDF4FF" stroke="#8FD0F2" stroke-width="1.4" stroke-linejoin="round"/>`; }).join("")}</g>`;
+}
+const WINTER_CSS = `.sb-arc{animation:sbarc ${LOOP}s cubic-bezier(.3,.6,.5,1) infinite;opacity:0}
+@keyframes sbarc{0%{transform:translate(0,0) rotate(0);opacity:0}6%{opacity:1}40%{transform:translate(160px,-150px) rotate(300deg);opacity:1}41%,100%{transform:translate(160px,-150px) rotate(300deg);opacity:0}}
+.sb-poof{animation:sbpoof ${LOOP}s ease-out infinite;opacity:0}
+@keyframes sbpoof{0%,39%{transform:scale(.2);opacity:0}42%{transform:scale(1.15);opacity:1}62%{transform:scale(1.35);opacity:0}100%{opacity:0}}
+.sb-chip{animation:sbchip ${LOOP}s ease-out infinite;opacity:0}
+@keyframes sbchip{0%,40%{transform:translate(0,0) scale(.3);opacity:0}44%{opacity:1}72%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}100%{opacity:0}}
+.drift{animation:rain ${LOOP * 2}s linear infinite;opacity:0}
+.pom{animation:pom ${LOOP}s ease-in-out infinite}
+@keyframes pom{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.chatter{animation:chatter ${LOOP / 12}s steps(2) infinite}
+@keyframes chatter{0%{transform:translateX(-1.5px)}100%{transform:translateX(1.5px)}}
+.breath{animation:breath ${LOOP}s ease-out infinite;opacity:0}
+@keyframes breath{0%{transform:translate(0,0) scale(.4);opacity:0}15%{opacity:.9}100%{transform:translate(34px,-26px) scale(1.3);opacity:0}}
+.sb-poof,.pom{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:reduce){.sb-arc,.sb-poof,.sb-chip,.breath,.drift{opacity:0!important}}`;
 
 // ---------- emote recipes ----------
 // Signature move per element for Hype; shared vocabulary everywhere else, colored and shaped per character.
@@ -335,6 +376,37 @@ function emoteSvg(c, emote, fit, freeze = false) {
       const bx = Math.min(214, cx + 62), by = Math.max(40, c.face.crownY + 8);
       front = `<g transform="translate(${bx},${by})"><circle cx="-30" cy="34" r="5" fill="#fff" class="bub b0"/><circle cx="-18" cy="20" r="8" fill="#fff" class="bub b1"/>
 <g class="bub b2"><ellipse cx="6" cy="-4" rx="30" ry="20" fill="#fff"/>${[-12, 0, 12].map((x, i) => `<circle cx="${6 + x}" cy="-4" r="4" fill="#141820" class="dot d${i}"/>`).join("")}</g></g>`;
+      break;
+    }
+    // ---- Winter season (Dec 5 2026). Body never moves (Latch cutouts are never CSS-animated); face, props and snow do. ----
+    case "snowball": {
+      face = eyes("wink", c) + mouth("smirk", c);
+      const sx = Math.min(206, cx + 66), sy = 64;
+      back = rise(c, { n: 5, xs: [cx - 84, cx + 80, cx - 44, cx + 46, cx + 4], y0: -14, h: 260, size: 0.8, cls: "rain", shape: snowflake });
+      // A small snow pile with a ready snowball stays put, so the still frame reads as Snowball too.
+      front = `<g transform="translate(${cx + 62},214)"><ellipse rx="26" ry="9" fill="#EAF7FF"/><ellipse cx="-6" cy="-3" rx="14" ry="6" fill="#fff"/><g transform="translate(6,-12) scale(.8)">${snowballShape()}</g></g>` +
+        `<g class="sb-arc"><g transform="translate(-58,190)">${snowballShape()}</g></g>` +
+        `<g transform="translate(${sx},${sy})"><g class="sb-poof">${[0, 60, 120, 180, 240, 300].map((a) => { const r = (a * Math.PI) / 180; return `<circle cx="${(Math.cos(r) * 15).toFixed(1)}" cy="${(Math.sin(r) * 15).toFixed(1)}" r="9" fill="#F4FBFF"/>`; }).join("")}<circle r="14" fill="#fff"/></g>` +
+        burst(c, { n: 7, ox: 0, oy: 0, dist: 44, cls: "sb-chip", size: 0.55, delayStep: 0, shape: snowflake }) + `</g>`;
+      extraCss = WINTER_CSS;
+      break;
+    }
+    case "cozy": {
+      face = eyes("content", c) + mouth("smile", c) + blush(c);
+      back = `<circle class="glowp" cx="${cx}" cy="140" r="92" fill="#FFB65C" opacity=".14"/>` +
+        rise(c, { n: 6, xs: [cx - 86, cx + 82, cx - 52, cx + 52, cx - 16, cx + 20], y0: -14, h: 260, size: 0.9, cls: "drift", shape: snowflake });
+      front = beanie(c);
+      extraCss = WINTER_CSS;
+      break;
+    }
+    case "brr": {
+      face = `<g class="chatter">${eyes("wide", c)}${mouth("teeth", c)}</g>`;
+      const my = c.face.mouthY + 6;
+      back = `<g class="frost"><circle cx="${cx}" cy="140" r="96" fill="none" stroke="#BFEFFF" stroke-width="3" stroke-dasharray="4 10"/></g>` +
+        rise(c, { n: 6, xs: [cx - 84, cx + 80, cx - 48, cx + 50, cx - 10, cx + 26], y0: -14, h: 260, size: 0.85, cls: "rain", shape: snowflake });
+      front = [0, 1].map((i) => `<g transform="translate(${cx + 30},${my})"><g class="breath" style="animation-delay:-${(i * LOOP / 2).toFixed(2)}s"><circle r="7" fill="#EAF7FF" opacity=".9"/><circle cx="9" cy="-4" r="9" fill="#EAF7FF" opacity=".85"/><circle cx="20" cy="-2" r="7" fill="#EAF7FF" opacity=".75"/></g></g>`).join("") +
+        icicles();
+      extraCss = WINTER_CSS;
       break;
     }
     case "still":
@@ -531,11 +603,14 @@ ${front}${fit ? "</g>" : ""}
 import { pathToFileURL } from "node:url";
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 mkdirSync(join(OUT, "still"), { recursive: true });
-const only = process.argv.slice(2);
+const emoteArg = process.argv.find((a) => a.startsWith("--emotes="));
+const onlyEmotes = emoteArg ? emoteArg.slice(9).split(",") : null; // e.g. --emotes=snowball,cozy,brr
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 let n = 0;
 for (const c of CHARACTERS) {
   if (only.length && !only.includes(c.id)) continue;
   for (const e of EMOTES) {
+    if (onlyEmotes && !onlyEmotes.includes(e.id)) continue;
     writeFileSync(join(OUT, `${c.id}-${e.id}.svg`), emoteSvg(c, e.id));
     // Still pose (Dec 1 2026): reactions animate once, then rest on this frame (chat pills, tray, Live Pulls).
     writeFileSync(join(OUT, "still", `${c.id}-${e.id}.svg`), emoteSvg(c, e.id, undefined, true));
@@ -544,7 +619,7 @@ for (const c of CHARACTERS) {
 }
 // Idle animations (Dec 4 2026) + their still frames (reduced motion, lists).
 mkdirSync(IDLE_OUT, { recursive: true });
-for (const c of CHARACTERS) {
+for (const c of onlyEmotes ? [] : CHARACTERS) {
   if (only.length && !only.includes(c.id)) continue;
   for (const e of IDLES) writeFileSync(join(IDLE_OUT, `${c.id}-${e.id.slice(5)}.svg`), emoteSvg(c, e.id));
 }

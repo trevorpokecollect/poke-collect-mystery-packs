@@ -9,6 +9,7 @@ import { waitlistOn } from "../waitlist/waitlist.server";
 import { passReady as subscriptionsReady } from "../payments/stripe-subscriptions.server";
 import { withPlanCopy } from "../play/plan-brand";
 import { siteFacts } from "./facts.server";
+import { seasonOn, withSeasonCopy } from "../core/season.server";
 
 const optional = import.meta.glob("../partials/official-rules.html", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const officialRules = optional["../partials/official-rules.html"] ?? "";
@@ -64,21 +65,24 @@ export function withoutPlaceholderPrices(html: string): string {
     .replace(/<span class="hiw-pack-price">[\s\S]*?<span data-hiw-price>[^<]*<\/span><\/span>/gi, " ");
 }
 
-let cached: string | null = null;
+const cachedBy = new Map<boolean, string>(); // by seasonal theme on/off (Dec 5 2026)
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  if (cached) return cached;
+  const season = seasonOn();
+  const hit = cachedBy.get(season);
+  if (hit) return hit;
   const plans = subscriptionsReady();
   const parts = [
-    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withTaxCopy(withPlanCopy(howItWorks, plans))))],
+    ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, season), plans))))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
-    ["POLICIES (cardbit.com/policies)", htmlToText(withTaxCopy(withPlanCopy(policies, plans)))],
+    ["POLICIES (cardbit.com/policies)", htmlToText(withTaxCopy(withPlanCopy(withSeasonCopy(policies, season), plans)))],
     ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(officialRules) : ""],
     waitlistOn()
       ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]
       : ["FOUNDING COLLECTOR TERMS (old coming-soon page, closed at launch)", `${htmlToText(waitlistPage())}\n\n${LAUNCHED_NOTE}`],
   ].filter(([, text]) => text);
-  cached = parts.map(([title, text]) => `<page title="${title}">\n${text}\n</page>`).join("\n\n");
-  return cached;
+  const text = parts.map(([title, text]) => `<page title="${title}">\n${text}\n</page>`).join("\n\n");
+  cachedBy.set(season, text);
+  return text;
 }

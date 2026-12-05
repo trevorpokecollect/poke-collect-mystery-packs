@@ -18,6 +18,7 @@ import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
 import { clientIp, defaultGeoLookup } from "../site/region.server";
 import { staffEmails } from "../site/shipping/staff.server";
+import { hatHolders } from "../site/engage/santa-hat.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -45,7 +46,9 @@ async function viewWithClub(customerId: string) {
   // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
   // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
   const spinStreak = view.features.spinner && view.sparks ? await spinStreakView(db, SITE_SHOP, customerId) : null;
-  return { ...view, spinStreak, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
+  const hat = (await hatHolders(db, [customerId])).has(customerId);
+  return { ...view, spinStreak, hat, pass: passPicker(tier?.id, true, view.level), emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {

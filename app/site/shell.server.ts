@@ -32,6 +32,8 @@ import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pull
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
+import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
+import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
 import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
@@ -88,8 +90,13 @@ const SITE_EMOTES_V = version(siteEmotesSource);
 /** Pack Pass frames (public/site/js/cardbit-site-pass.js) and emote reactions (cardbit-site-emotes.js, Dec 1 2026).
  *  Loads before the scripts that draw avatars, chat and the pack results. */
 export const passTag = () =>
-  `<script>window.cardbitPass=${passClientJson()}</script><script src="/site/js/cardbit-site-pass.js?v=${SITE_PASS_V}" defer></script>` +
+  seasonTag() +
+  `<script>window.cardbitPass=${passClientJson(seasonOn())}</script><script src="/site/js/cardbit-site-pass.js?v=${SITE_PASS_V}" defer></script>` +
   `<script src="/site/js/cardbit-site-emotes.js?v=${SITE_EMOTES_V}" defer></script>`;
+/** Seasonal theme (Dec 5 2026): window.cardbitSeason + home banner snowfall, only while the theme is on (season.server.ts). */
+const SITE_SEASON_V = version(siteSeasonSource);
+export const seasonTag = () =>
+  seasonOn() ? `<script>window.cardbitSeason=${seasonClientJson()}</script><script src="/site/js/cardbit-site-season.js?v=${SITE_SEASON_V}" defer></script>` : "";
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_DECODE_V = version(siteDecodeSource);
@@ -427,7 +434,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withTaxCopy(withPlanCopy(howItWorks, subscriptionsReady()))}
+    ${withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady()))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;

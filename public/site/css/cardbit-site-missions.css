@@ -293,3 +293,5 @@
   #cardbit-store .cbrv-custom { min-height:38px; padding:0 13px; }
 }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cbrv-bar button, #cardbit-store .cbrv-custom { transition:none; } }
+/* Limited-time mission tag (Dec 2026 holiday event: Santa Hat) */
+.cbms-limited { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:999px; background:#4a0b12; border:1px solid #e8424f; color:#ffd6da; font:800 11px/1.4 'Cardbit Outfit',system-ui,sans-serif; vertical-align:2px; white-space:nowrap; }

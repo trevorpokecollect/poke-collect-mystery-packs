@@ -145,7 +145,7 @@
   function render(data) {
     state = data;
     avatar($('[data-rw-avatar]'), data);
-    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false });
+    /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.pass && data.pass.tier, { small: false, hat: !!data.hat });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
     $('[data-rw-level]').textContent = 'Level ' + data.level;
     const bar = $('[data-rw-bar]'), pct = data.nextLevelXp ? Math.min(100, (data.levelXp / data.nextLevelXp) * 100) : 100;

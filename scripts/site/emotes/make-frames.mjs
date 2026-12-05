@@ -107,10 +107,51 @@ ${diamond(cx, 31, 6, "#B98CFF", "#5a3a00")}</g>
 ${small ? "" : plate("ULTIMATE", { fill: "url(#ul-plate)", stroke: "#FFC94D", textFill: "#FFE38A", w: 128 })}
 </svg>`;
 
+
+// Winter Scarf (Dec 5 2026, seasonal theme): Latch's knit scarf in Cardbit cobalt, apricot and ivory wraps the
+// portrait and ties off at the lower right; snowflakes twinkle and a little snow sits on top. Shown around every
+// avatar without a Pack Pass frame while the seasonal theme is on (app/site/core/season.server.ts).
+function knitRing(rr, w) {
+  // Bands across the scarf (dashes as wide as the scarf) + two rows of V stitches.
+  const C = 2 * Math.PI * rr;
+  const band = C / 18;
+  return `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="#4057F5" stroke-width="${w}"/>
+<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="#FFB65C" stroke-width="${w}" stroke-dasharray="${(band * 0.28).toFixed(2)} ${(band * 0.72).toFixed(2)}" transform="rotate(-80 ${cx} ${cy})"/>
+<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="#FAF8F3" stroke-width="${w}" stroke-dasharray="${(band * 0.1).toFixed(2)} ${(band * 0.9).toFixed(2)}" transform="rotate(-71 ${cx} ${cy})"/>
+<circle cx="${cx}" cy="${cy}" r="${rr - w * 0.22}" fill="none" stroke="#17213B" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="${cx}" cy="${cy}" r="${rr + w * 0.22}" fill="none" stroke="#17213B" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 3" stroke-dashoffset="1.5"/>
+<circle cx="${cx}" cy="${cy}" r="${rr + w / 2}" fill="none" stroke="#17213B" stroke-width="2.2"/><circle cx="${cx}" cy="${cy}" r="${rr - w / 2}" fill="none" stroke="#17213B" stroke-width="2.2"/>`;
+}
+function scarfTail(x, y, len, rot, flip) {
+  const fr = Array.from({ length: 5 }, (_, i) => `<path d="M${-11 + i * 5.5},${len} v9" stroke="#FFB65C" stroke-width="2.6" stroke-linecap="round"/>`).join("");
+  return `<g transform="translate(${x},${y}) rotate(${rot})"><g class="tail${flip ? " t2" : ""}">
+<path d="M-13,0 H13 L12,${len} H-12 Z" fill="#4057F5" stroke="#17213B" stroke-width="2.4" stroke-linejoin="round"/>
+<rect x="-12.5" y="${len * 0.42}" width="25" height="7" fill="#FFB65C"/><rect x="-12.5" y="${len * 0.42 + 9}" width="25" height="3" fill="#FAF8F3"/>
+${fr}</g></g>`;
+}
+const flake = (x, y, s) => `<g transform="translate(${x},${y}) scale(${s})"><g stroke="#F4FBFF" stroke-width="2.6" stroke-linecap="round"><path d="M0,-9 V9 M-7.8,-4.5 L7.8,4.5 M-7.8,4.5 L7.8,-4.5"/><path d="M-2.6,-6.4 L0,-3.8 L2.6,-6.4 M-2.6,6.4 L0,3.8 L2.6,6.4" stroke-width="1.7"/></g></g>`;
+const WINTER = (small) => {
+  const rr = r + 8, w = 15;
+  const kx = cx + rr * Math.cos(Math.PI / 4), ky = cy + rr * Math.sin(Math.PI / 4);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Winter Scarf frame">
+<style>.tail{animation:tail 3.2s ease-in-out infinite;transform-origin:0 0}.tail.t2{animation-delay:-1.1s}
+.tw{animation:tw 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.tw.t2{animation-delay:-1s}.tw.t3{animation-delay:-2s}
+@keyframes tail{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+@keyframes tw{0%,100%{transform:scale(.55) rotate(0);opacity:.35}50%{transform:scale(1) rotate(30deg);opacity:1}}${RM}</style>
+<defs><filter id="wi-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="#9FD8FF" stroke-width="${w + 8}" opacity=".22" filter="url(#wi-glow)"/>
+${scarfTail(kx + 4, ky + 2, small ? 26 : 40, -18, false)}${scarfTail(kx + 16, ky - 6, small ? 22 : 34, -38, true)}
+${knitRing(rr, w)}
+<path d="M${cx - 50},${cy - rr - 4} Q${cx - 30},${cy - rr - 15} ${cx},${cy - rr - 12} Q${cx + 30},${cy - rr - 15} ${cx + 50},${cy - rr - 4} Q${cx + 30},${cy - rr + 2} ${cx},${cy - rr + 1} Q${cx - 30},${cy - rr + 2} ${cx - 50},${cy - rr - 4} Z" fill="#F4FBFF" stroke="#BFDDF0" stroke-width="1.6"/>
+<g transform="translate(${kx},${ky})"><rect x="-14" y="-12" width="28" height="24" rx="8" fill="#4057F5" stroke="#17213B" stroke-width="2.6" transform="rotate(45)"/><rect x="-14" y="-3" width="28" height="6" fill="#FFB65C" transform="rotate(45)"/><rect x="-3" y="-3" width="6" height="6" rx="1.5" fill="#2EE6F0" stroke="#17213B" stroke-width="1.4" transform="rotate(45)"/></g>
+<g class="tw">${flake(cx - 98, cy - 64, small ? 1.1 : 0.9)}</g><g class="tw t2">${flake(cx + 100, cy - 56, small ? 0.95 : 0.75)}</g><g class="tw t3">${flake(cx - 92, cy + 72, small ? 0.9 : 0.7)}</g>
+</svg>`;
+};
+
 mkdirSync(OUT, { recursive: true });
 // Full frames carry a name plate; the -sm versions (no plate) are for avatars under 48px, like chat.
-for (const [id, make] of [["plus", PLUS], ["pro", PRO], ["ultimate", ULTIMATE]]) {
+for (const [id, make] of [["plus", PLUS], ["pro", PRO], ["ultimate", ULTIMATE], ["winter", WINTER]]) {
   writeFileSync(`${OUT}/${id}.svg`, make(false));
   writeFileSync(`${OUT}/${id}-sm.svg`, make(true));
 }
-console.log("wrote 6 frames to " + OUT);
+console.log("wrote 8 frames to " + OUT);

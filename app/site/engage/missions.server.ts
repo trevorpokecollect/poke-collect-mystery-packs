@@ -15,11 +15,12 @@ import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
 import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
+import { SANTA_HAT } from "./santa-hat.server";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | `collection:${string}` | `gen:${number}`;
+  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -31,6 +32,8 @@ export type Mission = {
   href?: string;
   /** A cardbit.com page that starts the mission (opens in the same tab and never completes it; progress is checked). */
   go?: { href: string; label: string };
+  /** Limited-time (Dec 2026 Santa Hat): progress counts only inside the window; hidden outside it unless finished or claimed. */
+  limited?: { startUtc: number; endUtc: number; perk?: string };
 };
 export const CAT_OF: Record<MissionGroup, MissionCat> = {
   Packs: "Missions", Pulls: "Missions", Daily: "Missions", Levels: "Missions", Vault: "Missions", Shop: "Missions", Community: "Missions", Follow: "Missions",
@@ -157,6 +160,10 @@ export const MISSIONS: Mission[] = [
   M("Follow", "follow-facebook", "Facebook Fan", "Follow Cardbit on Facebook.", "click", 1, 10, 0, "Facebook Fan", { href: "https://www.facebook.com/cardbitshop" }),
   M("Follow", "join-discord", "Discord Member", "Join the Cardbit Discord server.", "click", 1, 10, 0, "Discord Member", { href: "https://discord.gg/F9Z6jbgj4Y" }),
 
+  // Winter event (Trevor, Dec 4 2026; 25 paid packs, any pack): the exclusive Santa Hat for your icon + its badge.
+  M("Packs", SANTA_HAT.id, "Santa Hat", `Open ${SANTA_HAT.goal} paid packs, any pack. Your icon wears the hat everywhere, for good. It can't be bought.`,
+    "holidayPacks", SANTA_HAT.goal, 150, 0, "Santa Hat", { limited: { startUtc: SANTA_HAT.startUtc, endUtc: SANTA_HAT.endUtc, perk: "Your icon now wears the Santa Hat everywhere it shows." } }),
+
   // ---- Achievements (Pokédex) ----
   ...tiers("Pokédex", "dex", "dex", [
     ["dex-1", "First Entry", "Register your first Pokémon in your Pokédex.", 1, 10, 50],
@@ -188,8 +195,9 @@ const SHIPPED = ["IN_TRANSIT", "DELIVERED", "LABEL_PURCHASED"];
 
 async function metrics(db: PrismaClient, customerId: string) {
   await syncDex(db, customerId);
-  const openings = await db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 } }, select: { id: true, packId: true } });
+  const openings = await db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 } }, select: { id: true, packId: true, createdAt: true } });
   const ids = openings.map((o) => o.id);
+  const holidayPacks = openings.filter((o) => o.createdAt.getTime() >= SANTA_HAT.startUtc && o.createdAt.getTime() < SANTA_HAT.endUtc).length;
   const byPack = new Map<string, number>();
   for (const o of openings) byPack.set(o.packId, (byPack.get(o.packId) ?? 0) + 1);
   const pulled = ids.length
@@ -240,6 +248,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "sparkShop") return sparkShop;
     if (m === "pass") return pass;
     if (m === "referrals") return referrals;
+    if (m === "holidayPacks") return holidayPacks;
     if (m === "username") return customer?.username ? 1 : 0;
     if (m === "icon") return profile?.iconId || profile?.iconColor ? 1 : 0;
     if (m === "friends") return friends;
@@ -259,17 +268,23 @@ async function metrics(db: PrismaClient, customerId: string) {
 export async function missionsView(db: PrismaClient, customerId: string) {
   const [{ value, dex }, claims, period] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
-  const missions = MISSIONS.map((m) => {
+  const now = Date.now();
+  const missions = MISSIONS.filter((m) => {
+    // Limited missions show only during their window, or once finished (claim any time) or claimed.
+    if (!m.limited || (now >= m.limited.startUtc && now < m.limited.endUtc) || claimed.has(m.id)) return true;
+    return value(m.metric) >= m.goal;
+  }).map((m) => {
     const progress = Math.min(value(m.metric), m.goal);
     const c = claimed.get(m.id);
     return {
+      ...(m.limited ? { limited: true, endsAt: new Date(m.limited.endUtc).toISOString(), perk: m.limited.perk ?? null } : {}),
       id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, go: m.go ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
       xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
       emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
       claimedAt: c ? c.claimedAt.toISOString() : null,
     };
-  });
+  }).sort((a, b) => Number(!!b.limited && b.state !== "claimed") - Number(!!a.limited && a.state !== "claimed")); // open limited missions lead their list
   return {
     missions,
     period, // Daily and Weekly missions (Dec 4 2026), shown at the top of Missions
@@ -310,7 +325,7 @@ export async function claimMission(db: PrismaClient, customerId: string, mission
         await tx.cardbitSparkTxn.create({ data: { shop: SITE_SHOP, customerId, eventKey: `spark:mission:${customerId}:${missionId}`, kind: "mission", delta: sparks, source: missionId, note: m.title } });
         await tx.cardbitSparkWallet.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, data: { balance: { increment: sparks } } });
       }
-      await addNotice(tx, customerId, { kind: "mission", title: `Badge Earned: ${m.badge}`, body: [xp && `+${xp} XP`, sparks && `+${sparks.toLocaleString("en-US")} Sparks`].filter(Boolean).join(" · ") || null, href: "/rewards#missions", dedupeKey: `mission:${missionId}` });
+      await addNotice(tx, customerId, { kind: "mission", title: `Badge Earned: ${m.badge}`, body: [m.limited?.perk, xp && `+${xp} XP`, sparks && `+${sparks.toLocaleString("en-US")} Sparks`].filter(Boolean).join(" · ") || null, href: "/rewards#missions", dedupeKey: `mission:${missionId}` });
     });
   } catch (err) {
     if ((err as { code?: string }).code === "P2002") {
@@ -332,4 +347,6 @@ export async function badgesOf(db: PrismaClient, customerId: string) {
 }
 
 /** Every badge in display order, for the collector profile's Badge Case (earned ones are filled in from badgesOf). */
-export const BADGE_CASE = MISSIONS.map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));
+// Limited badges (Santa Hat) aren't empty slots for everyone: the profile shows them only once earned.
+export const LIMITED_BADGES = MISSIONS.filter((m) => m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));
+export const BADGE_CASE = MISSIONS.filter((m) => !m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));
