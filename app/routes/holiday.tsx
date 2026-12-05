@@ -268,9 +268,9 @@ function doorTile(d: DoorView, signedIn: boolean) {
   const big = !isCatch && (wd === "Sat" || wd === "Sun" || d.door === 24);
   const color = d.door === 25 || d.door === 24 ? "c2" : isCatch ? "c4" : `c${d.door % 4}`;
   const cls = ["hd-door", color, d.state, big ? "big" : "", d.door === 25 ? "xmas" : ""].filter(Boolean).join(" ");
-  const label = isCatch ? "Catch-Up Door" : `Door ${d.door}`;
-  const flag = d.door === 25 ? "Dec 25" : d.door === 24 ? "Eve" : big ? "Big" : isCatch ? "Catch-Up" : "";
-  const when = isCatch ? "Dec 7–13" : d.door === 25 ? "Christmas Day" : `${wd} · Dec ${d.door}`;
+  const label = isCatch ? "Bonus Door" : `Door ${d.door}`;
+  const flag = d.door === 25 ? "Dec 25" : d.door === 24 ? "Eve" : big ? "Big" : isCatch ? "Bonus" : "";
+  const when = isCatch ? "Any Day Dec 7–13" : d.door === 25 ? "Christmas Day" : `${wd} · Dec ${d.door}`;
   const got = d.state === "opened" && d.got ? (d.got.card ? `<span class="hd-chip g">${esc(d.got.card.title)}</span>` : rewardChips({ bits: d.got.bits, sparks: d.got.sparks, xp: d.got.xp })) : rewardChips(d.reward);
   const status = d.state === "opened" ? "✓ Opened" : d.state === "missed" ? "Missed" : d.state === "open" ? "Open Today" : "Locked";
   const btn = d.state !== "open"
@@ -361,7 +361,7 @@ async function render(request: Request, err?: string, status = 200) {
   </section>`;
 
   const reveal = revealDoor
-    ? `<div class="hd-reveal" id="hd-reveal" role="dialog" aria-modal="true" aria-labelledby="hd-rt"><div class="hd-rbox">${confetti()}${latch(120)}<h2 id="hd-rt">${revealDoor.door === CATCH_UP_DOOR ? "Catch-Up Gift Opened!" : `Door ${revealDoor.door} Opened!`}</h2><ul class="hd-gets">${gotList(revealDoor)}</ul><a class="hd-btn gold" href="${PATH}" id="hd-close" style="width:100%" autofocus>Happy Holidays!</a></div></div>`
+    ? `<div class="hd-reveal" id="hd-reveal" role="dialog" aria-modal="true" aria-labelledby="hd-rt"><div class="hd-rbox">${confetti()}${latch(120)}<h2 id="hd-rt">${revealDoor.door === CATCH_UP_DOOR ? "Bonus Door Opened!" : `Door ${revealDoor.door} Opened!`}</h2><ul class="hd-gets">${gotList(revealDoor)}</ul><a class="hd-btn gold" href="${PATH}" id="hd-close" style="width:100%" autofocus>Happy Holidays!</a></div></div>`
     : "";
 
   return htmlResponse(
@@ -379,7 +379,7 @@ async function render(request: Request, err?: string, status = 200) {
       ${adventSec}${dealsSec}${megaSec}
       <details class="hd-fine"><summary>Rules &amp; Fine Print</summary><ul>
         <li>For signed-in collectors 18+ in the US. One account per person. Each door allows 3 accounts per internet connection.</li>
-        <li>Doors open at 12:00 AM Central and lock at 11:59 PM. A missed door can't be reopened. The Catch-Up Door is open Dec 7–13.</li>
+        <li>Doors open at 12:00 AM Central and lock at 11:59 PM. A missed door can't be reopened. The Bonus Door can be opened on any one day Dec 7–13.</li>
         <li>Door rewards are fixed. The Door 25 card is picked at random from the Advent card pool. If the pool is empty, or you opened fewer than ${ADVENT_CARD_MIN_DOORS} doors, you get Bonus Cardbits instead. There's a free mail-in alternative.</li>
         <li>Free Mega Giveaway entry by mail: ${MEGA_MAIL_IN_ENTRIES} entry per postcard marked "Mega Giveaway", one per person per day, received Dec 7–22. A postcard also joins you to the drawing. See the <a href="/official-rules#mega">Official Rules</a>.</li>
         <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Cool-off and self-exclusion pause doors. Staff can't win.</li>

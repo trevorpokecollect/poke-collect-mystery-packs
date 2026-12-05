@@ -91,7 +91,7 @@ export const ADVENT_YEAR_MONTH = "2026-12";
 export const ADVENT_FIRST = 7;
 export const ADVENT_LAST = 25;
 export const CATCH_UP_DOOR = 0;
-/** The Catch-Up Door (doors 1-6) can be opened once, Dec 7-13. */
+/** The Bonus Door (shown as "Bonus Door", was "Catch-Up"; Trevor Dec 5) can be opened once on any day Dec 7-13. */
 export const CATCH_UP_LAST_DAY = 13;
 export const ADVENT_ACCOUNTS_PER_IP = 3;
 /** Doors needed (Dec 7-24, the Catch-Up Door counts as one) for the Dec 25 card. A mail-in postcard also qualifies. */
@@ -279,7 +279,7 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
   const existing = await db.siteAdventClaim.findUnique({ where: { event_customerId_door: { event: ADVENT_EVENT, customerId, door: n } } });
   if (existing) return { claim: existing, replay: true };
   if (n === CATCH_UP_DOOR ? !catchUp : n !== today)
-    throw new HolidayError(n === CATCH_UP_DOOR ? "The Catch-Up Door was open Dec 7-13." : n < (today ?? 99) ? "This door is locked. Doors open only on their own day." : "This door opens on its day. Come back then.");
+    throw new HolidayError(n === CATCH_UP_DOOR ? "The Bonus Door was open Dec 7-13." : n < (today ?? 99) ? "This door is locked. Doors open only on their own day." : "This door opens on its day. Come back then.");
   await assertNotPaused(db, customerId, now);
   const result = await db.$transaction(
     async (tx) => {
@@ -295,7 +295,7 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
       const reward = doorReward(s.level, n);
       const claim = await tx.siteAdventClaim.create({ data: { event: ADVENT_EVENT, customerId, door: n, day, ipKey } });
       const key = `advent:${ADVENT_EVENT}:${customerId}:${n}`;
-      const label = n === CATCH_UP_DOOR ? "Advent Catch-Up Door" : `Advent Door ${n}`;
+      const label = n === CATCH_UP_DOOR ? "Advent Bonus Door" : `Advent Door ${n}`;
       let bits = reward.bits ?? 0, copyId: string | null = null, valueBits: number | null = null;
       if (reward.card) {
         const doors = await tx.siteAdventClaim.count({ where: { event: ADVENT_EVENT, customerId, door: { not: 25 } } });
