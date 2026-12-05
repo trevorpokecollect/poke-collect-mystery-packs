@@ -118,6 +118,8 @@
     const title = ctx.packTitle(pack);
     if (total > balance) {
       const short = total - balance;
+      // Straight to the Buy Cardbits window (Dec 4 2026). The full-page checkout only takes package amounts.
+      if (window.CardbitSiteAuth?.buy) { ctx.close?.(); window.CardbitSiteAuth.buy(short, { need: short }); return; }
       ctx.modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add ' + esc(fmt(short)) + ' Cardbits?</h2><p>' + n + ' ' + esc(title) + ' Packs Cost ' + esc(fmt(total)) + ' Cardbits. Your Balance Is ' + esc(fmt(balance)) + ' Cardbits. Add the Difference, Then Confirm Your Packs.</p>' +
         ctx.facts([['Packs', n + ' × ' + fmt(price) + ' Cardbits'], ['Total', fmt(total) + ' Cardbits'], ['Add Cardbits', '+' + fmt(short) + ' Cardbits']]) +
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +

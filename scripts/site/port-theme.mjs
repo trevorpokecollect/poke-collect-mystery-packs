@@ -575,6 +575,8 @@ for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PAR
 // Speed pass (Dec 4 2026): 480 px pack art on shelves + pack page (srcset), WOFF2 body font, versioned font URLs.
 const SPEED_DEC4 = JSON.parse(readFileSync(join(here, 'patches/speed-dec4.json'), 'utf8'));
 for (const [name, list] of Object.entries(SPEED_DEC4)) (PATCHES[name] ||= []).push(...list);
+const CUSTOM_TOPUP = JSON.parse(readFileSync(join(here, 'patches/custom-topup.json'), 'utf8')); // custom top-up amounts + not-enough-Cardbits window (Dec 4 2026)
+for (const name of Object.keys(CUSTOM_TOPUP)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...CUSTOM_TOPUP[name]);
 PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);

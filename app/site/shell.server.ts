@@ -11,6 +11,7 @@ import { robotsTags } from "./seo.server";
  */
 import { protectionScript } from "./payments/coinflow.server";
 import { taxStates, withTaxCopy } from "./payments/sales-tax.server";
+import { topupMaxBits } from "./core/ledger.server";
 import manifest from "./assets-manifest.json";
 import { fastUrl } from "./fast-assets";
 import howItWorks from "./partials/how-it-works.html?raw";
@@ -386,7 +387,8 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101619">
     ${robotsTags(indexPath ?? null)}
-    <meta name="referrer" content="same-origin">${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
+    <meta name="referrer" content="same-origin">
+    <meta name="cb-topup-max" content="${topupMaxBits()}">${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     ${FAVICON_TAGS}

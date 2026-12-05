@@ -102,7 +102,10 @@ describe("Ask Latch basics", () => {
     expect(howItWorksHtml).toContain(ex.slice(0, -1).join(", "));
     for (const [bits, p] of Object.entries(TOPUP_PACKAGES))
       if (p.bonus) expect(howItWorksHtml).toContain(`${p.bonus.toLocaleString("en-US")} bonus Cardbits (${Math.round((p.bonus / Number(bits)) * 100)}%)`);
+    expect(howItWorksHtml).toContain("any whole-dollar amount from $10 to $2,000"); // custom amounts (Dec 4 2026)
+    expect(policiesHtml).toContain("any whole-dollar amount from $10 to $2,000 per purchase");
     const k = knowledge();
+    expect(k).toContain("Custom amounts: any whole-dollar amount from $10 to $2,000 per purchase");
     expect(k).toContain(`${FOUNDING.email} for`);
     expect(k).toContain(`${FOUNDING.sms} for a`);
     expect(k).not.toMatch(/confirmed phone number|number confirmed for|once that number is confirmed/i);

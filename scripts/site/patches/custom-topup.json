@@ -1,0 +1,24 @@
+{
+ "how-it-works.html": [
+  [
+   "Pick a top-up package from <strong>Buy Cardbits</strong> in the header and pay right there in the same window. Card details go straight to our payment processor, Stripe, and never touch Cardbit. The $500 package includes 2,500 bonus Cardbits (5%), so it stretches furthest.",
+   "Pick a top-up package from <strong>Buy Cardbits</strong> in the header, or type any whole-dollar amount from $10 to $2,000, and pay right there in the same window. If you try to open a pack without enough Cardbits, that same window opens with the package that covers it already picked. Card details go straight to our payment processor, Stripe, and never touch Cardbit. Every purchase of $500 or more includes 5% bonus Cardbits: the $500 package includes 2,500 bonus Cardbits (5%), and $1,000 gets 5,000, so bigger top-ups stretch furthest."
+  ]
+ ],
+ "policies.html": [
+  [
+   "<p class=\"cbp-fine\">Prices in U.S. dollars (USD). Packages and bonuses can change, but never the Cardbits already in your balance.",
+   "<p class=\"cbp-fine\">Or enter a custom amount: any whole-dollar amount from $10 to $2,000 per purchase, at 100 Cardbits per $1. Every purchase of $500 or more includes a 5% bonus, rounded down to whole Cardbits; purchases under $500 have no bonus. Prices in U.S. dollars (USD). Packages and bonuses can change, but never the Cardbits already in your balance."
+  ]
+ ],
+ "cardbit-storefront.js": [
+  [
+   "      const short=price-balance;pendingAction={action:'topup',amount:short,returnTo:{action,id}};",
+   "      const short=price-balance;\n      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short,{need:short}); return; } // Buy Cardbits window, not the package-only checkout page (Dec 4 2026)\n      pendingAction={action:'topup',amount:short,returnTo:{action,id}};"
+  ],
+  [
+   "    /* SITE */ if (site() && action==='topup') { location.assign(window.CardbitSite.topupURL(amount)); return; }",
+   "    /* SITE */ if (site() && action==='topup') { if (window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(Number(amount)); } else location.assign(window.CardbitSite.topupURL(amount)); return; }"
+  ]
+ ]
+}

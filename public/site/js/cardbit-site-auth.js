@@ -188,25 +188,41 @@
   }
 
   // ---------- Buy Cardbits ----------
-  let buyState = { amount: 10000 };
-  async function buy(amount) {
+  let buyState = { amount: 10000, custom: false };
+  // Custom amounts (Trevor, Dec 4 2026): any whole dollar from $10 to the cap the server sends in <meta name="cb-topup-max">
+  // (cents). $500 and up gets 5% bonus, rounded down, same as the $500 package. The server checks all of it again.
+  const TOPUP_MIN = 1000, BONUS_FROM = 50000;
+  const TOPUP_MAX = Number(document.querySelector('meta[name="cb-topup-max"]')?.content) || 200000;
+  const bonusFor = bits => bits >= BONUS_FROM ? Math.floor(bits * .05) : 0;
+  const validCustom = bits => Number.isInteger(bits) && bits % 100 === 0 && bits >= TOPUP_MIN && bits <= TOPUP_MAX;
+  // opts.need: the shopper is short this many Cardbits for a pack (Dec 4 2026, Trevor: buying a pack without enough
+  // Cardbits must open this window, not the full-page checkout, which only takes the four package amounts and showed
+  // "Choose a Cardbits package."). Preselects the smallest package that covers it.
+  async function buy(amount, opts = {}) {
     if (signedIn() === false) { signIn({ after: 'buy:' + (amount || '') }); return; }
-    if (await needsAge()) { agePrompt(() => buy(amount)); return; }
-    if (PACKAGES.some(p => p.bits === Number(amount))) buyState.amount = Number(amount);
+    if (await needsAge()) { agePrompt(() => buy(amount, opts)); return; }
+    const need = Math.ceil(Number(opts.need) || 0);
+    if (need > 0) {
+      const fit = PACKAGES.find(p => p.bits + p.bonus >= need);
+      buyState = fit ? { amount: fit.bits, custom: false } : { amount: Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100)), custom: true };
+    } else if (PACKAGES.some(p => p.bits === Number(amount))) buyState = { amount: Number(amount), custom: false };
+    else if (validCustom(Number(amount))) buyState = { amount: Number(amount), custom: true };
     try { window.CardbitPay?.preload(); } catch {} // fetch Stripe.js while they pick an amount
     const billing = local.get(BILLING_KEY) || {};
     const bal = balance();
     const tiles = PACKAGES.map(p =>
       '<label class="cbx-pack' + (p.bonus ? ' cbx-pack-bonus' : '') + '">' +
-      '<input type="radio" name="amount" value="' + p.bits + '"' + (p.bits === buyState.amount ? ' checked data-cbx-focus' : '') + '>' +
+      '<input type="radio" name="amount" value="' + p.bits + '"' + (!buyState.custom && p.bits === buyState.amount ? ' checked data-cbx-focus' : '') + '>' +
       (p.bits === 50000 ? '<span class="cbx-flag">Best Value</span>' : '') +
       '<span class="cbx-pack-bits">' + (window.cardbitValueIcon ? '<img alt="" width="20" height="22" src="' + esc(window.cardbitValueIcon) + '">' : '') + num(p.bits + p.bonus) + '</span>' +
       '<span class="cbx-pack-math">' + (p.bonus ? '+' + num(p.bonus) + ' Bonus' : 'Cardbits') + '</span>' +
       '<span class="cbx-pack-price">' + usd(p.cents) + '</span></label>').join('');
     const options = STATES.map(([c, n]) => '<option value="' + c + '"' + (billing.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
     open('Buy Cardbits',
-      head('Cardbits Wallet', 'Buy Cardbits', Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
+      head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
       '<form class="cbx-form" data-cbx-form="buy" novalidate><fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
+      '<div class="cbx-custom' + (buyState.custom ? ' is-on' : '') + '"><label for="cbx-custom">Or Enter an Amount <small>($' + num(TOPUP_MIN / 100) + ' to $' + num(TOPUP_MAX / 100) + ', 5% Bonus From $' + num(BONUS_FROM / 100) + ')</small></label>' +
+      '<div class="cbx-custom-in"><span aria-hidden="true">$</span><input id="cbx-custom" name="custom" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="Custom" value="' + (buyState.custom ? buyState.amount / 100 : '') + '"' + (buyState.custom ? ' data-cbx-focus' : '') + '></div></div>' +
       '<div class="cbx-total" data-cbx-total></div>' +
       '<div class="cbx-row"><div><label for="cbx-state">Billing State</label><select id="cbx-state" name="state" autocomplete="billing address-level1" required><option value="">Choose…</option>' + options + '</select></div>' +
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
@@ -217,11 +233,24 @@
     updateTotal();
   }
   function updateTotal() {
-    const picked = Number(dlg?.querySelector('input[name=amount]:checked')?.value);
-    const p = PACKAGES.find(x => x.bits === picked);
     const el = dlg?.querySelector('[data-cbx-total]');
-    if (!el || !p) return;
-    buyState.amount = p.bits;
+    if (!el) return;
+    const box = dlg.querySelector('#cbx-custom');
+    let p;
+    if (box && String(box.value).trim() !== '') {
+      const dollars = String(box.value).trim();
+      const bits = /^\d+$/.test(dollars) ? Number(dollars) * 100 : NaN;
+      dlg.querySelector('.cbx-custom')?.classList.add('is-on');
+      if (!validCustom(bits)) { buyState = { amount: 0, custom: true }; el.innerHTML = '<span>Enter a Whole-Dollar Amount From $' + num(TOPUP_MIN / 100) + ' to $' + num(TOPUP_MAX / 100) + '.</span>'; taxNote(); return; }
+      p = { bits, bonus: bonusFor(bits), cents: bits };
+      buyState = { amount: bits, custom: true };
+    } else {
+      dlg.querySelector('.cbx-custom')?.classList.remove('is-on');
+      const picked = Number(dlg.querySelector('input[name=amount]:checked')?.value);
+      p = PACKAGES.find(x => x.bits === picked);
+      if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
+      buyState = { amount: p.bits, custom: false };
+    }
     el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus) + ' Cardbits</b>' + (p.bonus ? ' <small>(' + num(p.bits) + ' + ' + num(p.bonus) + ' Bonus)</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
@@ -242,6 +271,7 @@
     const f = dlg.querySelector('form');
     const state = f.state.value, zip = String(f.zip.value || '').trim();
     const promo = String(f.promo?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!buyState.amount) { setError('Choose a Package or Enter a Whole-Dollar Amount From $' + num(TOPUP_MIN / 100) + ' to $' + num(TOPUP_MAX / 100) + '.'); (f.custom || f.amount?.[0])?.focus(); return; }
     if (!state) { setError('Choose Your Billing State.'); f.state.focus(); return; }
     if (!/^\d{5}$/.test(zip)) { setError('Enter a 5-Digit ZIP Code.'); f.zip.focus(); return; }
     local.set(BILLING_KEY, { state, zip });
@@ -358,7 +388,15 @@
     const button = form.querySelector('button[type=submit]');
     ({ send: () => sendCode(button), verify: () => verify(button), buy: () => checkout(button) })[form.dataset.cbxForm]?.();
   }, true);
-  document.addEventListener('change', e => { if (dlg && e.target.name === 'amount' && dlg.contains(e.target)) updateTotal(); }, true);
+  document.addEventListener('change', e => { if (dlg && e.target.name === 'amount' && dlg.contains(e.target)) { const c = dlg.querySelector('#cbx-custom'); if (c) c.value = ''; updateTotal(); } }, true);
+  // Custom amount: typing clears the package pick; digits only.
+  document.addEventListener('input', e => {
+    if (!dlg || e.target.id !== 'cbx-custom' || !dlg.contains(e.target)) return;
+    const clean = String(e.target.value).replace(/\D/g, '').slice(0, 5); if (clean !== e.target.value) e.target.value = clean;
+    if (clean) dlg.querySelectorAll('input[name=amount]').forEach(r => { r.checked = false; });
+    else if (!dlg.querySelector('input[name=amount]:checked')) { const d = dlg.querySelector('input[name=amount][value="10000"]'); if (d) d.checked = true; }
+    updateTotal();
+  }, true);
   document.addEventListener('change', e => { if (dlg && e.target.id === 'cbx-state' && dlg.contains(e.target)) taxNote(); }, true);
   document.addEventListener('input', e => {
     if (e.target.id === 'cbx-code' && String(e.target.value).replace(/\D/g, '').length === 6 && !busy) verify(dlg.querySelector('[data-cbx-form=verify] button[type=submit]'));

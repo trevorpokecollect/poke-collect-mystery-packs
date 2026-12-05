@@ -1670,7 +1670,7 @@
     if(!account()){afterLogin={action,id,amount};modal(loginForm('Sign In to Continue'));return;}
     /* SITE */ if (site() && action==='open' && window.CardbitMultiPack?.wants(id)) { window.CardbitMultiPack.review(context,id); return; }
     /* SITE */ if (site() && action==='ship') { navigate('ship-together/select/'+enc(id)); return; }
-    /* SITE */ if (site() && action==='topup') { location.assign(window.CardbitSite.topupURL(amount)); return; }
+    /* SITE */ if (site() && action==='topup') { if (window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(Number(amount)); } else location.assign(window.CardbitSite.topupURL(amount)); return; }
     const item=action==='topup'?null:itemFor(action,id);
     if(action!=='topup'&&!item){message='That Item Is Unavailable Now.';render();return;}
     const retry=!!readRequest(action,id||(action==='topup'?amount:''));
@@ -1690,7 +1690,9 @@
     const price=(action==='open'||action==='buy')?Number(item.priceBits):0;
     if(price>balance&&!retry){
       if(isDemoShopper()){closeDialog();navigate('cardbits');return;}
-      const short=price-balance;pendingAction={action:'topup',amount:short,returnTo:{action,id}};
+      const short=price-balance;
+      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short,{need:short}); return; } // Buy Cardbits window, not the package-only checkout page (Dec 4 2026)
+      pendingAction={action:'topup',amount:short,returnTo:{action,id}};
       modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add '+money(short)+'?</h2><p>This Selection Costs '+money(price)+'. Your balance is '+money(balance)+'. Add the difference and then confirm the purchase.</p>'+facts([['Add Cardbits','+'+money(short)],['Balance After',money(balance+short)]])+demoPayment(short)+confirmRow('Add Cardbits'));return;
     }
     const copyName=item?cardName(item):'';

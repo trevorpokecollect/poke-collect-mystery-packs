@@ -14,7 +14,7 @@ import { SHUFFLE_HOW } from "../play/shuffle-copy";
 import { TIERS } from "../play/subscriptions.server";
 import { MAX_PACKS_PER_ORDER, storeState } from "../store/store.server";
 import { htmlToText } from "./knowledge.server";
-import { TOPUP_PACKAGES } from "../core/ledger.server";
+import { TOPUP_BONUS_FROM_BITS, TOPUP_BONUS_RATE, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupMaxBits } from "../core/ledger.server";
 import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
 import { MAX_COPIES_PER_POOL } from "../core/restock.server";
@@ -36,7 +36,7 @@ export function siteFacts(plansOpen: boolean): string {
     "## Buying Cardbits (cardbit.com/cardbits)",
     `- 100 Cardbits = $1. Top-up packages: ${Object.entries(TOPUP_PACKAGES)
       .map(([bits, p]) => `$${n(p.cents / 100)} = ${n(Number(bits) + p.bonus)} Cardbits${p.bonus ? ` (${n(Number(bits))} + ${n(p.bonus)} bonus, ${Math.round((p.bonus / Number(bits)) * 100)}%)` : ""}`)
-      .join("; ")}. ${Object.values(TOPUP_PACKAGES).some((p) => p.bonus) ? "Only the packages with a bonus listed get one." : "No package has a bonus."} Purchased Cardbits never expire and can't be cashed out; top-ups are final sale.`,
+      .join("; ")}. Custom amounts: any whole-dollar amount from $${n(TOPUP_MIN_BITS / 100)} to $${n(topupMaxBits() / 100)} per purchase (type it in the Buy Cardbits window). Every purchase of $${n(TOPUP_BONUS_FROM_BITS / 100)} or more gets a ${Math.round(TOPUP_BONUS_RATE * 100)}% bonus (for example $1,000 = 105,000 Cardbits); under $${n(TOPUP_BONUS_FROM_BITS / 100)} has no bonus. Purchased Cardbits never expire and can't be cashed out; top-ups are final sale.`,
     "",
     "## Where Cardbit is available",
     `- Cardbit is for people 18 and older in the United States. Buying Cardbits, packs and singles, shipping and trades are available in every state and DC except ${list(states)} (the Excluded States). Anyone can browse from anywhere. Shipping is to U.S. addresses only, never to the Excluded States. If someone asks why a state is excluded, say the Terms list it as an Excluded State and support can answer more; don't guess a reason.`,

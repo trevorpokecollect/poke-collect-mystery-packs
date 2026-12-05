@@ -12,6 +12,7 @@ import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, t
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
+import { topupMaxBits } from "../site/core/ledger.server";
 import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState } from "../site/payments/sales-tax.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
@@ -60,7 +61,7 @@ async function guard(request: Request, amountRaw: string | null, returnTo: strin
   }
   const fail = (error: string, status = 400) => ({ res: blocked(error, returnTo, status), problem: { error, status } });
   const amount = Number(amountRaw);
-  if (!topupPackage(amount)) return fail("Choose a Cardbits package.");
+  if (!topupPackage(amount)) return fail(`Choose a Cardbits package or enter a whole-dollar amount from $10 to $${fmt(topupMaxBits() / 100)}.`);
   if (customer.frozenAt || customer.closedAt) return fail("This account can't buy Cardbits right now. Contact support@cardbit.com.", 403);
   try {
     await assertNotPaused(db, customer.id);

@@ -88,3 +88,16 @@ export const TOPUP_PACKAGES: Record<number, { cents: number; bonus: number }> = 
   10000: { cents: 10000, bonus: 0 },
   50000: { cents: 50000, bonus: 2500 }, // only $500 has a bonus, capped at 5% (Trevor, Dec 1 2026)
 };
+
+/* Custom amounts (Trevor, Dec 4 2026): any whole-dollar amount from $10 up to the per-purchase cap. $500 and up gets
+   the same 5% bonus as the $500 package (rounded down to whole Cardbits); under $500 gets none. */
+export const TOPUP_MIN_BITS = 1000;
+export const TOPUP_BONUS_FROM_BITS = 50000;
+export const TOPUP_BONUS_RATE = 0.05;
+export function topupMaxBits(env: NodeJS.ProcessEnv = process.env) {
+  const cents = Number(env.SITE_TOPUP_MAX_CENTS);
+  return Number.isInteger(cents) && cents >= 50000 ? cents : 200000; // default $2,000 per purchase
+}
+export function topupBonusFor(baseBits: number) {
+  return baseBits >= TOPUP_BONUS_FROM_BITS ? Math.floor(baseBits * TOPUP_BONUS_RATE) : 0;
+}

@@ -5,7 +5,7 @@
 // No card data ever touches this app. Keys come from Railway variables only.
 import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
-import { applyLedger, balanceOf, TOPUP_PACKAGES } from "../core/ledger.server";
+import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, topupMaxBits } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
@@ -44,9 +44,12 @@ export function protectionScript(env: Env = process.env) {
   return `<script src="https://sdk.nsureapi.com/sdk.js" async onload="try{window.nSureSDK&&window.nSureSDK.init(${escapeHtmlAttr(cfg)})}catch(e){}"></script>`;
 }
 
-export function topupPackage(amount: number) {
+/** A valid top-up (base Cardbits): a package, or a custom whole-dollar amount from $10 to the cap. 100 Cardbits = $1. */
+export function topupPackage(amount: number, env: NodeJS.ProcessEnv = process.env) {
   const p = TOPUP_PACKAGES[amount];
-  return p ? { baseBits: amount, bonusBits: p.bonus, cents: p.cents } : null;
+  if (p) return { baseBits: amount, bonusBits: p.bonus, cents: p.cents };
+  if (!Number.isInteger(amount) || amount % 100 !== 0 || amount < TOPUP_MIN_BITS || amount > topupMaxBits(env)) return null;
+  return { baseBits: amount, bonusBits: topupBonusFor(amount), cents: amount };
 }
 
 export type CheckoutInput = {

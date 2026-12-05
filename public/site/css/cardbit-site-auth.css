@@ -95,3 +95,13 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-secure{display:flex;align-items:flex-start;justify-content:center;gap:6px;margin:0;color:#8fa0a3;font-size:12px;line-height:1.45;text-align:left}
 #cardbit-store .cbx-secure svg{flex:none;margin-top:1px}
 #cardbit-store .cbx-done h2{color:var(--cb-accent,#00e6e1)}
+/* Custom Cardbits amount (Dec 4 2026) */
+#cardbit-store .cbx-custom{display:grid;gap:6px;margin-top:10px}
+#cardbit-store .cbx-custom label{margin:0;font-weight:700;color:#d4e0df}
+#cardbit-store .cbx-custom label small{font-weight:400;color:var(--cb-muted,#b6c4c5)}
+#cardbit-store .cbx-custom-in{display:flex;align-items:center;gap:6px;padding:0 12px;border:1.5px solid #34444a;border-radius:12px;background:#0f181b}
+#cardbit-store .cbx-custom-in span{font:800 20px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-muted,#b6c4c5)}
+#cardbit-store .cbx input#cbx-custom{flex:1;min-width:0;width:auto;margin:0;min-height:0;border:0;background:transparent;padding:12px 0;font:800 20px/1.1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-text,#f6faf9);box-shadow:none}
+#cardbit-store .cbx input#cbx-custom:focus,#cardbit-store .cbx input#cbx-custom:focus-visible{outline:none}
+#cardbit-store .cbx-custom-in:focus-within{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
+#cardbit-store .cbx-custom.is-on .cbx-custom-in{border-color:var(--cb-accent,#00e6e1);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 9%,#0f181b)}
