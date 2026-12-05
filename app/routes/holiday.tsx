@@ -1,4 +1,4 @@
-// cardbit.com/holiday (Trevor, Dec 4 2026): Latch's Advent Calendar, 12 Days of Cardbit and the Christmas Eve Mega
+// cardbit.com/holiday (Trevor, Dec 4 2026): Holiday Advent Calendar, 12 Days of Cardbit and the Christmas Eve Mega
 // Giveaway on one page. Server-rendered; forms post here and redirect back (refresh never resends). The door reveal
 // shows from ?door=N after the redirect and reads the stored claim, so a replay shows the same reward.
 // Engines: app/site/promos/holiday.server.ts, app/site/engage/events.server.ts. 404 unless CARDBIT_SITE=on.
@@ -267,7 +267,7 @@ function doorTile(d: DoorView, signedIn: boolean) {
   const color = d.door === 25 || d.door === 24 ? "c2" : isCatch ? "c4" : `c${d.door % 4}`;
   const cls = ["hd-door", color, d.state, big ? "big" : "", d.door === 25 ? "xmas" : ""].filter(Boolean).join(" ");
   const label = isCatch ? "Catch-Up Door" : `Door ${d.door}`;
-  const flag = d.door === 25 ? "Christmas" : d.door === 24 ? "Eve" : big ? "Big" : isCatch ? "Catch-Up" : "";
+  const flag = d.door === 25 ? "Dec 25" : d.door === 24 ? "Eve" : big ? "Big" : isCatch ? "Catch-Up" : "";
   const when = isCatch ? "Dec 7–13" : d.door === 25 ? "Christmas Day" : `${wd} · Dec ${d.door}`;
   const got = d.state === "opened" && d.got ? (d.got.card ? `<span class="hd-chip g">${esc(d.got.card.title)}</span>` : rewardChips({ bits: d.got.bits, sparks: d.got.sparks, xp: d.got.xp })) : rewardChips(d.reward);
   const status = d.state === "opened" ? "✓ Opened" : d.state === "missed" ? "Missed" : d.state === "open" ? "Open Today" : "Locked";
@@ -296,11 +296,11 @@ async function render(request: Request, err?: string, status = 200) {
 
   const need = Math.max(0, ADVENT_CARD_MIN_DOORS - advent.opened);
   const prog = customer
-    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><b>${advent.opened} Opened</b><div class="bar" role="progressbar" aria-label="Doors toward the Christmas card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100)}%"></i></div><b>${advent.cardQualified ? "Christmas Card Unlocked!" : `${need} More for a Real Card`}</b></div>`
+    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><b>${advent.opened} Opened</b><div class="bar" role="progressbar" aria-label="Doors toward the Door 25 card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100)}%"></i></div><b>${advent.cardQualified ? "Door 25 Card Unlocked!" : `${need} More for a Real Card`}</b></div>`
     : "";
   const adventSec = `<section class="hd-sec" id="advent" aria-labelledby="hd-advent">
-    <h2 id="hd-advent">${SVG.gift()} Advent Calendar</h2>
-    <p class="hd-sub">One gift a day. Open ${ADVENT_CARD_MIN_DOORS} and Latch leaves you a real card on Christmas.</p>
+    <h2 id="hd-advent">${SVG.gift()} Holiday Advent Calendar</h2>
+    <p class="hd-sub">One gift a day. Open ${ADVENT_CARD_MIN_DOORS} and Latch leaves you a real card on Christmas Day.</p>
     ${advent.on ? "" : `<p class="hd-soon">${SVG.star()} Opens Monday, Dec 7</p>`}${prog}
     <ul class="hd-grid">${doorTile(advent.catchUp, !!customer)}${advent.doors.map((d) => doorTile(d, !!customer)).join("")}</ul>
   </section>`;
@@ -335,7 +335,7 @@ async function render(request: Request, err?: string, status = 200) {
     <div class="hd-join"><div><label for="hd-state">Your State</label><select id="hd-state" name="state" required><option value="">Choose…</option>${STATES.map((s) => `<option>${s}</option>`).join("")}</select></div><button class="hd-btn red">Join</button></div>
     <label class="hd-age" style="margin-top:10px"><input type="checkbox" name="age" value="on" required> I'm 18 or older and live in the US.</label></form>`;
   const side = mega.drawn
-    ? `<div class="hd-card" role="status"><h3>Winners Drawn</h3><p>${mega.youWon ? `You won ${num(mega.youWon)} Cardbits! They're in your balance.` : "Winners were notified on Cardbit and by email. Merry Christmas!"}</p></div>`
+    ? `<div class="hd-card" role="status"><h3>Winners Drawn</h3><p>${mega.youWon ? `You won ${num(mega.youWon)} Cardbits! They're in your balance.` : "Winners were notified on Cardbit and by email. Happy Holidays!"}</p></div>`
     : customer
       ? `<div class="hd-card"><h3>Your Entries</h3><div class="hd-total">${num(mega.entries)}<small>${num(mega.byKind.advent ?? 0)} from doors · ${num(mega.byKind.purchase ?? 0)} from top-ups · ${num((mega.byKind["12days"] ?? 0) + (mega.byKind["mail-in"] ?? 0))} other</small></div>
          ${mega.joined ? `<span class="hd-in">✓ You're In</span>` : mega.on ? joinForm : ""}${mega.held ? `<p class="hd-sub" style="margin:0">Your entries are under review. Email Support@cardbit.com.</p>` : ""}</div>`
@@ -360,17 +360,17 @@ async function render(request: Request, err?: string, status = 200) {
   </section>`;
 
   const reveal = revealDoor
-    ? `<div class="hd-reveal" id="hd-reveal" role="dialog" aria-modal="true" aria-labelledby="hd-rt"><div class="hd-rbox">${confetti()}${latch(120)}<h2 id="hd-rt">${revealDoor.door === CATCH_UP_DOOR ? "Catch-Up Gift Opened!" : `Door ${revealDoor.door} Opened!`}</h2><ul class="hd-gets">${gotList(revealDoor)}</ul><a class="hd-btn gold" href="${PATH}" id="hd-close" style="width:100%" autofocus>Merry Christmas!</a></div></div>`
+    ? `<div class="hd-reveal" id="hd-reveal" role="dialog" aria-modal="true" aria-labelledby="hd-rt"><div class="hd-rbox">${confetti()}${latch(120)}<h2 id="hd-rt">${revealDoor.door === CATCH_UP_DOOR ? "Catch-Up Gift Opened!" : `Door ${revealDoor.door} Opened!`}</h2><ul class="hd-gets">${gotList(revealDoor)}</ul><a class="hd-btn gold" href="${PATH}" id="hd-close" style="width:100%" autofocus>Happy Holidays!</a></div></div>`
     : "";
 
   return htmlResponse(
     simplePage(
-      "Holiday Events",
+      "Holiday Event",
       `<style>${CSS}</style>
       ${lights()}
       <div class="hd-hero">${snow()}
         <div class="txt"><span class="hd-kick">${SVG.star()} Dec 7–25</span><h1>Latch's <em>Holiday</em> Countdown</h1><p>A gift every day until Christmas.</p>
-          <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} Days to Christmas` : "Merry Christmas!"}</a><a href="#advent">${SVG.gift()} Advent</a><a href="#twelve">${SVG.tree()} 12 Days</a><a href="#mega">${SVG.star()} Mega Giveaway</a></div></div>
+          <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} Days to Christmas` : "Happy Holidays!"}</a><a href="#advent">${SVG.gift()} Advent</a><a href="#twelve">${SVG.tree()} 12 Days</a><a href="#mega">${SVG.star()} Mega Giveaway</a></div></div>
         <div class="hd-stage" aria-hidden="true">${SVG.bigTree()}${latch()}<div class="hd-gifts"><span style="width:46px;margin-left:8px">${SVG.gift().replace('class="hd-ico"', 'style="width:46px;height:46px"')}</span><span style="width:34px;margin-right:84px">${SVG.gift("#1fa36a", "#f4f1e8").replace('class="hd-ico"', 'style="width:34px;height:34px"')}</span></div></div>
         <div class="hd-ground"></div>
       </div>

@@ -127,7 +127,7 @@ export const TIPS: readonly Tip[] = [
   // a 12 Days deal live today).
   {
     id: "advent",
-    body: "Latch's Advent Calendar is open! A new door unlocks every day through Dec 25 with Bonus Cardbits, Sparks or XP. Skip a day and that door locks. Open 10 doors to unlock a real card behind Door 25.",
+    body: "Holiday Advent Calendar is open! A new door unlocks every day through Dec 25 with Bonus Cardbits, Sparks or XP. Skip a day and that door locks. Open 10 doors to unlock a real card behind Door 25.",
     cta: "Open Today's Door",
     link: "/holiday",
     on: (c) => c.adventOn === true,
