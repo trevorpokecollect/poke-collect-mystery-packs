@@ -891,6 +891,101 @@
     return { frame, stage, reset: () => { select(0, false, now); fx.clear(); L.reset(); lx = null; }, duration: 17.6, stillAt: 2.5, lay: () => lastLay };
   }
 
+  /* ================= Scene 5: Whatnot Welcome Bonus (Credit Decode, Dec 4 2026) =================
+     Three ring segments lock in turn (Join Whatnot, Buy From Poke-Collect, Claim), the $25 Whatnot credit disc in the
+     middle flips into a 2,000 Cardbits token, and the bits stream into Latch's claw while he cheers. */
+  let wnBack = null;
+  function wnTokenBack(emb) {
+    if (wnBack || !emb) return wnBack;
+    const w = 218, h = Math.round(w * emb.height / emb.width), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+    const bg = x.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#3a2408'); bg.addColorStop(1, '#170d03');
+    x.fillStyle = bg; x.beginPath(); x.roundRect(5, 5, w - 10, h - 10, w * .16); x.fill(); x.strokeStyle = GOLD; x.lineWidth = 8; x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = GOLD; x.shadowColor = GOLD; x.shadowBlur = 16; x.font = '800 62px ' + FONT; x.fillText('2,000', w / 2, h / 2 - 10);
+    x.shadowBlur = 0; x.fillStyle = '#ffe6c2'; x.font = '800 23px ' + FONT; x.fillText('CARDBITS', w / 2, h / 2 + 38);
+    return wnBack = c;
+  }
+  function whatnotScene(art) {
+    const L = Latch(), fx = Fx();
+    const STEPS = [['JOIN WHATNOT', CY], ['BUY FROM POKE-COLLECT', BLUE], ['CLAIM YOUR BONUS', GOLD]];
+    const LOCK = [1.0, 2.3, 3.6], FLIP = 4.4, STREAM = 5.2, CHEER = 6.3, CYCLE = 11;
+    let lt = 0, T = 0, locked = 0, flipped = false, streamed = false, arrived = 0, cheered = false, lastLay = null, orbit = [];
+    const reset = () => { lt = 0; locked = 0; flipped = false; streamed = false; arrived = 0; cheered = false; fx.clear(); L.reset(); };
+    function lay(W, H, ctx) {
+      const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
+      return m ? { m, gx: W * .6, gy: H * .78, R: H * .085, lx: W * .88, lh: H * .2, floor: H * .975, fs: 9 }
+        : { m, narrow: cW < 1100, gx: cL + cW * .69, gy: H * .44, R: H * .2, lx: cL + cW * .9, lh: H * .52, floor: H * .935, fs: Math.max(10, H * .028) };
+    }
+    function frame(g, W, H, dt, Tg, ctx) {
+      T = Tg; lt += dt; if (lt >= CYCLE) reset();
+      const t = lt, Ly = lay(W, H, ctx); lastLay = Ly; const E = art.emblem, back = wnTokenBack(E), wn = art.img('giveaway-whatnot.png');
+      // Steps lock one by one.
+      while (locked < 3 && t >= LOCK[locked]) {
+        const k = locked, a = -Math.PI / 2 + (k + .5) * TAU / 3, px = Ly.gx + Math.cos(a) * Ly.R * 1.34, py = Ly.gy + Math.sin(a) * Ly.R * 1.34;
+        fx.burst(px, py, Ly.m ? 8 : 14, STEPS[k][1], Ly.m ? 2.5 : 4); fx.wave(px, py, STEPS[k][1], Ly.R * .9, 2, .6);
+        L.sq.vel -= 1.2; L.tileY.vel -= 40; locked++;
+      }
+      if (!flipped && t >= FLIP) { flipped = true; fx.wave(Ly.gx, Ly.gy, GOLD, Ly.R * 3.2, 4, 1); fx.burst(Ly.gx, Ly.gy, Ly.m ? 18 : 34, GOLD, Ly.m ? 4 : 7); L.face.wow = 1; L.tileY.vel -= 120; }
+      if (!streamed && t >= STREAM) {
+        streamed = true;
+        fx.home(Ly.gx, Ly.gy, Ly.m ? 22 : 40, [GOLD, '#ffe2b3', CY, '#fff'], () => L.hand(0), { spd: Ly.m ? 3 : 5, w: Ly.R, h: Ly.R, onArrive: () => { arrived++; if (arrived % 4 === 0) { L.sq.vel -= .5; L.tileY.vel -= 18; } } });
+      }
+      if (!cheered && t >= CHEER) { cheered = true; const hp = L.hand(0); fx.confetti(hp[0], hp[1], Ly.m ? 24 : 46, [GOLD, '#ffd166', CY, '#9b8cff', '#ffffff'], Ly.m ? 7 : 10); fx.wave(hp[0], hp[1], '#ffffff', Ly.lh * 1.2, 3, .8); }
+      // Latch: watches the ring, gasps at the flip, reaches for the stream, then cheers holding his token.
+      L.autoLook = false; L.face.happy = 0; L.face.grin = .35; L.face.dizzy = 0;
+      let left = REST, right = REST, lean = 0;
+      const lookAt = (x, y) => { L.look.t = clamp((x - Ly.lx) / (Ly.lh * .7), -1, 1); L.lookY.t = clamp((y - (Ly.floor - Ly.lh * .75)) / (Ly.lh * .7), -1, .8); };
+      if (t < FLIP) { lookAt(Ly.gx, Ly.gy); right = [100, 360, -.6, .1]; left = locked ? [96, 300, -1.2, .1] : REST; lean = -.03 * locked; L.face.grin = .35 + .2 * locked; }
+      else if (t < STREAM) { lookAt(Ly.gx, Ly.gy); left = right = [64, 200, -1.4, .3]; L.face.wow = 1; lean = -.06; }
+      else if (t < CHEER) { L.face.wow = 0; L.face.happy = .6; L.face.grin = .8; lookAt(Ly.gx, Ly.gy); left = [110, 300, -1.3, .1]; lean = -.05; }
+      else { const w = Math.sin(T * 11) * 10; left = [70, 150 + w, -1.3, -.05]; right = [70, 150 - w, -1.3, .35]; L.face.happy = 1; L.face.grin = 1; L.face.glow = 1; L.face.glowColor = '#ffe2b3'; L.look.t = 0; L.lookY.t = -.2; }
+      L.lift = hop(t, CHEER, .45, H * (Ly.m ? .04 : .06)) + hop(t, CHEER + .55, .4, H * (Ly.m ? .03 : .045));
+      L.arms(left, right, 190); L.lean.t = lean; L.sq.t = 1; L.update(dt, T, Ly.lh);
+      fx.step(dt);
+
+      // ---- draw ----
+      const fade = 1 - smooth(CYCLE - .5, CYCLE, t), fin = smooth(0, .4, t);
+      g.save(); g.globalAlpha = fade * fin;
+      if (!ctx.gpu) { glow(g, Ly.gx, Ly.gy, Math.max(W, H) * .55, GOLD, .12); floorGrid(g, W, H, Ly.floor, T, GOLD, Ly.gx); dust(g, W, H, T, Ly.m ? 14 : 30, '#ffe2b3'); }
+      // Small Cardbits orbit the ring the whole time.
+      const RR = Ly.R * 1.34, nOrb = Ly.m ? 5 : 8;
+      for (let i = 0; i < nOrb; i++) { const a = T * .6 + i * TAU / nOrb, z = Math.sin(a); if (z < 0) token(g, E, Ly.gx + Math.cos(a) * RR * 1.35, Ly.gy + z * RR * .32, Ly.R * .16, T * 3 + i, { alpha: .45 }); }
+      g.save(); g.globalCompositeOperation = 'lighter'; glow(g, Ly.gx, Ly.gy, Ly.R * 2.3, flipped ? GOLD : BLUE, .22 + .06 * Math.sin(T * 3) + (flipped ? .12 * (1 - smooth(FLIP, FLIP + 1.2, t)) : 0)); g.restore();
+      if (flipped) rays(g, Ly.gx, Ly.gy, Ly.R * 2.6, .55 * smooth(FLIP, FLIP + .3, t) * (1 - .5 * smooth(FLIP + 1, FLIP + 2.5, t)), GOLD, T, 16);
+      ring(g, Ly.gx, Ly.gy, RR, 1, T, { locked, flicker: locked < 3 ? locked : -1, flickerColor: STEPS[Math.min(2, locked)][1], off: '#2a2414', seek: locked < 3 ? (T * 2.2) % TAU - Math.PI / 2 : null, final: flipped ? GOLD : null }, 3, k => STEPS[k][1]);
+      // Step labels decode around the ring as each locks.
+      for (let k = 0; k < 3; k++) {
+        const a = -Math.PI / 2 + (k + .5) * TAU / 3, d = RR + Ly.R * (Ly.m ? .5 : .42), x = Ly.gx + Math.cos(a) * d, y = Ly.gy + Math.sin(a) * d * (Ly.m ? .9 : 1);
+        const on = k < locked, kk = on ? clamp((t - LOCK[k]) / .45) : 0, txt = Ly.m || Ly.narrow ? STEPS[k][0].split(' ')[0] : STEPS[k][0];
+        label(g, (k + 1) + ' ' + scramble(txt, kk, T), x, y, Ly.fs, on ? STEPS[k][1] : 'rgba(205,238,246,.35)', { mono: true, ls: 1.5, blur: on ? 10 : 0, glow: on, align: Math.cos(a) > .3 ? 'left' : Math.cos(a) < -.3 ? 'right' : 'center' });
+      }
+      // Centre: the $25 Whatnot credit disc, which flips into the 2,000 Cardbits token.
+      const bob = Math.sin(T * 1.6) * H * .008;
+      if (t < FLIP + .25) {
+        const k = smooth(FLIP - .15, FLIP + .25, t), sx = Math.max(.04, Math.abs(Math.cos(k * Math.PI / 2))), r = Ly.R * (.78 + .05 * Math.sin(T * 3)) * (1 - k * .3);
+        g.save(); g.translate(Ly.gx, Ly.gy + bob); g.scale(sx, 1); g.globalAlpha *= 1 - k;
+        g.shadowColor = 'rgba(255,182,92,.6)'; g.shadowBlur = r * .5; g.fillStyle = '#16120a'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.shadowBlur = 0;
+        g.strokeStyle = hexA(GOLD, .85); g.lineWidth = Math.max(2, r * .07); g.stroke();
+        if (wn) { const s = r * .9; g.drawImage(wn, -s / 2, -r * .62, s, s * wn.height / wn.width); }
+        label(g, '$25', 0, r * .36, r * .42, '#ffe2b3', { blur: 8, shadow: GOLD });
+        if (r > 50) label(g, 'WHATNOT CREDIT', 0, r * .7, r * .13, 'rgba(255,226,179,.8)', { glow: false, ls: 1 });
+        g.restore();
+      }
+      if (flipped) {
+        const k = backOut(clamp((t - FLIP) / .55)), spin = Math.PI + Math.max(0, 1 - (t - FLIP) / .9) * TAU * 1.5 + Math.sin(T * 1.2) * .25;
+        g.save(); g.shadowColor = 'rgba(255,182,92,.7)'; g.shadowBlur = Ly.R * .6; token(g, E, Ly.gx, Ly.gy + bob, Ly.R * 1.75 * k, spin, { back, glint: 1, th: .12 }); g.restore();
+      }
+      for (let i = 0; i < nOrb; i++) { const a = T * .6 + i * TAU / nOrb, z = Math.sin(a); if (z >= 0) token(g, E, Ly.gx + Math.cos(a) * RR * 1.35, Ly.gy + z * RR * .32, Ly.R * .2, T * 3 + i, { glint: .4 }); }
+      // Latch
+      shadow(g, Ly.lx, Ly.floor, Ly.lh * .42 * (1 - L.lift / H), .5);
+      const holding = t >= STREAM + .4;
+      L.draw(g, art.latch, Ly.lx, Ly.floor, Ly.lh, T, holding ? { hold: { side: 0, tilt: -.08 + Math.sin(T * 2.4) * .04, draw: c => token(c, E, 0, 36, 76 * smooth(STREAM + .4, STREAM + 1.1, t), .22 + Math.sin(T * 3) * .1, { back, glint: .6, th: .12 }) } } : {});
+      fx.draw(g, ctx.gpu);
+      g.restore();
+    }
+    const stage = (W, H, ctx) => { const Ly = lay(W, H, ctx); return { cx: Ly.gx, cy: Ly.gy, platY: Ly.floor, ratio: .3, color: lt >= FLIP ? GOLD : BLUE, energy: lt >= FLIP && lt < FLIP + 1.5 ? .7 : .3, burst: lt >= FLIP && lt < FLIP + .4 ? 1 : 0 }; };
+    return { frame, stage, reset, duration: CYCLE - .4, stillAt: CHEER + .9, lay: () => lastLay };
+  }
+
   /* ---------- mounting ---------- */
   function mount(slide, kind, opts = {}) {
     const asset = opts.asset;
@@ -905,8 +1000,8 @@
     // Nothing downloads until the slide is first shown (start()). Scenes ask art.img(file) for what they draw; it returns null until loaded.
     const imgs = {}; let live = false;
     const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(asset(f)).then(i => imgs[f] = i); } return imgs[f]; } };
-    const pre = kind === 'packs' ? [0, 1].flatMap(i => ['latch-pack-' + PULLS[i].pack + '.webp', PULLS[i].card]) : kind === 'how' ? ['latch-pack-mystery.webp', HOW_CARD] : [];
-    const scene = { packs: packsScene, giveaway: giveawayScene, levels: levelsScene, how: howScene }[kind](art, slide, opts);
+    const pre = kind === 'packs' ? [0, 1].flatMap(i => ['latch-pack-' + PULLS[i].pack + '.webp', PULLS[i].card]) : kind === 'how' ? ['latch-pack-mystery.webp', HOW_CARD] : kind === 'whatnot' ? ['giveaway-whatnot.png'] : [];
+    const scene = { packs: packsScene, giveaway: giveawayScene, levels: levelsScene, how: howScene, whatnot: whatnotScene }[kind](art, slide, opts);
     let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const reduced = () => opts.reduced ? opts.reduced() : motion.matches;
