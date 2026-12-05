@@ -338,6 +338,7 @@
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
       '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
+    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
@@ -346,17 +347,14 @@
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span></div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
-      '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div>'+/* SITE */(site() ? tileBuy(pack) : '')+'</article>';
+      '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
-  /* SITE: Buy button right on each pack card, home and Shop Packs (Trevor, Dec 5 2026). Runs the normal one-pack
-     review; signed in and short on Cardbits it becomes Buy & Open (pay the covering whole dollars, then it opens). */
-  function tileBuy(pack) {
-    if (!(Number(pack.remaining) > 0)) return '<div class="cb-tile-buy"><button type="button" class="cb-secondary" disabled>Sold Out</button></div>';
-    const acct = account(), bal = Number(acct?.bits), price = Number(pack.priceBits) || 0;
-    const cover = n => window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(n) : Math.max(1000, Math.ceil(n / 100) * 100);
-    const short = acct && Number.isFinite(bal) && price > bal && price >= DIRECT_BUY_MIN ? price - bal : 0;
-    const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Buy Pack'+(price ? ' · '+money(price) : '');
-    return '<div class="cb-tile-buy"><button type="button" class="cb-primary" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc(label+' · '+packTitle(pack))+'">'+esc(label)+'</button></div>';
+  /* SITE: the price pill on each pack card is the Buy button, "Buy" + the Cardbits price, in cyan (Trevor, Dec 5
+     2026), so the card doesn't grow. One tap with enough Cardbits buys and opens the pack (no confirm window); short
+     on Cardbits it opens Buy & Open (1,000+ Cardbits) or Buy Cardbits (smaller packs). */
+  function tileBuy(pack, price) {
+    if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>Sold Out</button>';
+    return '<button type="button" class="cb-tile-price cb-tile-buy" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Buy '+packTitle(pack)+(Number(pack.priceBits) > 0 ? ' for '+Number(pack.priceBits).toLocaleString('en-US')+' Cardbits' : ''))+'"><span class="cb-tile-buy-word">Buy</span>'+price+'</button>';
   }
 
   /* SITE: Top Chases (Trevor, Dec 5 2026): the top chase still in each pack, with a quick buy right under it.
@@ -1776,8 +1774,8 @@
   const DIRECT_BUY_MIN=1000;
   function oneClick(id){
     const btns=[...root.querySelectorAll('[data-cb-do="review"][data-action="open"][data-id="'+CSS.escape(String(id))+'"]')];
-    btns.forEach(b=>{b.disabled=true;b.dataset.cbLabel=b.textContent;b.textContent='Opening…';});
-    const restore=()=>btns.forEach(b=>{if(b.isConnected){b.disabled=false;if(b.dataset.cbLabel)b.textContent=b.dataset.cbLabel;}});
+    btns.forEach(b=>{b.disabled=true;b.dataset.cbLabel=b.innerHTML;b.textContent='Opening…';});
+    const restore=()=>btns.forEach(b=>{if(b.isConnected){b.disabled=false;if(b.dataset.cbLabel!=null){b.innerHTML=b.dataset.cbLabel;delete b.dataset.cbLabel;}}});
     submitAction().finally(restore);
   }
   function demoPayment(amount) {
