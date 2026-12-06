@@ -391,6 +391,22 @@
     const wp = s?.account?.welcomePack;
     // Home and the pack shelf only, so a pack page still opens on the pack itself.
     const shelf = /^\/(packs\/?)?$/.test(location.pathname);
+    // Signed out (bug test Dec 6 2026, item 5): visitors never heard about the free pack before signing in.
+    const guest = !!window.cardbitWelcomeOn && !!s && !s.account;
+    let guestHidden = false; try { guestHidden = !!sessionStorage.getItem('cardbit:free-pack-guest-hidden'); } catch {}
+    if (root && shelf && guest && !guestHidden) {
+      const main = root.querySelector('#cb-stage');
+      if (!main || old) return;
+      const box = document.createElement('section');
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'guest'); box.setAttribute('aria-label', 'Free Welcome Pack');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Open a Free Pokémon Pack When You Join</h2>' +
+        '<p>Create Your Account, Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. Real Cards, Straight to Your Vault. No Purchase Needed.</p></div>' +
+        '<a class="cb-primary" href="/sign-in?return_to=' + encodeURIComponent('/packs?free-pack=1') + '" data-cbw-join>Join and Get My Free Pack</a>' +
+        '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
+      main.prepend(box);
+      return;
+    }
+    if (old?.dataset.cbwPack === 'guest' && !guest) old.remove();
     if (!root || !wp || !shelf || hidden()) { old?.remove(); return; }
     const main = root.querySelector('#cb-stage');
     if (!main || old) return;
@@ -714,6 +730,10 @@
       document.querySelector('.cbb-panel [data-cbb-close]')?.click();
       setTimeout(openSpin, 50); return;
     }
+    const join = e.target.closest?.('[data-cbw-join]');
+    if (join && window.CardbitSiteAuth?.signIn && !e.metaKey && !e.ctrlKey) { e.preventDefault(); window.CardbitSiteAuth.signIn({ returnTo: '/packs?free-pack=1' }); return; }
+    const gx = e.target.closest?.('[data-cbw-pack="guest"] [data-cbw-hide]');
+    if (gx) { try { sessionStorage.setItem('cardbit:free-pack-guest-hidden', '1'); } catch {} gx.closest('[data-cbw-pack]')?.remove(); return; }
     if (e.target.closest?.('[data-cbw-hide]')) {
       e.preventDefault();
       try { localStorage.setItem(hideKey(), String(Date.now())); } catch {}
