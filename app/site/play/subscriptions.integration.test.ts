@@ -108,7 +108,7 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect(await db.$transaction((tx) => claimFreeShip(tx, customerId, "ship_c", ult))).toBe(true);
     expect(await db.$transaction((tx) => claimFreeShip(tx, customerId, "ship_d", ult))).toBe(false);
     expect(await passFreeShip(db, customerId)).toBeNull();
-    expect(await buybackBonusFor(db, customerId)).toBe(0.05);
+    expect(await buybackBonusFor(db, customerId)).toBe(0.03);
   });
 
   it("rejects a wrong amount and ignores unknown subscriptions", async () => {
@@ -144,7 +144,7 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     });
     expect(await handleCoinflowSubscriptionEvent(db, { eventType: "Refund", data: { paymentId: "pay_v" } }, env)).toBe("refund:cards_1");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).status).toBe("DRAFT");
-    expect(await balanceOf(db, customerId)).toBe(1225); // 6,375 buyback (85% of 7,500) for 5,150 owed
+    expect(await balanceOf(db, customerId)).toBe(1600); // 6,750 buyback (90% of 7,500) for 5,150 owed
     const p = await db.siteSubscriptionPayment.findFirstOrThrow({ where: { paymentId: "pay_v" } });
     expect([p.clawedBits, p.owedBits]).toEqual([5150, 0]);
   });
@@ -236,7 +236,7 @@ describe.skipIf(!url)("staff test passes", () => {
     expect((await grantCompPass(db, "staff:a@x", { email: "t@sub.test", tier: "ultimate", days: "30", requestId: "subtest-c1" })).replay).toBe(true);
     expect((await activeTier(db, customerId))?.id).toBe("ultimate");
     expect((await activeTiers(db, [customerId])).get(customerId)?.id).toBe("ultimate");
-    expect(await buybackBonusFor(db, customerId)).toBe(0.05);
+    expect(await buybackBonusFor(db, customerId)).toBe(0.03);
     expect((await passFreeShip(db, customerId))?.left).toBe(2);
     expect(await db.siteSubscriptionPayment.count()).toBe(0);
     expect(await balanceOf(db, customerId)).toBe(0);

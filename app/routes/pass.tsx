@@ -86,7 +86,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
         ${t.id === "ultimate" ? `<li>${ICON.star}<span><b>Legendary emote</b>, only on Ultimate</span></li>` : ""}
         ${t.id === "plus" ? "" : `<li>${ICON.star}<span><b>Card sleeves + reveal effects</b> for your openings${t.id === "ultimate" ? ", including the Gold Legendary sleeve" : ""}</span></li>`}
         ${t.id === "plus" ? "" : `<li>${ICON.box}<span><b>Free Ship Together</b> ${t.id === "ultimate" ? "2 shipments a month" : "1 shipment a month"}</span></li>`}
-        ${t.id === "ultimate" ? `<li>${ICON.coin}<span><b>+5% Cardbits</b> on all buybacks</span></li>` : ""}
+        ${t.id === "ultimate" ? `<li>${ICON.coin}<span><b>+3% Cardbits</b> on all buybacks</span></li>` : ""}
         <li>${ICON.chat}<span>Members' chat room + <b>${esc(PLAN.name)}</b> Discord role</span></li>
       </ul>${cta}</section>`;
   }).join("");

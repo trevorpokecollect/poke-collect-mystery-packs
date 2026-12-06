@@ -199,7 +199,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     siteProgress(db, customer.id),
     // Tier ladder per opening = its pack's rules (inactive packs too, so old pulls keep their tier). Same for everyone.
     memo("store/pack-rules", { ttlMs: 30_000, maxStaleMs: 120_000 }, () => db.sitePack.findMany({ select: { id: true, tierRules: true } })),
-    buybackBonusFor(db, customer.id), // Pack Pass Ultimate: +5% Cardbits on buyback offers
+    buybackBonusFor(db, customer.id), // Pack Pass Ultimate: +3% Cardbits on buyback offers
     playStateFor(db, customer.id),
     passFreeShip(db, customer.id),
     passBonusView(db, customer.id),
@@ -366,7 +366,7 @@ export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonu
     console.error("[site] buyback offer above retail, refused", pk(c), base, retailNow);
     throw new StoreError("no_offer", "No current buyback offer for this copy.");
   }
-  // Pack Pass Ultimate: +5% Cardbits on the offer (same rule the vault view shows).
+  // Pack Pass Ultimate: +3% Cardbits on the offer (same rule the vault view shows).
   // Cap the bonus at the higher of the stored and current price (an outdated stored price must not cancel it; Dec 1 2026).
   const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
   return { copy: c, offer: memberBuyback(base, bonus, capAt)! };

@@ -729,32 +729,34 @@ export function trimToBand<T extends { v: number }>(
   return kept;
 }
 
-// ---------- Buyback-loop margin (Trevor, Nov 27 2026; buyback 85% + 12% margin Dec 2 2026) ----------
-// A pulled card can be sold back for BUYBACK_SHARE (85%) of its Cardbit price, in Cardbits that get spent on more packs.
-// So for every 100 Cardbits a pack brings in, up to 0.85 × EV comes back as buyback Cardbits. Loop margin =
-// 100 − 0.85 × EV. Rule: at least 12%, target 12–15%, which means EV from 100% to about 103.5%.
-// - No pack's EV band may reach past the ceiling (≈103.53%), whatever its Target EV ± band says.
+// ---------- Buyback-loop margin (Trevor, Nov 27 2026; 85% + 12% Dec 2; 90% buyback + EV ~98% Dec 5 2026) ----------
+// A pulled card can be sold back for BUYBACK_SHARE (90%) of its Cardbit price, in Cardbits that get spent on more packs.
+// So for every 100 Cardbits a pack brings in, up to 0.9 × EV comes back as buyback Cardbits. Loop margin =
+// 100 − 0.9 × EV. Rule: at least 11%, target 11–15%, which means EV from about 94.4% to about 98.9% (aim 98%).
+// - No pack's EV band may reach past the ceiling (≈98.89%), whatever its Target EV ± band says.
 // - The hourly auto-restock fixes a pack outside its band by ADDING Drafts only (lower-value Drafts if EV is
 //   too high, higher-value if too low), aiming at the target. Removing cards is staff-only (Reshuffle).
 export const LOOP_BUYBACK_SHARE = BUYBACK_SHARE;
-export const LOOP_MARGIN_MIN = 12;
+export const LOOP_MARGIN_MIN = 11;
 export const LOOP_MARGIN_TARGET_MAX = 15;
-/** Highest EV that still keeps the minimum loop margin: ≈103.53. */
+/** Highest EV that still keeps the minimum loop margin: ≈98.89. */
 export const EV_CEILING = (100 - LOOP_MARGIN_MIN) / LOOP_BUYBACK_SHARE;
 /**
  * Owner override (Trevor, Dec 3 2026: "remove that block", to run packs at 105%): Target EV may go up to TARGET_EV_MAX.
+ * Dec 5 2026 (Trevor: 90% buyback, "we'll aim for 98% EV"): TARGET_EV_MAX lowered from 110 to 98, so Targets saved
+ * higher (e.g. 105) now work as 98 and the hourly fix / Reshuffle head there.
  * A pack whose Target is above EV_CEILING gets its own ceiling just above its Target (ceilingFor), so routing and
  * bands follow it; the Loop Margin badge still turns red under LOOP_MARGIN_MIN as a warning, it no longer blocks.
  */
-export const TARGET_EV_MAX = 110;
+export const TARGET_EV_MAX = 98;
 /** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
 export function ceilingFor(pack: { targetEvPct: number | null }) {
   const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, TARGET_EV_MAX);
   return t > EV_CEILING ? t + 0.5 : EV_CEILING;
 }
-/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): 100. */
+/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): ≈94.44. */
 export const EV_LOOP_FLOOR = (100 - LOOP_MARGIN_TARGET_MAX) / LOOP_BUYBACK_SHARE;
-/** EV % for messages, e.g. "103.5%". */
+/** EV % for messages, e.g. "98.9%". */
 export const evPctLabel = (ev: number) => `${Math.round(ev * 10) / 10}%`;
 /** Buyback-loop margin % for an EV % (null when there's no EV). */
 export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.round((100 - LOOP_BUYBACK_SHARE * ev) * 100) / 100);
@@ -762,7 +764,7 @@ export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.ro
 /** A pack's working EV band: Target EV ± band, with the top cut at the loop ceiling. aim = where fixes head. */
 export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) {
   if (pack.targetEvPct == null) return null;
-  // A Target EV saved under an older, higher ceiling (e.g. 109% from the 80% buyback days) works as the highest
+  // A Target EV saved under an older, higher ceiling (e.g. 105% from the 85% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
   const ceil = ceilingFor(pack);
   const target = Math.min(pack.targetEvPct, TARGET_EV_MAX);
@@ -1746,7 +1748,7 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   // Only the fields a form sends change (the EV form and the Pool Rules form save separately).
   if ("targetEvPct" in b) {
     data.targetEvPct = int(b.targetEvPct, 10, 500, "Target EV");
-    // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX. Above about 103.5% the loop margin drops under
+    // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX (98 since Dec 5). Above about 98.9% the loop margin drops under
     // LOOP_MARGIN_MIN; the Loop Margin badge warns about it but saving is allowed.
     if (!prize && data.targetEvPct != null && data.targetEvPct > TARGET_EV_MAX)
       throw new RestockError(`Target EV can be at most ${TARGET_EV_MAX}%.`);
