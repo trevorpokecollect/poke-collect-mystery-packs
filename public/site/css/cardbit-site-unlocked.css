@@ -75,3 +75,28 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
 @keyframes cbuw-ring { from { opacity:0; transform:scale(.6); } 60% { opacity:1; } to { opacity:.9; transform:scale(1); } }
 @keyframes cbuw-pop { from { transform:scale(0) rotate(-14deg); } to { transform:none; } }
 @keyframes cbuw-row { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:none; } }
+
+/* Header wallet lock chip (Dec 6 2026): never-topped-up accounts; opens the "Waiting For You" panel. */
+.cbuw-chip-held { display:inline-flex; align-items:center; gap:5px; flex:none; min-height:40px; padding:0 11px 0 9px; border:1px solid #6a4f2a; border-radius:10px; cursor:pointer;
+  background:linear-gradient(180deg, #2a2116, #1f1912); color:#ffce95; font:800 .95rem/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap;
+  box-shadow:0 0 0 0 rgba(255,182,92,.0); animation:cbuw-chip-in .5s cubic-bezier(.2,1.4,.4,1) both; }
+.cbuw-chip-held svg { width:15px; height:15px; flex:none; color:#FFB65C; }
+.cbuw-chip-held:hover { background:#33281a; border-color:#a37a3f; }
+.cbuw-chip-held:focus-visible { outline:2px solid #45e3ec; outline-offset:2px; }
+@media (min-width:641px) { html.cb-member .cb-head .cbuw-chip-held { order:-1; } }
+@media (max-width:640px) { .cbuw-chip-held { min-height:37px; padding:0 8px 0 7px; gap:4px; font-size:.85rem; } .cbuw-chip-held svg { width:13px; height:13px; } }
+@media (max-width:370px) { .cbuw-chip-held span { display:none; } .cbuw-chip-held { padding:0 9px; } }
+@keyframes cbuw-chip-in { from { opacity:0; transform:scale(.8); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .cbuw-chip-held { animation:none; } }
+
+/* "Waiting For You" panel */
+.cbuw-held .cbuw-badge.is-shut .cbuw-lock { background:radial-gradient(circle at 35% 30%, #ffe6c2, #FFB65C 70%); color:#2a1a06; }
+.cbuw-held .cbuw-badge.is-shut .cbuw-ring { box-shadow:0 0 0 2px rgba(255,226,168,.75), 0 0 30px 8px rgba(255,182,92,.45); }
+.cbuw-held .cbuw-kicker { color:#FFB65C; }
+.cbuw-held .cbuw-title { font-size:26px; }
+.cbuw-held .cbuw-total b { color:#FFB65C; text-shadow:0 0 18px rgba(255,182,92,.35); }
+.cbuw-held .cbuw-line b { color:#ffe2b8; }
+.cbuw-held .cbuw-sub { margin:0; }
+.cbuw-plus { margin:12px 0 0; padding:10px 14px; border-radius:12px; background:rgba(69,227,236,.08); border:1px solid rgba(69,227,236,.3); color:#d8f7f9; text-align:center; }
+.cbuw-plus b { color:#45e3ec; font-family:'Cardbit Outfit',system-ui,sans-serif; }
+.cbuw-also { margin:10px 2px 0; color:#aab6c7; font-size:13.5px; text-align:center; }

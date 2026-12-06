@@ -22,6 +22,7 @@
   const SEEN = id => 'cbuw-seen:' + id, DONE = 'cbuw-done', PENDING = 'cbuw-pending';
 
   const ICON = {
+    lockShut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.4A7.5 7.5 0 1 1 20 12z"/></svg>',
     friends: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.3.2 4 1.7 4.5 4.4"/></svg>',
@@ -31,7 +32,7 @@
     rewards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M16 5.5h3a3 3 0 0 1-3 3.5M8 5.5H5a3 3 0 0 0 3 3.5"/><path d="M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/></svg>',
   };
 
-  let wasLocked = false, data = null, dlg = null, asking = null;
+  let wasLocked = false, data = null, dlg = null, asking = null, held = null;
 
   function signedIn() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return false;
@@ -44,7 +45,7 @@
         const r = await fetch('/api/missions?first=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
         if (!r.ok) return null;
         const v = await r.json();
-        if (v.locked) wasLocked = true;
+        if (v.locked) { wasLocked = true; held = v.held || null; paintChip(); } else if (held) { held = null; paintChip(); }
         if (v.done) ss.set(DONE, '1');
         return v;
       } catch (e) { return null; } finally { setTimeout(() => { asking = null; }, 0); }
@@ -140,19 +141,99 @@
     if (!t) { if (e.target === dlg) dlg.close(); return; }
     if (t.dataset.cbuw === 'close') dlg.close();
     else if (t.dataset.cbuw === 'claim' && !t.disabled) claimAll(t);
+    else if (t.dataset.cbuw === 'buy') buy();
   }
+
+  // ---- Header wallet lock chip + "Waiting For You" panel (Trevor, Dec 6 2026: "Let's go with the header wallet") ----
+  // Never-topped-up accounts: a lock count beside the header balance. Tapping it lists what the first top-up releases:
+  // sign-up / Founding Cardbits, Locked Cardbits from Sell Back, and the Sparks and XP of rewards already earned.
+  function chipLabel(h) { return h.bits > 0 ? fmt(h.bits) : (h.rewards.sparks ? fmt(h.rewards.sparks) + ' Sparks' : h.rewards.count + (h.rewards.count === 1 ? ' Reward' : ' Rewards')); }
+  function chipAria(h) {
+    return 'Waiting for Your First Top-Up: ' + [h.bits && fmt(h.bits) + ' Cardbits', h.rewards.sparks && fmt(h.rewards.sparks) + ' Sparks', h.rewards.xp && fmt(h.rewards.xp) + ' XP'].filter(Boolean).join(', ');
+  }
+  function paintChip() {
+    const h = held, want = !!(h && wasLocked && (h.bits > 0 || h.rewards.count > 0));
+    for (const w of document.querySelectorAll('.cb-wallet-link')) {
+      let c = w.nextElementSibling?.classList?.contains('cbuw-chip-held') ? w.nextElementSibling : null;
+      if (!want) { c?.remove(); continue; }
+      if (!c) { c = document.createElement('button'); c.type = 'button'; c.className = 'cbuw-chip-held'; c.dataset.cbuwHeld = ''; w.after(c); }
+      const html = ICON.lockShut + '<span>' + esc(chipLabel(h)) + '</span>';
+      if (c.innerHTML !== html) c.innerHTML = html;
+      c.setAttribute('aria-label', chipAria(h)); c.title = 'Waiting for Your First Top-Up';
+    }
+    document.documentElement.classList.toggle('cbuw-has-held', want);
+  }
+  // The storefront redraws its header; put the chip back when it does.
+  let paintQueued = false;
+  // A balance change (Sell Back, pack, reward) can change what's waiting, so ask again then.
+  let lastBal = null;
+  new MutationObserver(() => {
+    if (!held || paintQueued) return;
+    paintQueued = true;
+    requestAnimationFrame(() => {
+      paintQueued = false; paintChip();
+      const bal = document.querySelector('[data-wallet-balance]')?.textContent || null;
+      if (lastBal !== null && bal !== lastBal) reask();
+      lastBal = bal;
+    });
+  })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  function openHeld() {
+    const h = held;
+    if (!h) return;
+    dlg?.remove();
+    dlg = document.createElement('dialog');
+    dlg.className = 'cbuw cbuw-held' + (reduced() ? ' is-still' : '');
+    dlg.setAttribute('aria-labelledby', 'cbuw-title');
+    const r = h.rewards;
+    const chips = [r.xp && '<span class="cbuw-chip is-xp">+' + fmt(r.xp) + ' XP</span>', r.sparks && '<span class="cbuw-chip is-sparks">+' + fmt(r.sparks) + ' Sparks</span>',
+      r.count && '<span class="cbuw-chip is-badge">' + r.count + (r.count === 1 ? ' Badge' : ' Badges') + '</span>'].filter(Boolean).join('');
+    const art = r.items.filter(i => i.art).map(i => '<img src="' + esc(i.art) + '" alt="" width="40" height="40" loading="lazy" title="' + esc(i.badge || i.title) + '">').join('');
+    dlg.innerHTML =
+      '<button type="button" class="cbuw-x" data-cbuw="close" aria-label="Close">×</button>' +
+      '<div class="cbuw-hero"><div class="cbuw-badge is-shut"><span class="cbuw-ring" aria-hidden="true"></span><span class="cbuw-lock">' + ICON.lockShut + '</span></div>' +
+      '<p class="cbuw-kicker">Waiting for You</p><h2 id="cbuw-title" class="cbuw-title">Unlocks With Your First Top-Up</h2>' +
+      '<p class="cbuw-lede">You’ve Earned These Already. Any Top-Up Adds Them to Your Account.</p></div>' +
+      (h.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Waiting</h3><ul class="cbuw-lines">' +
+        h.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + fmt(l.bits) + '</b></li>').join('') + '</ul>' +
+        '<div class="cbuw-total"><span>Total Waiting</span><b>' + fmt(h.bits) + '</b></div></section>' : '') +
+      (r.count ? '<section class="cbuw-card" aria-labelledby="cbuw-rw-h"><h3 id="cbuw-rw-h" class="cbuw-h">Rewards Earned, Ready to Claim</h3>' +
+        (art ? '<div class="cbuw-art">' + art + (r.count > r.items.length ? '<span class="cbuw-more">+' + (r.count - r.items.length) + '</span>' : '') + '</div>' : '') +
+        '<div class="cbuw-chips">' + chips + '</div><p class="cbuw-sub">From ' + r.count + (r.count === 1 ? ' Mission or Badge' : ' Missions and Badges') + ' You’ve Finished.</p></section>' : '') +
+      (h.bonusPct ? '<p class="cbuw-plus"><b>+' + h.bonusPct + '% Bonus Cardbits</b> on Your First Top-Up, Any Amount.</p>' : '') +
+      '<p class="cbuw-also">Also Unlocks Live Chat, Friend Messages, Card Trades, the Spark Shop and Bonus Codes.</p>' +
+      '<div class="cbuw-foot"><button type="button" class="cbuw-btn cbuw-claim" data-cbuw="buy">Top Up to Unlock</button>' +
+      '<p class="cbuw-fine">Daily Spins, Check-In and the Daily Giveaway’s Free Entry Stay Open Without Buying. <a href="/policies#first-topup-unlocks">Details</a></p></div>';
+    document.body.append(dlg);
+    dlg.addEventListener('click', onClick);
+    dlg.addEventListener('close', () => { dlg?.remove(); dlg = null; });
+    try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+    requestAnimationFrame(() => dlg?.classList.add('is-in'));
+    dlg.querySelector('.cbuw-claim')?.focus({ preventScroll: true }); dlg.scrollTop = 0;
+  }
+  function buy() {
+    dlg?.close();
+    setTimeout(() => { if (window.CardbitSiteAuth?.buy) window.CardbitSiteAuth.buy(); else location.assign('/cardbits?cb_buy='); }, 60);
+  }
+  document.addEventListener('click', e => { if (e.target.closest?.('[data-cbuw-held]')) { e.preventDefault(); e.stopPropagation(); openHeld(); } }, true);
+  // Sell Back and finished missions change what's waiting.
+  let reaskT = 0;
+  const reask = () => { if (!wasLocked) return; clearTimeout(reaskT); reaskT = setTimeout(() => { asking = null; ask(); }, 1200); };
+  window.addEventListener('cardbit:opening-done', reask);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reask(); });
 
   // ---- Hooks ----------------------------------------------------------------------------------------
   // cardbit-site-auth.js calls this when a payment is credited. true = this window replaces "Cardbits Added".
   function takeOver() {
     if (!wasLocked) return false;
+    held = null; paintChip();
     ss.set(PENDING, '1');
     data = null;
     setTimeout(() => maybeShow(), 150);
     return true;
   }
-  document.addEventListener('cardbit:topup-credited', () => { if (wasLocked) { ss.set(PENDING, '1'); data = null; setTimeout(() => maybeShow(), 600); } });
-  window.CardbitUnlocked = { takeOver, show: maybeShow };
+  document.addEventListener('cardbit:topup-credited', () => { if (wasLocked) { held = null; paintChip(); ss.set(PENDING, '1'); data = null; setTimeout(() => maybeShow(), 600); } });
+  window.CardbitUnlocked = { takeOver, show: maybeShow, openHeld, _preview: h => { wasLocked = true; held = h; paintChip(); } };
 
   function boot() {
     if (!signedIn() || (ss.get(DONE) && !ss.get(PENDING))) return;
