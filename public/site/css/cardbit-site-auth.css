@@ -264,3 +264,20 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-firsttopup{text-align:center;padding:10px 12px}
 #cardbit-store .cbx-firsttopup .cbx-ft-head{display:block;font:800 16px/1.2 Outfit,'Cardbit Outfit',sans-serif;color:#FFB65C}
 #cardbit-store .cbx-firsttopup .cbx-ft-sub{display:block;margin-top:2px;font-size:12.5px;color:#e9d6bd}
+#cardbit-store .cbx-firsttopup .cbx-ft-unlock{display:block;margin-top:4px;font-size:12.5px;font-weight:700;color:#fff}
+#cardbit-store .cbx-total .cbx-unlock-line{color:#FFB65C}
+/* First Top-Up bar (Dec 6 2026): one slim line above the header for accounts that never bought Cardbits. */
+#cardbit-store .cbx-topbar{display:flex;align-items:center;justify-content:center;gap:12px;min-height:36px;padding:5px 40px 5px 14px;position:relative;background:linear-gradient(90deg,#3a2a12,#5a3d14 50%,#3a2a12);border-bottom:1px solid rgba(255,182,92,.45);color:#fff;font-size:14px;line-height:1.25}
+#cardbit-store .cbx-topbar-txt{margin:0;text-align:center}
+#cardbit-store .cbx-topbar-txt b{font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800;color:#FFB65C}
+#cardbit-store .cbx-topbar-short{display:none}
+#cardbit-store .cbx-topbar-buy{flex:none;border:0;border-radius:999px;padding:5px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
+#cardbit-store .cbx-topbar-buy:hover{background:#ffc67f}
+#cardbit-store .cbx-topbar-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;background:none;color:#e9d6bd;font-size:20px;line-height:1;cursor:pointer;border-radius:6px}
+#cardbit-store .cbx-topbar-x:hover,#cardbit-store .cbx-topbar-x:focus-visible{background:rgba(255,255,255,.1);color:#fff}
+@media (max-width:640px){#cardbit-store .cbx-topbar-long{display:none}#cardbit-store .cbx-topbar-short{display:inline}#cardbit-store .cbx-topbar{gap:8px;font-size:13px;padding-left:10px}}
+/* Top-Up Lock notes (Dec 6 2026): chat, missions, spins. */
+.cbx-lock-note{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,182,92,.5);background:rgba(255,182,92,.08);color:#f6efe4;font-size:13.5px;line-height:1.35}
+.cbx-lock-note b{color:#FFB65C}
+.cbx-lock-note button,body .cbx-lock-note button.cbx-lock-buy{flex:none;border:0;border-radius:999px;padding:6px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
+.cbx-lock-note .cbx-lock-buy{display:inline-block!important;border:0!important;border-radius:999px!important;padding:7px 14px!important;background:#FFB65C!important;color:#17213B!important;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif)!important;cursor:pointer}

@@ -8,6 +8,7 @@ import type { PrismaClient, SiteMarketing } from "@prisma/client";
 import { listOrders } from "./orders-desk.server";
 import { leave } from "../promos/promos.server";
 import { klaviyoAudience, type KlaviyoAudience } from "../marketing/klaviyo.server";
+import { passSummary } from "../play/pass-summary.server";
 
 const PAID = ["CREDITED", "CHARGEBACK_WON"];
 const MAX_SCAN = 20_000;
@@ -186,10 +187,11 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
   if (query.sort === "spent") rows.sort((a, b) => b.spentCents - a.spentCents || b.orders - a.orders);
   if (query.sort === "orders") rows.sort((a, b) => b.orders - a.orders || b.spentCents - a.spentCents);
   if (query.sort === "last_order") rows.sort((a, b) => (b.lastOrderAt ?? "").localeCompare(a.lastOrderAt ?? ""));
-  const [accounts, tagRows, audience] = await Promise.all([
+  const [accounts, tagRows, audience, packPass] = await Promise.all([
     db.siteCustomer.count(),
     db.$queryRaw<{ tag: string; n: bigint }[]>`SELECT t AS tag, COUNT(*) AS n FROM "SiteCustomer", unnest("tags") AS t GROUP BY t ORDER BY t`,
     query.audience === false ? Promise.resolve(null) : klaviyoAudience({ db }).catch(() => null),
+    passSummary(db).catch(() => null),
   ]);
   const all = rows.length;
   return {
@@ -199,6 +201,8 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
     matched: all,
     // Klaviyo's own count of who can receive Cardbit email / text marketing (null when Klaviyo can't be read).
     audience: audience as KlaviyoAudience | null,
+    // Pack Pass subscribers + estimated monthly revenue (Trevor Dec 6 2026), whole store, ignores filters.
+    packPass,
     counts: {
       emailSubscribed: rows.filter((r) => r.emailStatus === "subscribed").length,
       smsSubscribed: rows.filter((r) => r.smsStatus === "subscribed").length,

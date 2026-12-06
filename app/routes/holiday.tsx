@@ -2,6 +2,7 @@
 // Giveaway on one page. Server-rendered; forms post here and redirect back (refresh never resends). The door reveal
 // shows from ?door=N after the redirect and reads the stored claim, so a replay shows the same reward.
 // Engines: app/site/promos/holiday.server.ts, app/site/engage/events.server.ts. 404 unless CARDBIT_SITE=on.
+import { spinLockOn, unlocked } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { clientIp, currentCustomer } from "../site/core/auth.server";
@@ -413,6 +414,7 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     if (op === "open") {
       const door = Number(fd.get("door"));
+      if (spinLockOn() && !(await unlocked(db, customer))) return render(request, "Advent Doors Unlock With Your First Top-Up. Buy Cardbits to Open Today's Door.", 403);
       await openAdventDoor(db, customer, door, { ip, now: clock() });
       return new Response(null, { status: 303, headers: { Location: `${PATH}?door=${door}`, "Cache-Control": "no-store" } });
     }

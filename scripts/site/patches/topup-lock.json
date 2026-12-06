@@ -1,0 +1,30 @@
+{
+ "how-it-works.html": [
+  [
+   "          <b>500 Bonus Cardbits to Start</b>\n          <p>Create an account and join our emails for <strong>200 Cardbits</strong>, then add text alerts with your mobile number for <strong>300 more</strong>.</p>\n          <p>On the waitlist? <strong>Founding Collectors</strong> get <strong>1,000 Cardbits</strong> instead (400 for email, 600 for a mobile number given on the waitlist), added with your first top-up on an account using the same email.</p>",
+   "          <b>500 Bonus Cardbits, Unlocked by Your First Top-Up</b>\n          <p>Create an account and join our emails for <strong>200 Cardbits</strong>, then add text alerts with your mobile number for <strong>300 more</strong>. They're saved to your account right away and added to your balance with your first Cardbits purchase, on top of the First Top-Up Bonus.</p>\n          <p>On the waitlist? <strong>Founding Collectors</strong> get <strong>1,000 Cardbits</strong> instead (400 for email, 600 for a mobile number given on the waitlist), added with your first top-up on an account using the same email.</p>"
+  ],
+  [
+   "One time, once per person.</p>",
+   "One time, once per person.</p>\n      <p id=\"first-topup-unlocks\"><strong>Your First Top-Up Unlocks Everything.</strong> Before your first Cardbits purchase you can open packs, enter the Daily Giveaway, read chat, sell cards back and keep earning missions, badges and Pokédex progress. Some things wait for your first top-up: your 500 sign-up Cardbits, claiming one-time mission and badge rewards (daily and weekly missions stay claimable), Spark Shop cards, bonus codes, sending chat and friend messages, and trades. Selling back before then adds part of each offer to your balance right away and holds the rest as <strong>Locked Cardbits</strong>. Your first top-up adds all of it to your balance. Gift cards work any time but don't count as a top-up.</p>"
+  ],
+  [
+   "Confirm the offer, and the Cardbits land in your balance instantly, ready to spend on your next pack.</p>",
+   "Confirm the offer, and the Cardbits land in your balance instantly, ready to spend on your next pack. (Before your first Cardbits purchase, part of each offer is held as Locked Cardbits until that purchase. The confirm window shows both amounts.)</p>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "Gift card purchases don’t count. If that purchase is refunded or charged back, the bonus is taken back. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits. We may end this offer for future purchases at any time.</p>",
+   "Gift card purchases don’t count. If that purchase is refunded or charged back, the bonus is taken back. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits. We may end this offer for future purchases at any time.</p>\n        <p class=\"cbp-fine\" id=\"first-topup-unlocks\"><strong>What Your First Top-Up Unlocks.</strong> Until an account’s first Cardbits purchase is confirmed (gift card purchases don’t count; an active Pack Pass also unlocks these features), the following wait for that purchase: signup reward Cardbits (they are recorded when you join and added with that purchase); claiming one-time mission and badge rewards (progress still counts; Daily and Weekly Missions stay claimable); Spark Shop card redemptions; bonus code redemptions; sending chat messages, emotes, reactions and friend messages; and trades. When you sell a card back before then, part of the offer is added to your balance and the rest is held as <strong>Locked Cardbits</strong>; the confirm window shows both amounts, and the first confirmed purchase adds all Locked Cardbits to your balance. Locked Cardbits can’t be spent, transferred or cashed out before then. The Daily Giveaway’s free daily entry and mail-in entry never require a purchase.</p>"
+  ],
+  [
+   "Founding Collectors get 1,000 Cardbits instead (400 for email, 600 for a mobile number given on the waitlist with text consent): the regular signup rewards for the consent you gave on the waitlist (200 for email, 300 for texts) are added when you create your account with the same email, and the rest is added with your first top-up.",
+   "Founding Collectors get 1,000 Cardbits instead (400 for email, 600 for a mobile number given on the waitlist with text consent), added with your first top-up on an account using the same email. Signup reward Cardbits for consent given from December 6, 2026 are added with your first confirmed Cardbits purchase (see What Your First Top-Up Unlocks); accounts that already topped up get them when they join."
+  ],
+  [
+   "The text signup reward is credited when you opt in, and Cardbit may reverse it if the number isn’t yours.</p>",
+   "The text signup reward is credited when you opt in (or, before your first Cardbits purchase, with that purchase), and Cardbit may reverse it if the number isn’t yours.</p>"
+  ]
+ ]
+}

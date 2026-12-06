@@ -11,7 +11,7 @@
 // processor-confirmed payment. A refund or chargeback of the unlocking top-up takes the bonus back.
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
-import { usPhone, welcomeOn } from "../promos/promos.server";
+import { signupLockOn, usPhone, welcomeOn } from "../promos/promos.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -294,6 +294,8 @@ export function startFoundingBackfillClock(db: PrismaClient) {
  */
 export async function payFoundingStarter(tx: Tx, customerId: string, carried: { email: boolean; sms: boolean }) {
   if (!welcomeOn() || (!carried.email && !carried.sms)) return 0;
+  // Signup Lock (Trevor, Dec 6 2026): the whole 1,000 now waits for the first top-up (settleFounding pays it).
+  if (signupLockOn()) return 0;
   let credited = 0;
   for (const channel of ["email", "sms"] as const) {
     if (!carried[channel]) continue;

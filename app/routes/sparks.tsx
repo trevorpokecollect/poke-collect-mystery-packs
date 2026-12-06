@@ -2,6 +2,7 @@
 // for Sparks. Redeem is two steps: ?card=<key> shows a confirm panel with a one-time requestId, then the form posts.
 // 404 unless CARDBIT_SITE=on; before launch the waitlist gate applies like every other page.
 // Rules: app/site/rewards/spark-shop.server.ts.
+import { unlocked } from "../site/promos/unlock.server";
 import { randomUUID } from "node:crypto";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -57,6 +58,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (customer.frozenAt) return err("This account is on hold. Contact Support@cardbit.com.", 403);
   if (!(await takeToken(`sparks:c:${customer.id}`, { perMinute: 10, perHour: 120 })) || !(await takeToken(`sparks:ip:${clientIp(request) ?? "?"}`, { perMinute: 20, perHour: 240 })))
     return err("Too Many Tries. Wait a Minute and Try Again.", 429);
+  if (!(await unlocked(db, customer))) return err("Spark Shop Cards Unlock With Your First Top-Up. Buy Cardbits to Unlock Them.", 403);
   try {
     await assertNotPaused(db, customer.id);
     const r = await redeemSparkCard(db, customer.id, fd.get("card"), fd.get("sparks"), fd.get("requestId"));

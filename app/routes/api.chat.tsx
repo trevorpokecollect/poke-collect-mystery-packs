@@ -7,6 +7,7 @@
 //   POST {action:"report", id, reason}       (any reader, someone else's message; see chat-moderation.server.ts)
 //   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
 //   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
+import { lockedResponse } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -61,6 +62,10 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to chat.", code: "sign_in" }, 401);
   const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown } | null;
+  if (input?.action === "send" || input?.action === "emote" || input?.action === "react") {
+    const lock = await lockedResponse(db, customer, "Chat Messages and Reactions");
+    if (lock) return json(lock.body, lock.status);
+  }
   try {
     if (input?.action === "send") {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);

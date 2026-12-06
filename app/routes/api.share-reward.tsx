@@ -1,5 +1,6 @@
 // GET/POST /api/share-reward: once-a-day XP + Sparks for sharing a pull (app/site/engage/share-reward.server.ts).
 // GET -> {on, claimed, xp, sparks} for today. POST {action:"claim"} pays today's reward once (click-only).
+import { lockedResponse } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -24,5 +25,6 @@ export async function action({ request }: ActionFunctionArgs) {
   if (customer.frozenAt || customer.closedAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as { action?: unknown } | null;
   if (input?.action !== "claim") return json({ error: "Unknown action." }, 400);
+  { const lock = await lockedResponse(db, customer, "Share Rewards"); if (lock) return json(lock.body, lock.status); }
   return json(await claimShareReward(db, customer.id));
 }

@@ -118,7 +118,8 @@
       const m = t.m, k = KIND[m.kind] || KIND.mission;
       return '<p class="cbu-kicker">' + k.kicker + '</p><h3 class="cbu-title">' + esc(m.title) + '</h3>' +
         (m.badge ? '<p class="cbu-sub">Badge: ' + esc(m.badge) + '</p>' : '') + '<p class="cbu-chips">' + rewardChips(m) + '</p>' +
-        '<div class="cbu-acts"><button type="button" class="cbu-btn cbu-primary" data-cbu-claim>Claim</button><a class="cbu-btn" href="/rewards#' + (m.kind === 'achievement' ? 'achievements' : 'missions') + '">View</a></div>';
+        (window.CardbitTopupLock?.locked() && m.kind !== 'daily' && m.kind !== 'weekly' ? '<p class="cbu-sub">Earned! Your Reward Unlocks With Your First Top-Up.</p>' : '') +
+        '<div class="cbu-acts">' + (window.CardbitTopupLock?.locked() && m.kind !== 'daily' && m.kind !== 'weekly' ? '<button type="button" class="cbu-btn cbu-primary" data-cb-buy-cardbits>Buy Cardbits</button>' : '<button type="button" class="cbu-btn cbu-primary" data-cbu-claim>Claim</button>') + '<a class="cbu-btn" href="/rewards#' + (m.kind === 'achievement' ? 'achievements' : 'missions') + '">View</a></div>';
     }
     if (t.type === 'level') {
       const list = t.unlocks.slice(0, 4);

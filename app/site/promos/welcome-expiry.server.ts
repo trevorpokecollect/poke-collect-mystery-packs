@@ -8,6 +8,7 @@
 // 30 days they were promised (SITE_WELCOME_EXPIRY_LEGACY_DAYS). Paid cards are never touched (12-month rule applies).
 // Activity = using the site while signed in (SiteVisit.lastSeenAt), signing in (SiteSession), any pack opening, or the member's own Cardbits
 // activity (top-ups, packs, singles, Sell Backs, shipping, rewards, Pack Pass). SITE_WELCOME_EXPIRY=off stops it.
+import { unlocked } from "./unlock.server";
 import type { PrismaClient } from "@prisma/client";
 import { buybackBonusFor } from "../play/pass-perks.server";
 import { StoreError, lockKey, quoteSellBack, sellBackCopy } from "../store/store.server";
@@ -70,12 +71,13 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
       const done = await db.$transaction(async (tx) => {
         await lockKey(tx, `site-customer:${customer.id}`);
         const bonus = await buybackBonusFor(tx, customer.id);
+        const lock = !(await unlocked(tx, customer)); // Locked Cardbits apply here too (Dec 6 2026)
         const out: { title: string; bits: number }[] = [];
         for (const c of held) {
           try {
             const q = await quoteSellBack(tx, customer.id, c.id, bonus);
-            await sellBackCopy(tx, customer.id, q, `welcome-expire:${c.id}`);
-            await tx.siteLedger.updateMany({ where: { idempotencyKey: `welcome-expire:${c.id}` }, data: { note: `Auto Sell Back after ${days} days inactive: ${q.copy.title}` } });
+            const split = await sellBackCopy(tx, customer.id, q, `welcome-expire:${c.id}`, lock);
+            await tx.siteLedger.updateMany({ where: { idempotencyKey: `welcome-expire:${c.id}` }, data: { note: `Auto Sell Back after ${days} days inactive: ${q.copy.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") } });
             out.push({ title: q.copy.title, bits: q.offer });
           } catch (e) {
             // No offer right now, or the member just moved it: leave it and try again next pass.
