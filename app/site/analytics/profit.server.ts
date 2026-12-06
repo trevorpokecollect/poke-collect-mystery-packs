@@ -11,6 +11,9 @@
 //   customers are not movements either.
 // - Left out: staff accounts (SITE_STAFF_EMAILS), staff-marked demo copies and demo openings ("demo pack", "demo vault
 //   card"), so test rips never count. A copy a staff account held is skipped in and out.
+// - Free Welcome Packs (an opening with priceBits 0 that is not a demo; Trevor 2026-12-05: "free packs don't affect the
+//   profit numbers for the packs, just the bottom line"): their openings and their cards' moves carry the source
+//   "welcome" instead of the pack id, so Card Broker counts them as a promo cost, not as that pack's pulls.
 // - Unspent Cardbits: the ledger summed for non-staff customers at the start and end of the range.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { staffEmails } from "../shipping/staff.server";
@@ -39,6 +42,9 @@ export type ProfitDay = {
   rewardBits: number;
   adjustBits: number;
 };
+/** Source key for the free Welcome Pack's openings and card moves. */
+export const WELCOME_SOURCE = "welcome";
+
 export type ProfitMove = {
   copyId: string;
   day: string;
@@ -148,10 +154,12 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
              (SELECT count(*) FROM "SiteWallet" WHERE balance > 0 AND ${ns('"customerId"')}) holders
       FROM "SiteLedger" WHERE ${ns('"customerId"')}`,
     db.$queryRaw<{ id: string; title: string | null; n: bigint; bits: bigint }[]>`
-      SELECT o."packId" id, max(p.title) title, count(*) n, coalesce(sum(o."priceBits"), 0) bits
+      SELECT CASE WHEN o."priceBits" = 0 THEN 'welcome' ELSE o."packId" END id,
+             CASE WHEN bool_and(o."priceBits" = 0) THEN 'Welcome Packs (Free)' ELSE max(p.title) END title,
+             count(*) n, coalesce(sum(o."priceBits"), 0) bits
       FROM "SiteOpening" o LEFT JOIN "SitePack" p ON p.id = o."packId"
       WHERE NOT o.demo AND o."reversedAt" IS NULL AND ${inR('o."createdAt"')} AND ${ns('o."customerId"')}
-      GROUP BY o."packId"`,
+      GROUP BY 1`,
     // Every movement in or out of a vault up to the range end (history is needed to know who held a copy).
     db.$queryRaw<{ copyId: string; fromStatus: string | null; toStatus: string; actor: string; reason: string; at: Date }[]>`
       SELECT e."copyId", e."fromStatus", e."toStatus", e.actor, e.reason, e."createdAt" at FROM "SiteCopyEvent" e
@@ -168,7 +176,7 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
           SELECT c.id, c.demo, coalesce(c."retailBits", sp."retailBits") retail FROM "SiteCopy" c
           LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g')) WHERE c.id = ANY(${copyIds}::text[])`
       : Promise.resolve([]),
-    openingIds.length ? db.siteOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, packId: true } }) : Promise.resolve([]),
+    openingIds.length ? db.siteOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, packId: true, priceBits: true, demo: true } }) : Promise.resolve([]),
     db.sitePack.findMany({ select: { id: true, title: true, kind: true } }),
   ]);
   const moves = cardMoves(events, {
@@ -176,7 +184,7 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
     end: r.end,
     staff: new Set(ids),
     demo: new Set(copies.filter((c) => c.demo).map((c) => c.id)),
-    openingPack: new Map(opens.map((o) => [o.id, o.packId])),
+    openingPack: new Map(opens.map((o) => [o.id, o.priceBits === 0 && !o.demo ? WELCOME_SOURCE : o.packId])),
     retail: new Map(copies.map((c) => [c.id, num(c.retail)])),
     tz,
   });
