@@ -59,7 +59,7 @@ export async function ensureSellBackNotice(db: PrismaClient, customerId: string,
   return addNotice(db, customerId, {
     kind: "offer",
     title: "You Have a Special Offer",
-    body: `Sell Back Bonus: ${cards.toLocaleString("en-US")} ${cards === 1 ? "card" : "cards"} in your vault sell back for ${promo.pct}% of ${cards === 1 ? "its" : "their"} price (+${extra.toLocaleString("en-US")} Cardbits) until ${ends} CT.`,
+    body: `Sell Back Bonus: ${cards.toLocaleString("en-US")} ${cards === 1 ? "card" : "cards"} in your vault ${cards === 1 ? "sells" : "sell"} back for ${promo.pct}% of ${cards === 1 ? "its" : "their"} price (+${extra.toLocaleString("en-US")} Cardbits) until ${ends} CT.`,
     href: "/vault?bonus=1",
     dedupeKey,
   });

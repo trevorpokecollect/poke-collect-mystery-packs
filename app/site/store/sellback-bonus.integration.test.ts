@@ -185,7 +185,7 @@ describe.skipIf(!url)("Sell Back Bonus", () => {
     clearEventCache();
     const n = await ensureSellBackNotice(db, holder.id);
     expect(n).toMatchObject({ kind: "offer", title: "You Have a Special Offer", href: "/vault?bonus=1" });
-    expect(n?.body).toContain("1 card in your vault sell back for 100% of its price (+25 Cardbits)");
+    expect(n?.body).toContain("1 card in your vault sells back for 100% of its price (+25 Cardbits)");
     expect(await ensureSellBackNotice(db, holder.id)).toBeNull(); // once per offer
     expect(await ensureSellBackNotice(db, other.id)).toBeNull(); // holds nothing
     expect(await db.siteNotice.count({ where: { kind: "offer" } })).toBe(1);
