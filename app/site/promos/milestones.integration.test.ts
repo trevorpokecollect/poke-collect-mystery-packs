@@ -131,7 +131,7 @@ describe.skipIf(!url)("Collector Milestones", () => {
     await topup(c, 15_000);
     await claimMilestones(db, c, 15_000);
     expect(await milestoneShipReady(db, c)).toBe(true);
-    const ship = await db.siteShipment.create({ data: { customerId: c, toName: "Test", toAddress: {}, cardCount: 1, feeKind: "FREE", idempotencyKey: `ms-ship:${c}` } });
+    const ship = await db.siteShipment.create({ data: { customerId: c, toName: "Test", toAddress: {}, cardCount: 1, feeKind: "FREE", idempotencyKey: `ms-ship:${c}`, processBy: new Date() } });
     expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, ship.id))).toBe(true);
     expect(await milestoneShipReady(db, c)).toBe(false);
     expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, "other"))).toBe(false);

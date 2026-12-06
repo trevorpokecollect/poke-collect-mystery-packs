@@ -6,6 +6,7 @@ import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
 import { firstTopupConfig } from "../promos/first-topup.server";
+import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
@@ -65,6 +66,9 @@ export function siteFacts(plansOpen: boolean): string {
     `- Cardbit is for people 18 and older in the United States. Buying Cardbits, packs and singles, shipping and trades are available in every state and DC except ${list(states)} (the Excluded States). Anyone can browse from anywhere. Shipping is to U.S. addresses only, never to the Excluded States. If someone asks why a state is excluded, say the Terms list it as an Excluded State and support can answer more; don't guess a reason.`,
     ...(firstShipOn()
       ? ["- Free First Shipment (Dec 6 2026): once an account has spent $25 or more on Cardbits purchases and Pack Pass payments combined (pre-tax, any time, including before Dec 6; gift card purchases, bonus/promo Cardbits and refunded or charged-back payments don't count), one shipment ships free. It's used automatically on the first shipment that would otherwise cost the $6 / 600 Cardbits fee (never on one that already ships free at 30+ cards or 10,000+ Cardbits of card value), before any Pack Pass free shipment. One per account; canceling that shipment restores it. The Ship Together page and My Vault show how much more to spend. Policies: cardbit.com/policies#shipping-policy."]
+      : []),
+    ...(milestonesOn()
+      ? ["- Collector Milestones (Dec 6 2026): one-time rewards for money paid on Cardbit (Cardbits purchases pre-tax + Pack Pass payments; not gift cards, Bonus Cardbits, Sell Back Cardbits or free play). $25 Bronze Collector Ring (the Free First Shipment unlocks at $25 too), $50 100 Bonus Cardbits, $75 Top-Up Boost (+10% Bonus Cardbits on the next Cardbits purchase, up to 150), $100 100 Bonus Cardbits + Silver Collector Ring, $150 one Free Shipment (any size, never expires, used after the Free First Shipment on a shipment that would pay the fee), then every $50: 100 Bonus Cardbits, Top-Up Boost, 100 Bonus Cardbits, Free Shipment. Gold, Cobalt and Prism Collector Rings come at $250, $500 and $1,000. Claim them on Rewards → Collector Milestones. A refund or chargeback that drops total paid below a claimed Milestone takes back that Milestone's Bonus Cardbits. Details: cardbit.com/policies#milestones."]
       : []),
     "",
     "## Founding Collector bonus (people who joined the waitlist before launch)",

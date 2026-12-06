@@ -642,6 +642,9 @@ PAGE_COPY['policies.html'].push(...WHATNOT_RULES['policies.html']);
 // Reachable early levels + Next Unlock (Trevor, Dec 6 2026): Ember Spin at 105 XP, Frost at 760.
 const REACH_LEVELS = JSON.parse(readFileSync(join(here, 'patches/reach-levels.json'), 'utf8'));
 PAGE_COPY['how-it-works.html'].push(...REACH_LEVELS['how-it-works.html']);
+// Collector Milestones (Trevor, Dec 6 2026): Policies + How It Works.
+const MILESTONES = JSON.parse(readFileSync(join(here, 'patches/milestones.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MILESTONES[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
