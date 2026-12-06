@@ -1493,6 +1493,7 @@ model SiteCopy {
   @@index([status, printingKey])
   @@index([ownerId, status])
   @@index([packId, status])
+  @@index([kind, grader, certNumber])
 }
 
 model SiteCopyEvent {
@@ -1572,6 +1573,9 @@ model SitePack {
   evBandPct    Int      @default(5) // allowed ± around the target
   minTopPer100 Int? // minimum top-tier cards per 100 in the pool (routing favours packs below it)
   languages    Json? // ["English","Japanese"] eligible card languages; null = any
+  // Mystery Box (Trevor, Dec 6 2026): item kinds the pool takes ("card", "slab", "sealed"); null = raw cards only.
+  itemKinds    Json?
+  style        String   @default("pack") // "pack" | "box": a box shows the gift-box art and opening
   eras         Json? // ["Modern","Vintage"] eligible eras; null = any
   conditions   Json? // ["Near Mint", ...] conditions the pool takes; null = any (Nov 29 2026: Gold + Wildcard take played cards)
   // Pool rules (Trevor, Nov 25): value range, mix caps and auto-scaling tiers.

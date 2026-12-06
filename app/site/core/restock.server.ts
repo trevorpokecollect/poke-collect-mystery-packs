@@ -91,7 +91,18 @@ export async function currentPoolVersion(tx: Tx, packId: string) {
 
 // ---------- Pool rules (Trevor, Nov 25 2026) ----------
 
-export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
+export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown; itemKinds?: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
+
+// ---------- Item kinds (Mystery Box, Trevor Dec 6 2026) ----------
+// A vault copy is a raw card, a graded slab or a sealed product. Every pack and prize pool takes raw cards only unless
+// its SitePack.itemKinds lists more (the Holiday Mystery Box takes all three), so slabs and sealed never reach a card pack.
+export const ITEM_KIND_NAMES: Record<string, string> = { card: "Singles", slab: "Slabs", sealed: "Sealed" };
+export function allowedKinds(pack: { itemKinds?: unknown }): string[] {
+  const raw = Array.isArray(pack.itemKinds) ? pack.itemKinds.filter((x): x is string => x === "card" || x === "slab" || x === "sealed") : [];
+  return raw.length ? [...new Set(raw)] : ["card"];
+}
+export const copyKind = (c: { kind?: string | null }) => (c.kind === "slab" || c.kind === "sealed" ? c.kind : "card");
+export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null }) => allowedKinds(pack).includes(copyKind(c));
 
 // ---------- Prize pools (Trevor, Nov 26 2026) ----------
 // Daily Spin pools (kind "spin", id "spin-<tier>") and the Spark Shop (kind "sparks") use every pack-pool tool,
@@ -114,7 +125,7 @@ const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
 /** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
-export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null };
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null };
 
 // ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
 // "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
@@ -136,7 +147,9 @@ export function allowedConditions(pack: { conditions?: unknown }): string[] | nu
   const out = raw.filter((x): x is string => typeof x === "string").map(conditionName);
   return out.length ? [...new Set(out)] : null;
 }
-export function conditionOk(pack: { conditions?: unknown }, c: { condition?: string | null }) {
+export function conditionOk(pack: { conditions?: unknown }, c: { condition?: string | null; kind?: string | null }) {
+  // Slabs ("PSA 10") and sealed ("Sealed") carry their own condition label; a pool's condition list is for raw cards.
+  if (c.kind === "slab" || c.kind === "sealed") return true;
   const allowed = allowedConditions(pack);
   return !allowed || allowed.includes(conditionName(c.condition));
 }
@@ -152,6 +165,7 @@ export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date
 
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
+  if (!kindOk(pack, c)) return copyKind(c) === "card" ? "This pool takes slabs or sealed only." : `This pool doesn't take ${copyKind(c) === "slab" ? "graded slabs" : "sealed product"}.`;
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
   if (!conditionOk(pack, c)) return `Not an eligible condition for this pack (${conditionsText(pack)}).`;
   if ((pack.minValueBits != null || pack.maxValueBits != null) && (value == null || value <= 0)) return "No price yet, so it can't be checked against this pack's value range.";
@@ -569,6 +583,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (isPrizePool(p)) return "Prize pool";
   if (p.targetEvPct == null) return "No Target EV set";
   if (packEnded(p)) return "This limited pack has ended";
+  if (!kindOk(p, card)) return "Not an item type this pack takes";
   if (!eligible(p, card)) return "Not an eligible language or era";
   if (!conditionOk(p, card)) return "Not an eligible condition";
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";

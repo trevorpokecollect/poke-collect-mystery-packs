@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { cardImage } from "./card-image";
+import { SEALED_LABEL, SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLAB_ROWS_PER_BOX, SLABS_PER_ROW, isSlabSlot, slabLabel } from "./slab-shelf";
 
 export const SITE_FIRST_SLOT = 10001;
 export const POCKETS_PER_SLOT = 20;
@@ -82,8 +83,9 @@ export const shelfAddress = (slot: number) => {
   };
 };
 /** "Shelf 1 · Box 1 · Row 1 · Slot 2 · Card 7" for staff, packers and Card Broker messages. */
-export const shelfLabel = (slot: number | null, pocket?: number | null) => {
-  if (slot == null) return "Not filed";
+export const shelfLabel = (slot: number | null, pocket?: number | null, kind?: string | null) => {
+  if (slot == null) return kind === "sealed" ? SEALED_LABEL : "Not filed";
+  if (isSlabSlot(slot)) return slabLabel(slot, pocket);
   const a = shelfAddress(slot);
   return `Shelf ${a.shelf} · Box ${a.box} · Row ${a.row} · Slot ${a.rowSlot}${pocket != null ? ` · Card ${pocket}` : ""}`;
 };
@@ -112,7 +114,15 @@ export function validateIntake(raw: unknown): SiteIntake {
     throw new IntakeRejected("Image must be an https URL.", 422);
   const first = r.firstSlot, last = r.lastSlot;
   if (first != null || last != null) {
-    if (!Number.isInteger(first) || !Number.isInteger(last) || (first as number) < SITE_FIRST_SLOT || (last as number) < (first as number) || (last as number) - (first as number) >= SLOTS_PER_BOX || (last as number) > boxSlots(MAX_BOX).last)
+    const slabs = Number.isInteger(first) && isSlabSlot(first as number);
+    if (
+      !Number.isInteger(first) ||
+      !Number.isInteger(last) ||
+      (last as number) < (first as number) ||
+      (slabs
+        ? !isSlabSlot(last as number) || (last as number) - (first as number) >= SLAB_ROWS_PER_BOX
+        : (first as number) < SITE_FIRST_SLOT || (last as number) - (first as number) >= SLOTS_PER_BOX || (last as number) > boxSlots(MAX_BOX).last)
+    )
       throw new IntakeRejected("Invalid slot range.", 422);
   }
   const area = typeof r.area === "string" ? r.area.slice(0, 60) : null;
@@ -135,7 +145,7 @@ export function validateIntake(raw: unknown): SiteIntake {
   };
 }
 
-type Placed = { id: string; slot: number; pocket: number };
+type Placed = { id: string; slot: number | null; pocket: number | null };
 type Reply = { received: number; copies: Placed[] };
 
 /** Idempotent receipt. Same eventKey + same body returns the original reply; a different body is a 409. */
@@ -176,14 +186,15 @@ export async function receiveSiteIntake(db: PrismaClient, raw: unknown): Promise
   const row = validateIntake(raw);
   const price = intakePrice(raw); // not part of the receipt digest: a re-sent price is not a conflict
   const body = digest(row);
-  const reply = await receiveRow(db, row, body);
+  // Item details are read first: a slab is filed on the slab shelf (40 per row) and sealed product isn't filed in a slot.
+  const details = intakeDetails(raw);
+  const reply = await receiveRow(db, row, body, details);
   if (price) await applyBrokerPrice(db, priceKey(printingKey(row), row.condition), price);
   // Optional era ("Modern" | "Vintage") for pack eligibility; not part of the receipt digest.
   const era = (raw as Record<string, unknown>)?.era;
   if ((era === "Modern" || era === "Vintage") && reply.copies.length)
     await db.siteCopy.updateMany({ where: { id: { in: reply.copies.map((c) => c.id) } }, data: { era } });
-  // Optional item details (rarity; slab and sealed fields for later mystery products); not part of the digest.
-  const details = intakeDetails(raw);
+  // Optional item details (rarity; slab and sealed fields for mystery boxes); not part of the digest.
   if (Object.keys(details).length && reply.copies.length)
     await db.siteCopy.updateMany({ where: { id: { in: reply.copies.map((c) => c.id) } }, data: details });
   return reply;
@@ -229,7 +240,18 @@ export function intakeDetails(raw: unknown) {
   return out;
 }
 
-async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Promise<Reply> {
+type Details = ReturnType<typeof intakeDetails>;
+
+async function receiveRow(db: PrismaClient, row: SiteIntake, body: string, details: Details = {}): Promise<Reply> {
+  const kind = details.kind ?? "card";
+  const slabs = kind === "slab";
+  if (kind !== "card" && row.firstSlot != null && isSlabSlot(row.firstSlot) !== slabs)
+    throw new IntakeRejected(slabs ? "Slabs are filed on the slab shelf. Claim a slab box or row." : "Sealed product isn't filed in a slot.", 422);
+  if (kind === "card" && row.firstSlot != null && isSlabSlot(row.firstSlot))
+    throw new IntakeRejected("Cards are filed on the singles shelf, not the slab shelf.", 422);
+  if (slabs && row.quantity !== 1) throw new IntakeRejected("List one slab at a time (each has its own cert).", 422);
+  const perSlot = slabs ? SLABS_PER_ROW : POCKETS_PER_SLOT;
+  const firstFree = slabs ? SLAB_FIRST_SLOT : SITE_FIRST_SLOT;
   return db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
@@ -252,19 +274,32 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Prom
           (await tx.siteCopy.findMany({ where: { slot }, select: { pocket: true } })).map((c) => c.pocket),
         );
       const copies: Placed[] = [];
+      // A slab's cert is listed once: the same grader + cert can't be on the shelf twice.
+      if (slabs && details.grader && details.certNumber) {
+        const dup = await tx.siteCopy.findFirst({
+          where: { kind: "slab", grader: details.grader, certNumber: details.certNumber, status: { notIn: ["REMOVED", "SHIPPED"] } },
+          select: { id: true },
+        });
+        if (dup) throw new IntakeRejected(`${details.grader} cert ${details.certNumber} is already listed.`, 409);
+      }
       const range = row.firstSlot && row.lastSlot ? { first: row.firstSlot, last: row.lastSlot } : null;
-      let slot = range ? range.first : SITE_FIRST_SLOT;
+      let slot = range ? range.first : firstFree;
       for (let unit = 0; unit < row.quantity; unit++) {
-        for (;;) {
-          const s = bySlot.get(slot);
-          if (!s || s.n < POCKETS_PER_SLOT) break;
-          slot++;
+        let pocket: number | null = null;
+        if (kind !== "sealed") {
+          // Sealed product isn't filed in a slot (Trevor, Dec 6 2026); cards and slabs take the first free pocket.
+          for (;;) {
+            const s = bySlot.get(slot);
+            if (!s || s.n < perSlot) break;
+            slot++;
+          }
+          if ((range && slot > range.last) || (slabs && slot > SLAB_LAST_SLOT))
+            throw new IntakeRejected(`${row.area || "Your box or row"} has no room for ${row.quantity > 1 ? "all of these" : slabs ? "this slab" : "this card"}. Tap Done and claim the next one.`, 409);
+          const taken = await pocketsTaken(slot);
+          pocket = 1;
+          while (taken.has(pocket)) pocket++;
         }
-        if (range && slot > range.last)
-          throw new IntakeRejected(`${row.area || "Your box or row"} has no room for ${row.quantity > 1 ? "all of these" : "this card"}. Tap Done and claim the next one.`, 409);
-        const taken = await pocketsTaken(slot);
-        let pocket = 1;
-        while (taken.has(pocket)) pocket++;
+        const filed = kind === "sealed" ? null : slot;
         const copy = await tx.siteCopy.create({
           data: {
             receiptKey: `${row.eventKey}:${unit}`,
@@ -279,19 +314,22 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string): Prom
             language: row.language,
             condition: row.condition,
             image: cardImage(row),
-            slot,
+            slot: filed,
             pocket,
             lookKey: look,
             faceKey: face,
-            status: "FOR_SALE", // Trevor Nov 30: new stock is listed in the market right away; pools pull from Active and Drafts
+            // Trevor Nov 30: new cards are listed in the market right away; pools pull from Active and Drafts.
+            // Slabs and sealed (Dec 6 2026) are for Mystery Boxes, so they wait in Drafts instead of the Card Shop.
+            status: kind === "card" ? "FOR_SALE" : "DRAFT",
+            ...details,
           },
           select: { id: true },
         });
         await tx.siteCopyEvent.create({
-          data: { copyId: copy.id, toStatus: "FOR_SALE", actor: "card-broker", reason: `intake ${row.eventKey}` },
+          data: { copyId: copy.id, toStatus: kind === "card" ? "FOR_SALE" : "DRAFT", actor: "card-broker", reason: `intake ${row.eventKey}` },
         });
-        copies.push({ id: copy.id, slot, pocket });
-        bySlot.set(slot, { n: (bySlot.get(slot)?.n ?? 0) + 1 });
+        copies.push({ id: copy.id, slot: filed, pocket });
+        if (filed != null) bySlot.set(filed, { n: (bySlot.get(filed)?.n ?? 0) + 1 });
       }
       const reply: Reply = { received: row.quantity, copies };
       await tx.siteIntakeReceipt.create({

@@ -1,5 +1,6 @@
 // Stock desk operations shared by /staff/stock (site staff) and /internal/site-stock (Card Broker).
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
+import { SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLABS_PER_ROW, isSlabSlot, slabAddress } from "./slab-shelf";
 import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
 import { RestockError, applyRestock, ensureBaseline, lockPack, stageRestock } from "./restock.server";
 import { cardImage } from "./card-image";
@@ -56,6 +57,9 @@ export async function movePool(db: PrismaClient, actor: string, copyIds: string[
 
 /** Make Draft copies Active (FOR_SALE singles), or take unsold Active copies back to Draft. */
 export async function setListing(db: PrismaClient, actor: string, copyIds: string[], active: boolean) {
+  // Slabs and sealed (Dec 6 2026) are sold through Mystery Boxes; the Card Shop lists raw singles only.
+  if (active && (await db.siteCopy.count({ where: { id: { in: idList(copyIds) }, kind: { in: ["slab", "sealed"] } } })))
+    throw new DeskError("Slabs and sealed product go in Mystery Boxes, not the Card Shop. Unselect them and try again.");
   return moveCopies(db, actor, copyIds, active ? "DRAFT" : "FOR_SALE", active ? "FOR_SALE" : "DRAFT", null, active ? "made active" : "moved to drafts");
 }
 
@@ -293,17 +297,21 @@ export async function moveToSlot(db: PrismaClient, actor: string, copyId: unknow
   const id = typeof copyId === "string" && copyId.length <= 60 ? copyId : "";
   if (!id) throw new DeskError("Choose a card first.");
   const slot = Number(slotIn);
-  if (!Number.isInteger(slot) || slot < SITE_FIRST_SLOT || slot > SITE_LAST_SLOT) throw new DeskError("Choose a Box, Row and Slot on the cardbit.com shelf.");
+  const slabRow = isSlabSlot(slot);
+  if (!Number.isInteger(slot) || (!slabRow && (slot < SITE_FIRST_SLOT || slot > SITE_LAST_SLOT))) throw new DeskError("Choose a Box, Row and Slot on the cardbit.com shelf.");
+  const perSlot = slabRow ? SLABS_PER_ROW : POCKETS_PER_SLOT;
   const wantPocket = pocketIn === null || pocketIn === undefined || pocketIn === "" ? null : Number(pocketIn);
-  if (wantPocket !== null && (!Number.isInteger(wantPocket) || wantPocket < 1 || wantPocket > POCKETS_PER_SLOT)) throw new DeskError(`Card position must be 1 to ${POCKETS_PER_SLOT}, or blank for the first free one.`);
+  if (wantPocket !== null && (!Number.isInteger(wantPocket) || wantPocket < 1 || wantPocket > perSlot)) throw new DeskError(`${slabRow ? "Slab" : "Card"} position must be 1 to ${perSlot}, or blank for the first free one.`);
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
     const c = await tx.siteCopy.findUnique({ where: { id } });
     if (!c) throw new DeskError("That card isn't in cardbit.com stock.");
     if (c.status === "SHIP_LOCKED") throw new DeskError("That card is locked for a shipment. Move it after the shipment is packed or released.");
     if (c.status === "SHIPPED" || c.status === "REMOVED") throw new DeskError("That card isn't on the shelf any more.");
+    if (c.kind === "sealed") throw new DeskError("Sealed product isn't filed in a slot.");
+    if ((c.kind === "slab") !== slabRow) throw new DeskError(c.kind === "slab" ? "Slabs go on the slab shelf." : "Cards go on the singles shelf, not the slab shelf.");
     const others = await tx.siteCopy.findMany({ where: { slot, id: { not: c.id } }, select: { pocket: true } });
-    if (others.length >= POCKETS_PER_SLOT) throw new DeskError(`${shelfLabel(slot)} is full (${POCKETS_PER_SLOT} cards).`);
+    if (others.length >= perSlot) throw new DeskError(`${shelfLabel(slot)} is full (${perSlot} ${slabRow ? "slabs" : "cards"}).`);
     const taken = new Set(others.map((o) => o.pocket));
     let pocket = wantPocket ?? 1;
     if (wantPocket !== null) {
@@ -321,7 +329,7 @@ export async function moveToSlot(db: PrismaClient, actor: string, copyId: unknow
 export async function boxSummary(db: PrismaClient) {
   const rows = await db.$queryRaw<{ r: number; cards: bigint; slots: bigint }[]>`
     SELECT (slot - ${SITE_FIRST_SLOT}) / ${SLOTS_PER_ROW} AS r, sum(n) AS cards, count(*) AS slots
-    FROM (SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot >= ${SITE_FIRST_SLOT} GROUP BY slot) s
+    FROM (SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot >= ${SITE_FIRST_SLOT} AND slot <= ${SITE_LAST_SLOT} GROUP BY slot) s
     GROUP BY 1 ORDER BY 1`;
   return rows.map((x) => ({
     box: Math.floor(Number(x.r) / ROWS_PER_BOX) + 1,
@@ -329,6 +337,16 @@ export async function boxSummary(db: PrismaClient) {
     cards: Number(x.cards),
     slotsUsed: Number(x.slots),
   }));
+}
+
+/** Slabs per slab-shelf row (Dec 6 2026), for Card Broker's slab box/row claiming. Only rows holding slabs are listed. */
+export async function slabBoxSummary(db: PrismaClient) {
+  const rows = await db.$queryRaw<{ slot: number; n: bigint }[]>`
+    SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot >= ${SLAB_FIRST_SLOT} AND slot <= ${SLAB_LAST_SLOT} GROUP BY slot ORDER BY slot`;
+  return rows.map((x) => {
+    const a = slabAddress(Number(x.slot));
+    return { box: a.box, row: a.row, slabs: Number(x.n) };
+  });
 }
 
 export async function savePack(db: PrismaClient, id: string, price: unknown, cardsPerPack: unknown, active: boolean) {
@@ -384,7 +402,9 @@ export async function listStock(db: PrismaClient, query: StockQuery) {
     }),
     copies: page.map((r) => {
       const p = prices.get(priceKey(r.printingKey, r.condition));
-      const where = r.slot != null ? shelfAddress(r.slot) : null;
+      const slabRow = isSlabSlot(r.slot);
+      const where = r.slot != null && !slabRow ? shelfAddress(r.slot) : null;
+      const slabAt = slabRow ? slabAddress(r.slot as number) : null;
       return {
         id: r.id,
         receiptKey: r.receiptKey,
@@ -408,8 +428,18 @@ export async function listStock(db: PrismaClient, query: StockQuery) {
         shelf: where?.shelf ?? null,
         row: where?.row ?? null,
         rowSlot: where?.rowSlot ?? null,
-        place: r.slot != null ? shelfLabel(r.slot, r.pocket) : null,
+        place: r.slot != null || r.kind === "sealed" ? shelfLabel(r.slot, r.pocket, r.kind) : null,
         box: where?.box ?? null,
+        // Mystery Box items (Dec 6 2026): graded slabs and sealed product.
+        kind: r.kind,
+        grader: r.grader,
+        grade: r.grade,
+        certNumber: r.certNumber,
+        sealedType: r.sealedType,
+        weightOz: r.weightOz,
+        slabShelf: slabAt?.shelf ?? null,
+        slabBox: slabAt?.box ?? null,
+        slabRow: slabAt?.row ?? null,
         slot: r.slot,
         pocket: r.pocket,
         priceBits: r.retailBits ?? p?.retailBits ?? null,
