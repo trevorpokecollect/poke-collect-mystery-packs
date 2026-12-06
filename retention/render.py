@@ -146,3 +146,8 @@ if want('pp2-hero'): shot('pp2-hero',520,f'''
  <div style="position:absolute;top:278px;left:24px;right:24px;display:flex;gap:12px">{plan2("Plus","$24.99","2,550","500")}{plan2("Pro","$49.99","5,150","1,000","MOST POPULAR",True)}{plan2("Ultimate","$199.99","21,000","4,000")}</div>
 </div>''')
 btn('pp2-btn','Claim +20% On Month 1')
+def held(name,big,sub):
+    if want(name): shot(name,214,f'''<div style="padding:10px 24px 8px"><div style="display:flex;align-items:center;gap:18px;background:linear-gradient(90deg,rgba(0,230,225,.14),#161e21);border:2px solid #00e6e1;border-radius:22px;padding:20px 22px;box-shadow:0 0 26px rgba(0,230,225,.22)">
+ <img src="{EMB}" style="width:70px;flex:none"><div><div style="font:800 15px Outfit;letter-spacing:2px;color:#00e6e1">WAITING IN YOUR ACCOUNT</div><div class="o" style="font-size:30px;line-height:1.1;margin-top:4px">{big}</div><div style="font-size:19px;color:#dfe9ea;margin-top:6px;line-height:1.3">{sub}</div></div></div></div>''')
+held('hb-500','Your 500 Cardbits Unlock Too','They move to your balance the moment this top-up goes through, on top of your +20% bonus.')
+held('hb-any','Your Held Cardbits Unlock Too','The Cardbits waiting in your account move to your balance the moment this top-up goes through, on top of your +20% bonus.')
