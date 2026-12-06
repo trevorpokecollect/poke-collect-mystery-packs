@@ -211,9 +211,17 @@ const COLLECTOR = {
   "collector-prism": { name: "Prism Collector", make: metal("collector-prism", "Prism Collector ring", [[0, "#7DF3EA"], [0.33, "#B98CFF"], [0.66, "#FF6FD8"], [1, "#FFE07A"]], "#FFFFFF", { shine: true, spin: true, halo: "#B98CFF" }) },
 };
 
+/* ---------- Won rings (Dec 6 2026): worn for one week. Leaderboard #1 / #2-3 / #4-10 and Pull of the Week. ---------- */
+const WON = {
+  "lb-champion": { name: "Champion", make: metal("lb-champion", "Champion ring", [[0, "#FFF6C2"], [0.4, "#FFD24D"], [0.75, "#FF9F2E"], [1, "#B5641A"]], "#FFFFFF", { shine: true, spin: true, halo: "#FFC94D" }) },
+  "lb-podium": { name: "Podium", make: metal("lb-podium", "Podium ring", [[0, "#FFFFFF"], [0.5, "#9FE8F0"], [1, "#4A7A8C"]], "#2EE6F0", { shine: true }) },
+  "lb-top10": { name: "Top 10", make: metal("lb-top10", "Top 10 ring", [[0, "#7DF3EA"], [0.5, "#2EB8C7"], [1, "#155463"]], "#FAF8F3") },
+  potw: { name: "Pull of the Week", make: metal("potw", "Pull of the Week ring", [[0, "#FF9BD8"], [0.4, "#B98CFF"], [0.8, "#4057F5"], [1, "#2EE6F0"]], "#FFE07A", { shine: true, spin: true, halo: "#FF6FD8" }) },
+};
+
 mkdirSync(OUT, { recursive: true });
-for (const [id, ring] of Object.entries({ ...FREE, ...PASS, ...COLLECTOR })) {
+for (const [id, ring] of Object.entries({ ...FREE, ...PASS, ...COLLECTOR, ...WON })) {
   writeFileSync(`${OUT}/${id}.svg`, ring.make(false));
   writeFileSync(`${OUT}/${id}-sm.svg`, ring.make(true));
 }
-console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length + Object.keys(COLLECTOR).length} rings to ${OUT}`);
+console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length + Object.keys(COLLECTOR).length + Object.keys(WON).length} rings to ${OUT}`);

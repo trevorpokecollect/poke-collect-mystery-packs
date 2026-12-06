@@ -164,7 +164,7 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   };
 }
 
-async function weeklyBoard(db: PrismaClient, at: Date) {
+export async function weeklyBoard(db: PrismaClient, at: Date) {
   const { start, end } = weekWindow(at);
   // Official Rules A2/D1: the first Week starts with the Program Period (launch), so spending before it
   // (staff tests) never counts. Mail-In points stay keyed by the Week's Monday start.

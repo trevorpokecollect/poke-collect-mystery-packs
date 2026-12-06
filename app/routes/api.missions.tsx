@@ -13,6 +13,8 @@ import { dexSummary } from "../site/engage/dex.server";
 import { unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
+import { PotwError, potwView, votePotw } from "../site/engage/pull-of-week.server";
+import { GoalError, claimCommunityGoal, communityGoalsView } from "../site/engage/community-goals.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -28,7 +30,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (q.get("first") === "1") return json(await unlockedWindowView(db, customer));
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
-  return json({ ...(await missionsView(db, customer.id)), milestones: await milestoneView(db, customer.id).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
+  return json({ ...(await missionsView(db, customer.id)), milestones: await milestoneView(db, customer.id).catch(() => null),
+    // Community tab (Dec 6 2026): Community Goals + Pull of the Week.
+    goals: await communityGoalsView(db, customer.id).catch(() => null), potw: await potwView(db, customer.id).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -38,7 +42,28 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown; week?: unknown; n?: unknown } | null;
+  // Pull of the Week vote {action:"potw", id: copyId}: one per collector per week; needs the first top-up, like chat.
+  if (input?.action === "potw" && typeof input.id === "string") {
+    const lock = await lockedResponse(db, customer, "Pull of the Week Votes");
+    if (lock) return json(lock.body, lock.status);
+    try {
+      return json({ potw: await votePotw(db, customer.id, input.id.slice(0, 40)) });
+    } catch (e) {
+      if (e instanceof PotwError) return json({ error: e.message, code: e.code }, 409);
+      throw e;
+    }
+  }
+  // Community Goal claim {action:"goal", week, n}.
+  if (input?.action === "goal") {
+    try {
+      const r = await claimCommunityGoal(db, customer.id, String(input.week ?? ""), Number(input.n));
+      return json({ goalClaim: r, goals: await communityGoalsView(db, customer.id) });
+    } catch (e) {
+      if (e instanceof GoalError) return json({ error: e.message, code: e.code }, 409);
+      throw e;
+    }
+  }
   // Collector Milestones (Dec 6 2026): {action:"milestone", cents} claims one reached step; no cents claims all of them.
   // Paid-only by design (lifetime paid), so the first-top-up lock never applies.
   if (input?.action === "milestone") {

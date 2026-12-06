@@ -243,6 +243,10 @@ function EXPANSION() {
   add("follow-facebook", "Daily", "bronze", FOLLOW, "thumb");
   add("join-discord", "Daily", "bronze", FOLLOW, "headset");
   add("whatnot-bonus", "Daily", "gold", SHOP, "gift");
+  // Weekly winners (Dec 6 2026): Leaderboard Top 10 / #1 and Pull of the Week.
+  add("lb-top10", "Daily", "silver", SOCIAL, "trophy", "10");
+  add("lb-champion", "Daily", "gold", SOCIAL, "trophy", "1");
+  add("potw-win", "Daily", "holo", SOCIAL, "trophy", "POTW");
   // Pokédex milestones
   [[1, "bronze", "dex-25"], [10, "bronze", "dex-25"], [50, "silver", "dex-25"], [151, "gold", "dex-100"], [400, "gold", "dex-250"], [500, "gold", "dex-250"], [750, "holo", "dex-250"], [1025, "holo", "dex-250"]]
     .forEach(([n, m, icon]) => add(`dex-${n}`, "Pokédex", m, DEX, icon, n === 1025 ? "ALL" : String(n)));

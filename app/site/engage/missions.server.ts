@@ -13,6 +13,8 @@ import { COLLECTIONS, GENERATIONS, dexView, syncDex } from "./dex.server";
 import { eraOf } from "../core/restock.server";
 import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
+import { LB_WIN, recordWeeklyWins } from "./leaderboard-rings.server";
+import { POTW_WIN } from "./pull-of-week.server";
 import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 import { SANTA_HAT } from "./santa-hat.server";
@@ -21,7 +23,7 @@ import { HOLIDAY_TREE } from "./ornaments.server";
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | `collection:${string}` | `gen:${number}`;
+  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -152,6 +154,11 @@ export const MISSIONS: Mission[] = [
     ["chat-100", "Town Crier", "Send 100 messages in chat.", 100, 25, 0],
   ]),
   M("Community", "react-10", "Hype Squad", "React to 10 chat messages or pulls with an emote.", "reactions", 10, 10, 0),
+  // Weekly winners (Dec 6 2026): badges for finishing last week's Leaderboard in the Top 10 or at #1, and for winning
+  // Pull of the Week. XP only (the Leaderboard's prizes are in the Official Rules). Rings: leaderboard-rings.server.ts.
+  M("Community", "lb-top10", "Top 10 Finish", "Finish a week in the Weekly Leaderboard's Top 10.", "lbTop10", 1, 25, 0),
+  M("Community", "lb-champion", "Weekly Champion", "Finish a week at #1 on the Weekly Leaderboard.", "lbChampion", 1, 50, 0),
+  M("Community", "potw-win", "Pull of the Week", "Have your hit voted Pull of the Week.", "potw", 1, 50, 0),
   M("Community", "discord-link", "Linked Up", "Link your Discord account from My Account.", "discord", 1, 15, 0),
   // Whatnot Welcome Bonus (Dec 4 2026): staff-approved claim on /whatnot-bonus (Poke-Collect's Whatnot shop and link).
   // The 2,000 Bonus Cardbits come with the approval; the mission adds XP and the badge.
@@ -207,6 +214,9 @@ async function metrics(db: PrismaClient, customerId: string) {
   const pulled = ids.length
     ? await db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { pulledTier: true, language: true, era: true, setName: true } })
     : [];
+  await recordWeeklyWins(db).catch((e) => console.warn("[missions] weekly wins", (e as Error).message));
+  const wins = await db.sitePlayEvent.findMany({ where: { customerId, kind: { in: [LB_WIN, POTW_WIN] } }, select: { kind: true, detail: true } });
+  const lbRanks = wins.filter((w) => w.kind === LB_WIN).map((w) => Number((w.detail as { rank?: unknown } | null)?.rank) || 99);
   const [profile, customer, shipped, sellbacks, wants, dex, spins, spinCards, vault, topups, singles, sparkShop, pass, referrals, friends, trades, chat, chatReacts, pullReacts, discord, whatnot] = await Promise.all([
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { bestStreak: true, streak: true, xp: true, iconId: true, iconColor: true } }),
     db.siteCustomer.findUnique({ where: { id: customerId }, select: { username: true } }),
@@ -262,6 +272,9 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "discord") return discord;
     if (m === "whatnot") return whatnot;
     if (m === "click") return 0;
+    if (m === "lbTop10") return lbRanks.filter((r) => r <= 10).length;
+    if (m === "lbChampion") return lbRanks.filter((r) => r === 1).length;
+    if (m === "potw") return wins.filter((w) => w.kind === POTW_WIN).length;
     if (m.startsWith("gen:")) return dex.gens.find((g) => g.gen === Number(m.slice(4)))?.have ?? 0;
     const c = dex.collections.find((x) => "collection:" + x.id === m);
     return c ? c.have : 0;

@@ -218,6 +218,7 @@
   }
 
 
+  const communityReady = () => { const g = data && data.goals; if (!g) return 0; return [g.current, g.previous].filter(Boolean).reduce((n, w) => n + (w.eligible ? w.goals.filter(x => x.reached && !x.claimed).length : 0), 0); };
   // ---- /rewards: Collector Milestones (Trevor, Dec 6 2026) ----
   // One-time rewards for lifetime paid on Cardbit (top-ups + Pack Pass, refunds don't count): Bonus Cardbits, a
   // Top-Up Boost, Free Shipments and Collector Rings. Data: /api/missions .milestones (app/site/promos/milestones.server.ts).
@@ -263,6 +264,55 @@
         if (j.milestoneClaim && j.milestoneClaim.bits) document.querySelectorAll('[data-wallet-balance]').forEach(n => { n.textContent = fmt(j.milestoneClaim.balance); });
         if (got.length) window.CardbitUnlocks?.celebrate({ kind: 'mission', title: got.length > 1 ? got.length + ' Collector Milestones' : 'Collector Milestone: ' + got[0].title, badge: null });
         window.CardbitBell?.refresh?.();
+      }
+    } catch (e) { note = 'Something Went Wrong. Try Again.'; }
+    busy = false;
+    rerender(note);
+  }
+
+
+  // ---- /rewards: Community (Trevor, Dec 6 2026): Community Goals + Pull of the Week ----
+  // Data: /api/missions .goals (community-goals.server.ts) and .potw (pull-of-week.server.ts).
+  const dayLeft = iso => { const ms = new Date(iso).getTime() - Date.now(); const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24; return ms <= 0 ? 'Ended' : d ? d + 'd ' + h + 'h Left' : h + 'h Left'; };
+  function goalsHtml(g, label) {
+    const top = g.goals[g.goals.length - 1].target;
+    const pct = Math.min(100, Math.round((g.opened / top) * 100));
+    const marks = g.goals.map(x => '<li class="cbcg-goal' + (x.reached ? ' is-reached' : '') + '" style="--at:' + Math.min(100, (x.target / top) * 100) + '%"><b>' + fmt(x.target) + '</b><span>' + (x.sparks ? '+' + fmt(x.sparks) + ' Sparks' : 'Goal ' + x.n) + '</span>' +
+      (x.reached && g.eligible ? (x.claimed ? '<em>✓ Claimed</em>' : '<button type="button" class="cb-primary cbcg-claim" data-goal="' + esc(g.week) + ':' + x.n + '">Claim</button>') : '') + '</li>').join('');
+    return '<div class="cbcg"><p class="cbcg-k">' + esc(label) + '</p><p class="cbcg-n"><b>' + fmt(g.opened) + '</b> Paid Packs Opened by the Community' + (label === 'This Week' ? ' · ' + esc(dayLeft(g.endsAt)) : '') + '</p>' +
+      '<div class="cbms-bar cbcg-bar" role="progressbar" aria-label="Community packs opened" aria-valuemin="0" aria-valuemax="' + top + '" aria-valuenow="' + g.opened + '"><span style="width:' + pct + '%"></span></div><ol class="cbcg-goals">' + marks + '</ol>' +
+      '<p class="cbr-muted">' + (g.eligible ? 'You’ve Opened ' + fmt(g.yours) + ' Paid Pack' + (g.yours === 1 ? '' : 's') + ' This Week, So You Share Every Goal the Community Reaches.' : 'Open One Paid Pack This Week to Share in Every Goal the Community Reaches.') + '</p></div>';
+  }
+  function potwHtml(p) {
+    if (!p) return '';
+    const card = (n, vote) => '<li class="cbpw-card' + (p.myVote === n.copyId ? ' is-voted' : '') + '">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" decoding="async" width="146" height="204">' : '<span class="cbpw-ph"></span>') +
+      '<b>' + esc(n.name) + '</b><span>' + esc(n.setName) + '</span><small class="cbpw-tier cbpw-' + esc(String(n.tier).toLowerCase()) + '">' + esc(n.tier) + '</small><span class="cbpw-by">Pulled by ' + esc(n.owner) + '</span>' +
+      (vote ? (n.mine ? '<em>Your Pull</em>' : p.myVote === n.copyId ? '<em>✓ Your Vote · ' + fmt(n.votes) + '</em>' : '<button type="button" class="cb-secondary cbpw-vote" data-potw="' + esc(n.copyId) + '">Vote · ' + fmt(n.votes) + '</button>') : '') + '</li>';
+    const w = p.winner;
+    return '<div class="cbpw">' + (w ? '<div class="cbpw-win"><p class="cbcg-k">Last Week’s Pull of the Week</p><ul class="cbpw-grid">' + card(w, false) + '</ul><p class="cbr-muted">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : fmt(w.votes) + ' Vote' + (w.votes === 1 ? '' : 's') + '. The Winner Wears the Pull of the Week Ring This Week.') + '</p></div>' : '') +
+      '<p class="cbcg-k">Vote for Last Week’s Best Hit · ' + esc(dayLeft(p.closesAt)) + '</p>' +
+      (p.nominees.length ? '<ul class="cbpw-grid">' + p.nominees.map(n => card(n, true)).join('') + '</ul><p class="cbr-muted">One Vote per Collector; You Can Change It Until Voting Closes Sunday Night. Voting Unlocks With Your First Top-Up.</p>' : '<p class="cbr-muted">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
+  }
+  function renderCommunity(el, note) {
+    if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-community">Community</h2><p class="cbr-muted">Weekly Goals Everyone Works Toward Together, and a Vote on the Best Hit.</p></div></div><p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + goalsHtml(data.goals.current, 'This Week') + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday') : '') : '') +
+      (data.potw ? '<h3 class="cbcg-h">Pull of the Week</h3>' + potwHtml(data.potw) : '');
+  }
+  async function communityAct(body, rerender) {
+    if (busy) return;
+    busy = true;
+    let note = '';
+    try {
+      const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && j.code === 'topup_required') { note = j.error || 'Voting Unlocks With Your First Top-Up.'; (window.CardbitSiteAuth?.buy || (() => location.assign('/cardbits?cb_buy=')))(); }
+      else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      else {
+        if (j.potw) { data.potw = j.potw; note = 'Vote Saved.'; }
+        if (j.goals) { data.goals = j.goals; note = j.goalClaim && j.goalClaim.sparks ? 'Community Goal Claimed · +' + fmt(j.goalClaim.sparks) + ' Sparks' : 'Already Claimed.';
+          if (j.goalClaim && j.goalClaim.sparks && !j.goalClaim.already) for (const n of document.querySelectorAll('[data-sparks-balance]')) { const v = (Number(String(n.textContent).replace(/[^0-9]/g, '')) || 0) + j.goalClaim.sparks; n.textContent = v.toLocaleString('en-US'); } }
       }
     } catch (e) { note = 'Something Went Wrong. Try Again.'; }
     busy = false;
@@ -404,11 +454,12 @@
     { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins' },
     { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions' },
     { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones' },
+    { id: 'community', label: 'Community', sel: '#community' },
     { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize' },
     { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite' },
     { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]' },
   ];
-  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
   let viewRoot = null, viewBar = null;
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -426,7 +477,7 @@
     const ready = data ? CATS.slice(0, 2).reduce((n, c) => n + catCounts(c).ready, 0) : 0;
     const keep = document.activeElement && viewBar.contains(document.activeElement) ? document.activeElement.dataset.view : null;
     viewBar.innerHTML = VIEWS.filter(v => viewRoot.querySelector('[data-rw-sec="' + v.id + '"]')).map(v => {
-      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : 0;
+      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : v.id === 'community' ? communityReady() : 0;
       const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
       const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '>' + name + tag + '</button>';
@@ -526,6 +577,14 @@
     const drawMs = note => { renderMilestones(msSec, note); paintViews(); };
     drawMs();
     msSec.addEventListener('click', e => { const b = e.target.closest('[data-ms-claim]'); if (b) claimMilestone(b.dataset.msClaim, drawMs); });
+    let cmSec = document.getElementById('community');
+    if (!cmSec) { cmSec = document.createElement('section'); cmSec.id = 'community'; cmSec.className = 'cbr-card cbms cbcm'; cmSec.setAttribute('aria-labelledby', 'rw-community'); msSec.after(cmSec); }
+    const drawCm = note => { renderCommunity(cmSec, note); paintViews(); };
+    drawCm();
+    cmSec.addEventListener('click', e => {
+      const v = e.target.closest('[data-potw]'); if (v) { communityAct({ action: 'potw', id: v.dataset.potw }, drawCm); return; }
+      const g = e.target.closest('[data-goal]'); if (g) { const [week, n] = g.dataset.goal.split(':'); communityAct({ action: 'goal', week, n: Number(n) }, drawCm); }
+    });
     draw();
     paintViews();
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
@@ -550,7 +609,7 @@
   const refresh = () => {
     const sec = document.getElementById('missions');
     if (!data || !sec) return Promise.resolve();
-    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); paintViews(); }).catch(() => {});
+    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); const cm = document.getElementById('community'); if (cm) renderCommunity(cm, ''); paintViews(); }).catch(() => {});
   };
   window.CardbitMissions = { reload: () => load(), refresh };
   // A Claim on an unlock toast: reload so the list shows it as earned.

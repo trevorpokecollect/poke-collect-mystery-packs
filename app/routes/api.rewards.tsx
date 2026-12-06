@@ -14,7 +14,8 @@ import { activeTier } from "../site/play/subscriptions.server";
 import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
 import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
-import { isRingChoice, ringLock, ringPicker } from "../site/play/pass-rings";
+import { isRingChoice, ringLock, ringPicker, savedRing, wonRingValue } from "../site/play/pass-rings";
+import { wonRings } from "../site/engage/leaderboard-rings.server";
 import { collectorRings } from "../site/promos/milestones.server";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
@@ -43,6 +44,12 @@ function memberInitials(customer: { name: string | null; email: string }): strin
   return ((first[0] || "") + (last[0] || "")).toUpperCase() || "?";
 }
 
+/** Rings this collector may pick beyond the free and plan rings: claimed Collector Rings and this week's won rings. */
+async function ownedRings(customerId: string) {
+  const [collector, won] = await Promise.all([collectorRings(db, customerId), wonRings(db, customerId).catch(() => new Map<string, Date>())]);
+  return Object.assign(new Set<string>([...collector, ...won.keys()]), { until: won });
+}
+
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
 async function viewWithClub(customerId: string) {
   const [view, tier] = await Promise.all([rewardsView(db, SITE_SHOP, customerId), activeTier(db, customerId)]);
@@ -69,7 +76,7 @@ async function viewWithClub(customerId: string) {
   };
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
-  const owned = await collectorRings(db, customerId); // Collector Rings from Collector Milestones (Dec 6 2026)
+  const owned = await ownedRings(customerId); // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
   const rings = ringPicker(saved?.ringId, tier?.id, owned);
   // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
   const tree = await treeView(db, customerId);
@@ -121,11 +128,15 @@ export async function action({ request }: ActionFunctionArgs) {
       const ring = input.ring ?? null;
       if (ring !== null && !isRingChoice(ring)) return json({ error: "Pick a Ring." }, 400);
       if (ring !== null) {
-        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id, await collectorRings(db, customer.id));
+        const owned = await ownedRings(customer.id);
+        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id, owned);
         if (lock) return json({ error: lock.text, code: "ring_locked" }, 403);
+        // A won ring is saved with when it ends, so it stops showing everywhere on its own.
+        const until = owned.until.get(savedRing(ring as string).id);
+        if (until) input.ring = wonRingValue(savedRing(ring as string).id, until);
       }
       await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
-      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { ringId: ring as string | null } });
+      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { ringId: (input.ring ?? null) as string | null } });
       return json(await viewWithClub(customer.id));
     }
     // My Opening Style: card sleeve and reveal effect (Pro and Ultimate; Gold Legendary sleeve is Ultimate only).
