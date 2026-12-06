@@ -403,7 +403,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="theme-color" content="#101619">
     ${robotsTags(indexPath ?? null)}
     <meta name="referrer" content="same-origin">
-    <meta name="cb-topup-max" content="${topupMaxBits()}">${process.env.SITE_BUY_SHEET === "on" ? `\n    <meta name="cb-buy-sheet" content="on">` : ""}${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
+    <meta name="cb-topup-max" content="${topupMaxBits()}">${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     ${FAVICON_TAGS}

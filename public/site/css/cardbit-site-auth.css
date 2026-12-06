@@ -230,17 +230,3 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-other{margin:0 0 12px}
 #cardbit-store .cbx-other>summary{cursor:pointer;color:var(--cb-muted,#b6c4c5);font-size:13px;margin-bottom:10px}
 #cardbit-store .cbx-other[open]>summary{margin-bottom:12px}
-
-/* One-page Buy & Open in the sheet (Dec 5 2026): the pack is the headline, amount fixed until "Choose a Different Amount". */
-#cardbit-store .cbs-pack{text-align:center;margin:2px 0 4px}
-#cardbit-store .cbs-pack-kicker{margin:0;font:800 11px/1.2 Outfit,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cb-gold,#73e6dc)}
-#cardbit-store .cbs-pack-name{margin:2px 0 0;font:800 22px/1.15 Outfit,system-ui,sans-serif;color:#fff}
-#cardbit-store .cbs-pack-note{margin:4px 0 0;font-size:13px;color:var(--cb-muted,#b6c4c5)}
-#cardbit-store .cbs-pack-note b{color:#fff}
-#cardbit-store .cbs-pack-guarantee{margin:8px auto 0;max-width:34em;padding:8px 10px;border-radius:10px;background:rgba(115,230,220,.08);border:1px solid rgba(115,230,220,.22);font-size:12.5px;line-height:1.35;color:var(--cb-muted,#b6c4c5)}
-#cardbit-store .cbs-pack-guarantee b{color:#73e6dc}
-#cardbit-store .cbs-is-pack .cbs-amount{pointer-events:none}
-#cardbit-store .cbs-pack-locked .cbs-presets{display:none}
-#cardbit-store .cbs-other{display:block;margin:6px auto 2px;font-size:13px}
-#cardbit-store .cbs-is-pack:not(.cbs-pack-locked) .cbs-other{display:none}
-#cardbit-store .cbs-is-pack:not(.cbs-pack-locked) .cbs-amount{pointer-events:auto}
