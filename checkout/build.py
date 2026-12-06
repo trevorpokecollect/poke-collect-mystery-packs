@@ -1,0 +1,15 @@
+import json,sys
+src=open('/mnt/project-files/launch-emails/free-pack-dec6/build.py').read()
+start=src.index("C='https://cdn"); end=src.index('# Email 1')
+exec(src[start:end])
+IMG.update(json.load(open('img.json')))
+c='abandoned_checkout'
+buy=u('/cardbits',c)
+b=(img('co1-hero',buy,'Your packs are one tap away. Pay with Apple Pay, Google Pay or card.')
+ + p('You started a <b style="color:#ffffff;">{{ event.amount_display|default:"Cardbits" }}</b> top-up on cardbit.com but it didn&rsquo;t go through. Your Cardbits are still one tap away, and they land in your account the moment you pay.')
+ + img('co1-btn',buy,'Finish My Top-Up')
+ + img('co1-help',u('/how-it-works',c),'Why finish now: Cardbits credited instantly, secure checkout by Stripe, and a real person answers if you reply.')
+ + p('Card declined or checkout froze? Just reply to this email and we&rsquo;ll sort it out. If you already finished, thank you, and you can ignore this one.',14,21,'#aebcbe','14px 32px 18px'))
+f=('Top-ups are final sale. Cardbits have no cash value. Cardbit LLC. Hosted by Poke-Collect. US only, 18+. Purchases not available in WA, HI, UT, ID or NV, or over a VPN or proxy.')
+h=page('Finish Your Top-Up','Your Cardbits top-up didn\'t go through. Finish it in one tap with Apple Pay, Google Pay or card.',c,b,f)
+open(sys.argv[1],'w').write(h); print(len(h))
