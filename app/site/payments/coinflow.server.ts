@@ -7,7 +7,8 @@ import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, topupMaxBits } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
-import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
+import { releaseLocked } from "../promos/unlock.server";
+import { settleWelcome, siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
@@ -241,6 +242,8 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
+      await settleWelcome(tx, t.customerId, t.id); // Signup Lock: Welcome Rewards (200 email + 300 texts) unlock with the first top-up
+      await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
       await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);

@@ -159,7 +159,7 @@
         spinTile({ id, name: n + ' Spin', minLevel: [1, 5, 10, 20, 30, 40][i], unlocked: false })).join('');
       return hero('Check In, Build A Streak And Spin For Free Prizes.') +
         '<div class="cb-lr-body"><h3 class="cb-lr-h">Daily Spins</h3><ul class="cb-lr-tiles is-preview">' + preview + '</ul>' +
-        '</div><div class="cb-lr-foot"><a class="cb-lr-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname + location.search) + '"><span>Sign Up for 500 Cardbits</span></a>' + rules + '</div>';
+        '</div><div class="cb-lr-foot"><a class="cb-lr-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname + location.search) + '"><span>Sign Up Free</span></a>' + rules + '</div>';
     }
     const pct = rw.nextLevelXp ? Math.min(100, Math.round((rw.levelXp / rw.nextLevelXp) * 100)) : 100;
     const rank = rw.rank && (rw.rank.name || rw.rank.title || rw.rank);

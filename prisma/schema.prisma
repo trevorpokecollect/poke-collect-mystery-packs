@@ -1394,6 +1394,23 @@ model SiteWallet {
   updatedAt  DateTime @updatedAt
 }
 
+// Locked Cardbits (Trevor, Dec 6 2026): before an account's first Cardbits top-up, part of each Sell Back waits here
+// instead of the wallet, and the first credited top-up moves it all to the wallet (ledger kind BUYBACK, key
+// "locked:<id>"). Never shown as a percentage to customers.
+model SiteLockedBits {
+  id             String    @id @default(cuid())
+  customerId     String
+  bits           Int
+  source         String // "buyback"
+  ref            String? // the sold copy's id
+  idempotencyKey String    @unique // the Sell Back's ledger key
+  createdAt      DateTime  @default(now())
+  releasedAt     DateTime?
+  releasedRef    String? // the top-up that unlocked it
+
+  @@index([customerId, releasedAt])
+}
+
 // Marketing consent for the standalone site (Welcome Rewards and the Daily Giveaway email requirement).
 model SiteMarketing {
   customerId     String    @id

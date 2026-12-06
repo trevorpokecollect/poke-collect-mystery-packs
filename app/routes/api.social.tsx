@@ -9,6 +9,7 @@
 //   POST {action:"block", username | messageId | profile | friendId}   POST {action:"unblock", ref}
 //   POST {action:"settings", friendRequests?, vaultPublic?, profilePublic?}
 //   POST {action:"dm", id, body}                 POST {action:"dm_report", id, reason}
+import { lockedResponse } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -89,7 +90,10 @@ export async function action({ request }: ActionFunctionArgs) {
         if (Object.keys(data).length) await db.siteCustomer.update({ where: { id: c.id }, data });
         return json(await state(c));
       }
-      case "dm":
+      case "dm": {
+        const lock = await lockedResponse(db, c, "Friend Messages");
+        if (lock) return json(lock.body, lock.status);
+      }
         await sendDirect(db, c, b.id, b.body);
         return json(await listDirect(db, c, b.id));
       case "dm_report":

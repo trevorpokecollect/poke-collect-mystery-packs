@@ -1,6 +1,7 @@
 // GET/POST /api/rewards: Levels, daily check-in, Latch & the BitBots icons, Daily Spins and the Weekly
 // Leaderboard for the signed-in site customer. Same engagement code and response shape as the
 // Shopify proxy route (proxy.api.rewards.tsx), keyed by the site's own shop key.
+import { lockedResponse, spinLockOn } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -82,10 +83,12 @@ export async function action({ request }: ActionFunctionArgs) {
       return json({ ok: true });
     }
     if (input?.action === "checkin") {
+      if (spinLockOn()) { const lock = await lockedResponse(db, customer, "Daily Check-In Rewards"); if (lock) return json(lock.body, lock.status); }
       const result = await dailyCheckIn(db, SITE_SHOP, customer.id);
       return json({ checkIn: result, ...(await viewWithClub(customer.id)) });
     }
     if (input?.action === "spin") {
+      if (spinLockOn()) { const lock = await lockedResponse(db, customer, "Daily Spins"); if (lock) return json(lock.body, lock.status); }
       if (!(await ageConfirmed(db, SITE_SHOP, customer.id))) return json(AGE_REQUIRED, 403);
       await assertNotPaused(db, customer.id);
       // Online spins (Dec 3 2026): no VPN/proxy/Tor, and a few accounts per connection per day. Staff are exempt.

@@ -1,5 +1,6 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
 // GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. POST {action:"claim", id} claims a finished mission once.
+import { lockedResponse } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -32,6 +33,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
   const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown } | null;
   if (input?.action !== "claim" || typeof input.id !== "string") return json({ error: "Unknown action." }, 400);
+  { const lock = await lockedResponse(db, customer, "Mission Rewards"); if (lock) return json(lock.body, lock.status); }
   try {
     const result = await claimMission(db, customer.id, input.id.slice(0, 60));
     return json({ result, ...(await missionsView(db, customer.id)) });

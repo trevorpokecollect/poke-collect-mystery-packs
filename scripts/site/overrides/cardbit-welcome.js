@@ -1,5 +1,6 @@
 /* Cardbit standalone site: Welcome Rewards, backed by /api/welcome (replaces the theme's on-device preview).
-   200 Cardbits for email news, 300 for text alerts (both credited on consent; founders get them at sign-up).
+   200 Cardbits for email news, 300 for text alerts (credited on consent once the account has topped up; before that
+   they unlock with the first top-up, Signup Lock Dec 6 2026; founders get their 1,000 at the first top-up).
    The storefront renders page() at /welcome and calls bind(); the home band is <cardbit-welcome-summary>. */
 (() => {
   'use strict';
@@ -34,6 +35,9 @@
     document.documentElement.classList.toggle('cbw-claimed', !!(view?.signedIn && !open));
   }
   const earned = v => channels.reduce((n, k) => n + (v?.[k]?.awardedAt ? methods[k].amount : 0), 0);
+  // Signup Lock (Trevor, Dec 6 2026): joining still counts right away, the Cardbits unlock with the first top-up.
+  const lockedNow = () => !!view?.lock;
+  const waiting = () => Number(view?.lock?.pending) || 0;
 
   class WelcomeSummary extends HTMLElement {
     connectedCallback() { this.paint(); load().catch(() => {}); }
@@ -54,6 +58,12 @@
         }
         // Home band removed (Trevor, Dec 5 2026: the free Welcome Pack leads now); My Account keeps it.
         if (!account) { this.innerHTML = ''; return; }
+        if (waiting() > 0) {
+          this.innerHTML = '<section class="cbw-summary cbw-compact cbw-account">' + coin() +
+            '<p><b>Welcome Rewards</b><span>' + waiting().toLocaleString('en-US') + ' Cardbits Unlock With Your First Top-Up.</span></p>' +
+            '<button type="button" class="cb-primary" data-cb-buy-cardbits>Buy Cardbits</button></section>';
+          return;
+        }
         const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
         this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
           '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') + '</span></p>' +
@@ -61,7 +71,7 @@
         return;
       }
       if (!account) { this.innerHTML = ''; return; } // Home band removed (Trevor, Dec 5 2026).
-      const title = account || started ? 'Welcome Rewards' : 'Get Up to ' + maxReward + ' Free Cardbits';
+      const title = account || started ? 'Welcome Rewards' : lockedNow() ? 'Unlock Up to ' + maxReward + ' Bonus Cardbits' : 'Get Up to ' + maxReward + ' Free Cardbits';
       const items = channels.map(k => '<li><strong>' + methods[k].amount + '</strong><span>' + methods[k].name +
         (account && view.signedIn ? '<small>' + statusText(view[k]) + '</small>' : '') + '</span></li>').join('');
       this.innerHTML = '<section class="cbw-summary cbw-' + (account ? 'account' : 'home') + '"><div class="cbw-summary-title">' + coin() +
@@ -84,11 +94,11 @@
     let controls;
     if (c.status === 'pending') {
       // Texts pay on consent until the text line opens (Trevor, Dec 3 2026); the number is confirmed later.
-      controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : 'Number Saved') + '</b><p>' + (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet. ' : '') +
+      controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : lockedNow() ? 'Number Saved · ' + m.amount + ' Locked' : 'Number Saved') + '</b><p>' + (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet. ' : lockedNow() ? 'Your ' + m.amount + ' Cardbits Unlock With Your First Top-Up. ' : '') +
         'Our Text Line Opens Soon. We’ll Text the Number Ending in ' + esc(c.last4 || '') + ' as Soon as It Does.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>';
     } else if (c.status === 'subscribed') {
-      controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : 'Preference Saved') + '</b><p>' +
-        (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet.' : 'You’re Signed Up.') + '</p></div>' +
+      controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : lockedNow() ? 'You’re In · ' + m.amount + ' Locked' : 'Preference Saved') + '</b><p>' +
+        (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet.' : lockedNow() ? 'Your ' + m.amount + ' Cardbits Unlock With Your First Top-Up.' : 'You’re Signed Up.') + '</p></div>' +
         button('leave', key === 'email' ? 'Turn Off Email' : 'Turn Off Texts', 'cbw-quiet');
     } else {
       const field = key === 'email'
@@ -106,13 +116,16 @@
   function body() {
     if (!view) return '<p class="cbw-feedback" role="status">Loading Your Rewards…</p>';
     if (!view.enabled) return '<header class="cbw-intro"><div><h1>Welcome Rewards</h1><p>Welcome Rewards Are Coming Soon.</p></div></header>';
-    const intro = '<header class="cbw-intro"><div><h1>Get Up to <span>' + maxReward + '</span> Free Cardbits</h1>' +
-      '<p>Choose How You Hear About New Packs and Singles. Each Signup Earns Its Reward Once.</p></div>' +
+    const intro = (lockedNow()
+      ? '<header class="cbw-intro"><div><h1>Unlock Up to <span>' + maxReward + '</span> Bonus Cardbits</h1>' +
+        '<p>Join Email News and Text Alerts Now. Your Cardbits Unlock With Your First Top-Up, On Top of the First Top-Up Bonus.</p></div>'
+      : '<header class="cbw-intro"><div><h1>Get Up to <span>' + maxReward + '</span> Free Cardbits</h1>' +
+        '<p>Choose How You Hear About New Packs and Singles. Each Signup Earns Its Reward Once.</p></div>') +
       (view.signedIn ? '<div class="cbw-total">' + coin() + '<div><b>' + earned(view) + ' <span>/ ' + maxReward + '</span></b><small>Cardbits Earned</small></div></div>' : '') + '</header>';
     if (!view.signedIn) return intro + '<div class="cbw-after"><p>Sign In to Choose Your Rewards.</p><div class="cbw-controls"><button type="button" class="cb-primary" data-cbw-signin>Sign In</button></div></div>';
     return intro + '<div class="cbw-methods">' + channels.map(methodCard).join('') + '</div>' +
       '<p class="cbw-feedback" role="status" aria-live="polite" tabindex="-1">' + esc(flash) + '</p>' +
-      '<div class="cbw-after"><p>One Reward per Channel per Account. No Purchase Required. You Keep Earned Cardbits If You Unsubscribe. ' +
+      '<div class="cbw-after"><p>One Reward per Channel per Account. ' + (lockedNow() ? 'Rewards Unlock With Your First Cardbits Top-Up' + (waiting() ? ' (' + waiting().toLocaleString('en-US') + ' Waiting Now)' : '') + '. ' : 'No Purchase Required. ') + 'You Keep Earned Cardbits If You Unsubscribe. ' +
       '<a href="' + esc(policies) + '" target="_blank" rel="noopener">Cardbit Policies</a>.</p>' +
       (earned(view) ? '<div class="cbw-controls"><a class="cb-secondary" href="/cardbits" data-cb-route="cardbits">View My Wallet</a><a class="cb-primary" href="/shop" data-cb-route="shop">Shop Singles</a></div>' : '') + '</div>';
   }

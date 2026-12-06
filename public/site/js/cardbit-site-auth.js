@@ -255,7 +255,10 @@
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
   const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && (!f.endsAt || Date.parse(f.endsAt) > Date.now()) ? f : null; } catch { return null; } };
   // Buy window copy (Trevor, Dec 6 2026: "needs to read better"): short headline here, the bonus on every tile and in You Get.
-  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">Added to Any Amount Below' + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span></span>' : ''; };
+  // Locked Cardbits (Dec 6 2026): sign-up Cardbits and held Sell Back Cardbits that the first top-up unlocks.
+  const lockedOf = f => Math.max(0, Number(f?.lockedBits) || 0);
+  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">Added to Any Amount Below' + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span>' +
+    (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>' : ''; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
@@ -666,7 +669,9 @@
       buyState = { amount: p.bits, custom: false };
     }
     const ft = firstTopupBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : []);
-    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ft) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+    const unlock = ft ? lockedOf(firstTopup()) : 0;
+    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ft) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') +
+      (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
   // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact
@@ -865,6 +870,53 @@
 
   window.CardbitSiteAuth = Object.freeze({ signIn, buy, close, claim: maybeClaim, coverFor: need => coverFor(need) });
 
+  // ---------- First Top-Up bar + Top-Up Lock (Trevor, Dec 6 2026) ----------
+  // "A very slim banner at the top of the page for new accounts that lets them know their first top-up gets the 20%
+  // bonus + 500." Shows while the account has never bought Cardbits (state.account.firstTopup). The X hides it for
+  // this visit. CardbitTopupLock tells other scripts whether rewards, chat, trades and spins wait for a top-up.
+  const TOPBAR_HIDE = 'cardbit:topup-bar-hidden';
+  const liveAccount = () => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } };
+  window.CardbitTopupLock = Object.freeze({
+    locked: () => !!liveAccount()?.topupLock,
+    lockedBits: () => lockedOf(liveAccount()?.firstTopup) || Number(liveAccount()?.topupLock?.sellBackBits) || 0,
+  });
+  function topupBar() {
+    const root = document.getElementById('cardbit-store');
+    if (!root) return;
+    const f = firstTopup(), old = root.querySelector('[data-cbx-topbar]');
+    if (!f || signedIn() === false || session.get(TOPBAR_HIDE)) { old?.remove(); document.documentElement.classList.remove('cbx-has-topbar'); return; }
+    const locked = lockedOf(f), pct = Number(f.pct);
+    const html = '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Your First Top-Up Gets +' + pct + '% Bonus Cardbits</b>' + (locked ? ' and Unlocks Your ' + num(locked) + ' Cardbits' : '') + '</span>' +
+      '<span class="cbx-topbar-short"><b>First Top-Up: +' + pct + '%' + (locked ? ' + ' + num(locked) + ' Cardbits' : ' Bonus') + '</b></span></p>' +
+      '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits>Buy Cardbits</button>' +
+      '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x aria-label="Hide for Now">×</button>';
+    const sig = pct + ':' + locked;
+    document.documentElement.classList.add('cbx-has-topbar');
+    if (old) { if (old.dataset.sig !== sig) { old.innerHTML = html; old.dataset.sig = sig; } if (root.firstElementChild !== old) root.prepend(old); return; }
+    const bar = document.createElement('div');
+    bar.className = 'cbx-topbar'; bar.setAttribute('data-cbx-topbar', ''); bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'First Top-Up Bonus');
+    bar.dataset.sig = sig; bar.innerHTML = html;
+    root.prepend(bar);
+  }
+  // Rewards page: one note above Check-In and the Daily Spins while the account is locked (the server refuses both).
+  function rewardsLockNote() {
+    const grid = document.querySelector('[data-rw-spins]');
+    const old = document.querySelector('[data-cbx-rw-lock]');
+    const lockAcct = liveAccount()?.topupLock;
+    if (!grid || !lockAcct) { old?.remove(); return; }
+    if (old) return;
+    const note = document.createElement('div');
+    note.className = 'cbx-lock-note'; note.setAttribute('data-cbx-rw-lock', '');
+    note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Their Rewards Are Ready to Claim After You Top Up.</span><button type="button" data-cb-buy-cardbits>Buy Cardbits</button>';
+    (grid.closest('section') || grid.parentElement).prepend(note);
+  }
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
+  document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('[data-cbx-topbar-x]')) return;
+    session.set(TOPBAR_HIDE, '1'); topupBar();
+  });
+
   // The storefront asks signed-out shoppers to sign in with its own small dialog that links to
   // /sign-in. Swap it straight for the sign-in window so it takes one click, not two.
   function watchStorefront() {
@@ -956,18 +1008,18 @@
     const email = claimable(view.email), sms = claimable(view.sms);
     if (!email && !sms) return;
     local.set(CLAIM_SEEN_KEY + id, Date.now());
-    const total = (email ? 200 : 0) + (sms ? 300 : 0);
-    open('Claim Your Free Cardbits',
-      head('Welcome Rewards', 'Claim ' + num(total) + ' Free Cardbits', 'Enough to Open Your First Pack. Choose Email, Texts, or Both.') +
+    const total = (email ? 200 : 0) + (sms ? 300 : 0), lockedW = !!view.lock; // Signup Lock (Dec 6 2026)
+    open(lockedW ? 'Lock In Your Bonus Cardbits' : 'Claim Your Free Cardbits',
+      head('Welcome Rewards', lockedW ? 'Lock In ' + num(total) + ' Bonus Cardbits' : 'Claim ' + num(total) + ' Free Cardbits', lockedW ? 'Join Now. They Unlock With Your First Top-Up, On Top of the First Top-Up Bonus. Choose Email, Texts, or Both.' : 'Enough to Open Your First Pack. Choose Email, Texts, or Both.') +
       '<form class="cbx-form cbx-claim" data-cbx-form="claim" novalidate>' +
       (email ? '<label class="cbx-claim-opt"><input type="checkbox" name="email" data-cbx-focus><span><b>Email News <em>+200</em></b>Email Me Cardbit News and Offers. Sent to ' + esc(view.email.address || 'Your Email') + '.</span></label>' : '') +
       (sms ? '<div class="cbx-claim-opt cbx-claim-sms"><label><input type="checkbox" name="sms"><span><b>Text Alerts <em>+300</em></b>I Agree to Recurring Automated Marketing Texts from Cardbit at This Number.</span></label>' +
         '<label class="cbx-sr" for="cbx-claim-phone">Mobile Number</label><input id="cbx-claim-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Mobile Number (555) 555-0123">' +
         '<p class="cbx-fine">' + SMS_LEGAL + '</p></div>' : '') +
       errorLine +
-      '<button type="submit" class="cb-primary cbx-wide">Claim My Cardbits</button>' +
+      '<button type="submit" class="cb-primary cbx-wide">' + (lockedW ? 'Lock In My Cardbits' : 'Claim My Cardbits') + '</button>' +
       '<button type="button" class="cb-secondary cbx-wide" data-cbx="claim-later">Not Now</button></form>' +
-      '<p class="cbx-fine">One Reward per Channel per Account. No Purchase Required. You Keep Earned Cardbits If You Unsubscribe. You Can Also Claim Later Under <a href="/welcome">Welcome Rewards</a>.</p>',
+      '<p class="cbx-fine">One Reward per Channel per Account. ' + (lockedW ? 'Rewards Unlock With Your First Cardbits Top-Up.' : 'No Purchase Required.') + ' You Keep Earned Cardbits If You Unsubscribe. You Can Also Claim Later Under <a href="/welcome">Welcome Rewards</a>.</p>',
       'cbx-claim-win');
   }
   async function claimSubmit(form) {
@@ -980,15 +1032,21 @@
     if (!wantEmail && !wantSms) { setError('Choose Email, Texts, or Both.'); return; }
     const button = form.querySelector('[type=submit]');
     setBusy(button, true, 'Claiming…');
-    let added = 0, problem = '';
+    let added = 0, held = 0, problem = '';
     try {
-      if (wantEmail) { const r = await welcomeAsk({ action: 'email', consent: true }); if (r.email?.awardedAt) added += 200; }
+      if (wantEmail) { const r = await welcomeAsk({ action: 'email', consent: true }); if (r.email?.awardedAt) added += 200; else if (r.lock && r.email?.status) held += 200; }
       if (wantSms) {
-        try { const r = await welcomeAsk({ action: 'sms', consent: true, phone }); if (r.sms?.awardedAt) added += 300; }
+        try { const r = await welcomeAsk({ action: 'sms', consent: true, phone }); if (r.sms?.awardedAt) added += 300; else if (r.lock && r.sms?.status) held += 300; }
         catch (err) { problem = err.message; }
       }
     } catch (err) { problem = err.message; }
     busy = false;
+    if (!added && held) {
+      open('Bonus Cardbits Locked In',
+        head('Welcome to Cardbit', num(held) + ' Cardbits Locked In', (problem ? esc(problem) + ' ' : '') + 'They Unlock With Your First Top-Up, Along With Your First Top-Up Bonus.') +
+        '<button type="button" class="cb-primary cbx-wide" data-cb-buy-cardbits data-cbx-focus>Buy Cardbits</button><a class="cb-secondary cbx-wide" href="/packs" data-cbx="claim-done">Not Now</a>', 'cbx-claim-win cbx-done');
+      return;
+    }
     if (!added) { setBusy(button, false); setError(problem || 'That Didn’t Save. Please Try Again.'); return; }
     open('Cardbits Added',
       head('Welcome to Cardbit', num(added) + ' Cardbits Added', (problem ? esc(problem) + ' ' : '') + 'Pick a Pack and Rip It. Every Card Is Real.') +

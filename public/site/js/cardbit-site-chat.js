@@ -218,7 +218,9 @@
         ? dm.messages.map(m => '<li class="cb-chat-dm' + (m.mine ? ' is-mine' : '') + '"><p class="cb-chat-text">' + esc(m.body) + '</p><time>' + esc(time(m.createdAt)) + (m.mine && m.read ? ' · Seen' : '') + '</time>' +
             (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
         : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
-      const form = a.mutedUntil
+      const form = window.CardbitTopupLock?.locked()
+        ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
         : '<form class="cb-chat-form" data-chat-dmform><label class="cb-chat-sr" for="cb-chat-input">Message ' + esc(f.name) + '</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Message ' + esc(f.name) + '…" required>' +
@@ -307,7 +309,9 @@
         ? '<div class="cb-chat-replying">' + svg(I.reply, 14) + '<span>Replying to <b>' + esc(replyTo.name) + '</b> ' + esc(replyTo.body.slice(0, 60)) + '</span>' +
           '<button type="button" data-chat-unreply aria-label="Cancel reply">×</button></div>'
         : '';
-      const form = a.mutedUntil
+      const form = window.CardbitTopupLock?.locked()
+        ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
         : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())
         ? usernameForm('Pick a username before you chat. It shows on your messages, Live Pulls and the Leaderboard.') + '<button type="button" class="cb-chat-later" data-chat-later>Not Now</button>'
