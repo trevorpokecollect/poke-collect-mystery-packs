@@ -38,6 +38,12 @@ export async function action({ request }: ActionFunctionArgs) {
       // Free Welcome Pack banner X (Trevor, Dec 5 2026): stop the banner and the auto-opening spin on every device.
       await db.siteCustomer.update({ where: { id: customer.id }, data: { welcomeHiddenAt: new Date() } });
       return json({ ok: true });
+    } else if (input?.action === "bot-check") {
+      // Spin window: Cloudflare's check gave no token (Dec 6 2026 support email). Log only, no customer details.
+      const raw = (input as { code?: unknown }).code;
+      const code = typeof raw === "string" ? raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 12) || "none" : "none";
+      console.warn(`[welcome-turnstile] no-token client=${code}`);
+      return json({ ok: true });
     } else if (input?.action === "leave") {
       await leave(db, customer, input.channel);
       message = "Preference Turned Off. You Keep Your Earned Cardbits.";
