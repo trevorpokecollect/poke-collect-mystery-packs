@@ -2380,3 +2380,14 @@ model SiteAdventClaim {
   @@unique([event, customerId, door])
   @@index([event, day, ipKey])
 }
+
+// Small shared values every app-site copy reads (Dec 6 2026). First use: Klaviyo's active subscriber counts for
+// Card Broker, counted by one copy at a time (claimedAt) and refreshed every 10 minutes.
+model SiteSharedValue {
+  key       String    @id
+  value     Json?
+  at        DateTime?
+  claimedAt DateTime?
+  updatedAt DateTime  @updatedAt
+}
+

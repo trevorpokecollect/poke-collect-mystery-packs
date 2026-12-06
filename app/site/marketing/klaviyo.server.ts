@@ -448,8 +448,9 @@ export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
 
 export type KlaviyoAudience = { email: number | null; sms: number | null; at: string };
 const AUDIENCE_TTL_MS = 10 * 60_000;
+const AUDIENCE_CLAIM_MS = 3 * 60_000; // a count that hasn't finished in 3 minutes may be taken over
 const AUDIENCE_MAX_PAGES = 500; // 50,000 profiles
-let audienceCache: { keyHash: string; at: number; value: KlaviyoAudience } | null = null;
+const AUDIENCE_KEY = "klaviyo-audience";
 let audienceRun: Promise<KlaviyoAudience | null> | null = null;
 
 type ProfilePage = {
@@ -457,20 +458,51 @@ type ProfilePage = {
   links?: { next?: string | null };
 };
 
-export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient }): Promise<KlaviyoAudience | null> {
+/**
+ * Klaviyo's active email / text subscriber counts. The last count lives in SiteSharedValue so every app-site copy
+ * shows the same number; one copy at a time recounts (claimedAt) when it is over 10 minutes old, in the background.
+ * Only the very first ask (no count saved yet) waits, and at most waitMs.
+ */
+export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient; waitMs?: number }): Promise<KlaviyoAudience | null> {
   const cfg = klaviyoConfig(deps.env);
-  if (!cfg) return null;
-  const now = (deps.now?.() ?? new Date()).getTime();
-  const keyHash = hashKey(cfg.key);
-  if (audienceCache && audienceCache.keyHash === keyHash && now - audienceCache.at < AUDIENCE_TTL_MS) return audienceCache.value;
-  if (audienceRun) return audienceRun; // one count at a time per copy
-  audienceRun = countAudience(deps as KlaviyoDeps, cfg, now, keyHash).finally(() => {
-    audienceRun = null;
-  });
-  return audienceRun;
+  if (!cfg || !deps.db) return null;
+  const db = deps.db;
+  const nowD = deps.now?.() ?? new Date();
+  const row = await db.siteSharedValue.findUnique({ where: { key: AUDIENCE_KEY } });
+  const saved = row?.value && row.at ? ({ ...(row.value as { email: number | null; sms: number | null }), at: row.at.toISOString() } as KlaviyoAudience) : null;
+  if (saved && nowD.getTime() - row!.at!.getTime() < AUDIENCE_TTL_MS) return saved;
+  if (!audienceRun) {
+    // Claim the recount so the other copies keep serving the saved number instead of all counting at once.
+    await db.siteSharedValue.createMany({ data: [{ key: AUDIENCE_KEY }], skipDuplicates: true });
+    const claimed = await db.siteSharedValue.updateMany({
+      where: { key: AUDIENCE_KEY, OR: [{ claimedAt: null }, { claimedAt: { lt: new Date(nowD.getTime() - AUDIENCE_CLAIM_MS) } }] },
+      data: { claimedAt: nowD },
+    });
+    if (claimed.count) {
+      audienceRun = countAudience(deps as KlaviyoDeps, cfg, nowD)
+        .then(async (value) => {
+          await db.siteSharedValue.update({
+            where: { key: AUDIENCE_KEY },
+            data: value ? { value: { email: value.email, sms: value.sms }, at: new Date(value.at), claimedAt: null } : { claimedAt: null },
+          });
+          return value;
+        })
+        .catch((e) => {
+          console.error("[site-klaviyo] audience save failed", (e as Error).message);
+          return null;
+        })
+        .finally(() => {
+          audienceRun = null;
+        });
+    }
+  }
+  if (saved) return saved;
+  if (!audienceRun) return null;
+  const waitMs = deps.waitMs ?? 4000;
+  return Promise.race([audienceRun, new Promise<null>((r) => setTimeout(() => r(null), waitMs).unref?.())]);
 }
 
-async function countAudience(d: KlaviyoDeps, cfg: Config, now: number, keyHash: string): Promise<KlaviyoAudience | null> {
+async function countAudience(d: KlaviyoDeps, cfg: Config, now: Date): Promise<KlaviyoAudience | null> {
   try {
     const account = await verifyAccount(d, cfg);
     if (!account.ok) return null;
@@ -497,16 +529,13 @@ async function countAudience(d: KlaviyoDeps, cfg: Config, now: number, keyHash: 
       const next: string | null = r?.links?.next ?? null;
       path = next && next.startsWith(API) ? next.slice(API.length) : null;
     }
-    const value = { email, sms, at: new Date(now).toISOString() };
-    audienceCache = { keyHash, at: now, value };
-    return value;
+    return { email, sms, at: now.toISOString() };
   } catch (e) {
     console.error("[site-klaviyo] audience count failed", (e as Error).message);
-    return audienceCache?.value ?? null;
+    return null;
   }
 }
 export const resetKlaviyoAudience = () => {
-  audienceCache = null;
   audienceRun = null;
 };
 
