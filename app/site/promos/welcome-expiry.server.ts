@@ -9,6 +9,7 @@ import type { PrismaClient } from "@prisma/client";
 import { buybackBonusFor } from "../play/pass-perks.server";
 import { StoreError, lockKey, quoteSellBack, sellBackCopy } from "../store/store.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
+import { logWelcomeStats } from "./welcome-stats.server";
 
 const DAY = 864e5;
 const ACTIVE_KINDS = ["TOPUP", "PACK", "SINGLE", "BUYBACK", "SHIPPING", "REWARD", "SUBSCRIPTION", "GIFT", "BUYLIST"];
@@ -77,6 +78,10 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startWelcomeExpiryClock(deps: () => EmailDeps) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_WELCOME_EXPIRY === "off") return;
-  timer = setInterval(() => void runWelcomeExpiry(deps()).catch(() => console.error("Cardbit Welcome Pack expiry will retry.")), 60 * 60_000);
+  timer = setInterval(() => {
+    void runWelcomeExpiry(deps()).catch(() => console.error("Cardbit Welcome Pack expiry will retry."));
+    void logWelcomeStats(deps().db); // cost watch (Trevor, Dec 5 2026)
+  }, 60 * 60_000);
   timer.unref();
+  setTimeout(() => void logWelcomeStats(deps().db), 90_000).unref();
 }

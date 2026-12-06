@@ -389,15 +389,16 @@
     const wp = s?.account?.welcomePack;
     // Home and the pack shelf only, so a pack page still opens on the pack itself.
     const shelf = /^\/(packs\/?)?$/.test(location.pathname);
-    if (!root || !wp || !shelf) { old?.remove(); return; }
+    if (!root || !wp || !shelf || hidden()) { old?.remove(); return; }
     const main = root.querySelector('#cb-stage');
     if (!main || old) return;
     const box = document.createElement('section');
     box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
     box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
-      '<p>Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
+      '<p>Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
       '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
-      '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>';
+      '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>' +
+      '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
     main.prepend(box);
   }
   /* ---------- Spin For Your Free Pack (Trevor, Dec 5 2026: "It should be a spinner when someone signs up") ----------
@@ -412,6 +413,11 @@
   const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
+  // The banner's X hides the banner and stops the window opening by itself on this account (Dec 5 2026). The free pack
+  // still waits under the account menu (Free Pack) until it's claimed.
+  const hideKey = () => 'cardbit:welcome-hidden:' + (window.CardbitSiteSession?.id || '');
+  // Saved on the account (server: welcomeHiddenAt), so it holds on every device; the local copy covers the moment before the state reloads.
+  const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
 
   function closeSpin(go) {
@@ -424,6 +430,7 @@
     d.remove();
     document.documentElement.classList.remove('cbws-lock');
     if (go) window.CardbitStoreContext?.go?.(go);
+    else if (d._dirty) window.CardbitStoreContext?.refresh?.();
     else window.CardbitStoreContext?.render?.();
   }
 
@@ -444,11 +451,12 @@
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
       '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
       '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
-      '<div class="cbws-ts" data-cbws-ts></div>' +
+      '<div class="cbws-ts" data-cbws-ts></div>' + gateHtml(s) +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
-      '<p class="cbws-fine">One Free Pack per Person. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>';
+      '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>';
     (store() || document.body).append(d);
+    gateMode(d, needsOf(s));
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
     buildReel(d);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
@@ -461,8 +469,64 @@
       d._ro.observe(d.querySelector('.cbws-win'));
     }
     document.documentElement.classList.add('cbws-lock');
-    d.querySelector('[data-cbws=spin]')?.focus({ preventScroll: true });
+    (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
     botCheck(d);
+  }
+
+  /* Trevor, Dec 5 2026 7:25 PM CT: the free pack is locked behind Cardbit email news + text alerts sign-up. The server
+   * enforces it ("welcome-open" refuses with welcome_signup); this step collects both consents first, through the same
+   * /api/welcome actions and wording as Welcome Rewards (boxes start unchecked; consent is not a condition of purchase). */
+  const SMS_LEGAL = 'Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase. US numbers only. See our <a href="/policies#sms-terms" target="_blank" rel="noopener">Text Message Terms</a> and <a href="/policies#privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.';
+  const needsOf = s => { const n = s?.account?.welcomePack?.needs || {}; return { email: !!n.email, sms: !!n.sms }; };
+  function gateHtml(s) {
+    const n = needsOf(s);
+    if (!n.email && !n.sms) return '';
+    return '<form class="cbws-gate" data-cbws-gate novalidate><p class="cbws-gate-h">Join Cardbit News to Unlock Your Spin</p>' +
+      (n.email ? '<label class="cbws-opt"><input type="checkbox" name="email"><span><b>Email News</b>Email Me Cardbit News and Offers' + (s?.account?.email ? '. Sent to ' + esc(s.account.email) : '') + '.</span></label>' : '') +
+      (n.sms ? '<div class="cbws-opt cbws-opt-sms"><label><input type="checkbox" name="sms"><span><b>Text Alerts</b>I Agree to Recurring Automated Marketing Texts from Cardbit at This Number.</span></label>' +
+        '<label class="cbws-sr" for="cbws-phone">Mobile Number</label><input id="cbws-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Mobile Number (555) 555-0123">' +
+        '<p class="cbws-legal">' + SMS_LEGAL + '</p></div>' : '') +
+      '</form>';
+  }
+  function gateMode(d, n) {
+    const on = n.email || n.sms, btn = d.querySelector('[data-cbws=spin]');
+    d.classList.toggle('is-gate', on);
+    if (btn) btn.textContent = on ? (n.email && n.sms ? 'Join & Unlock My Spin' : 'Unlock My Spin') : 'Spin';
+    if (!on) d.querySelector('[data-cbws-gate]')?.remove();
+  }
+  async function welcomePost(payload) {
+    let res, data;
+    try { res = await fetch('/api/welcome', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) }); }
+    catch { throw new Error('Cardbit Could Not Be Reached. Check Your Connection and Try Again.'); }
+    try { data = await res.json(); } catch { data = {}; }
+    if (!res.ok || data.error) throw new Error(data.error || 'That Didn’t Save. Please Try Again.');
+    return data;
+  }
+  async function unlock(d) {
+    const f = d.querySelector('[data-cbws-gate]'), err = d.querySelector('[data-cbws-err]'), btn = d.querySelector('[data-cbws=spin]');
+    if (!f || d.dataset.busy === '1') return;
+    const em = f.querySelector('[name=email]'), sm = f.querySelector('[name=sms]'), ph = f.querySelector('[name=phone]');
+    const phone = String(ph?.value || '').trim();
+    err.textContent = '';
+    if (em && !em.checked) { err.textContent = 'Check the Email News Box to Unlock Your Spin.'; em.focus(); return; }
+    if (sm && !sm.checked) { err.textContent = 'Check the Text Alerts Box to Unlock Your Spin.'; sm.focus(); return; }
+    if (sm && !phone) { err.textContent = 'Enter Your Mobile Number for Text Alerts.'; ph.focus(); return; }
+    d.dataset.busy = '1'; btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
+    let added = 0;
+    try {
+      if (em) { const r = await welcomePost({ action: 'email', consent: true }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); em.closest('.cbws-opt')?.remove(); }
+      if (sm) { const r = await welcomePost({ action: 'sms', consent: true, phone }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); }
+    } catch (x) {
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = label; err.textContent = x.message; return;
+    }
+    d.dataset.busy = '0'; btn.disabled = false;
+    const s = liveState(); if (s?.account?.welcomePack) s.account.welcomePack.needs = { email: false, sms: false };
+    gateMode(d, { email: false, sms: false });
+    const got = d.querySelector('[data-cbws-got]');
+    if (got) got.innerHTML = added ? 'You’re In! <b>+' + added.toLocaleString('en-US') + ' Bonus Cardbits</b> Added. Now Spin!' : 'You’re In! Now Spin!';
+    requestAnimationFrame(() => placeReel(d));
+    btn.focus({ preventScroll: true });
+    d._dirty = true; // balance changed: refresh the page state when the window closes (a refresh now would redraw under it)
   }
 
   // Cloudflare Turnstile bot check (server: SITE_TURNSTILE_*). Usually invisible; it asks for a click only when unsure.
@@ -538,6 +602,8 @@
 
   async function spin(d) {
     if (d.dataset.busy === '1' || d._done) return;
+    if (d.classList.contains('is-gate')) { unlock(d); return; }
+    const gotLine = d.querySelector('[data-cbws-got]'); if (gotLine) gotLine.textContent = '';
     const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
@@ -573,6 +639,7 @@
       d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d);
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
+      if (code === 'welcome_signup') { closeSpin(); window.CardbitStoreContext?.refresh?.(); return; }
       if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }
       return;
     }
@@ -630,6 +697,20 @@
 
   document.addEventListener('click', e => {
     if (e.target.closest?.('[data-cbw-open]')) { e.preventDefault(); openSpin(); return; }
+    if (e.target.closest?.('a[href="/packs?free-pack=1"]') && liveState()?.account?.welcomePack && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault(); e.stopPropagation();
+      document.querySelector('.cbb-panel [data-cbb-close]')?.click();
+      setTimeout(openSpin, 50); return;
+    }
+    if (e.target.closest?.('[data-cbw-hide]')) {
+      e.preventDefault();
+      try { localStorage.setItem(hideKey(), String(Date.now())); } catch {}
+      const wp = liveState()?.account?.welcomePack; if (wp) wp.hidden = true;
+      fetch('/api/welcome', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'hide-pack' }) }).catch(() => {});
+      const box = document.querySelector('[data-cbw-pack]');
+      if (box) { box.innerHTML = '<p class="cbw-pack-gone" role="status">Hidden. Your Free Pack Still Waits in Your Account Menu Under <b>Free Pack</b>.</p>'; setTimeout(() => box.remove(), 5000); }
+      return;
+    }
     const a = e.target.closest?.('[data-cbws]'); if (!a || !spinDlg) return;
     const k = a.dataset.cbws;
     if (k === 'spin') spin(spinDlg);
@@ -645,6 +726,9 @@
     clearTimeout(autoTimer);
     const s = liveState();
     if (!s?.account?.welcomePack || spinDlg) return;
+    // Opened from the account menu's Free Pack link (works even after the banner's X).
+    if (/[?&]free-pack=1\b/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} if (!document.querySelector('dialog[open]')) { openSpin(); return; } }
+    if (hidden()) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
@@ -653,7 +737,7 @@
     openSpin();
   }
   let autoArmed = false;
-  window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, 3800); } });
+  window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));
 
   window.CardbitMultiPack = {

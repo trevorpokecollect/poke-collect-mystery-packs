@@ -944,6 +944,9 @@
     let view;
     try { const r = await fetch('/api/welcome', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }); if (!r.ok) return; view = await r.json(); } catch { return; }
     if (!view?.enabled || !view.signedIn || dlg) return;
+    // The free Welcome Pack spin asks for the same sign-ups (Dec 5 2026), so don't ask twice.
+    const wp = window.CardbitStoreContext?.state?.()?.account?.welcomePack;
+    if (wp?.needs && (wp.needs.email || wp.needs.sms)) return;
     const email = claimable(view.email), sms = claimable(view.sms);
     if (!email && !sms) return;
     local.set(CLAIM_SEEN_KEY + id, Date.now());
