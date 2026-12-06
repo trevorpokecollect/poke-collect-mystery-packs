@@ -30,4 +30,12 @@ def unlocks():
 <div style="display:flex;align-items:center;gap:10px">{ICON["lock"]}<span class="o" style="font-size:29px;line-height:1.1">Your First Top-Up Also Unlocks</span></div>
 <div style="display:flex;flex-wrap:wrap">{it(chat,"Chat")}{it(ICON["swap"],"Trades")}{it(ICON["gift"],"Spark Shop<br>Cards")}{it(star,"Mission &amp;<br>Badge Rewards")}</div>
 </div></div>''')
-hero(); unlocks(); button('co2-btn','Finish My Top-Up: +20% Bonus')
+#hero(); unlocks(); button('co2-btn','Finish My Top-Up: +20% Bonus')
+
+def body():
+    shot('co2-body',158,'''<div style="padding:22px 32px 10px;font-size:21px;line-height:31px;color:#e8f1f2">You started your first Cardbits top-up on cardbit.com but it didn&rsquo;t go through. Finish it now and your first top-up gets <b class="o" style="color:#00e6e1">+20% bonus Cardbits</b> on any amount, with no cap. Everything lands in your account the moment you pay.</div>''')
+def note():
+    shot('co2-note',84,'''<div style="padding:4px 32px 10px;font-size:18px;line-height:27px;color:#b4c4c6;text-align:center">Missions, badges and Pok&eacute;dex progress keep counting before you top up. Your first top-up unlocks the rewards you&rsquo;ve already earned.</div>''')
+def reply():
+    shot('co2-reply',104,'''<div style="padding:8px 32px 10px;font-size:18px;line-height:27px;color:#b4c4c6">Card declined or checkout froze? Just reply to this email and we&rsquo;ll sort it out. If you already finished, thank you, and you can ignore this one.</div>''')
+body(); note(); reply()
