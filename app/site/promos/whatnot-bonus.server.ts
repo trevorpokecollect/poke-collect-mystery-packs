@@ -10,6 +10,7 @@
 //
 // Rules:
 // - One claim per Cardbit account, per Whatnot username and per order number (unique keys, kept after a denial).
+// - One 10-digit Whatnot order number placed after launch (whatnotMinOrder), checked when the claim is sent.
 // - 18+, US only, not in an excluded state (the state they pick and, when known, the request's connection).
 // - A denied claim can be fixed and sent again, up to MAX_ATTEMPTS in total.
 // - Approving credits promotional Cardbits (ledger kind BONUS, ref promo:whatnot) exactly once per claim. Never paid funds.
@@ -24,6 +25,21 @@ export const MAX_ATTEMPTS = 3;
 /** On unless SITE_WHATNOT_BONUS=off (hides the claim form and stops new claims; staff can still review). */
 export const whatnotBonusOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_WHATNOT_BONUS !== "off";
 export const LEDGER_REF = "promo:whatnot";
+/**
+ * Whatnot order numbers are 10 digits and count up over time (about 1,621.8M on Dec 4 2026, 1,625.2M on Dec 6), so a
+ * number below this floor was placed before the bonus launched (Dec 4 2026 ~9:20 PM CT). Trevor, Dec 6 2026: most
+ * denied claims were old orders or made-up numbers; reject those at the form. SITE_WHATNOT_MIN_ORDER overrides.
+ */
+export const WHATNOT_MIN_ORDER_DEFAULT = 1_621_500_000;
+export const whatnotMinOrder = (env: NodeJS.ProcessEnv = process.env) => {
+  const n = Number(env.SITE_WHATNOT_MIN_ORDER);
+  return Number.isSafeInteger(n) && n > 0 ? n : WHATNOT_MIN_ORDER_DEFAULT;
+};
+/** "Order #1625180811" → "1625180811"; anything that isn't exactly one 10-digit number → null. */
+export function whatnotOrderDigits(raw: unknown) {
+  const digits = String(raw ?? "").replace(/^\s*(order)?\s*#?\s*/i, "").replace(/[\s-]/g, "");
+  return /^\d{10}$/.test(digits) ? digits : null;
+}
 const TZ = "America/Chicago";
 
 export class WhatnotClaimError extends Error {
@@ -97,11 +113,16 @@ export async function submitClaim(
   if (customer.signupMethod === "demo") throw new WhatnotClaimError("Demo Accounts Can't Claim Bonuses.", 403);
 
   const username = cleanUsername(input.username);
-  const orderNumber = cleanOrder(input.orderNumber);
+  const typedOrder = cleanOrder(input.orderNumber);
+  const orderDigits = whatnotOrderDigits(typedOrder);
+  const orderNumber = orderDigits ?? typedOrder;
   const orderKey = orderKeyOf(orderNumber);
   const state = String(input.state ?? "").trim().toUpperCase();
   if (!usernameOk(username)) throw new WhatnotClaimError("Enter Your Whatnot Username (Letters, Numbers, Dots, Dashes or Underscores).", 400, "username");
   if (orderKey.length < 4) throw new WhatnotClaimError("Enter the Order Number From Your Whatnot Purchase.", 400, "order");
+  if (!orderDigits) throw new WhatnotClaimError("Enter One Whatnot Order Number: the 10 Digits After \"Order #\" in Your Order Details.", 400, "order");
+  if (Number(orderDigits) < whatnotMinOrder(opts.env))
+    throw new WhatnotClaimError("That Order Was Placed Before the Whatnot Welcome Bonus Started on December 4, 2026. Only a New Purchase From Poke-Collect's Whatnot Shop Counts.", 422, "order");
   if (!US_STATES.has(state)) throw new WhatnotClaimError("Choose Your State.", 400, "state");
   if (!allowedState(state)) throw new WhatnotClaimError(`Cardbit Bonuses Aren't Available in ${state}. They're Open to US Collectors Outside ${EXCLUDED_STATES.join(", ")}.`, 403, "state");
 

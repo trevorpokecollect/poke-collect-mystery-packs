@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, billClaims, cleanUsername, denyClaim, listClaims, myClaim, orderKeyOf, submitClaim,
+  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, billClaims, cleanUsername, denyClaim, whatnotOrderDigits, whatnotMinOrder, listClaims, myClaim, orderKeyOf, submitClaim,
 } from "./whatnot-bonus.server";
 import { partnersPage } from "../partners.server";
 import { MISSIONS, claimMission, missionsView } from "../engage/missions.server";
@@ -15,6 +15,21 @@ describe("whatnot bonus input", () => {
   it("cleans usernames and order numbers", () => {
     expect(cleanUsername("  @@Poke_Fan.22 ")).toBe("Poke_Fan.22");
     expect(orderKeyOf("#ab-1234 5678")).toBe("AB12345678");
+  });
+  it("takes one 10-digit Whatnot order number placed after launch", async () => {
+    expect(whatnotOrderDigits("Order #1625180811")).toBe("1625180811");
+    expect(whatnotOrderDigits(" #1625-180 811 ")).toBe("1625180811");
+    expect(whatnotOrderDigits("889767940")).toBeNull(); // old 9-digit order
+    expect(whatnotOrderDigits("1522369426, 1522133733")).toBeNull(); // several orders pasted
+    expect(whatnotOrderDigits("9300120762602613057488")).toBeNull();
+    expect(whatnotMinOrder({})).toBe(1_621_500_000);
+    expect(whatnotMinOrder({ SITE_WHATNOT_MIN_ORDER: "1622000000" })).toBe(1_622_000_000);
+    const nodb = {} as never; // the order checks run before any database call
+    const c = { id: "x", frozenAt: null, closedAt: null, signupMethod: "email" };
+    const base = { username: "newbuyer", state: "AL", age: "on" };
+    await expect(submitClaim(nodb, c, { ...base, orderNumber: "WN-100200" })).rejects.toThrow(/10 Digits/);
+    await expect(submitClaim(nodb, c, { ...base, orderNumber: "1620955775" })).rejects.toThrow(/Before the Whatnot Welcome Bonus Started/);
+    await expect(submitClaim(nodb, c, { ...base, orderNumber: "1522202964" }, { env: {} })).rejects.toMatchObject({ field: "order", status: 422 });
   });
   it("shows on Partners, as a mission, and in Ask Latch facts", () => {
     const html = partnersPage();
@@ -33,7 +48,7 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
   let b = "";
   const cust = (id: string) => ({ id, frozenAt: null, closedAt: null, signupMethod: "email" });
   const balance = async (id: string) => (await db.siteWallet.findUnique({ where: { customerId: id } }))?.balance ?? 0;
-  const good = { username: "@CardFan_1", orderNumber: "WN-100200", state: "AL", age: "on" };
+  const good = { username: "@CardFan_1", orderNumber: "1625100200", state: "AL", age: "on" };
 
   beforeAll(async () => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
@@ -67,7 +82,7 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
     expect(again.replay).toBe(true);
     expect(await balance(a)).toBe(2000);
     expect((await myClaim(db, a))?.status).toBe("APPROVED");
-    await expect(submitClaim(db, cust(a), { ...good, username: "other", orderNumber: "WN-9999" })).rejects.toThrow(/already received/i);
+    await expect(submitClaim(db, cust(a), { ...good, username: "other", orderNumber: "1625109999" })).rejects.toThrow(/already received/i);
     // Mission completes from the approved claim
     const v = await missionsView(db, a);
     expect(v.missions.find((m) => m.id === "whatnot-bonus")?.state).toBe("ready");
@@ -76,8 +91,8 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
 
   it("blocks a second account using the same Whatnot username or order number", async () => {
     await submitClaim(db, cust(a), good);
-    await expect(submitClaim(db, cust(b), { ...good, username: "cardfan_1", orderNumber: "OTHER-1" })).rejects.toThrow(/username has already been used/i);
-    await expect(submitClaim(db, cust(b), { ...good, username: "someoneelse", orderNumber: "wn 100200" })).rejects.toThrow(/order number has already been used/i);
+    await expect(submitClaim(db, cust(b), { ...good, username: "cardfan_1", orderNumber: "1625100001" })).rejects.toThrow(/username has already been used/i);
+    await expect(submitClaim(db, cust(b), { ...good, username: "someoneelse", orderNumber: "Order #1625100200" })).rejects.toThrow(/order number has already been used/i);
     await expect(submitClaim(db, cust(a), good)).rejects.toThrow(/already waiting/i);
   });
 
@@ -103,12 +118,12 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
     const notice = await db.siteNotice.findFirst({ where: { customerId: a } });
     expect(notice?.body).toContain("No Poke-Collect order");
     for (let i = 2; i <= MAX_ATTEMPTS; i++) {
-      const r = await submitClaim(db, cust(a), { ...good, orderNumber: "WN-10020" + i });
+      const r = await submitClaim(db, cust(a), { ...good, orderNumber: "162510020" + i });
       expect(r.attempts).toBe(i);
       await denyClaim(db, "s", { id: r.id, reason: "Still not found." });
     }
-    await expect(submitClaim(db, cust(a), { ...good, orderNumber: "WN-777" })).rejects.toThrow(/can't be sent again/i);
-    const b1 = await submitClaim(db, cust(b), { ...good, username: "bee", orderNumber: "B-5555" });
+    await expect(submitClaim(db, cust(a), { ...good, orderNumber: "1625100777" })).rejects.toThrow(/can't be sent again/i);
+    const b1 = await submitClaim(db, cust(b), { ...good, username: "bee", orderNumber: "1625105555" });
     await approveClaim(db, "s", { id: b1.id });
     await expect(denyClaim(db, "s", { id: b1.id, reason: "oops" })).rejects.toThrow(/Adjust Balance/);
   });
@@ -122,14 +137,14 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
 
   it("lists the queue with counts and approvals per month", async () => {
     const c1 = await submitClaim(db, cust(a), good);
-    await submitClaim(db, cust(b), { ...good, username: "bee", orderNumber: "B-5555" });
+    await submitClaim(db, cust(b), { ...good, username: "bee", orderNumber: "1625105555" });
     await approveClaim(db, "cardbroker:trevor@x.com", { id: c1.id }, new Date("2026-12-05T18:00:00Z"));
     const pending = await listClaims(db, { view: "pending" });
     expect(pending.claims.map((c) => c.username)).toEqual(["bee"]);
     expect(pending.claims[0].customer?.email).toBe("wn-b@example.com");
     expect(pending.counts).toMatchObject({ pending: 1, approved: 1, denied: 0, bitsGiven: 2000, approvedByMonth: [{ month: "2026-12", approved: 1 }] });
     expect((await listClaims(db, { view: "all", q: "@CARDFAN" })).claims).toHaveLength(1);
-    expect((await listClaims(db, { view: "all", q: "b-5555" })).claims[0].username).toBe("bee");
+    expect((await listClaims(db, { view: "all", q: "05555" })).claims[0].username).toBe("bee");
     // Bill feed: approved claims only, Central day and month of approval (Dec 5 18:00 UTC = Dec 5 noon CT).
     const bill = await billClaims(db);
     expect(bill.claims).toHaveLength(1);
