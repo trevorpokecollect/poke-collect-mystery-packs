@@ -20,7 +20,7 @@
     const firstReady = () => firstShip()?.status === 'ready';
     const holidayShip = () => passShip()?.tier === 'holiday';
     const usd = c => '$' + (Math.ceil(Number(c) || 0) / 100).toFixed(2).replace(/\.00$/, '');
-    const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+'Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
+    const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
     const fee = (n, v) => freeShip(n, v) || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
