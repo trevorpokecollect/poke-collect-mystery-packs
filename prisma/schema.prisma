@@ -1359,6 +1359,7 @@ model SiteCustomer {
   usernameLocked  Boolean   @default(false)
   friendRequests  Boolean   @default(true) // false = nobody can send this customer friend requests
   vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
+  welcomeHiddenAt DateTime? // free Welcome Pack banner dismissed: no banner or auto spin popup (Account menu still has Free Pack)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

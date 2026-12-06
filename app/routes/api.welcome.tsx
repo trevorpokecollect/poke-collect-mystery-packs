@@ -1,5 +1,5 @@
 // GET/POST /api/welcome: Welcome Rewards for the signed-in site customer (app/site/promos/promos.server.ts).
-// POST {action:"email", consent:true} | {action:"sms", phone, consent:true} | {action:"leave", channel}
+// POST {action:"email", consent:true} | {action:"sms", phone, consent:true} | {action:"leave", channel} | {action:"hide-pack"}
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { clientIp, currentCustomer } from "../site/core/auth.server";
@@ -34,6 +34,10 @@ export async function action({ request }: ActionFunctionArgs) {
     } else if (input?.action === "sms") {
       const r = await requestSms(db, customer, input.phone, input.consent, ctx);
       message = r.credited ? r.credited + " Cardbits Added to Your Wallet. Our Text Line Opens Soon." : "Text Alerts Number Saved. Our Text Line Opens Soon.";
+    } else if (input?.action === "hide-pack") {
+      // Free Welcome Pack banner X (Trevor, Dec 5 2026): stop the banner and the auto-opening spin on every device.
+      await db.siteCustomer.update({ where: { id: customer.id }, data: { welcomeHiddenAt: new Date() } });
+      return json({ ok: true });
     } else if (input?.action === "leave") {
       await leave(db, customer, input.channel);
       message = "Preference Turned Off. You Keep Your Earned Cardbits.";

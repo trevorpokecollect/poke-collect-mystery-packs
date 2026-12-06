@@ -389,7 +389,7 @@
     const wp = s?.account?.welcomePack;
     // Home and the pack shelf only, so a pack page still opens on the pack itself.
     const shelf = /^\/(packs\/?)?$/.test(location.pathname);
-    if (!root || !wp || !shelf) { old?.remove(); return; }
+    if (!root || !wp || !shelf || hidden()) { old?.remove(); return; }
     const main = root.querySelector('#cb-stage');
     if (!main || old) return;
     const box = document.createElement('section');
@@ -397,7 +397,8 @@
     box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
       '<p>Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
       '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
-      '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>';
+      '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>' +
+      '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
     main.prepend(box);
   }
   /* ---------- Spin For Your Free Pack (Trevor, Dec 5 2026: "It should be a spinner when someone signs up") ----------
@@ -412,6 +413,11 @@
   const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
+  // The banner's X hides the banner and stops the window opening by itself on this account (Dec 5 2026). The free pack
+  // still waits under the account menu (Free Pack) until it's claimed.
+  const hideKey = () => 'cardbit:welcome-hidden:' + (window.CardbitSiteSession?.id || '');
+  // Saved on the account (server: welcomeHiddenAt), so it holds on every device; the local copy covers the moment before the state reloads.
+  const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
 
   function closeSpin(go) {
@@ -682,6 +688,20 @@
 
   document.addEventListener('click', e => {
     if (e.target.closest?.('[data-cbw-open]')) { e.preventDefault(); openSpin(); return; }
+    if (e.target.closest?.('a[href="/packs?free-pack=1"]') && liveState()?.account?.welcomePack && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault(); e.stopPropagation();
+      document.querySelector('.cbb-panel [data-cbb-close]')?.click();
+      setTimeout(openSpin, 50); return;
+    }
+    if (e.target.closest?.('[data-cbw-hide]')) {
+      e.preventDefault();
+      try { localStorage.setItem(hideKey(), String(Date.now())); } catch {}
+      const wp = liveState()?.account?.welcomePack; if (wp) wp.hidden = true;
+      fetch('/api/welcome', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'hide-pack' }) }).catch(() => {});
+      const box = document.querySelector('[data-cbw-pack]');
+      if (box) { box.innerHTML = '<p class="cbw-pack-gone" role="status">Hidden. Your Free Pack Still Waits in Your Account Menu Under <b>Free Pack</b>.</p>'; setTimeout(() => box.remove(), 5000); }
+      return;
+    }
     const a = e.target.closest?.('[data-cbws]'); if (!a || !spinDlg) return;
     const k = a.dataset.cbws;
     if (k === 'spin') spin(spinDlg);
@@ -697,6 +717,9 @@
     clearTimeout(autoTimer);
     const s = liveState();
     if (!s?.account?.welcomePack || spinDlg) return;
+    // Opened from the account menu's Free Pack link (works even after the banner's X).
+    if (/[?&]free-pack=1\b/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} if (!document.querySelector('dialog[open]')) { openSpin(); return; } }
+    if (hidden()) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
@@ -705,7 +728,7 @@
     openSpin();
   }
   let autoArmed = false;
-  window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, 3800); } });
+  window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));
 
   window.CardbitMultiPack = {

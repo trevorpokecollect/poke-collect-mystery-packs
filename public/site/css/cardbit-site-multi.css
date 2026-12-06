@@ -119,7 +119,7 @@
 #cardbit-store .cbm-guarantee b { color:#5ff0f2; margin-right:4px; }
 #cardbit-store .cbm-guarantee a { color:#bfd6d7; }
 /* Free Welcome Pack banner (Dec 5 2026, preview) */
-#cardbit-store .cbw-pack { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; max-width:1180px; margin:16px auto 0; padding:16px 20px; border-radius:16px; background:linear-gradient(120deg,#0d2a2c,#122437); border:1px solid #1f6f73; }
+#cardbit-store .cbw-pack { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; max-width:1180px; margin:16px auto 0; padding:16px 20px; border-radius:16px; background:linear-gradient(120deg,#0d2a2c,#122437); border:1px solid #1f6f73; }
 #cardbit-store .cbw-pack-copy { flex:1 1 320px; }
 #cardbit-store .cbw-pack-kicker { margin:0 0 4px; color:#5ff0f2; font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; }
 #cardbit-store .cbw-pack h2 { margin:0 0 6px; font:800 22px/1.15 'Cardbit Outfit',system-ui,sans-serif; }
@@ -289,3 +289,10 @@ dialog.cbws.is-gate { overflow-y:auto; }
 .cbws-legal a { color:#9fdfe0; }
 .cbws-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 @media (max-width:700px) { .cbws.is-gate .cbws-stage { height:clamp(120px,20vh,190px); } .cbws.is-gate .cbws-h b { font-size:clamp(40px,12vw,60px); } }
+/* Free pack banner X (Dec 5 2026) */
+#cardbit-store .cbw-pack { padding-right:52px; }
+#cardbit-store .cbw-pack-x { position:absolute; top:8px; right:8px; width:36px; height:36px; border:0; border-radius:50%; background:rgba(255,255,255,.07); color:#9fb8ba; font-size:22px; line-height:1; cursor:pointer; }
+#cardbit-store .cbw-pack-x:hover { background:rgba(255,255,255,.14); color:#fff; }
+#cardbit-store .cbw-pack-x:focus-visible { outline:3px solid #00e6e1; outline-offset:2px; }
+#cardbit-store .cbw-pack-gone { margin:0; color:#d7e6e7; font-size:14px; }
+@media (max-width:700px) { #cardbit-store .cbw-pack { padding-right:14px; } #cardbit-store .cbw-pack-copy { padding-right:34px; } }
