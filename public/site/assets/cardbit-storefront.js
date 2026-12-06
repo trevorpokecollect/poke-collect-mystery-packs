@@ -1511,23 +1511,25 @@
       '<h2>Inside This Edition</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
       poolNote + tiles + fullList + (/* SITE */ site() ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
-  /* SITE (Trevor, Dec 6 2026): Top Chase spot on one-card pack pages: the highest Card Shop price card still in the
-     pool, plus the live chance that the card you pull is worth 2x+ the pack price ("Pack Value"). Not on multi-card
-     packs (Booster). The chance adds up each remaining copy's exact pull chance, the same numbers the pool page shows. */
+  /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card
+     still in the pool, its multiplier of the pack price ("6.2x Pack Value"), and the live chance that the card you pull
+     is worth 2x+ the pack price. Not on multi-card packs (Booster). The chance adds up each remaining copy's exact pull
+     chance, the same numbers the pool page shows. */
   function topChaseSpot(pack, rows) {
-    if (!(pack.cardsPerPack === 1) || !(pack.remaining > 0) || !rows?.length) return '';
+    if (!(pack.cardsPerPack === 1) || !(pack.remaining > 0) || !rows?.length || !(pack.priceBits > 0)) return '';
     const top = rows.reduce((best, c) => (poolValue(c) ?? -1) > (poolValue(best) ?? -1) ? c : best, rows[0]);
     const value = poolValue(top);
     if (!(value > 0)) return '';
+    const mult = Math.floor((value / pack.priceBits) * 10) / 10;
     const twice = 2 * pack.priceBits;
     const chance = (pack.cards || []).reduce((sum, c) => sum + ((poolValue(c) ?? 0) >= twice && Number.isFinite(c.chanceInPack) ? c.chanceInPack : 0), 0);
     const pct = chance > 0 ? chanceText(chance) : null;
-    const sell = cardBuyback(top).amount;
-    return '<section class="cb-topchase" aria-labelledby="cb-topchase-title">' + link(printingRoute(top), frontScan(top), 'cb-topchase-art', 'aria-hidden="true" tabindex="-1"') +
-      '<div class="cb-topchase-copy"><p class="cb-topchase-kicker" id="cb-topchase-title">Top Chase</p><h2>' + link(printingRoute(top), esc(displayName(top))) + '</h2>' +
-      '<p class="cb-topchase-value"><b>' + money(value) + '</b>' + (Number.isSafeInteger(sell) && sell > 0 && sell !== value ? '<small>Sell Back ' + number(sell) + '</small>' : '') + '</p>' +
-      (pct ? '<p class="cb-topchase-pill">' + esc(pct) + ' Chance of 2x+ Pack Value</p><p class="cb-topchase-note">2x+ means a card worth ' + number(twice) + '+ Cardbits. Odds update as cards are pulled.</p>' : '') +
-      '</div></section>';
+    return link(printingRoute(top), '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
+      '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase</span><span class="cb-topchase-name">' + esc(displayName(top)) + '</span></span>' +
+      '<span class="cb-topchase-value">' + money(value) + '</span>' +
+      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x Pack Value</span>' : '') +
+      (pct ? '<span class="cb-topchase-odds" title="Chance the card you pull is worth ' + number(twice) + '+ Cardbits">' + esc(pct) + ' Chance of 2x+</span>' : ''),
+      'cb-topchase', 'aria-label="' + esc('Top Chase: ' + displayName(top) + ', ' + number(value) + ' Cardbits' + (mult >= 1 ? ', ' + mult.toFixed(1) + 'x the pack price' : '') + (pct ? ', ' + pct + ' chance of a card worth 2x or more' : '')) + '"');
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [
