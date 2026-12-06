@@ -312,6 +312,7 @@
       '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card</span></button>' +
       '<div class="cbs-card" data-cbs-card-wrap hidden><div data-cbs-card></div></div>' +
       '<button type="button" class="cb-primary cbx-wide cbs-card-pay" data-cbs-pay hidden disabled>' + LOCK + '<span data-cbs-pay-label>Pay</span></button>' +
+      '<button type="button" class="cb-primary cbx-wide cbs-retry" data-cbx="sheet-retry" hidden>Try Again</button>' +
       '<a class="cb-primary cbx-wide cbs-redirect" data-cbs-redirect hidden href="#">' + LOCK + '<span>Continue to Secure Checkout</span></a>' +
       '<div class="cbs-wait" data-cbs-wait><span class="cbx-spin" aria-hidden="true"></span><span data-cbs-wait-text>Loading Secure Checkout…</span></div></div>' +
       '<p class="cbs-links"><a href="/redeem">Redeem a Gift Card</a><span aria-hidden="true">·</span><a href="/gift-cards">Give a Gift Card</a><span aria-hidden="true">·</span><a href="/cardbits">Balance History</a></p>',
@@ -386,7 +387,9 @@
     if (cardShown && S.ctrl) S.ctrl.showCard();
     d.classList.toggle('cbs-is-card', cardShown);
     d.classList.toggle('cbs-has-wallet', hasWallet);
-    q('[data-cbs-card-wrap]').hidden = !cardShown || !!S.redirect;
+    // Checkout didn't start (server or Stripe error): no endless "Loading" card form, just Try Again.
+    const failed = !S.loading && !S.ctrl && !S.redirect && !S.waitingForAmount;
+    q('[data-cbs-card-wrap]').hidden = !cardShown || !!S.redirect || failed;
     // billing
     const name = STATE_NAME[S.state] || S.state;
     const taxed = TAX_STATES.includes(S.state);
@@ -406,9 +409,10 @@
     area.classList.toggle('is-blocked', blocked && !S.redirect);
     q('[data-cbs-express]').hidden = !hasWallet || !!S.redirect;
     q('[data-cbs-or]').hidden = !hasWallet || cardShown || !!S.redirect;
-    q('.cbs-card-open').hidden = cardShown || !!S.redirect;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed;
+    q('[data-cbx=sheet-retry]').hidden = !failed;
     const pay = q('[data-cbs-pay]');
-    pay.hidden = !cardShown || !!S.redirect;
+    pay.hidden = !cardShown || !!S.redirect || failed;
     q('[data-cbs-pay-label]').textContent = ok ? 'Pay ' + (tax ? '$' + (total / 100).toFixed(2) : usd(total)) + (S.pack ? ' & Open' : '') : 'Pay';
     const redir = q('[data-cbs-redirect]');
     redir.hidden = !S.redirect; if (S.redirect) redir.href = S.redirect;
@@ -846,6 +850,7 @@
       else if (act === 'preset' && sheetOpen()) { e.preventDefault(); if (!busy) { S.fresh = true; setAmount(Number(t.dataset.bits), ''); } }
       else if (act === 'key' && sheetOpen()) { e.preventDefault(); if (!busy) keypad(t.dataset.key); }
       else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy) { if (S.keypad) keypad('done'); else { S.keypad = true; S.fresh = true; render(); } } }
+      else if (act === 'sheet-retry' && sheetOpen()) { e.preventDefault(); if (!busy) { setError(''); startCheckout(); } }
       else if (act === 'card-open' && sheetOpen()) { e.preventDefault(); if (!busy) { S.cardOpen = true; render(); S.dlg.querySelector('[data-cbs-card-wrap]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
       else if (act === 'promo-toggle' && sheetOpen()) { e.preventDefault(); S.promoOpen = !S.promoOpen; S.promoError = ''; render(); if (S.promoOpen) S.dlg.querySelector('#cbs-promo')?.focus(); }
       else if (act === 'state-change' && sheetOpen()) { e.preventDefault(); S.stateOpen = true; render(); S.dlg.querySelector('#cbs-state')?.focus(); }
