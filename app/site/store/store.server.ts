@@ -24,7 +24,7 @@ import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
 import { holidayForOpening } from "../promos/holiday.server";
-import { pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
+import { cleanBrowserId, pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
@@ -304,6 +304,8 @@ export type StoreAction = {
   quantity?: number;
   /** F8 exchange: the Card Shop price the collector confirmed for the single they get. */
   price?: number;
+  /** Free Welcome Pack: the spin window's browser id (one per browser, Dec 6 2026). */
+  browser?: string;
 };
 
 type Result = Record<string, unknown>;
@@ -545,11 +547,12 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         result = { openingIds: openings.map((o) => o.openingId), sealed: a.openLater === true, total, openings };
       } else if (a.action === "welcome-open") {
         // Free Welcome Pack (Dec 5 2026, preview): one per person, a real draw from the named pack's live pool, price 0.
-        const block = await welcomeBlock(tx, customer.id);
+        const browserId = cleanBrowserId(a.browser);
+        const block = await welcomeBlock(tx, customer.id, process.env, browserId);
         if (block === "off") throw new StoreError("not_found", "This offer is unavailable.", 404);
         if (block === "signup") throw new StoreError("welcome_signup", "Join Cardbit Email News and Text Alerts to Spin for Your Free Pack.", 403);
         if (block === "used") throw new StoreError("welcome_used", "You already opened your Welcome Pack.", 409);
-        if (block === "connection") throw new StoreError("welcome_used", "A Welcome Pack was already opened on this internet connection. It’s one per person.", 409);
+        if (block === "browser") throw new StoreError("welcome_used", "A Welcome Pack was already opened on this browser with another account. It’s one per person.", 409);
         // Trevor, Dec 5 2026: a random pack from the whole lineup, averaging about $8 of card value since Dec 6
         // (pickWelcomePack). Only packs that can really be opened are candidates; if one sells out between the pick
         // and the lock, it's left out and the pick is made again over the rest (still weighted to the target).
@@ -568,6 +571,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
         if (!pack) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
+        if (browserId) await tx.siteOpening.update({ where: { id: one.openingId }, data: { welcomeBrowser: browserId } });
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
       } else if (a.action === "reveal") {
         const o = await tx.siteOpening.findFirst({ where: { id: a.id || "", customerId: customer.id } });

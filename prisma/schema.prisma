@@ -1624,7 +1624,10 @@ model SiteOpening {
   reversedBy String?
   reverseReason String?
   createdAt  DateTime @default(now())
+  /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
+  welcomeBrowser String?
   @@index([customerId, createdAt])
+  @@index([welcomeBrowser])
   @@index([revealedAt])
   fair       SiteOpeningFair?
 }
@@ -1888,6 +1891,20 @@ model SiteChatMute {
 
 // Site analytics (app/site/analytics). First-party only: one SiteVisit per browsing session
 // (ends after 30 idle minutes), one SitePageView per page. Read by Card Broker's Analytics tab.
+// Ad spend by week and platform, typed in on Card Broker's Marketing tab (Trevor, Dec 6 2026). The Ad Cohorts card
+// compares each sign-up week's money paid within 7 and 30 days against what was spent on ads that week.
+model SiteAdSpend {
+  id        String   @id @default(cuid())
+  weekStart String // Monday of the week, America/Chicago, "YYYY-MM-DD"
+  platform  String // meta | google | tiktok | other
+  cents     Int
+  note      String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([weekStart, platform])
+}
+
 model SiteVisit {
   id           String    @id @default(cuid())
   visitorId    String // random first-party cookie (cb_vid), not tied to anything else
