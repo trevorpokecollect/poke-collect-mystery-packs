@@ -12,6 +12,7 @@ import {
   cancelShipment,
   fixShipmentCard,
   markShipped,
+  planShipment,
   ratesForShipment,
   shippingQueue,
   ShippingError,
@@ -98,6 +99,9 @@ const planView = (p: ParcelPlan) => ({
   packageId: p.packageId, packageName: p.packageName, auto: p.auto,
   dimensions: { lengthIn: p.parcel.length, widthIn: p.parcel.width, heightIn: p.parcel.height },
   weight: p.weight,
+  // Dec 6 2026: insured value (cents) and adult signature, bought with the label.
+  insuredCents: p.parcel.extras?.insuranceCents ?? null,
+  adultSignature: p.parcel.extras?.adultSignature ?? false,
 });
 
 async function packagesPayload(deps: ShippingDeps) {
@@ -159,7 +163,7 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
         const base = { provider: provider(deps), shipment, ...pk };
         if (shipment.status !== "PAID") return base;
         const choice = choiceFrom(b);
-        const parcelPlan = planView(await planParcel(deps.db, shipment.cardCount, choice));
+        const parcelPlan = planView(await planShipment(deps, shipment, choice));
         if (!b.rates) return { ...base, plan: parcelPlan };
         try {
           const r = await ratesForShipment(deps, shipment.id, choice);

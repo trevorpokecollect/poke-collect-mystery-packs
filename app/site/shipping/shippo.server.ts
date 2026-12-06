@@ -71,6 +71,14 @@ export interface ShippingProvider {
   registerTracking?(carrier: string, trackingNumber: string, metadata: string): Promise<void>;
 }
 
+/** Shippo shipment extras: insurance (declared value) and adult signature (Dec 6 2026). */
+export function shippoExtra(x: NonNullable<Parcel["extras"]>) {
+  return {
+    ...(x.insuranceCents ? { insurance: { amount: (x.insuranceCents / 100).toFixed(2), currency: "USD", content: "Collectible trading cards" } } : {}),
+    ...(x.adultSignature ? { signature_confirmation: "ADULT" } : {}),
+  };
+}
+
 export class ShippoError extends Error {
   constructor(message: string, public status: number, public body?: unknown) {
     super(message);
@@ -149,6 +157,7 @@ export class ShippoClient implements ShippingProvider {
           mass_unit: "oz",
         },
       ],
+      ...(parcel.extras ? { extra: shippoExtra(parcel.extras) } : {}),
       metadata: metadata.slice(0, 100),
       async: false,
     });

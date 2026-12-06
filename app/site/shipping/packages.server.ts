@@ -7,7 +7,7 @@
 // under-declare.
 
 import type { PrismaClient, SiteShipPackage } from "@prisma/client";
-import { parcelFor, type Parcel } from "./policy";
+import { NO_ITEMS, parcelFor, type Parcel, type ShipExtras, type ShipItems } from "./policy";
 
 export const SHIP_SETTINGS_KEY = "cardbit-site:ship-settings";
 export type ShipSettings = { ozPerCard: number; packingOz: number };
@@ -121,17 +121,26 @@ export type ParcelPlan = {
  * The parcel a label is quoted and bought with. Without saved packages it falls back to the
  * built-in sizes in policy.ts so labels still work.
  */
-export async function planParcel(db: Pick<PrismaClient, "siteShipPackage" | "appValue">, cardCount: number, choice: ParcelChoice = {}): Promise<ParcelPlan> {
+export async function planParcel(
+  db: Pick<PrismaClient, "siteShipPackage" | "appValue">,
+  cardCount: number,
+  choice: ParcelChoice = {},
+  items: ShipItems = NO_ITEMS,
+  extras?: ShipExtras,
+): Promise<ParcelPlan> {
   const [packages, settings] = await Promise.all([listPackages(db), getShipSettings(db)]);
+  const hasItems = items.slabs > 0 || items.sealed > 0;
   let pkg: SiteShipPackage | null = null;
   if (choice.packageId) {
     pkg = packages.find((p) => p.id === choice.packageId) ?? null;
     if (!pkg) throw new PackageError("That package isn't available anymore. Pick another.");
-  } else pkg = autoPackage(packages, cardCount);
+  } else if (!hasItems) pkg = autoPackage(packages, cardCount);
+  // Slabs and sealed (Dec 6 2026): saved packages are sized by card count, so auto-pick uses the built-in slab
+  // mailer / box sizes; staff can still pick a saved box by hand.
 
-  const builtIn = parcelFor(cardCount);
+  const builtIn = parcelFor(cardCount, process.env, items);
   const packageOz = pkg ? pkg.weightOz : 0;
-  const cardsOz = settings.ozPerCard * cardCount;
+  const cardsOz = settings.ozPerCard * cardCount + items.itemOz;
   const packingOz = pkg ? settings.packingOz : 0;
   // Built-in sizes already include their own mailer weight.
   const calculatedOz = roundUp(pkg ? packageOz + cardsOz + packingOz : builtIn.weightOz);
@@ -140,6 +149,7 @@ export async function planParcel(db: Pick<PrismaClient, "siteShipPackage" | "app
   const parcel: Parcel = pkg
     ? { length: pkg.lengthIn, width: pkg.widthIn, height: pkg.heightIn, weightOz: totalOz, template: pkg.name }
     : { ...builtIn, weightOz: totalOz };
+  if (extras && (extras.insuranceCents || extras.adultSignature)) parcel.extras = extras;
   return {
     parcel,
     packageId: pkg?.id ?? null,

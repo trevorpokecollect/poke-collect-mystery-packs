@@ -11,6 +11,10 @@ import {
   cardsUntilFree,
   processBy,
   shippingFee,
+  shipExtras,
+  SLAB_OZ,
+  SEALED_OZ,
+  type ShipItems,
   type FeeMethod,
   type ShippingFee,
 } from "./policy";
@@ -405,9 +409,33 @@ export function pickRate(rates: Rate[], services?: string[] | null): Rate | null
   return null;
 }
 
-async function plan(deps: ShippingDeps, cardCount: number, choice?: ParcelChoice) {
+/**
+ * What a shipment holds for the parcel (Dec 6 2026, Holiday Mystery Box): raw cards, slabs and sealed (with their
+ * weights), and its value for insurance (over $250) and adult signature (over $750).
+ */
+export async function shipmentContents(db: ShippingDeps["db"], s: Pick<SiteShipment, "id" | "customerId" | "cardCount">) {
+  const items = await db.siteShipmentItem.findMany({ where: { shipmentId: s.id }, select: { copyId: true } });
+  const ids = items.map((i) => i.copyId);
+  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { kind: true, weightOz: true } }) : [];
+  const slabs = copies.filter((c) => c.kind === "slab");
+  const sealed = copies.filter((c) => c.kind === "sealed");
+  const itemOz = slabs.reduce((n, c) => n + (c.weightOz ?? SLAB_OZ), 0) + sealed.reduce((n, c) => n + (c.weightOz ?? SEALED_OZ), 0);
+  const valueBits = await shipmentValueBits(db, s.customerId, ids);
+  return {
+    cards: Math.max(0, s.cardCount - slabs.length - sealed.length),
+    items: { slabs: slabs.length, sealed: sealed.length, itemOz } satisfies ShipItems,
+    extras: shipExtras(valueBits), // 100 Cardbits = $1, so Cardbits = cents
+  };
+}
+
+export async function planShipment(deps: Pick<ShippingDeps, "db">, s: Pick<SiteShipment, "id" | "customerId" | "cardCount">, choice?: ParcelChoice) {
+  const c = await shipmentContents(deps.db, s);
+  return planParcel(deps.db, c.cards, choice, c.items, c.extras);
+}
+
+async function plan(deps: ShippingDeps, s: Pick<SiteShipment, "id" | "customerId" | "cardCount">, choice?: ParcelChoice) {
   try {
-    return await planParcel(deps.db, cardCount, choice);
+    return await planShipment(deps, s, choice);
   } catch (err) {
     if (err instanceof PackageError) throw new ShippingError(err.message, "BAD_PACKAGE");
     throw err;
@@ -419,7 +447,7 @@ export async function ratesForShipment(deps: ShippingDeps, shipmentId: string, c
   if (!deps.provider) throw new ShippingError("Connect a label provider first.", "PROVIDER_MISSING");
   const s = await deps.db.siteShipment.findUnique({ where: { id: shipmentId } });
   if (!s) throw new ShippingError("Shipment not found.", "NOT_FOUND");
-  const p = await plan(deps, s.cardCount, choice);
+  const p = await plan(deps, s, choice);
   const rates = (await deps.provider.rates(deps.from, s.toAddress as unknown as Address, p.parcel, s.id)).sort(
     (a, b) => a.amountCents - b.amountCents || (a.days ?? 99) - (b.days ?? 99),
   );
@@ -448,7 +476,7 @@ export async function buyLabel(deps: ShippingDeps, shipmentId: string, actor: st
   }
   try {
     const s = await db.siteShipment.findUniqueOrThrow({ where: { id: shipmentId } });
-    const p = await plan(deps, s.cardCount, choice);
+    const p = await plan(deps, s, choice);
     const rates = await deps.provider.rates(deps.from, s.toAddress as unknown as Address, p.parcel, s.id);
     // Rates are re-quoted at purchase; match the staff pick by id, or by carrier+service when the
     // provider issued new rate ids for the same quote.
@@ -469,7 +497,7 @@ export async function buyLabel(deps: ShippingDeps, shipmentId: string, actor: st
           fromStatus: "LABEL_PENDING",
           toStatus: "LABEL_PURCHASED",
           actor,
-          detail: { provider: deps.provider?.name ?? "Shippo", carrier: rate.carrier, service: rate.service, cents: rate.amountCents, package: p.packageName, weightOz: p.weight.totalOz },
+          detail: { provider: deps.provider?.name ?? "Shippo", carrier: rate.carrier, service: rate.service, cents: rate.amountCents, package: p.packageName, weightOz: p.weight.totalOz, insuredCents: p.parcel.extras?.insuranceCents ?? null, adultSignature: p.parcel.extras?.adultSignature ?? false },
         },
       });
       return tx.siteShipment.update({

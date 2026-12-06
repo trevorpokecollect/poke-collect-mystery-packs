@@ -80,6 +80,8 @@ export function trackingFromTracker(t: EpTracker, carrier: string, trackingNumbe
 export class EasyPostClient implements ShippingProvider {
   readonly name = "EasyPost";
   readonly test: boolean;
+  /** Insurance per EasyPost shipment id, set when rates are quoted and applied when the label is bought. */
+  private insure = new Map<string, number | null>();
   constructor(private key: string, private fetcher: Fetch = fetch, private base = "https://api.easypost.com/v2") {
     this.test = !key.startsWith("EZAK");
   }
@@ -133,9 +135,13 @@ export class EasyPostClient implements ShippingProvider {
         to_address: toEpAddress(to),
         parcel: { length: parcel.length, width: parcel.width, height: parcel.height, weight: parcel.weightOz },
         reference: metadata.slice(0, 100),
-        options: { label_format: "PDF", label_size: "4x6", print_custom_1: metadata.slice(0, 35) },
+        options: {
+          label_format: "PDF", label_size: "4x6", print_custom_1: metadata.slice(0, 35),
+          ...(parcel.extras?.adultSignature ? { delivery_confirmation: "ADULT_SIGNATURE" } : {}),
+        },
       },
     });
+    this.insure.set(r.id, parcel.extras?.insuranceCents ?? null);
     return (r.rates ?? [])
       .filter((x) => (x.currency ?? "USD") === "USD")
       .map((x) => ({
@@ -154,7 +160,8 @@ export class EasyPostClient implements ShippingProvider {
   /** EasyPost buys on the shipment, so the caller passes the rate's shipmentId. */
   async buyLabel(rateId: string, _metadata: string, shipmentId?: string): Promise<Label> {
     if (!shipmentId) throw new EasyPostError("EasyPost needs the shipment id to buy a rate.", 400);
-    const r = await this.call<EpShipment>("POST", `/shipments/${encodeURIComponent(shipmentId)}/buy`, { rate: { id: rateId } });
+    const insured = this.insure.get(shipmentId) ?? null;
+    const r = await this.call<EpShipment>("POST", `/shipments/${encodeURIComponent(shipmentId)}/buy`, { rate: { id: rateId }, ...(insured ? { insurance: (insured / 100).toFixed(2) } : {}) });
     const labelUrl = r.postage_label?.label_pdf_url || r.postage_label?.label_url || null;
     const ok = Boolean(r.tracking_code && labelUrl);
     return {

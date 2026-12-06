@@ -37,11 +37,42 @@ export function cardsUntilFree(cardCount: number) {
 
 // ---- Parcel sizing ----
 // Singles ship in penny sleeve + toploader inside a team bag. Measured defaults, overridable by env.
-export type Parcel = { length: number; width: number; height: number; weightOz: number; template: string };
+export type Parcel = {
+  length: number; width: number; height: number; weightOz: number; template: string;
+  /** Holiday Mystery Box (Trevor, Dec 6 2026): carrier insurance (declared value, cents) and adult signature. */
+  extras?: ShipExtras;
+};
+export type ShipExtras = { insuranceCents: number | null; adultSignature: boolean };
 
-export function parcelFor(cardCount: number, env: NodeJS.ProcessEnv = process.env): Parcel {
+// Insurance and signature by shipment value (Trevor, Dec 6 2026): Shippo insurance over $250, adult signature over
+// $750. Value = each item's Cardbit price (100 Cardbits = $1), the same value the lost-package refund uses.
+export const INSURE_OVER_CENTS = 25_000;
+export const SIGNATURE_OVER_CENTS = 75_000;
+export function shipExtras(valueCents: number): ShipExtras {
+  const v = Math.max(0, Math.round(Number(valueCents) || 0));
+  return { insuranceCents: v > INSURE_OVER_CENTS ? v : null, adultSignature: v > SIGNATURE_OVER_CENTS };
+}
+
+/** Slabs and sealed in a shipment (Mystery Box items): never packed in a card bubble mailer. */
+export type ShipItems = { slabs: number; sealed: number; itemOz: number };
+export const NO_ITEMS: ShipItems = { slabs: 0, sealed: 0, itemOz: 0 };
+/** Default weights when staff left one out: a graded slab in a sleeve ~4 oz; a sealed product 16 oz. */
+export const SLAB_OZ = 4;
+export const SEALED_OZ = 16;
+
+export function parcelFor(cardCount: number, env: NodeJS.ProcessEnv = process.env, items: ShipItems = NO_ITEMS): Parcel {
   const perCardOz = Number(env.CARDBIT_SHIP_OZ_PER_CARD ?? 0.25); // sleeve + toploader
   const baseOz = Number(env.CARDBIT_SHIP_BASE_OZ ?? 1.5); // bubble mailer + slip
+  if (items.slabs || items.sealed) {
+    // Slab mailer for up to 2 slabs (and a few cards); a box for sealed product or more slabs, with padding.
+    const slabMailer = !items.sealed && items.slabs <= 2 && cardCount <= 8;
+    const big = items.sealed > 1 || items.slabs > 6 || cardCount > 30;
+    const boxOz = slabMailer ? 3 : big ? 12 : 8;
+    const weightOz = Math.round((boxOz + perCardOz * cardCount + items.itemOz) * 10) / 10;
+    if (slabMailer) return { length: 9, width: 6, height: 2, weightOz, template: "slab-mailer" };
+    if (!big) return { length: 10, width: 8, height: 4, weightOz, template: "box-small" };
+    return { length: 14, width: 10, height: 6, weightOz, template: "box-medium" };
+  }
   const weightOz = Math.round((baseOz + perCardOz * cardCount) * 10) / 10;
   if (cardCount <= 8) return { length: 7.5, width: 5.5, height: 0.5, weightOz, template: "mailer-small" };
   if (cardCount <= 30) return { length: 10, width: 7, height: 1.5, weightOz, template: "mailer-large" };
