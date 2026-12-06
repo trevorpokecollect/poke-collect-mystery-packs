@@ -537,13 +537,23 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (block === "signup") throw new StoreError("welcome_signup", "Join Cardbit Email News and Text Alerts to Spin for Your Free Pack.", 403);
         if (block === "used") throw new StoreError("welcome_used", "You already opened your Welcome Pack.", 409);
         if (block === "connection") throw new StoreError("welcome_used", "A Welcome Pack was already opened on this internet connection. It’s one per person.", 409);
-        // Trevor, Dec 5 2026: a random pack from the whole lineup, averaging about $10 of card value (pickWelcomePack).
-        const picked = await pickWelcomePack(tx);
-        if (!picked) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
-        const pack = await tx.sitePack.findFirstOrThrow({ where: { id: picked, active: true } });
-        await lockKey(tx, `site-pack:${pack.id}`);
-        const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
-        if (packEnded(pack) || distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack) === 0n) throw new StoreError("retry", "Packs are busy. Try again.");
+        // Trevor, Dec 5 2026: a random pack from the whole lineup, averaging about $8 of card value since Dec 6
+        // (pickWelcomePack). Only packs that can really be opened are candidates; if one sells out between the pick
+        // and the lock, it's left out and the pick is made again over the rest (still weighted to the target).
+        const skip = new Set<string>();
+        let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;
+        let pool: SiteCopy[] = [];
+        for (let tries = 0; tries < 4 && !pack; tries++) {
+          const picked = await pickWelcomePack(tx, process.env, undefined, skip);
+          if (!picked) break;
+          const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
+          if (!p) { skip.add(picked); continue; }
+          await lockKey(tx, `site-pack:${p.id}`);
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, orderBy: { id: "asc" } });
+          if (packEnded(p) || distinctPacks(copiesPerPrinting(rows), p.cardsPerPack) === 0n) { skip.add(picked); continue; }
+          pack = p; pool = rows;
+        }
+        if (!pack) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
       } else if (a.action === "reveal") {
