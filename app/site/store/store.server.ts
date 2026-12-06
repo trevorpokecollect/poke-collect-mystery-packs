@@ -621,10 +621,19 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
         const total = quotes.reduce((sum, q) => sum + q.offer, 0);
         if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
+        // Locked Cardbits (Dec 6 2026): an exchange is a card-for-card swap, so the sell-back pays for the single in full;
+        // only half of any Cardbits LEFT OVER after the single waits for the first top-up (it used to lock half of every
+        // sale first, which made the single fail "Add Cardbits" for members with no top-up yet).
         const lockX = !(await unlocked(tx, customer));
-        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:sell:${q.copy.id}`, lockX);
+        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:sell:${q.copy.id}`, false);
         const bought = await buySingle(a.id, a.price, `${key}:buy`, "Exchange: purchased single");
-        result = { copyIds: ids, credited: total, copyId: bought.copyId, charged: bought.price, net: total - bought.price };
+        const net = total - bought.price;
+        const lockedX = lockX && net > 0 ? splitOffer(net).locked : 0;
+        if (lockedX) {
+          await applyLedger(tx, { customerId: customer.id, delta: -lockedX, kind: "BUYBACK", idempotencyKey: `${key}:lock`, ref: bought.copyId, note: `Exchange: ${lockedX} Locked Until First Top-Up` });
+          await tx.siteLockedBits.create({ data: { customerId: customer.id, bits: lockedX, source: "buyback", ref: bought.copyId, idempotencyKey: `${key}:lock` } });
+        }
+        result = { copyIds: ids, credited: total - lockedX, copyId: bought.copyId, charged: bought.price, net: net - lockedX, ...(lockedX ? { locked: lockedX } : {}) };
       } else if (a.action === "want-add" || a.action === "want-remove") {
         if (!a.id) throw new StoreError("invalid", "Choose a printing.", 400);
         if (a.action === "want-add")

@@ -34,7 +34,7 @@ import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
-import { withWelcomeCopy } from "./promos/welcome-pack.server";
+import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
 import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
@@ -437,6 +437,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
       window.cardbitTurnstileKey = ${JSON.stringify(turnstileSiteKey())};
+      window.cardbitWelcomeOn = ${welcomePackOn() ? "true" : "false"};
       window.cardbitWelcomeRetest = ${process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on" ? "true" : "false"};
     </script>
     ${passTag()}

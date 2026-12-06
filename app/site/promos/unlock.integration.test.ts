@@ -95,4 +95,23 @@ describe.skipIf(!url)("top-up locks", () => {
     const again = await db.$transaction((tx) => releaseLocked(tx, c.id, "x"));
     expect(again.credited).toBe(0);
   });
+
+  it("a refunded first top-up takes back the unlocked 500 and re-locks released Sell Back Cardbits", async () => {
+    const customer = (await db.siteCustomer.findUnique({ where: { id: c.id } }))!;
+    await joinEmail(db, customer, true);
+    await requestSms(db, customer, "2565550189", true);
+    await db.siteLockedBits.create({ data: { customerId: c.id, bits: 40, source: "buyback", ref: "copy9", idempotencyKey: "sb:9" } });
+    const t = await topup(1000);
+    await settle(t, "pay_lock5");
+    expect(await balanceOf(db, c.id)).toBe(1000 + 200 + 500 + 40);
+    const ev = { eventType: "Refund", data: { refundId: "ref_lock5", paymentId: "pay_lock5", totals: { subtotal: { cents: 1000 } } } };
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("refunded");
+    expect(await balanceOf(db, c.id)).toBe(0);
+    expect(await lockedBits(db, c.id)).toBe(40);
+    expect(await unlocked(db, c)).toBe(false);
+    // Replay changes nothing.
+    expect(await handleCoinflowEvent({ db }, ev)).toBe("replay");
+    expect(await balanceOf(db, c.id)).toBe(0);
+    expect(await lockedBits(db, c.id)).toBe(40);
+  });
 });

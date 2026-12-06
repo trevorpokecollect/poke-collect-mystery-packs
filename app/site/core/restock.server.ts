@@ -1762,6 +1762,7 @@ export async function stagedRestocks(db: PrismaClient) {
         // Listed Drafts this pack's rules accept (what Auto-Fill From Drafts may pick from, before the EV band check).
         draftsFit: drafts.filter((c, i) => !c.autoRestock && !c.demo && (draftValues[i] ?? 0) > 0 && !ruleBreak(p, c, draftValues[i]) && (!prize || targets.some((t) => inRange(draftValues[i]!, t)))).length,
         draftHoldMin: DRAFT_HOLD_MIN,
+        autoRestockMin: autoRestockMinutes(),
       };
     }),
   );

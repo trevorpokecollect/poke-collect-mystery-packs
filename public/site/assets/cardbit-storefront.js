@@ -1802,7 +1802,9 @@
     }
     let delta=action==='buyback'?amount:action==='topup'?Number(amount)+(isDemoShopper()?topupBonus(Number(amount)):0):-price;
     pendingAction={action,id,amount};
-    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])+(action==='open' && !site() && (inBrowser() || isDemoShopper())?'<label class="cc-open-later"><input type="checkbox" data-open-later> Save Sealed Pack to My Account and Open Later</label>':'')+(action==='topup'?demoPayment(amount):'')+policyLink('Read the Policies',true)+confirmRow(text[2]));
+    /* SITE: Locked Cardbits (Dec 6 2026): before the first top-up, half of a sell-back waits until any top-up. */
+    const lockedPart=action==='buyback'&&window.CardbitTopupLock?.locked?.()?Math.floor(amount/2):0;
+    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:lockedPart?[['Current Balance',money(balance)],['Credit',money(delta)],['Spendable Now',money(delta-lockedPart)],['Locked Until Your First Top-Up',money(lockedPart)],['Balance After',money(balance+delta-lockedPart)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])+(action==='open' && !site() && (inBrowser() || isDemoShopper())?'<label class="cc-open-later"><input type="checkbox" data-open-later> Save Sealed Pack to My Account and Open Later</label>':'')+(action==='topup'?demoPayment(amount):'')+policyLink('Read the Policies',true)+confirmRow(text[2]));
   }
   /* SITE: packs under 1,000 Cardbits ($10) are paid from the Cardbits balance only; no direct pay-and-open (Trevor,
      Dec 5 2026: card fees on small charges). */
@@ -1831,7 +1833,7 @@
       if(a.action==='buy' && result.copyId){message='Your Card Was Added to the Vault.';navigate('binder/'+enc(result.copyId));return;}
       if(a.action==='topup' && result.approved===false){message='Card declined. Choose another payment method.';render();return;}
       if(a.action==='topup' && a.returnTo){render();review(a.returnTo.action,a.returnTo.id);return;}
-      message={buyback:'Buyback Complete. Your Cardbits Have Been Credited.',ship:'Shipping Requested for This Copy.',topup:'Cardbits Added to Your Balance.'}[a.action]||'Saved.';
+      message={buyback:result.locked?'Buyback Complete. '+money(result.credited)+' Added Now, '+money(result.locked)+' Locked Until Your First Top-Up.':'Buyback Complete. Your Cardbits Have Been Credited.',ship:'Shipping Requested for This Copy.',topup:'Cardbits Added to Your Balance.'}[a.action]||'Saved.';
       if(a.action==='buyback')navigate('binder');else render();
     }catch(err){
       working=false;if(button){button.disabled=false;button.textContent='Retry Action';}

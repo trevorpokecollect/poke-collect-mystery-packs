@@ -16,6 +16,9 @@
  */
 (() => {
   'use strict';
+  // Top-Up Lock (Dec 6 2026): the chat API says so itself (access.topupLocked), so the lock note shows before the
+  // username picker even on pages without the store state (Rewards, Pass, ...).
+  const chatLocked = () => !!(window.CardbitTopupLock?.locked() || (data && data.access && data.access.topupLocked));
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const icons = () => window.CardbitRewardIcons || {};
   const PLAN = Object.assign({ name: 'Pack Pass', short: 'Pass', path: '/pass' }, window.cardbitPlan || {});
@@ -218,7 +221,7 @@
         ? dm.messages.map(m => '<li class="cb-chat-dm' + (m.mine ? ' is-mine' : '') + '"><p class="cb-chat-text">' + esc(m.body) + '</p><time>' + esc(time(m.createdAt)) + (m.mine && m.read ? ' · Seen' : '') + '</time>' +
             (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
         : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
-      const form = window.CardbitTopupLock?.locked()
+      const form = chatLocked()
         ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
@@ -232,6 +235,7 @@
         (f.profile ? '<a href="' + esc(f.profile) + '" title="View Profile">Profile</a>' : '') + '<a href="/friends?tab=trades&amp;with=' + encodeURIComponent(f.id) + '" title="Trade cards">' + svg(I.swap, 15) + 'Trade</a></div>' +
         '<ol class="cb-chat-list" aria-live="polite">' + msgs + '</ol><p class="cb-chat-err" role="alert" hidden></p>' + form;
     }
+    if (!social.me.username && chatLocked()) return '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b> Pick Your Username After That.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>';
     if (!social.me.username) return usernameForm('Pick a username to add friends and chat 1:1.');
     const fr = social.friends;
     const req = fr.incoming.length ? '<a class="cb-chat-reqs" href="/friends?tab=requests">' + svg(I.addf, 16) + fr.incoming.length + ' Friend Request' + (fr.incoming.length === 1 ? '' : 's') + '</a>' : '';
@@ -309,7 +313,7 @@
         ? '<div class="cb-chat-replying">' + svg(I.reply, 14) + '<span>Replying to <b>' + esc(replyTo.name) + '</b> ' + esc(replyTo.body.slice(0, 60)) + '</span>' +
           '<button type="button" data-chat-unreply aria-label="Cancel reply">×</button></div>'
         : '';
-      const form = window.CardbitTopupLock?.locked()
+      const form = chatLocked()
         ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
