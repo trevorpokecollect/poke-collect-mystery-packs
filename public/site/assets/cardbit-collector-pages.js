@@ -262,9 +262,10 @@
       return link('packs/compare/' + skin(pack.id).slug + '/' + other,'Compare Editions' + next,'cb-textlink');
     }
     const format = n => n.toLocaleString('en-US',{maximumFractionDigits:1});
+    /* SITE (bug check Dec 5 2026): count the same entries the pack page lists ("View All N Printings" groups by printing,
+     * condition and tier), so the Edition Guide total, the tier rows and that button always agree. */
     const printingCount = cards => new Set(cards.map(card =>
-      card.variantId || (card.tcgplayerId || card.catalogId || card.set || card.number
-        ? root.CardbitCollectorRules.printingKey(card) : card.title || card.name || card.id))).size;
+      [root.CardbitCollectorRules.printingKey(card), card.condition || '', ctx.tierName(card) || ''].join('|'))).size;
 
     function valueRange(cards) {
       if (!cards.length) return '—';

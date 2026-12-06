@@ -2,6 +2,7 @@
 // money. If we need to, we can tie it behind a first purchase"). Read-only numbers, logged hourly as one
 // "[welcome-stats]" JSON line so the team can follow them in the Railway logs. Nothing here changes data.
 import cluster from "node:cluster";
+import { testCustomerIds } from "../core/test-accounts.server";
 import type { PrismaClient } from "@prisma/client";
 import { priceKey } from "../core/stock.server";
 
@@ -25,8 +26,9 @@ export type WelcomeStats = {
 };
 
 export async function welcomeStats(db: PrismaClient, now = new Date()): Promise<WelcomeStats> {
+  const testIds = await testCustomerIds(db); // test accounts' claims don't count (Dec 5 2026)
   const openings = await db.siteOpening.findMany({
-    where: { priceBits: 0, demo: false, reversedAt: null, packId: { not: { startsWith: "spin-" } } },
+    where: { priceBits: 0, demo: false, reversedAt: null, packId: { not: { startsWith: "spin-" } }, ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
     select: { id: true, customerId: true, packId: true, createdAt: true },
   });
   // Welcome Packs are the free, non-demo openings of a pack on sale; spins and Spark Shop items use their own pack ids.

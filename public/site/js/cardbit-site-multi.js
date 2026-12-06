@@ -630,7 +630,16 @@
       d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d);
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
-      if (code === 'welcome_signup') { closeSpin(); window.CardbitStoreContext?.refresh?.(); return; }
+      if (code === 'welcome_signup') { // Bug check Dec 5: keep the window open and show the sign-up step instead of closing silently.
+        const ls = liveState(), known = needsOf(ls), n = known.email || known.sms ? known : { email: true, sms: true };
+        if (ls?.account?.welcomePack) ls.account.welcomePack.needs = n;
+        if (!d.querySelector('[data-cbws-gate]')) d.querySelector('.cbws-acts')?.insertAdjacentHTML('beforebegin', gateHtml(ls && ls.account ? ls : { account: { welcomePack: { needs: n } } }));
+        gateMode(d, n);
+        err.textContent = 'Join Cardbit Email News and Text Alerts to Unlock Your Spin.';
+        requestAnimationFrame(() => placeReel(d));
+        (d.querySelector('[data-cbws-gate] input') || btn).focus({ preventScroll: true });
+        return;
+      }
       if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }
       return;
     }
