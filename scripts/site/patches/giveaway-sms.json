@@ -1,0 +1,64 @@
+{
+ "giveaway.html": [
+  [
+   "<h4>Text Alerts <span class=\"cbg-optional\">Optional</span>",
+   "<h4>Text Alerts <span class=\"cbg-optional\">Required to Enter</span>"
+  ],
+  [
+   "data-label=\"email_note_inline\">Join Cardbit Email News Below to Unlock Your Free Entry.",
+   "data-label=\"email_note_inline\">Join Cardbit Email News and Text Alerts Below to Unlock Your Free Entry."
+  ],
+  [
+   "data-label=\"email_note\">Join Cardbit Email News in Welcome Rewards to Unlock Entry.",
+   "data-label=\"email_note\">Join Cardbit Email News and Text Alerts to Unlock Entry."
+  ],
+  [
+   "data-label=\"refresh\">Join Email News to Enter",
+   "data-label=\"refresh\">Join Email News and Text Alerts to Enter"
+  ],
+  [
+   "<p data-cbg-email-note>Online Entry Needs Cardbit Email News.</p>",
+   "<p data-cbg-email-note>Online Entry Needs Cardbit Email News and Text Alerts.</p>"
+  ],
+  [
+   "Cardbit Email News Must Be On (Welcome Rewards).",
+   "Cardbit Email News and Text Alerts Must Be On (Welcome Rewards)."
+  ],
+  [
+   "data-label=\"buy_info\">Every 100 Paid Cardbits Earns One Entry Automatically. For Example, a 1,000-Cardbit Purchase Earns 10 Entries.",
+   "data-label=\"buy_info\">Every 100 Paid Cardbits Earns 5 Entries Automatically. For Example, a 1,000-Cardbit Purchase Earns 50 Entries."
+  ],
+  [
+   "<span data-cbg-rate>+1</span><span class=\"cbg-sr\"> Entry</span></span></span>\n                <span class=\"cbg-method-title\">Buy Cardbits</span>",
+   "<span data-cbg-rate>+5</span><span class=\"cbg-sr\"> Entries</span></span></span>\n                <span class=\"cbg-method-title\">Buy Cardbits</span>"
+  ]
+ ],
+ "cardbit-giveaway-entry.js": [
+  [
+   "referral:view?.referralEntries ?? 500, purchase:1 };",
+   "referral:view?.referralEntries ?? 500, purchase:5 }; // 5 entries per 100 paid Cardbits (Trevor, Dec 6 2026)"
+  ],
+  [
+   "el('email-note').textContent = 'Online Entry Needs Cardbit Email News.' +",
+   "el('email-note').textContent = 'Online Entry Needs Cardbit Email News and Text Alerts.' +"
+  ],
+  [
+   "const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && !welcome.sms?.status;",
+   "const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && (!welcome.sms?.status || welcome.sms.status === 'unsubscribed'); // texts are required to enter (Dec 6 2026)"
+  ],
+  [
+   "el('optin-email').hidden = key !== 'email';",
+   "el('optin-email').hidden = key !== 'email' || welcome?.email?.status === 'subscribed';"
+  ],
+  [
+   "if (kind === 'email' && view && !gate()) {",
+   "if (view && !gate()) {"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "(Cardbit email news must be on, and you visit Poke-Collect on Whatnot once through its <a href=\"/partners#whatnot\">$25 invite</a>)",
+   "(Cardbit email news and text alerts must be on, and you visit Poke-Collect on Whatnot once through its <a href=\"/partners#whatnot\">$25 invite</a>)"
+  ]
+ ]
+}

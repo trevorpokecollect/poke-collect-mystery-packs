@@ -47,6 +47,16 @@ export async function subscribedToEmail(db: PrismaClient | Tx, customerId: strin
   return emailOn(await db.siteMarketing.findUnique({ where: { customerId } }));
 }
 
+/**
+ * Daily Giveaway online entry (Trevor, Dec 6 2026): Cardbit email news AND text alerts. Texting isn't live yet, so a
+ * saved number with consent counts (same rule as the Welcome Pack sign-up lock). Mail-In needs neither.
+ */
+export async function giveawaySignedUp(db: PrismaClient | Tx, customerId: string) {
+  const m = await db.siteMarketing.findUnique({ where: { customerId } });
+  const since = m?.smsConfirmedAt ?? m?.smsRequestedAt ?? null;
+  return emailOn(m) && !!m?.smsPhone && !!since && (!m.smsOptOutAt || m.smsOptOutAt < since);
+}
+
 export async function welcomeView(db: PrismaClient, customer: SiteCustomer | null) {
   if (!welcomeOn()) return { enabled: false };
   if (!customer) return { enabled: true, signedIn: false, amounts: WELCOME };
@@ -242,9 +252,12 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
   return closed;
 }
 
-/** Official Rules: 1 entry per 100 paid Cardbits (base top-up only, never the bonus). Inside the credit transaction. */
+/** Daily Giveaway entries per 100 paid Cardbits (Trevor, Dec 6 2026: 5x the old 1). Site only; Poke-Collect keeps paidEntries. */
+export const SITE_ENTRIES_PER_100 = 5;
+
+/** Official Rules: 5 entries per 100 paid Cardbits (base top-up only, never the bonus). Inside the credit transaction. */
 export async function siteFundEntries(tx: Tx, customerId: string, topupId: string, paidBits: number) {
-  const entries = paidEntries(paidBits);
+  const entries = paidEntries(paidBits) * SITE_ENTRIES_PER_100;
   if (!entries) return;
   const shop = SITE_GIVEAWAY_SHOP;
   await lockDesk(tx, shop);

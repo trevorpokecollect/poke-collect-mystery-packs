@@ -573,13 +573,17 @@ const PARTNERS = JSON.parse(readFileSync(join(here, 'patches/partners.json'), 'u
 // Daily Giveaway: Email News + Text Alerts join inside the window (Trevor, Dec 4 2026).
 const GIVEAWAY_OPTIN = JSON.parse(readFileSync(join(here, 'patches/giveaway-optin.json'), 'utf8'));
 for (const name of ['cardbit-giveaway-entry.js', 'cardbit-giveaway-entry.css']) (PATCHES[name] ||= []).push(...GIVEAWAY_OPTIN[name]);
+// Daily Giveaway (Trevor, Dec 6 2026): email + text alerts required to enter online; 5 entries per 100 paid Cardbits. Applied after giveaway-optin.
+const GIVEAWAY_SMS = JSON.parse(readFileSync(join(here, 'patches/giveaway-sms.json'), 'utf8'));
+(PATCHES['cardbit-giveaway-entry.js'] ||= []).push(...GIVEAWAY_SMS['cardbit-giveaway-entry.js']);
+// (How It Works copy is pushed after the partners patch below.)
 for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PARTNERS[name]);
 // Speed pass (Dec 4 2026): 480 px pack art on shelves + pack page (srcset), WOFF2 body font, versioned font URLs.
 const SPEED_DEC4 = JSON.parse(readFileSync(join(here, 'patches/speed-dec4.json'), 'utf8'));
 for (const [name, list] of Object.entries(SPEED_DEC4)) (PATCHES[name] ||= []).push(...list);
 const CUSTOM_TOPUP = JSON.parse(readFileSync(join(here, 'patches/custom-topup.json'), 'utf8')); // custom top-up amounts + not-enough-Cardbits window (Dec 4 2026)
 for (const name of Object.keys(CUSTOM_TOPUP)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...CUSTOM_TOPUP[name]);
-PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
+PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); PAGE_COPY['how-it-works.html'].push(...GIVEAWAY_SMS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
 // Whatnot Welcome Bonus (Trevor, Dec 4 2026): How It Works + Policies (Terms 4.2, Privacy) copy; app/site/promos/whatnot-bonus.server.ts.
 const WHATNOT_BONUS = JSON.parse(readFileSync(join(here, 'patches/whatnot-bonus.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...WHATNOT_BONUS[name]);
@@ -641,6 +645,7 @@ writeFileSync(join(outPartials, 'policies.html'), patch('policies.html', await s
   // Whatnot step is Poke-Collect's invite, not a Cardbit account (Trevor, Dec 4 2026; patches/partners.json).
   for (const [from, to] of PARTNERS['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
   for (const [from, to] of GIVEAWAY_OPTIN['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
+  for (const [from, to] of GIVEAWAY_SMS['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
   if (!html.includes('data-cbg-dialog') || /apps\/packs|account_login|customer_authentication/.test(html)) throw new Error('giveaway: unported markup');
   writeFileSync(join(outPartials, 'giveaway.html'), html.trim() + '\n');
 }
