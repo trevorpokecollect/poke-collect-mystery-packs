@@ -934,7 +934,10 @@
     if (!q.has('cb_buy') || IN_APP) return;
     const amount = Number(q.get('cb_buy')) || undefined, need = Number(q.get('cb_need')) || 0;
     try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
-    const go = () => buy(amount, need > 0 ? { need } : {});
+    // Wait for the session and store state (Dec 6 2026: opening at DOMContentLoaded did nothing on a fresh page load).
+    const ready = () => window.CardbitSiteSession && window.CardbitSiteSession.signedIn !== undefined && (() => { try { return !!window.CardbitStoreContext?.state?.(); } catch { return false; } })();
+    let tries = 0;
+    const go = () => { if (!ready() && tries++ < 40) { setTimeout(go, 200); return; } setTimeout(() => buy(amount, need > 0 ? { need } : {}), 250); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   })();
 

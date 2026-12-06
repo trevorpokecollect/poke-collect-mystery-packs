@@ -15,6 +15,12 @@
   const lockNote = () => isLocked()
     ? '<div class="cbms-lock-note">' + LOCK_SVG + '<span><b>Earned Rewards Unlock With Your First Top-Up.</b> Missions, badges and your Pokédex keep counting now. Daily and Weekly missions can be claimed any time.</span><button type="button" class="cb-primary cbms-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
     : '';
+  // Rewards and Pokédex pages don't load the Buy Cardbits window, so a Buy button there goes to /cardbits and opens it (cb_buy).
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-cb-buy-cardbits]');
+    if (!b || window.CardbitSiteAuth?.buy) return;
+    e.preventDefault(); location.assign('/cardbits?cb_buy=');
+  });
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -187,7 +193,7 @@
         // Locked before the first top-up: show the locked buttons and open Buy Cardbits instead of a silent error.
         if (data) data.topupLocked = true;
         note = j.error || 'Mission and Badge Rewards Unlock With Your First Top-Up.';
-        (window.CardbitSiteAuth?.buy || (() => document.querySelector('[data-cb-buy-cardbits]')?.click()))();
+        (window.CardbitSiteAuth?.buy || (() => location.assign('/cardbits?cb_buy=')))();
       } else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
       else {
         data = j;
