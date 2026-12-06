@@ -24,6 +24,8 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!Array.isArray(body.prices) || body.prices.length > 1000) return Response.json({ error: "Send 1 to 1000 prices." }, { status: 422 });
   let updated = 0;
   const skipped: { index: number; error: string }[] = [];
+  // Validate every row first (same rules and skip reasons as before); a repeated key keeps its last price.
+  const wanted = new Map<string, { retailBits: number | null; buybackBits: number | null }>();
   for (const [index, p] of (body.prices as Record<string, unknown>[]).entries()) {
     try {
       const str = (k: string) => {
@@ -36,12 +38,26 @@ export async function action({ request }: ActionFunctionArgs) {
       const id = { game: str("game"), setName: str("setName"), number: str("number"), finish: str("finish"), language: str("language"), tcgplayerId: (tcg as number | null | undefined) ?? null };
       const price = intakePrice(p);
       if (!price) throw new IntakeRejected("Missing priceBits/buybackBits.", 422);
-      await applyBrokerPrice(db, priceKey(printingKey(id), str("condition")), price);
+      wanted.set(priceKey(printingKey(id), str("condition")), price);
       updated++;
     } catch (e) {
       if (e instanceof IntakeRejected) skipped.push({ index, error: e.message });
       else throw e;
     }
   }
+  // Dec 6 2026: 1,000 one-by-one upserts took 13-28 s and Card Broker gives up at 30 s ("prices could not be updated").
+  // Most prices don't change between refreshes, so write only the changed ones and mark the rest checked in one query
+  // (updatedAt still moves, so the stock desk's "price updated" time keeps meaning "last confirmed by Card Broker").
+  const keys = [...wanted.keys()];
+  const current = new Map(
+    (keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } }, select: { printingKey: true, retailBits: true, buybackBits: true, source: true } }) : []).map((r) => [r.printingKey, r]),
+  );
+  const same: string[] = [];
+  for (const [key, price] of wanted) {
+    const now = current.get(key);
+    if (now && now.source === "cardbroker" && now.retailBits === price.retailBits && now.buybackBits === price.buybackBits) same.push(key);
+    else await applyBrokerPrice(db, key, price);
+  }
+  if (same.length) await db.sitePrice.updateMany({ where: { printingKey: { in: same } }, data: { source: "cardbroker" } });
   return Response.json({ updated, skipped });
 }
