@@ -12,8 +12,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { balanceOf } from "../core/ledger.server";
 import { unlocksView } from "../engage/unlocks.server";
-import { FIRST_TOPUP_KEY } from "./first-topup.server";
-import { topupLockOn, unlocked } from "./unlock.server";
+import { FIRST_TOPUP_KEY, firstTopupConfig } from "./first-topup.server";
+import { signupLockedBits } from "./signup-lock.server";
+import { foundingView } from "../waitlist/waitlist.server";
+import { lockedBits, topupLockOn, unlocked } from "./unlock.server";
 
 /** Top-up locks went live at 11:58 AM CT Dec 6 2026; earlier first purchases never saw anything locked. */
 export const UNLOCKED_WINDOW_FROM = new Date("2026-12-06T17:58:00Z");
@@ -38,7 +40,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
     orderBy: { createdAt: "asc" },
   });
   // No purchase yet: "locked" lets the browser keep asking; staff and Pack Pass members are unlocked without one.
-  if (!t) return (await unlocked(db, customer)) ? { show: false as const, done: true } : { show: false as const, locked: true };
+  if (!t) return (await unlocked(db, customer)) ? { show: false as const, done: true } : { show: false as const, locked: true, held: await heldView(db, customer) };
   const base = await db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:base` } });
   const at = base?.createdAt ?? t.createdAt;
   if (at < UNLOCKED_WINDOW_FROM || now.getTime() - at.getTime() > UNLOCKED_WINDOW_DAYS * 864e5) return { show: false as const, done: true };
@@ -78,5 +80,36 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
       items: ready.slice(0, 6).map((m) => ({ id: m.id, title: m.title, badge: m.badge, art: m.art })),
     },
     features: UNLOCKED_FEATURES,
+  };
+}
+
+/**
+ * Header wallet lock chip + "Waiting For You" panel (Trevor, Dec 6 2026: "display the locked cardbits, sparks, and XP
+ * somewhere" -> "Let's go with the header wallet"). What a never-topped-up account's first top-up releases: sign-up
+ * (or Founding Collector) Cardbits, Locked Cardbits from Sell Back, and the Sparks/XP of one-time rewards already earned.
+ */
+export async function heldView(db: PrismaClient, customer: Customer) {
+  const [signup, founding, sell, view] = await Promise.all([
+    signupLockedBits(db, customer).catch(() => 0),
+    foundingView(db, customer).catch(() => null),
+    lockedBits(db, customer.id),
+    unlocksView(db, customer.id),
+  ]);
+  const lines = [
+    { key: founding ? "founding" : "welcome", label: founding ? "Founding Collector Cardbits" : "Sign-Up Rewards", bits: signup },
+    { key: "locked", label: "Locked Cardbits From Sell Back", bits: sell },
+  ].filter((l) => l.bits > 0);
+  const ready = view.ready.filter((m) => m.kind === "mission" || m.kind === "achievement");
+  const cfg = firstTopupConfig();
+  return {
+    bits: lines.reduce((s, l) => s + l.bits, 0),
+    lines,
+    rewards: {
+      count: ready.length,
+      xp: ready.reduce((s, m) => s + (m.xp || 0), 0),
+      sparks: ready.reduce((s, m) => s + (m.sparks || 0), 0),
+      items: ready.slice(0, 5).map((m) => ({ id: m.id, title: m.title, badge: m.badge, art: m.art })),
+    },
+    bonusPct: cfg.on ? cfg.pct : 0,
   };
 }

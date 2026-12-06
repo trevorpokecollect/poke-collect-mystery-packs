@@ -10,7 +10,9 @@ vi.mock("../engage/unlocks.server", () => ({
     ],
   }),
 }));
-vi.mock("./unlock.server", () => ({ topupLockOn: () => true, unlocked: async () => false }));
+vi.mock("./unlock.server", () => ({ topupLockOn: () => true, unlocked: async () => false, lockedBits: async () => 340 }));
+vi.mock("./signup-lock.server", () => ({ signupLockedBits: async () => 500 }));
+vi.mock("../waitlist/waitlist.server", () => ({ foundingView: async () => null }));
 
 import { unlockedWindowView, UNLOCKED_WINDOW_FROM } from "./unlocked-window.server";
 import { appNavTags } from "../shell.server";
@@ -47,7 +49,8 @@ describe("Everything Unlocked window (Dec 6 2026)", () => {
     expect(v.features.map((f) => f.key)).toEqual(["chat", "friends", "trades", "sparks", "codes", "rewards"]);
   });
   it("keeps asking while locked, and stops for old or pre-lock purchases", async () => {
-    expect(await unlockedWindowView(fakeDb(null), me)).toEqual({ show: false, locked: true });
+    const locked = await unlockedWindowView(fakeDb(null), me);
+    expect(locked).toMatchObject({ show: false, locked: true, held: { bits: 840, lines: [{ key: "welcome", bits: 500 }, { key: "locked", bits: 340 }], rewards: { count: 2, xp: 35, sparks: 200 } } });
     expect(await unlockedWindowView(fakeDb({ id: "t1", baseBits: 1000 }, new Date(UNLOCKED_WINDOW_FROM.getTime() - 1)), me)).toEqual({ show: false, done: true });
     expect(await unlockedWindowView(fakeDb({ id: "t1", baseBits: 1000 }), me, new Date(after.getTime() + 8 * 864e5))).toEqual({ show: false, done: true });
   });
