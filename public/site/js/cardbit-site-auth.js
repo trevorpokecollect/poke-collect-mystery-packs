@@ -633,7 +633,8 @@
       '<div class="cbx-total" data-cbx-total></div>' +
       '<div class="cbx-row"><div><label for="cbx-state">Billing State</label><select id="cbx-state" name="state" autocomplete="billing address-level1" required><option value="">Choose…</option>' + options + '</select></div>' +
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
-      '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
+      // Condensed (Dec 5 2026, Trevor: "a lot of unused space"): promo folds away unless one is saved.
+      '<details class="cbx-promo"' + (savedPromo() ? ' open' : '') + '><summary>Have a Promo Code?</summary><label for="cbx-promo" class="cbx-sr">Promo Code</label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Promo Code" value="' + esc(savedPromo()) + '"></details>' +
       errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>' + (pack ? 'Continue to Payment' : 'Continue to Payment') + '</span></button></form>' +
       '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a> · <a href="/gift-cards">Give a Gift Card</a></p>',
       'cbx-buy');
@@ -712,7 +713,7 @@
     '<div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="cbx-or"><span>or Pay by Card</span></div></div>' +
     '<div class="cbx-card" data-cbx-card><p class="cbx-loading" data-cbx-loading role="status"><span class="cbx-spin" aria-hidden="true"></span>Loading Secure Card Form…</p></div>' +
     errorLine + '<button type="button" class="cb-primary cbx-wide" data-cbx-pay disabled>' + LOCK + '<span>' + esc(label) + '</span></button>' +
-    '<p class="cbx-secure">' + LOCK + '<span>Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</span></p></div>';
+    '<p class="cbx-secure">' + LOCK + '<span>Card Details Go Straight to Stripe. Cardbit Never Sees Your Card Number.</span></p></div>';
 
   // Top-up: pay in the same window, then wait for Stripe's signed confirmation and show the new balance.
   function payStep(pay) {
@@ -728,7 +729,7 @@
       head('Secure Checkout', 'Pay ' + total, 'You Get <b>' + num(pay.bits) + ' Cardbits</b>.', false) +
       '<button type="button" class="cbx-link cbx-back" data-cbx="buy-back">← Change Amount</button>' + taxLines +
       payMarkup('Pay ' + total) +
-      '<p class="cbx-fine">Cardbits Purchases Are Final Sale. See the <a href="/policies" target="_blank" rel="noopener">Policies</a>.</p>',
+      '<p class="cbx-fine">Cardbits Purchases Are Final Sale. <a href="/policies" target="_blank" rel="noopener">Policies</a></p>',
       'cbx-buy cbx-paying');
     mountPay(pay, { onPaid: () => confirmed(pay) });
   }

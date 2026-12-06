@@ -230,3 +230,44 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-other{margin:0 0 12px}
 #cardbit-store .cbx-other>summary{cursor:pointer;color:var(--cb-muted,#b6c4c5);font-size:13px;margin-bottom:10px}
 #cardbit-store .cbx-other[open]>summary{margin-bottom:12px}
+
+/* ---------- Condensed Buy Cardbits window (Dec 5 2026, Trevor: "it needs to be condensed, there is a lot of unused space") ----------
+   Classic window only (.cbx-buy without .cbx-sheet): tighter padding, packages in one row, smaller labels/fields, promo folded. */
+#cardbit-store .cb-dialog.cbx.cbx-buy:not(.cbx-sheet){padding:18px 18px 14px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-x{top:8px;right:8px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-head{margin:0 0 10px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) h2{font-size:22px;margin:2px 0 3px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-sub{font-size:13px;line-height:1.4;max-width:36ch}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-form{gap:6px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-packs{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:6px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) label.cbx-pack{padding:10px 2px 8px;border-radius:10px;gap:1px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-pack-price{order:-1;margin:0;font-size:18px;color:var(--cb-text,#f6faf9)}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-pack-bits{gap:3px;font-size:13px;color:var(--cb-gold,#73e6dc)}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-pack-bits img{width:12px;height:13px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-pack-math{font-size:10.5px;line-height:1.2}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-pack:not(.cbx-pack-bonus) .cbx-pack-math{display:none}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-flag{top:-8px;padding:1px 6px;font-size:8.5px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-custom{margin-top:6px;gap:4px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-custom label{font-size:12px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) input#cbx-custom{padding:9px 0;font-size:18px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-custom-in{border-radius:10px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-total{margin:6px 0 0;padding:9px 12px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) label:not(.cbx-check):not(.cbx-pack){margin:2px 0 0;font-size:12px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) input:not([type=radio]):not([type=checkbox]):not(#cbx-custom),#cardbit-store .cbx-buy:not(.cbx-sheet) select{min-height:42px;margin-top:4px;padding:8px 10px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-row{gap:8px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-wide{margin-top:6px;min-height:46px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-fine{margin:10px 0 0;font-size:11.5px;line-height:1.4}
+#cardbit-store .cbx-promo>summary{cursor:pointer;width:max-content;padding:2px 0;color:var(--cb-accent,#00e6e1);font-size:13px;list-style:none}
+#cardbit-store .cbx-promo>summary::-webkit-details-marker{display:none}
+#cardbit-store .cbx-promo[open]>summary{display:none}
+/* Buy & Open: no empty gap under "Choose a Different Amount" */
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-other{margin:0}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-other>summary{margin:0;padding:2px 0}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-other[open]>summary{margin-bottom:6px}
+#cardbit-store .cbx-buy:not(.cbx-sheet) .cbx-guarantee{margin-top:8px;padding:7px 10px;font-size:12.5px}
+/* Pay step */
+#cardbit-store .cbx-paying .cbx-back{margin:0 0 2px;font-size:13px}
+#cardbit-store .cbx-paying .cbx-pay{gap:8px}
+#cardbit-store .cbx-paying .cbx-express .cbx-or{margin:8px 0 0}
+#cardbit-store .cbx-paying .cbx-total{margin:2px 0 0;padding:7px 10px}
+#cardbit-store .cbx-paying .cbx-fine{margin:6px 0 0}
