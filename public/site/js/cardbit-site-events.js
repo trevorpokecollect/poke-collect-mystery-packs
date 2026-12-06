@@ -7,7 +7,7 @@
   'use strict';
   if (window.CardbitEvents) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let data = null, skew = 0;
+  let data = null, skew = 0, slide = true;
   const now = () => Date.now() + skew;
   function left(iso) {
     const ms = Math.max(0, Date.parse(iso) - now());
@@ -43,7 +43,7 @@
     if ((!pick && !hol) || /^\/(open|holiday)(\/|$)/.test(location.pathname)) { bar?.remove(); return; }
     const head = document.querySelector('#cardbit-store .cb-header, .cb-header');
     if (!head) return;
-    if (!bar) { bar = document.createElement('div'); bar.className = 'cbe-bar'; bar.setAttribute('role', 'status'); }
+    if (!bar) { bar = document.createElement('div'); bar.className = 'cbe-bar' + (slide ? ' is-new' : ''); bar.setAttribute('role', 'status'); slide = false; }
     if (bar.previousElementSibling !== head) head.after(bar);
     const isLive = pick && live.includes(pick);
     let html;
@@ -97,6 +97,7 @@
       if (!r.ok) return;
       data = await r.json();
       if (data.now) skew = Date.parse(data.now) - Date.now();
+      try { localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* private mode */ }
       draw();
     } catch (e) { /* offline */ }
   }
@@ -151,7 +152,16 @@
     queued = true;
     requestAnimationFrame(() => { queued = false; stockChips(); if (data) { banner(); badges(); } });
   }
+  // Layout-shift pass (Dec 5 2026): the banner sits under the header, so drawing it only after /api/events answered
+  // pushed every page down a moment after it appeared. The last answer (up to 10 minutes old) draws it right away;
+  // the fresh answer then updates it in place. The very first visit slides it in instead of jumping.
+  const CACHE = 'cbEventsCache';
+  function cached() {
+    try { const c = JSON.parse(localStorage.getItem(CACHE) || 'null'); if (c && c.data && Date.now() - c.at < 600000) return c.data; } catch (e) { /* none */ }
+    return null;
+  }
   function start() {
+    if (!data) { const c = cached(); if (c) { data = c; if (c.now) skew = Date.parse(c.now) - Date.now(); slide = false; draw(); } }
     load();
     setInterval(load, 5 * 60 * 1000);
     setInterval(draw, 30 * 1000);

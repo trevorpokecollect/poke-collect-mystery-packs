@@ -25,6 +25,7 @@ import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/
 import { holidayForOpening } from "../promos/holiday.server";
 import { pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
+import { firstTopupOffer } from "../promos/first-topup.server";
 import { liveEvent } from "../engage/events.server";
 
 /** Shop key for site rows in shared Cardbit* tables (age, rewards, vault marks). */
@@ -203,7 +204,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     passFreeShip(db, customer.id),
     passBonusView(db, customer.id),
   ]);
-  const [firstPack, guaranteeOf, welcomeIds] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[])]);
+  const [firstPack, guaranteeOf, welcomeIds, firstTopup] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]), firstTopupOffer(db, customer.id)]);
   const welcomeSet = new Set(welcomeIds);
   const welcomeNeed = welcomePackOn() ? await welcomeNeeds(db, customer.id) : { email: false, sms: false };
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
@@ -241,7 +242,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),

@@ -1,0 +1,100 @@
+// First Top-Up Bonus (Trevor, Dec 5 2026 night, decision card "+20% first top-up, 24 hours").
+//
+// Most new collectors open packs on free and Sell Back Cardbits and never buy. Collectors who have never bought
+// Cardbits get a one-time offer: their first Cardbits purchase started within 24 hours earns +20% Bonus Cardbits,
+// up to 1,000. The 24 hours start at their first real pack opening (that is when the Buy nudge first shows on the
+// results screen), or at SITE_FIRST_TOPUP_FROM when that is later, so collectors who opened before launch of this
+// offer get a full 24 hours too.
+//
+// Paid inside the transaction that credits the top-up, once per person, keyed by customer, so a webhook retry or
+// replay never pays twice. The window is checked against when the checkout was started (SiteTopup.createdAt), so a
+// purchase started before the countdown ends still earns it. Not paid when another account sharing that payment's
+// card or checkout device already received it. Taken back on refund or chargeback (clawFirstTopup).
+// Ledger: kind BONUS, idempotency first-topup:<customer id>, ref = top-up id (promotional, separate from paid).
+//
+// Switches: SITE_FIRST_TOPUP_BONUS=on (default off), SITE_FIRST_TOPUP_PCT (20), SITE_FIRST_TOPUP_CAP (1000),
+// SITE_FIRST_TOPUP_HOURS (24), SITE_FIRST_TOPUP_FROM (ISO time; optional).
+import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
+import { applyLedger, balanceOf } from "../core/ledger.server";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+type Env = Record<string, string | undefined>;
+
+export const FIRST_TOPUP_KEY = "first-topup:";
+
+const int = (v: string | undefined, def: number, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : def;
+};
+
+export function firstTopupConfig(env: Env = process.env) {
+  const from = env.SITE_FIRST_TOPUP_FROM ? new Date(env.SITE_FIRST_TOPUP_FROM) : null;
+  return {
+    on: (env.SITE_FIRST_TOPUP_BONUS ?? "off").trim().toLowerCase() === "on",
+    pct: int(env.SITE_FIRST_TOPUP_PCT, 20, 1, 50),
+    capBits: int(env.SITE_FIRST_TOPUP_CAP, 1000, 100, 10_000),
+    hours: int(env.SITE_FIRST_TOPUP_HOURS, 24, 1, 168),
+    from: from && !Number.isNaN(from.getTime()) ? from : null,
+  };
+}
+
+/** Bonus for a first purchase of `baseBits` paid Cardbits: pct of it, rounded down, capped. */
+export function firstTopupAmount(baseBits: number, cfg = firstTopupConfig()) {
+  if (!Number.isSafeInteger(baseBits) || baseBits <= 0) return 0;
+  return Math.min(cfg.capBits, Math.floor((baseBits * cfg.pct) / 100));
+}
+
+/**
+ * The offer as the collector sees it, or null. `excludeTopupId` lets the crediting transaction ignore the top-up it
+ * is crediting right now. Any earlier credited, refunded or charged-back purchase ends the offer.
+ */
+export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: Env; excludeTopupId?: string; now?: Date } = {}) {
+  const cfg = firstTopupConfig(opts.env);
+  if (!cfg.on) return null;
+  const customer = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { closedAt: true, frozenAt: true, signupMethod: true } });
+  if (!customer || customer.closedAt || customer.frozenAt || customer.signupMethod === "demo") return null;
+  const bought = await db.siteTopup.count({
+    where: { customerId, kind: { not: "GIFT" }, status: { not: "PENDING" }, ...(opts.excludeTopupId ? { id: { not: opts.excludeTopupId } } : {}) },
+  });
+  if (bought) return null;
+  if (await db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }) > (opts.excludeTopupId ? 1 : 0)) return null;
+  if (await db.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + customerId } })) return null;
+  const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  if (!first) return null; // the nudge (and the countdown) starts after their first real opening
+  const start = cfg.from && cfg.from > first.createdAt ? cfg.from : first.createdAt;
+  const endsAt = new Date(start.getTime() + cfg.hours * 3600_000);
+  if ((opts.now ?? new Date()) >= endsAt) return null;
+  return { pct: cfg.pct, capBits: cfg.capBits, endsAt: endsAt.toISOString() };
+}
+
+/** Call inside the transaction that credits a top-up, after the TOPUP ledger row. Idempotent. Returns bits paid. */
+export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId" | "baseBits" | "createdAt">, env: Env = process.env) {
+  const offer = await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt });
+  if (!offer) return 0;
+  // One per person: another account that paid with the same card or from the same checkout device already got it.
+  const row = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { cardFingerprint: true, deviceId: true } });
+  const match = [...(row?.cardFingerprint ? [{ cardFingerprint: row.cardFingerprint }] : []), ...(row?.deviceId ? [{ deviceId: row.deviceId }] : [])];
+  if (match.length) {
+    const others = await tx.siteTopup.findMany({ where: { customerId: { not: t.customerId }, OR: match }, select: { customerId: true }, distinct: ["customerId"], take: 50 });
+    if (others.length && (await tx.siteLedger.count({ where: { idempotencyKey: { in: others.map((o) => FIRST_TOPUP_KEY + o.customerId) } } }))) return 0;
+  }
+  const amount = firstTopupAmount(t.baseBits, firstTopupConfig(env));
+  if (amount <= 0) return 0;
+  const { replay } = await applyLedger(tx, {
+    customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: FIRST_TOPUP_KEY + t.customerId, ref: t.id,
+    note: `First Top-Up Bonus (+${offer.pct}%)`,
+  });
+  return replay ? 0 : amount;
+}
+
+/** Refund or chargeback of the purchase that earned the bonus: take the bonus back (as much as the balance allows). */
+export async function clawFirstTopup(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId">, kind: "REFUND" | "CHARGEBACK") {
+  const paid = await tx.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + t.customerId } });
+  if (!paid || paid.ref !== t.id || paid.delta <= 0) return 0;
+  const key = `first-topup-claw:${paid.id}`;
+  if (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } })) return 0;
+  const take = Math.min(paid.delta, await balanceOf(tx, t.customerId));
+  if (take <= 0) return 0;
+  await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: "First Top-Up Bonus Removed (Payment Reversed)" });
+  return take;
+}

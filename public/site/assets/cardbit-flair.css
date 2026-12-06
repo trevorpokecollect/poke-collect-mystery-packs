@@ -7,7 +7,7 @@
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 
 /* Display type: headings, buttons, prices and Cardbits amounts. Body stays Atkinson. */
-:root { --cb-display:'Cardbit Outfit','Cardbit Atkinson',system-ui,sans-serif; }
+:root { --cb-display:'Cardbit Outfit','Cardbit Outfit Fallback','Cardbit Atkinson','Cardbit Atkinson Fallback',system-ui,sans-serif; }
 #cardbit-store :is(h1,h2,h3,h4),
 #cardbit-store :is(button,.cb-primary,.cb-secondary,.cb-button,[role="button"]),
 #cardbit-store :is(.cb-price,.cb-package-number,.cb-package-price,.cb-package-flag,.cb-balance,[data-wallet-balance],.cb-reference),

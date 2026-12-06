@@ -603,6 +603,8 @@ for (const name of ['policies.html']) PAGE_COPY[name].push(...APPLE_PAY_SHEET[na
 // Buy & Open + First Pack Guarantee (Dec 5 2026): single pack Buy & Open hand-off, How It Works + Policies copy.
 const FIRST_PACK = JSON.parse(readFileSync(join(here, 'patches/first-pack.json'), 'utf8'));
 for (const name of Object.keys(FIRST_PACK)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_PACK[name]);
+const FIRST_TOPUP = JSON.parse(readFileSync(join(here, 'patches/first-topup.json'), 'utf8')); // First Top-Up Bonus (Dec 5 2026)
+for (const name of Object.keys(FIRST_TOPUP)) PAGE_COPY[name].push(...FIRST_TOPUP[name]);
 // Home: Top Chases with quick buy on top, Live Pulls under the packs (Trevor, Dec 5 2026).
 const HOME_CHASES = JSON.parse(readFileSync(join(here, 'patches/home-chases.json'), 'utf8'));
 (PATCHES['cardbit-storefront.js'] ||= []).push(...HOME_CHASES['cardbit-storefront.js']);

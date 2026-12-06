@@ -145,7 +145,12 @@ export const missionsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-missions.css?v=${SITE_MISSIONS_V}"><script src="/site/js/cardbit-site-missions.js?v=${SITE_MISSIONS_V}" defer></script>`;
 
 /** Phones: bottom tab bar + small quick-action row (Trevor, Nov 26 2026). Every customer page with the site header. */
+// Phones: mark the page as app layout before it first draws (Dec 5 2026 layout-shift pass). Before, the class came
+// from cardbit-site-appnav.js after the page had drawn, so every page drew the old two-row header first and then
+// jumped up 36px once the menu row moved to the tab bar. The script still owns the class after it loads.
+const APP_EARLY = `<script>(function(){var d=document.documentElement,p=matchMedia("(max-width: 640px)").matches;if(p){d.classList.add("cb-app");if(location.pathname.indexOf("/open/")===0||location.pathname==="/open")d.classList.add("cb-app-immersive")}try{if(localStorage.getItem("cbMember")){d.classList.add("cb-member");var w=JSON.parse(localStorage.getItem("cbHeadW")||"{}")[p?"p":innerWidth<1100?"t":"d"];if(w){if(w.b)d.style.setProperty("--cb-bal-w",w.b+"px");if(w.s)d.style.setProperty("--cb-spk-w",w.s+"px");if(w.a)d.style.setProperty("--cb-acc-w",w.a+"px")}}}catch(e){}})()</script>`;
 export const appNavTags = () =>
+  APP_EARLY +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
@@ -252,11 +257,13 @@ export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildca
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
+/** Body + heading font preloads. Every page with the site header uses them (Dec 5 2026: the other pages drew in the
+ * fallback font first and their text re-wrapped, moving buttons, when the web fonts arrived). */
+export const fontHints = () =>
+  `<link rel="preload" href="${fastUrl("atkinson.woff2")}" as="font" type="font/woff2" crossorigin>` +
+  `<link rel="preload" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" as="font" type="font/woff2" crossorigin>`;
 function speedHints(indexPath?: string): string {
-  const tags = [
-    `<link rel="preload" href="${fastUrl("atkinson.woff2")}" as="font" type="font/woff2" crossorigin>`,
-    `<link rel="preload" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" as="font" type="font/woff2" crossorigin>`,
-  ];
+  const tags = [fontHints()];
   const pack = /^\/packs\/([a-z]+)$/.exec(indexPath || "")?.[1];
   if (pack && (PACK_THUMB_IDS as readonly string[]).includes(pack) && files[`cardbit-latch-pack-${pack}.webp`]) {
     const thumb = fastUrl(`pack-${pack}.webp`);

@@ -10,6 +10,7 @@ import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
+import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
 import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
 import { sendMetaPurchase } from "../marketing/meta-capi.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
@@ -240,6 +241,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
+      await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);
       credited = { t, balance: await balanceOf(tx, t.customerId), risk };
@@ -284,6 +286,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const r = await clawBack(tx, t, want, "REFUND", key);
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
+      await clawFirstTopup(tx, t, "REFUND");
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
       // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
@@ -322,6 +325,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
+      await clawFirstTopup(tx, t, "CHARGEBACK");
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;
       const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({

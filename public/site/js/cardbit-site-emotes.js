@@ -25,7 +25,7 @@
     'button.cbem-replay:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
     // picker grid (chat composer, reaction menus, results "more")
     '.cbem-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}',
-    '.cbem-opt{position:relative;display:grid;justify-items:center;gap:3px;padding:6px 2px;border:1px solid #23383d;border-radius:12px;background:#0b1719;color:#e8f4f3;font:700 .7rem/1.1 "Cardbit Outfit",system-ui,sans-serif;cursor:pointer}',
+    '.cbem-opt{position:relative;display:grid;justify-items:center;gap:3px;padding:6px 2px;border:1px solid #23383d;border-radius:12px;background:#0b1719;color:#e8f4f3;font:700 .7rem/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
     '.cbem-opt img{width:44px;height:44px;border-radius:50%}',
     '.cbem-opt:hover{border-color:#2EE6F0}.cbem-opt:focus-visible{outline:2px solid #2EE6F0;outline-offset:1px}',
     '.cbem-opt.is-locked{cursor:help;color:#8796a0}.cbem-opt.is-locked img{filter:grayscale(.9) brightness(.5)}',
@@ -33,7 +33,7 @@
     '.cbem-opt[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0 inset}',
     // reaction pills
     '.cbem-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}',
-    '.cbem-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 2px;border:1px solid #23383d;border-radius:999px;background:#0b1719;color:#cfe0e2;font:800 .72rem/1 "Cardbit Outfit",system-ui,sans-serif;cursor:pointer}',
+    '.cbem-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 2px;border:1px solid #23383d;border-radius:999px;background:#0b1719;color:#cfe0e2;font:800 .72rem/1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
     '.cbem-pill img{width:20px;height:20px;border-radius:50%}',
     '.cbem-pill[aria-pressed="true"]{border-color:#2EE6F0;background:#0f3138;color:#fff}',
     '.cbem-pill:disabled{cursor:default}',
@@ -43,7 +43,7 @@
     '.cbem-pop.on{transform:translate(-50%,0) scale(1);opacity:1}',
     '.cbem-pop.out{transform:translate(-50%,-30%) scale(.5);opacity:0;transition:transform .45s ease-in,opacity .45s}',
     '.cbem-pop img{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 4px rgba(46,230,240,.55),0 18px 50px rgba(0,0,0,.6)}',
-    '.cbem-pop b{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:#2EE6F0;color:#06272b;font:800 .85rem/1 "Cardbit Outfit",system-ui,sans-serif;white-space:nowrap}',
+    '.cbem-pop b{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:#2EE6F0;color:#06272b;font:800 .85rem/1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;white-space:nowrap}',
     // results: one React button + its menu
     '.cbem-bar{display:contents}.cbem-bar[hidden]{display:none}',
     ':is(#cardbit-store,html) .cbd-btn.cbem-react{display:inline-flex;align-items:center;gap:6px}',
@@ -59,7 +59,7 @@
     ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked img{filter:grayscale(.9) brightness(.45)}',
     ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#2a1e0e;color:#FFB65C}',
     ':is(#cardbit-store,html) .cbem-menu button.cbem-btn:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
-    '.cbem-menu p{margin:0;max-width:240px;text-align:center;color:#a8b3c7;font:600 .8rem/1.3 "Atkinson Hyperlegible Next","Cardbit Atkinson",system-ui,sans-serif}',
+    '.cbem-menu p{margin:0;max-width:240px;text-align:center;color:#a8b3c7;font:600 .8rem/1.3 "Atkinson Hyperlegible Next","Cardbit Atkinson","Cardbit Atkinson Fallback",system-ui,sans-serif}',
     '.cbem-menu p:not(:empty){margin-top:8px}',
     '.cbem-menu p.is-ok{color:#7df3a8}.cbem-menu p.is-lock{color:#FFD59A}.cbem-menu p.is-err{color:#ff8a8a}.cbem-menu p a{color:#2EE6F0}',
     '@media (prefers-reduced-motion:reduce){.cbem-pop,.cbem-pop.on,.cbem-pop.out{transition:none}}',
