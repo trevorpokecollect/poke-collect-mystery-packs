@@ -152,6 +152,52 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     await db.sitePageView.deleteMany({ where: { visitId: visit.id } });
   });
 
+  it("queues retention events: low balance, hit waiting to ship, Pack Pass invite data (Dec 6 2026)", async () => {
+    const h = 3600_000;
+    await db.sitePack.create({ data: { id: "kl-cheap", title: "Wildcard Pack", priceBits: 500, active: true } });
+    await db.sitePack.create({ data: { id: "kl-gone", title: "Old Limited Pack", priceBits: 100, active: true, limitedUntil: new Date(Date.now() - h) } });
+    // Low balance: last paid opening 2h ago, 300 Cardbits left (< 500 Wildcard).
+    await db.siteWallet.upsert({ where: { customerId: fan.id }, create: { customerId: fan.id, balance: 300 }, update: { balance: 300 } });
+    const recent = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 3899, createdAt: new Date(Date.now() - 2 * h) } });
+    // Hit: Legendary + Epic pulled 30h ago still in the Vault; a Rare doesn't count; a sold-back Legendary doesn't count.
+    const hitOpen = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 3899, createdAt: new Date(Date.now() - 30 * h) } });
+    const base = { game: "Pokemon", setName: "151", number: "1", finish: "Holo", language: "English", condition: "NM", lookKey: "k", faceKey: "k", ownerId: fan.id, openingId: hitOpen.id };
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:h1", printingKey: "pk-epic", title: "Venusaur ex", name: "Venusaur ex", status: "VAULTED", pulledTier: "Epic", retailBits: 9000 } });
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:h2", printingKey: "pk-leg", title: "Charizard ex", name: "Charizard ex", status: "VAULTED", pulledTier: "Legendary", retailBits: 5000, image: "https://img/x.png" } });
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:h3", printingKey: "pk-rare", title: "Pikachu", name: "Pikachu", status: "VAULTED", pulledTier: "Rare" } });
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:h4", printingKey: "pk-sold", title: "Mew ex", name: "Mew ex", status: "FOR_SALE", pulledTier: "Legendary", ownerId: null } });
+    // Third credited top-up.
+    for (let i = 3; i >= 1; i--)
+      await db.siteTopup.create({ data: { customerId: fan.id, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", billingState: "TN", billingZip: "00000", createdAt: new Date(Date.now() - i * h) } });
+
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k.fetch });
+    const sent = k.calls.filter((c) => c.path === "/events").map((c) => c.body.data.attributes);
+    const low = sent.filter((a) => a.metric.data.attributes.name === METRICS.lowBalance);
+    expect(low).toHaveLength(1);
+    expect(low[0].properties).toMatchObject({ balance: 300, cheapest_pack_cardbits: 500, cheapest_pack_name: "Wildcard Pack", has_topped_up: true, topup_url: "https://cardbit.com/cardbits" });
+    expect(low[0].unique_id).toBe(`low-balance:${fan.id}:${recent.id}`);
+    const hits = sent.filter((a) => a.metric.data.attributes.name === METRICS.hitWaiting);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].properties).toMatchObject({ item_name: "Charizard ex", tier: "Legendary", hits_held: 2, item_image_url: "https://img/x.png", vault_url: "https://cardbit.com/vault" });
+    expect(JSON.stringify(hits[0].properties)).not.toMatch(/retail|5000|9000/);
+    const counts = sent.filter((a) => a.metric.data.attributes.name === METRICS.toppedUp).map((a) => a.properties.topup_count).sort();
+    expect(counts).toEqual([1, 2, 3]);
+    expect(sent.find((a) => a.metric.data.attributes.name === METRICS.toppedUp).properties).toMatchObject({ pack_pass_active: false, pass_url: "https://cardbit.com/pass" });
+
+    // Mid-session (opened 10 min ago) or enough for the cheapest pack: no low balance event.
+    await db.siteKlaviyoEvent.deleteMany();
+    await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 3899, createdAt: new Date(Date.now() - 10 * 60_000) } });
+    const k2 = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k2.fetch });
+    expect(k2.calls.filter((c) => c.path === "/events" && c.body.data.attributes.metric.data.attributes.name === METRICS.lowBalance)).toHaveLength(0);
+
+    await db.siteCopy.deleteMany({ where: { receiptKey: { startsWith: "kl-test" } } });
+    await db.siteOpening.deleteMany({ where: { packId: "kl-pack" } });
+    await db.siteWallet.deleteMany({ where: { customerId: fan.id } });
+    await db.sitePack.deleteMany({ where: { id: { in: ["kl-cheap", "kl-gone"] } } });
+  });
+
   it("records a Not Enough Cardbits event and retries Klaviyo outages", async () => {
     expect(await noteShortfall(db, fan, { action: "open", id: "kl-pack" }, env)).toBe(1);
     expect(await noteShortfall(db, fan, { action: "open", id: "kl-pack" }, env)).toBe(0); // once a day per item
