@@ -151,3 +151,4 @@ def held(name,big,sub):
  <img src="{EMB}" style="width:70px;flex:none"><div><div style="font:800 15px Outfit;letter-spacing:2px;color:#00e6e1">WAITING IN YOUR ACCOUNT</div><div class="o" style="font-size:30px;line-height:1.1;margin-top:4px">{big}</div><div style="font-size:19px;color:#dfe9ea;margin-top:6px;line-height:1.3">{sub}</div></div></div></div>''')
 held('hb-500','Your 500 Cardbits Unlock Too','They move to your balance the moment this top-up goes through, on top of your +20% bonus.')
 held('hb-any','Your Held Cardbits Unlock Too','The Cardbits waiting in your account move to your balance the moment this top-up goes through, on top of your +20% bonus.')
+para('ab-body0',164,f'You started a top-up on cardbit.com but it didn&rsquo;t go through. Your Cardbits are still {W}one tap away</b>, and they land in your account the moment you pay.')
