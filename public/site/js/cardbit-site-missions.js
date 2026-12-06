@@ -7,7 +7,7 @@
   // Top-Up Lock (Trevor, Dec 6 2026): one-time missions and badges are still earned before the first top-up; claiming
   // the reward waits for it (Daily and Weekly missions reset, so they stay claimable). The button says so and opens Buy Cardbits.
   const claimBtn = (id, label, extra) => window.CardbitTopupLock?.locked()
-    ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits>Earned · Claim With Your First Top-Up</button>'
+    ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits title="Earned! Rewards Unlock With Your First Top-Up">Claim After Top-Up</button>'
     : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
