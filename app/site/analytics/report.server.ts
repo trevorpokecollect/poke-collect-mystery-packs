@@ -4,6 +4,8 @@
 // Staff accounts (SITE_STAFF_EMAILS), any browser a staff account used, and demo openings are left out.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { staffEmails } from "../shipping/staff.server";
+import { klaviyoAudience } from "../marketing/klaviyo.server";
+import { waitlistOnly } from "../core/customer-records.server";
 
 export const TZ = "America/Chicago";
 const LIVE_MS = 5 * 60_000;
@@ -927,6 +929,9 @@ async function marketingFor(db: PrismaClient, deps: AnalyticsDeps) {
              count(*) customers
       FROM "SiteCustomer" c LEFT JOIN "SiteMarketing" m ON m."customerId" = c.id WHERE ${notStaff(Prisma.sql`c.id`, ids)}`,
   ]);
+  // Dec 5 2026 (Trevor): one audience. Waitlist signups without an account count with the customers, and the
+  // headline subscriber numbers are Klaviyo's own (it alone knows unsubscribes, bounces and complaints).
+  const [wl, audience] = await Promise.all([waitlistOnly(db), klaviyoAudience({ db, env: deps.env }).catch(() => null)]);
   const sess = new Map(sessions.map((s) => [s.key, num(s.n)]));
   const row = (x: (typeof channels)[number]) => ({ key: x.key ?? "none", signups: num(x.signups), buyers: num(x.buyers), cents: num(x.cents) });
   const k = consent[0];
@@ -944,6 +949,8 @@ async function marketingFor(db: PrismaClient, deps: AnalyticsDeps) {
       smsAsked: num(k.sms_asked), sms: num(k.sms), smsRate: accounts ? num(k.sms) / accounts : 0,
       emailOptOuts: num(k.email_out), smsOptOuts: num(k.sms_out),
       emailList: num(k.email_all), smsList: num(k.sms_all), customers: num(k.customers),
+      waitlistOnly: wl.length, waitlistTexts: wl.filter((w) => w.phone && w.smsConsentAt).length,
+      activeEmail: audience?.email ?? null, activeSms: audience?.sms ?? null, audienceAt: audience?.at ?? null,
     },
   };
 }

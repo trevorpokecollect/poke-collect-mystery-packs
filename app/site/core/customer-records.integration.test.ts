@@ -35,6 +35,7 @@ describe.skipIf(!url)("customer records", () => {
     await db.siteShipment.deleteMany({ where: { customerId: { in: old } } });
     await db.siteMarketing.deleteMany({ where: { customerId: { in: old } } });
     await db.siteCustomer.deleteMany({ where: { id: { in: old } } });
+    await db.siteWaitlist.deleteMany({ where: { email: { startsWith: "cr-" } } });
   };
   beforeEach(async () => {
     await clean();
@@ -87,5 +88,25 @@ describe.skipIf(!url)("customer records", () => {
     expect(u.consent.syncedAt).toBeNull(); // Klaviyo sync picks it up
     await expect(updateCustomerRecord(db, ids[0], { unsubscribe: "push" })).rejects.toThrow("Choose email or SMS");
     expect(await customerRecord(db, "nope")).toBeNull();
+  });
+  it("merges waitlist-only signups into the list and totals (Dec 5 2026)", async () => {
+    const base = { termsVersion: "t", emailConsentAt: d("2026-11-25T12:00:00Z") };
+    // Only on the waitlist, with a phone: a customer row with Account "Waitlist" and text pending.
+    await db.siteWaitlist.create({ data: { ...base, emailKey: "cr-w1@example.com", email: "cr-w1@example.com", phone: "+12565550111", smsConsentAt: base.emailConsentAt, createdAt: d("2026-11-25T12:00:00Z") } });
+    // Claimed by an account, or same email as an account: counted once, as the account.
+    await db.siteWaitlist.create({ data: { ...base, emailKey: "cr-a@example.com", email: "cr-a@example.com", customerId: ids[0] } });
+    await db.siteWaitlist.create({ data: { ...base, emailKey: "crb@example.com", email: "cr-b@example.com" } });
+    const all = await listCustomerRecords(db, { q: "cr-", audience: false });
+    expect(all.customers.map((c) => c.email)).toEqual(["cr-w1@example.com", "cr-b@example.com", "cr-a@example.com"]); // newest first
+    const w = all.customers[0];
+    expect(w).toMatchObject({ id: expect.stringMatching(/^waitlist:/), status: "Waitlist", emailStatus: "subscribed", smsStatus: "pending", orders: 0, waitlist: true });
+    expect(all.counts).toMatchObject({ emailSubscribed: 2, smsPending: 2 });
+    expect(all.total).toBe(all.accounts + all.waitlistOnly);
+    expect(all.audience).toBeNull(); // no Klaviyo key in tests
+    const only = await listCustomerRecords(db, { q: "cr-", status: "waitlist", audience: false });
+    expect(only.customers.map((c) => c.email)).toEqual(["cr-w1@example.com"]);
+    expect((await listCustomerRecords(db, { q: "cr-", status: "active", audience: false })).customers.map((c) => c.email)).not.toContain("cr-w1@example.com");
+    expect((await listCustomerRecords(db, { q: "cr-", buyer: "yes", audience: false })).customers.map((c) => c.email)).toEqual(["cr-a@example.com"]);
+    expect(await customerRecord(db, w.id)).toBeNull();
   });
 });
