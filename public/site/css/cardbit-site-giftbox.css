@@ -1,0 +1,48 @@
+/* Holiday Mystery Box gift-box intro (Dec 6 2026). Drawn in CSS so it needs no extra pictures; the glow takes the
+   best item's tier color (--gb-glow). */
+.cb-giftbox { position: relative; min-height: min(70vh, 560px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(circle at 50% 55%, rgba(255,90,95,.18), transparent 60%), #0b1416; border-radius: 18px; overflow: hidden; cursor: pointer; outline: none; }
+.cb-giftbox:focus-visible { box-shadow: 0 0 0 3px #45e3ec inset; }
+.cb-giftbox-stage { position: relative; width: 220px; height: 240px; }
+.cb-giftbox-box { position: absolute; left: 30px; bottom: 10px; width: 160px; height: 170px; transform: translateY(-120%) scale(.8); opacity: 0;
+  transition: transform .55s cubic-bezier(.2,1.4,.4,1), opacity .3s; }
+.cb-giftbox.is-in .cb-giftbox-box { transform: none; opacity: 1; animation: cb-gb-wobble .5s .7s 2 ease-in-out; }
+.cb-giftbox-body { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; border-radius: 6px;
+  background: linear-gradient(135deg, #e5394a, #b8202f); box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 -10px 0 rgba(0,0,0,.15); }
+.cb-giftbox-ribbon { position: absolute; left: 50%; top: 0; bottom: 0; width: 22px; margin-left: -11px; background: linear-gradient(90deg, #ffd36b, #ffe9a8, #e6b650); }
+.cb-giftbox-lid { position: absolute; left: -8px; right: -8px; top: 22px; height: 36px; border-radius: 6px; z-index: 2;
+  background: linear-gradient(135deg, #f04a5a, #c42636); box-shadow: 0 4px 10px rgba(0,0,0,.35); transform-origin: 20% 100%;
+  transition: transform .7s cubic-bezier(.3,1.3,.5,1); }
+.cb-giftbox-lid::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 22px; margin-left: -11px; background: linear-gradient(90deg, #ffd36b, #ffe9a8, #e6b650); }
+.cb-giftbox-bow { position: absolute; left: 50%; top: -26px; width: 64px; height: 30px; margin-left: -32px; }
+.cb-giftbox-bow::before, .cb-giftbox-bow::after { content: ""; position: absolute; top: 0; width: 30px; height: 26px; border: 7px solid #ffd36b; border-radius: 50% 50% 10% 50%; }
+.cb-giftbox-bow::before { left: 0; transform: rotate(-20deg); }
+.cb-giftbox-bow::after { right: 0; transform: rotate(20deg) scaleX(-1); }
+.cb-giftbox-rays { position: absolute; inset: -60px; opacity: 0; transition: opacity .4s .25s;
+  background: conic-gradient(from 0deg, transparent 0 10deg, var(--gb-glow) 10deg 14deg, transparent 14deg 40deg, var(--gb-glow) 40deg 44deg, transparent 44deg 80deg,
+    var(--gb-glow) 80deg 84deg, transparent 84deg 130deg, var(--gb-glow) 130deg 134deg, transparent 134deg 190deg, var(--gb-glow) 190deg 194deg, transparent 194deg 250deg,
+    var(--gb-glow) 250deg 254deg, transparent 254deg 310deg, var(--gb-glow) 310deg 314deg, transparent 314deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); mask: radial-gradient(circle, #000 20%, transparent 65%); }
+.cb-giftbox-sparks i { position: absolute; left: 50%; top: 55%; width: 6px; height: 6px; border-radius: 50%; background: var(--gb-glow); opacity: 0; }
+.cb-giftbox.is-open .cb-giftbox-box { animation: none; }
+.cb-giftbox.is-open .cb-giftbox-lid { transform: translate(40px, -110px) rotate(28deg); }
+.cb-giftbox.is-open .cb-giftbox-body { box-shadow: 0 -30px 60px var(--gb-glow), 0 10px 30px rgba(0,0,0,.45); }
+.cb-giftbox.is-open .cb-giftbox-rays { opacity: .85; animation: cb-gb-spin 4s linear infinite; }
+.cb-giftbox.is-open .cb-giftbox-sparks i { animation: cb-gb-spark .9s .2s ease-out forwards; }
+.cb-giftbox-sparks i:nth-child(odd) { width: 4px; height: 4px; }
+.cb-giftbox-sparks i:nth-child(1) { --x: -90px; --y: -120px; } .cb-giftbox-sparks i:nth-child(2) { --x: 80px; --y: -130px; }
+.cb-giftbox-sparks i:nth-child(3) { --x: -120px; --y: -40px; } .cb-giftbox-sparks i:nth-child(4) { --x: 120px; --y: -60px; }
+.cb-giftbox-sparks i:nth-child(5) { --x: -40px; --y: -160px; } .cb-giftbox-sparks i:nth-child(6) { --x: 30px; --y: -170px; }
+.cb-giftbox-sparks i:nth-child(7) { --x: -140px; --y: -100px; } .cb-giftbox-sparks i:nth-child(8) { --x: 140px; --y: -110px; }
+.cb-giftbox-sparks i:nth-child(9) { --x: -70px; --y: -60px; } .cb-giftbox-sparks i:nth-child(10) { --x: 70px; --y: -80px; }
+.cb-giftbox-sparks i:nth-child(11) { --x: 0px; --y: -190px; } .cb-giftbox-sparks i:nth-child(12) { --x: -110px; --y: -150px; }
+.cb-giftbox-sparks i:nth-child(13) { --x: 110px; --y: -160px; } .cb-giftbox-sparks i:nth-child(14) { --x: 10px; --y: -120px; }
+.cb-giftbox-hint { margin: 0; font: 800 15px Outfit, sans-serif; letter-spacing: .04em; color: #fff; }
+.cb-giftbox.is-open .cb-giftbox-hint { opacity: 0; transition: opacity .2s; }
+.cb-giftbox-skip { position: absolute; top: 14px; right: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+  background: rgba(0,0,0,.35); color: #fff; font: 800 13px Outfit, sans-serif; cursor: pointer; }
+.cb-giftbox-skip:focus-visible { outline: 2px solid #45e3ec; outline-offset: 2px; }
+@keyframes cb-gb-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+@keyframes cb-gb-spin { to { transform: rotate(360deg); } }
+@keyframes cb-gb-spark { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4); } }
+@media (prefers-reduced-motion: reduce) { .cb-giftbox * { animation: none !important; transition: none !important; } }

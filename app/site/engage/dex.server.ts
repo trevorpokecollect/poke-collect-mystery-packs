@@ -132,16 +132,17 @@ export async function syncDex(db: Db, customerId: string) {
   const skip = new Set(reversed.map((o) => o.id));
   const copies = await db.siteCopy.findMany({
     where: { OR: [{ ownerId: customerId }, { openingId: { in: (await db.siteOpening.findMany({ where: { customerId, reversedAt: null }, select: { id: true } })).map((o) => o.id) } }], demo: false },
-    select: { id: true, name: true, openingId: true },
+    select: { id: true, name: true, openingId: true, kind: true },
     take: 20000,
   });
   return registerCopies(db, customerId, copies.filter((c) => !c.openingId || !skip.has(c.openingId)));
 }
 
 /** Add Pokédex entries for these copies (skips species already registered). Returns how many were new. */
-export async function registerCopies(db: Db, customerId: string, copies: { id: string; name: string }[]) {
+export async function registerCopies(db: Db, customerId: string, copies: { id: string; name: string; kind?: string | null }[]) {
   const rows = new Map<number, string>();
-  for (const c of copies) for (const dex of speciesOf(c.name)) if (!rows.has(dex)) rows.set(dex, c.id);
+  // Sealed product (Holiday Mystery Box, Dec 6 2026) isn't a card, so it never fills a Pokédex entry. Slabs do.
+  for (const c of copies) if (c.kind !== "sealed") for (const dex of speciesOf(c.name)) if (!rows.has(dex)) rows.set(dex, c.id);
   if (!rows.size) return 0;
   const r = await db.siteDexEntry.createMany({ data: [...rows].map(([dex, copyId]) => ({ customerId, dex, copyId })), skipDuplicates: true });
   return r.count;
@@ -173,7 +174,7 @@ export async function dexView(db: Db, customerId: string) {
 const HELD = ["VAULTED", "SHIP_LOCKED", "SHIPPED"];
 async function entryImages(db: Db, customerId: string, firstCopyIds: string[]) {
   const copies = await db.siteCopy.findMany({
-    where: { demo: false, image: { not: null }, OR: [{ ownerId: customerId, status: { in: HELD } }, { id: { in: firstCopyIds } }] },
+    where: { demo: false, kind: { not: "sealed" }, image: { not: null }, OR: [{ ownerId: customerId, status: { in: HELD } }, { id: { in: firstCopyIds } }] },
     select: { id: true, name: true, image: true, status: true, ownerId: true, retailBits: true },
     take: 20000,
   });

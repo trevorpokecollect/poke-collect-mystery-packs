@@ -133,7 +133,9 @@
   const cardSet = card => card.set || card.setName || '';
   /* SITE: played cards (Nov 29 2026, Gold + Wildcard pools). Every card shows a short tag (NM, LP, MP, HP, DMG; NM added Nov 30 2026). */
   const COND_SHORT = {'near mint':'NM','lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'};
-  const condShort = card => COND_SHORT[String(card?.condition || '').trim().toLowerCase()] || '';
+  /* SITE (Dec 6 2026, Holiday Mystery Box): a graded slab's tag is its grade ("PSA 10"); sealed product says Sealed. */
+  const condShort = card => card?.kind === 'slab' ? String((card.grader || '') + ' ' + (card.grade || '')).trim() || 'Slab' :
+    card?.kind === 'sealed' ? 'Sealed' : COND_SHORT[String(card?.condition || '').trim().toLowerCase()] || '';
   const condBadge = card => { const s = condShort(card); return s ? '<span class="cb-cond-badge" title="'+esc(card.condition)+'"><span class="cb-sr">Condition: '+esc(card.condition)+'</span><span aria-hidden="true">'+s+'</span></span>' : ''; };
   function scanMarkup(src, label, eager, fallback='', kind='single') {
     const sources = !eager && src && window.CardbitMedia?.gridSources?.(src);
@@ -656,6 +658,9 @@
     return out || name;
   }
   function setLine(c, lang = true) {
+    /* SITE (Dec 6 2026): sealed product shows its type; a slab adds its cert number. */
+    if (c.kind === 'sealed') return [c.sealedType, cardSet(c), lang && languageName(c) && languageName(c) !== 'English' ? languageName(c) : ''].filter(Boolean).join(' · ');
+    if (c.kind === 'slab' && c.certNumber) return [cardSet(c), c.number ? String(c.number).replace(/^#/, '') : '', 'Cert ' + c.certNumber].filter(Boolean).join(' · ');
     return [cardSet(c), c.number ? String(c.number).replace(/^#/, '') : '', c.printing,
       lang && languageName(c) && languageName(c) !== 'English' ? languageName(c) : ''].filter(Boolean).join(' · ');
   }
@@ -1506,12 +1511,12 @@
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>Packs Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : 'card') +
+    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + (isBox ? kindOdds(pack) : '') + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

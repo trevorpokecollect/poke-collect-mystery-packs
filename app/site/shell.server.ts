@@ -31,6 +31,8 @@ import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
+import siteGiftboxSource from "../../public/site/js/cardbit-site-giftbox.js?raw";
+import siteGiftboxCssSource from "../../public/site/css/cardbit-site-giftbox.css?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
@@ -104,6 +106,9 @@ const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_DECODE_V = version(siteDecodeSource);
 const SITE_CALM_V = version(siteCalmSource);
+// Holiday Mystery Box gift-box intro (Dec 6 2026): wraps the opening player for packs with style "box" only.
+const SITE_GIFTBOX_V = version(siteGiftboxSource);
+const SITE_GIFTBOX_CSS_V = version(siteGiftboxCssSource);
 const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
 // Pack opening music: twelve original 8-bit loops; the decode script picks one at random per opening.
@@ -375,6 +380,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ...(chatOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}">`] : []),
     `<link rel="stylesheet" href="/site/css/cardbit-site-cards.css?v=${SITE_CARDS_CSS_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-card3d.css?v=${SITE_CARD3D_V}">`,
+    `<link rel="stylesheet" href="/site/css/cardbit-site-giftbox.css?v=${SITE_GIFTBOX_CSS_V}">`,
   ].join("\n    ");
   const scripts = SCRIPTS.map((name) =>
     name === "SITE_STORE"
@@ -398,6 +404,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-calm.js?v=${SITE_CALM_V}" defer></script>` : "") +
+    `\n    <script src="/site/js/cardbit-site-giftbox.js?v=${SITE_GIFTBOX_V}" defer></script>` +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
     (chatOn() && process.env.SITE_SOCIAL !== "off" ? `\n    <script>window.cardbitSocial=1</script>` : "") +
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");
