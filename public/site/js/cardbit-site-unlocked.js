@@ -192,7 +192,7 @@
     dlg.innerHTML =
       '<button type="button" class="cbuw-x" data-cbuw="close" aria-label="Close">×</button>' +
       '<div class="cbuw-hero"><div class="cbuw-badge is-shut"><span class="cbuw-ring" aria-hidden="true"></span><span class="cbuw-lock">' + ICON.lockShut + '</span></div>' +
-      '<p class="cbuw-kicker">Waiting for You</p><h2 id="cbuw-title" class="cbuw-title">Unlocks With Your First Top-Up</h2>' +
+      '<p class="cbuw-kicker">Waiting for You</p><h2 id="cbuw-title" class="cbuw-title">Unlocks With Your <span class="cbuw-nw">First Top-Up</span></h2>' +
       '<p class="cbuw-lede">You’ve Earned These Already. Any Top-Up Adds Them to Your Account.</p></div>' +
       (h.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Waiting</h3><ul class="cbuw-lines">' +
         h.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + fmt(l.bits) + '</b></li>').join('') + '</ul>' +
