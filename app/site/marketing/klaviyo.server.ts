@@ -457,17 +457,22 @@ type ProfilePage = {
   links?: { next?: string | null };
 };
 
-export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient }): Promise<KlaviyoAudience | null> {
+export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient; waitMs?: number }): Promise<KlaviyoAudience | null> {
   const cfg = klaviyoConfig(deps.env);
   if (!cfg) return null;
   const now = (deps.now?.() ?? new Date()).getTime();
   const keyHash = hashKey(cfg.key);
-  if (audienceCache && audienceCache.keyHash === keyHash && now - audienceCache.at < AUDIENCE_TTL_MS) return audienceCache.value;
-  if (audienceRun) return audienceRun; // one count at a time per copy
-  audienceRun = countAudience(deps as KlaviyoDeps, cfg, now, keyHash).finally(() => {
-    audienceRun = null;
-  });
-  return audienceRun;
+  const cached = audienceCache && audienceCache.keyHash === keyHash ? audienceCache.value : null;
+  if (cached && now - audienceCache!.at < AUDIENCE_TTL_MS) return cached;
+  // Counting pages through every profile (about 20 seconds for 2,000), so never make Card Broker wait for it:
+  // show the last count and refresh in the background; on the very first ask wait a few seconds at most.
+  if (!audienceRun)
+    audienceRun = countAudience(deps as KlaviyoDeps, cfg, now, keyHash).finally(() => {
+      audienceRun = null;
+    });
+  if (cached) return cached;
+  const waitMs = deps.waitMs ?? 4000;
+  return Promise.race([audienceRun, new Promise<null>((r) => setTimeout(() => r(null), waitMs).unref?.())]);
 }
 
 async function countAudience(d: KlaviyoDeps, cfg: Config, now: number, keyHash: string): Promise<KlaviyoAudience | null> {

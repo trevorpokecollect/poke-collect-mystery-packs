@@ -40,8 +40,16 @@ describe("klaviyoAudience (Card Broker active subscribers)", () => {
     const n = paths.length;
     await klaviyoAudience({ env, fetch: f, now: () => new Date(t0.getTime() + 5 * 60_000) });
     expect(paths.length).toBe(n);
-    await klaviyoAudience({ env, fetch: f, now: () => new Date(t0.getTime() + 11 * 60_000) });
+    // Stale: answers with the last count right away and recounts in the background.
+    const t1 = new Date(t0.getTime() + 11 * 60_000);
+    expect(await klaviyoAudience({ env, fetch: f, now: () => t1 })).toEqual({ email: 3, sms: 2, at: t0.toISOString() });
+    await new Promise((r) => setTimeout(r, 10));
     expect(paths.length).toBeGreaterThan(n);
+    expect(await klaviyoAudience({ env, fetch: f, now: () => t1 })).toEqual({ email: 3, sms: 2, at: t1.toISOString() });
+  });
+  it("does not hold the first ask longer than waitMs", async () => {
+    const slow = (async () => new Promise(() => {})) as unknown as typeof fetch;
+    expect(await klaviyoAudience({ env, fetch: slow, waitMs: 20 })).toBeNull();
   });
   it("waits out a throttled page", async () => {
     expect(await klaviyoAudience({ env, fetch: fakeFetch("Cardbit", { throttleOnce: true }).f, sleep: async () => {} })).toMatchObject({ email: 3, sms: 2 });
