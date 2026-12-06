@@ -26,6 +26,7 @@ import { SubscriptionError, TIERS, currentSubscription, requestCancel, subscript
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
+import { passAdMetadata } from "../site/marketing/meta-capi.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const PATH = PLAN.path;
@@ -407,6 +408,7 @@ export async function action({ request }: ActionFunctionArgs) {
             cancelUrl: `${siteOrigin()}${PATH}`,
             threeDS: await threeDSecureFor(db, customer, tier.cents),
             ui: inPage ? "elements" : "hosted",
+            adMeta: passAdMetadata(request, ip),
           });
           if (start.clientSecret)
             return json({ embedded: { clientSecret: start.clientSecret, publishableKey: config.publishableKey, returnUrl: `${siteOrigin()}${PATH}?joined=1`, tier: tier.id, name: tier.name, cents: tier.cents } });

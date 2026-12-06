@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { adMatchFromRequest, metaCapiConfig, purchasePayload, sendMetaPurchase } from "./meta-capi.server";
+import { adMatchFromRequest, metaCapiConfig, passAdMetadata, passPurchasePayload, purchasePayload, sendMetaPassPurchase, sendMetaPurchase } from "./meta-capi.server";
 
 const req = (cookie: string, headers: Record<string, string> = {}) => new Request("https://cardbit.com/checkout/cardbits", { headers: { cookie, ...headers } });
 const env = { CARDBIT_SITE_META_PIXEL_ID: "1821159102548156", CARDBIT_SITE_META_CAPI_TOKEN: "EAAtesttokentesttokentesttoken" } as unknown as NodeJS.ProcessEnv;
@@ -22,7 +22,10 @@ describe("meta capi", () => {
     expect((p.user_data.external_id as string[])[0]).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(p)).not.toContain("c1\"");
     expect(purchasePayload({ ...topup, adMatch: null })).toBeNull();
-    expect(purchasePayload({ ...topup, kind: "GIFT" })).toBeNull();
+    // Gift cards are money paid too (Dec 6 2026); a zero-dollar row never goes.
+    expect(purchasePayload({ ...topup, kind: "GIFT" })!.custom_data).toMatchObject({ value: 50, currency: "USD", content_name: "Cardbits Gift Card" });
+    expect(purchasePayload({ ...topup, kind: "OTHER" })).toBeNull();
+    expect(purchasePayload({ ...topup, cents: 0 })).toBeNull();
   });
 
   it("is off without a token and never throws", async () => {
@@ -33,5 +36,19 @@ describe("meta capi", () => {
     expect(ok.mock.calls[0][0]).toBe("https://graph.facebook.com/v26.0/1821159102548156/events");
     const bad = vi.fn().mockRejectedValue(new Error("down"));
     expect(await sendMetaPurchase(topup, { env, fetch: bad })).toBe("error");
+  });
+
+  it("sends the first Pack Pass payment with its value, only with ad consent", async () => {
+    const c = "cb_consent=granted; _fbp=fb.1.1733300000000.123456789";
+    const md = passAdMetadata(req(c, { "user-agent": "UA" }), "1.2.3.4");
+    expect(md).toEqual({ ad_ok: "1", ad_fbp: "fb.1.1733300000000.123456789", ad_ip: "1.2.3.4", ad_ua: "UA" });
+    expect(passAdMetadata(req(c, { "sec-gpc": "1" }), "1.2.3.4")).toEqual({});
+    const p = passPurchasePayload({ paymentId: "stripe:pi_1", customerId: "c1", cents: 2499, plan: "Plus", metadata: { site: "cardbit", ...md } })!;
+    expect(p).toMatchObject({ event_name: "Purchase", event_id: "stripe:pi_1", custom_data: { value: 24.99, currency: "USD", content_name: "Pack Pass Plus" } });
+    expect(p.user_data).toMatchObject({ client_ip_address: "1.2.3.4", client_user_agent: "UA", fbp: "fb.1.1733300000000.123456789" });
+    expect(passPurchasePayload({ paymentId: "x", customerId: "c1", cents: 2499, plan: "Plus", metadata: { site: "cardbit" } })).toBeNull();
+    const ok = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    expect(await sendMetaPassPurchase({ paymentId: "stripe:pi_1", customerId: "c1", cents: 2499, plan: "Plus", metadata: md }, { env, fetch: ok })).toBe("sent");
+    expect(JSON.parse(ok.mock.calls[0][1].body).data[0].custom_data.value).toBe(24.99);
   });
 });
