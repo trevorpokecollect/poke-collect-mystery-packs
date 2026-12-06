@@ -1,18 +1,18 @@
 /* F11 event banner + Limited badges. Script: public/site/js/cardbit-site-events.js */
 .cbe-bar { background:linear-gradient(90deg,#2a1f0c,#3a2a10 50%,#2a1f0c); border-bottom:1px solid #6b5432; color:#ffe2b8; font:14px/1.3 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 .cbe-inner { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; padding-top:8px; padding-bottom:8px; }
-.cbe-inner strong { font:800 14px/1.2 'Cardbit Outfit',system-ui,sans-serif; color:#FFB65C; }
-.cbe-time { margin-left:auto; font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; font-variant-numeric:tabular-nums; }
-.cbe-inner a { color:#17213B; background:#FFB65C; border-radius:8px; padding:6px 10px; font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; text-decoration:none; }
+.cbe-inner strong { font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#FFB65C; }
+.cbe-time { margin-left:auto; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+.cbe-inner a { color:#17213B; background:#FFB65C; border-radius:8px; padding:6px 10px; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-decoration:none; }
 .cbe-inner a:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .cb-pack-tile { position:relative; }
-.cbe-limited { position:absolute; z-index:3; top:10px; left:10px; padding:5px 9px; border-radius:99px; background:#FFB65C; color:#17213B; font:800 12px/1 'Cardbit Outfit',system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.35); pointer-events:none; }
+.cbe-limited { position:absolute; z-index:3; top:10px; left:10px; padding:5px 9px; border-radius:99px; background:#FFB65C; color:#17213B; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.35); pointer-events:none; }
 .cbe-limited.cbe-limited-inrow { position:static; display:flex; flex:0 0 100%; max-width:max-content; white-space:nowrap; margin-top:6px; padding:4px 9px; box-shadow:none; font-size:12px; line-height:1.1; }
 .cb-edition-name:has(.cbe-limited-inrow) { flex-wrap:wrap; }
 .cb-edition-name .cbe-limited-inrow + .cbs-stockchip { margin-left:0; }
-.cbe-limited-chip { display:inline-block; margin:6px 0 0; padding:6px 10px; border-radius:99px; border:1px solid #6b5432; background:#21190f; color:#ffd59a; font:800 13px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbe-limited-chip { display:inline-block; margin:6px 0 0; padding:6px 10px; border-radius:99px; border:1px solid #6b5432; background:#21190f; color:#ffd59a; font:800 13px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 /* Stock chips: Only N Left / Just Restocked (Dec 4 2026) */
-.cbs-stockchip { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:6px; padding:4px 9px; border-radius:99px; font:800 12px/1.1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.01em; }
+.cbs-stockchip { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:6px; padding:4px 9px; border-radius:99px; font:800 12px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.01em; }
 .cbs-stockchip::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
 .cbs-stockchip.is-low { background:rgba(255,182,92,.14); border:1px solid rgba(255,182,92,.55); color:#FFB65C; }
 .cbs-stockchip.is-new { background:rgba(63,214,232,.12); border:1px solid rgba(63,214,232,.5); color:#5fe3f2; }
@@ -43,3 +43,8 @@
   #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name:has(.cbs-stockchip) .cbe-limited-inrow{bottom:37px}
   #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name .cbe-x{display:none}
 }
+
+/* First visit only (no saved events yet): slide the banner in rather than jumping the page (Dec 5 2026). */
+.cbe-bar.is-new { overflow:hidden; animation:cbe-in .35s ease-out; }
+@keyframes cbe-in { from { max-height:0; opacity:0; } to { max-height:120px; opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .cbe-bar.is-new { animation:none; } }

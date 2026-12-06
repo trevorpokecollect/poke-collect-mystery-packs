@@ -1,6 +1,6 @@
 html[data-cardbit-daily-promotion] cardbit-welcome-summary[data-placement="home"] { display: none; }
 html:has(.cbg-dialog[open]) { overflow: hidden; }
-.cbg-dialog, .cbg-shortcut { font: 470 15px/1.45 'Cardbit Atkinson', system-ui, sans-serif; color: #f4f8f7; }
+.cbg-dialog, .cbg-shortcut { font: 470 15px/1.45 'Cardbit Atkinson','Cardbit Atkinson Fallback', system-ui, sans-serif; color: #f4f8f7; }
 .cbg-dialog *, .cbg-shortcut *, .cbg-dialog *::before, .cbg-dialog *::after { box-sizing: border-box; }
 .cbg-dialog [hidden], .cbg-shortcut[hidden], .cbg-dialog:not([open]) { display: none !important; }
 .cbg-dialog :is(button, input, select), .cbg-shortcut button { font: inherit; }

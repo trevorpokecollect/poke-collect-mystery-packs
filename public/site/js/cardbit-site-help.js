@@ -239,7 +239,12 @@
     const base = r && r.height ? parseFloat(getComputedStyle(launch).bottom) || 16 : 0;
     const lift = r && r.height ? Math.round(base + r.height + 12) : 0;
     root.style.setProperty('--cb-help-lift', lift + 'px');
+    // Show the bubble once it has its final spot (above the launcher, or after the launcher had time to load), so it
+    // never appears in the corner and then jumps up (Dec 5 2026 layout-shift pass).
+    if (lift || docked) root.classList.add('is-docked');
   }
+  let docked = false;
+  setTimeout(() => { docked = true; dock(); }, 2500);
 
   const mount = () => {
     document.body.appendChild(root);

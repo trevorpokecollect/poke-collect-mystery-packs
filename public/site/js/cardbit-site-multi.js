@@ -424,6 +424,7 @@
     if (!spinDlg || spinDlg.dataset.busy === '1') return;
     const d = spinDlg; spinDlg = null;
     if (d._raf) cancelAnimationFrame(d._raf);
+    try { d._ro?.disconnect(); } catch {}
     try { if (window.turnstile && d._tsId !== undefined) window.turnstile.remove(d._tsId); } catch {}
     if (d.open) d.close();
     d.remove();
@@ -448,8 +449,8 @@
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
-      '<p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
-      '<p class="cbws-err" role="alert" data-cbws-err></p>' +
+      '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
+      '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
       '<div class="cbws-ts" data-cbws-ts></div>' + gateHtml(s) +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
@@ -459,6 +460,14 @@
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
     buildReel(d);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+    // The reel's stage takes the room left over in the window, so it changes size when the bot check, an error or the
+    // "You Got" line appears (Trevor's Dec 5 2026 screenshot: packs and pointers spilled over the headline). Re-measure
+    // the reel whenever the stage changes size.
+    if (typeof ResizeObserver === 'function') {
+      let q = 0;
+      d._ro = new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (d.isConnected) placeReel(d); }); });
+      d._ro.observe(d.querySelector('.cbws-win'));
+    }
     document.documentElement.classList.add('cbws-lock');
     (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
     botCheck(d);
@@ -582,6 +591,7 @@
       // Motion blur on desktop only: on iPhone Safari a blur per pack every frame ran the GPU out of memory (Dec 5 2026).
       if (!LITE) it.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : '';
     });
+    const st = d.querySelector('.cbws-stage'); if (st) d.style.setProperty('--cbws-mid', (st.offsetTop + st.offsetHeight / 2) + 'px');
     const f = d.querySelector('.cbws-frame');
     f.style.width = (pw * 1.12 + 24) + 'px'; f.style.height = (ph * 1.12 + 24) + 'px';
     d.style.setProperty('--cbws-ph', (ph * 1.12) + 'px');
@@ -599,7 +609,7 @@
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
     const tsToken = await botToken(d);
-    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Below, Then Spin.'; return; }
+    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Over the Packs, Then Spin.'; return; }
     btn.textContent = 'Spinning…';
     d.classList.remove('is-land');
     const N = d._packs.length, still = stillMotion();
@@ -640,7 +650,7 @@
         (d.querySelector('[data-cbws-gate] input') || btn).focus({ preventScroll: true });
         return;
       }
-      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }
+      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.textContent = 'Close'; btn.dataset.cbws = 'later'; later.hidden = true; }
       return;
     }
     if (result.state) window.CardbitStoreContext?.setState?.(result.state);

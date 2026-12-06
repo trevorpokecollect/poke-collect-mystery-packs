@@ -134,7 +134,26 @@
       orbBox.classList.toggle('has-face', !!face);
     }
   }
-  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); } catch (err) { /* */ } } }, true);
+  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); localStorage.removeItem('cbMember'); } catch (err) { /* */ } } }, true);
+  // Steady header (Dec 5 2026): remember how wide this member's balance, Sparks and account buttons were, so the next
+  // page keeps that room from the first frame (the inline head script reads cbHeadW) and nothing slides when they fill in.
+  function saveHeadWidths() {
+    try {
+      if (!document.documentElement.classList.contains('cb-member')) return;
+      const acc = document.querySelector('.cb-head .cb-account');
+      const sp = acc && acc.querySelector('.cb-sparks-link:not([hidden])'), bal = acc && acc.querySelector('.cb-balance');
+      if (!sp || !bal || !sp.offsetWidth) return;
+      const els = [acc, sp, bal], old = els.map(e => e.style.minWidth);
+      els.forEach(e => { e.style.minWidth = '0px'; });
+      const w = { b: Math.ceil(bal.getBoundingClientRect().width), s: Math.ceil(sp.getBoundingClientRect().width), a: Math.ceil(acc.getBoundingClientRect().width) };
+      els.forEach((e, i) => { e.style.minWidth = old[i]; });
+      const key = PHONE.matches ? 'p' : innerWidth < 1100 ? 't' : 'd';
+      const all = JSON.parse(localStorage.getItem('cbHeadW') || '{}'); all[key] = w;
+      localStorage.setItem('cbHeadW', JSON.stringify(all));
+    } catch (e) { /* private mode */ }
+  }
+  setTimeout(saveHeadWidths, 3000); setTimeout(saveHeadWidths, 9000);
+  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { localStorage.removeItem('cbHeadW'); } catch (err) { /* */ } } }, true);
   // Header Pack Pass button (phones only, CSS): replaces the account button there.
   function mountHeaderPass() {
     for (const nav of document.querySelectorAll('.cb-account')) {
