@@ -312,6 +312,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       errorLine +
       '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.</p>' +
       '<div class="cbs-pay" data-cbs-pay-area>' +
+      '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>Loading Payment Options…</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
       '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
       '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card</span></button>' +
@@ -415,9 +416,14 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     const waiting = S.loading || S.updating || (ok && !matched() && !!S.pay);
     const blocked = !ok || waiting || !S.pay;
     area.classList.toggle('is-blocked', blocked && !S.redirect);
-    q('[data-cbs-express]').hidden = !hasWallet || !!S.redirect;
+    // While Stripe works out which wallets this device has, hold the space (spinner) instead of showing Pay With Card
+    // alone and then pushing it down when the wallet buttons arrive (Trevor, Dec 6 2026). Capped by WALLET_WAIT_MS.
+    const pending = S.wallets === null && !failed && !S.redirect;
+    const ex = q('[data-cbs-express]');
+    ex.hidden = !hasWallet || !!S.redirect;
+    q('[data-cbs-express-wait]').hidden = !pending;
     q('[data-cbs-or]').hidden = !hasWallet || cardShown || !!S.redirect;
-    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || pending;
     q('[data-cbx=sheet-retry]').hidden = !failed;
     const pay = q('[data-cbs-pay]');
     pay.hidden = !cardShown || !!S.redirect || failed;
