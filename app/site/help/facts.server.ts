@@ -18,7 +18,7 @@ import { MISSIONS } from "../engage/missions.server";
 import { PLAN } from "../play/plan-brand";
 import { COOL_OFF_HOURS, EXCLUSION_MONTHS, RAISE_DELAY_MS } from "../play/limits.server";
 import { SHUFFLE_HOW } from "../play/shuffle-copy";
-import { TIERS } from "../play/subscriptions.server";
+import { TIERS, firstMonthBonus, firstMonthPct } from "../play/subscriptions.server";
 import { MAX_PACKS_PER_ORDER, storeState } from "../store/store.server";
 import { htmlToText } from "./knowledge.server";
 import { TOPUP_BONUS_FROM_BITS, TOPUP_BONUS_RATE, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupMaxBits } from "../core/ledger.server";
@@ -187,6 +187,7 @@ export function siteFacts(plansOpen: boolean): string {
       `- Icon Rings (Dec 5 2026): Rewards → Customize → Ring picks the ring around a collector's icon (chat, Live Pulls, Leaderboard, profile). 8 still rings are free for everyone (Cobalt, Apricot, Latch Cyan, Mint, Rose, Violet, Duo, Pixel). Animated rings come with ${PLAN.name}: Plus gets Pulse, Orbit and Aurora; Pro adds Prism, Circuit and Ember; Ultimate adds Nova and Galaxy. Members can also pick their plan's frame. "Default" shows the plan frame (or nothing), and "No Ring" removes every ring and frame. A ring the plan no longer covers is kept and comes back on renewal; meanwhile the default shows. Looks only.`,
       `- Opening style (Pro and Ultimate, Rewards page "My Opening Style"): a card sleeve (Neon, Holo, Midnight, Pro Circuit; Gold Legendary is Ultimate only) covers each card until it prints, and a reveal effect in a BitBot's element (default: the member's icon) plays behind the card. Only in the member's own openings; looks only, never changes what is pulled.`,
       `- Other perks: Pro ships one Ship Together shipment free each calendar month (Central time); Ultimate ships two free each calendar month. Ultimate gets +3% Cardbits on all buyback offers (never above the card's price); never quote a buyback percentage. Linking Discord on the account page gives members the ${PLAN.name} Discord role. Perks never add spins, entries, points or better odds.`,
+      ...(firstMonthPct() > 0 ? [`- First paid month bonus (Dec 6 2026): an account's first paid ${PLAN.name} month adds +${firstMonthPct()}% of that plan's monthly Cardbits as bonus Cardbits (${TIERS.map((t) => `${t.name} +${n(firstMonthBonus(t))}`).join(", ")}), once per account; taken back if that payment is refunded or charged back. A paid month also counts as the first top-up (unlocks everything held). The First Top-Up Bonus on a later first Cardbits purchase still applies.`] : []),
       `- ${PLAN.name} never adds Daily Spins, giveaway entries or leaderboard points. Cancel any time; perks last until the paid month ends. A break (cool-off or self-exclusion) stops renewal.`,
     );
   } else {
