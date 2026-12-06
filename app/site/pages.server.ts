@@ -6,7 +6,7 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
@@ -38,6 +38,7 @@ export function page(title: string, description: string, body: string, styles: s
     <title>${title} · cardbit</title>
     ${shareMeta({ title: `${title} · cardbit`, description })}
     ${FAVICON_TAGS}
+    ${styles.includes("cardbit-storefront.css") ? fontHints() : ""}
     ${styles.map((name) => `<link rel="stylesheet" href="${assetUrl(name)}">`).join("\n    ")}
     ${styles.includes("cardbit-storefront.css") ? `<link rel="stylesheet" href="/site/css/cardbit-site.css?v=${SITE_CSS_V}">` : ""}
     <style>body{margin:0;background:#101619;color:#f6faf9}</style>
@@ -91,11 +92,12 @@ export function siteFooter(): string {
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
-export const walletScript = `<script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>` +
+export const walletScript = `<script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");try{if(s&&s.account)localStorage.setItem("cbMember","1");else if(s)localStorage.removeItem("cbMember")}catch(e){}document.documentElement.classList.toggle("cb-member",!!(s&&s.account));const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>` +
   // Level badge beside My Account, the same one the storefront header shows (launch polish, Dec 3 2026).
   `<script>window.CardbitRewardIcons=window.CardbitRewardIcons||${rewardIcons()}</script><script src="${assetUrl("cardbit-rewards-nav.js")}" defer></script>`;
 /** Stylesheets + wallet filler for a simple page that borrows the site header and footer (Pack Pass, U9). */
 export const siteChromeHead = () =>
+  fontHints() +
   ["cardbit-storefront.css", "cardbit-brand-motion.css"].map((n) => `<link rel="stylesheet" href="${assetUrl(n)}">`).join("") +
   `<link rel="stylesheet" href="/site/css/cardbit-site.css?v=${SITE_CSS_V}">`;
 /** Swap a theme section's minimal header/footer for the full site header/footer. */

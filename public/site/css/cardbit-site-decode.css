@@ -1,6 +1,6 @@
 /* Signal Decode opening. See public/site/js/cardbit-site-decode.js. */
 .cbd{--cbd-bg:#040b0d;--cbd-line:#1c363e;--cbd-raise:#10232a;--cbd-fg:#eef7f8;--cbd-muted:#8fa9ae;--cbd-cy:#45e3ec;--cbd-ink:#03262a;
-  --cbd-display:"Cardbit Outfit","Outfit",system-ui,sans-serif;--cbd-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --cbd-display:"Cardbit Outfit","Cardbit Outfit Fallback","Outfit",system-ui,sans-serif;--cbd-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
   max-width:1120px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 32px;color:var(--cbd-fg);box-sizing:border-box}
 .cbd *,.cbd *::before,.cbd *::after{box-sizing:border-box}
 .cbd-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 12px}

@@ -418,6 +418,7 @@
     if (!spinDlg || spinDlg.dataset.busy === '1') return;
     const d = spinDlg; spinDlg = null;
     if (d._raf) cancelAnimationFrame(d._raf);
+    try { d._ro?.disconnect(); } catch {}
     try { if (window.turnstile && d._tsId !== undefined) window.turnstile.remove(d._tsId); } catch {}
     if (d.open) d.close();
     d.remove();
@@ -451,6 +452,14 @@
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
     buildReel(d);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+    // The reel's stage takes the room left over in the window, so it changes size when the bot check, an error or the
+    // "You Got" line appears (Trevor's Dec 5 2026 screenshot: packs and pointers spilled over the headline). Re-measure
+    // the reel whenever the stage changes size.
+    if (typeof ResizeObserver === 'function') {
+      let q = 0;
+      d._ro = new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (d.isConnected) placeReel(d); }); });
+      d._ro.observe(d.querySelector('.cbws-win'));
+    }
     document.documentElement.classList.add('cbws-lock');
     d.querySelector('[data-cbws=spin]')?.focus({ preventScroll: true });
     botCheck(d);

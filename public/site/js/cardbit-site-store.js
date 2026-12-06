@@ -137,6 +137,9 @@
     if (state.account?.level?.level) window.CardbitRewardsNav?.update({ level: state.account.level.level });
     // For the Sign In / Buy Cardbits dialogs (cardbit-site-auth.js).
     window.CardbitSiteSession = Object.freeze({ signedIn: !!state.account, id: state.account ? String(state.account.id) : undefined, bits: state.account ? Number(state.account.bits) : undefined });
+    // Phones: the next page draws the signed-in header (compact logo, room for Sparks) from its first frame (Dec 5 2026).
+    try { if (state.account) localStorage.setItem('cbMember', '1'); else localStorage.removeItem('cbMember'); } catch (e) { /* private mode */ }
+    document.documentElement.classList.toggle('cb-member', !!state.account);
     // Initials for the header Rewards badge (cardbit-rewards-nav.js).
     if (root && state.account) {
       const parts = String(state.account.name || '').trim().split(/\s+/).filter(Boolean);
