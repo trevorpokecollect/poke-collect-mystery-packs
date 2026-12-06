@@ -218,3 +218,10 @@
   .cb-topchase-value { margin-left: 44px; font-size: 14px; }
   .cb-topchase-pill { font-size: 12px; padding: 3px 9px; }
 }
+/* Holiday Mystery Box (Dec 6 2026): chance the item is a slab, sealed product or single. */
+.cb-kind-odds { margin: 16px 0 0; }
+.cb-kind-odds small { display: block; font: 800 11px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #9fb2c8; margin-bottom: 8px; }
+.cb-kind-odds ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cb-kind-odds li { display: flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: 999px; background: rgba(255,90,95,.14); border: 1px solid rgba(255,90,95,.4); }
+.cb-kind-odds li span { font-size: 14px; color: #fff; }
+.cb-kind-odds li b { font: 800 14px Outfit, sans-serif; color: #ffd0d1; }

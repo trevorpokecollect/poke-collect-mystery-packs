@@ -18,6 +18,7 @@ const PACK_SHARE: Record<string, { name: string; line: string }> = {
   chase: { name: "Chase", line: "One chase Pokémon card per pack, for a limited time" },
   collector: { name: "Collector", line: "One Pokémon card per pack" },
   bit: { name: "Bit", line: "One Pokémon card per pack" },
+  "holiday-box": { name: "Holiday Mystery Box", line: "One graded slab, sealed product or Pokémon card per box, for a limited time" },
 };
 const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {
@@ -26,9 +27,10 @@ export function shareFor(path: string, title: string): Share {
   const pack = PACK_SHARE[key];
   if (pack)
     return {
-      title: `${pack.name} Edition Pack · cardbit`,
+      title: key === "holiday-box" ? `${pack.name} · cardbit` : `${pack.name} Edition Pack · cardbit`,
       description: `${pack.line}. Open it online on Cardbit, then keep it in your vault, ship it or sell it back.`,
-      image: `cardbit-share-${key}.png`,
+      // The box's banner is made from its wrapper art once Trevor approves it (scripts/site/share-banners.mjs).
+      image: key === "holiday-box" ? HOME_SHARE.image : `cardbit-share-${key}.png`,
       path: "/" + path,
     };
   return { ...HOME_SHARE, title, description: SHARE[base] ?? HOME_SHARE.description, path: "/" + path };

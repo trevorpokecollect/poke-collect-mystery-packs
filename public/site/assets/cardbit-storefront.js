@@ -11,7 +11,9 @@
     chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Clamps a Ruby Card Overhead in a Red Spotlight on Crimson and Black Foil.' },
     /* SITE: Collector + Bit packs (Trevor, Dec 3 2026), built from Card Shop singles no pack took. */
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
-    bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' }
+    bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },
+    /* SITE: Holiday Mystery Box (Trevor, Dec 6 2026): one slab, sealed product or single per box. */
+    'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -36,7 +38,8 @@
     amethyst:['pokemon','modern','vintage','english','japanese'],
     chase:['pokemon','modern','vintage','english','japanese'],
     collector:['pokemon','modern','vintage','english','japanese'],
-    bit:['pokemon','modern','vintage','english','japanese']
+    bit:['pokemon','modern','vintage','english','japanese'],
+    'holiday-box':['pokemon','modern','vintage','english','japanese']
   };
   function categoryTags(id, compact=false) {
     const keys = packCategories[poolKey(id)] || ['pokemon'];
@@ -1463,13 +1466,22 @@
     const available = availableRows(rows).filter(card => !tier || (tierName(card) || 'Unassigned') === tier);
     const poolPath = path+'/pool';
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread(path,packTitle(pack)) + '<h1>' +
-      esc(tier ? tier+' Cards · '+packTitle(pack) : packTitle(pack)+' Card Pool') + '</h1>'+
-      tierOddsPanel(tierOddsContent(model,poolPath)) + (tier ? link(poolPath,'All Tiers','cb-textlink') : '')+
+      esc(tier ? tier+(pack.style === 'box' ? ' Items · ' : ' Cards · ')+packTitle(pack) : packTitle(pack)+(pack.style === 'box' ? ' Contents' : ' Card Pool')) + '</h1>'+
+      tierOddsPanel(tierOddsContent(model,poolPath)) + (site() && pack.style === 'box' ? kindOdds(pack) : '') + (tier ? link(poolPath,'All Tiers','cb-textlink') : '')+
       '<p class="ct-count">'+plural(available.length,'printing')+'</p>'+
       (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available,model,/* SITE */ pack)+'</div>' :
         '<p>No cards are available '+(tier ? 'in this tier.' : 'in this pool.')+'</p>')+'</div>';
   }
   /* SITE */ const LOW_STOCK = 100;
+  /* SITE (Trevor, Dec 6 2026): a Mystery Box shows the chance its item is a graded slab, a sealed product or a single,
+     from the same count the draw uses (kindChance from the server). */
+  const KIND_LABEL = {slab:'Graded Slab', sealed:'Sealed Product', card:'Single Card'};
+  function kindOdds(pack) {
+    const chance = pack.kindChance || {};
+    const rows = ['slab','sealed','card'].filter(k => (pack.itemKinds || []).includes(k) || chance[k] > 0)
+      .map(k => '<li><span>' + KIND_LABEL[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
+    return rows.length ? '<div class="cb-kind-odds"><small>What\'s In the Box</small><ul>' + rows.join('') + '</ul></div>' : '';
+  }
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
     const portrait = '<div class="cb-detail-stage" style="--foil:' + edition.hue + '"><div class="cb-stage-ring"></div>' +
@@ -1485,19 +1497,21 @@
     const available = pack.remaining > 0;
     const inStock = availableRows(rows);
     const odds = fixtureOdds(pack);
-    const checkout = purchaseControl('open', pack.id, pack.priceBits, available, 'Buy Pack');
+    /* SITE (Trevor, Dec 6 2026): a Mystery Box (style "box") says Box and Item instead of Pack and Card. */
+    const isBox = site() && pack.style === 'box';
+    const checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
-    const factLabels = ['Pack Size','Pool Size','Price'];
+    const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>Packs Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +
+    const factsMarkup = '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool','View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + (isBox ? kindOdds(pack) : '') + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
@@ -1508,7 +1522,7 @@
 
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div>' + (/* SITE */ site() && !walkthrough ? topChaseSpot(pack, inStock) : '') + '<section class="cb-pool"><div class="cb-section-head"><div>' +
-      '<h2>Inside This Edition</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
+      '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
       poolNote + tiles + fullList + (/* SITE */ site() ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card

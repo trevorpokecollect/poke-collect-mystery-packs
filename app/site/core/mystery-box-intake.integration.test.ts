@@ -62,7 +62,7 @@ describe.skipIf(!url)("mystery box intake", () => {
 
   it("keeps slabs and sealed out of card packs", () => {
     const card = { language: "English", era: null, setName: "Box Set" };
-    const cardPack = { languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null };
+    const cardPack = { languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, itemKinds: null as unknown };
     const boxPack = { ...cardPack, itemKinds: ["card", "slab", "sealed"] };
     expect(kindOk(cardPack, { kind: "slab" })).toBe(false);
     expect(ruleBreak(cardPack, { ...card, kind: "sealed" }, 1000)).toMatch(/sealed/);
