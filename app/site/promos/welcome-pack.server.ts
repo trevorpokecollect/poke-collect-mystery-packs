@@ -31,6 +31,26 @@ export function welcomeTarget(env: Record<string, string | undefined> = process.
 
 const WELCOME = { priceBits: 0, demo: false } as const;
 
+/**
+ * Trevor, Dec 5 2026 7:25 PM CT: "We should probably lock the free pack behind email and SMS marketing sign up"
+ * (worth it as marketing, about $6 a sign-up). The spin needs Cardbit email news AND a text alerts number on the
+ * account (texting isn't live yet, so the number is saved and confirmed later, like Welcome Rewards). Each number can
+ * be on only one account, which also backs up one-per-person. SITE_WELCOME_SIGNUP=off turns the requirement off.
+ */
+export function welcomeSignupOn(env: Record<string, string | undefined> = process.env) {
+  return (env.SITE_WELCOME_SIGNUP ?? "on").trim().toLowerCase() !== "off";
+}
+
+/** Which sign-ups this customer still needs before the spin (true = still needed). */
+export async function welcomeNeeds(db: Db, customerId: string, env: Record<string, string | undefined> = process.env) {
+  if (!welcomeSignupOn(env)) return { email: false, sms: false };
+  const m = await db.siteMarketing.findUnique({ where: { customerId } });
+  const email = !!m?.emailOptInAt && (!m.emailOptOutAt || m.emailOptOutAt < m.emailOptInAt);
+  const since = m?.smsConfirmedAt ?? m?.smsRequestedAt ?? null;
+  const sms = !!m?.smsPhone && !!since && (!m.smsOptOutAt || m.smsOptOutAt < since);
+  return { email: !email, sms: !sms };
+}
+
 /** Opening ids of this customer's Welcome Pack (normally zero or one). */
 export async function welcomeOpeningIds(db: Db, customerId: string) {
   return (await db.siteOpening.findMany({ where: { customerId, ...WELCOME }, select: { id: true } })).map((o) => o.id);
@@ -39,15 +59,17 @@ export async function welcomeOpeningIds(db: Db, customerId: string) {
 /** Why this customer can't open a Welcome Pack now, or null when they can. */
 export async function welcomeBlock(db: Db, customerId: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
   if (!welcomePackOn(env)) return "off";
+  const needs = await welcomeNeeds(db, customerId, env);
+  const signup = needs.email || needs.sms ? "signup" : null;
   // Draft site only (Trevor, Dec 5 2026: test the spin on phone and desktop): every account can spin again.
-  if (env.CARDBIT_DRAFT_SITE === "on" && env.SITE_WELCOME_PACK_RETEST === "on") return null;
+  if (env.CARDBIT_DRAFT_SITE === "on" && env.SITE_WELCOME_PACK_RETEST === "on") return signup;
   if ((await welcomeOpeningIds(db, customerId)).length) return "used";
   const ips = (await db.siteSession.findMany({ where: { customerId, ip: { not: null } }, select: { ip: true }, distinct: ["ip"], take: 20 })).map((s) => s.ip!);
   if (ips.length) {
     const others = (await db.siteSession.findMany({ where: { ip: { in: ips }, customerId: { not: customerId } }, select: { customerId: true }, distinct: ["customerId"], take: 200 })).map((s) => s.customerId);
     if (others.length && (await db.siteOpening.count({ where: { customerId: { in: others }, ...WELCOME } }))) return "connection";
   }
-  return null;
+  return signup;
 }
 
 /**

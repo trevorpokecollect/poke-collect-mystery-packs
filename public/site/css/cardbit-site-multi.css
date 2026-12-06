@@ -273,3 +273,19 @@ dialog.cbws { height:min(800px,100dvh); }
   .cbws-it img { filter:drop-shadow(0 10px 14px rgba(0,0,0,.55)); }
   .cbws.is-land .cbws-it.is-win img { filter:drop-shadow(0 10px 14px rgba(0,0,0,.55)) drop-shadow(0 0 16px var(--cbws-c)); }
 }
+/* Free pack sign-up step (Dec 5 2026): email news + text alerts before the spin. */
+dialog.cbws.is-gate { overflow-y:auto; }
+.cbws.is-gate .cbws-stage { height:clamp(150px,24vh,230px); margin-top:12px; }
+.cbws.is-gate .cbws-name { margin-top:12px; }
+.cbws-gate { position:relative; z-index:3; width:min(520px,100%); margin:12px 0 0; padding:14px 14px 12px; border:1px solid rgba(95,240,242,.28); border-radius:16px; background:rgba(4,20,24,.72); text-align:left; }
+.cbws-gate-h { margin:0 0 16px; text-align:center; font:800 17px/1.2 'Cardbit Outfit',system-ui,sans-serif; color:#fff; }
+.cbws-opt { display:block; margin:0 0 10px; }
+.cbws-opt label, label.cbws-opt { display:flex; gap:10px; align-items:flex-start; cursor:pointer; color:#d7e6e7; font-size:14px; line-height:1.35; }
+.cbws-opt input[type=checkbox] { flex:0 0 auto; width:22px; height:22px; margin:1px 0 0; accent-color:#00e6e1; }
+.cbws-opt b { display:block; color:#fff; font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; margin-bottom:2px; }
+.cbws-opt input[type=tel] { display:block; box-sizing:border-box; width:100%; margin:8px 0 0; padding:12px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.22); background:rgba(0,0,0,.4); color:#fff; font-size:16px; }
+.cbws-opt input:focus-visible { outline:3px solid #00e6e1; outline-offset:2px; }
+.cbws-legal { margin:8px 0 0; color:#8ea2a5; font-size:11.5px; line-height:1.4; }
+.cbws-legal a { color:#9fdfe0; }
+.cbws-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+@media (max-width:700px) { .cbws.is-gate .cbws-stage { height:clamp(120px,20vh,190px); } .cbws.is-gate .cbws-h b { font-size:clamp(40px,12vw,60px); } }
