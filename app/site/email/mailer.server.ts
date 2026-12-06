@@ -35,7 +35,8 @@ export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env, fetcher: typ
   const replyTo = env.CARDBIT_SITE_MAIL_REPLY_TO || "support@cardbit.com";
   if (!key) return new LogMailer();
   // Draft site (scripts/start-cardbit-draft.sh): mail only reaches the listed staff addresses; the rest is logged.
-  const only = (env.CARDBIT_DRAFT_MAIL_ONLY || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // CARDBIT_DRAFT_MAIL_ALSO adds addresses without retyping the main list.
+  const only = [env.CARDBIT_DRAFT_MAIL_ONLY, env.CARDBIT_DRAFT_MAIL_ALSO].filter(Boolean).join(",").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (only.length) return new DraftMailer(new ResendMailer(key, from, replyTo, fetcher), new Set(only));
   return new ResendMailer(key, from, replyTo, fetcher);
 }
