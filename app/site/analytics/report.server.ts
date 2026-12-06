@@ -3,7 +3,7 @@
 // paid Cardbits vs bonus Cardbits from top-ups, Cardbits spent, buybacks issued and rewards issued.
 // Staff accounts (SITE_STAFF_EMAILS), any browser a staff account used, and demo openings are left out.
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { staffEmails } from "../shipping/staff.server";
+import { testCustomerIds } from "../core/test-accounts.server";
 
 export const TZ = "America/Chicago";
 const LIVE_MS = 5 * 60_000;
@@ -155,11 +155,8 @@ function buckets(r: Range, now: Date, tz: string): string[] {
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
-async function staffIds(db: PrismaClient, env: NodeJS.ProcessEnv) {
-  const emails = [...staffEmails(env)];
-  if (!emails.length) return [] as string[];
-  return (await db.siteCustomer.findMany({ where: { email: { in: emails } }, select: { id: true } })).map((c) => c.id);
-}
+// Staff + test accounts (SITE_STAFF_EMAILS, SITE_TEST_EMAILS, company-domain emails): core/test-accounts.server.ts.
+const staffIds = (db: PrismaClient, env: NodeJS.ProcessEnv) => testCustomerIds(db, env, { fresh: true });
 
 const notStaff = (col: Prisma.Sql, ids: string[]) => Prisma.sql`(${col} IS NULL OR NOT (${col} = ANY(${ids}::text[])))`;
 const bucketSql = (col: Prisma.Sql, r: Range, tz: string) =>

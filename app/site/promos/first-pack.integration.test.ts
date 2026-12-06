@@ -9,7 +9,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { firstPackStatus, guaranteeAmount } from "./first-pack.server";
 import { reversePack } from "../core/admin-desk.server";
-import { welcomeWeights } from "./welcome-pack.server";
+import { sharedConnectionClaimed, welcomeBlock, welcomeWeights } from "./welcome-pack.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -74,6 +74,8 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     await wipe();
     delete process.env.SITE_FIRST_PACK_GUARANTEE;
     delete process.env.SITE_WELCOME_PACK;
+    process.env.SITE_WELCOME_SIGNUP = "off"; // the email + text sign-up lock has its own tests (welcome-signup.test.ts)
+    delete process.env.SITE_TEST_EMAILS;
   });
   afterAll(async () => {
     await wipe();
@@ -151,7 +153,7 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     const a = await newCustomer();
     await db.siteSession.create({ data: { customerId: a.id, id: "fpg-a-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
     let state = await storeState(db, a);
-    expect(state.account?.welcomePack).toEqual({ ready: true });
+    expect(state.account?.welcomePack).toMatchObject({ ready: true, needs: { email: false, sms: false } });
     const r = await storeAction(db, a, { action: "welcome-open", requestId: randomUUID() });
     expect(r.packId).toBe("cobalt");
     expect(await balanceOf(db, a.id)).toBe(0);
@@ -168,6 +170,23 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     const b = await newCustomer();
     await db.siteSession.create({ data: { customerId: b.id, id: "fpg-b-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
     await expect(storeAction(db, b, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
+    // Same IP but signed in more than a day apart (phone carriers share and rotate IPs): allowed.
+    const d = await newCustomer();
+    await db.siteSession.create({ data: { customerId: d.id, id: "fpg-d-" + randomUUID(), createdAt: new Date(Date.now() + 2 * 864e5), expiresAt: new Date(Date.now() + 9 * 864e5), ip: "203.0.113.7" } });
+    expect(await sharedConnectionClaimed(db, d.id)).toBe(false);
+    expect(await sharedConnectionClaimed(db, b.id)).toBe(true);
+    // Test accounts (SITE_TEST_EMAILS / staff / company emails) skip the connection rule and never use one up.
+    const tester = await newCustomer();
+    process.env.SITE_TEST_EMAILS = tester.email!;
+    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
+    expect(await welcomeBlock(db, tester.id)).toBeNull();
+    const rt = await storeAction(db, tester, { action: "welcome-open", requestId: randomUUID() });
+    expect(rt.openingId).toBeTruthy();
+    const f = await newCustomer();
+    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t2-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
+    await db.siteSession.create({ data: { customerId: f.id, id: "fpg-f-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
+    expect(await sharedConnectionClaimed(db, f.id)).toBe(false);
+    delete process.env.SITE_TEST_EMAILS;
     // The welcome pack doesn't count as the protected pack.
     await topUp(a.id, 1000);
     expect(await firstPackStatus(db, a.id)).toBe("ready");
@@ -182,8 +201,8 @@ describe.skipIf(!url)("welcome pack expiry", () => {
   beforeAll(() => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
   });
-  beforeEach(async () => { await db.siteEmail.deleteMany({ where: { to: { endsWith: "@fpg.test" } } }); await wipe(); });
-  afterAll(async () => { process.env.SITE_WELCOME_PACK = undefined; });
+  beforeEach(async () => { process.env.SITE_WELCOME_SIGNUP = "off"; await db.siteEmail.deleteMany({ where: { to: { endsWith: "@fpg.test" } } }); await wipe(); });
+  afterAll(async () => { process.env.SITE_WELCOME_PACK = undefined; delete process.env.SITE_WELCOME_SIGNUP; });
 
   it("reminds at day 23, sells back only the free cards at day 30, and activity resets the clock", async () => {
     const { runWelcomeExpiry } = await import("./welcome-expiry.server");

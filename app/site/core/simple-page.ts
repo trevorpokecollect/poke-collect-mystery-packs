@@ -27,6 +27,9 @@ h1{font:800 1.65rem/1.2 'Cardbit Outfit',system-ui,sans-serif;margin:0 0 6px;tex
 label{display:block;font-weight:700;font-size:.875rem;margin:14px 0 6px;color:#d3dbe0}input,select{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid #3b4a4e;background:#0d1416;color:var(--ink);font:inherit;font-size:1rem}
 .btn{display:block;width:100%;text-align:center;margin-top:16px;padding:12px;border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);font:800 1rem 'Cardbit Outfit',system-ui,sans-serif;text-decoration:none;cursor:pointer}
 .btn.g{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font:600 15px 'Cardbit Atkinson',system-ui,sans-serif}
+.btn.g.apple{background:#000;color:#fff;border-color:#000}
+.btn.g.discord{background:#5865F2;color:#fff;border-color:#5865F2}
+.btn.g+.btn.g{margin-top:10px}
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);margin:18px 0 0;font-size:.75rem;text-transform:uppercase;letter-spacing:.14em}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .link{background:none;border:0;color:var(--accent);padding:0;margin-top:14px;cursor:pointer;font:inherit;text-decoration:underline}
 .sum{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.sum b{font-family:'Cardbit Outfit',system-ui,sans-serif}

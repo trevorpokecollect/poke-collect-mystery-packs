@@ -2,7 +2,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
-import { storeAction, storeState } from "../site/store/store.server";
+import { StoreError, storeAction, storeState } from "../site/store/store.server";
 import { json, sameOriginJson, siteOn, storeErrorResponse } from "../site/store/http.server";
 import { clientIp } from "../site/core/auth.server";
 import { RegionBlocked, assertWelcomeRegion, geoLookupFor } from "../site/region.server";
@@ -69,7 +69,10 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     if (input && typeof input.action === "string") await assertRate(customer.id, input.action);
   } catch (e) {
-    if (e instanceof GuardRefused) return json({ error: e.message, code: e.code }, e.status);
+    if (e instanceof GuardRefused) {
+      console.warn(`[store-refused] action=${String(input?.action).replace(/[^a-z-]/gi, "").slice(0, 24)} code=${e.code} status=${e.status}`);
+      return json({ error: e.message, code: e.code }, e.status);
+    }
     throw e;
   }
   if ((input?.action === "ship" || input?.action === "ship-group") && input?.address) {
@@ -94,6 +97,16 @@ export async function action({ request }: ActionFunctionArgs) {
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
     return json({ ...result, state: await storeState(db, fresh, { fresh: true }) });
   } catch (e) {
+    logRefusal(input?.action, e);
     return storeErrorResponse(e);
   }
+}
+
+// Bug check, Dec 5 2026: refused buys and spins showed only a 403/409 in the request log, so a customer refused six
+// times in a minute couldn't be explained. One line per refusal: action + reason code, no customer details.
+const QUIET = new Set(["catalog_changed", "retry"]);
+function logRefusal(action: unknown, e: unknown) {
+  if (!(e instanceof StoreError) || e.status < 400 || e.status === 404 || QUIET.has(e.code)) return;
+  const a = typeof action === "string" ? action.replace(/[^a-z-]/gi, "").slice(0, 24) : "?";
+  console.warn(`[store-refused] action=${a} code=${e.code} status=${e.status}`);
 }

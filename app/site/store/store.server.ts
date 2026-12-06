@@ -2,6 +2,7 @@
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { registerCopies } from "../engage/dex.server";
+import { testCustomerIds } from "../core/test-accounts.server";
 import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
@@ -611,8 +612,9 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
 /** Home page "Latest Hit" (Trevor, Dec 1 2026): the most recent Epic or Legendary pull from a revealed, paid,
  *  non-demo, non-reversed opening. Uses the tier the card had when it was pulled. Card fields only. */
 export async function latestHit(db: PrismaClient) {
+  const testIds = await testCustomerIds(db);
   const openings = await db.siteOpening.findMany({
-    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null },
+    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
     orderBy: { revealedAt: "desc" },
     take: 300,
     select: { id: true, packId: true, revealedAt: true },
@@ -669,8 +671,9 @@ export async function demoPackPulls(db: PrismaClient, packId: string, count = 12
 /** Live Pulls feed: recent revealed, paid, non-demo pack pulls. Card fields only, no customer data. */
 export async function recentPulls(db: PrismaClient, limit = 12, packId?: string) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);
+  const testIds = await testCustomerIds(db); // test accounts never show in Live Pulls (Dec 5 2026)
   const openings = await db.siteOpening.findMany({
-    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}) },
+    where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}), ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
     orderBy: { revealedAt: "desc" },
     take,
     select: { id: true, packId: true, revealedAt: true, customerId: true },

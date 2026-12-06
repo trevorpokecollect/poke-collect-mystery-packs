@@ -7,6 +7,7 @@ const fake = (m: Record<string, unknown> | null, opened = 0) =>
     siteMarketing: { findUnique: async () => m },
     siteOpening: { findMany: async () => Array.from({ length: opened }, (_, i) => ({ id: "o" + i })), count: async () => 0 },
     siteSession: { findMany: async () => [] },
+    siteCustomer: { findUnique: async () => ({ email: "shopper@example.com" }), findMany: async () => [] },
   }) as never;
 const on = { SITE_WELCOME_PACK: "on" };
 const t = (s: string) => new Date(s);

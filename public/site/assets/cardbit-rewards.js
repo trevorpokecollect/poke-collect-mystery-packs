@@ -268,7 +268,7 @@
         const copy = el('div', 'cbr-ss-copy');
         copy.append(el('h3', null, 'Spin Streak: ' + ss.days + ' Day' + (ss.days === 1 ? '' : 's')),
           el('p', 'cbr-muted', (ss.spunToday ? 'Spun Today. ' : ss.days ? 'Spin Today to Keep It Going. ' : 'Spin on Back-to-Back Days for Bonus Sparks. ') +
-            '+' + fmt(ss.nextSparks) + ' Sparks on Day ' + ss.nextDay + (ss.inDays > 0 ? ' (' + ss.inDays + ' More Day' + (ss.inDays === 1 ? '' : 's') + ' After Today)' : ss.spunToday ? '' : ' (Spin Today)') + '.'));
+            '+' + fmt(ss.nextSparks) + ' Sparks on Day ' + ss.nextDay + ((n) => n <= 0 ? '' : ss.spunToday ? ' (Spin ' + n + ' More Day' + (n === 1 ? '' : 's') + ' in a Row, Starting Tomorrow)' : n === 1 ? ' (Spin Today)' : ' (Spin ' + n + ' Days in a Row, Starting Today)')(ss.nextDay - ss.days) + '.'));
         ssEl.replaceChildren(copy, pips);
       }
     }

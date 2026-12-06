@@ -179,7 +179,7 @@ describe("more sign-in options", () => {
   it("puts a one-tap link in the code email with the code only in the #fragment", async () => {
     const { renderEmail } = await import("./email/templates");
     const r = renderEmail("signin_code", { code: "482913", minutes: 10, email: "a@example.com", returnTo: "/vault" }, { SITE_ORIGIN: "https://cardbit.com" } as never);
-    expect(r.html).toContain("https://cardbit.com/sign-in/link?e=a%40example.com&amp;rt=%2Fvault#c=482913");
+    expect(r.html).toContain("https://cardbit.com/sign-in/link?rt=%2Fvault#c=482913&amp;e=a%40example.com");
     expect(r.text).toContain("#c=482913");
     expect(renderEmail("signin_code", { code: "482913", minutes: 10 }).html).not.toContain("/sign-in/link");
   });
