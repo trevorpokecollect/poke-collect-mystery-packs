@@ -59,8 +59,20 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   const me = customerId ? await db.siteCustomer.findUnique({ where: { id: customerId }, select: { id: true, email: true } }) : null;
   const held = me && !(await unlocked(db, me)) ? await heldView(db, me).catch(() => null) : null;
   const heldBits = held?.bits ?? 0, heldSparks = held?.rewards.sparks ?? 0, heldXp = held?.rewards.xp ?? 0;
-  const heldLine = held && (heldBits || heldSparks || heldXp)
-    ? ` <b class="held">Waiting for you now: ${[heldBits && `${fmt(heldBits)} Cardbits`, heldSparks && `${fmt(heldSparks)} Sparks`, heldXp && `${fmt(heldXp)} XP`].filter(Boolean).join(", ")}.</b>`
+  // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
+  // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
+  const amt = (icon: string, n: number, label: string) => `<span class="ftb-amt"><img src="${icon}" alt="" width="20" height="20">${fmt(n)} ${label}</span>`;
+  const firstTopupBanner = held
+    ? `<section class="ftb" id="pass-first-topup" aria-labelledby="ftb-h">
+         <span class="ftb-ic">${ICON.unlock}</span>
+         <div class="ftb-body">
+           <p class="ftb-kicker">Haven't Topped Up Yet?</p>
+           <h2 id="ftb-h">Joining Counts as Your First Top-Up</h2>
+           <p class="ftb-txt">Your first paid month unlocks chat, friend messages, trades, the Spark Shop, bonus codes and mission and badge rewards, and adds every Cardbit you're holding.</p>
+           <p class="ftb-bonus"></p>
+           ${heldBits || heldSparks || heldXp ? `<p class="ftb-held"><b>Waiting for You Now</b>${[heldBits && amt("/site/assets/cardbit-bits-card-emblem.png", heldBits, "Cardbits"), heldSparks && amt("/site/assets/cardbit-sparks.svg", heldSparks, "Sparks"), heldXp && `<span class="ftb-amt"><span class="ftb-xp">XP</span>${fmt(heldXp)} XP</span>`].filter(Boolean).join("")}</p>` : ""}
+         </div>
+       </section>`
     : "";
   const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note" role="status">${esc(flash.ok)}</p>` : "";
   const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
@@ -118,7 +130,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       : "";
   return simplePage(
     PLAN.name,
-    `<style>${PASS_CSS}</style>
+    `<style>${PASS_CSS}</style>${firstTopupBanner}
      <header class="hero">
        <div class="orbit" aria-hidden="true">${["latch-hype", "latch-holo-love", "latch-gold-legend", "zappix-hype", "blazebit-lol"].map((i, n) => `<img class="o o${n}" src="/site/img/pass/emotes/${i}.svg" alt="" width="64" height="64">`).join("")}</div>
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
@@ -134,7 +146,6 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <label class="agree"><input type="checkbox" name="renew_ok" value="yes" required> ${RENEW_CONSENT}</label></form>` : ""}
      <div class="plans">${cards}</div>
      ${soundtrackBox(ready && soundtrackReady(), !!v.perksTier && soundtrackReady(), !!customerId)}
-     <p class="free" id="pass-first-topup">${ICON.unlock}<span><b>Joining counts as your first top-up.</b> Your first paid month unlocks chat, friend messages, trades, the Spark Shop, bonus codes and mission and badge rewards, and adds any sign-up Cardbits and Locked Cardbits you're holding. The +20% First Top-Up Bonus stays for your first Cardbits top-up.${heldLine}</span></p>
      <p class="free">${ICON.gift}<span>Daily Spins, giveaway entries and the leaderboard stay <b>free for everyone</b>. A plan never adds spins, entries or points.</span></p>
      <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. ${firstPct > 0 ? `First-month bonus: an account&rsquo;s first paid ${esc(PLAN.name)} month adds ${firstPct}% of that plan&rsquo;s monthly Cardbits as bonus Cardbits, once per account; it&rsquo;s taken back if that payment is refunded or charged back.` : ""} Plan charges count toward your Top-Up Limits.
      Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}${customerId && ready && !live ? PAY_IN_PAGE : ""}`,
@@ -221,7 +232,7 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 .btn.ghost{background:transparent;color:var(--accent);border:2px solid var(--accent)}
 .mine{margin:auto 0 0;text-align:center;font:800 1rem 'Cardbit Outfit',system-ui,sans-serif;color:var(--c1);padding:12px;border:2px dashed var(--c1);border-radius:10px}
 .is-mine{box-shadow:0 0 0 3px var(--glow),0 18px 50px -20px var(--glow)}
-.free .held{display:block;margin-top:4px;color:#ffce95}.free{display:flex;gap:10px;align-items:center;justify-content:center;margin:22px auto 4px;max-width:640px;padding:10px 14px;border-radius:12px;background:#00e6e10f;border:1px solid #00e6e133;font-size:.92rem;text-align:left}.free .pi{color:var(--accent)}
+.ftb{display:flex;gap:16px;align-items:flex-start;max-width:860px;margin:18px auto 6px;padding:18px 20px;border-radius:18px;border:2px solid #FFB65C;background:radial-gradient(120% 160% at 0% 0%,#ffb65c2e,transparent 60%),linear-gradient(160deg,#241c12,#141a26);box-shadow:0 12px 40px #0008,0 0 30px #ffb65c22;text-align:left}.ftb-ic{flex:none;width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe6c2,#FFB65C 70%);color:#2a1a06}.ftb-ic svg{width:28px;height:28px}.ftb-body{min-width:0}.ftb-kicker{margin:0;color:#FFB65C;font:800 .75rem/1.2 var(--display,'Cardbit Outfit',system-ui);letter-spacing:.14em;text-transform:uppercase}.ftb h2{margin:2px 0 6px;font:800 1.45rem/1.15 var(--display,'Cardbit Outfit',system-ui);color:#fff}.ftb-txt{margin:0;color:#e3e9f2;font-size:.98rem}.ftb-bonus{margin:8px 0 0;color:#45e3ec;font-weight:800}.ftb-bonus:empty{display:none}.ftb-held{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}.ftb-held b{color:#ffce95;margin-right:2px}.ftb-amt{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#ffffff10;border:1px solid #ffb65c55;color:#fff;font:800 .95rem/1 var(--display,'Cardbit Outfit',system-ui)}.ftb-amt img{width:18px;height:18px;object-fit:contain}.ftb-xp{display:inline-grid;place-items:center;width:20px;height:18px;border-radius:5px;background:#4057F5;color:#fff;font-size:.62rem}@media (max-width:640px){.ftb{margin:12px 12px 4px;padding:16px;gap:12px}.ftb-ic{width:42px;height:42px}.ftb-ic svg{width:22px;height:22px}.ftb h2{font-size:1.2rem}}.free{display:flex;gap:10px;align-items:center;justify-content:center;margin:22px auto 4px;max-width:640px;padding:10px 14px;border-radius:12px;background:#00e6e10f;border:1px solid #00e6e133;font-size:.92rem;text-align:left}.free .pi{color:var(--accent)}
 .fine{margin-top:14px}
 .sound{max-width:760px;margin:26px auto 0;padding:18px;border-radius:16px;border:1px solid #00e6e133;background:linear-gradient(180deg,#00e6e10d,transparent)}
 .sound-top{display:flex;gap:12px;align-items:flex-start}.sound-top>.pi{width:30px;height:30px;color:var(--accent);margin-top:2px}
@@ -290,7 +301,7 @@ dialog.paydlg::backdrop{background:#050a0bcc}
       '<p class="err" data-pay-error role="alert" hidden></p>' +
       '<button type="button" class="btn" data-cbx-pay disabled>Pay ' + price + ' and Join</button>' +
       '<p class="renew">Renews Every Month at ' + price + ' Until You Cancel. Perks Last Through the Month You Paid For.</p>' +
-      '<p class="renew">Counts as Your First Top-Up: Unlocks Everything and Adds Any Cardbits You Are Holding.</p>' +
+      '<p class="renew">Counts as Your First Top-Up if You Haven\u2019t Topped Up: Unlocks Everything and Adds Any Cardbits You Are Holding.</p>' +
       '<p class="secure">Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</p>');
     var button = dlg.querySelector('[data-cbx-pay]');
     window.CardbitPay.mount(dlg, p, {
