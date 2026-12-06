@@ -232,3 +232,6 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-other[open]>summary{margin-bottom:12px}
 #cardbit-store .cbx-firsttopup{border-color:#FFB65C;background:rgba(255,182,92,.1)}
 #cardbit-store .cbx-firsttopup b{color:#FFB65C}
+#cardbit-store .cbx-firsttopup{text-align:center;padding:10px 12px}
+#cardbit-store .cbx-firsttopup .cbx-ft-head{display:block;font:800 16px/1.2 Outfit,'Cardbit Outfit',sans-serif;color:#FFB65C}
+#cardbit-store .cbx-firsttopup .cbx-ft-sub{display:block;margin-top:2px;font-size:12.5px;color:#e9d6bd}
