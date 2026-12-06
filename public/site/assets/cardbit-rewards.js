@@ -245,6 +245,10 @@
     $('[data-rw-fill]').style.width = pct + '%';
     $('[data-rw-xp]').textContent = data.nextLevelXp ? fmt(data.levelXp) + ' / ' + fmt(data.nextLevelXp) + ' XP' : fmt(data.xp) + ' XP';
     $('[data-rw-next]').textContent = data.nextLevelXp ? /* SITE */ fmt(Math.max(0, data.nextLevelXp - data.levelXp)) + ' XP to Level ' + (data.level + 1) : 'Max Level';
+    /* SITE */ // Next Unlock (Dec 6 2026): the next level that unlocks something, under the XP bar.
+    { const meta = $('[data-rw-next]').parentElement; let nu = root.querySelector('[data-rw-unlock]');
+      if (!nu && meta) { nu = el('small', 'cbpr-unlock'); nu.setAttribute('data-rw-unlock', ''); meta.after(nu); }
+      if (nu) { const u = data.unlock; nu.hidden = !(u && u.level); nu.textContent = u && u.level ? 'Next Unlock: ' + u.name + ' at Level ' + u.level + ' · ' + fmt(u.xpAway) + ' XP Away' : ''; } }
     $('[data-rw-total]').textContent = fmt(data.xp);
     $('[data-rw-month]').textContent = fmt(data.monthXp);
     const spins = data.spins || START.spins.map((t) => ({ ...t, unlocked: data.level >= t.minLevel }));

@@ -1,0 +1,8 @@
+{
+ "cardbit-rewards.js": [
+  [
+   "    $('[data-rw-total]').textContent = fmt(data.xp);\n",
+   "    /* SITE */ // Next Unlock (Dec 6 2026): the next level that unlocks something, under the XP bar.\n    { const meta = $('[data-rw-next]').parentElement; let nu = root.querySelector('[data-rw-unlock]');\n      if (!nu && meta) { nu = el('small', 'cbpr-unlock'); nu.setAttribute('data-rw-unlock', ''); meta.after(nu); }\n      if (nu) { const u = data.unlock; nu.hidden = !(u && u.level); nu.textContent = u && u.level ? 'Next Unlock: ' + u.name + ' at Level ' + u.level + ' \u00b7 ' + fmt(u.xpAway) + ' XP Away' : ''; } }\n    $('[data-rw-total]').textContent = fmt(data.xp);\n"
+  ]
+ ]
+}

@@ -291,7 +291,7 @@
     const w = p.winner;
     return '<div class="cbpw">' + (w ? '<div class="cbpw-win"><p class="cbcg-k">Last Week’s Pull of the Week</p><ul class="cbpw-grid">' + card(w, false) + '</ul><p class="cbr-muted">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : fmt(w.votes) + ' Vote' + (w.votes === 1 ? '' : 's') + '. The Winner Wears the Pull of the Week Ring This Week.') + '</p></div>' : '') +
       '<p class="cbcg-k">Vote for Last Week’s Best Hit · ' + esc(dayLeft(p.closesAt)) + '</p>' +
-      (p.nominees.length ? '<ul class="cbpw-grid">' + p.nominees.map(n => card(n, true)).join('') + '</ul><p class="cbr-muted">One Vote per Collector; You Can Change It Until Voting Closes Sunday Night. Voting Unlocks With Your First Top-Up.</p>' : '<p class="cbr-muted">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
+      (p.nominees.length ? '<ul class="cbpw-grid">' + p.nominees.map(n => card(n, true)).join('') + '</ul><p class="cbr-muted">One Vote per Collector; You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' : '<p class="cbr-muted">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
   }
   function renderCommunity(el, note) {
     if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
@@ -587,6 +587,8 @@
     });
     draw();
     paintViews();
+    // A link to #milestones or #community opens that tab (those sections are added after the tab bar is set up).
+    if (viewRoot && (wantedView() === 'milestones' || wantedView() === 'community')) showView(wantedView(), { scroll: 'section' });
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
     sec.addEventListener('click', e => {
       const mg = e.target.closest('[data-more-group]');

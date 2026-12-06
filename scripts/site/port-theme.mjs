@@ -364,6 +364,9 @@ const PAGE_LINKS = [
 // Opening/reward sounds wake iPhone 'interrupted' audio, not only 'suspended' (Dec 6 2026, music stopping after a few packs).
 const AUDIO_WAKE_DEC6 = JSON.parse(readFileSync(join(here, 'patches/audio-wake-dec6.json'), 'utf8'));
 for (const name of Object.keys(AUDIO_WAKE_DEC6)) (PATCHES[name] ||= []).push(...AUDIO_WAKE_DEC6[name]);
+// Rewards page Next Unlock line under the XP bar (Dec 6 2026, reach-levels).
+const NEXT_UNLOCK = JSON.parse(readFileSync(join(here, 'patches/next-unlock.json'), 'utf8'));
+for (const name of Object.keys(NEXT_UNLOCK)) (PATCHES[name] ||= []).push(...NEXT_UNLOCK[name]);
 
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
