@@ -250,6 +250,9 @@
   // Smallest whole-dollar top-up that covers `need` Cardbits ($10 minimum), in Cardbits (= cents).
   const coverFor = need => Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil((Number(need) || 0) / 100) * 100));
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
+  // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
+  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && Date.parse(f.endsAt) > Date.now() ? f : null; } catch { return null; } };
+  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b>First Top-Up Bonus: +' + Number(f.pct) + '%</b> Your First Purchase Gets ' + Number(f.pct) + '% More as Bonus Cardbits, Up to ' + num(f.capBits) + '. $10 Gets ' + num(1000 + Math.min(f.capBits, Math.floor(1000 * f.pct / 100))) + '.</span>' : ''; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
     lastBuyOpts = opts;
@@ -619,11 +622,11 @@
       ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
           (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
           (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
-          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : ''), false)
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + firstTopupLine(), false)
       : '';
     open('Buy Cardbits',
       // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).
-      (packHead || head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false)) +
+      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + firstTopupLine(), false)) +
       '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
       (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
       '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +

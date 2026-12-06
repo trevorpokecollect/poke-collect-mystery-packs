@@ -403,6 +403,13 @@
   .cbd-fit .cbd-pulls:has(>:nth-child(2)){gap:6px}
 }
 /* Free-Cardbits nudge (Dec 5 2026): one line above the buttons for collectors who have never bought Cardbits */
-.cbd-nudge{flex-basis:100%;margin:0 auto;max-width:620px;padding:6px 10px;border-radius:10px;background:#0d2324;border:1px solid #1f6f73;color:#bfd6d7;font-size:12.5px;line-height:1.35;text-align:center}
-.cbd-nudge b{color:#5ff0f2;margin-right:4px}
+.cbd-nudge{order:-5;flex:0 0 100%;box-sizing:border-box;margin:0;font-family:'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif;padding:6px 10px;border-radius:10px;background:#0d2324;border:1px solid #1f6f73;color:#bfd6d7;font-size:12.5px;line-height:1.35;text-align:center}
+.cbd-nudge b{color:#5ff0f2;margin-right:4px;font-family:var(--cbd-display);font-weight:800}
 @media (max-width:600px){.cbd-nudge{font-size:11.5px;padding:5px 8px}}
+.cbd-nudge-bonus{border-color:#FFB65C;background:linear-gradient(90deg,rgba(255,182,92,.14),rgba(13,35,36,.9))}
+.cbd-nudge-top{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 10px}
+.cbd-nudge-top b{color:#FFB65C;font-size:14px;margin:0}
+.cbd-nudge-time{font-size:12px;padding:1px 8px;border-radius:999px;background:rgba(255,182,92,.18);color:#ffd9a8;font-variant-numeric:tabular-nums}
+.cbd-nudge-time i{font-style:normal;font-weight:700}
+.cbd-nudge-sub{display:block;margin-top:2px;opacity:.85}
+@media (max-width:600px){.cbd-nudge-top b{font-size:12.5px}.cbd-nudge-sub{font-size:11px}}
