@@ -31,21 +31,34 @@ export async function welcomeStats(db: PrismaClient, now = new Date()): Promise<
   });
   // Welcome Packs are the free, non-demo openings of a pack on sale; spins and Spark Shop items use their own pack ids.
   const welcome = openings.filter((o) => !["sparks-shop", "holiday-advent"].includes(o.packId));
-  const ids = welcome.map((o) => o.id);
+  const byReason = new Map(welcome.map((o) => [`pack opening ${o.id}`, o]));
+  // Each copy's delivery is kept in SiteCopyEvent. A copy that is sold back goes on sale again and can be won by someone
+  // else, which moves its openingId, so count the deliveries from the event log, not from the copy's current openingId.
+  const delivered = byReason.size
+    ? await db.siteCopyEvent.findMany({ where: { reason: { in: [...byReason.keys()] } }, select: { copyId: true, reason: true, createdAt: true } })
+    : [];
+  const copyIds = [...new Set(delivered.map((d) => d.copyId))];
   const [packs, copies] = await Promise.all([
     db.sitePack.findMany({ where: { id: { in: [...new Set(welcome.map((o) => o.packId))] } }, select: { id: true, priceBits: true } }),
-    ids.length ? db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { id: true, retailBits: true, status: true, ownerId: true, printingKey: true, condition: true } }) : Promise.resolve([]),
+    copyIds.length ? db.siteCopy.findMany({ where: { id: { in: copyIds } }, select: { id: true, openingId: true, retailBits: true, status: true, ownerId: true, printingKey: true, condition: true } }) : Promise.resolve([]),
   ]);
   const price = new Map(packs.map((p) => [p.id, p.priceBits]));
+  const copyById = new Map(copies.map((c) => [c.id, c]));
   // Shelf value: the copy's own retail when stored, else today's price for that printing and condition.
   const keys = [...new Set(copies.filter((c) => c.retailBits == null).map((c) => priceKey(c.printingKey, c.condition)))];
   const shelf = new Map((keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } }, select: { printingKey: true, retailBits: true } }) : []).map((p) => [p.printingKey, p.retailBits ?? 0]));
   const retailOf = (c: (typeof copies)[number]) => c.retailBits ?? shelf.get(priceKey(c.printingKey, c.condition)) ?? 0;
-  const copyIds = copies.map((c) => c.id);
   const buybacks = copyIds.length
-    ? await db.siteLedger.findMany({ where: { kind: "BUYBACK", ref: { in: copyIds } }, select: { ref: true, delta: true } })
+    ? await db.siteLedger.findMany({ where: { kind: "BUYBACK", ref: { in: copyIds }, delta: { gt: 0 } }, select: { ref: true, delta: true, customerId: true, createdAt: true }, orderBy: { createdAt: "asc" } })
     : [];
-  const soldIds = new Set(buybacks.map((b) => b.ref));
+  // One row per Welcome delivery: the claimer's own first sale of that copy after the delivery, if any.
+  const rows = delivered.map((d) => {
+    const o = byReason.get(d.reason)!;
+    const sale = buybacks.find((b) => b.ref === d.copyId && b.customerId === o.customerId && b.createdAt >= d.createdAt);
+    const c = copyById.get(d.copyId);
+    const stillTheirs = !sale && !!c && c.openingId === o.id && c.ownerId === o.customerId;
+    return { c, sale, held: stillTheirs && c!.status === "VAULTED", shipped: stillTheirs && (c!.status === "SHIPPED" || c!.status === "SHIP_LOCKED") };
+  });
   // First claim per member, then any real-money top-up or paid pack after it.
   const firstClaim = new Map<string, Date>();
   for (const o of welcome) if (!firstClaim.has(o.customerId) || o.createdAt < firstClaim.get(o.customerId)!) firstClaim.set(o.customerId, o.createdAt);
@@ -62,12 +75,12 @@ export async function welcomeStats(db: PrismaClient, now = new Date()): Promise<
     claims: welcome.length,
     claims24h: welcome.filter((o) => now.getTime() - o.createdAt.getTime() < 864e5).length,
     packPriceBits: welcome.reduce((s, o) => s + (price.get(o.packId) ?? 0), 0),
-    cardsRetailBits: copies.reduce((s, c) => s + retailOf(c), 0),
-    cards: copies.length,
-    soldBack: soldIds.size,
-    soldBackBits: buybacks.reduce((s, b) => s + b.delta, 0),
-    shipped: copies.filter((c) => !soldIds.has(c.id) && (c.status === "SHIPPED" || c.status === "SHIP_LOCKED")).length,
-    stillHeld: copies.filter((c) => c.status === "VAULTED").length,
+    cardsRetailBits: rows.reduce((s, r) => s + (r.c ? retailOf(r.c) : 0), 0),
+    cards: rows.length,
+    soldBack: rows.filter((r) => r.sale).length,
+    soldBackBits: rows.reduce((s, r) => s + (r.sale?.delta ?? 0), 0),
+    shipped: rows.filter((r) => r.shipped).length,
+    stillHeld: rows.filter((r) => r.held).length,
     claimersToppedUp: new Set(topAfter.map((t) => t.customerId)).size,
     topUpBits: topAfter.reduce((s, t) => s + t.delta, 0),
     claimersPaidPack: new Set(paidPacks.filter(after).map((p) => p.customerId)).size,
