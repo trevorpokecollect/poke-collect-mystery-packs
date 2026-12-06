@@ -1980,6 +1980,7 @@ model SitePromoCode {
   maxUses        Int? // total credited uses allowed
   minCents       Int? // smallest top-up it applies to
   firstTopupOnly Boolean   @default(false)
+  repeatOnly     Boolean   @default(false) // only after a paid Cardbits top-up, so it never stacks with the First Top-Up Bonus (Trevor Dec 6 2026)
   startsAt       DateTime?
   endsAt         DateTime?
   active         Boolean   @default(true)

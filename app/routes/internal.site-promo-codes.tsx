@@ -1,6 +1,6 @@
 // Card Broker Marketing tab ↔ site promo codes (/internal/site-promo-codes). Server-to-server only (pairing secret).
 // POST {op:"list"} → {codes}
-// POST {op:"save", promo:{code, kind, value, maxBonusBits?, maxUses?, minCents?, firstTopupOnly?, startsAt?, endsAt?, active?, note?}, actor?} → {code}
+// POST {op:"save", promo:{code, kind, value, maxBonusBits?, maxUses?, minCents?, firstTopupOnly?, repeatOnly?, startsAt?, endsAt?, active?, note?}, actor?} → {code}
 // POST {op:"setActive", code, active} → {code}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";

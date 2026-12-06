@@ -55,6 +55,10 @@ export async function quotePromo(db: Db, input: { code: unknown; customerId: str
   if (await db.siteTopup.count({ where: { promoCode: code, customerId: input.customerId, status: { in: PAID } } })) throw new PromoCodeError("You've already used that promo code.");
   if (p.firstTopupOnly && (await db.siteTopup.count({ where: { customerId: input.customerId, status: { in: PAID } } })))
     throw new PromoCodeError("That promo code is for your first top-up only.");
+  // Repeat-buyer codes (COMEBACK10, Trevor Dec 6 2026): never on a first Cardbits purchase, so they never stack with the
+  // First Top-Up Bonus. Same test that bonus uses: no earlier paid, non-gift top-up.
+  if (p.repeatOnly && !(await db.siteTopup.count({ where: { customerId: input.customerId, kind: { not: "GIFT" }, status: { in: PAID } } })))
+    throw new PromoCodeError("That promo code works from your second top-up on. Your first top-up already gets the First Top-Up Bonus.");
   const others = { ...usesWhere(code, now), customerId: { not: input.customerId } };
   if (p.maxUses != null && (await db.siteTopup.count({ where: others })) >= p.maxUses) throw new PromoCodeError("That promo code has been fully used.");
   const bonusBits = promoBonus(p, input.baseBits);
@@ -66,7 +70,7 @@ export async function quotePromo(db: Db, input: { code: unknown; customerId: str
 
 export type PromoInput = {
   code?: unknown; kind?: unknown; value?: unknown; maxBonusBits?: unknown; maxUses?: unknown; minCents?: unknown;
-  firstTopupOnly?: unknown; startsAt?: unknown; endsAt?: unknown; active?: unknown; note?: unknown;
+  firstTopupOnly?: unknown; repeatOnly?: unknown; startsAt?: unknown; endsAt?: unknown; active?: unknown; note?: unknown;
 };
 const int = (v: unknown, min: number, max: number) => {
   if (v === "" || v == null) return null;
@@ -103,6 +107,10 @@ export async function savePromo(db: PrismaClient, input: PromoInput, actor: stri
     note: input.note ? String(input.note).slice(0, 200) : null,
   };
   const existing = await db.sitePromoCode.findUnique({ where: { code } });
+  // Card Broker's form may not send repeatOnly: keep the saved value unless it's given.
+  const repeatOnly = input.repeatOnly === undefined ? existing?.repeatOnly ?? false : yes(input.repeatOnly);
+  if (repeatOnly && data.firstTopupOnly) throw new PromoCodeError("A code can't be both first top-up only and repeat buyers only.");
+  Object.assign(data, { repeatOnly });
   if (existing && (existing.kind !== kind || existing.value !== value) && (await db.siteTopup.count({ where: { promoCode: code } })))
     throw new PromoCodeError("This code has been used, so its bonus can't change. Make a new code instead.");
   return existing ? db.sitePromoCode.update({ where: { code }, data }) : db.sitePromoCode.create({ data: { code, ...data, createdBy: actor } });
