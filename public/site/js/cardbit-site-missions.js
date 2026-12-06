@@ -10,7 +10,7 @@
   const LOCK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
   const isLocked = () => !!(data && data.topupLocked) || !!window.CardbitTopupLock?.locked();
   const claimBtn = (id, label, extra) => isLocked()
-    ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits title="Earned! This Reward Unlocks With Your First Top-Up">' + LOCK_SVG + '<span>Unlocks With First Top-Up</span></button>'
+    ? '<button type="button" class="cb-primary cbms-claim cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits aria-label="Top Up to Claim: Opens Buy Cardbits" title="Earned! This Reward Unlocks With Your First Top-Up">' + LOCK_SVG + '<span>Top Up to Claim</span></button>'
     : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
   const lockNote = () => isLocked()
     ? '<div class="cbms-lock-note">' + LOCK_SVG + '<span><b>Earned Rewards Unlock With Your First Top-Up.</b> Missions, badges and your Pokédex keep counting now. Daily and Weekly missions can be claimed any time.</span><button type="button" class="cb-primary cbms-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'

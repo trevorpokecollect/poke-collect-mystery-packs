@@ -296,9 +296,9 @@
 /* Limited-time mission tag (Dec 2026 holiday event: Santa Hat) */
 .cbms-limited { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:999px; background:#4a0b12; border:1px solid #e8424f; color:#ffd6da; font:800 11px/1.4 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; vertical-align:2px; white-space:nowrap; }
 /* Top-Up Lock (Dec 6 2026): earned one-time rewards wait for the first top-up. Locked claim button + explainer. */
-.cbms-claim-locked { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:8px 12px; border:1.5px dashed #ffb65c !important; color:#ffb65c !important; background:rgba(255,182,92,.08) !important; font-weight:800; white-space:normal; max-width:9.5em; line-height:1.15; text-align:left; cursor:pointer; }
+.cbms-claim-locked { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; cursor:pointer; }
 .cbms-claim-locked svg { flex:none; }
-.bcase-slot .cbms-claim-locked, .dx-col-claim.cbms-claim-locked { white-space:normal; font-size:12.5px; padding:6px 10px; }
+.bcase-slot .cbms-claim-locked, .dx-col-claim.cbms-claim-locked { font-size:12.5px; padding:6px 10px; }
 .cbms-lock-note { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:14px 0; padding:12px 14px; border:1.5px solid rgba(255,182,92,.45); border-radius:14px; background:rgba(255,182,92,.07); color:#e8f1f2; font-size:14px; line-height:1.45; }
 .cbms-lock-note > svg { color:#ffb65c; flex:none; }
 .cbms-lock-note > span { flex:1 1 220px; }
