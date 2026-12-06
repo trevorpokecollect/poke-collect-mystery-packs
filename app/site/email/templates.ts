@@ -80,7 +80,8 @@ export type EmailData = {
   /** F2: a Want List card is back in a pack pool or the Card Shop. */
   want_restock: { cards: { title: string; href: string; where: string; image?: string | null }[] };
   /** Welcome Pack cards still held while the account is idle: sold back automatically on `deadline` unless the member signs in. */
-  welcome_expiring: { cards: string[]; deadline: string; days: number };
+  /** images: same order as cards (the customer's own card pictures, shown big at the top). */
+  welcome_expiring: { cards: string[]; deadline: string; days: number; images?: (string | null)[] };
   /** F6: referral reward paid (both sides). */
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
   /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
@@ -678,19 +679,35 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const n = d.cards.length;
       const preheader = `Sign in by ${d.deadline} to keep ${n === 1 ? "your free card" : "your free cards"}.`;
       const intro = `Your free Welcome Pack ${n === 1 ? "card is" : "cards are"} still in your vault. Welcome Pack cards are sold back automatically after ${d.days} days with no activity, and the Cardbits go to your balance. Sign in or open a pack by ${d.deadline} to keep ${n === 1 ? "it" : "them"}.`;
+      const heading = n === 1 ? "Your Free Card Is Waiting" : "Your Free Cards Are Waiting";
+      // Newsletter standard (Trevor, Dec 5 2026): pill, headline and buttons are pictures; live text is plain white or gray.
+      const pics = d.cards.map((title, i) => ({ title, image: d.images?.[i] ?? null })).filter((c) => c.image);
+      const white = (t: string) => `<p style="margin:0 0 4px;font-family:${B};font-size:17px;line-height:27px;color:#ffffff">${t}</p>`;
+      const cardRows = d.cards
+        .slice(0, 8)
+        .map((t) => `<tr><td style="padding:10px 0;border-bottom:1px solid ${BRAND.line};font-family:${B};font-weight:700;font-size:15px;line-height:21px;color:#ffffff">${esc(t)}</td></tr>`)
+        .join("");
+      const more = n > 8 ? `<tr><td style="padding:10px 0;font-family:${B};font-size:14px;color:${FOOT}">and ${n - 8} more</td></tr>` : "";
       return {
         subject: `Keep Your Free Welcome Pack ${n === 1 ? "Card" : "Cards"}`,
         preheader,
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-desk.jpg", "Latch at the desk holding three Cardbits.", `${base}/vault`),
-          kicker: "Welcome Pack",
-          heading: n === 1 ? "Your Free Card Is Waiting" : "Your Free Cards Are Waiting",
+          ...(pics.length
+            ? { showcase: pics.map((c) => ({ image: c.image!, title: c.title, href: `${base}/vault` })) }
+            : { hero: hero("cb-hero-pulls.jpg", "A fan of cards from the Cardbit catalog.", `${base}/vault`) }),
+          bakedHeading: true,
+          heading,
           intro: esc(intro),
-          body: table(d.cards.slice(0, 8).map((t) => row(esc(t), "")).join("")) + (n > 8 ? small(`and ${n - 8} more`) : ""),
-          cta: { label: "Go To My Vault", href: `${base}/vault` },
-          cta2: { label: "Open A Pack", href: `${base}/packs` },
+          body:
+            `<a href="${base}/vault" style="text-decoration:none"><img src="${img(base, n === 1 ? "cb-head-welcome-card.png" : "cb-head-welcome-cards.png")}" width="536" alt="Welcome Pack. ${esc(heading)}. Still in your vault from your free Welcome Pack." style="width:100%;max-width:536px;color:#ffffff;font-family:${H};font-size:24px"></a>` +
+            `<div style="height:14px;font-size:0;line-height:0">&nbsp;</div>` +
+            white(`Sign in or open a pack by <b>${esc(d.deadline)}</b> to keep ${n === 1 ? "it" : "them"}. After ${d.days} days with no activity, Welcome Pack cards are sold back automatically and the Cardbits go to your balance.`) +
+            `<div style="height:8px;font-size:0;line-height:0">&nbsp;</div>` +
+            table(cardRows + more),
+          cta: { label: "Go To My Vault", href: `${base}/vault`, img: { file: "cb-btn-vault.png", w: 172, h: 48 } },
+          cta2: { label: "Open A Pack", href: `${base}/packs`, img: { file: "cb-obtn-open-pack.png", w: 172, h: 48 } },
           footnote: "Only free Welcome Pack cards are sold back this way. Cards from packs you paid for stay in your vault.",
         }),
         text: `${intro}\n\n${d.cards.map((t) => `- ${t}`).join("\n")}\n\nYour vault: ${base}/vault${tf}`,
