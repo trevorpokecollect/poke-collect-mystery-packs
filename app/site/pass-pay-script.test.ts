@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // "/<backspace>CardbitApp//.test(...)", a syntax error that killed the whole Join script, so every Join fell back
 // to the plain form post and Stripe's hosted Checkout. Render the template and make sure its scripts parse.
 function renderPayInPage() {
-  const src = readFileSync(new URL("./pass.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../routes/pass.tsx", import.meta.url), "utf8");
   const head = "const PAY_IN_PAGE = ";
   const body = src.slice(src.indexOf(head) + head.length);
   let i = 1;
