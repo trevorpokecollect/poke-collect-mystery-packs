@@ -1,0 +1,14 @@
+{
+ "how-it-works.html": [
+  [
+   "<!--welcome:end-->",
+   "<!--welcome:end-->\n      <p id=\"first-topup\"><strong>First Top-Up Bonus.</strong> Haven’t bought Cardbits yet? After your first pack opening you have 24 hours to make your first Cardbits purchase with +20% bonus Cardbits, up to 1,000 (so $10 gets you 1,200). The countdown shows on your pack results and in the Buy Cardbits window. One time, once per person.</p>"
+  ]
+ ],
+ "policies.html": [
+  [
+   "guarantee bonus is taken back. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits. We may end this offer for future purchases at any time.</p>",
+   "guarantee bonus is taken back. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits. We may end this offer for future purchases at any time.</p>\n        <p class=\"cbp-fine\" id=\"first-topup\"><strong>First Top-Up Bonus.</strong> If you have never bought Cardbits, your first Cardbits purchase earns bonus Cardbits equal to 20% of the Cardbits purchased (rounded down), up to 1,000 bonus Cardbits, when the checkout is started within 24 hours of your first pack opening (or of the start of this offer, if later). It is paid once per person when the purchase is confirmed, and is not paid when another account using the same payment card or checkout device has already received it. Gift card purchases don’t count. If that purchase is refunded or charged back, the bonus is taken back. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits. We may end this offer for future purchases at any time.</p>"
+  ]
+ ]
+}

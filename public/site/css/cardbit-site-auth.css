@@ -230,3 +230,5 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-other{margin:0 0 12px}
 #cardbit-store .cbx-other>summary{cursor:pointer;color:var(--cb-muted,#b6c4c5);font-size:13px;margin-bottom:10px}
 #cardbit-store .cbx-other[open]>summary{margin-bottom:12px}
+#cardbit-store .cbx-firsttopup{border-color:#FFB65C;background:rgba(255,182,92,.1)}
+#cardbit-store .cbx-firsttopup b{color:#FFB65C}
