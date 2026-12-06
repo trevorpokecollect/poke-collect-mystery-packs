@@ -171,7 +171,7 @@ const bucketSql = (col: Prisma.Sql, r: Range, tz: string) =>
  * shipping fees. Trevor, Dec 6 2026: a buyer / paying customer is someone who spent money, not someone who
  * only opened packs with free or bonus Cardbits, so every buyer count, spend average and cohort uses this.
  */
-const paymentsSql = () => Prisma.sql`
+export const paymentsSql = () => Prisma.sql`
   SELECT "customerId", "createdAt", cents FROM "SiteTopup" WHERE status = ANY(${PAID_TOPUP}::text[]) AND cents > 0
   UNION ALL SELECT "customerId", "createdAt", cents FROM "SiteSubscriptionPayment" WHERE cents > 0
   UNION ALL SELECT "customerId", "createdAt", "feeCents" FROM "SiteShipment"
