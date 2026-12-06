@@ -281,3 +281,5 @@ html.cbx-lock{overflow:hidden}
 .cbx-lock-note b{color:#FFB65C}
 .cbx-lock-note button,body .cbx-lock-note button.cbx-lock-buy{flex:none;border:0;border-radius:999px;padding:6px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
 .cbx-lock-note .cbx-lock-buy{display:inline-block!important;border:0!important;border-radius:999px!important;padding:7px 14px!important;background:#FFB65C!important;color:#17213B!important;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif)!important;cursor:pointer}
+#cardbit-store .cbs-express-wait{display:flex;align-items:center;justify-content:center;gap:10px;min-height:112px;margin:0;border-radius:12px;background:#0d1416;border:1px dashed #2b383c;color:var(--cb-muted,#b6c4c5);font-size:14px}
+#cardbit-store .cbs-express-wait[hidden]{display:none}
