@@ -388,3 +388,17 @@
   :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbem-react span{display:none}
   .cbd-actbar{gap:5px}
 }
+/* Multi-card results on phones (Trevor, Dec 5 2026: "booster edition shows the cards too small"). The card picture
+   gets the room: the value already shows on the Sell button, so the separate value line goes; tier + name are one
+   short line each, and Sell is one compact line. fitSummary() then picks a much bigger card width. */
+@media (max-width:600px){
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2))>.cbd-cell .cbd-pull .cbd-pv{display:none}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-pull{gap:2px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-pull>span:last-child{min-height:0;-webkit-line-clamp:2;margin-top:3px;font-size:clamp(10.5px,calc(var(--cbd-cw) * .1),13px);line-height:1.15}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-pull b{margin-bottom:1px;font-size:clamp(8px,calc(var(--cbd-cw) * .07),9.5px);letter-spacing:.08em}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-cell{padding:4px;border-radius:10px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-cell .cbd-sell{flex-direction:row;gap:3px;min-height:26px;padding:3px 4px;margin-top:4px;border-radius:8px;font-size:clamp(10.5px,calc(var(--cbd-cw) * .095),12.5px)}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-cell .cbd-sell img{width:12px;height:12px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-pulls:has(>:nth-child(2)) .cbd-pull .cbd-cond{top:3px;right:3px;padding:0 5px;font-size:9px}
+  .cbd-fit .cbd-pulls:has(>:nth-child(2)){gap:6px}
+}

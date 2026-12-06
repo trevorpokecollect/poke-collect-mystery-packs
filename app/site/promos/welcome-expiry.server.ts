@@ -39,7 +39,7 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
   const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, reversedAt: null, createdAt: { lt: new Date(now.getTime() - (days - 7) * DAY) } }, select: { id: true, customerId: true } });
   let reminded = 0, sold = 0;
   for (const o of openings) {
-    const held = await db.siteCopy.findMany({ where: { openingId: o.id, ownerId: o.customerId, status: "VAULTED" }, select: { id: true, title: true } });
+    const held = await db.siteCopy.findMany({ where: { openingId: o.id, ownerId: o.customerId, status: "VAULTED" }, select: { id: true, title: true, image: true } });
     if (!held.length) continue;
     const customer = await db.siteCustomer.findUnique({ where: { id: o.customerId } });
     if (!customer || customer.closedAt || customer.frozenAt) continue;
@@ -66,7 +66,7 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
       sold += done.length;
     } else if (idle >= (days - 7) * DAY) {
       const deadline = new Date(since.getTime() + days * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" });
-      await sendEmail(deps, "welcome_expiring", customer.email, { cards: held.map((c) => c.title), deadline, days }, `${o.id}:${since.toISOString().slice(0, 10)}`)
+      await sendEmail(deps, "welcome_expiring", customer.email, { cards: held.map((c) => c.title), images: held.map((c) => c.image), deadline, days }, `${o.id}:${since.toISOString().slice(0, 10)}`)
         .then(() => reminded++)
         .catch((e) => console.error("[welcome-expiry] reminder failed", (e as Error).message));
     }
