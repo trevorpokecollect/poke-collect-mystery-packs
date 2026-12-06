@@ -309,7 +309,7 @@
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
-        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1') : '/api/recent?limit=24&hit=1';
+        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1&hits=1') : '/api/recent?limit=24&hit=1&hits=1';
         const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();

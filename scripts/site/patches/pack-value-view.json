@@ -51,6 +51,10 @@
   [
    "  function packDetail(pack, walkthrough=false) {",
    "  /* SITE */ const LOW_STOCK = 100;\n  function packDetail(pack, walkthrough=false) {"
+  ],
+  [
+   "const res=await fetch(window.CardbitSite.api('recent?limit=12'),{headers",
+   "const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers"
   ]
  ],
  "cardbit-collector-pages.js": [

@@ -562,7 +562,7 @@
       const readLive=async()=>{
         if(signal.aborted||document.hidden)return;
         try{
-          const res=await fetch(window.CardbitSite.api('recent?limit=12'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});
+          const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});
           if(!res.ok)return;
           const data=await res.json();
           const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));

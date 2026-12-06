@@ -37,9 +37,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // ?hit=1 adds latestHit: the newest Epic or Legendary pull, for the home page's Latest Hit tile.
   // Same feed for every visitor: one read per few seconds per copy of the site (launch load, Dec 4 2026).
   const wantHit = params.get("hit") === "1";
+  // &hits=1 (Dec 5 2026): home Live Pulls shows Rare and up only; falls back to every pull while there are no hits yet.
+  const hitsOnly = params.get("hits") === "1";
   const ttl = { ttlMs: 5_000, maxStaleMs: 15_000 };
   const [pulls, hit] = await Promise.all([
-    memo(`recent/${Math.min(Math.max(Math.floor(limit) || 12, 1), 24)}/${pack ?? ""}`, ttl, () => recentPulls(db, limit, pack)),
+    memo(`recent/${Math.min(Math.max(Math.floor(limit) || 12, 1), 24)}/${pack ?? ""}/${hitsOnly ? "hits" : "all"}`, ttl, async () => {
+      const rows = await recentPulls(db, limit, pack, hitsOnly);
+      return hitsOnly && !rows.length ? recentPulls(db, limit, pack) : rows;
+    }),
     wantHit ? memo("recent/latest-hit", ttl, () => latestHit(db)) : Promise.resolve(undefined),
   ]);
   return new Response(JSON.stringify(hit === undefined ? { pulls } : { pulls, latestHit: hit }), {
