@@ -139,15 +139,15 @@
       if (result?.type === 'success') { h.onPaid(); return; }
       fail(result?.error?.message || FAILED);
     };
-    // One big wallet button (Apple Pay on iPhone/Safari, Google Pay on Android/Chrome). Link and Cash App Pay stay in the card form.
+    // Wallet buttons Stripe confirms for this device, stacked: Apple Pay (Safari/iOS), Google Pay (Chrome/Android), Link (Trevor, Dec 6 2026).
     const exp = sdk.createExpressCheckoutElement({
       buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
-      layout: { maxColumns: 1, maxRows: 1, overflow: 'never' },
-      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', klarna: 'never', amazonPay: 'never', paypal: 'never' },
+      layout: { maxColumns: 1, maxRows: 3, overflow: 'never' },
+      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' },
     });
     exp.on('ready', e => {
       const a = e.availablePaymentMethods || {};
-      h.onWallets(['applePay', 'googlePay'].filter(k => a[k]));
+      h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
     });
     exp.on('loaderror', () => h.onWallets([]));
     exp.on('confirm', async event => {

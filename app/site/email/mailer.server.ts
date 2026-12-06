@@ -44,7 +44,9 @@ export class DraftMailer implements Mailer {
   readonly live = true;
   constructor(private inner: Mailer, private only: Set<string>) {}
   async send(mail: OutgoingMail): Promise<SendResult> {
-    if (this.only.has(mail.to.trim().toLowerCase())) return this.inner.send({ ...mail, subject: "[DRAFT] " + mail.subject });
+    // Plus-aliases of a listed address count too (trevor+new1@… lands in trevor@…), so staff can test as brand-new accounts.
+    const to = mail.to.trim().toLowerCase();
+    if (this.only.has(to) || this.only.has(to.replace(/\+[^@]*@/, "@"))) return this.inner.send({ ...mail, subject: "[DRAFT] " + mail.subject });
     console.info(`[site-mail:draft-skip] subject=${JSON.stringify(mail.subject)}`);
     return { id: null };
   }
