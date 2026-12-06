@@ -807,6 +807,51 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(v.now.evPct!).toBeGreaterThanOrEqual(93);
   });
 
+  it("Auto-Fill fills tier-floored packs in their tier mix without Build Mode (Dec 6 2026)", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }], topTierMin: 3_000, autoDrafts: true });
+    // Pool at aim with its Common tier already full: card-by-card routing refuses commons and a hit alone breaks the ceiling.
+    const pool = [...(await stock("TfC", 2, 800)), ...(await stock("TfU", 1, 1_100)), ...(await stock("TfR", 1, 1_220))];
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    const listed = [...(await stock("TfC2", 12, 800)), ...(await stock("TfU2", 6, 1_050)), ...(await stock("TfR2", 4, 1_250)), ...(await stock("TfE2", 2, 1_700)), ...(await stock("TfL2", 1, 3_200))];
+    await db.siteCopy.updateMany({ where: { id: { in: listed.map((c) => c.id) } }, data: { createdAt: new Date(Date.now() - 3 * 60 * 60_000) } });
+    expect(await buildModeOn(db)).toBe(false);
+    const run = await runAutoRestock(db);
+    const v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
+    expect(run.routed).toBeGreaterThanOrEqual(15);
+    expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    expect(v.now.evPct!).toBeGreaterThanOrEqual(95);
+    expect(run.rebalanced).toEqual([]);
+  });
+
+  it("each automatic run reshuffles Auto-Fill packs outside their EV band, never one with staff-staged cards (Dec 6 2026)", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { autoDrafts: true });
+    const pool = [...(await stock("RbBase", 7, 950)), ...(await stock("RbMid", 2, 1_150)), ...(await stock("RbTop", 1, 1_250))]; // EV 102
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    expect((await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!).toBeGreaterThan(EV_CEILING);
+    // Staff have a card staged for this pack: the automatic run leaves the pack alone.
+    const held = await stock("RbStaged", 1, 950);
+    await db.siteCopy.updateMany({ where: { id: held[0].id }, data: { createdAt: new Date() } });
+    await stageRestock(db, "t", "cobalt", [held[0].id], "add");
+    const first = await runAutoRestock(db);
+    expect(first.rebalanced).toEqual([]);
+    await unstageRestock(db, "t", [held[0].id]);
+    await db.siteCopy.update({ where: { id: held[0].id }, data: { status: "DRAFT", autoRestock: false, demo: true } }); // out of the way
+    // Next run (10 minutes later by default): the pack is reshuffled back under the ceiling as its own version.
+    const run = await runAutoRestock(db, { now: new Date(Date.now() + 11 * 60_000) });
+    expect(run.rebalanced).toHaveLength(1);
+    expect(run.rebalanced[0]).toMatchObject({ packId: "cobalt" });
+    const latest = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } });
+    expect(latest).toMatchObject({ actor: "auto-rebalance", note: "Reshuffle" });
+    const v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
+    expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    // Inside the window nothing runs again.
+    expect((await runAutoRestock(db, { now: new Date(Date.now() + 15 * 60_000) })).ran).toBe(false);
+  });
+
   it("flags pools outside their EV band and suggests Draft cards that bring them back", async () => {
     await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 5 });
     const cheap = await stock("Cheap", 10, 500);
