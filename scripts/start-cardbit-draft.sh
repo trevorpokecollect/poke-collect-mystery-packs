@@ -3,7 +3,7 @@
 # environment of cardbit-mystery-packs that is NOT the live `site` environment, on a forked copy of the site
 # database, behind the coming-soon gate (open with ?preview=<CARDBIT_PREVIEW_KEY>).
 # Everything that reaches the outside world is cut off here, whatever the environment's variables say:
-# no Stripe/Coinflow payments, no Klaviyo email/SMS, no Discord, no Shippo labels or webhooks, no Card Broker
+# no Stripe/Coinflow payments (except Stripe TEST mode via DRAFT_STRIPE_*, below), no Klaviyo email/SMS, no Discord, no Shippo labels or webhooks, no Card Broker
 # calls, no ad pixels or server-side conversions, no founder backfill. Email goes only to CARDBIT_DRAFT_MAIL_ONLY.
 set -eu
 if [ "${RAILWAY_PROJECT_ID:-}" != "c64fd4e8-87ee-486c-add4-e19daa64cbfc" ]; then
@@ -31,6 +31,18 @@ for v in SITE_STRIPE_SECRET_KEY SITE_STRIPE_PUBLISHABLE_KEY SITE_STRIPE_WEBHOOK_
   unset "$v"
 done
 if [ -z "${CARDBIT_DRAFT_MAIL_ONLY:-}" ]; then unset CARDBIT_SITE_RESEND_API_KEY; fi
+# Stripe TEST mode only (Trevor, Dec 5 2026: test purchases without real charges). DRAFT_STRIPE_* must be test-mode keys
+# (sk_test_/rk_test_, pk_test_, whsec_ from a test-mode webhook pointed at this draft); anything else is ignored.
+case "${DRAFT_STRIPE_SECRET_KEY:-}" in
+  sk_test_*|rk_test_*)
+    case "${DRAFT_STRIPE_WEBHOOK_SECRET:-}" in
+      whsec_*)
+        export SITE_STRIPE_SECRET_KEY="$DRAFT_STRIPE_SECRET_KEY" SITE_STRIPE_WEBHOOK_SECRET="$DRAFT_STRIPE_WEBHOOK_SECRET"
+        case "${DRAFT_STRIPE_PUBLISHABLE_KEY:-}" in pk_test_*) export SITE_STRIPE_PUBLISHABLE_KEY="$DRAFT_STRIPE_PUBLISHABLE_KEY" ;; esac
+        echo "Draft: Stripe TEST mode on (no real charges)." ;;
+    esac ;;
+esac
+unset DRAFT_STRIPE_SECRET_KEY DRAFT_STRIPE_WEBHOOK_SECRET DRAFT_STRIPE_PUBLISHABLE_KEY
 # The Shopify library needs values at start-up; the draft never calls Shopify, so these are placeholders.
 export SHOPIFY_API_KEY=draft-disabled
 export SHOPIFY_API_SECRET=draft-disabled

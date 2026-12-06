@@ -20,3 +20,14 @@ describe("test accounts (Dec 5 2026)", () => {
     expect(JSON.stringify(seen)).toContain("x@y.z");
   });
 });
+
+describe("test phone numbers", () => {
+  it("are only the reserved 555-0100 to 555-0199 range", async () => {
+    const { isTestPhone } = await import("./test-accounts.server");
+    expect(isTestPhone("+12565550101")).toBe(true);
+    expect(isTestPhone("+12565550199")).toBe(true);
+    expect(isTestPhone("+12565550200")).toBe(false);
+    expect(isTestPhone("+12566909985")).toBe(false);
+    expect(isTestPhone(null)).toBe(false);
+  });
+});
