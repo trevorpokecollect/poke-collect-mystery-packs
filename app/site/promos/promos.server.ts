@@ -38,9 +38,22 @@ export async function hasCreditedTopup(db: PrismaClient | Tx, customerId: string
   return !!(await db.siteTopup.findFirst({ where: { customerId, status: "CREDITED", kind: { not: "GIFT" } }, select: { id: true } }));
 }
 
+/**
+ * First purchase for the Top-Up Lock and Signup Lock (Trevor, Dec 6 2026: "the pack pass also unlocks everything ...
+ * It should act as a top up"): a credited Cardbits top-up (not a gift card) or a paid Pack Pass month that wasn't
+ * refunded or charged back. `exceptRef` leaves out one purchase (a top-up id or a Pack Pass payment row id).
+ */
+export async function hasFirstPurchase(db: PrismaClient | Tx, customerId: string, exceptRef?: string) {
+  const [t, p] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId, status: "CREDITED", kind: { not: "GIFT" }, ...(exceptRef ? { id: { not: exceptRef } } : {}) }, select: { id: true } }),
+    db.siteSubscriptionPayment.findFirst({ where: { customerId, status: "CREDITED", ...(exceptRef ? { id: { not: exceptRef } } : {}) }, select: { id: true } }),
+  ]);
+  return !!(t || p);
+}
+
 /** Welcome Rewards wait for the first top-up while the lock is on. */
 async function welcomeLocked(db: PrismaClient | Tx, customerId: string) {
-  return signupLockOn() && !(await hasCreditedTopup(db, customerId));
+  return signupLockOn() && !(await hasFirstPurchase(db, customerId));
 }
 
 /**

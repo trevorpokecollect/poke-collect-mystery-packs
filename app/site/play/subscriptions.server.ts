@@ -9,6 +9,7 @@
 // - Each paid month credits the wallet once per processor payment id: SUBSCRIPTION (paid part) and
 //   BONUS (promotional part) as separate ledger rows. Refunds/chargebacks claw back like top-ups.
 // - A cool-off or self-exclusion cancels renewal at the processor and pauses perks' purchases.
+import { clawUnlocks, settlePassUnlocks } from "../promos/unlock.server";
 import type { Prisma, PrismaClient, SiteSubscription } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { reclaimVaultCards } from "../payments/reclaim.server";
@@ -154,6 +155,7 @@ export async function creditSubscriptionPayment(
     if (bonus > 0)
       await applyLedger(tx, { customerId: s.customerId, delta: bonus, kind: "BONUS", idempotencyKey: `sub:${pay.id}:bonus`, ref: input.paymentId, note: `${PLAN.name} ${tier.name} bonus` });
     await tx.siteSubscription.update({ where: { id: s.id }, data: { status: s.status === "CANCELED" ? "CANCELED" : "ACTIVE", currentPeriodEnd: end, ...(tier.id !== s.tier ? { tier: tier.id } : {}) } });
+    await settlePassUnlocks(tx, s.customerId, pay.id); // a first Pack Pass month acts as the first top-up (Dec 6 2026)
     return "credited";
   });
 }
@@ -189,6 +191,7 @@ export async function reverseSubscriptionPayment(db: PrismaClient, paymentId: st
     const recovered = back?.recoveredBits ?? 0;
     const owed = want - taken - recovered;
     await tx.siteSubscriptionPayment.update({ where: { id: p.id }, data: { status: kind === "REFUND" ? "REFUNDED" : "CHARGEBACK", clawedBits: { increment: taken + recovered }, owedBits: { increment: owed } } });
+    await clawUnlocks(tx, { id: p.id, customerId: p.customerId }, kind); // what this month released as the first purchase
     if (kind === "CHARGEBACK") {
       await tx.siteCustomer.update({ where: { id: p.customerId }, data: { frozenAt: new Date() } });
       await tx.siteSubscription.update({ where: { id: p.subscriptionId }, data: { status: "CANCELED", canceledAt: new Date(), cancelReason: "chargeback" } });

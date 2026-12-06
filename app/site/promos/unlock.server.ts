@@ -15,7 +15,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
-import { hasCreditedTopup } from "./promos.server";
+import { hasFirstPurchase } from "./promos.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -31,7 +31,7 @@ export const spinLockOn = (env: NodeJS.ProcessEnv = process.env) => topupLockOn(
 export async function unlocked(db: Db, customer: { id: string; email: string }) {
   if (!topupLockOn()) return true;
   if (staffEmails().has(customer.email.trim().toLowerCase())) return true;
-  if (await hasCreditedTopup(db, customer.id)) return true;
+  if (await hasFirstPurchase(db, customer.id)) return true; // a paid Pack Pass month counts as a first top-up
   return !!(await activeTier(db as PrismaClient, customer.id).catch(() => null));
 }
 
@@ -78,12 +78,12 @@ export async function releaseLocked(tx: Tx, customerId: string, topupId: string,
  * Call inside the refund/chargeback transaction, after the top-up's own Cardbits are clawed back.
  */
 export async function clawUnlocks(tx: Tx, t: { id: string; customerId: string }, kind: "REFUND" | "CHARGEBACK") {
-  const other = await tx.siteTopup.findFirst({ where: { customerId: t.customerId, status: "CREDITED", kind: { not: "GIFT" }, id: { not: t.id } }, select: { id: true } });
-  if (other) return { welcome: 0, relocked: 0 };
+  // t.id is a top-up id or a Pack Pass payment row id (both are the ledger ref of what that purchase released).
+  if (await hasFirstPurchase(tx, t.customerId, t.id)) return { welcome: 0, relocked: 0 };
   let welcome = 0, relocked = 0;
-  const paid = await tx.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", idempotencyKey: { startsWith: "welcome:" } } });
+  const paid = await tx.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", OR: [{ idempotencyKey: { startsWith: "welcome:" } }, { idempotencyKey: { startsWith: "founding:" } }] } });
   for (const p of paid) {
-    const key = `welcome-claw:${p.id}`;
+    const key = p.idempotencyKey.startsWith("founding:") ? `founding-claw:${p.id}` : `welcome-claw:${p.id}`;
     if (p.delta <= 0 || (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } }))) continue;
     const take = Math.min(p.delta, await balanceOf(tx, t.customerId));
     if (take <= 0) continue;
@@ -101,4 +101,20 @@ export async function clawUnlocks(tx: Tx, t: { id: string; customerId: string },
     relocked += take;
   }
   return { welcome, relocked };
+}
+
+/**
+ * A first purchase that is a Pack Pass month (Trevor, Dec 6 2026: "It should act as a top up"): release what a first
+ * top-up releases. Sign-up Welcome Rewards, Founding Collector Cardbits and Locked Cardbits from Sell Back, with the
+ * Pack Pass payment row id as the ledger ref (clawUnlocks takes them back on its refund/chargeback). The +20% First
+ * Top-Up Bonus stays a Cardbits top-up bonus. Call inside the transaction that credits the payment.
+ */
+export async function settlePassUnlocks(tx: Tx, customerId: string, paymentRowId: string) {
+  if (await hasFirstPurchase(tx, customerId, paymentRowId)) return { welcome: 0, founding: 0, locked: 0 };
+  const { settleWelcome } = await import("./promos.server");
+  const { settleFounding } = await import("../waitlist/waitlist.server");
+  const founding = await settleFounding(tx, customerId, { purchaseRef: paymentRowId });
+  const welcome = await settleWelcome(tx, customerId, paymentRowId);
+  const locked = await releaseLocked(tx, customerId, paymentRowId);
+  return { welcome: welcome.credited, founding: founding.credited, locked: locked.credited };
 }
