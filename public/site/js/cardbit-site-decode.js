@@ -773,13 +773,32 @@
         on(buyBtn, 'click', () => window.CardbitSiteAuth.buy(undefined, { need: nextPrice - bal }));
         paidBtn.classList.remove('cbd-primary');
       }
+      // Free-Cardbits nudge (Trevor, Dec 5 2026 night): most collectors open on free + Sell Back Cardbits and never see the
+      // Buy window. Collectors who have never bought Cardbits (First Pack Guarantee status "on_buy") get a Buy Cardbits
+      // button after every real opening, plus one line saying their first pack after buying is protected. It only opens
+      // the normal Buy Cardbits window; nothing is charged or awarded here.
+      let nudge = null;
+      const acct = (() => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } })();
+      const fp = acct?.firstPack;
+      if (!sample && acct && fp?.status === 'on_buy' && window.CardbitSiteAuth?.buy) {
+        if (!buyBtn) {
+          buyBtn = document.createElement('button'); buyBtn.type = 'button'; buyBtn.className = 'cbd-btn cbd-buy';
+          buyBtn.innerHTML = 'Buy Cardbits <span class="cbd-price">From $10</span>';
+          buyBtn.setAttribute('aria-label', 'Buy Cardbits. Your First Pack After Buying Is Protected.');
+          on(buyBtn, 'click', () => window.CardbitSiteAuth.buy(undefined, nextPrice > 0 && Number.isFinite(bal) && bal < nextPrice ? { need: nextPrice - bal } : {}));
+        }
+        nudge = document.createElement('p'); nudge.className = 'cbd-nudge';
+        nudge.innerHTML = '<b>First Pack Guarantee</b> Your First Pack After Buying Cardbits Is Protected: Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + fmtBits(Number(fp.capBits) || 1200) + ' Bonus Cardbits.';
+      }
       if (sample) { if (demoBtn) extra.push(demoBtn); if (paidBtn) extra.push(paidBtn); }
+      else if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); if (demoBtn) extra.push(demoBtn); }
       else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
       if (extra.length) {
         // The new buttons lead; the page's own button steps down to a secondary style.
         primary.classList.remove('cbd-primary');
         const row = document.createElement('div'); row.className = 'cbd-acts cbd-acts-next'; row.append(...extra);
         acts.before(row);
+        if (nudge) row.before(nudge);
         extra[0].focus({ preventScroll: true });
       } else primary.focus({ preventScroll: true });
       // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
@@ -796,7 +815,7 @@
       rew.before(dock);
       [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew, box.querySelector(':scope > .cbem-bar')].forEach(n => n && dock.append(n));
       const rows = box.querySelectorAll(':scope > .cbd-acts');
-      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); }
+      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); }
       const pulls = box.querySelector('.cbd-pulls');
       const fits = w => {
         box.style.setProperty('--cbd-cw', w + 'px');
