@@ -4,6 +4,11 @@
  */
 (function () {
   'use strict';
+  // Top-Up Lock (Trevor, Dec 6 2026): one-time missions and badges are still earned before the first top-up; claiming
+  // the reward waits for it (Daily and Weekly missions reset, so they stay claimable). The button says so and opens Buy Cardbits.
+  const claimBtn = (id, label, extra) => window.CardbitTopupLock?.locked()
+    ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits title="Earned! Rewards Unlock With Your First Top-Up">Claim After Top-Up</button>'
+    : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -35,7 +40,7 @@
   function missionRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
     const action = m.state === 'ready'
-      ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
+      ? claimBtn(m.id, 'Claim', '')
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Earned</span>'
       : m.go ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.go.href) + '">' + esc(m.go.label) + '</a>'
       : m.href ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.href) + '" target="_blank" rel="noopener" data-visit="' + esc(m.id) + '">' + (m.id === 'join-discord' ? 'Join' : 'Follow') + '<span class="cb-sr"> (Opens in a New Tab)</span></a>'
@@ -102,6 +107,7 @@
   function periodRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
     const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ');
+    // Daily and Weekly missions reset, so they stay claimable before a top-up (only one-time rewards wait).
     const action = m.state === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Done</span>' : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-pitem is-' + m.state + '"><span class="cbms-pdot" aria-hidden="true"></span><div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
@@ -238,7 +244,7 @@
   function caseSlot(m, label) {
     const st = m ? m.state : 'open';
     const sub = st === 'claimed' ? '<span class="bcase-sub">Earned</span>'
-      : st === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim Badge</button>'
+      : st === 'ready' ? claimBtn(m.id, 'Claim Badge', '')
       : '<span class="bcase-sub">' + fmt(m ? m.progress : 0) + ' / ' + fmt(m ? m.goal : 0) + '</span>';
     return '<li class="bcase-slot is-' + (st === 'claimed' ? 'earned' : st === 'ready' ? 'ready' : 'locked') + '"><span class="bcase-art">' +
       (m && m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : '') +
@@ -289,7 +295,7 @@
           return '<li class="dx-slot' + (x.have ? ' is-have' : '') + '"><span class="dx-slot-pic">' + (x.have ? (scan(e) || '<span class="dx-check" aria-hidden="true">✓</span>') : '<span class="dx-qmark" aria-hidden="true">?</span>') + '</span>' +
             '<span class="dx-slot-no">No. ' + no(x.dex) + '</span><span class="dx-slot-name">' + esc(x.name) + (x.have ? '<span class="cb-sr"> (Registered)</span>' : '<span class="cb-sr"> (Not Registered)</span>') + '</span></li>';
         }).join('') + '</ul>' +
-        (state === 'ready' ? '<button type="button" class="cb-primary cbms-claim dx-col-claim" data-claim="' + esc(m.id) + '">Claim ' + esc(c.badge) + ' Badge</button>' : state === 'claimed' ? '<p class="dx-col-earned">✓ Badge Earned</p>' : '') + '</li>';
+        (state === 'ready' ? claimBtn(m.id, 'Claim ' + esc(c.badge) + ' Badge', ' dx-col-claim') : state === 'claimed' ? '<p class="dx-col-earned">✓ Badge Earned</p>' : '') + '</li>';
     }).join('');
 
     const q = (filter.q || '').trim().toLowerCase();
