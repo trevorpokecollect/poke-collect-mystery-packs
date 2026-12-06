@@ -218,14 +218,9 @@
     check: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     del: '<svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" focusable="false"><path d="M8.5 1.5h16a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-16L1.5 10z" fill="currentColor"/><path d="M12.5 6.5l7 7m0-7l-7 7" stroke="#141c1f" stroke-width="2.2" stroke-linecap="round"/></svg>',
   };
-  const METHOD_LABEL = { applePay: 'Apple Pay', googlePay: 'Google Pay', card: 'Card' };
-  // Before Stripe answers: Apple devices usually have Apple Pay, Android Google Pay. Stripe's answer replaces this guess.
-  const guessWallet = () => {
-    const ua = navigator.userAgent || '';
-    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|CriOS|Edg|Firefox/.test(ua))) return 'applePay';
-    if (/Android/.test(ua)) return 'googlePay';
-    return null;
-  };
+  // Wallets come only from Stripe's answer for this exact phone and browser (Dec 6 2026: guessing Apple Pay from an
+  // iPhone left iPhone Chrome with no way to pay). Card is always one tap away.
+  const WALLET_WAIT_MS = 3500;
 
   let S = null; // the open sheet
   const sheetOpen = () => !!(S && dlg && dlg.classList.contains('cbx-sheet') && dlg === S.dlg);
@@ -245,6 +240,8 @@
     } catch { return false; }
   })();
   window.CardbitFromApp = FROM_APP;
+  // Website one-tap sheet: server switch SITE_BUY_SHEET=on adds <meta name="cb-buy-sheet" content="on"> (draft preview first; Dec 5 2026).
+  const SHEET_ON_SITE = document.querySelector('meta[name="cb-buy-sheet"]')?.content === 'on';
   const appPay = path => { try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path }); return true; } catch { return false; } };
   // Buy & Open (Dec 5 2026, Trevor approved "Buy This Pack $X"): opts.pack {title, count} names the pack(s) the shopper
   // is short for, and opts.then runs once the payment is credited, so the pack opens without a second click.
@@ -266,48 +263,54 @@
       if (appPay('/cardbits?' + q)) return;
     }
     if (await needsAge()) { agePrompt(() => buy(amount, opts)); return; }
-    return FROM_APP ? buySheet(amount, opts) : buyClassic(amount, opts);
+    return FROM_APP || SHEET_ON_SITE ? buySheet(amount, opts) : buyClassic(amount, opts);
   }
   async function buySheet(amount, opts = {}) {
     const need = Math.ceil(Number(opts.need) || 0);
+    // One-page Buy & Open (Dec 5 2026, Trevor: "as easy as possible to buy a pack"): the sheet names the pack, charges the
+    // whole dollars that cover it, and opens it as soon as the payment is credited (afterPaid). No keypad unless asked.
+    const pack = need > 0 && opts.pack && opts.pack.title ? opts.pack : null;
     let start = 1000;
-    if (need > 0) {
+    if (pack) start = coverFor(need);
+    else if (need > 0) {
       const fit = PRESETS.find(b => b + bonusFor(b) >= need);
       start = fit || Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100));
     } else if (validCustom(Number(amount))) start = Number(amount);
     try { window.CardbitPay?.preload(); } catch {}
     const billing = local.get(BILLING_KEY) || {};
-    const wallet = guessWallet();
     S = {
       amount: start, typed: PRESETS.includes(start) ? '' : String(start / 100), fresh: true,
       promo: savedPromo(), promoOpen: false, promoError: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
-      wallet, wallets: null, method: wallet ? 'wallet' : 'card', methodTouched: false, menuOpen: false, keypad: true,
-      need, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
+      wallets: null, cardOpen: false, keypad: false,
+      need, pack, packEdit: false, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
     };
     const bal = balance();
     S.dlg = open('Buy Cardbits',
       '<span class="cbs-grab" aria-hidden="true"></span>' +
       '<div class="cbs-top"><a class="cbs-icon" href="/cardbits" aria-label="Balance History">' + ICON.clock + '</a>' +
-      '<div class="cbs-method"><button type="button" class="cbs-method-btn" data-cbx="method" aria-haspopup="listbox" aria-expanded="false"></button>' +
-      '<ul class="cbs-menu" role="listbox" aria-label="Payment Method" hidden></ul></div></div>' +
-      '<h2 id="cbx-title" class="cbx-sr" tabindex="-1" data-cbx-focus>Buy Cardbits</h2>' +
-      '<p class="cbs-bal">' + (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Balance: <b>' + num(bal) + '</b>' : '') : Number.isFinite(bal) ? 'Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + '</p>' +
-      '<button type="button" class="cbs-amount" data-cbx="keypad" aria-label="Amount"><span data-cbs-dollars></span></button>' +
+      '<h2 id="cbx-title" class="cbs-title" tabindex="-1" data-cbx-focus>' + (window.cardbitValueIcon ? '<img alt="" width="22" height="24" src="' + esc(window.cardbitValueIcon) + '">' : '') + (pack ? 'Buy &amp; Open' : 'Buy Cardbits') + '</h2></div>' +
+      (pack ? packHead(pack, start, need) : '<p class="cbs-bal">' + (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Balance: <b>' + num(bal) + '</b>' : '') : Number.isFinite(bal) ? 'Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + '</p>') +
+      '<button type="button" class="cbs-amount" data-cbx="keypad" aria-label="Amount. Tap to Type a Different Amount"><span data-cbs-dollars></span></button>' +
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
       '<p class="cbs-opens" data-cbs-opens></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
       '<div class="cbs-promo" data-cbs-promo></div>' +
-      '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') + '</div>' +
-      '<div class="cbs-keypad" data-cbs-keypad>' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'done', '0', 'del'].map(k =>
+      (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
+      '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
+      '<button type="button" class="cbs-other-chip" data-cbx="keypad" aria-expanded="false">Other</button></div>' +
+      '<div class="cbs-keypad" data-cbs-keypad hidden>' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'done', '0', 'del'].map(k =>
         k === 'del' ? '<button type="button" data-cbx="key" data-key="del" aria-label="Delete">' + ICON.del + '</button>'
           : k === 'done' ? '<button type="button" data-cbx="key" data-key="done" class="cbs-done" aria-label="Done">Done</button>'
             : '<button type="button" data-cbx="key" data-key="' + k + '">' + k + '</button>').join('') + '</div>' +
-      '<div class="cbs-card" data-cbs-card-wrap hidden><div data-cbs-card></div></div>' +
+      firstTopupLine() +
       '<div class="cbs-bill" data-cbs-bill></div>' +
       errorLine +
       '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.</p>' +
       '<div class="cbs-pay" data-cbs-pay-area>' +
-      '<div class="cbs-express" data-cbs-express></div>' +
+      '<div class="cbs-express" data-cbs-express hidden></div>' +
+      '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
+      '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card</span></button>' +
+      '<div class="cbs-card" data-cbs-card-wrap hidden><div data-cbs-card></div></div>' +
       '<button type="button" class="cb-primary cbx-wide cbs-card-pay" data-cbs-pay hidden disabled>' + LOCK + '<span data-cbs-pay-label>Pay</span></button>' +
       '<a class="cb-primary cbx-wide cbs-redirect" data-cbs-redirect hidden href="#">' + LOCK + '<span>Continue to Secure Checkout</span></a>' +
       '<div class="cbs-wait" data-cbs-wait><span class="cbx-spin" aria-hidden="true"></span><span data-cbs-wait-text>Loading Secure Checkout…</span></div></div>' +
@@ -317,12 +320,28 @@
     startCheckout();
   }
 
+  function packHead(pack, cents, need) {
+    const name = pack.count > 1 ? num(pack.count) + ' ' + pack.title + ' Packs' : pack.title + ' Pack';
+    const fp = firstPack();
+    const art = pack.image ? '<img class="cbs-pack-art' + (pack.count > 1 ? ' is-stack' : '') + '" alt="" width="64" height="96" src="' + esc(pack.image) + '">' : '';
+    return '<div class="cbs-pack' + (art ? ' has-art' : '') + '">' + art + '<div><p class="cbs-pack-name">' + esc(name) + '</p>' +
+      '<p class="cbs-pack-note" data-cbs-pack-note>' + packNote(pack, cents, need) + '</p>' +
+      '</div></div>' + (fp ? '<p class="cbs-pack-guarantee"><b>First Pack Guarantee:</b> Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + num(fp.capBits) + ' Bonus Cardbits.</p>' : '');
+  }
+  function packNote(pack, cents, need) {
+    const left = cents + bonusFor(cents) - need;
+    const bal = balance();
+    return (pack.count > 1 ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
+  }
+  // Valid amount for the sheet: $10–max whole dollars, and in Buy & Open enough to cover the pack(s).
+  const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || S.amount + bonusFor(S.amount) >= S.need);
+
   // ---- what the sheet shows ----
   const matched = () => S.pay && S.pay.amount === S.amount && normPromo(S.promo) === (S.pay.promo || '');
   function render() {
     if (!sheetOpen()) return;
     const d = S.dlg, q = sel => d.querySelector(sel);
-    const ok = validCustom(S.amount);
+    const ok = amountOk();
     q('[data-cbs-dollars]').textContent = '$' + num(S.typed !== '' ? Number(S.typed) : S.amount / 100);
     q('.cbs-amount').classList.toggle('is-bad', !ok);
     const bits = ok ? (matched() ? S.pay.bits : S.amount + bonusFor(S.amount)) : 0;
@@ -332,7 +351,7 @@
     q('[data-cbs-bits]').textContent = ok ? num(bits) : '—';
     const extra = ok ? bits - S.amount : 0;
     q('[data-cbs-opens]').innerHTML = !ok
-      ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
+      ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : S.pack && validCustom(S.amount) ? 'Enter ' + usd(coverFor(S.need)) + ' or More to Cover the Pack.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
       : (extra > 0 ? '<em>Includes ' + num(extra) + ' Bonus</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
     const taxEl = q('[data-cbs-tax]');
     taxEl.hidden = !tax;
@@ -349,24 +368,25 @@
         (applied ? '<em>+' + num(S.pay.bits - S.amount - bonusFor(S.amount)) + ' Bonus</em>' : S.promo && !matched() ? '<em class="cbs-muted">Checking…</em>' : '<em class="cbs-muted">Add</em>') + ICON.chevron + '</button>' +
         (S.promoError ? '<p class="cbs-promo-err" role="alert">' + esc(S.promoError) + '</p>' : '');
     if (promoEl.dataset.html !== promoHtml) { const focusIn = promoEl.contains(document.activeElement); promoEl.innerHTML = promoHtml; promoEl.dataset.html = promoHtml; if (S.promoOpen && focusIn) promoEl.querySelector('input')?.focus(); }
-    // method + card/keypad
-    const wallet = S.wallets ? S.wallets[0] || null : S.wallet;
-    if (S.method === 'wallet' && !wallet) S.method = 'card';
-    const m = S.method === 'wallet' ? wallet : 'card';
-    const btn = q('.cbs-method-btn');
-    btn.innerHTML = ICON[m] + '<span>' + METHOD_LABEL[m] + '</span>' + ICON.chevron;
-    btn.setAttribute('aria-expanded', String(S.menuOpen));
-    const menu = q('.cbs-menu');
-    menu.hidden = !S.menuOpen;
-    if (S.menuOpen) menu.innerHTML = [...(wallet ? [['wallet', wallet]] : []), ['card', 'card']].map(([k, ic]) =>
-      '<li role="option" aria-selected="' + (S.method === k) + '"><button type="button" data-cbx="pick-method" data-method="' + k + '">' + ICON[ic] + '<span>' + (k === 'card' ? 'Card <small>Cash App Pay or Link Too</small>' : METHOD_LABEL[ic]) + '</span>' + (S.method === k ? ICON.check : '') + '</button></li>').join('') +
-      '<li role="option" aria-selected="false"><a href="/redeem">' + ICON.gift + '<span>Gift Card Code</span></a></li>';
-    const card = S.method === 'card';
-    const showKeys = !card || S.keypad;
+    // amount keypad (only after "Other" or a tap on the amount) + pay methods
+    const packLocked = !!S.pack && !S.packEdit;
+    d.classList.toggle('cbs-is-pack', !!S.pack);
+    d.classList.toggle('cbs-pack-locked', packLocked);
+    const note = q('[data-cbs-pack-note]');
+    if (note && ok) note.innerHTML = packNote(S.pack, S.amount, S.need);
+    const showKeys = !packLocked && S.keypad;
     q('[data-cbs-keypad]').hidden = !showKeys;
-    q('[data-cbs-keypad]').classList.toggle('has-done', card);
-    q('[data-cbs-card-wrap]').hidden = !card || showKeys;
-    d.classList.toggle('cbs-is-card', card);
+    q('[data-cbs-keypad]').classList.add('has-done');
+    const other = q('.cbs-other-chip');
+    other.setAttribute('aria-expanded', String(showKeys));
+    other.classList.toggle('is-on', showKeys || (S.typed !== '' && !PRESETS.includes(S.amount)));
+    // Wallet button only once Stripe says this device has one; no wallet (or no answer in time) = card form open.
+    const hasWallet = !!(S.wallets && S.wallets.length);
+    const cardShown = S.cardOpen || (S.wallets !== null && !hasWallet);
+    if (cardShown && S.ctrl) S.ctrl.showCard();
+    d.classList.toggle('cbs-is-card', cardShown);
+    d.classList.toggle('cbs-has-wallet', hasWallet);
+    q('[data-cbs-card-wrap]').hidden = !cardShown || !!S.redirect;
     // billing
     const name = STATE_NAME[S.state] || S.state;
     const taxed = TAX_STATES.includes(S.state);
@@ -384,10 +404,12 @@
     const waiting = S.loading || S.updating || (ok && !matched() && !!S.pay);
     const blocked = !ok || waiting || !S.pay;
     area.classList.toggle('is-blocked', blocked && !S.redirect);
-    q('[data-cbs-express]').hidden = card || !!S.redirect;
+    q('[data-cbs-express]').hidden = !hasWallet || !!S.redirect;
+    q('[data-cbs-or]').hidden = !hasWallet || cardShown || !!S.redirect;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect;
     const pay = q('[data-cbs-pay]');
-    pay.hidden = !card || showKeys || !!S.redirect;
-    q('[data-cbs-pay-label]').textContent = ok ? 'Pay ' + (tax ? '$' + (total / 100).toFixed(2) : usd(total)) : 'Pay';
+    pay.hidden = !cardShown || !!S.redirect;
+    q('[data-cbs-pay-label]').textContent = ok ? 'Pay ' + (tax ? '$' + (total / 100).toFixed(2) : usd(total)) + (S.pack ? ' & Open' : '') : 'Pay';
     const redir = q('[data-cbs-redirect]');
     redir.hidden = !S.redirect; if (S.redirect) redir.href = S.redirect;
     const wait = q('[data-cbs-wait]');
@@ -407,7 +429,7 @@
     d.querySelector('[data-cbs-card]').innerHTML = '<p class="cbx-loading" data-cbx-loading role="status"><span class="cbx-spin" aria-hidden="true"></span>Loading Secure Card Form…</p>';
     d.querySelector('[data-cbs-pay]').disabled = true;
     render();
-    if (!validCustom(S.amount)) { S.loading = false; render(); S.waitingForAmount = true; return; }
+    if (!amountOk()) { S.loading = false; render(); S.waitingForAmount = true; return; }
     S.waitingForAmount = false;
     if (TAX_STATES.includes(S.state) && !/^\d{5}$/.test(S.zip)) { S.loading = false; S.stateOpen = true; render(); setError('Enter Your ' + (STATE_NAME[S.state] || S.state) + ' Billing ZIP Code for Sales Tax.'); return; }
     let device = '';
@@ -436,7 +458,9 @@
     const ctrl = window.CardbitPay?.sheet ? await window.CardbitPay.sheet(d, pay, hooks(gen)) : null;
     if (gen !== S.gen || !sheetOpen()) return;
     S.ctrl = ctrl; S.loading = false;
-    if (ctrl && S.method === 'card') ctrl.showCard();
+    if (!ctrl) S.wallets = S.wallets || [];
+    // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
+    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; render(); } }, WALLET_WAIT_MS);
     render();
     if (!matched()) queueUpdate(0);
   }
@@ -457,8 +481,6 @@
       onWallets: list => {
         if (!live()) return;
         S.wallets = list;
-        if (list.length && !S.methodTouched) S.method = 'wallet';
-        if (!list.length && S.method === 'wallet') { S.method = 'card'; S.ctrl?.showCard(); }
         render();
       },
       checkWallet: billing => {
@@ -478,13 +500,13 @@
     if (!sheetOpen()) return;
     clearTimeout(S.timer);
     render();
-    if (S.waitingForAmount && validCustom(S.amount)) { startCheckout(); return; }
+    if (S.waitingForAmount && amountOk()) { startCheckout(); return; }
     S.timer = setTimeout(pushAmount, delay);
   }
   async function pushAmount() {
     if (!sheetOpen() || S.inflight) return;
-    if (!S.pay || !S.ctrl) { if (S.redirect && validCustom(S.amount)) startCheckout(); return; }
-    if (!validCustom(S.amount) || matched()) { S.updating = false; render(); return; }
+    if (!S.pay || !S.ctrl) { if (S.redirect && amountOk()) startCheckout(); return; }
+    if (!amountOk() || matched()) { S.updating = false; render(); return; }
     const gen = S.gen, want = { amount: S.amount, promo: normPromo(S.promo) };
     S.inflight = true; S.updating = true; render();
     let res = null;
@@ -517,7 +539,7 @@
     queueUpdate();
   }
   function keypad(key) {
-    if (key === 'done') { S.keypad = false; S.fresh = true; render(); if (S.method === 'card') S.ctrl?.showCard(); return; }
+    if (key === 'done') { S.keypad = false; S.fresh = true; render(); S.dlg.querySelector('.cbs-amount')?.focus(); return; }
     let t = S.fresh ? '' : S.typed;
     if (S.fresh && key === 'del') t = S.typed !== '' ? S.typed : String(S.amount / 100);
     S.fresh = false;
@@ -796,14 +818,11 @@
     S.zip = z;
     if (z.length === 5) { local.set(BILLING_KEY, { state: S.state, zip: z }); S.stateOpen = false; setError(''); startCheckout(); }
   }, true);
-  document.addEventListener('pointerdown', e => {
-    if (sheetOpen() && S.menuOpen && !e.target.closest?.('.cbs-method')) { S.menuOpen = false; render(); }
-  }, true);
   document.addEventListener('keydown', e => {
     if (!sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape' && S.menuOpen) { e.preventDefault(); S.menuOpen = false; render(); S.dlg.querySelector('.cbs-method-btn')?.focus(); return; }
+    if (e.key === 'Escape' && S.keypad) { e.preventDefault(); keypad('done'); return; }
     if (e.target.closest?.('input,select,textarea')) return;
-    if (S.method === 'card' && !S.keypad) return;
+    if (!S.keypad) return;
     if (/^\d$/.test(e.key)) { e.preventDefault(); keypad(e.key); }
     else if (e.key === 'Backspace') { e.preventDefault(); keypad('del'); }
   }, true);
@@ -823,16 +842,11 @@
       else if (act === 'age-yes' || act === 'age-no') { e.preventDefault(); if (!busy) ageAnswer(t, act === 'age-yes'); }
       else if (act === 'reload') { e.preventDefault(); location.assign('/'); }
       else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount, lastBuyOpts.pack ? lastBuyOpts : {}); }
+      else if (act === 'pack-edit' && sheetOpen()) { e.preventDefault(); S.packEdit = true; S.keypad = false; render(); S.dlg.querySelector('.cbs-presets button')?.focus(); }
       else if (act === 'preset' && sheetOpen()) { e.preventDefault(); if (!busy) { S.fresh = true; setAmount(Number(t.dataset.bits), ''); } }
       else if (act === 'key' && sheetOpen()) { e.preventDefault(); if (!busy) keypad(t.dataset.key); }
-      else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy && S.method === 'card') { S.keypad = true; S.fresh = true; render(); } }
-      else if (act === 'method' && sheetOpen()) { e.preventDefault(); S.menuOpen = !S.menuOpen; render(); if (S.menuOpen) S.dlg.querySelector('.cbs-menu [aria-selected=true] button')?.focus(); }
-      else if (act === 'pick-method' && sheetOpen()) {
-        e.preventDefault();
-        S.method = t.dataset.method; S.methodTouched = true; S.menuOpen = false;
-        if (S.method === 'card') { S.keypad = false; S.ctrl?.showCard(); }
-        render(); S.dlg.querySelector('.cbs-method-btn')?.focus();
-      }
+      else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy) { if (S.keypad) keypad('done'); else { S.keypad = true; S.fresh = true; render(); } } }
+      else if (act === 'card-open' && sheetOpen()) { e.preventDefault(); if (!busy) { S.cardOpen = true; render(); S.dlg.querySelector('[data-cbs-card-wrap]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
       else if (act === 'promo-toggle' && sheetOpen()) { e.preventDefault(); S.promoOpen = !S.promoOpen; S.promoError = ''; render(); if (S.promoOpen) S.dlg.querySelector('#cbs-promo')?.focus(); }
       else if (act === 'state-change' && sheetOpen()) { e.preventDefault(); S.stateOpen = true; render(); S.dlg.querySelector('#cbs-state')?.focus(); }
       else if (act === 'paid-done') { e.preventDefault(); close(); location.reload(); }

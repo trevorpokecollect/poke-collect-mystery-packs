@@ -140,7 +140,7 @@
       if (window.CardbitSiteAuth?.buy) {
         ctx.close?.();
         if (total < DIRECT_BUY_MIN) { window.CardbitSiteAuth.buy(short, { need: short }); return; }
-        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n }, then: async () => {
+        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n, image: wrapperOf(pack) }, then: async () => {
           try { const next = await window.CardbitStore.state(); if (next) ctx.setState(next); } catch {}
           review(ctx, id);
         } });
