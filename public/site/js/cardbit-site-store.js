@@ -80,8 +80,8 @@
 
   // Player card on pack pages: level, XP bar, what this pack earns, Cardbits and Sparks.
   // Mirrors app/lib/cardbit-levels.ts (XP_RULES, xpForLevel, RANKS, SPINNER_TIERS).
-  const EARLY_XP = [0, 10, 30, 60, 105, 170, 260, 380, 540, 760, 1180, 1900, 3020, 4580, 6580, 8980, 11700, 14620, 17608, 20596];
-  const xpForLevel = level => { const l = Math.min(Math.max(Math.floor(level), 1), 50); if (l <= 20) return EARLY_XP[l - 1]; if (l > 30) { const k = l - 30; return 64496 + 5920 * k + 25 * k * (k + 1); } const n = l - 1; return 2 * (n * n * n + 9 * n * n + 10 * n); };
+  const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400];
+  const xpForLevel = level => LEVEL_XP[Math.min(Math.max(Math.floor(level), 1), 50) - 1];
   const levelForXp = xp => { let l = 1; while (l < 50 && xp >= xpForLevel(l + 1)) l++; return l; };
   const packXp = bits => Math.round((Number(bits) || 0) * 0.01);
   const ranks = [[50, 'Mythic'], [40, 'Legend'], [30, 'Vaultkeeper'], [20, 'Archivist'], [10, 'Curator'], [5, 'Collector'], [1, 'Rookie']];

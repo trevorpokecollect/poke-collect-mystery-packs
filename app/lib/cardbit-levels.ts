@@ -17,26 +17,17 @@ export const XP_RULES = {
 export const MAX_LEVEL = 50;
 
 /**
- * Total XP needed to reach a level.
- * - Levels 1–20 come from EARLY_LEVEL_XP (Trevor, Dec 6 2026: "make things more achievable"): Level 2 is 10, Level 5 is
- *   105 (Ember Spin), Level 10 is 760 (Frost Spin), so a first top-up shows real progress. Level 20 stays 20,596, and every
- *   level needs the same or less XP than before, so nobody ever drops a level. Each step is at least as big as the one
- *   before it, up to the 3,004 XP step from Level 20 to 21.
- * - Levels 21–30: 2 × (n³ + 9n² + 10n) with n = level - 1 (Level 30 is 64,496), unchanged since Nov 30 2026.
- * - Levels 31–50 are eased (Trevor, Nov 30 2026): each one takes 5,920 XP (the Level 30 step) plus 50 more than the one
- *   before, so Level 40 is 126,446 and Level 50 is 193,396.
+ * Total XP needed to reach a level (Trevor, Dec 6 2026: "scale back all of the levels", card "About 5x lighter").
+ * Sell Back returns 90%, so each real dollar buys several dollars of pack openings: the old curve (Level 20 at 20,596 XP,
+ * Level 50 at 193,396) needed thousands of real dollars past Level 10. This table keeps the same shape about 5x lighter:
+ * Level 5 is 80 (Ember Spin), Level 10 is 420 (Frost Spin), Level 20 is 2,540, Level 30 is 8,480, Level 40 is 20,400 and
+ * Level 50 is 42,400. Every level needs less XP than before (nobody drops a level) and each step is at least as big as
+ * the one before it.
  */
-export const EARLY_LEVEL_XP = [0, 10, 30, 60, 105, 170, 260, 380, 540, 760, 1180, 1900, 3020, 4580, 6580, 8980, 11700, 14620, 17608, 20596] as const;
-export const LEVEL_30_XP = 64_496;
+export const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400] as const;
 export function xpForLevel(level: number) {
   const l = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL);
-  if (l <= EARLY_LEVEL_XP.length) return EARLY_LEVEL_XP[l - 1];
-  if (l > 30) {
-    const k = l - 30;
-    return LEVEL_30_XP + 5920 * k + 25 * k * (k + 1);
-  }
-  const n = l - 1;
-  return 2 * (n * n * n + 9 * n * n + 10 * n);
+  return LEVEL_XP[l - 1];
 }
 
 export function levelForXp(xp: number) {
