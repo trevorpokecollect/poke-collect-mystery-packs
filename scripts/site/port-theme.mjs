@@ -629,6 +629,9 @@ const LOCK_FIXES_DEC6 = JSON.parse(readFileSync(join(here, 'patches/lock-fixes-d
 // One-page Buy & Open + one-tap sheet on the website (Dec 5 2026, Trevor "push it live"): How It Works buy paragraph.
 const ONE_PAGE_BUY = JSON.parse(readFileSync(join(here, 'patches/one-page-buy.json'), 'utf8'));
 PAGE_COPY['how-it-works.html'].push(...ONE_PAGE_BUY['how-it-works.html']);
+// Free First Shipment after $25 spent (Trevor, Dec 6 2026): How It Works, Policies, My Vault note. Ship page copy is in patches/ship-together.js.
+const FIRST_SHIP_FREE = JSON.parse(readFileSync(join(here, 'patches/first-ship-free.json'), 'utf8'));
+for (const name of Object.keys(FIRST_SHIP_FREE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_SHIP_FREE[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
