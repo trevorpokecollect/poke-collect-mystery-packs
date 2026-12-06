@@ -560,20 +560,27 @@
     });
     return tsLoad;
   }
-  function botCheck(d) {
+  // Dec 6 2026 support email: a founder saw "Finish the Quick Check Over the Packs" with no check in sight and was stuck.
+  // The check is invisible unless Cloudflare wants a tap, so when no token arrives the window now swaps to the always
+  // visible checkbox and waits for it, and a check that errors (content blocker, VPN, strict privacy) says so plainly.
+  function botCheck(d, visible) {
     const key = window.cardbitTurnstileKey; if (!key) return;
-    d._ts = null;
+    d._ts = null; d._tsErr = '';
     loadTurnstile().then(ts => {
       if (!d.isConnected) return;
-      d._tsId = ts.render(d.querySelector('[data-cbws-ts]'), {
-        sitekey: key, action: 'welcome-spin', appearance: 'interaction-only', theme: 'dark',
-        callback: t => { d._ts = t; }, 'expired-callback': () => { d._ts = null; }, 'error-callback': () => { d._ts = null; },
+      const box = d.querySelector('[data-cbws-ts]');
+      if (d._tsId !== undefined) { try { ts.remove(d._tsId); } catch {} d._tsId = undefined; box.innerHTML = ''; }
+      d._tsVisible = !!visible;
+      d._tsId = ts.render(box, {
+        sitekey: key, action: 'welcome-spin', appearance: visible ? 'always' : 'interaction-only', theme: 'dark',
+        callback: t => { d._ts = t; d._tsErr = ''; }, 'expired-callback': () => { d._ts = null; },
+        'error-callback': c => { d._ts = null; d._tsErr = String(c || 'error').slice(0, 12); },
       });
-    }).catch(() => { const e = d.querySelector('[data-cbws-err]'); if (e) e.textContent = 'The Bot Check Didn’t Load. Check Your Connection and Reopen This Window.'; });
+    }).catch(() => { d._tsErr = 'load'; const e = d.querySelector('[data-cbws-err]'); if (e) e.textContent = 'The Security Check Didn’t Load. Turn Off Any Content Blocker or VPN, Then Reopen This Window.'; });
   }
-  async function botToken(d) {
+  async function botToken(d, ms = 8000) {
     if (!window.cardbitTurnstileKey) return undefined;
-    for (let i = 0; i < 80 && !d._ts && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
+    for (let i = 0; i < ms / 100 && !d._ts && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
     return d._ts || null;
   }
   function botReset(d) { d._ts = null; try { if (window.turnstile && d._tsId !== undefined) window.turnstile.reset(d._tsId); } catch {} }
@@ -627,8 +634,24 @@
     const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
-    const tsToken = await botToken(d);
-    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Over the Packs, Then Spin.'; return; }
+    let tsToken = await botToken(d);
+    if (tsToken === null && !d._tsVisible) {
+      // No token yet: show the visible checkbox over the packs and keep waiting, so there's always something to tap.
+      botCheck(d, true);
+      btn.textContent = 'Checking…';
+      err.textContent = 'Tap the Security Check Box Over the Packs. Your Spin Starts Right After.';
+      tsToken = await botToken(d, 45000);
+    }
+    if (tsToken === null) {
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
+      err.textContent = d._tsErr
+        ? 'The Security Check Couldn’t Finish on This Browser. Turn Off Any VPN or Content Blocker, or Try Another Browser, Then Spin Again.'
+        : 'Tap the Security Check Box Over the Packs, Then Spin Again.';
+      // Tell the server (no spin happens without a token) so these show in the logs.
+      welcomePost({ action: 'bot-check', code: d._tsErr || 'none' }).catch(() => {});
+      return;
+    }
+    err.textContent = '';
     btn.textContent = 'Spinning…';
     d.classList.remove('is-land');
     const N = d._packs.length, still = stillMotion();
