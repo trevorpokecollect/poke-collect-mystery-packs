@@ -134,7 +134,9 @@
       return '<a class="cbx-provider ' + cls + '" data-cbx="provider" href="/auth/' + p + '?return_to=' + encodeURIComponent(back) + '">' + logo + '<span>' + label + '</span></a>';
     }).join('');
     open('Sign In',
-      head('Collector Account', 'Sign In to Cardbit', 'Open Packs, Keep Your Pulls and Buy Cardbits. New Here? Signing In Creates Your Account.') +
+      (/[?&]free-pack=1\b/.test(back) && window.cardbitWelcomeOn
+        ? head('Free Welcome Pack', 'Sign In for Your Free Pack', 'New Here? Signing In Creates Your Account. Then Join Our Emails and Text Alerts and Spin for One Free Pack.')
+        : head('Collector Account', 'Sign In to Cardbit', 'Open Packs, Keep Your Pulls and Buy Cardbits. New Here? Signing In Creates Your Account.')) +
       '<label class="cbx-check"><input type="checkbox" data-cbx-age' + (ticked ? ' checked' : '') + '><span>I’m 18 or Older and Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</span></label>' +
       (buttons ? '<div class="cbx-providers">' + buttons + '</div><div class="cbx-or"><span>or</span></div>' : '') +
       '<form class="cbx-form" data-cbx-form="send" novalidate><label for="cbx-email">Email</label>' +

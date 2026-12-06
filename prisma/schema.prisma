@@ -1624,7 +1624,10 @@ model SiteOpening {
   reversedBy String?
   reverseReason String?
   createdAt  DateTime @default(now())
+  /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
+  welcomeBrowser String?
   @@index([customerId, createdAt])
+  @@index([welcomeBrowser])
   @@index([revealedAt])
   fair       SiteOpeningFair?
 }

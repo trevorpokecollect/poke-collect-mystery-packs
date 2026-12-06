@@ -9,7 +9,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { firstPackStatus, guaranteeAmount } from "./first-pack.server";
 import { reversePack } from "../core/admin-desk.server";
-import { sharedConnectionClaimed, welcomeBlock, welcomeWeights } from "./welcome-pack.server";
+import { sameBrowserClaimed, welcomeBlock, welcomeWeights } from "./welcome-pack.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -147,14 +147,14 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect(await firstPackStatus(db, c.id)).toBe("used");
   });
 
-  it("Welcome Pack: one free random pack, sell back allowed, one per connection, doesn't use up the guarantee", async () => {
+  it("Welcome Pack: one free random pack, sell back allowed, one per browser, doesn't use up the guarantee", async () => {
     await stockPack(500);
     process.env.SITE_WELCOME_PACK = "on";
     const a = await newCustomer();
-    await db.siteSession.create({ data: { customerId: a.id, id: "fpg-a-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
+    await db.siteSession.create({ data: { customerId: a.id, id: "fpg-a-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7", userAgent: "UA-1" } });
     let state = await storeState(db, a);
     expect(state.account?.welcomePack).toMatchObject({ ready: true, needs: { email: false, sms: false } });
-    const r = await storeAction(db, a, { action: "welcome-open", requestId: randomUUID() });
+    const r = await storeAction(db, a, { action: "welcome-open", requestId: randomUUID(), browser: "browserAAAA1" });
     expect(r.packId).toBe("cobalt");
     expect(await balanceOf(db, a.id)).toBe(0);
     state = await storeState(db, a);
@@ -166,26 +166,31 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 270 });
     expect(await balanceOf(db, a.id)).toBe(270);
     await expect(storeAction(db, a, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
-    // Same connection, second account: refused.
+    // Same internet connection, another browser: allowed now (Trevor, Dec 6 2026: only block the same browser).
     const b = await newCustomer();
-    await db.siteSession.create({ data: { customerId: b.id, id: "fpg-b-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
-    await expect(storeAction(db, b, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
-    // Same IP but signed in more than a day apart (phone carriers share and rotate IPs): allowed.
-    const d = await newCustomer();
-    await db.siteSession.create({ data: { customerId: d.id, id: "fpg-d-" + randomUUID(), createdAt: new Date(Date.now() + 2 * 864e5), expiresAt: new Date(Date.now() + 9 * 864e5), ip: "203.0.113.7" } });
-    expect(await sharedConnectionClaimed(db, d.id)).toBe(false);
-    expect(await sharedConnectionClaimed(db, b.id)).toBe(true);
-    // Test accounts (SITE_TEST_EMAILS / staff / company emails) skip the connection rule and never use one up.
+    await db.siteSession.create({ data: { customerId: b.id, id: "fpg-b-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7", userAgent: "UA-1" } });
+    expect(await sameBrowserClaimed(db, b.id, "browserBBBB2")).toBe(false);
+    // Same browser, second account: refused.
+    await expect(storeAction(db, b, { action: "welcome-open", requestId: randomUUID(), browser: "browserAAAA1" })).rejects.toMatchObject({ code: "welcome_used" });
+    expect(await sameBrowserClaimed(db, b.id, "browserAAAA1")).toBe(true);
+    // Openings from before browser ids: same IP + exact same browser string within a day counts as the same browser.
+    const old = await newCustomer();
+    await db.siteSession.create({ data: { customerId: old.id, id: "fpg-o-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-2" } });
+    await db.siteOpening.create({ data: { customerId: old.id, packId: "cobalt", priceBits: 0, demo: false } });
+    const g = await newCustomer();
+    await db.siteSession.create({ data: { customerId: g.id, id: "fpg-g-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-2" } });
+    expect(await sameBrowserClaimed(db, g.id, null)).toBe(true);
+    const h = await newCustomer();
+    await db.siteSession.create({ data: { customerId: h.id, id: "fpg-h-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-3" } });
+    expect(await sameBrowserClaimed(db, h.id, null)).toBe(false);
+    // Test accounts (SITE_TEST_EMAILS / staff / company emails) skip the rule and never use a browser up.
     const tester = await newCustomer();
     process.env.SITE_TEST_EMAILS = tester.email!;
-    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
-    expect(await welcomeBlock(db, tester.id)).toBeNull();
-    const rt = await storeAction(db, tester, { action: "welcome-open", requestId: randomUUID() });
+    expect(await welcomeBlock(db, tester.id, process.env, "browserAAAA1")).toBeNull();
+    const rt = await storeAction(db, tester, { action: "welcome-open", requestId: randomUUID(), browser: "browserTTTT1" });
     expect(rt.openingId).toBeTruthy();
     const f = await newCustomer();
-    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t2-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
-    await db.siteSession.create({ data: { customerId: f.id, id: "fpg-f-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
-    expect(await sharedConnectionClaimed(db, f.id)).toBe(false);
+    expect(await sameBrowserClaimed(db, f.id, "browserTTTT1")).toBe(false);
     delete process.env.SITE_TEST_EMAILS;
     // The welcome pack doesn't count as the protected pack.
     await topUp(a.id, 1000);

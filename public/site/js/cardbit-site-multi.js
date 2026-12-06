@@ -637,7 +637,11 @@
     let last = performance.now(), result = null, failure = null, t0 = last;
     const ask = (async () => {
       let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
-      try { result = await window.CardbitStore.action(tsToken ? { action: 'welcome-open', requestId: req, turnstile: tsToken } : { action: 'welcome-open', requestId: req }); }
+      // One free pack per browser (Dec 6 2026): a random id kept in this browser goes with the spin.
+      let browser = '';
+      try { browser = localStorage.getItem('cardbit:browser-id') || ''; if (!/^[A-Za-z0-9_-]{8,64}$/.test(browser)) { browser = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ''); localStorage.setItem('cardbit:browser-id', browser); } } catch { browser = ''; }
+      const body = { action: 'welcome-open', requestId: req, ...(tsToken ? { turnstile: tsToken } : {}), ...(browser ? { browser } : {}) };
+      try { result = await window.CardbitStore.action(body); }
       catch (x) { failure = x; }
     })();
     if (!still) {

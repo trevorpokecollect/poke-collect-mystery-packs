@@ -11,8 +11,7 @@
 // Recorded as an opening with priceBits 0 (demo=false): paid-pack counts (missions, Holiday Tree, Santa Hat, XP and
 // Sparks) already skip priceBits 0, and it never counts as the First Pack Guarantee's pack.
 //
-// One per person: once per account, and not when another account that already opened one signed in from the same
-// internet connection within 24 hours (shared IP in sign-in sessions; see sharedConnectionClaimed).
+// One per person: once per account, and once per browser (Dec 6 2026; see sameBrowserClaimed).
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { packEnded } from "../core/restock.server";
@@ -54,29 +53,38 @@ export async function welcomeNeeds(db: Db, customerId: string, env: Record<strin
   return { email: !email, sms: !sms };
 }
 
-/** How close in time two sign-ins on one IP must be to count as the same connection (24 hours). */
+/** How close in time two sign-ins must be to count as the same browser for openings from before browser ids (24 hours). */
 export const SHARED_IP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** A browser id sent by the spin window (random, kept in that browser's storage). */
+export function cleanBrowserId(v: unknown): string | null {
+  return typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : null;
+}
+
 /**
- * True when another account that already opened a Welcome Pack signed in from the same IP within 24 hours of one of
- * this account's sign-ins. Bug check, Dec 5 2026: matching ANY past sign-in IP turned away new phone users, because
- * mobile carriers share one public IP across many customers and rotate it; a household or one person's second
- * account signs in from the same IP around the same time, so the time window keeps the one-per-person rule.
+ * One Welcome Pack per browser (Trevor, Dec 6 2026: "Only block the same browser"). It replaced one per internet
+ * connection, which refused strangers sharing a phone carrier's address. True when another (non-test) account
+ * already opened one from this browser. Openings from before browser ids were recorded count as the same browser
+ * when that account signed in from the same IP with the exact same browser string within 24 hours.
  */
-export async function sharedConnectionClaimed(db: Db, customerId: string, windowMs = SHARED_IP_WINDOW_MS): Promise<boolean> {
-  const mine = await db.siteSession.findMany({ where: { customerId, ip: { not: null } }, select: { ip: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 40 });
+export async function sameBrowserClaimed(db: Db, customerId: string, browserId: string | null, windowMs = SHARED_IP_WINDOW_MS): Promise<boolean> {
+  const testers = new Set(await testCustomerIds(db));
+  if (browserId) {
+    const rows = await db.siteOpening.findMany({ where: { welcomeBrowser: browserId, customerId: { not: customerId }, ...WELCOME }, select: { customerId: true }, take: 20 });
+    if (rows.some((r) => !testers.has(r.customerId))) return true;
+  }
+  const mine = await db.siteSession.findMany({ where: { customerId, ip: { not: null }, userAgent: { not: null } }, select: { ip: true, userAgent: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 40 });
   if (!mine.length) return false;
   const ips = [...new Set(mine.map((s) => s.ip!))].slice(0, 20);
-  const theirs = await db.siteSession.findMany({ where: { ip: { in: ips }, customerId: { not: customerId } }, select: { ip: true, createdAt: true, customerId: true }, take: 500 });
+  const theirs = await db.siteSession.findMany({ where: { ip: { in: ips }, customerId: { not: customerId } }, select: { ip: true, userAgent: true, createdAt: true, customerId: true }, take: 500 });
   const near = new Set(
     theirs
-      .filter((t) => mine.some((m) => m.ip === t.ip && Math.abs(m.createdAt.getTime() - t.createdAt.getTime()) <= windowMs))
+      .filter((t) => mine.some((m) => m.ip === t.ip && m.userAgent === t.userAgent && Math.abs(m.createdAt.getTime() - t.createdAt.getTime()) <= windowMs))
       .map((t) => t.customerId),
   );
-  // Test accounts (staff, SITE_TEST_EMAILS, company emails) never use up a connection for real customers.
-  for (const id of await testCustomerIds(db)) near.delete(id);
+  for (const id of testers) near.delete(id);
   if (!near.size) return false;
-  return (await db.siteOpening.count({ where: { customerId: { in: [...near] }, ...WELCOME } })) > 0;
+  return (await db.siteOpening.count({ where: { customerId: { in: [...near] }, welcomeBrowser: null, ...WELCOME } })) > 0;
 }
 
 /** Opening ids of this customer's Welcome Pack (normally zero or one). */
@@ -85,7 +93,7 @@ export async function welcomeOpeningIds(db: Db, customerId: string) {
 }
 
 /** Why this customer can't open a Welcome Pack now, or null when they can. */
-export async function welcomeBlock(db: Db, customerId: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
+export async function welcomeBlock(db: Db, customerId: string, env: Record<string, string | undefined> = process.env, browserId: string | null = null): Promise<string | null> {
   if (!welcomePackOn(env)) return "off";
   const needs = await welcomeNeeds(db, customerId, env);
   const signup = needs.email || needs.sms ? "signup" : null;
@@ -93,7 +101,7 @@ export async function welcomeBlock(db: Db, customerId: string, env: Record<strin
   if (env.CARDBIT_DRAFT_SITE === "on" && env.SITE_WELCOME_PACK_RETEST === "on") return signup;
   if ((await welcomeOpeningIds(db, customerId)).length) return "used";
   const me = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { email: true } });
-  if (!isTestEmail(me?.email, env as NodeJS.ProcessEnv) && (await sharedConnectionClaimed(db, customerId))) return "connection";
+  if (!isTestEmail(me?.email, env as NodeJS.ProcessEnv) && (await sameBrowserClaimed(db, customerId, browserId))) return "browser";
   return signup;
 }
 
