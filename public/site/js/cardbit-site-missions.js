@@ -4,8 +4,8 @@
  */
 (function () {
   'use strict';
-  // Top-Up Lock (Trevor, Dec 6 2026): missions and badges are still earned before the first top-up; claiming the
-  // reward waits for it. The button says so and opens Buy Cardbits.
+  // Top-Up Lock (Trevor, Dec 6 2026): one-time missions and badges are still earned before the first top-up; claiming
+  // the reward waits for it (Daily and Weekly missions reset, so they stay claimable). The button says so and opens Buy Cardbits.
   const claimBtn = (id, label, extra) => window.CardbitTopupLock?.locked()
     ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits>Earned · Claim With Your First Top-Up</button>'
     : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
@@ -107,7 +107,8 @@
   function periodRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
     const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ');
-    const action = m.state === 'ready' ? claimBtn(m.id, 'Claim', '')
+    // Daily and Weekly missions reset, so they stay claimable before a top-up (only one-time rewards wait).
+    const action = m.state === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Done</span>' : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-pitem is-' + m.state + '"><span class="cbms-pdot" aria-hidden="true"></span><div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
       '<div class="cbms-bar" role="progressbar" aria-label="' + esc(m.title) + ' progress" aria-valuemin="0" aria-valuemax="' + m.goal + '" aria-valuenow="' + m.progress + '"><span style="width:' + pct + '%"></span></div>' +

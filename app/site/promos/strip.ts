@@ -48,8 +48,8 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       kind: "welcome",
       kicker: "Welcome Rewards",
       // Signup Lock (Dec 6 2026): the Cardbits unlock with the first top-up, so the tile doesn't say "free".
-      title: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Cardbits" : "500 Free Cardbits",
-      short: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Cardbits" : "500 Free Cardbits",
+      title: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Bonus" : "500 Free Cardbits",
+      short: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Bonus" : "500 Free Cardbits",
       text: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Join email + texts. Unlocks on top-up." : "Join email news or texts.",
       href: "/welcome",
       cta: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Join Now" : "Claim Now",

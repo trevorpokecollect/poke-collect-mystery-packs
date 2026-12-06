@@ -219,7 +219,7 @@
             (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
         : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
       const form = window.CardbitTopupLock?.locked()
-        ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
         : '<form class="cb-chat-form" data-chat-dmform><label class="cb-chat-sr" for="cb-chat-input">Message ' + esc(f.name) + '</label>' +
@@ -310,7 +310,7 @@
           '<button type="button" data-chat-unreply aria-label="Cancel reply">×</button></div>'
         : '';
       const form = window.CardbitTopupLock?.locked()
-        ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
         : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())

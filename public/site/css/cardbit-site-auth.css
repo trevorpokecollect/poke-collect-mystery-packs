@@ -250,4 +250,4 @@ html.cbx-lock{overflow:hidden}
 /* Top-Up Lock notes (Dec 6 2026): chat, missions, spins. */
 .cbx-lock-note{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,182,92,.5);background:rgba(255,182,92,.08);color:#f6efe4;font-size:13.5px;line-height:1.35}
 .cbx-lock-note b{color:#FFB65C}
-.cbx-lock-note button{flex:none;border:0;border-radius:999px;padding:6px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
+.cbx-lock-note button,body .cbx-lock-note button.cbx-lock-buy{flex:none;border:0;border-radius:999px;padding:6px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
