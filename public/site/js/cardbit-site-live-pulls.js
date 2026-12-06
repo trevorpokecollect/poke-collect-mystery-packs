@@ -309,7 +309,7 @@
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
-        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1') : '/api/recent?limit=24&hit=1';
+        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1&hits=1') : '/api/recent?limit=24&hit=1&hits=1';
         const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
@@ -367,6 +367,12 @@
     // the art box, which is a fixed-ratio, overflow-hidden frame, so it covered the wrapper and was cut off.
     if (wide.matches && stage) { if (box.parentElement !== detail) detail.appendChild(box); }
     else if (box.previousElementSibling !== detail) detail.after(box);
+    // Top Chase bar (Trevor, Dec 6 2026): on computers it sits under Recent Hits in the left column and stretches to
+    // fill the gap so the left column ends even with the buy column. On phones it stays a slim bar after Recent Hits.
+    const chase = detail.querySelector(':scope > .cb-topchase') || detail.parentElement?.querySelector(':scope > .cb-topchase');
+    if (!chase) return;
+    if (wide.matches && stage) { if (chase.previousElementSibling !== box) box.after(chase); }
+    else if (chase.previousElementSibling !== box) box.after(chase);
   }
   // Staff only: "Demo Pulls" fills the box with pretend pulls to test the layout. The server decides who is staff and
   // only then sends demo rows; they are labeled "Demo — no purchase" and never shown to customers.
@@ -376,24 +382,35 @@
   async function fillPackPulls(box) {
     const id = box.dataset.pack;
     const wantDemo = demoWanted();
+    // Recent Hits (Trevor, Dec 5 2026): the box shows Rare, Epic and Legendary pulls first, with a button for every pull.
+    // A pack with no recent hits falls back to every pull, so the box never sits empty.
+    const read = async hitsOnly => {
+      const res = await fetch('/api/recent?limit=12&staff=1&pack=' + encodeURIComponent(id) + (wantDemo ? '&demo=1' : '') + (hitsOnly ? '&hits=1' : ''), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      return res.ok ? res.json() : null;
+    };
     try {
-      const res = await fetch('/api/recent?limit=12&staff=1&pack=' + encodeURIComponent(id) + (wantDemo ? '&demo=1' : ''), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      if (!res.ok || !box.isConnected) { box.hidden = true; return; }
-      const data = await res.json();
+      let hitsView = box.dataset.all !== '1' && !wantDemo;
+      let data = await read(hitsView);
+      if (!data || !box.isConnected) { box.hidden = true; return; }
       const staff = data?.staff === true, demo = staff && data?.demo === true;
-      const pulls = (Array.isArray(data?.pulls) ? data.pulls : []).filter(p => safeSrc(p?.image) && (demo ? p.demo === true : !p.demo)).slice(0, 12);
+      const rows = d => (Array.isArray(d?.pulls) ? d.pulls : []).filter(p => safeSrc(p?.image) && (demo ? p.demo === true : !p.demo)).slice(0, 12);
+      let pulls = rows(data), fellBack = false;
+      if (hitsView && !pulls.length) { const all = await read(false); if (!box.isConnected) return; if (all) { data = all; pulls = rows(all); } hitsView = false; fellBack = true; }
       // Customers: nothing until there is a real pull. Staff: always shown, so the empty state can be checked too.
       if (!pulls.length && !staff) { box.hidden = true; return; }
       const toggle = staff ? '<button type="button" class="cbr-pp-demo-btn" data-cbr-pp-demo aria-pressed="' + demo + '">' + (demo ? 'Show Real Pulls' : 'Demo Pulls') + '</button>' : '';
       const ribbon = demo ? '<p class="cbr-pp-demo-note" role="note"><b>Demo — no purchase.</b> Pretend pulls for staff layout testing. Customers never see these.</p>' : '';
       box.classList.toggle('is-demo', demo);
-      box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">Recent Pulls' + (demo ? ' <span class="cbr-pp-demo-tag">Demo</span>' : '') + '</h2>' + toggle + '</div>' + ribbon +
+      const switcher = demo || fellBack ? '' : '<button type="button" class="cbr-pp-demo-btn cbr-pp-all-btn" data-cbr-pp-all aria-pressed="' + !hitsView + '">' + (hitsView ? 'Show All Pulls' : 'Show Hits Only') + '</button>';
+      box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">' + (hitsView ? 'Recent Hits' : 'Recent Pulls') + (demo ? ' <span class="cbr-pp-demo-tag">Demo</span>' : '') + '</h2>' + switcher + toggle + '</div>' + ribbon +
         (pulls.length ? '<ul class="cbr-pp-list">' + pulls.map(p => {
           const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
           return '<li class="cbr-pp-item" style="--cbr-pp-tier:' + color + '"><img src="' + esc(safeSrc(p.image)) + '" alt="" loading="lazy" decoding="async" width="72" height="100">' +
             '<span class="cbr-pp-name">' + esc(p.name) + '</span><span class="cbr-pp-meta"><b>' + esc(NAMES[r] || p.tier || '') + '</b> · ' + esc(demo ? 'Demo' : agoText(p.at)) + '</span></li>';
         }).join('') + '</ul>' : '<p class="cbr-pp-empty">No Pulls From This Pack Yet.</p>');
       box.hidden = false;
+      box.setAttribute('aria-label', hitsView ? 'Recent Rare, Epic and Legendary Pulls From This Pack' : 'Recent Pulls From This Pack');
+      box.querySelector('[data-cbr-pp-all]')?.addEventListener('click', () => { box.dataset.all = hitsView ? '1' : ''; fillPackPulls(box); });
       box.querySelector('[data-cbr-pp-demo]')?.addEventListener('click', () => {
         setDemo(!demo);
         if (demo && /[?&]demo-pulls=1\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('demo-pulls'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
@@ -416,7 +433,7 @@
     // doesn't jump a few seconds later. Customers' boxes still hide if the pack has no real pulls yet.
     box.hidden = false;
     box.setAttribute('aria-busy', 'true');
-    box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">Recent Pulls</h2></div><ul class="cbr-pp-list" aria-hidden="true">' +
+    box.innerHTML = '<div class="cbr-pp-head"><h2 class="cbr-pp-title">Recent Hits</h2></div><ul class="cbr-pp-list" aria-hidden="true">' +
       '<li class="cbr-pp-item cbr-pp-skel"><span class="cbr-pp-skel-img"></span><span class="cbr-pp-skel-line"></span></li>'.repeat(12) + '</ul>';
     placePackPulls(box);
     fillPackPulls(box).finally(() => box.removeAttribute('aria-busy'));

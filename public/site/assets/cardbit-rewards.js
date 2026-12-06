@@ -222,8 +222,18 @@
   const prizeName = (p) => (p.kind === 'card' ? p.title : p.kind === 'sparks' ? fmt(p.amount) + ' Sparks' : fmt(p.amount) + ' XP');
 
   /* ---------- Page render ---------- */
+  /* SITE */ // Header Sparks pill (Dec 5 2026 bug check): every Rewards answer carries the Sparks balance, so the header
+  // follows a spin, check-in or mission claim without a page reload.
+  function paintSparks(data) {
+    const b = data && data.sparks && data.sparks.balance;
+    if (!Number.isFinite(b)) return;
+    const v = b.toLocaleString('en-US');
+    for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
+    for (const a of document.querySelectorAll('.cb-sparks-link')) a.setAttribute('aria-label', 'Sparks, Balance ' + v);
+  }
   function render(data) {
     state = data;
+    /* SITE */ if (data && data.signedIn) paintSparks(data);
     avatar($('[data-rw-avatar]'), data);
     /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.ring || (data.pass && data.pass.tier), { small: false, noScarf: !!data.noScarf });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
@@ -338,6 +348,7 @@
       const data = await call({ action: 'checkin' }); render(data);
       const note = $('[data-rw-streak-note]'); note.textContent = data.checkIn.already ? 'You Already Checked In Today.' : '+' + data.checkIn.xp + ' XP. Streak Saved!';
       if (!data.checkIn.already && window.CardbitFlair?.confetti) window.CardbitFlair.confetti('#00e6e1');
+      /* SITE */ if (!data.checkIn.already) window.CardbitMissions?.refresh?.();
     } catch (e) { $('[data-rw-streak-note]').textContent = friendly(e, "Check-In Isn't Available Right Now. Please Try Again Later."); b.disabled = false; }
     finally { busy = false; }
   });
@@ -497,7 +508,7 @@
     setTimeout(() => {
       track.style.transition = 'none';
       render(r.data); /* SITE */ state.lastSpinStreak = r.data.result && r.data.result.spinStreak; tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
-      showResult(r.prize, r.data.result.replay); busy = false; spin = null; if (!r.data.result.replay) { try { window.dispatchEvent(new CustomEvent('cardbit:spin-done')); } catch (e) { /* old browser */ } }
+      showResult(r.prize, r.data.result.replay); busy = false; spin = null; if (!r.data.result.replay) { try { window.dispatchEvent(new CustomEvent('cardbit:spin-done')); } catch (e) { /* old browser */ } /* SITE */ setTimeout(() => window.CardbitMissions?.refresh?.(), 2200); }
     }, reduce ? 0 : big ? 1100 : 800);
   }
   function startRun(r) {
@@ -550,4 +561,9 @@
     content.hidden = false; status.hidden = true;
   }
   load();
+  /* SITE */ // A mission claim (on this page or a toast) changes XP and Sparks: re-read the Rewards view.
+  window.addEventListener('cardbit:missions-changed', () => {
+    if (busy || spin) return;
+    call().then((d) => { if (d && d.enabled && d.signedIn) render(d); }).catch(() => {});
+  });
 })();

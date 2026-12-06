@@ -140,7 +140,7 @@
       if (window.CardbitSiteAuth?.buy) {
         ctx.close?.();
         if (total < DIRECT_BUY_MIN) { window.CardbitSiteAuth.buy(short, { need: short }); return; }
-        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n }, then: async () => {
+        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n, image: wrapperOf(pack) }, then: async () => {
           try { const next = await window.CardbitStore.state(); if (next) ctx.setState(next); } catch {}
           review(ctx, id);
         } });
@@ -286,12 +286,14 @@
     const fresh = id => (st.openings || []).find(o => String(o.id) === String(id)) || null;
     const openings = list.map(o => fresh(o.id) || o);
     const sealed = openings.filter(o => o.sealed);
+    // Card Shop price per card (Dec 5 2026), Sell Back offer as the second line and on the Sell buttons.
+    const shop = c => { const p = Number(c?.priceBits); if (Number.isSafeInteger(p) && p > 0) return p; const v = Number(c?.buybackBits); return v > 0 ? v : 0; };
     const cards = openings.flatMap(o => (o.cards || []).map(c => ({ ...c, _pack: o.packId })))
-      .sort((a, b) => (Number(b.buybackBits) || 0) - (Number(a.buybackBits) || 0));
+      .sort((a, b) => shop(b) - shop(a));
     const packIds = [...new Set(openings.map(o => o.packId))];
     const one = packIds.length === 1 ? (st.packs || []).find(p => String(p.id) === String(packIds[0])) || { id: packIds[0] } : null;
     const name = one ? ctx.packTitle(one) : 'Pack';
-    const value = cards.reduce((s, c) => s + (Number(c.buybackBits) > 0 ? Number(c.buybackBits) : 0), 0);
+    const value = cards.reduce((s, c) => s + shop(c), 0);
     const xp = openings.reduce((s, o) => s + (Number(o.rewards?.xp) || 0), 0);
     const sparks = openings.reduce((s, o) => s + (Number(o.rewards?.sparks) || 0), 0);
     const stat = (label, v) => '<div><small>' + esc(label) + '</small><b>' + v + '</b></div>';
@@ -301,7 +303,7 @@
       if (ctx.productCard) {
         const color = c.tier && ctx.tierColor ? ctx.tierColor(c.tier) : '';
         return '<div class="sv-tile cbm-tile"' + (color ? ' style="--pc-tier:' + esc(color) + '"' : '') + '>' +
-          ctx.productCard(c, { tier: true, value: Number(c.buybackBits) > 0 ? Number(c.buybackBits) : null, valueNote: 'No Offer Right Now', route: 'binder/' + encodeURIComponent(c.id) }) +
+          ctx.productCard(c, { tier: true, value: shop(c) || null, sellBack: Number(c.buybackBits) > 0 ? Number(c.buybackBits) : undefined, valueNote: 'No Offer Right Now', route: 'binder/' + encodeURIComponent(c.id) }) +
           (seller ? '<button type="button" class="sv-sell cbm-sell" data-cbm-sell="' + i + '"></button>' : '') + '</div>';
       }
       const meta = [c.set, c.number, c.condition].filter(Boolean).join(' · ');

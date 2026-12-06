@@ -63,12 +63,12 @@ describe("Pack Pass emotes", () => {
 
 import { centralMonthStart, memberBuyback } from "./pass-perks.server";
 describe("Pack Pass perks", () => {
-  it("Ultimate sell-backs get +5% Cardbits, never above retail", () => {
+  it("Ultimate sell-backs get +3% Cardbits, never above retail", () => {
     expect(memberBuyback(800, 0)).toBe(800);
-    expect(memberBuyback(800, 0.05)).toBe(840);
-    expect(memberBuyback(333, 0.05)).toBe(349);
-    expect(memberBuyback(800, 0.05, 820)).toBe(820);
-    expect(memberBuyback(null, 0.05)).toBeNull();
+    expect(memberBuyback(800, 0.03)).toBe(824);
+    expect(memberBuyback(333, 0.03)).toBe(342);
+    expect(memberBuyback(800, 0.03, 810)).toBe(810);
+    expect(memberBuyback(null, 0.03)).toBeNull();
   });
   it("counts the monthly free shipment by Central-time calendar month", () => {
     expect(centralMonthStart(new Date("2026-12-01T05:59:00Z")).toISOString()).toBe("2026-11-01T05:00:00.000Z");

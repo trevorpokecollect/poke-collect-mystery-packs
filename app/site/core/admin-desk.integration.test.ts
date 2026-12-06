@@ -154,6 +154,25 @@ describe.skipIf(!url)("staff tools", () => {
     expect(d.summary.refundHint).toMatch(/Coinflow dashboard/);
   });
 
+  it("filters Orders top-ups by status and counts each status", async () => {
+    const mk = (status: string, paymentId: string | null) =>
+      db.siteTopup.create({ data: { customerId: customer.id, baseBits: 1000, bonusBits: 0, cents: 1000, status, billingState: "TX", billingZip: "75001", paymentId } });
+    await mk("PENDING", null);
+    await mk("PENDING", null);
+    await mk("CREDITED", "pay_s1");
+    await mk("REFUNDED", "pay_s2");
+    await mk("CHARGEBACK_LOST", "pay_s3");
+    const q = customer.email;
+    const pending = await listOrders(db, { type: "TOPUP", q, status: "PENDING" });
+    expect(pending.orders.map((o) => o.status)).toEqual(["PENDING", "PENDING"]);
+    expect((await listOrders(db, { type: "TOPUP", q, status: "CREDITED" })).orders.map((o) => o.status)).toEqual(["CREDITED"]);
+    expect((await listOrders(db, { type: "TOPUP", q, status: "CHARGEBACK" })).orders.map((o) => o.status)).toEqual(["CHARGEBACK_LOST"]);
+    const all = await listOrders(db, { type: "TOPUP", q, status: "nonsense" });
+    expect(all.orders).toHaveLength(5);
+    expect(all.topupCounts).toEqual({ ALL: 5, PENDING: 2, CREDITED: 1, REFUNDED: 1, CHARGEBACK: 1 });
+    expect((await listOrders(db, { q })).topupCounts).toBeUndefined();
+  });
+
   it("closes, reopens, exports and erases (keeping transaction records)", async () => {
     await db.siteSession.create({ data: { id: "s1-admin", customerId: customer.id, expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.siteMarketing.create({ data: { customerId: customer.id, emailOptInAt: new Date(), smsPhone: "+12565550111" } });

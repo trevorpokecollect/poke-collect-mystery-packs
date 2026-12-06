@@ -271,7 +271,7 @@
       if (!cards.length) return '—';
       let min = Infinity, max = -Infinity;
       for (const card of cards) {
-        const {amount} = ctx.cardBuyback(card);
+        const amount = /* SITE: Card Shop prices (Dec 5 2026) */ root.CardbitStore?.site && ctx.poolValue ? ctx.poolValue(card) : ctx.cardBuyback(card).amount;
         if (amount === null) return 'Unavailable';
         min = Math.min(min,amount);
         max = Math.max(max,amount);
@@ -319,8 +319,9 @@
       const available = valid && !sold ? rows : [];
       const range = valid || sold ? valueRange(available) : 'Unavailable';
       const typical = valid || sold ? typicalValue(available,pool) : 'Unavailable';
+      const worth = c => root.CardbitStore?.site && ctx.poolValue ? (ctx.poolValue(c) ?? 0) : c.buybackBits;
       const top = range !== 'Unavailable' ? available.reduce((best,c) =>
-        !best || c.buybackBits > best.buybackBits ? c : best,null) : null;
+        !best || worth(c) > worth(best) ? c : best,null) : null;
       return {stock,sold,valid,available,range,typical,top,languages,count:printingCount(available)};
     }
 
@@ -332,7 +333,7 @@
       const info = '<p class="cg-basics">'+basics.map(esc).join('<span aria-hidden="true"> · </span>')+'</p>';
       if (d.sold || !d.valid) return info+'<p class="cg-note">'+(d.sold ? 'Sold Out' : 'Current pool details are unavailable.')+'</p>'+compareLink(p);
       const stats = '<dl class="cg-metrics">'+[
-        /* SITE */ ['Cardbits per Card',d.range],['Packs Remaining',format(d.stock)],['Distinct Printings',format(d.count)]
+        /* SITE: pack count only once under 100 (Dec 5 2026) */ ['Cardbits per Card',d.range],...(d.stock < 100 ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]
       ].map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
       const odds = new Map((model?.tiers || []).map(t => [t.name,t.odds]));
       const names = [...new Set([...odds.keys(),...d.available.map(c => ctx.tierName(c) || 'Unassigned')])].sort(ctx.compareTiers);
@@ -351,7 +352,7 @@
       const condNote = !sitePack || conds === undefined ? '' : (conds && conds.length <= 1)
         ? '<p class="cg-note cg-cond-note">Every card in this pack is '+esc(conds[0] || 'Near Mint')+'.</p>'
         : '<p class="cg-note cg-cond-note"><strong>Card condition: '+esc(condText)+'.</strong> Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition. See the Condition Guide above.</p>';
-      return info+stats+header+rows+condNote+'<p class="cg-note">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'+compareLink(p);
+      return info+stats+header+rows+condNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' different cards. Tier odds are for each card'+(model?.hit ? ', and '+model.hit+' of packs have at least one Rare or better card' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
     }
 
     function detailsForPack(p,pool=p,model,path='packs/'+enc(p.id)+'/pool') {
@@ -374,7 +375,7 @@
           ['Cards per Pack',pack.cardsPerPack ?? 'Unavailable'],
           ['Language',d.languages || ({cobalt:'English',prism:'English',ember:'Japanese',gold:'English / Japanese',amethyst:'English / Japanese',chase:'English / Japanese',collector:'English / Japanese',bit:'English / Japanese'})[pack.id] || 'Unlisted'],
           /* SITE */ ['Cardbits per Card',d.range],
-          ['Packs Remaining',d.sold ? 'Sold Out' : d.valid ? format(d.stock) : 'Unavailable']
+          ['Packs Remaining',d.sold ? 'Sold Out' : !d.valid ? 'Unavailable' : /* SITE */ root.CardbitStore?.site && d.stock >= 100 ? '100+' : format(d.stock)]
         ];
         const chase = d.top;
         const src = chase && ctx.artURL(chase);
@@ -383,12 +384,12 @@
           packs.map(p => option(skin(p.id).slug,packTitle(p),slug)).join('')+'</select></label>'+cover(pack)+'</div>'+
           metrics.map(([label,value]) => '<div class="cg-spec"><span>'+label+'</span><strong>'+esc(value)+'</strong></div>').join('')+
           '<div class="cg-chase"><span>Top Chase</span>'+(chase ? (src ? '<img loading="lazy" src="'+esc(src)+'" alt="">' : '')+
-          '<strong>'+esc(chase.name || chase.title)+'</strong>'+ctx.tierMarkup(chase)+'<small>'+esc(money(chase.buybackBits))+'</small>' :
+          '<strong>'+esc(chase.name || chase.title)+'</strong>'+ctx.tierMarkup(chase)+'<small>'+esc(money(root.CardbitStore?.site && ctx.poolValue ? (ctx.poolValue(chase) ?? chase.buybackBits) : chase.buybackBits))+'</small>' :
           '<strong>'+ (d.sold ? 'Sold Out' : 'Unavailable')+'</strong>')+'</div>'+
           action('packs/'+slug,'View Pack','cb-secondary')+'</section>';
       }
       return page(bread('packs','Packs')+start('Compare Editions')+'<div class="cg-compare" data-compare-pools>'+
-        [left,right].map(column).join('')+'</div><p class="cg-note">Cardbit values are current sell-back offers per card.</p>');
+        [left,right].map(column).join('')+'</div><p class="cg-note">'+(root.CardbitStore?.site ? 'Cardbits are Card Shop prices, the same price each card sells for in the Singles shop.' : 'Cardbit values are current sell-back offers per card.')+'</p>');
     }
     function variantList(c) {
       const others = (get().singles || []).filter(x => x.name === c.name && !sameId(x.id,c.id));

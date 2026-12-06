@@ -97,7 +97,7 @@ export function maxDistinctPacks(weights: readonly number[], k: number) {
  * Exact chances for a rule 2 pack. `tierOf(i)` names copy i's tier. Returns each copy's chance of being in the
  * pack (every copy of a printing is equally likely) and each tier's chance of at least one card in the pack.
  */
-export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: number) => string) {
+export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: number) => string, hitTiers: ReadonlySet<string> = new Set()) {
   const lists = groupLists(groups);
   const weights = lists.map((l) => l.length);
   const e = esym(weights, k);
@@ -117,7 +117,14 @@ export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: n
     const without = lists.map((l) => l.filter((i) => tierOf(i) !== name).length);
     tiers.set(name, total > 0n ? 1 - ratio(esym(without, k)[k]) : 0);
   }
-  return { copy, tiers };
+  // Per card (Dec 5 2026, Booster odds per card): every card of a pack is drawn the same way, so a tier's odds for
+  // each card = expected cards of that tier in the pack ÷ k (sums to 100%).
+  const perCard = new Map<string, number>();
+  copy.forEach((x, i) => perCard.set(tierOf(i), (perCard.get(tierOf(i)) ?? 0) + x / Math.max(k, 1)));
+  // Chance of at least one card from any of hitTiers (the pack page's "Rare or Better in X% of Packs" line).
+  const hitWithout = lists.map((l) => l.filter((i) => !hitTiers.has(tierOf(i))).length);
+  const hit = hitTiers.size && total > 0n ? 1 - ratio(esym(hitWithout, k)[k]) : 0;
+  return { copy, tiers, perCard, hit };
 }
 
 /**

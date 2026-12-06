@@ -1,0 +1,132 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  function pullCardLink(card, key, pack, isChase, available = true) {\n    const {amount, label:quote} = cardBuyback(card, available);",
+   "  /* SITE (Trevor, Dec 5 2026): a card still in a pack shows its Card Shop price (the Cardbits price the Singles shop\n     charges for that exact card and condition), with the Sell Back offer as a second line. Cards you own (Vault) keep\n     showing the Sell Back offer, since that is the number you act on there. */\n  function shelfPrice(card) { const v = Number(card?.priceBits); return Number.isSafeInteger(v) && v > 0 ? v : null; }\n  function poolValue(card) { return site() ? (shelfPrice(card) ?? cardBuyback(card).amount) : cardBuyback(card).amount; }\n  function pullCardLink(card, key, pack, isChase, available = true) {\n    const {amount, label:quote} = /* SITE */ isChase && site() && available && shelfPrice(card) ? {amount:shelfPrice(card), label:money(shelfPrice(card))} : cardBuyback(card, available);"
+  ],
+  [
+   "money, plural, asset, artURL, icon, tierMarkup, cardBuyback, bread,",
+   "money, plural, asset, artURL, icon, tierMarkup, cardBuyback, /* SITE */ shelfPrice, poolValue, bread,"
+  ],
+  [
+   "shelf:shelfOrder, tierName, tierSymbol, compareTiers, cardBuyback,",
+   "shelf:shelfOrder, tierName, tierSymbol, compareTiers, cardBuyback, /* SITE */ shelfPrice, poolValue,"
+  ],
+  [
+   "printings.set(key, {card, key, value: /* SITE */ cardBuyback(card).amount ?? value});",
+   "printings.set(key, {card, key, value: /* SITE */ poolValue(card) ?? value});"
+  ],
+  [
+   "        const offer = cardBuyback(card).amount;\n        const price = Number(pack.priceBits) || 0;",
+   "        const offer = /* SITE */ poolValue(card);\n        const price = Number(pack.priceBits) || 0;"
+  ],
+  [
+   "    const odds = o.odds ? '<span class=\"cb-pcard-odds\"><span class=\"cb-sr\">Pull Odds </span>' + o.odds + '</span>' : '';\n    const body = '<span class=\"cb-pcard-art\">' + frontScan(c, !!o.eager) + condBadge(c) + '</span><span class=\"cb-pcard-body\">' +\n      '<span class=\"cb-pcard-top\">' + value + odds +",
+   "    const odds = o.odds ? '<span class=\"cb-pcard-odds\"><span class=\"cb-sr\">Pull Odds </span>' + o.odds + '</span>' : '';\n    /* SITE: Sell Back line under a pool card's Card Shop price (Dec 5 2026). */\n    const sell = Number.isSafeInteger(o.sellBack) && o.sellBack > 0 && o.sellBack !== amount ? '<small class=\"cb-pcard-sell\">Sell Back ' + number(o.sellBack) + '</small>' : '';\n    const body = '<span class=\"cb-pcard-art\">' + frontScan(c, !!o.eager) + condBadge(c) + '</span><span class=\"cb-pcard-body\">' +\n      '<span class=\"cb-pcard-top\">' + value + odds + sell +"
+  ],
+  [
+   "  function availableRows(cards) {\n    return cards.filter(card => card.remaining > 0)\n      .sort((a,b) => compareTiers(tierName(a),tierName(b)) || cardName(a).localeCompare(cardName(b)));",
+   "  function availableRows(cards) {\n    /* SITE: highest Cardbits first on pack and pool pages (Trevor, Dec 5 2026). */\n    if (site()) return cards.filter(card => card.remaining > 0)\n      .sort((a,b) => (poolValue(b) ?? -1) - (poolValue(a) ?? -1) || compareTiers(tierName(a),tierName(b)) || cardName(a).localeCompare(cardName(b)));\n    return cards.filter(card => card.remaining > 0)\n      .sort((a,b) => compareTiers(tierName(a),tierName(b)) || cardName(a).localeCompare(cardName(b)));"
+  ],
+  [
+   "  function seriesCardTiles(cards, odds, /* SITE */ pack) {\n    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,odds:odds ? oddsValue(odds.card?.(card)) : '',",
+   "  function seriesCardTiles(cards, odds, /* SITE */ pack, hideOdds) {\n    /* SITE: pool cards show the Card Shop price + Sell Back; per-card odds stay on the full pool page and card page,\n       not the pack page (tier odds stay at the top of every pack page) (Trevor, Dec 5 2026). */\n    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',"
+  ],
+  [
+   "seriesCardTiles(visibleCards.slice(0,10),odds,/* SITE */ pack) +",
+   "seriesCardTiles(visibleCards.slice(0,10),odds,/* SITE */ pack, site()) +"
+  ],
+  [
+   "    const factLabels = ['Pack Size','Pool Size','Price'];\n    const factsMarkup = '<div class=\"cb-facts\"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +\n      '</b></div><div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') +\n      '</b></div><div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';",
+   "    const factLabels = ['Pack Size','Pool Size','Price'];\n    /* SITE: the pack count shows only once it is low, as \"Only N Left\" (under 100 packs) (Trevor, Dec 5 2026). */\n    const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;\n    const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :\n      lowStock ? '<div class=\"cb-fact-low\"><small>Packs Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';\n    const factsMarkup = '<div class=\"cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '\"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +\n      '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';"
+  ],
+  [
+   "      '<h2>Inside This Edition</h2></div><span>' + plural(remaining, 'eligible copy') + '</span></div>' +",
+   "      '<h2>Inside This Edition</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +"
+  ],
+  [
+   "cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true}) :",
+   "cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true,value:poolValue(c),sellBack:cardBuyback(c).amount}) :"
+  ],
+  [
+   "  function packDetail(pack, walkthrough=false) {",
+   "  /* SITE */ const LOW_STOCK = 100;\n  function packDetail(pack, walkthrough=false) {"
+  ],
+  [
+   "const res=await fetch(window.CardbitSite.api('recent?limit=12'),{headers",
+   "const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers"
+  ],
+  [
+   "    const chance = pack.tierChance || {};\n    const names = new Map();",
+   "    /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to\n       100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */\n    const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;\n    const chance = (multi ? pack.tierPerCard : pack.tierChance) || {};\n    const names = new Map();"
+  ],
+  [
+   "    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, uniform:false};",
+   "    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false};"
+  ],
+  [
+   "    const label = model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';",
+   "    const label = /* SITE */ model.perCard ? 'Tier Odds for Each of the '+model.cards+' Cards in a Pack' : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';\n    const hitLine = /* SITE */ model.perCard ? '<p class=\"cb-odds-note cb-odds-percard\">Odds for Each Card'+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of Packs</strong>' : '')+'</p>' : '';"
+  ],
+  [
+   "          'cb-odds-link',style+' title=\"'+esc(name)+'\" aria-label=\"'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'\"');\n      }).join('')+'</div></nav>';",
+   "          'cb-odds-link',style+' title=\"'+esc(name)+'\" aria-label=\"'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'\"');\n      }).join('')+'</div></nav>'+hitLine;"
+  ]
+ ],
+ "cardbit-collector-pages.js": [
+  [
+   "        const {amount} = ctx.cardBuyback(card);\n        if (amount === null) return 'Unavailable';\n        min = Math.min(min,amount);",
+   "        const amount = /* SITE: Card Shop prices (Dec 5 2026) */ root.CardbitStore?.site && ctx.poolValue ? ctx.poolValue(card) : ctx.cardBuyback(card).amount;\n        if (amount === null) return 'Unavailable';\n        min = Math.min(min,amount);"
+  ],
+  [
+   "      const top = range !== 'Unavailable' ? available.reduce((best,c) =>\n        !best || c.buybackBits > best.buybackBits ? c : best,null) : null;",
+   "      const worth = c => root.CardbitStore?.site && ctx.poolValue ? (ctx.poolValue(c) ?? 0) : c.buybackBits;\n      const top = range !== 'Unavailable' ? available.reduce((best,c) =>\n        !best || worth(c) > worth(best) ? c : best,null) : null;"
+  ],
+  [
+   "        /* SITE */ ['Cardbits per Card',d.range],['Packs Remaining',format(d.stock)],['Distinct Printings',format(d.count)]\n      ].map(",
+   "        /* SITE: pack count only once under 100 (Dec 5 2026) */ ['Cardbits per Card',d.range],...(d.stock < 100 ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]\n      ].map("
+  ],
+  [
+   "'<p class=\"cg-note\">Odds are the chance of pulling at least one card from a tier. Cardbit values show the current sell-back offer per card.</p>'",
+   "'<p class=\"cg-note\">'+(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' cards, so tier odds are the chance a pack has at least one card from that tier. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\\u2019s Sell Back offer is shown under it.</p>'"
+  ],
+  [
+   "          ['Packs Remaining',d.sold ? 'Sold Out' : d.valid ? format(d.stock) : 'Unavailable']",
+   "          ['Packs Remaining',d.sold ? 'Sold Out' : !d.valid ? 'Unavailable' : /* SITE */ root.CardbitStore?.site && d.stock >= 100 ? '100+' : format(d.stock)]"
+  ],
+  [
+   "'<small>'+esc(money(chase.buybackBits))+'</small>'",
+   "'<small>'+esc(money(root.CardbitStore?.site && ctx.poolValue ? (ctx.poolValue(chase) ?? chase.buybackBits) : chase.buybackBits))+'</small>'"
+  ],
+  [
+   "<p class=\"cg-note\">Cardbit values are current sell-back offers per card.</p>'",
+   "<p class=\"cg-note\">'+(root.CardbitStore?.site ? 'Cardbits are Card Shop prices, the same price each card sells for in the Singles shop.' : 'Cardbit values are current sell-back offers per card.')+'</p>'"
+  ],
+  [
+   "(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' cards, so tier odds are the chance a pack has at least one card from that tier. ' :",
+   "(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' different cards. Tier odds are for each card'+(model?.hit ? ', and '+model.hit+' of packs have at least one Rare or better card' : '')+'. ' :"
+  ]
+ ],
+ "cardbit-collector-tools.js": [
+  [
+   "      const valueBox='<section class=\"cp-value\" aria-labelledby=\"cp-value-h\"><h2 id=\"cp-value-h\">Sell-Back Offer</h2>'+",
+   "      /* SITE: Card Shop price first, Sell Back offer under it (Trevor, Dec 5 2026). Highest price among this printing's copies in packs. */\n      const shop=ctx.shelfPrice?packRows.flatMap(p=>p.copies).map(x=>ctx.shelfPrice(x)).filter(v=>v!=null):[];\n      const shopTop=shop.length?Math.max(...shop):null;\n      const valueBox='<section class=\"cp-value\" aria-labelledby=\"cp-value-h\">'+(shopTop!=null?'<h2 class=\"cp-shop-h\">Card Shop Price</h2><p class=\"cp-value-big cp-shop-big\">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id=\"cp-value-h\">Sell-Back Offer</h2>'+"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "the pull odds for each tier, and the range of Cardbits value inside each tier. Nothing is hidden.</p>",
+   "the pull odds for each tier and each card, each card's Card Shop price with its Sell Back offer, and the range of Cardbits inside each tier. Nothing is hidden.</p>"
+  ],
+  [
+   "Booster odds count only packs of five different cards, the same way the draw does.",
+   "Booster odds count only packs of five different cards, the same way the draw does. All five Booster cards are drawn the same way, so its tier odds are shown <strong>for each card</strong> (they add up to 100%, like the one-card packs), with the chance of getting at least one Rare or better card in a pack shown under them."
+  ]
+ ],
+ "policies.html": [
+  [
+   "Any reference values, rarity names or tier labels are for information only and are not a promise of any value or resale price.",
+   "The Cardbits shown for a card in a pool is its Card Shop price, the price that card sells for in the card shop for its condition; its Sell Back offer, shown with it, is what Cardbit pays in Cardbits if you pull the card and sell it back. The pack page shows how many packs are left once fewer than 100 remain. Any reference values, rarity names or tier labels are for information only and are not a promise of any value or resale price."
+  ]
+ ]
+}

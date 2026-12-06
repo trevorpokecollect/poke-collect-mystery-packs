@@ -5,7 +5,7 @@
 // - Only cards still sitting in the vault (VAULTED, not staged for a restock, not demo). Cards in a
 //   shipment (SHIP_LOCKED / SHIPPED) or already sold back are never touched.
 // - Newest cards first, each counted at today's buyback offer (the same offer Sell Back would pay,
-//   without the Pack Pass Ultimate bonus; 85% (BUYBACK_SHARE) of the copy's price, rounded half up, when the price
+//   without the Pack Pass Ultimate bonus; 90% (BUYBACK_SHARE) of the copy's price, rounded half up, when the price
 //   feed has no offer). Cards with no value are skipped. Stops once the owed amount is covered.
 //   Policies (Refund Policy 8) say the same: vaulted cards of equal or greater buyback value.
 // - Returned cards go to Draft tagged for the hourly auto-restock, the same as a sell-back.

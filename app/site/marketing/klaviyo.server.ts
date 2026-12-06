@@ -440,6 +440,105 @@ export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
   return { sent, failed };
 }
 
+// ---- audience size (Dec 5 2026) ---------------------------------------------------------------
+// Trevor: "show the active subscribers in Card Broker". Klaviyo is the only place that knows who can still get
+// Cardbit marketing (unsubscribe links, spam complaints and bounces happen there), so Card Broker shows Klaviyo's
+// own answer. The site key has profiles read access (not segments), so this pages through the profiles with their
+// subscriptions and counts can_receive_email_marketing / can_receive_sms_marketing. Read-only, cached 10 minutes.
+
+export type KlaviyoAudience = { email: number | null; sms: number | null; at: string };
+const AUDIENCE_TTL_MS = 10 * 60_000;
+const AUDIENCE_CLAIM_MS = 3 * 60_000; // a count that hasn't finished in 3 minutes may be taken over
+const AUDIENCE_MAX_PAGES = 500; // 50,000 profiles
+const AUDIENCE_KEY = "klaviyo-audience";
+let audienceRun: Promise<KlaviyoAudience | null> | null = null;
+
+type ProfilePage = {
+  data?: { attributes?: { subscriptions?: { email?: { marketing?: { can_receive_email_marketing?: boolean } }; sms?: { marketing?: { can_receive_sms_marketing?: boolean } } } } }[];
+  links?: { next?: string | null };
+};
+
+/**
+ * Klaviyo's active email / text subscriber counts. The last count lives in SiteSharedValue so every app-site copy
+ * shows the same number; one copy at a time recounts (claimedAt) when it is over 10 minutes old, in the background.
+ * Only the very first ask (no count saved yet) waits, and at most waitMs.
+ */
+export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient; waitMs?: number }): Promise<KlaviyoAudience | null> {
+  const cfg = klaviyoConfig(deps.env);
+  if (!cfg || !deps.db) return null;
+  const db = deps.db;
+  const nowD = deps.now?.() ?? new Date();
+  const row = await db.siteSharedValue.findUnique({ where: { key: AUDIENCE_KEY } });
+  const saved = row?.value && row.at ? ({ ...(row.value as { email: number | null; sms: number | null }), at: row.at.toISOString() } as KlaviyoAudience) : null;
+  if (saved && nowD.getTime() - row!.at!.getTime() < AUDIENCE_TTL_MS) return saved;
+  if (!audienceRun) {
+    // Claim the recount so the other copies keep serving the saved number instead of all counting at once.
+    await db.siteSharedValue.createMany({ data: [{ key: AUDIENCE_KEY }], skipDuplicates: true });
+    const claimed = await db.siteSharedValue.updateMany({
+      where: { key: AUDIENCE_KEY, OR: [{ claimedAt: null }, { claimedAt: { lt: new Date(nowD.getTime() - AUDIENCE_CLAIM_MS) } }] },
+      data: { claimedAt: nowD },
+    });
+    if (claimed.count) {
+      audienceRun = countAudience(deps as KlaviyoDeps, cfg, nowD)
+        .then(async (value) => {
+          await db.siteSharedValue.update({
+            where: { key: AUDIENCE_KEY },
+            data: value ? { value: { email: value.email, sms: value.sms }, at: new Date(value.at), claimedAt: null } : { claimedAt: null },
+          });
+          return value;
+        })
+        .catch((e) => {
+          console.error("[site-klaviyo] audience save failed", (e as Error).message);
+          return null;
+        })
+        .finally(() => {
+          audienceRun = null;
+        });
+    }
+  }
+  if (saved) return saved;
+  if (!audienceRun) return null;
+  const waitMs = deps.waitMs ?? 4000;
+  return Promise.race([audienceRun, new Promise<null>((r) => setTimeout(() => r(null), waitMs).unref?.())]);
+}
+
+async function countAudience(d: KlaviyoDeps, cfg: Config, now: Date): Promise<KlaviyoAudience | null> {
+  try {
+    const account = await verifyAccount(d, cfg);
+    if (!account.ok) return null;
+    let email = 0,
+      sms = 0;
+    let path: string | null = "/profiles?page%5Bsize%5D=100&additional-fields%5Bprofile%5D=subscriptions";
+    for (let page = 0; path; page++) {
+      if (page >= AUDIENCE_MAX_PAGES) throw new Error("too many profiles to count");
+      let r: ProfilePage | null = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          r = await call(d, cfg, "GET", path);
+          break;
+        } catch (e) {
+          if (!(e instanceof KlaviyoHttpError) || e.status !== 429 || attempt >= 3) throw e;
+          await (d.sleep ?? sleep)(1100 + Math.floor(Math.random() * 1500));
+        }
+      }
+      for (const p of r?.data ?? []) {
+        const sub = p.attributes?.subscriptions;
+        if (sub?.email?.marketing?.can_receive_email_marketing) email++;
+        if (sub?.sms?.marketing?.can_receive_sms_marketing) sms++;
+      }
+      const next: string | null = r?.links?.next ?? null;
+      path = next && next.startsWith(API) ? next.slice(API.length) : null;
+    }
+    return { email, sms, at: now.toISOString() };
+  } catch (e) {
+    console.error("[site-klaviyo] audience count failed", (e as Error).message);
+    return null;
+  }
+}
+export const resetKlaviyoAudience = () => {
+  audienceRun = null;
+};
+
 /** One pass: account check, consent sync, collect, send. Safe to run any time; no-op without the key. */
 export async function runKlaviyoSync(deps: KlaviyoDeps) {
   const cfg = klaviyoConfig(deps.env);

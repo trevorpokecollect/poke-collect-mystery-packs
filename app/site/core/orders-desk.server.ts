@@ -20,7 +20,13 @@ export type OrderRow = {
   image: string | null;
 };
 
-export type OrdersQuery = { type?: string; q?: string; before?: string; limit?: number; demo?: "only" | "hide" };
+export type OrdersQuery = { type?: string; q?: string; before?: string; limit?: number; demo?: "only" | "hide"; status?: string };
+
+// Top-up status filter on Card Broker Orders → Cardbit top-ups (Trevor 2026-12-05). PENDING = checkout started, never paid.
+export const TOPUP_STATUS_FILTERS = ["PENDING", "CREDITED", "REFUNDED", "CHARGEBACK"] as const;
+const topupStatusWhere = (status?: string) =>
+  status === "CHARGEBACK" ? { status: { startsWith: "CHARGEBACK" } } : (TOPUP_STATUS_FILTERS as readonly string[]).includes(status || "") ? { status } : {};
+const topupStatusGroup = (status: string) => (status.startsWith("CHARGEBACK") ? "CHARGEBACK" : status);
 
 const city = (a: unknown) => {
   const v = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
@@ -46,7 +52,7 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
       ? db.siteLedger.findMany({ where: { ...who, ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
       : [],
     want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take }) : [],
-    want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at, ...topupStatusWhere(query.status) }, orderBy: { createdAt: "desc" }, take }) : [],
     want("PASS")
       ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
       : [],
@@ -140,7 +146,16 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const page = rows.slice(0, limit);
   const emails = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(page.map((r) => r.customerId))] } }, select: { id: true, email: true } })).map((c) => [c.id, c.email]));
   for (const r of page) r.email = emails.get(r.customerId) ?? null;
-  return { orders: page, next: rows.length > limit ? page[page.length - 1].createdAt : null };
+  const next = rows.length > limit ? page[page.length - 1].createdAt : null;
+  if (types.length !== 1 || types[0] !== "TOPUP" || query.demo === "only") return { orders: page, next };
+  // Counts for the status buttons (same customer search, every date).
+  const topupCounts: Record<string, number> = { ALL: 0 };
+  for (const g of await db.siteTopup.groupBy({ by: ["status"], where: who, _count: { _all: true } })) {
+    const k = topupStatusGroup(g.status);
+    topupCounts[k] = (topupCounts[k] ?? 0) + g._count._all;
+    topupCounts.ALL += g._count._all;
+  }
+  return { orders: page, next, topupCounts };
 }
 
 /** Customers newest first with balance and lifetime totals. */

@@ -190,3 +190,31 @@
 #cardbit-store .sv-tile > .cb-pcard { display: flex; }
 #cardbit-store .sv-tile > :is(.sv-sell, .sv-sell-off) { margin-top: auto; }
 #cardbit-store .sv-passnote { margin: 4px 0 10px; font-size: .9rem; color: var(--cb-accent, #5fe3ff); }
+
+/* Card Shop price + Sell Back line on pool cards (Trevor, Dec 5 2026) */
+#cardbit-store .cb-pcard-sell { flex-basis: 100%; margin-top: -2px; font-size: 12px; font-weight: 600; color: var(--cb-muted); line-height: 1.2; }
+#cardbit-store .cb-pcard-odds + .cb-pcard-sell { margin-top: 0; }
+#cardbit-store .cb-fact-low b { color: var(--cb-gold, #ffb65c); }
+#cardbit-store .cp-value .cp-shop-big + h2 { margin-top: 14px; }
+#cardbit-store .cp-value .cp-shop-big ~ .cp-value-big:not(.cp-shop-big) { font-size: clamp(20px, 2.2vw, 26px); }
+@media (max-width: 560px) { #cardbit-store .cb-pcard-sell { font-size: 11px; } }
+
+/* Top Chase bar on one-card pack pages (Trevor, Dec 6 2026): one slim row. */
+.cb-topchase { display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; padding: 8px 16px 8px 8px; min-height: 64px; border-radius: 14px;
+  background: linear-gradient(100deg, rgba(255,182,92,.16), rgba(64,87,245,.12)); border: 1px solid rgba(255,182,92,.4); color: #fff; text-decoration: none; }
+.cb-topchase:hover, .cb-topchase:focus-visible { border-color: rgba(255,182,92,.8); }
+.cb-topchase-art { flex: 0 0 40px; width: 40px; }
+.cb-topchase-art .cb-card-image { width: 40px; aspect-ratio: .716; display: block; border-radius: 4px; box-shadow: 0 0 12px rgba(255,182,92,.45); }
+.cb-topchase-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.cb-topchase-kicker { font: 800 11px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #FFB65C; }
+.cb-topchase-name { font: 800 16px/1.25 Outfit, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb-topchase-value { flex: 0 0 auto; font: 800 16px Outfit, sans-serif; white-space: nowrap; }
+.cb-topchase-pill { flex: 0 0 auto; padding: 5px 11px; border-radius: 999px; background: rgba(255,182,92,.22); color: #FFD9A3; font: 800 14px Outfit, sans-serif; white-space: nowrap; }
+@media (max-width: 700px) {
+  .cb-topchase { flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px 8px 8px; }
+  .cb-topchase-art { flex-basis: 34px; width: 34px; }
+  .cb-topchase-art .cb-card-image { width: 34px; }
+  .cb-topchase-copy { flex-basis: calc(100% - 44px); }
+  .cb-topchase-value { margin-left: 44px; font-size: 14px; }
+  .cb-topchase-pill { font-size: 12px; padding: 3px 9px; }
+}

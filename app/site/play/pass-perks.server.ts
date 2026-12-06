@@ -1,14 +1,15 @@
 // Pack Pass perks beyond Cardbits/XP/Sparks (Trevor, Nov 25 2026):
 // - Free Ship Together: the shipping fee is waived on 1 shipment per calendar month (Central time) on Pro and
 //   2 on Ultimate (Trevor, Nov 26: unlimited would hurt margins). Use is recorded as a SitePlayEvent "pass_free_ship".
-// - Buyback bonus: Ultimate members get +5% Cardbits on every buyback offer (whatever the base rate is).
+// - Buyback bonus: Ultimate members get +3% Cardbits on every buyback offer (whatever the base rate is). Was +5% until
+//   Trevor lowered it to +3% on Dec 5 2026, when the base rate went to 90%.
 // None of these touch odds, spins, giveaway entries or leaderboard points.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { activeTier } from "./subscriptions.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export const FREE_SHIP_EVENT = "pass_free_ship";
-export const ULTIMATE_BUYBACK_BONUS = 0.05;
+export const ULTIMATE_BUYBACK_BONUS = 0.03;
 export const FREE_SHIPS_PER_MONTH = { pro: 1, ultimate: 2 } as const;
 
 /** First instant of the current calendar month in America/Chicago. */
@@ -56,8 +57,8 @@ export async function claimFreeShip(tx: Prisma.TransactionClient, customerId: st
 }
 
 /**
- * The sell-back offer for a member: Ultimate gets +5% Cardbits on top of the regular offer (rounded down),
- * never above the card's retail price. Copy says "+5% Cardbits", never a fixed rate (the base can change).
+ * The sell-back offer for a member: Ultimate gets +3% Cardbits on top of the regular offer (rounded down),
+ * never above the card's retail price. Copy says "+3% Cardbits", never a fixed rate (the base can change).
  */
 export function memberBuyback(base: number | null, bonus: number, retail: number | null = null): number | null {
   if (base == null || base <= 0 || !bonus) return base;
@@ -65,7 +66,7 @@ export function memberBuyback(base: number | null, bonus: number, retail: number
   return retail != null && retail > 0 ? Math.max(base, Math.min(up, retail)) : up;
 }
 
-/** Extra share of market on sell-backs for this member: 0, or 0.05 on Ultimate. */
+/** Extra share of market on sell-backs for this member: 0, or 0.03 on Ultimate. */
 export async function buybackBonusFor(db: Db, customerId: string | null | undefined, now = new Date()) {
   if (!customerId) return 0;
   const tier = await activeTier(db as PrismaClient, customerId, now);

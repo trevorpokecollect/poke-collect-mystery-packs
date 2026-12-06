@@ -729,32 +729,34 @@ export function trimToBand<T extends { v: number }>(
   return kept;
 }
 
-// ---------- Buyback-loop margin (Trevor, Nov 27 2026; buyback 85% + 12% margin Dec 2 2026) ----------
-// A pulled card can be sold back for BUYBACK_SHARE (85%) of its Cardbit price, in Cardbits that get spent on more packs.
-// So for every 100 Cardbits a pack brings in, up to 0.85 × EV comes back as buyback Cardbits. Loop margin =
-// 100 − 0.85 × EV. Rule: at least 12%, target 12–15%, which means EV from 100% to about 103.5%.
-// - No pack's EV band may reach past the ceiling (≈103.53%), whatever its Target EV ± band says.
+// ---------- Buyback-loop margin (Trevor, Nov 27 2026; 85% + 12% Dec 2; 90% buyback + EV ~98% Dec 5 2026) ----------
+// A pulled card can be sold back for BUYBACK_SHARE (90%) of its Cardbit price, in Cardbits that get spent on more packs.
+// So for every 100 Cardbits a pack brings in, up to 0.9 × EV comes back as buyback Cardbits. Loop margin =
+// 100 − 0.9 × EV. Rule: at least 11%, target 11–15%, which means EV from about 94.4% to about 98.9% (aim 98%).
+// - No pack's EV band may reach past the ceiling (≈98.89%), whatever its Target EV ± band says.
 // - The hourly auto-restock fixes a pack outside its band by ADDING Drafts only (lower-value Drafts if EV is
 //   too high, higher-value if too low), aiming at the target. Removing cards is staff-only (Reshuffle).
 export const LOOP_BUYBACK_SHARE = BUYBACK_SHARE;
-export const LOOP_MARGIN_MIN = 12;
+export const LOOP_MARGIN_MIN = 11;
 export const LOOP_MARGIN_TARGET_MAX = 15;
-/** Highest EV that still keeps the minimum loop margin: ≈103.53. */
+/** Highest EV that still keeps the minimum loop margin: ≈98.89. */
 export const EV_CEILING = (100 - LOOP_MARGIN_MIN) / LOOP_BUYBACK_SHARE;
 /**
  * Owner override (Trevor, Dec 3 2026: "remove that block", to run packs at 105%): Target EV may go up to TARGET_EV_MAX.
+ * Dec 5 2026 (Trevor: 90% buyback, "we'll aim for 98% EV"): TARGET_EV_MAX lowered from 110 to 98, so Targets saved
+ * higher (e.g. 105) now work as 98 and the hourly fix / Reshuffle head there.
  * A pack whose Target is above EV_CEILING gets its own ceiling just above its Target (ceilingFor), so routing and
  * bands follow it; the Loop Margin badge still turns red under LOOP_MARGIN_MIN as a warning, it no longer blocks.
  */
-export const TARGET_EV_MAX = 110;
+export const TARGET_EV_MAX = 98;
 /** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
 export function ceilingFor(pack: { targetEvPct: number | null }) {
   const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, TARGET_EV_MAX);
   return t > EV_CEILING ? t + 0.5 : EV_CEILING;
 }
-/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): 100. */
+/** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): ≈94.44. */
 export const EV_LOOP_FLOOR = (100 - LOOP_MARGIN_TARGET_MAX) / LOOP_BUYBACK_SHARE;
-/** EV % for messages, e.g. "103.5%". */
+/** EV % for messages, e.g. "98.9%". */
 export const evPctLabel = (ev: number) => `${Math.round(ev * 10) / 10}%`;
 /** Buyback-loop margin % for an EV % (null when there's no EV). */
 export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.round((100 - LOOP_BUYBACK_SHARE * ev) * 100) / 100);
@@ -762,7 +764,7 @@ export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.ro
 /** A pack's working EV band: Target EV ± band, with the top cut at the loop ceiling. aim = where fixes head. */
 export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) {
   if (pack.targetEvPct == null) return null;
-  // A Target EV saved under an older, higher ceiling (e.g. 109% from the 80% buyback days) works as the highest
+  // A Target EV saved under an older, higher ceiling (e.g. 105% from the 85% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
   const ceil = ceilingFor(pack);
   const target = Math.min(pack.targetEvPct, TARGET_EV_MAX);
@@ -907,6 +909,23 @@ export async function setBuildMode(db: Db, on: boolean, actor: string) {
   console.info(`[cardbit-site] build mode ${value} by ${actor}`);
   return { buildMode: on };
 }
+/**
+ * How often the automatic restock runs, in minutes (Trevor, Dec 6 2026: hourly couldn't keep EVs in line; staff were
+ * restocking and reshuffling by hand every few minutes). SITE_AUTO_RESTOCK_MIN, 5–60, default 10.
+ */
+export function autoRestockMinutes() {
+  const n = Number(process.env.SITE_AUTO_RESTOCK_MIN);
+  return Number.isFinite(n) && n >= 5 && n <= 60 ? Math.round(n) : 10;
+}
+/**
+ * Tier-shaped filling outside Build Mode (Dec 6 2026). Card-by-card routing deadlocked Booster: its Common tier was
+ * full, so cheap cards were refused, and a hit alone pushed EV over the ceiling, so hits went elsewhere; the pool
+ * starved with ~190 fitting cards listed. planTierFill adds cards in the pack's tier mix. SITE_TIER_FILL=off reverts.
+ */
+const tierFillOn = (build: boolean) => build || process.env.SITE_TIER_FILL !== "off";
+/** Automatic two-way rebalance after each run (Dec 6 2026). SITE_AUTO_REBALANCE=off turns it off. */
+const autoRebalanceOn = () => process.env.SITE_AUTO_REBALANCE !== "off";
+
 /** A newly listed card (Active or Draft) waits this long before the hourly auto-restock may pool it, so it has time on the market first. */
 export const DRAFT_HOLD_MIN = 120;
 
@@ -921,13 +940,13 @@ export const DRAFT_HOLD_MIN = 120;
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // Atomic claim: only one instance per hour gets a row back.
-  const since = new Date(now.getTime() - (opts.force ? 0 : 59 * 60_000));
+  const since = new Date(now.getTime() - (opts.force ? 0 : autoRestockMinutes() * 60_000 - 30_000));
   const claimed = await db.$queryRaw<{ key: string }[]>`
     INSERT INTO "AppValue" ("key", "value", "updatedAt") VALUES (${AUTO_KEY}, ${now.toISOString()}, ${now})
     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"
     WHERE "AppValue"."updatedAt" <= ${since}
     RETURNING "key"`;
-  const none = { routed: 0, held: 0, drafts: 0, listed: 0, borrowed: 0, versions: [] as { packId: string; version: number }[] };
+  const none = { routed: 0, held: 0, drafts: 0, listed: 0, borrowed: 0, versions: [] as { packId: string; version: number }[], rebalanced: [] as Awaited<ReturnType<typeof autoRebalance>> };
   if (!claimed.length) return { ran: false, ...none, retiered: 0 };
   const retiered = await dailyTiers(db, now);
   const draftPacks = await db.sitePack.count({ where: { autoDrafts: true, OR: [{ targetEvPct: { not: null } }, { kind: { not: "pack" } }] } });
@@ -967,13 +986,28 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Highest value first, so scarce chase cards go where they're needed most.
   const order = waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   let held = 0;
-  // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   let todo = order;
+  // Tier fill (Dec 6 2026; Build Mode only before): Auto-Fill packs with a full set of tier floors take cards in their
+  // tier mix, the pack with the fewest packs left first. Remaining cards and other packs use card-by-card routing.
+  const tierPacks = new Set<string>();
+  if (tierFillOn(build)) {
+    const lanes = draftStates.filter((st) => !isPrizePool(st.pack) && routeFloors(st.pack));
+    const taken = new Set<string>();
+    for (const [packId, cards] of planTierFill(lanes, todo.filter((x) => x.v && x.v > 0).map((x) => ({ c: x.c, v: x.v! })))) {
+      plan.set(packId, [...(plan.get(packId) ?? []), ...cards]);
+      for (const c of cards) taken.add(c.id);
+    }
+    for (const st of lanes) tierPacks.add(st.pack.id);
+    todo = todo.filter((x) => !taken.has(x.c.id));
+  }
+  const allStates = [...states.values()].filter((st) => !tierPacks.has(st.pack.id));
+  const draftRoutable = draftStates.filter((st) => !tierPacks.has(st.pack.id));
+  // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   for (let pass = 0; pass < (build ? 25 : 1) && todo.length; pass++) {
     const next: typeof order = [];
     for (const x of todo) {
       const { c, v } = x;
-      const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates, { build }) : null;
+      const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? allStates : draftRoutable, { build }) : null;
       if (!st) {
         if (v && v > 0) next.push(x);
         continue;
@@ -1047,7 +1081,37 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
   const borrowed = await borrowForPrizes(db, prizeShort, versions);
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed };
+  const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, rebalanced };
+}
+
+/**
+ * Automatic Reshuffle (Trevor, Dec 6 2026: staff were reshuffling every few minutes to keep EVs in line). After each
+ * automatic run, every Auto-Fill pack whose live EV sits outside its band gets the staff Reshuffle (adds first,
+ * removals only when adding can't fix it; loop margin kept). Packs with cards staged by staff are left alone so a
+ * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
+ */
+async function autoRebalance(db: PrismaClient) {
+  const out: { packId: string; version?: number; evBefore: number; evAfter?: number | null; error?: string }[] = [];
+  const states = await poolStates(db);
+  for (const st of states.values()) {
+    const p = st.pack;
+    if (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards) continue;
+    const band = evBand(p);
+    const ev = evPct(st.retail, st.cards, p);
+    if (!band || ev == null || (ev >= band.lo && ev <= band.hi)) continue;
+    const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
+    if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
+    try {
+      const r = await reshufflePack(db, "auto-rebalance", p.id, true);
+      out.push({ packId: p.id, version: (r as { version?: number }).version, evBefore: ev, evAfter: (r as { evAfter?: number | null }).evAfter ?? null });
+    } catch (e) {
+      if (!(e instanceof RestockError)) console.error(`[cardbit-site] auto rebalance ${p.id} failed`, e);
+      out.push({ packId: p.id, evBefore: ev, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (out.length) console.info(`[auto-rebalance] ${JSON.stringify(out)}`);
+  return out;
 }
 
 /**
@@ -1289,7 +1353,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
   // only packs without a full set of floors go through the card-by-card routing below.
   let routePacks = packs;
-  if (build) {
+  if (tierFillOn(build)) {
     const tierPlan = planTierFill(packs, todo.map((c) => ({ c, v: valueOf.get(c.id)! })));
     for (const [packId, cards] of tierPlan) plan.set(packId, cards);
     const taken = new Set([...tierPlan.values()].flat().map((c) => c.id));
@@ -1516,13 +1580,13 @@ async function dailyTiers(db: PrismaClient, now: Date) {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
-/** In-process hourly clock (checks every 5 minutes; runAutoRestock itself enforces once an hour). */
+/** In-process clock (checks every minute; runAutoRestock itself enforces once per autoRestockMinutes()). */
 export function startAutoRestockClock(db: PrismaClient) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_AUTO_RESTOCK === "off") return;
   const tick = () => {
     void runAutoRestock(db).catch(() => console.error("Cardbit auto restock will retry."));
   };
-  timer = setInterval(tick, 5 * 60_000);
+  timer = setInterval(tick, 60_000);
   timer.unref();
 }
 
@@ -1746,7 +1810,7 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   // Only the fields a form sends change (the EV form and the Pool Rules form save separately).
   if ("targetEvPct" in b) {
     data.targetEvPct = int(b.targetEvPct, 10, 500, "Target EV");
-    // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX. Above about 103.5% the loop margin drops under
+    // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX (98 since Dec 5). Above about 98.9% the loop margin drops under
     // LOOP_MARGIN_MIN; the Loop Margin badge warns about it but saving is allowed.
     if (!prize && data.targetEvPct != null && data.targetEvPct > TARGET_EV_MAX)
       throw new RestockError(`Target EV can be at most ${TARGET_EV_MAX}%.`);

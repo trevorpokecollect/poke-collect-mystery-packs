@@ -177,6 +177,11 @@
         const res = j.result || {};
         note = (res.badge ? 'Badge Earned: ' + res.badge : 'Done: ' + (res.title || 'Mission')) + (res.xp ? ' · +' + fmt(res.xp) + ' XP' : '') + (res.sparks ? ' · +' + fmt(res.sparks) + ' Sparks' : '');
         window.CardbitBell?.refresh?.();
+        // Header Sparks pill (Dec 5 2026 bug check): add the claimed Sparks now instead of waiting for a reload.
+        if (res.sparks && !res.already) for (const n of document.querySelectorAll('[data-sparks-balance]')) {
+          const v = (Number(String(n.textContent).replace(/[^0-9]/g, '')) || 0) + res.sparks;
+          n.textContent = v.toLocaleString('en-US'); n.closest('.cb-sparks-link')?.setAttribute('aria-label', 'Sparks, Balance ' + v.toLocaleString('en-US'));
+        }
         // Unlock animation (Dec 4 2026): the same celebration toast as everywhere else on the site.
         if (!res.already) {
           const m = (j.missions || []).find(x => x.id === id), p = !m && j.period ? j.period.missions.find(x => x.id === id) : null;
@@ -458,7 +463,14 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
-  window.CardbitMissions = { reload: () => load() };
+  // refresh (Dec 5 2026 bug check): the Rewards page calls this after a check-in or spin so a mission that just became
+  // ready shows Claim without a page reload. It doesn't fire cardbit:missions-changed, so unlock toasts still play.
+  const refresh = () => {
+    const sec = document.getElementById('missions');
+    if (!data || !sec) return Promise.resolve();
+    return load().then(() => { renderRewards(sec, ''); paintViews(); }).catch(() => {});
+  };
+  window.CardbitMissions = { reload: () => load(), refresh };
   // A Claim on an unlock toast: reload so the list shows it as earned.
   window.addEventListener('cardbit:missions-changed', e => {
     if (e.detail && e.detail.source === 'page') return;

@@ -18,6 +18,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { packEnded } from "../core/restock.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
+import { distinctPacks } from "../play/fair.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -27,7 +28,8 @@ export function welcomePackOn(env: Record<string, string | undefined> = process.
 
 export function welcomeTarget(env: Record<string, string | undefined> = process.env) {
   const n = Number(env.SITE_WELCOME_PACK_TARGET);
-  return Number.isSafeInteger(n) && n >= 100 && n <= 10_000 ? n : 1000;
+  // Trevor, Dec 6 2026 8:33 AM CT: "Let's also lower that to 8$ average per pack" (was 1,000 = $10).
+  return Number.isSafeInteger(n) && n >= 100 && n <= 10_000 ? n : 800;
 }
 
 const WELCOME = { priceBits: 0, demo: false } as const;
@@ -122,7 +124,12 @@ export function welcomeWeights(values: number[], target: number): number[] {
   return mix((a + b) / 2);
 }
 
-/** Live candidates: active, not ended, and with at least one full pack left; value = pool average card value × cards per pack. */
+/**
+ * Live candidates: active, not ended, and with at least one full pack that can really be opened (the same
+ * no-printing-twice check as the opening, so a pack that's out of stock can never be landed on); value = pool average
+ * card value × cards per pack. Weights are worked out again from these on every spin, so the average stays on target
+ * whichever packs are in stock (Trevor, Dec 6 2026).
+ */
 export async function welcomeCandidates(db: Db) {
   const packs = await db.sitePack.findMany({ where: { active: true, priceBits: { gt: 0 } } });
   const live = packs.filter((p) => !packEnded(p));
@@ -133,10 +140,11 @@ export async function welcomeCandidates(db: Db) {
   const missing = [...new Set(copies.filter((c) => c.retailBits == null).map(keyOf))];
   const prices = missing.length ? await db.sitePrice.findMany({ where: { printingKey: { in: missing } }, select: { printingKey: true, retailBits: true } }) : [];
   const priceOf = new Map(prices.map((p) => [p.printingKey, p.retailBits]));
-  const byPack = new Map<string, { n: number; sum: number; valued: number }>();
+  const byPack = new Map<string, { n: number; sum: number; valued: number; printings: Map<string, number> }>();
   for (const c of copies) {
-    const b = byPack.get(c.packId!) ?? { n: 0, sum: 0, valued: 0 };
+    const b = byPack.get(c.packId!) ?? { n: 0, sum: 0, valued: 0, printings: new Map<string, number>() };
     b.n++;
+    b.printings.set(c.printingKey, (b.printings.get(c.printingKey) ?? 0) + 1);
     const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
     if (v != null) { b.sum += v; b.valued++; }
     byPack.set(c.packId!, b);
@@ -144,16 +152,16 @@ export async function welcomeCandidates(db: Db) {
   return live
     .map((p) => {
       const b = byPack.get(p.id);
-      const count = b?.n ?? 0;
       const avg = b && b.valued ? b.sum / b.valued : null;
-      return { id: p.id, value: avg != null ? avg * p.cardsPerPack : null, enough: count >= p.cardsPerPack };
+      const enough = !!b && b.n >= p.cardsPerPack && distinctPacks([...b.printings.values()], p.cardsPerPack) > 0n;
+      return { id: p.id, value: avg != null ? avg * p.cardsPerPack : null, enough };
     })
     .filter((c): c is { id: string; value: number; enough: true } => c.enough && c.value != null && c.value > 0);
 }
 
 /** Pick the Welcome Pack's edition (pack id) at random, or null when nothing is in stock. */
-export async function pickWelcomePack(db: Db, env: Record<string, string | undefined> = process.env, rand: (n: number) => number = randomInt) {
-  const c = await welcomeCandidates(db);
+export async function pickWelcomePack(db: Db, env: Record<string, string | undefined> = process.env, rand: (n: number) => number = randomInt, exclude: ReadonlySet<string> = new Set()) {
+  const c = (await welcomeCandidates(db)).filter((x) => !exclude.has(x.id));
   if (!c.length) return null;
   const w = welcomeWeights(c.map((x) => x.value), welcomeTarget(env));
   const r = rand(1_000_000) / 1_000_000;

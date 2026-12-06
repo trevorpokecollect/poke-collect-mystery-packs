@@ -63,7 +63,7 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     await receiveSiteIntake(db, card("fpg:" + randomUUID(), copies, "Snorlax"));
     await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
     const c = await db.siteCopy.findFirstOrThrow();
-    await db.sitePrice.upsert({ where: { printingKey: priceKey(c.printingKey, c.condition) }, create: { printingKey: priceKey(c.printingKey, c.condition), retailBits: retail, buybackBits: Math.round(retail * 0.85) }, update: { retailBits: retail, buybackBits: Math.round(retail * 0.85) } });
+    await db.sitePrice.upsert({ where: { printingKey: priceKey(c.printingKey, c.condition) }, create: { printingKey: priceKey(c.printingKey, c.condition), retailBits: retail, buybackBits: Math.round(retail * 0.9) }, update: { retailBits: retail, buybackBits: Math.round(retail * 0.9) } });
     await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: price, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
   };
 
@@ -84,25 +84,25 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
   });
 
   it("pays the gap once on the first pack after the first purchase, shows it on results, and never again", async () => {
-    await stockPack(1000); // each card's Sell Back offer = 255
+    await stockPack(1000); // each card's Sell Back offer = 270
     const c = await newCustomer();
     expect(await firstPackStatus(db, c.id)).toBe("on_buy");
     await topUp(c.id, 2000);
     expect(await firstPackStatus(db, c.id)).toBe("ready");
     const req = randomUUID();
     const r = await storeAction(db, c, { action: "open", requestId: req, id: "cobalt" });
-    expect((r.rewards as { guarantee?: number }).guarantee).toBe(745);
-    expect(await balanceOf(db, c.id)).toBe(2000 - 1000 + 745);
+    expect((r.rewards as { guarantee?: number }).guarantee).toBe(730);
+    expect(await balanceOf(db, c.id)).toBe(2000 - 1000 + 730);
     // Replay of the same request: same saved result, no second bonus.
     await storeAction(db, c, { action: "open", requestId: req, id: "cobalt" });
-    expect(await balanceOf(db, c.id)).toBe(1745);
+    expect(await balanceOf(db, c.id)).toBe(1730);
     const state = await storeState(db, c);
     expect(state.account?.firstPack).toBeNull();
-    expect(state.openings[0].rewards).toMatchObject({ guarantee: 745 });
+    expect(state.openings[0].rewards).toMatchObject({ guarantee: 730 });
     // Second pack: no guarantee.
     const r2 = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
     expect((r2.rewards as { guarantee?: number }).guarantee).toBeUndefined();
-    expect(await balanceOf(db, c.id)).toBe(745);
+    expect(await balanceOf(db, c.id)).toBe(730);
     // Staff reversal of the protected pack takes the bonus back.
     await reversePack(db, "staff:test", { openingId: r.openingId, reason: "test", requestId: randomUUID() });
     expect(await db.siteLedger.count({ where: { customerId: c.id, kind: "ADJUST", note: { startsWith: "First Pack Guarantee reversed" } } })).toBe(1);
@@ -116,11 +116,11 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect((free.rewards as { guarantee?: number }).guarantee).toBeUndefined();
     await topUp(c.id, 1000);
     const paid = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
-    expect((paid.rewards as { guarantee?: number }).guarantee).toBe(245);
+    expect((paid.rewards as { guarantee?: number }).guarantee).toBe(230);
   });
 
   it("covers only the first pack of a multi-pack order, skips a pull that covered its price, and respects the switch", async () => {
-    await stockPack(200); // Sell Back 255 > price: nothing due
+    await stockPack(200); // Sell Back 270 > price: nothing due
     const a = await newCustomer();
     await topUp(a.id, 2000);
     const many = await storeAction(db, a, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 600 });
@@ -163,8 +163,8 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect(open.welcome).toBe(true);
     expect(open.rewards).toMatchObject({ welcome: true });
     const copyId = open.cards[0].id as string;
-    await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 255 });
-    expect(await balanceOf(db, a.id)).toBe(255);
+    await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 270 });
+    expect(await balanceOf(db, a.id)).toBe(270);
     await expect(storeAction(db, a, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
     // Same connection, second account: refused.
     const b = await newCustomer();
@@ -219,7 +219,7 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     await postLedger(db, { customerId: c.id, delta: 500, kind: "BONUS", idempotencyKey: `t:${c.id}` });
     const paid = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
     const sent: string[] = [];
-    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on" } } as never;
+    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2100-01-01T00:00:00Z" } } as never; // claimed before the cutoff: 30 days
     const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
     const day = 864e5;
     // Day 10: nothing.
@@ -238,6 +238,29 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     expect(row?.note).toMatch(/^Auto Sell Back after 30 days inactive/);
     // A second pass does nothing more.
     expect((await runWelcomeExpiry(deps, new Date(t0 + 32 * day))).sold).toBe(0);
+  });
+
+  it("claims from the Dec 6 cutoff on: reminder at day 5, sell back at day 7", async () => {
+    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    await receiveSiteIntake(db, card("fpz:" + randomUUID(), 2, "Pikachu"));
+    await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
+    const c0 = (await db.siteCopy.findFirst({ where: { name: "Pikachu" } }))!;
+    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: 270 }, update: { retailBits: 300, buybackBits: 270 } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
+    process.env.SITE_WELCOME_PACK = "on";
+    const c = await db.siteCustomer.create({ data: { email: `z-${randomUUID().slice(0, 6)}@fpg.test` } });
+    await confirmAge(db, "cardbit-site", c.id, "signup");
+    const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
+    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
+    const day = 864e5;
+    expect(await runWelcomeExpiry(deps, new Date(t0 + 4 * day))).toEqual({ reminded: 0, sold: 0 });
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 5 * day + 3600e3))).reminded).toBe(1);
+    const mail = await db.siteEmail.findFirst({ where: { to: c.email, kind: "welcome_expiring" } });
+    expect((mail?.payload as { days: number }).days).toBe(7);
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 7 * day + 3600e3))).sold).toBe(1);
+    const row = await db.siteLedger.findFirst({ where: { customerId: c.id, kind: "BUYBACK" } });
+    expect(row?.note).toMatch(/^Auto Sell Back after 7 days inactive/);
   });
 
   it("an active member keeps the cards", async () => {

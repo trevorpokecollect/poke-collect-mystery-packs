@@ -110,7 +110,7 @@ describe("Cardbit site pages", () => {
     expect(tools).toContain("SHIP_FEE_BITS = 600, FREE_CARDS = 30, FREE_VALUE = 10000");
     expect(tools).toContain("const freeShip = (n, v) => n >= FREE_CARDS || v >= FREE_VALUE;");
     // Live Pulls card feed on home (no text ticker), plain footer Policies link.
-    expect(js).toContain("window.CardbitSite.api('recent?limit=12')");
+    expect(js).toContain("window.CardbitSite.api('recent?limit=12&hits=1')");
     // Top Chases on top, Live Pulls under the packs (Trevor, Dec 5 2026).
     expect(js).toContain("(site() ? promoStrip() : '')");
     expect(js).toContain("tileBuy(pack,price)");
