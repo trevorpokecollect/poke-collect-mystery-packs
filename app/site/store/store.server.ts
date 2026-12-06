@@ -108,6 +108,8 @@ export function copiesPerPrinting(pool: readonly { printingKey: string }[]) {
 export const CATALOG_KEY = "store/catalog";
 /** How long every visitor shares one catalog read (display only; paid actions re-read inside their transaction). */
 const CATALOG_TTL_MS = 5_000;
+/** "Hits" (Dec 5 2026): Rare and up. Recent Hits feeds and the pack page's "Rare or Better" line. */
+const HIT_TIERS: ReadonlySet<string> = new Set(["Rare", "Epic", "Legendary"]);
 
 /**
  * Packs (pools, odds, restock history) and Card Shop singles: the same for every visitor, so one read serves
@@ -135,7 +137,7 @@ async function loadShopCatalog(db: PrismaClient) {
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
     const remaining = maxDistinctPacks(copiesPerPrinting(pool), p.cardsPerPack);
-    const odds = remaining ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned") : null;
+    const odds = remaining ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS) : null;
     return {
       id: p.id,
       title: p.title,
@@ -150,6 +152,10 @@ async function loadShopCatalog(db: PrismaClient) {
       drawModel: "distinct-printings",
       // Chance of at least one card from each tier in one pack (exact, from the same count the draw uses).
       tierChance: odds ? Object.fromEntries(odds.tiers) : {},
+      // Multi-card packs (Dec 5 2026): each tier's odds for every card in the pack (sums to 1), and the chance of at
+      // least one Rare or better card in one pack. The pack page shows these for Booster instead of tierChance.
+      tierPerCard: odds ? Object.fromEntries(odds.perCard) : {},
+      hitChance: odds ? odds.hit : 0,
       // Verified restocks: published pool versions, newest first (version 1 = starting pool).
       restocks: restocks.get(p.id) ?? [],
       // F11 Limited edition: badge + countdown until this date (null once it passes).
@@ -672,7 +678,6 @@ export async function demoPackPulls(db: PrismaClient, packId: string, count = 12
 export async function recentPulls(db: PrismaClient, limit = 12, packId?: string, hitsOnly = false) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);
   // hitsOnly (pack page "Recent Hits", Trevor Dec 5 2026): Rare, Epic and Legendary pulls only, from the latest 300 openings.
-  const HIT_TIERS = new Set(["Rare", "Epic", "Legendary"]);
   const testIds = await testCustomerIds(db); // test accounts never show in Live Pulls (Dec 5 2026)
   const openings = await db.siteOpening.findMany({
     where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}), ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },

@@ -999,7 +999,8 @@
     if (model.message || !model.tiers?.length) return '<p class="cb-odds-note">' +
       esc(model.message || 'Tiers Are Unavailable for This Pool.') + '</p>';
     const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg'};
-    const label = model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
+    const label = /* SITE */ model.perCard ? 'Tier Odds for Each of the '+model.cards+' Cards in a Pack' : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
+    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">Odds for Each Card'+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of Packs</strong>' : '')+'</p>' : '';
     return '<nav class="cb-odds-scroll" aria-label="'+esc(label)+'"><div class="cb-odds-grid">' +
       model.tiers.slice().sort((a,b) => compareTiers(a.name,b.name)).map(({name,odds}) => {
         const short = Object.hasOwn(shortNames,name) ? shortNames[name] : '';
@@ -1008,7 +1009,7 @@
         const term = '<span class="cg-tier-full">'+esc(name)+'</span>'+(short ? '<abbr class="cg-tier-short" title="'+esc(name)+'">'+esc(short)+'</abbr>' : '');
         return link(poolPath+'/'+enc(name),tierSymbol(name)+oddsValue(odds)+'<span class="cg-tier-label">'+term+'</span>',
           'cb-odds-link',style+' title="'+esc(name)+'" aria-label="'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'"');
-      }).join('')+'</div></nav>';
+      }).join('')+'</div></nav>'+hitLine;
   }
   function tierOddsPanel(content) {
     return '<section class="cb-tier-odds" aria-labelledby="cb-tier-odds-title"><h2 id="cb-tier-odds-title">Tier Pull Odds</h2>' +
@@ -1429,12 +1430,15 @@
     // Rule 2 (different cards in every pack): the server counts every possible pack exactly and sends each
     // tier's chance of at least one card and each copy's chance; a merged tile adds its copies' chances.
     if (!(pack.remaining > 0)) return {message:'There Are No Complete Packs Left.'};
-    const chance = pack.tierChance || {};
+    /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to
+       100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */
+    const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;
+    const chance = (multi ? pack.tierPerCard : pack.tierChance) || {};
     const names = new Map();
     for (const [name, x] of Object.entries(chance)) names.set(tierName({tier:name}) || 'Unassigned', x);
     const assigned = [...names.keys()].some(name => name !== 'Unassigned');
     const tiers = assigned ? [...names].map(([name, x]) => ({name, odds:chanceText(x)})) : [];
-    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, uniform:false};
+    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false};
   }
   function fixtureOdds(pack) {
     if (/* SITE */ pack.drawModel === 'distinct-printings') return distinctOdds(pack);

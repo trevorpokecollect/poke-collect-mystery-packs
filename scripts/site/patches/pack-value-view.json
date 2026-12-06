@@ -55,6 +55,22 @@
   [
    "const res=await fetch(window.CardbitSite.api('recent?limit=12'),{headers",
    "const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers"
+  ],
+  [
+   "    const chance = pack.tierChance || {};\n    const names = new Map();",
+   "    /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to\n       100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */\n    const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;\n    const chance = (multi ? pack.tierPerCard : pack.tierChance) || {};\n    const names = new Map();"
+  ],
+  [
+   "    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, uniform:false};",
+   "    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false};"
+  ],
+  [
+   "    const label = model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';",
+   "    const label = /* SITE */ model.perCard ? 'Tier Odds for Each of the '+model.cards+' Cards in a Pack' : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';\n    const hitLine = /* SITE */ model.perCard ? '<p class=\"cb-odds-note cb-odds-percard\">Odds for Each Card'+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of Packs</strong>' : '')+'</p>' : '';"
+  ],
+  [
+   "          'cb-odds-link',style+' title=\"'+esc(name)+'\" aria-label=\"'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'\"');\n      }).join('')+'</div></nav>';",
+   "          'cb-odds-link',style+' title=\"'+esc(name)+'\" aria-label=\"'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'\"');\n      }).join('')+'</div></nav>'+hitLine;"
   ]
  ],
  "cardbit-collector-pages.js": [
@@ -85,6 +101,10 @@
   [
    "<p class=\"cg-note\">Cardbit values are current sell-back offers per card.</p>'",
    "<p class=\"cg-note\">'+(root.CardbitStore?.site ? 'Cardbits are Card Shop prices, the same price each card sells for in the Singles shop.' : 'Cardbit values are current sell-back offers per card.')+'</p>'"
+  ],
+  [
+   "(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' cards, so tier odds are the chance a pack has at least one card from that tier. ' :",
+   "(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' different cards. Tier odds are for each card'+(model?.hit ? ', and '+model.hit+' of packs have at least one Rare or better card' : '')+'. ' :"
   ]
  ],
  "cardbit-collector-tools.js": [
@@ -97,6 +117,10 @@
   [
    "the pull odds for each tier, and the range of Cardbits value inside each tier. Nothing is hidden.</p>",
    "the pull odds for each tier and each card, each card's Card Shop price with its Sell Back offer, and the range of Cardbits inside each tier. Nothing is hidden.</p>"
+  ],
+  [
+   "Booster odds count only packs of five different cards, the same way the draw does.",
+   "Booster odds count only packs of five different cards, the same way the draw does. All five Booster cards are drawn the same way, so its tier odds are shown <strong>for each card</strong> (they add up to 100%, like the one-card packs), with the chance of getting at least one Rare or better card in a pack shown under them."
   ]
  ],
  "policies.html": [

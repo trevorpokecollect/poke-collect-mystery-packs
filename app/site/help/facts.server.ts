@@ -220,7 +220,9 @@ export async function packFacts(db: PrismaClient, now = Date.now(), full = true)
               ? `  Card condition: ${p.conditions.slice(0, -1).join(", ")} or ${p.conditions[p.conditions.length - 1]}. The pack page's Condition Guide dropdown explains each grade.`
               : `  Card condition: ${p.conditions[0] ?? "Near Mint"} only.`,
           full && tierChance.length
-            ? `  Chance of at least one card of each tier in one pack right now (as shown on the pack page): ${tierChance.map(([tier, x]) => `${tier} ${pct(x)}`).join(", ")}.`
+            ? p.cardsPerPack > 1 && Object.keys(p.tierPerCard ?? {}).length
+              ? `  Tier odds for each of the ${p.cardsPerPack} cards right now (as shown on the pack page; they add up to 100%): ${Object.entries(p.tierPerCard ?? {}).filter(([tier, x]) => tier !== "Unassigned" && x > 0).map(([tier, x]) => `${tier} ${pct(x)}`).join(", ")}. Chance of at least one Rare or better card in a pack: ${pct(p.hitChance ?? 0)}. Chance of at least one card of each tier: ${tierChance.map(([tier, x]) => `${tier} ${pct(x)}`).join(", ")}.`
+              : `  Chance of at least one card of each tier in one pack right now (as shown on the pack page): ${tierChance.map(([tier, x]) => `${tier} ${pct(x)}`).join(", ")}.`
             : "",
           full && top.length ? `  Top cards in the pool now: ${top.join("; ")}.` : "",
         ]

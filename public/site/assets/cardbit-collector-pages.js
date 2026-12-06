@@ -352,7 +352,7 @@
       const condNote = !sitePack || conds === undefined ? '' : (conds && conds.length <= 1)
         ? '<p class="cg-note cg-cond-note">Every card in this pack is '+esc(conds[0] || 'Near Mint')+'.</p>'
         : '<p class="cg-note cg-cond-note"><strong>Card condition: '+esc(condText)+'.</strong> Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition. See the Condition Guide above.</p>';
-      return info+stats+header+rows+condNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' cards, so tier odds are the chance a pack has at least one card from that tier. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
+      return info+stats+header+rows+condNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' different cards. Tier odds are for each card'+(model?.hit ? ', and '+model.hit+' of packs have at least one Rare or better card' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
     }
 
     function detailsForPack(p,pool=p,model,path='packs/'+enc(p.id)+'/pool') {

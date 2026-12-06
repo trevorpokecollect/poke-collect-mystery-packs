@@ -74,6 +74,13 @@ describe("draw rule 2: different cards in every pack", () => {
     for (const t of ["Legendary", "Common", "Rare"])
       expect(odds.tiers.get(t)).toBeCloseTo(valid.filter((p) => p.some((i) => tierOf(i) === t)).length / valid.length, 9);
     expect(odds.copy.reduce((a, x) => a + x, 0)).toBeCloseTo(3, 9); // expected cards per pack
+    // Per-card tier odds (Dec 5 2026): expected cards of the tier ÷ 3, summing to 1; hit = at least one of the hit tiers.
+    const hits = distinctOdds(groups, 3, tierOf, new Set(["Rare", "Legendary"]));
+    for (const t of ["Legendary", "Common", "Rare"])
+      expect(hits.perCard.get(t)).toBeCloseTo(valid.reduce((a, p) => a + p.filter((i) => tierOf(i) === t).length, 0) / valid.length / 3, 9);
+    expect([...hits.perCard.values()].reduce((a, x) => a + x, 0)).toBeCloseTo(1, 9);
+    expect(hits.hit).toBeCloseTo(valid.filter((p) => p.some((i) => tierOf(i) !== "Common")).length / valid.length, 9);
+    expect(odds.hit).toBe(0);
   });
 
   it("is a plain uniform pick for one-card packs", () => {

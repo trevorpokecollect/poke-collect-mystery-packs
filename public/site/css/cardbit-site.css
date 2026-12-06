@@ -827,3 +827,7 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
   .cbtc-buy button { white-space:nowrap; font-size:15px; padding-inline:10px; }
   .cbtc-buy .cb-secondary { padding-inline:14px; }
 }
+
+/* Booster per-card tier odds line (Dec 5 2026): "Odds for Each Card · Rare or Better in X% of Packs". */
+.cb-tier-odds .cb-odds-percard { margin: 8px 0 0; font-size: 13px; color: var(--cb-muted, #a9b4c4); text-align: left; }
+.cb-tier-odds .cb-odds-percard strong { color: #FFD9A3; font-weight: 800; }
