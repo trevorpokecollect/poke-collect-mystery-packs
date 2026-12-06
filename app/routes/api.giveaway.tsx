@@ -6,7 +6,7 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { enterOrBonus } from "../giveaway/entries.server";
 import { customerView, promptView } from "../giveaway/service.server";
-import { SITE_GIVEAWAY_SHOP as shop, giveawayHeld, settleDueSiteRounds, subscribedToEmail } from "../site/promos/promos.server";
+import { SITE_GIVEAWAY_SHOP as shop, giveawayHeld, giveawaySignedUp, settleDueSiteRounds } from "../site/promos/promos.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { throttle } from "../site/core/memo.server";
 
@@ -28,10 +28,10 @@ async function handle(request: Request, mutate: boolean) {
       const view = await promptView(db, id, shop);
       return json("held" in view ? { ...view, held: view.held || held } : view);
     }
-    const opted = id ? await subscribedToEmail(db, id) : false;
+    const opted = id ? await giveawaySignedUp(db, id) : false; // email news + text alerts (Dec 6 2026)
     if (mutate) {
       if (held) return json({ error: "Your entry is under review." }, 409);
-      if (!opted) return json({ error: "Join Cardbit email news in Welcome Rewards before entering." }, 403);
+      if (!opted) return json({ error: "Join Cardbit email news and text alerts before entering." }, 403);
       const raw = await request.text();
       if (raw.length > 2048) return json({ error: "Request is too large." }, 413);
       const body = JSON.parse(raw);

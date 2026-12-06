@@ -1,4 +1,5 @@
-// First Top-Up Bonus (Trevor, Dec 5 2026 night, decision card "+20% first top-up, 24 hours").
+// First Top-Up Bonus (Trevor, Dec 5 2026 night, decision card "+20% first top-up, 24 hours"; Dec 6 2026 10:42 AM CT:
+// keep it for anyone's first purchase with no cap, so the defaults are now no deadline and no cap).
 //
 // Most new collectors open packs on free and Sell Back Cardbits and never buy. Collectors who have never bought
 // Cardbits get a one-time offer: their first Cardbits purchase started within 24 hours earns +20% Bonus Cardbits,
@@ -12,8 +13,9 @@
 // card or checkout device already received it. Taken back on refund or chargeback (clawFirstTopup).
 // Ledger: kind BONUS, idempotency first-topup:<customer id>, ref = top-up id (promotional, separate from paid).
 //
-// Switches: SITE_FIRST_TOPUP_BONUS=on (default off), SITE_FIRST_TOPUP_PCT (20), SITE_FIRST_TOPUP_CAP (1000),
-// SITE_FIRST_TOPUP_HOURS (24), SITE_FIRST_TOPUP_FROM (ISO time; optional).
+// Switches: SITE_FIRST_TOPUP_BONUS=on (default off), SITE_FIRST_TOPUP_PCT (20), SITE_FIRST_TOPUP_CAP (0 = no cap; else
+// 100–100,000), SITE_FIRST_TOPUP_HOURS (0 = no deadline and no opening needed; else 1–168 hours from the first opening),
+// SITE_FIRST_TOPUP_FROM (ISO time; optional, only used with a deadline).
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 
@@ -32,16 +34,17 @@ export function firstTopupConfig(env: Env = process.env) {
   return {
     on: (env.SITE_FIRST_TOPUP_BONUS ?? "off").trim().toLowerCase() === "on",
     pct: int(env.SITE_FIRST_TOPUP_PCT, 20, 1, 50),
-    capBits: int(env.SITE_FIRST_TOPUP_CAP, 1000, 100, 10_000),
-    hours: int(env.SITE_FIRST_TOPUP_HOURS, 24, 1, 168),
+    capBits: env.SITE_FIRST_TOPUP_CAP?.trim() === "0" ? 0 : int(env.SITE_FIRST_TOPUP_CAP, 0, 100, 100_000),
+    hours: env.SITE_FIRST_TOPUP_HOURS?.trim() === "0" ? 0 : int(env.SITE_FIRST_TOPUP_HOURS, 0, 1, 168),
     from: from && !Number.isNaN(from.getTime()) ? from : null,
   };
 }
 
-/** Bonus for a first purchase of `baseBits` paid Cardbits: pct of it, rounded down, capped. */
+/** Bonus for a first purchase of `baseBits` paid Cardbits: pct of it, rounded down, capped when capBits > 0. */
 export function firstTopupAmount(baseBits: number, cfg = firstTopupConfig()) {
   if (!Number.isSafeInteger(baseBits) || baseBits <= 0) return 0;
-  return Math.min(cfg.capBits, Math.floor((baseBits * cfg.pct) / 100));
+  const bonus = Math.floor((baseBits * cfg.pct) / 100);
+  return cfg.capBits > 0 ? Math.min(cfg.capBits, bonus) : bonus;
 }
 
 /**
@@ -59,12 +62,13 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   if (bought) return null;
   if (await db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }) > (opts.excludeTopupId ? 1 : 0)) return null;
   if (await db.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + customerId } })) return null;
+  if (cfg.hours === 0) return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: null as string | null };
   const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (!first) return null; // the nudge (and the countdown) starts after their first real opening
   const start = cfg.from && cfg.from > first.createdAt ? cfg.from : first.createdAt;
   const endsAt = new Date(start.getTime() + cfg.hours * 3600_000);
   if ((opts.now ?? new Date()) >= endsAt) return null;
-  return { pct: cfg.pct, capBits: cfg.capBits, endsAt: endsAt.toISOString() };
+  return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: endsAt.toISOString() as string | null };
 }
 
 /** Call inside the transaction that credits a top-up, after the TOPUP ledger row. Idempotent. Returns bits paid. */

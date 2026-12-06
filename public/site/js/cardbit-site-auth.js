@@ -250,8 +250,10 @@
   const coverFor = need => Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil((Number(need) || 0) / 100) * 100));
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
-  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && Date.parse(f.endsAt) > Date.now() ? f : null; } catch { return null; } };
-  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b>First Top-Up Bonus: +' + Number(f.pct) + '%</b> Your First Purchase Gets ' + Number(f.pct) + '% More as Bonus Cardbits, Up to ' + num(f.capBits) + '. $10 Gets ' + num(1000 + Math.min(f.capBits, Math.floor(1000 * f.pct / 100))) + '.</span>' : ''; };
+  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && (!f.endsAt || Date.parse(f.endsAt) > Date.now()) ? f : null; } catch { return null; } };
+  // Buy window copy (Trevor, Dec 6 2026: "needs to read better"): short headline here, the bonus on every tile and in You Get.
+  const firstTopupLine = (sub = 'Added to Any Amount Below') => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">' + sub + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span></span>' : ''; };
+  const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
     lastBuyOpts = opts;
@@ -294,6 +296,7 @@
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
       '<p class="cbs-opens" data-cbs-opens></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
+firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '<div class="cbs-promo" data-cbs-promo></div>' +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
       '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
@@ -302,7 +305,6 @@
         k === 'del' ? '<button type="button" data-cbx="key" data-key="del" aria-label="Delete">' + ICON.del + '</button>'
           : k === 'done' ? '<button type="button" data-cbx="key" data-key="done" class="cbs-done" aria-label="Done">Done</button>'
             : '<button type="button" data-cbx="key" data-key="' + k + '">' + k + '</button>').join('') + '</div>' +
-      firstTopupLine() +
       '<div class="cbs-bill" data-cbs-bill></div>' +
       errorLine +
       '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.</p>' +
@@ -330,7 +332,7 @@
       '</div></div>' + (fp ? '<p class="cbs-pack-guarantee"><b>First Pack Guarantee:</b> Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + num(fp.capBits) + ' Bonus Cardbits.</p>' : '');
   }
   function packNote(pack, cents, need) {
-    const left = cents + bonusFor(cents) - need;
+    const left = cents + bonusFor(cents) + firstTopupBonus(cents) - need;
     const bal = balance();
     return (pack.count > 1 ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
   }
@@ -349,11 +351,14 @@
     const tax = ok && matched() && S.pay.taxCents > 0;
     const total = tax ? S.pay.cents : S.amount;
     q('[data-cbs-pay-total]').textContent = ok ? (tax ? '$' + (total / 100).toFixed(2) : usd(total)) : '—';
-    q('[data-cbs-bits]').textContent = ok ? num(bits) : '—';
+    // First Top-Up Bonus (paid by the server at credit) is counted in You Get, like the classic window.
+    const ft = ok ? firstTopupBonus(S.amount) : 0;
+    q('[data-cbs-bits]').textContent = ok ? num(bits + ft) : '—';
     const extra = ok ? bits - S.amount : 0;
+    const parts = [].concat(extra > 0 ? [num(extra) + ' Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : []);
     q('[data-cbs-opens]').innerHTML = !ok
       ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : S.pack && validCustom(S.amount) ? 'Enter ' + usd(coverFor(S.need)) + ' or More to Cover the Pack.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
-      : (extra > 0 ? '<em>Includes ' + num(extra) + ' Bonus</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
+      : (parts.length ? '<em>Includes ' + parts.join(' + ') + '</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
     const taxEl = q('[data-cbs-tax]');
     taxEl.hidden = !tax;
     if (tax) taxEl.innerHTML = '<span>' + esc(S.pay.taxLabel || 'Sales Tax') + ' <b>$' + (S.pay.taxCents / 100).toFixed(2) + '</b></span><span>Cardbits <b>$' + (S.pay.subtotalCents / 100).toFixed(2) + '</b></span>';
@@ -635,13 +640,13 @@
     try { window.CardbitPay?.preload(); } catch {} // fetch Stripe.js while they pick an amount
     const billing = local.get(BILLING_KEY) || {};
     const bal = balance();
-    const tiles = PACKAGES.map(p =>
-      '<label class="cbx-pack' + (p.bonus ? ' cbx-pack-bonus' : '') + '">' +
+    const tiles = PACKAGES.map(p => { const ft = firstTopupBonus(p.bits), extra = p.bonus + ft; return (
+      '<label class="cbx-pack' + (extra ? ' cbx-pack-bonus' : '') + '">' +
       '<input type="radio" name="amount" value="' + p.bits + '"' + (!buyState.custom && p.bits === buyState.amount ? ' checked data-cbx-focus' : '') + '>' +
       (p.bits === 50000 ? '<span class="cbx-flag">Best Value</span>' : '') +
-      '<span class="cbx-pack-bits">' + (window.cardbitValueIcon ? '<img alt="" width="20" height="22" src="' + esc(window.cardbitValueIcon) + '">' : '') + num(p.bits + p.bonus) + '</span>' +
-      '<span class="cbx-pack-math">' + (p.bonus ? '+' + num(p.bonus) + ' Bonus' : 'Cardbits') + '</span>' +
-      '<span class="cbx-pack-price">' + usd(p.cents) + '</span></label>').join('');
+      '<span class="cbx-pack-bits">' + (window.cardbitValueIcon ? '<img alt="" width="20" height="22" src="' + esc(window.cardbitValueIcon) + '">' : '') + num(p.bits + extra) + '</span>' +
+      '<span class="cbx-pack-math">' + (extra ? num(p.bits) + ' + ' + num(extra) + ' Bonus' : 'Cardbits') + '</span>' +
+      '<span class="cbx-pack-price">' + usd(p.cents) + '</span></label>'); }).join('');
     const options = STATES.map(([c, n]) => '<option value="' + c + '"' + (billing.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
     const fp = firstPack();
     const packName = pack ? (pack.count > 1 ? pack.count + ' ' + pack.title + ' Packs' : pack.title + ' Pack') : '';
@@ -689,7 +694,8 @@
       if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
       buyState = { amount: p.bits, custom: false };
     }
-    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus) + ' Cardbits</b>' + (p.bonus ? ' <small>(' + num(p.bits) + ' + ' + num(p.bonus) + ' Bonus)</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+    const ft = firstTopupBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : []);
+    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ft) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
   // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact

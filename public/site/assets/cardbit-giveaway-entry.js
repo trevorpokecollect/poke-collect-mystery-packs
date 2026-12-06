@@ -146,7 +146,7 @@
   function paintRewards() {
     const email = rewardFor('email'), sms = rewardFor('sms');
     el('email-reward').hidden = !email; el('email-reward').textContent = email ? '+' + count(email.n) + ' Cardbits' : '';
-    el('email-note').textContent = 'Online Entry Needs Cardbit Email News.' + (email ? ' ' + email.note : '');
+    el('email-note').textContent = 'Online Entry Needs Cardbit Email News and Text Alerts.' + (email ? ' ' + email.note : '');
     el('sms-reward').hidden = !sms; el('sms-reward').textContent = sms ? '+' + count(sms.n) + ' Cardbits' : '';
     el('sms-note').hidden = !sms; el('sms-note').textContent = sms ? sms.note : '';
   }
@@ -170,7 +170,7 @@
     writing = false;
     await load();
     notice(message);
-    if (kind === 'email' && view && !gate()) {
+    if (view && !gate()) {
       if (!view.whatnotDone) showEligibility();
       else focusArea(join);
       notice(message);
@@ -237,6 +237,7 @@
     const intros = { loading:t.loading, error:t.unavailable, paused:t.paused, held:t.held, signin:t.signin_note, email:t.email_note };
     const captions = { loading:t.loading, error:t.retry, paused:t.paused, held:t.held, signin:t.signin, email:t.refresh };
     const key = mode === 'loading' ? 'loading' : lock;
+    dialog.dataset.cbgStage = key === 'signin' ? '1' : key === 'email' ? '2' : already ? 'done' : '3'; // How to Enter strip (Dec 6 2026)
     el('preview').hidden = !sample; el('sample-note').hidden = !sample;
     el('prize').textContent = count(view?.prize || 10000);
     el('total').textContent = valid && view.signedIn ? count(view.total) : '—';
@@ -250,12 +251,12 @@
     const preferences = el('preferences');
     preferences.hidden = key !== 'email';
     if (key === 'email') preferences.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/welcome' : root + '?cb=welcome';
-    const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && !welcome.sms?.status;
+    const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && (!welcome.sms?.status || welcome.sms.status === 'unsubscribed'); // texts are required to enter (Dec 6 2026)
     if (siteMode) {
       preferences.hidden = true;
       join.hidden = key === 'email';
       if (key === 'email') el('intro').textContent = t.email_note_inline;
-      el('optin-email').hidden = key !== 'email';
+      el('optin-email').hidden = key !== 'email' || welcome?.email?.status === 'subscribed';
       el('optin-sms').hidden = !smsOpen;
       el('optin').hidden = key !== 'email' && !smsOpen;
       paintRewards();
@@ -265,7 +266,7 @@
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
       instagram:view?.claimed?.includes('instagram'), share:Boolean(view?.byKind?.share) };
-    const rates = { whatnot:100, facebook:50, instagram:50, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:1 };
+    const rates = { whatnot:100, facebook:50, instagram:50, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:5 }; // 5 entries per 100 paid Cardbits (Trevor, Dec 6 2026)
     cards.forEach(card => {
       const method = card.dataset.cbgMethod, completed = Boolean(done[method]);
       card.toggleAttribute('data-complete', completed);

@@ -789,15 +789,16 @@
           on(buyBtn, 'click', () => window.CardbitSiteAuth.buy(undefined, nextPrice > 0 && Number.isFinite(bal) && bal < nextPrice ? { need: nextPrice - bal } : {}));
         }
         nudge = document.createElement('p'); nudge.className = 'cbd-nudge';
-        const ft = acct.firstTopup, ends = ft ? Date.parse(ft.endsAt) : NaN;
+        const ft = acct.firstTopup, ends = ft && ft.endsAt ? Date.parse(ft.endsAt) : Infinity;
         const guarantee = 'Your First Pack After Buying Is Protected: Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + fmtBits(Number(fp.capBits) || 1200) + ' Bonus Cardbits.';
         if (ft && ends > Date.now()) {
+          // No endsAt = no deadline (Dec 6 2026): no countdown. No capBits = no cap.
           // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase, with a live countdown.
           const left = () => { const m = Math.max(0, Math.floor((ends - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
           nudge.classList.add('cbd-nudge-bonus');
-          nudge.innerHTML = '<span class="cbd-nudge-top"><b>+' + Number(ft.pct) + '% Bonus Cardbits on Your First Top-Up</b> <span class="cbd-nudge-time">Ends in <i>' + left() + '</i></span></span>' +
-            '<span class="cbd-nudge-sub">$10 Gets ' + fmtBits(1000 + Math.min(Number(ft.capBits) || 1000, Math.floor(1000 * Number(ft.pct) / 100))) + ' Cardbits. ' + guarantee + '</span>';
-          const tick = setInterval(() => { if (!nudge.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
+          nudge.innerHTML = '<span class="cbd-nudge-top"><b>+' + Number(ft.pct) + '% Bonus Cardbits on Your First Top-Up</b> ' + (Number.isFinite(ends) ? '<span class="cbd-nudge-time">Ends in <i>' + left() + '</i></span>' : '') + '</span>' +
+            '<span class="cbd-nudge-sub">$10 Gets ' + fmtBits(1000 + Math.min(Number(ft.capBits) || Infinity, Math.floor(1000 * Number(ft.pct) / 100))) + ' Cardbits. ' + guarantee + '</span>';
+          const tick = Number.isFinite(ends) && setInterval(() => { if (!nudge.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
           buyBtn.setAttribute('aria-label', 'Buy Cardbits. Plus ' + Number(ft.pct) + ' Percent Bonus Cardbits on Your First Top-Up.');
         } else nudge.innerHTML = '<b>First Pack Guarantee</b> ' + guarantee;
       }

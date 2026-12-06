@@ -147,6 +147,71 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
 }
 a.cbg-method { text-decoration:none; }
 
+/* ===== Daily Giveaway redesign (Trevor, Dec 6 2026: "more visually appealing and read better") ===== */
+.cbg-dialog { --cbg-cyan:#00e6e1; --cbg-apricot:#ffb65c; background:linear-gradient(180deg,#121b1e 0%,#0e1517 100%); border-color:#2c3c3f; }
+.cbg-top { background:linear-gradient(90deg,rgba(0,230,225,.10),rgba(0,230,225,0) 60%); border-bottom:1px solid #22302f; }
+.cbg-top h2 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; letter-spacing:.2px; }
+.cbg-top h2 svg { color:var(--cbg-cyan); }
+/* Prize: one clear headline, gradient number, countdown as a chip */
+.cbg-overline { color:var(--cbg-apricot)!important; letter-spacing:2.5px!important; text-transform:uppercase; font-weight:800!important; font-size:12px!important; }
+.cbg-amount strong { background:linear-gradient(180deg,#ffffff 30%,#9ff7f3); -webkit-background-clip:text; background-clip:text; color:transparent!important; }
+.cbg-amount > span:not(.cbg-amount-row) { color:var(--cbg-cyan)!important; }
+.cbg-winner { color:#cfe0e1!important; }
+.cbg-stats .cbg-draw { background:rgba(0,230,225,.06); border:1px solid rgba(0,230,225,.25); border-radius:14px; padding:10px 12px!important; }
+.cbg-clock { color:#fff!important; font-variant-numeric:tabular-nums; }
+/* 3 steps to your free entry */
+.cbg-steps { list-style:none; margin:0 0 12px; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; counter-reset:cbgstep; }
+.cbg-steps li { counter-increment:cbgstep; display:flex; align-items:center; gap:7px; min-width:0; padding:8px 9px; border-radius:12px; background:#172225; border:1px solid #2a393c; color:#9fb1b3; font:700 12.5px/1.15 Outfit,'Cardbit Outfit',sans-serif; }
+.cbg-steps li::before { content:counter(cbgstep); flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; background:#24353a; color:#cfe0e1; }
+.cbg-dialog[data-cbg-stage="1"] .cbg-steps li:nth-child(1),
+.cbg-dialog[data-cbg-stage="2"] .cbg-steps li:nth-child(2),
+.cbg-dialog[data-cbg-stage="3"] .cbg-steps li:nth-child(3) { color:#fff; border-color:var(--cbg-cyan); background:rgba(0,230,225,.08); box-shadow:0 0 18px rgba(0,230,225,.15); }
+.cbg-dialog[data-cbg-stage="1"] .cbg-steps li:nth-child(1)::before,
+.cbg-dialog[data-cbg-stage="2"] .cbg-steps li:nth-child(2)::before,
+.cbg-dialog[data-cbg-stage="3"] .cbg-steps li:nth-child(3)::before { background:var(--cbg-cyan); color:#062022; }
+.cbg-dialog[data-cbg-stage="2"] .cbg-steps li:nth-child(1)::before,
+.cbg-dialog[data-cbg-stage="3"] .cbg-steps li:nth-child(-n+2)::before,
+.cbg-dialog[data-cbg-stage="done"] .cbg-steps li::before { content:"✓"; background:#1f5b55; color:#bff8f2; }
+/* Free entry card */
+.cbg-daily { background:#162124; border:1px solid #2a393c; border-radius:16px; padding:14px 14px 12px; }
+.cbg-actions h3 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; }
+.cbg-primary { background:linear-gradient(180deg,#22f3ee,#00cfca)!important; color:#062022!important; font-weight:800!important; border-radius:14px!important; box-shadow:0 6px 22px rgba(0,230,225,.25); }
+.cbg-primary[data-joined] { background:#1f3b3a!important; color:#bff8f2!important; box-shadow:none; }
+.cbg-free { background:#062022!important; color:var(--cbg-cyan)!important; }
+.cbg-optin h4 { display:flex; align-items:center; gap:8px; }
+.cbg-optional { color:var(--cbg-apricot)!important; border-color:rgba(255,182,92,.5)!important; }
+/* Bonus entries: easy-to-scan rows */
+.cbg-actions .cbg-method-heading { margin-top:16px!important; display:flex; align-items:baseline; justify-content:space-between; }
+.cbg-options { grid-template-columns:minmax(0,1fr)!important; gap:8px!important; }
+.cbg-method { display:grid!important; grid-template-columns:38px minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:10px; align-items:center; min-height:64px!important; padding:10px 12px!important; background:#172225!important; border:1px solid #2a393c!important; border-radius:14px!important; }
+.cbg-method:hover, .cbg-method[aria-expanded="true"] { background:#1c2b2e!important; border-color:#4f8f8a!important; }
+.cbg-method-top { display:contents!important; }
+.cbg-symbol { grid-row:1 / span 2; grid-column:1; width:38px!important; height:38px!important; border-radius:11px!important; }
+.cbg-rate { grid-row:1 / span 2; grid-column:3; align-self:center; padding:5px 9px; border-radius:99px; background:rgba(0,230,225,.1); border:1px solid rgba(0,230,225,.35); color:var(--cbg-cyan)!important; font:800 14px/1 Outfit,'Cardbit Outfit',sans-serif!important; white-space:nowrap; }
+.cbg-method-title { grid-column:2; grid-row:1; margin:0!important; font:800 14.5px/1.2 Outfit,'Cardbit Outfit',sans-serif!important; color:#f4f8f6; }
+.cbg-method-hint { grid-column:2; grid-row:2; margin:2px 0 0!important; font-size:12.5px!important; color:#9fb1b3!important; }
+.cbg-method[data-complete] { opacity:.7; }
+.cbg-method[data-complete] .cbg-rate { background:#1f3b3a; border-color:#2f5d58; color:#bff8f2!important; }
+.cbg-purchase { grid-column:1 / -1; border-color:rgba(255,182,92,.45)!important; background:linear-gradient(90deg,rgba(255,182,92,.10),rgba(255,182,92,0) 70%),#172225!important; }
+.cbg-purchase .cbg-rate { background:rgba(255,182,92,.12); border-color:rgba(255,182,92,.5); color:var(--cbg-apricot)!important; }
+.cbg-purchase .cbg-method-title::after { content:" · Most Entries"; color:var(--cbg-apricot); font-size:12px; letter-spacing:.3px; }
+.cbg-details { border-top:1px solid #22302f!important; }
+.cbg-details summary { color:#9fb1b3!important; font-size:13px!important; }
+.cbg-optin { background:#162124!important; border:1px solid #2a393c!important; border-radius:16px!important; padding:14px!important; margin-top:10px!important; }
+.cbg-optin [data-cbg-optin-sms] { margin-top:14px; padding-top:14px; border-top:1px solid #22302f; }
+.cbg-optin [data-cbg-optin-email][hidden] + [data-cbg-optin-sms] { margin-top:0; padding-top:0; border-top:0; }
+.cbg-optin [data-cbg-act="sms"] { width:100%; min-height:46px; margin-top:8px; background:linear-gradient(180deg,#22f3ee,#00cfca)!important; color:#062022!important; font-weight:800!important; border:0!important; border-radius:14px!important; }
+.cbg-optin h4 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; font-size:17px; }
+.cbg-optin .cbg-fine { font-size:12px!important; color:#7f9395!important; }
+@media (max-width:700px) {
+  .cbg-steps li { font-size:11.5px; padding:7px 7px; gap:5px; }
+  .cbg-steps li::before { width:19px; height:19px; font-size:11px; }
+  .cbg-options { grid-template-columns:minmax(0,1fr)!important; }
+  .cbg-method { min-height:58px!important; }
+  .cbg-daily { padding:12px 12px 10px; }
+}
+
+
 /* Inline Email News + Text Alerts signup inside the giveaway window (Trevor, Dec 4 2026: never leave the window). */
 .cbg-optin > div + div { margin-top: 12px; padding-top: 12px; border-top: 1px solid #36504d; }
 .cbg-optin .cbg-check { align-items: flex-start; }
