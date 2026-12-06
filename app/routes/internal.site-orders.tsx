@@ -1,5 +1,5 @@
 // Card Broker "Orders" and "Customers" tabs ↔ site. Server-to-server only (pairing secret), read-only.
-// POST {view:"orders", type?, q?, before?, limit?, demo?:"only"|"hide"} → {orders, next}
+// POST {view:"orders", type?, q?, before?, limit?, demo?:"only"|"hide", status?:PENDING|CREDITED|REFUNDED|CHARGEBACK (top-ups)} → {orders, next, topupCounts? (type TOPUP)}
 // POST {view:"customers", q?, before?, limit?} → {total, customers, next}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -23,7 +23,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (b.view === "customers") return Response.json(await listCustomers(db, { q: str("q"), before: str("before"), limit: Number(b.limit) || undefined }), { headers });
   if (b.view === undefined || b.view === "orders")
     return Response.json(
-      await listOrders(db, { type: str("type"), q: str("q"), before: str("before"), limit: Number(b.limit) || undefined, demo: b.demo === "only" || b.demo === "hide" ? b.demo : undefined }),
+      await listOrders(db, { type: str("type"), q: str("q"), before: str("before"), limit: Number(b.limit) || undefined, demo: b.demo === "only" || b.demo === "hide" ? b.demo : undefined, status: str("status") }),
       { headers },
     );
   return Response.json({ error: "Unknown view." }, { status: 422 });
