@@ -82,6 +82,7 @@
   function audio(on) {
     if (!on) return null;
     try {
+      if (ac && ac.state === 'closed') ac = null;
       if (!ac) {
         ac = new (window.AudioContext || window.webkitAudioContext)();
         master = ac.createGain(); master.gain.value = Math.max(.0001, volGain(volNow));
@@ -92,10 +93,24 @@
         verb = ac.createConvolver(); verb.buffer = ir; const vg = ac.createGain(); vg.gain.value = .38; verb.connect(vg).connect(master);
         noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       }
-      if (ac.state === 'suspended') ac.resume();
+      wake();
       return ac;
     } catch { return null; }
   }
+  // iPhone/iPad Safari (and the Cardbit app) put the audio in an "interrupted" state, not "suspended", when the
+  // screen locks, the app or tab is left, a call or notification comes in, or a payment sheet opens. Only waking
+  // "suspended" left every later opening silent for the rest of the visit (music stopped after a couple of packs,
+  // Dec 6 2026). Wake it from any state but running, again on the next tap if the browser refused, and rebuild the
+  // sound graph if the browser closed it.
+  function wake() {
+    if (!ac) return;
+    if (ac.state === 'closed') { ac = null; return; }
+    if (ac.state !== 'running') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
+  }
+  const wakeOnTap = () => { if (ac && ac.state === 'closed') ac = null; else wake(); };
+  for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wakeOnTap, { capture: true, passive: true });
+  addEventListener('pageshow', wakeOnTap);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeOnTap(); });
   const bgm = playing => { try { window.dispatchEvent(new CustomEvent('cardbit:opening-music', { detail: { playing } })); } catch {} };
   function makeSfx(isOn, MUSIC_URL = '', onMusic = () => {}) {
     const A = () => audio(isOn());
@@ -122,7 +137,12 @@
       let src = null, t0 = 0, stopped = false;
       const bus = c.createGain(); bus.gain.setValueAtTime(.0001, c.currentTime); bus.connect(master);
       const me = music = { stop() { stopped = true; const t = c.currentTime; if (src) musicPos = (musicPos + t - t0) % src.buffer.duration; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .5); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch {} }, 700); } };
-      (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))))
+      // A load that never finishes (stalled phone connection) counts as failed after 20 seconds, so the built-in tune
+      // plays and the song is tried again later instead of that song staying silent for the rest of the visit.
+      (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, Promise.race([
+        fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))),
+        new Promise((_, no) => setTimeout(() => no(new Error('music timeout')), 20000))
+      ])))
         .then(buf => {
           keepMusic(MUSIC_URL, Promise.resolve(buf));
           if (stopped || music !== me) return;

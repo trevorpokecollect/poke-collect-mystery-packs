@@ -393,7 +393,7 @@
   function chord(big) {
     if (!soundOn() || reduce) return;
     try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      if (ac && ac.state === 'closed') ac = null; ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */
       const ROOT = { basic: 523.25, bronze: 440, silver: 659.25, gold: 587.33, cobalt: 392, holo: 698.46 }[tier?.id] || 523.25;
       const notes = big ? [1, 1.25, 1.5, 2, 2.5] : [1, 1.25, 1.5];
       notes.forEach((m, i) => {

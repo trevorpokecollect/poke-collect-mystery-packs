@@ -254,7 +254,9 @@
   function chime() {
     try {
       if ((window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'on') return;
+      if (ac && ac.state === 'closed') ac = null;
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state !== 'running') ac.resume().catch(() => {}); // iPhone "interrupted" after a lock or app switch (Dec 6 2026)
       [659.25, 987.77].forEach((f, i) => {
         const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .09;
         o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.06, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .5);

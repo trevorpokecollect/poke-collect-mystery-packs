@@ -21,7 +21,9 @@
       const Engine = window.AudioContext || window.webkitAudioContext;
       if (!Engine) return;
       audio = audio || new Engine();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      if (audio.state === 'closed') audio = null;
+      audio = audio || new Engine();
+      if (audio.state !== 'running') audio.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */
       const t = audio.currentTime + .005, osc = audio.createOscillator(), gain = audio.createGain();
       osc.type = 'triangle'; osc.frequency.setValueAtTime(1760 * pitch, t); osc.frequency.exponentialRampToValueAtTime(2350 * pitch, t + .05);
       gain.gain.setValueAtTime(.0001, t); gain.gain.exponentialRampToValueAtTime(.07, t + .008); gain.gain.exponentialRampToValueAtTime(.0001, t + .09);

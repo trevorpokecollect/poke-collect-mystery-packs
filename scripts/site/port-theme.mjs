@@ -361,6 +361,10 @@ const PAGE_LINKS = [
   [/href="\/policies\/contact-information"/g, 'href="/policies#contact"'],
 ];
 
+// Opening/reward sounds wake iPhone 'interrupted' audio, not only 'suspended' (Dec 6 2026, music stopping after a few packs).
+const AUDIO_WAKE_DEC6 = JSON.parse(readFileSync(join(here, 'patches/audio-wake-dec6.json'), 'utf8'));
+for (const name of Object.keys(AUDIO_WAKE_DEC6)) (PATCHES[name] ||= []).push(...AUDIO_WAKE_DEC6[name]);
+
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
 mkdirSync(outAssets, { recursive: true });
