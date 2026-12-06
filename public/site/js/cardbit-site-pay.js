@@ -60,6 +60,8 @@
   async function mount(root, pay, h) {
     const button = root.querySelector('[data-cbx-pay]');
     const express = root.querySelector('[data-cbx-express]');
+    // Hidden until Stripe says this device has a wallet (bug check Dec 6 2026: an empty gap + "or Pay by Card" showed on devices with none).
+    if (express) express.hidden = true;
     const loading = () => root.querySelector('[data-cbx-loading]')?.remove();
     let actions = null;
     const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); if (!actions) button.disabled = true; };
