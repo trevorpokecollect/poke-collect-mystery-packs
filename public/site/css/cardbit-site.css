@@ -840,3 +840,40 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
    web font swaps in. Numbers measured from the font files (average advance, hhea ascent/descent). */
 @font-face { font-family:'Cardbit Atkinson Fallback'; src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans'); font-weight:200 800; size-adjust:98.2%; ascent-override:100.2%; descent-override:32.2%; line-gap-override:0%; }
 @font-face { font-family:'Cardbit Outfit Fallback'; src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Liberation Sans Bold'); font-weight:800; size-adjust:97%; ascent-override:103.1%; descent-override:26.8%; line-gap-override:0%; }
+/* Desktop header never lets the nav run into the Cardbits/Buy pill (Trevor, Dec 6 2026: Pack Pass cut into + Buy on
+   a Mac). The account pills keep their full width, the nav gets whatever is left in the middle and is a size
+   container, so its links tighten their spacing, then drop their icons, then shrink a little before they could
+   touch the pills. Before: fixed breakpoints that no longer fit after Partners, the bell and wider balances. */
+@media (min-width:1001px) {
+  html:not(.cb-chat-open) #cardbit-store .cb-head { grid-template-columns:auto minmax(0,1fr) auto; }
+}
+@media (min-width:1365px) {
+  html.cb-chat-open #cardbit-store .cb-head { grid-template-columns:auto minmax(0,1fr) auto; }
+}
+#cardbit-store .cb-head .cb-nav, html.cb-chat-open #cardbit-store .cb-head .cb-nav { container:cbnav / inline-size; min-width:0; justify-content:center; gap:0; }
+#cardbit-store .cb-head .cb-nav .cb-navlink { flex:none; white-space:nowrap; }
+#cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:32px; }
+@container cbnav (max-width:720px) { #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:18px; } }
+@container cbnav (max-width:640px) {
+  #cardbit-store .cb-head .cb-nav .cb-nav-icon { display:none; }
+  #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:22px; }
+}
+@container cbnav (max-width:500px) { #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:14px; } }
+@container cbnav (max-width:440px) {
+  #cardbit-store .cb-head .cb-nav .cb-navlink { font-size:13px; }
+  #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:11px; }
+}
+/* Signed in, the pills are wide enough that the nav moves to its own row a little sooner (up to 1120px, or 1484px
+   with the chat docked) instead of squeezing between the logo and the pills. */
+@media (min-width:1001px) and (max-width:1120px) {
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
+@media (min-width:1365px) and (max-width:1484px) {
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
