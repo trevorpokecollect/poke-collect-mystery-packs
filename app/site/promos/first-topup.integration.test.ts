@@ -10,8 +10,16 @@ const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 
 describe("firstTopupAmount", () => {
-  it("20% rounded down, capped at 1,000; off by default", () => {
+  it("defaults: 20% rounded down, no cap, no deadline; off by default", () => {
     const cfg = firstTopupConfig({ SITE_FIRST_TOPUP_BONUS: "on" });
+    expect(cfg.capBits).toBe(0);
+    expect(cfg.hours).toBe(0);
+    expect(firstTopupAmount(1000, cfg)).toBe(200);
+    expect(firstTopupAmount(50000, cfg)).toBe(10000);
+    expect(firstTopupConfig({ SITE_FIRST_TOPUP_CAP: "0", SITE_FIRST_TOPUP_HOURS: "0" }).capBits).toBe(0);
+  });
+  it("20% rounded down, capped at 1,000 when a cap is set", () => {
+    const cfg = firstTopupConfig({ SITE_FIRST_TOPUP_BONUS: "on", SITE_FIRST_TOPUP_CAP: "1000", SITE_FIRST_TOPUP_HOURS: "24" });
     expect(firstTopupAmount(1000, cfg)).toBe(200);
     expect(firstTopupAmount(1234, cfg)).toBe(246);
     expect(firstTopupAmount(50000, cfg)).toBe(1000);
@@ -35,7 +43,8 @@ describe.skipIf(!url)("first top-up bonus", () => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
   });
   beforeEach(async () => {
-    process.env = { ...prev, SITE_FIRST_TOPUP_BONUS: "on" };
+    // Most cases below test the optional deadline + cap (SITE_FIRST_TOPUP_HOURS / _CAP); the defaults have neither.
+    process.env = { ...prev, SITE_FIRST_TOPUP_BONUS: "on", SITE_FIRST_TOPUP_CAP: "1000", SITE_FIRST_TOPUP_HOURS: "24" };
     delete process.env.SITE_FIRST_TOPUP_FROM;
     await wipe();
     customerId = (await db.siteCustomer.create({ data: { email: `a${Date.now()}@ftb.test` } })).id;
@@ -56,7 +65,18 @@ describe.skipIf(!url)("first top-up bonus", () => {
     const o = await opened(customerId, new Date(Date.now() - 3600_000));
     const offer = await firstTopupOffer(db, customerId);
     expect(offer?.pct).toBe(20);
-    expect(Date.parse(offer!.endsAt)).toBe(o.createdAt.getTime() + 24 * 3600_000);
+    expect(Date.parse(offer!.endsAt!)).toBe(o.createdAt.getTime() + 24 * 3600_000);
+  });
+
+  it("defaults (Dec 6 2026): offer before any opening, no deadline, no cap", async () => {
+    delete process.env.SITE_FIRST_TOPUP_CAP;
+    delete process.env.SITE_FIRST_TOPUP_HOURS;
+    const offer = await firstTopupOffer(db, customerId);
+    expect(offer).toEqual({ pct: 20, capBits: null, endsAt: null });
+    const t = await topup(customerId, 50000, { createdAt: new Date(Date.now() - 30 * 24 * 3600_000) });
+    await settle(t, "pay_nocap");
+    expect(await balanceOf(db, customerId)).toBe(50000 + 2500 + 10000);
+    expect(await firstTopupOffer(db, customerId)).toBeNull();
   });
 
   it("pays +20% once on the first credited top-up, never on a replay or a second purchase", async () => {

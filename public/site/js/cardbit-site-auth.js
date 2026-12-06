@@ -253,8 +253,8 @@
   const coverFor = need => Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil((Number(need) || 0) / 100) * 100));
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
-  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && Date.parse(f.endsAt) > Date.now() ? f : null; } catch { return null; } };
-  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b>First Top-Up Bonus: +' + Number(f.pct) + '%</b> Your First Purchase Gets ' + Number(f.pct) + '% More as Bonus Cardbits, Up to ' + num(f.capBits) + '. $10 Gets ' + num(1000 + Math.min(f.capBits, Math.floor(1000 * f.pct / 100))) + '.</span>' : ''; };
+  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && (!f.endsAt || Date.parse(f.endsAt) > Date.now()) ? f : null; } catch { return null; } };
+  const firstTopupLine = () => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b>First Top-Up Bonus: +' + Number(f.pct) + '%</b> Your First Purchase Gets ' + Number(f.pct) + '% More as Bonus Cardbits' + (f.capBits ? ', Up to ' + num(f.capBits) : '') + '. $10 Gets ' + num(1000 + Math.min(f.capBits || Infinity, Math.floor(1000 * f.pct / 100))) + '.</span>' : ''; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
     lastBuyOpts = opts;
