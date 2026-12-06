@@ -1,5 +1,5 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
-// GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. POST {action:"claim", id} claims a finished mission once.
+// GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. GET ?first=1 -> Everything Unlocked window. POST {action:"claim", id} claims a finished mission once.
 import { lockedResponse, unlocked } from "../site/promos/unlock.server";
 import { isPeriodMission } from "../site/engage/periodic.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
@@ -11,6 +11,7 @@ import { MissionError, claimMission, missionsView } from "../site/engage/mission
 import { ensureSlug } from "../site/engage/profiles.server";
 import { dexSummary } from "../site/engage/dex.server";
 import { unlocksView } from "../site/engage/unlocks.server";
+import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -22,6 +23,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (q.get("summary") === "1") return json(await dexSummary(db, customer.id));
   // ?unlocks=1: reward unlock toasts (Dec 4 2026), app/site/engage/unlocks.server.ts.
   if (q.get("unlocks") === "1") return json(await unlocksView(db, customer.id));
+  // ?first=1: the "Everything Unlocked" window after the first top-up (Dec 6 2026), app/site/promos/unlocked-window.server.ts.
+  if (q.get("first") === "1") return json(await unlockedWindowView(db, customer));
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
   return json({ ...(await missionsView(db, customer.id)), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }

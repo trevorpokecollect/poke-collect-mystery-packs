@@ -734,6 +734,8 @@
 
   // Opens by itself once per visit, after any age or Welcome Rewards window, never over another window or a pack opening.
   let autoTries = 0, autoTimer = 0;
+  // Landed to buy (/cardbits?cb_buy=, Dec 6 2026): the Buy sheet opens by itself, so the spin must not pop up over it.
+  const buyLanding = /[?&]cb_buy=/.test(location.search);
   function autoSpin() {
     clearTimeout(autoTimer);
     const s = liveState();
@@ -744,8 +746,8 @@
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
-    if (busyPage) return;
-    if (document.querySelector('dialog[open]')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
+    if (busyPage || buyLanding) return;
+    if (document.querySelector('dialog[open], dialog.cbx')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
     openSpin();
   }
   let autoArmed = false;
