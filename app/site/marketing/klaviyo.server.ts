@@ -443,12 +443,19 @@ export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
 // ---- audience size (Dec 5 2026) ---------------------------------------------------------------
 // Trevor: "show the active subscribers in Card Broker". Klaviyo is the only place that knows who can still get
 // Cardbit marketing (unsubscribe links, spam complaints and bounces happen there), so Card Broker shows Klaviyo's
-// own count: two segments in the Cardbit account, "Active Email Subscribers (Card Broker count)" (Person can
-// receive email marketing, Xf9S3u) and "All Text Message Subscribers" (UF6CbC). Read-only, cached 10 minutes.
+// own answer. The site key has profiles read access (not segments), so this pages through the profiles with their
+// subscriptions and counts can_receive_email_marketing / can_receive_sms_marketing. Read-only, cached 10 minutes.
 
 export type KlaviyoAudience = { email: number | null; sms: number | null; at: string };
 const AUDIENCE_TTL_MS = 10 * 60_000;
+const AUDIENCE_MAX_PAGES = 500; // 50,000 profiles
 let audienceCache: { keyHash: string; at: number; value: KlaviyoAudience } | null = null;
+let audienceRun: Promise<KlaviyoAudience | null> | null = null;
+
+type ProfilePage = {
+  data?: { attributes?: { subscriptions?: { email?: { marketing?: { can_receive_email_marketing?: boolean } }; sms?: { marketing?: { can_receive_sms_marketing?: boolean } } } } }[];
+  links?: { next?: string | null };
+};
 
 export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient }): Promise<KlaviyoAudience | null> {
   const cfg = klaviyoConfig(deps.env);
@@ -456,44 +463,51 @@ export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: Pri
   const now = (deps.now?.() ?? new Date()).getTime();
   const keyHash = hashKey(cfg.key);
   if (audienceCache && audienceCache.keyHash === keyHash && now - audienceCache.at < AUDIENCE_TTL_MS) return audienceCache.value;
-  const env = deps.env ?? process.env;
-  const emailSeg = (env.KLAVIYO_EMAIL_AUDIENCE_SEGMENT_ID || "Xf9S3u").trim();
-  const smsSeg = (env.KLAVIYO_SMS_AUDIENCE_SEGMENT_ID || "UF6CbC").trim();
-  const d = deps as KlaviyoDeps;
+  if (audienceRun) return audienceRun; // one count at a time per copy
+  audienceRun = countAudience(deps as KlaviyoDeps, cfg, now, keyHash).finally(() => {
+    audienceRun = null;
+  });
+  return audienceRun;
+}
+
+async function countAudience(d: KlaviyoDeps, cfg: Config, now: number, keyHash: string): Promise<KlaviyoAudience | null> {
   try {
     const account = await verifyAccount(d, cfg);
     if (!account.ok) return null;
+    let email = 0,
+      sms = 0;
+    let path: string | null = "/profiles?page%5Bsize%5D=100&additional-fields%5Bprofile%5D=subscriptions";
+    for (let page = 0; path; page++) {
+      if (page >= AUDIENCE_MAX_PAGES) throw new Error("too many profiles to count");
+      let r: ProfilePage | null = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          r = await call(d, cfg, "GET", path);
+          break;
+        } catch (e) {
+          if (!(e instanceof KlaviyoHttpError) || e.status !== 429 || attempt >= 3) throw e;
+          await (d.sleep ?? sleep)(1100 + Math.floor(Math.random() * 1500));
+        }
+      }
+      for (const p of r?.data ?? []) {
+        const sub = p.attributes?.subscriptions;
+        if (sub?.email?.marketing?.can_receive_email_marketing) email++;
+        if (sub?.sms?.marketing?.can_receive_sms_marketing) sms++;
+      }
+      const next: string | null = r?.links?.next ?? null;
+      path = next && next.startsWith(API) ? next.slice(API.length) : null;
+    }
+    const value = { email, sms, at: new Date(now).toISOString() };
+    audienceCache = { keyHash, at: now, value };
+    return value;
   } catch (e) {
-    console.error("[site-klaviyo] audience account check failed", (e as Error).message);
+    console.error("[site-klaviyo] audience count failed", (e as Error).message);
     return audienceCache?.value ?? null;
   }
-  const count = async (id: string) => {
-    if (!/^[A-Za-z0-9]{4,12}$/.test(id)) return null;
-    // Segment counts are throttled hard by Klaviyo (about 1 a second), so ask one at a time and wait out a 429.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const r = await call(d, cfg, "GET", `/segments/${id}?additional-fields%5Bsegment%5D=profile_count`);
-        const v = r?.data?.attributes?.profile_count;
-        return typeof v === "number" ? v : null;
-      } catch (e) {
-        if (e instanceof KlaviyoHttpError && e.status === 429 && attempt < 2) {
-          await (d.sleep ?? sleep)(1100 + Math.floor(Math.random() * 1500));
-          continue;
-        }
-        console.error("[site-klaviyo] audience count failed", (e as Error).message);
-        return null;
-      }
-    }
-  };
-  const email = await count(emailSeg);
-  const sms = await count(smsSeg);
-  if (email == null && sms == null) return audienceCache?.value ?? null;
-  const value = { email, sms, at: new Date(now).toISOString() };
-  audienceCache = { keyHash, at: now, value };
-  return value;
 }
 export const resetKlaviyoAudience = () => {
   audienceCache = null;
+  audienceRun = null;
 };
 
 /** One pass: account check, consent sync, collect, send. Safe to run any time; no-op without the key. */
