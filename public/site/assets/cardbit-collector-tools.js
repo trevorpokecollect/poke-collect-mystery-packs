@@ -421,10 +421,17 @@
     // Pack Pass: free shipments each month, Pro 1 and Ultimate 2 (server re-checks).
     const passShip = () => get().account?.passFreeShip || null;
     const passShipNote = () => { const p = passShip(); if (!p) return ''; if (p.tier === 'holiday') return 'Free Shipping Day: Every Shipment Ships Free Today'; const n = Number(p.left) || 1; return 'Free With Pack Pass '+(p.tier === 'ultimate' ? 'Ultimate' : 'Pro')+' ('+n+' Free Shipment'+(n === 1 ? '' : 's')+' Left This Month)'; };
-    const fee = (n, v) => freeShip(n, v) || passShip() ? 0 : SHIP_FEE_BITS;
+    // Free First Shipment once $25 is spent on Cardbits or Pack Pass (one per account; server re-checks).
+    const firstShip = () => get().account?.firstShipFree || null;
+    const firstReady = () => firstShip()?.status === 'ready';
+    const holidayShip = () => passShip()?.tier === 'holiday';
+    const usd = c => '$' + (Math.ceil(Number(c) || 0) / 100).toFixed(2).replace(/\.00$/, '');
+    const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+'Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
+    const fee = (n, v) => freeShip(n, v) || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
       const free = n > 0 && freeShip(n, v);
+      if (!free && firstReady() && !holidayShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Free First Shipment Unlocked: You’ve Spent $25 With Cardbit</p></div>';
       if (!free && passShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+esc(passShipNote())+'</p></div>';
       const bar = (key, label, now, goal, text) => {
         const to = Math.min(100, now / goal * 100), from = barWas[key]; barWas[key] = to;
@@ -435,7 +442,7 @@
       return '<div class="ct-free'+(free ? ' is-free' : '')+'"><p class="ct-free-head">'+(free ? icon('check',16)+'Free Shipping Unlocked' : 'Free Shipping at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value')+'</p>'+
         bar('cards', 'Cards', n, FREE_CARDS, Math.min(n, FREE_CARDS)+' of '+FREE_CARDS)+
         bar('value', 'Card Value', v, FREE_VALUE, (v >= FREE_VALUE ? FREE_VALUE : v).toLocaleString('en-US')+' of '+FREE_VALUE.toLocaleString('en-US'))+
-        (free ? '' : '<p class="cb-micro">Fill Either Bar to Ship Free.</p>')+'</div>';
+        (free ? '' : '<p class="cb-micro">Fill Either Bar to Ship Free.</p>'+firstShipProgress())+'</div>';
     }
     const bits = n => Number(n).toLocaleString('en-US') + ' Cardbits';
     function addressProblems() {
@@ -457,7 +464,7 @@
     }
     function siteSummary() {
       const n = selected.size, v = valueOfIds([...selected]), cost = fee(n, v), balance = get().account?.bits ?? 0;
-      const line = !n ? '—' : cost ? bits(cost) : (passShip() && !freeShip(n, v) ? (passShip().tier === 'holiday' ? 'Free Shipping Day' : 'Free With Pack Pass') : 'Free Shipping');
+      const line = !n ? '—' : cost ? bits(cost) : (!freeShip(n, v) && holidayShip() ? 'Free Shipping Day' : !freeShip(n, v) && firstReady() ? 'Free First Shipment' : passShip() && !freeShip(n, v) ? 'Free With Pack Pass' : 'Free Shipping');
       const short = n && cost > balance;
       return '<p class="ct-price"><span aria-live="polite">'+n+' Selected</span><strong>'+line+'</strong></p>'+
         freeBars(n, v)+
@@ -487,7 +494,7 @@
       ctx.modal('<h2>Review Your Shipment</h2><p>'+ids.length+' '+(ids.length===1?'Card':'Cards')+' in One Parcel.</p>'+
         '<address class="ct-review-address">'+[a.name,a.street1,a.street2,(a.city||'')+', '+a.state+' '+a.zip].filter(Boolean).map(esc).join('<br>')+'</address>'+
         '<ul class="ct-review-cards">'+cards.map(c=>'<li>'+esc(c.name)+' <small>'+esc(c.number||'')+'</small></li>').join('')+'</ul>'+
-        ctx.facts([['Shipping',cost?bits(cost):'Free'],['Current Balance',bits(balance)],['Balance After',bits(balance-cost)]])+
+        ctx.facts([['Shipping',cost?bits(cost):(!freeShip(ids.length, valueOfIds(ids)) && !holidayShip() && firstReady() ? 'Free (First Shipment)' : 'Free')],['Current Balance',bits(balance)],['Balance After',bits(balance-cost)]])+
         '<p class="cb-sub">These Cards Leave Your Vault and Can No Longer Be Sold Back. We Process Shipments Within 48 Hours.</p>'+
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">'+btn('cancel','Back','cb-secondary')+btn('parcel-confirm','Confirm Shipment','cb-primary')+'</div>');
       ctx.dialog().setAttribute('aria-label','Review Your Shipment');

@@ -7,6 +7,7 @@ import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
+import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy, SiteCustomer } from "@prisma/client";
@@ -191,7 +192,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
-  const [owned, openings, wants, ledger, shipments, balance, progress, allPacks, buybackBonus, play, freeShip, passBonus] = await Promise.all([
+  const [owned, openings, wants, ledger, shipments, balance, progress, allPacks, buybackBonus, play, freeShip, passBonus, firstShip] = await Promise.all([
     db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } }),
     db.siteOpening.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.siteWant.findMany({ where: { customerId: customer.id } }),
@@ -205,6 +206,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     playStateFor(db, customer.id),
     passFreeShip(db, customer.id),
     passBonusView(db, customer.id),
+    firstShipFree(db, customer.id).catch(() => null), // Free First Shipment after $25 spent (Dec 6 2026)
   ]);
   const [firstPack, guaranteeOf, welcomeIds, firstTopup] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]), firstTopupOffer(db, customer.id)]);
   // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -249,7 +251,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
