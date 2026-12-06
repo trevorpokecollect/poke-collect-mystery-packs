@@ -28,8 +28,9 @@ export async function assertTurnstile(token: unknown, ip: string | null, env: No
   let ok = false;
   try {
     const res = await fetcher("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) });
-    const data = (await res.json().catch(() => ({}))) as { success?: boolean; action?: string };
+    const data = (await res.json().catch(() => ({}))) as { success?: boolean; action?: string; hostname?: string; "error-codes"?: string[] };
     ok = res.ok && data.success === true && (!data.action || data.action === "welcome-spin");
+    if (!ok) console.warn(`[welcome-turnstile] refused status=${res.status} codes=${(data["error-codes"] ?? []).join(",") || "-"} action=${data.action ?? "-"} host=${data.hostname ?? "-"}`);
   } catch {
     ok = false;
   }

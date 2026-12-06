@@ -16,7 +16,7 @@ export const US_STATES = new Set([
 export type RegionAction = "topup" | "pack_purchase" | "shipping";
 
 /** anonymous: the connection is a VPN, proxy or Tor exit (ipinfo is_anonymous / privacy flags). */
-export type GeoResult = { country: string; region?: string | null; anonymous?: boolean } | null;
+export type GeoResult = { country: string; region?: string | null; anonymous?: boolean; network?: string | null } | null;
 
 /** IP → country/state. Return null when unknown. Injected so tests and providers can swap. */
 export type GeoLookup = (ip: string) => Promise<GeoResult>;
@@ -164,11 +164,14 @@ export function geoFromIpinfo(body: IpinfoBody): GeoResult {
   const country = body.geo?.country_code ?? body.country;
   if (!country) return null;
   const region = country === "US" ? stateCode(body.geo?.region_code) ?? stateCode(body.geo?.region ?? body.region) : null;
-  return { country, region, anonymous: isAnonymous(body) };
+  const network = [body.as?.asn, body.as?.name ?? body.org, body.as?.type].filter(Boolean).join(" ") || null;
+  return { country, region, anonymous: isAnonymous(body), ...(network ? { network } : {}) };
 }
 
 export type IpinfoBody = {
   country?: string;
+  org?: string;
+  as?: { asn?: string; name?: string; type?: string };
   region?: string;
   geo?: { country_code?: string; region?: string; region_code?: string };
   is_anonymous?: boolean;
@@ -241,10 +244,21 @@ export async function assertWelcomeRegion(ip: string | null, geo?: GeoLookup | n
     return;
   }
   if (!found || !found.country) return;
+  // One line per refusal so false blocks can be measured (network = ISP/ASN from ipinfo; the IP is cut to its /24 or /48).
+  const refuse = (e: RegionBlocked) => {
+    console.warn(`[welcome-region] refused ${e.code} country=${found!.country} region=${found!.region ?? "?"} net=${maskIp(addr)} isp="${found!.network ?? "?"}"`);
+    return e;
+  };
   if (found.anonymous)
-    throw new RegionBlocked("IP_ANONYMOUS", "ip", "It looks like you're using a VPN or proxy. Turn it off and try again to open your Welcome Pack.");
-  if (norm(found.country) !== "US") throw new RegionBlocked("IP_NOT_US", "ip", customerMessage);
+    throw refuse(new RegionBlocked("IP_ANONYMOUS", "ip", "It looks like you're using a VPN or proxy. Turn it off and try again to open your Welcome Pack."));
+  if (norm(found.country) !== "US") throw refuse(new RegionBlocked("IP_NOT_US", "ip", customerMessage));
   const region = norm(found.region);
   if ((EXCLUDED_STATES as readonly string[]).includes(region))
-    throw new RegionBlocked("IP_EXCLUDED_STATE", "ip", `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. The Welcome Pack isn't offered in HI, ID, NV, UT or WA.`);
+    throw refuse(new RegionBlocked("IP_EXCLUDED_STATE", "ip", `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. The Welcome Pack isn't offered in HI, ID, NV, UT or WA.`));
+}
+
+/** 203.0.113.7 -> 203.0.113.x; IPv6 keeps the first three groups. */
+export function maskIp(ip: string) {
+  if (ip.includes(":")) return `${ip.split(":").slice(0, 3).join(":")}::/48`;
+  return ip.replace(/\.\d+$/, ".x");
 }

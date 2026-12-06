@@ -90,6 +90,7 @@ export async function action({ request }: ActionFunctionArgs) {
   }
   try {
     const result = await storeAction(db, customer, input);
+    if (input?.action === "welcome-open") console.info("[welcome-open] opened");
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
     return json({ ...result, state: await storeState(db, fresh, { fresh: true }) });
   } catch (e) {
