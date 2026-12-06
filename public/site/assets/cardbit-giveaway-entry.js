@@ -141,7 +141,7 @@
     if (welcome?.[kind]?.awardedAt || (f && (kind === 'email' ? f.emailCredited : f.smsCredited))) return null;
     const n = Number(welcome?.amounts?.[kind]) || 0;
     if (!n) return null;
-    return { n, note: count(n) + ' Bonus Cardbits Go Straight to Your Wallet When You Join.' + (f ? ' They Count Toward Your Founding Collector Bonus.' : ' One Reward per Account.') };
+    return { n, note: count(n) + (welcome?.lock ? ' Bonus Cardbits Are Saved When You Join and Unlock With Your First Top-Up.' : ' Bonus Cardbits Go Straight to Your Wallet When You Join.') + (f ? ' They Count Toward Your Founding Collector Bonus.' : ' One Reward per Account.') };
   }
   function paintRewards() {
     const email = rewardFor('email'), sms = rewardFor('sms');

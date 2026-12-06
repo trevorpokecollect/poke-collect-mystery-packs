@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, topupMaxBits } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
-import { releaseLocked } from "../promos/unlock.server";
+import { clawUnlocks, releaseLocked } from "../promos/unlock.server";
 import { settleWelcome, siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
@@ -290,6 +290,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
       await clawFirstTopup(tx, t, "REFUND");
+      await clawUnlocks(tx, t, "REFUND"); // sign-up rewards + Locked Cardbits that this first top-up released
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
       // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
@@ -329,6 +330,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await voidMegaFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
       await clawFirstTopup(tx, t, "CHARGEBACK");
+      await clawUnlocks(tx, t, "CHARGEBACK"); // sign-up rewards + Locked Cardbits that this first top-up released
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;
       const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({

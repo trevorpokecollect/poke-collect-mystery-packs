@@ -12,7 +12,7 @@
 // opening packs, Sell Back itself, shipping, and reading chat.
 // SITE_TOPUP_LOCK=off turns all of it off (accounts behave as before; locked rows still release at a top-up).
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { applyLedger } from "../core/ledger.server";
+import { applyLedger, balanceOf } from "../core/ledger.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
 import { hasCreditedTopup } from "./promos.server";
@@ -67,4 +67,38 @@ export async function releaseLocked(tx: Tx, customerId: string, topupId: string,
     await tx.siteLockedBits.update({ where: { id: r.id }, data: { releasedAt: now, releasedRef: topupId } });
   }
   return { credited };
+}
+
+/**
+ * Refund or chargeback of the top-up that unlocked the account (bug test, Dec 6 2026): take back what that top-up
+ * released, as much as the balance allows, unless another credited top-up would have unlocked it anyway.
+ *   - Sign-up Welcome Rewards it added (ledger "welcome:*", ref = the top-up) are removed.
+ *   - Locked Cardbits it released go back to Locked (a new SiteLockedBits row for the part taken back), so a later
+ *     first top-up releases them again. They are the collector's Sell Back value, not a bonus.
+ * Call inside the refund/chargeback transaction, after the top-up's own Cardbits are clawed back.
+ */
+export async function clawUnlocks(tx: Tx, t: { id: string; customerId: string }, kind: "REFUND" | "CHARGEBACK") {
+  const other = await tx.siteTopup.findFirst({ where: { customerId: t.customerId, status: "CREDITED", kind: { not: "GIFT" }, id: { not: t.id } }, select: { id: true } });
+  if (other) return { welcome: 0, relocked: 0 };
+  let welcome = 0, relocked = 0;
+  const paid = await tx.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", idempotencyKey: { startsWith: "welcome:" } } });
+  for (const p of paid) {
+    const key = `welcome-claw:${p.id}`;
+    if (p.delta <= 0 || (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } }))) continue;
+    const take = Math.min(p.delta, await balanceOf(tx, t.customerId));
+    if (take <= 0) continue;
+    await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: "Sign-Up Rewards Removed (First Top-Up Reversed)" });
+    welcome += take;
+  }
+  const rows = await tx.siteLockedBits.findMany({ where: { customerId: t.customerId, releasedRef: t.id }, orderBy: { createdAt: "asc" } });
+  for (const r of rows) {
+    const key = `locked-claw:${r.id}`;
+    if (r.bits <= 0 || (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } }))) continue;
+    const take = Math.min(r.bits, await balanceOf(tx, t.customerId));
+    if (take <= 0) continue;
+    await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: r.ref ?? t.id, note: "Locked Cardbits Locked Again (First Top-Up Reversed)" });
+    await tx.siteLockedBits.create({ data: { customerId: t.customerId, bits: take, source: r.source, ref: r.ref, idempotencyKey: key } });
+    relocked += take;
+  }
+  return { welcome, relocked };
 }
