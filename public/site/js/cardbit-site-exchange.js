@@ -24,7 +24,9 @@
     for (const id of [...sel]) if (!cards.some(x => String(x.card.id) === id)) sel.delete(id);
     const total = cards.filter(x => sel.has(String(x.card.id))).reduce((s, x) => s + x.offer, 0);
     const net = single.price - total;
-    const after = balance - net;
+    // Locked Cardbits (Dec 6 2026): before the first top-up, half of any Cardbits left over after the single waits.
+    const locked = net < 0 && window.CardbitTopupLock?.locked?.() ? Math.floor(-net / 2) : 0;
+    const after = balance - net - locked;
     const list = cards.length
       ? '<ul class="cbx-list">' + cards.slice(0, 200).map(x => {
         const id = String(x.card.id);
@@ -33,7 +35,7 @@
       }).join('') + '</ul>'
       : '<p class="cbx-empty">No cards in your vault have a Cardbits offer right now.</p>';
     const facts = [['Card Shop Price', fmt(single.price) + ' Cardbits'], ['Sell-Back Credit', fmt(total) + ' Cardbits'],
-      [net >= 0 ? 'You Pay' : 'You Get Back', fmt(Math.abs(net)) + ' Cardbits'], ['Balance After', fmt(after) + ' Cardbits']];
+      [net >= 0 ? 'You Pay' : 'You Get Back', fmt(Math.abs(net)) + ' Cardbits']].concat(locked ? [['Locked Until Your First Top-Up', fmt(locked) + ' Cardbits']] : [], [['Balance After', fmt(after) + ' Cardbits']]);
     const short = after < 0;
     c.modal('<p class="cb-kicker">One-Step Exchange</p><h2>Trade In Toward ' + c.esc(single.name) + '</h2>' +
       '<p>Pick cards from your vault. They sell back at their current offers and this card is bought at its Card Shop price, together in one step. Sold cards return to Cardbit and can’t be shipped.</p>' +

@@ -623,9 +623,15 @@ const PACK_VALUE_VIEW = JSON.parse(readFileSync(join(here, 'patches/pack-value-v
 for (const name of Object.keys(PACK_VALUE_VIEW)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...PACK_VALUE_VIEW[name]);
 const TOP_CHASE = JSON.parse(readFileSync(join(here, 'patches/top-chase.json'), 'utf8'));
 for (const name of Object.keys(TOP_CHASE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...TOP_CHASE[name]);
+// Locked Cardbits on the single Sell Back confirm + message (Trevor, Dec 6 2026 bug test item 4).
+const LOCK_FIXES_DEC6 = JSON.parse(readFileSync(join(here, 'patches/lock-fixes-dec6.json'), 'utf8'));
+(PATCHES['cardbit-storefront.js'] ||= []).push(...LOCK_FIXES_DEC6['cardbit-storefront.js']);
 // One-page Buy & Open + one-tap sheet on the website (Dec 5 2026, Trevor "push it live"): How It Works buy paragraph.
 const ONE_PAGE_BUY = JSON.parse(readFileSync(join(here, 'patches/one-page-buy.json'), 'utf8'));
 PAGE_COPY['how-it-works.html'].push(...ONE_PAGE_BUY['how-it-works.html']);
+// Free First Shipment after $25 spent (Trevor, Dec 6 2026): How It Works, Policies, My Vault note. Ship page copy is in patches/ship-together.js.
+const FIRST_SHIP_FREE = JSON.parse(readFileSync(join(here, 'patches/first-ship-free.json'), 'utf8'));
+for (const name of Object.keys(FIRST_SHIP_FREE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_SHIP_FREE[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

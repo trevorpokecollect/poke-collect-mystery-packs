@@ -18,12 +18,13 @@ import { unlockedWindowView, UNLOCKED_WINDOW_FROM } from "./unlocked-window.serv
 import { appNavTags } from "../shell.server";
 
 const after = new Date(UNLOCKED_WINDOW_FROM.getTime() + 3600e3);
-function fakeDb(topup: { id: string; baseBits: number } | null, at = after) {
+function fakeDb(topup: { id: string; baseBits: number } | null, at = after, pass: { id: string; paidBits: number; bonusBits: number } | null = null) {
   const ledger: Record<string, { delta: number; createdAt: Date }> = topup ? {
     [`topup:${topup.id}:base`]: { delta: topup.baseBits, createdAt: at },
   } : {};
   return {
     siteTopup: { findFirst: async () => topup && { ...topup, createdAt: at } },
+    siteSubscriptionPayment: { findFirst: async () => pass && { ...pass, createdAt: at } },
     siteLedger: {
       findUnique: async ({ where }: { where: { idempotencyKey: string } }) => ledger[where.idempotencyKey] ?? null,
       findMany: async () => [
@@ -53,6 +54,13 @@ describe("Everything Unlocked window (Dec 6 2026)", () => {
     expect(locked).toMatchObject({ show: false, locked: true, held: { bits: 840, lines: [{ key: "welcome", bits: 500 }, { key: "locked", bits: 340 }], rewards: { count: 2, xp: 35, sparks: 200 } } });
     expect(await unlockedWindowView(fakeDb({ id: "t1", baseBits: 1000 }, new Date(UNLOCKED_WINDOW_FROM.getTime() - 1)), me)).toEqual({ show: false, done: true });
     expect(await unlockedWindowView(fakeDb({ id: "t1", baseBits: 1000 }), me, new Date(after.getTime() + 8 * 864e5))).toEqual({ show: false, done: true });
+  });
+  it("treats a first Pack Pass month as the first top-up", async () => {
+    const v = await unlockedWindowView(fakeDb(null, after, { id: "p1", paidBits: 2499, bonusBits: 50 }), me, new Date(after.getTime() + 60e3));
+    expect(v.show).toBe(true);
+    if (!v.show) return;
+    expect(v.kind).toBe("pass");
+    expect(v.lines.map((l) => [l.key, l.bits])).toEqual([["topup", 2499], ["bonus", 50], ["first", 200], ["welcome", 500], ["locked", 140]]);
   });
   it("loads with the site header and replaces Cardbits Added on the first top-up", () => {
     expect(appNavTags()).toMatch(/cardbit-site-unlocked\.js\?v=[0-9a-f]+/);

@@ -69,6 +69,10 @@
   [
    "    const key = mode === 'loading' ? 'loading' : lock;\n",
    "    const key = mode === 'loading' ? 'loading' : lock;\n    dialog.dataset.cbgStage = key === 'signin' ? '1' : key === 'email' ? '2' : already ? 'done' : '3'; // How to Enter strip (Dec 6 2026)\n"
+  ],
+  [
+   "return { n, note: count(n) + ' Bonus Cardbits Go Straight to Your Wallet When You Join.' + (f ? ",
+   "return { n, note: count(n) + (welcome?.lock ? ' Bonus Cardbits Are Saved When You Join and Unlock With Your First Top-Up.' : ' Bonus Cardbits Go Straight to Your Wallet When You Join.') + (f ? "
   ]
  ],
  "how-it-works.html": [

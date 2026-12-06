@@ -12,10 +12,10 @@
 // opening packs, Sell Back itself, shipping, and reading chat.
 // SITE_TOPUP_LOCK=off turns all of it off (accounts behave as before; locked rows still release at a top-up).
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { applyLedger } from "../core/ledger.server";
+import { applyLedger, balanceOf } from "../core/ledger.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
-import { hasCreditedTopup } from "./promos.server";
+import { hasFirstPurchase } from "./promos.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -31,7 +31,7 @@ export const spinLockOn = (env: NodeJS.ProcessEnv = process.env) => topupLockOn(
 export async function unlocked(db: Db, customer: { id: string; email: string }) {
   if (!topupLockOn()) return true;
   if (staffEmails().has(customer.email.trim().toLowerCase())) return true;
-  if (await hasCreditedTopup(db, customer.id)) return true;
+  if (await hasFirstPurchase(db, customer.id)) return true; // a paid Pack Pass month counts as a first top-up
   return !!(await activeTier(db as PrismaClient, customer.id).catch(() => null));
 }
 
@@ -67,4 +67,54 @@ export async function releaseLocked(tx: Tx, customerId: string, topupId: string,
     await tx.siteLockedBits.update({ where: { id: r.id }, data: { releasedAt: now, releasedRef: topupId } });
   }
   return { credited };
+}
+
+/**
+ * Refund or chargeback of the top-up that unlocked the account (bug test, Dec 6 2026): take back what that top-up
+ * released, as much as the balance allows, unless another credited top-up would have unlocked it anyway.
+ *   - Sign-up Welcome Rewards it added (ledger "welcome:*", ref = the top-up) are removed.
+ *   - Locked Cardbits it released go back to Locked (a new SiteLockedBits row for the part taken back), so a later
+ *     first top-up releases them again. They are the collector's Sell Back value, not a bonus.
+ * Call inside the refund/chargeback transaction, after the top-up's own Cardbits are clawed back.
+ */
+export async function clawUnlocks(tx: Tx, t: { id: string; customerId: string }, kind: "REFUND" | "CHARGEBACK") {
+  // t.id is a top-up id or a Pack Pass payment row id (both are the ledger ref of what that purchase released).
+  if (await hasFirstPurchase(tx, t.customerId, t.id)) return { welcome: 0, relocked: 0 };
+  let welcome = 0, relocked = 0;
+  const paid = await tx.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", OR: [{ idempotencyKey: { startsWith: "welcome:" } }, { idempotencyKey: { startsWith: "founding:" } }] } });
+  for (const p of paid) {
+    const key = p.idempotencyKey.startsWith("founding:") ? `founding-claw:${p.id}` : `welcome-claw:${p.id}`;
+    if (p.delta <= 0 || (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } }))) continue;
+    const take = Math.min(p.delta, await balanceOf(tx, t.customerId));
+    if (take <= 0) continue;
+    await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: "Sign-Up Rewards Removed (First Top-Up Reversed)" });
+    welcome += take;
+  }
+  const rows = await tx.siteLockedBits.findMany({ where: { customerId: t.customerId, releasedRef: t.id }, orderBy: { createdAt: "asc" } });
+  for (const r of rows) {
+    const key = `locked-claw:${r.id}`;
+    if (r.bits <= 0 || (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } }))) continue;
+    const take = Math.min(r.bits, await balanceOf(tx, t.customerId));
+    if (take <= 0) continue;
+    await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: r.ref ?? t.id, note: "Locked Cardbits Locked Again (First Top-Up Reversed)" });
+    await tx.siteLockedBits.create({ data: { customerId: t.customerId, bits: take, source: r.source, ref: r.ref, idempotencyKey: key } });
+    relocked += take;
+  }
+  return { welcome, relocked };
+}
+
+/**
+ * A first purchase that is a Pack Pass month (Trevor, Dec 6 2026: "It should act as a top up"): release what a first
+ * top-up releases. Sign-up Welcome Rewards, Founding Collector Cardbits and Locked Cardbits from Sell Back, with the
+ * Pack Pass payment row id as the ledger ref (clawUnlocks takes them back on its refund/chargeback). The +20% First
+ * Top-Up Bonus stays a Cardbits top-up bonus. Call inside the transaction that credits the payment.
+ */
+export async function settlePassUnlocks(tx: Tx, customerId: string, paymentRowId: string) {
+  if (await hasFirstPurchase(tx, customerId, paymentRowId)) return { welcome: 0, founding: 0, locked: 0 };
+  const { settleWelcome } = await import("./promos.server");
+  const { settleFounding } = await import("../waitlist/waitlist.server");
+  const founding = await settleFounding(tx, customerId, { purchaseRef: paymentRowId });
+  const welcome = await settleWelcome(tx, customerId, paymentRowId);
+  const locked = await releaseLocked(tx, customerId, paymentRowId);
+  return { welcome: welcome.credited, founding: founding.credited, locked: locked.credited };
 }

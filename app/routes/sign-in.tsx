@@ -16,6 +16,8 @@ import { recordSignupAge } from "../site/core/age.server";
 import { mailerFromEnv } from "../site/email/mailer.server";
 import { esc, simplePage } from "../site/core/simple-page";
 import { signInProviders } from "../site/core/oauth.server";
+import { welcomePackOn, welcomeSignupOn } from "../site/promos/welcome-pack.server";
+import { firstTopupConfig } from "../site/promos/first-topup.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 
@@ -52,7 +54,21 @@ function page(o: { returnTo: string; step: "email" | "code"; email?: string; err
          <button class="btn" type="submit">Sign In</button></form>
          <form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
          <input type="hidden" name="email" value="${esc(o.email || "")}"><button class="link" type="submit">Send a New Code</button></form>`;
-  return simplePage("Sign In", `<h1>Sign In to Cardbit</h1><p class="sub">New Here? Signing In Creates Your Account.</p>${err}${note}${body}`);
+  return simplePage("Sign In", `<h1>Sign In to Cardbit</h1><p class="sub">New Here? Signing In Creates Your Account.</p>${o.step === "email" ? offer() : ""}${err}${note}${body}`);
+}
+
+// Signed-out visitors (the Dec 6 2026 SMS links here with return_to=/packs?free-pack=1) never heard about the free
+// pack before signing in (bug test item 5). Shown only while the Welcome Pack / First Top-Up switches are on.
+function offer() {
+  const ft = firstTopupConfig();
+  const pack = welcomePackOn();
+  if (!pack && !ft.on) return "";
+  const head = pack ? "Open a Free Pokémon Pack When You Join" : `+${ft.pct}% Bonus Cardbits on Your First Top-Up`;
+  const lines = [
+    pack ? (welcomeSignupOn() ? "Create Your Account, Join Our Emails and Text Alerts, Then Open One Free Pack. No Purchase Needed." : "Create Your Account and Open One Free Pack. No Purchase Needed.") : "",
+    pack && ft.on ? `Your First Top-Up Also Gets +${ft.pct}% Bonus Cardbits.` : "",
+  ].filter(Boolean).join(" ");
+  return `<div class="offer" role="note"><b>${esc(head)}</b>${lines ? `<span>${esc(lines)}</span>` : ""}</div>`;
 }
 const html = (s: string, status = 200, headers: Record<string, string> = {}) =>
   new Response(s, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...headers } });

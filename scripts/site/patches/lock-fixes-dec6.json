@@ -1,0 +1,12 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    pendingAction={action,id,amount};\n    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])",
+   "    pendingAction={action,id,amount};\n    /* SITE: Locked Cardbits (Dec 6 2026): before the first top-up, half of a sell-back waits until any top-up. */\n    const lockedPart=action==='buyback'&&window.CardbitTopupLock?.locked?.()?Math.floor(amount/2):0;\n    modal('<h2>'+esc(text[0])+'</h2><p>'+esc(text[1])+'</p>'+facts(action==='ship'?[['Copy',item.id],['Current Status',copyStatus(item)]]:lockedPart?[['Current Balance',money(balance)],['Credit',money(delta)],['Spendable Now',money(delta-lockedPart)],['Locked Until Your First Top-Up',money(lockedPart)],['Balance After',money(balance+delta-lockedPart)]]:[['Current Balance',money(balance)],[delta>0?'Credit':'Price',money(Math.abs(delta))],['Balance After',money(balance+delta)]])"
+  ],
+  [
+   "      message={buyback:'Buyback Complete. Your Cardbits Have Been Credited.',",
+   "      message={buyback:result.locked?'Buyback Complete. '+money(result.credited)+' Added Now, '+money(result.locked)+' Locked Until Your First Top-Up.':'Buyback Complete. Your Cardbits Have Been Credited.',"
+  ]
+ ]
+}

@@ -7,6 +7,7 @@ import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
+import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy, SiteCustomer } from "@prisma/client";
@@ -191,7 +192,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
-  const [owned, openings, wants, ledger, shipments, balance, progress, allPacks, buybackBonus, play, freeShip, passBonus] = await Promise.all([
+  const [owned, openings, wants, ledger, shipments, balance, progress, allPacks, buybackBonus, play, freeShip, passBonus, firstShip] = await Promise.all([
     db.siteCopy.findMany({ where: { ownerId: customer.id, status: { in: ["VAULTED", "SHIP_LOCKED", "SHIPPED"] } }, orderBy: { updatedAt: "desc" } }),
     db.siteOpening.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.siteWant.findMany({ where: { customerId: customer.id } }),
@@ -205,6 +206,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     playStateFor(db, customer.id),
     passFreeShip(db, customer.id),
     passBonusView(db, customer.id),
+    firstShipFree(db, customer.id).catch(() => null), // Free First Shipment after $25 spent (Dec 6 2026)
   ]);
   const [firstPack, guaranteeOf, welcomeIds, firstTopup] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]), firstTopupOffer(db, customer.id)]);
   // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -249,7 +251,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -619,10 +621,19 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
         const total = quotes.reduce((sum, q) => sum + q.offer, 0);
         if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
+        // Locked Cardbits (Dec 6 2026): an exchange is a card-for-card swap, so the sell-back pays for the single in full;
+        // only half of any Cardbits LEFT OVER after the single waits for the first top-up (it used to lock half of every
+        // sale first, which made the single fail "Add Cardbits" for members with no top-up yet).
         const lockX = !(await unlocked(tx, customer));
-        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:sell:${q.copy.id}`, lockX);
+        for (const q of quotes) await sellBackCopy(tx, customer.id, q, `${key}:sell:${q.copy.id}`, false);
         const bought = await buySingle(a.id, a.price, `${key}:buy`, "Exchange: purchased single");
-        result = { copyIds: ids, credited: total, copyId: bought.copyId, charged: bought.price, net: total - bought.price };
+        const net = total - bought.price;
+        const lockedX = lockX && net > 0 ? splitOffer(net).locked : 0;
+        if (lockedX) {
+          await applyLedger(tx, { customerId: customer.id, delta: -lockedX, kind: "BUYBACK", idempotencyKey: `${key}:lock`, ref: bought.copyId, note: `Exchange: ${lockedX} Locked Until First Top-Up` });
+          await tx.siteLockedBits.create({ data: { customerId: customer.id, bits: lockedX, source: "buyback", ref: bought.copyId, idempotencyKey: `${key}:lock` } });
+        }
+        result = { copyIds: ids, credited: total - lockedX, copyId: bought.copyId, charged: bought.price, net: net - lockedX, ...(lockedX ? { locked: lockedX } : {}) };
       } else if (a.action === "want-add" || a.action === "want-remove") {
         if (!a.id) throw new StoreError("invalid", "Choose a printing.", 400);
         if (a.action === "want-add")

@@ -207,6 +207,7 @@
         [['','All Cards'],['held','Held'],['shipping','Shipping Requested']];
       return page(nav('vault') + '<div class="cc-intro"><div>' + start('My Vault',detail) + '</div>' +
         (held().length ? action('ship-together','Select Cards to Ship','cb-secondary') : '') + '</div>' +
+        /* SITE */ (root.CardbitStore?.site && !opening && get().account?.firstShipFree ? (f => '<p class="cb-note cc-first-ship" role="note">' + icon('ship',16) + ' ' + (f.status === 'ready' ? 'Your First Shipment Ships Free. You’ve Spent $25 With Cardbit.' : 'Spend $' + (Math.ceil(Number(f.needCents) || 0) / 100).toFixed(2).replace(/\.00$/, '') + ' More on Cardbits or Pack Pass and Your First Shipment Ships Free.') + '</p>')(get().account.firstShipFree) : '') +
         (demo && !opening && scope!=='shipping' && /* SITE */ !root.CardbitStore?.site ? '<cardbit-vault-portfolio data-source="'+(root.CardbitStore?.site ? 'wallet' : 'shopper')+'"></cardbit-vault-portfolio>' : '') +
         (opening ? '<div class="cc-filter-note">' + esc(plural(opening.cards.filter(owns).length,'card')) + ' from This Opening' +
           (opening.cards.some(soldBack) ? ' · ' + esc(plural(opening.cards.filter(soldBack).length,'card')) + ' Sold Back ' + link('openings/' + enc(opening.id),'View Result','cb-textlink') : ' ') +

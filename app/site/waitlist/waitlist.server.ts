@@ -192,7 +192,7 @@ async function welcomePaid(tx: Tx, customerId: string, channel: "email" | "sms")
  * phone number confirms. Needs: a waitlist spot for this email, not claimed by another account, an open
  * account, and at least one credited (processor-confirmed) top-up. Idempotent.
  */
-export async function settleFounding(tx: Tx, customerId: string, opts: { topupId?: string | null; now?: Date } = {}) {
+export async function settleFounding(tx: Tx, customerId: string, opts: { topupId?: string | null; purchaseRef?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // One settle per account at a time (the top-up webhook and the backfill clock can both get here).
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-founding:${customerId}`}, 0))::text`;
@@ -207,10 +207,15 @@ export async function settleFounding(tx: Tx, customerId: string, opts: { topupId
   if (!customer.tags.includes(FOUNDING_TAG))
     await tx.siteCustomer.update({ where: { id: customerId }, data: { tags: { push: FOUNDING_TAG } } });
 
-  const topup = opts.topupId
-    ? await tx.siteTopup.findUnique({ where: { id: opts.topupId } })
-    : await tx.siteTopup.findFirst({ where: { customerId, status: "CREDITED" }, orderBy: { createdAt: "asc" } });
-  if (!topup || topup.customerId !== customerId || topup.status !== "CREDITED") return { credited: 0 };
+  // purchaseRef: a paid Pack Pass month acting as the first top-up (settlePassUnlocks, Dec 6 2026).
+  const topup = opts.purchaseRef ? { id: opts.purchaseRef }
+    : await (async () => {
+      const t = opts.topupId
+        ? await tx.siteTopup.findUnique({ where: { id: opts.topupId } })
+        : await tx.siteTopup.findFirst({ where: { customerId, status: "CREDITED" }, orderBy: { createdAt: "asc" } });
+      return t && t.customerId === customerId && t.status === "CREDITED" ? t : null;
+    })();
+  if (!topup) return { credited: 0 };
 
   let credited = 0;
   if (!row.emailBonusAt) {
