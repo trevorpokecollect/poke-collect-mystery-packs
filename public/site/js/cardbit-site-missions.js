@@ -6,9 +6,21 @@
   'use strict';
   // Top-Up Lock (Trevor, Dec 6 2026): one-time missions and badges are still earned before the first top-up; claiming
   // the reward waits for it (Daily and Weekly missions reset, so they stay claimable). The button says so and opens Buy Cardbits.
-  const claimBtn = (id, label, extra) => window.CardbitTopupLock?.locked()
-    ? '<button type="button" class="cb-secondary cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits title="Earned! Rewards Unlock With Your First Top-Up">Claim After Top-Up</button>'
+  // The server says so in /api/missions (topupLocked), so the button is right even before the store state loads.
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  const isLocked = () => !!(data && data.topupLocked) || !!window.CardbitTopupLock?.locked();
+  const claimBtn = (id, label, extra) => isLocked()
+    ? '<button type="button" class="cb-primary cbms-claim cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits aria-label="Top Up to Claim: Opens Buy Cardbits" title="Earned! This Reward Unlocks With Your First Top-Up">' + LOCK_SVG + '<span>Top Up to Claim</span></button>'
     : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
+  const lockNote = () => isLocked()
+    ? '<div class="cbms-lock-note">' + LOCK_SVG + '<span><b>Earned Rewards Unlock With Your First Top-Up.</b> Missions, badges and your Pokédex keep counting now. Daily and Weekly missions can be claimed any time.</span><button type="button" class="cb-primary cbms-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+    : '';
+  // Rewards and Pokédex pages don't load the Buy Cardbits window, so a Buy button there goes to /cardbits and opens it (cb_buy).
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-cb-buy-cardbits]');
+    if (!b || window.CardbitSiteAuth?.buy) return;
+    e.preventDefault(); location.assign('/cardbits?cb_buy=');
+  });
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -165,7 +177,7 @@
     }).join('') + '</div>';
     sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-missions">Missions &amp; Badges</h2><p class="cbr-muted">Missions Are Things You Do, Achievements Are Pokédex Goals, and Every One Earns a Badge for Your Collector Profile. They Never Change Spins, Giveaway Entries, the Leaderboard or Pack Odds.</p></div>' +
       '<div class="cbms-side"><p class="cbms-tally"><b>' + earned + '</b> of ' + ms.length + ' Badges</p>' + (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div></div>' +
-      tabs + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      tabs + lockNote() + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
       '<div class="cbms-panel" data-cat-panel="' + c.id + '">' + (c.id === 'badges' ? badgePanel() : missionPanel(c)) + '</div>';
   }
   const rank = m => (m.state === 'ready' ? 0 : m.state === 'open' ? 1 : 2);
@@ -177,7 +189,12 @@
     try {
       const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', id }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      if (!r.ok && j.code === 'topup_required') {
+        // Locked before the first top-up: show the locked buttons and open Buy Cardbits instead of a silent error.
+        if (data) data.topupLocked = true;
+        note = j.error || 'Mission and Badge Rewards Unlock With Your First Top-Up.';
+        (window.CardbitSiteAuth?.buy || (() => location.assign('/cardbits?cb_buy=')))();
+      } else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
       else {
         data = j;
         const res = j.result || {};
@@ -278,7 +295,7 @@
       '<ol class="dx-gens" aria-label="Registered by generation">' + gens + '</ol></section>';
 
     const caseHtml = '<section class="dx-sec" aria-labelledby="dx-case"><div class="dx-sec-head"><div><h2 id="dx-case">Badge Case</h2><p class="cbr-muted">Finish a collection or hit a milestone, then claim its badge. Badges show on your Collector Profile.</p></div>' +
-      (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' +
+      (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' + lockNote() +
       '<div class="bcase"><div class="bcase-row"><h3>Themed Collections</h3><ul class="bcase-grid">' + d.collections.map(c => caseSlot(mission('collection-' + c.id), c.badge)).join('') + '</ul></div>' +
       '<div class="bcase-row"><h3>Pokédex Milestones</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Pokédex').map(m => caseSlot(m)).join('') + '</ul></div>' +
       '<div class="bcase-row"><h3>Pokédex Regions</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Regions').map(m => caseSlot(m)).join('') + '</ul></div></div></section>';
