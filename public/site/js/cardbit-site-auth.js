@@ -258,6 +258,9 @@
   const lockedOf = f => Math.max(0, Number(f?.lockedBits) || 0);
   const firstTopupLine = (sub = 'Added to Any Amount Below') => { const f = firstTopup(); return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">' + sub + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span>' +
     (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>' : ''; };
+  const unlockNow = () => { const a = liveAcct(); if (!a?.topupLock && !a?.firstTopup) return { signup: 0, sell: 0 };
+    const f = a.firstTopup; return { signup: Math.max(0, Number(f?.signupBits) || 0), sell: Math.max(0, Number(f ? f.sellBackBits : a.topupLock?.sellBackBits) || 0) }; };
+  const liveAcct = () => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
@@ -359,11 +362,17 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     q('[data-cbs-pay-total]').textContent = ok ? (tax ? '$' + (total / 100).toFixed(2) : usd(total)) : '—';
     // First Top-Up Bonus (paid by the server at credit) is counted in You Get, like the classic window.
     const ft = ok ? firstTopupBonus(S.amount) : 0;
-    q('[data-cbs-bits]').textContent = ok ? num(bits + ft) : '—';
+    // A first top-up also unlocks the Cardbits waiting on the account (Trevor, Dec 6 2026: "$10 should say 1,700 and tell
+    // you why"): sign-up (or Founding) Cardbits and the locked half of Sell Backs. Only what this account really has locked.
+    const un = ok ? unlockNow() : { signup: 0, sell: 0 };
+    q('[data-cbs-bits]').textContent = ok ? num(bits + ft + un.signup + un.sell) : '—';
     const extra = ok ? bits - S.amount : 0;
-    const parts = [].concat(extra > 0 ? [num(extra) + ' Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : []);
+    const parts = [].concat(extra > 0 ? [num(extra) + ' Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : [],
+      un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Sell Back Cardbits Unlocked'] : []);
+    if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
     q('[data-cbs-opens]').innerHTML = !ok
       ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : S.pack && validCustom(S.amount) ? 'Enter ' + usd(coverFor(S.need)) + ' or More to Cover the Pack.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
+      : un.signup + un.sell > 0 ? '<em>' + parts.join(' + ') + '</em>'
       : (parts.length ? '<em>Includes ' + parts.join(' + ') + '</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
     const taxEl = q('[data-cbs-tax]');
     taxEl.hidden = !tax;
