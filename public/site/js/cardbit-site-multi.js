@@ -431,6 +431,7 @@
   const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
+  const autoKey = () => 'cardbit:welcome-spin-auto:' + (window.CardbitSiteSession?.id || '');
   // The banner's X hides the banner and stops the window opening by itself on this account (Dec 5 2026). The free pack
   // still waits under the account menu (Free Pack) until it's claimed.
   const hideKey = () => 'cardbit:welcome-hidden:' + (window.CardbitSiteSession?.id || '');
@@ -765,9 +766,14 @@
     if (hidden()) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
+    // At most once a day per account on this browser, however it was closed (Trevor, Dec 6 2026: it popped up too often
+    // when people didn't dismiss it). The banner button and the account menu's Free Pack still open it any time.
+    const today = new Date().toDateString();
+    try { if (!window.cardbitWelcomeRetest && localStorage.getItem(autoKey()) === today) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
     if (busyPage || buyLanding) return;
     if (document.querySelector('dialog[open], dialog.cbx')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
+    try { localStorage.setItem(autoKey(), today); } catch {}
     openSpin();
   }
   let autoArmed = false;
