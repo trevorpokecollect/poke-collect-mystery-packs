@@ -22,7 +22,7 @@ import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
 import { holidayForOpening } from "../promos/holiday.server";
-import { pickWelcomePack, welcomeBlock, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
+import { pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { liveEvent } from "../engage/events.server";
 
@@ -198,6 +198,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   ]);
   const [firstPack, guaranteeOf, welcomeIds] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[])]);
   const welcomeSet = new Set(welcomeIds);
+  const welcomeNeed = welcomePackOn() ? await welcomeNeeds(db, customer.id) : { email: false, sms: false };
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
   const shipmentOf = new Map<string, string>();
   for (const s of shipments) if (s.status !== "CANCELED") for (const i of s.items) shipmentOf.set(i.copyId, s.id);
@@ -233,7 +234,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, welcomePack: welcomeReady ? { ready: true } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -525,6 +526,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // Free Welcome Pack (Dec 5 2026, preview): one per person, a real draw from the named pack's live pool, price 0.
         const block = await welcomeBlock(tx, customer.id);
         if (block === "off") throw new StoreError("not_found", "This offer is unavailable.", 404);
+        if (block === "signup") throw new StoreError("welcome_signup", "Join Cardbit Email News and Text Alerts to Spin for Your Free Pack.", 403);
         if (block === "used") throw new StoreError("welcome_used", "You already opened your Welcome Pack.", 409);
         if (block === "connection") throw new StoreError("welcome_used", "A Welcome Pack was already opened on this internet connection. It’s one per person.", 409);
         // Trevor, Dec 5 2026: a random pack from the whole lineup, averaging about $10 of card value (pickWelcomePack).
