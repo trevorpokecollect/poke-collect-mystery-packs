@@ -134,7 +134,7 @@
       orbBox.classList.toggle('has-face', !!face);
     }
   }
-  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); } catch (err) { /* */ } } }, true);
+  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); localStorage.removeItem('cbMember'); } catch (err) { /* */ } } }, true);
   // Header Pack Pass button (phones only, CSS): replaces the account button there.
   function mountHeaderPass() {
     for (const nav of document.querySelectorAll('.cb-account')) {

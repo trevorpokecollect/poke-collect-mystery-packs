@@ -2,7 +2,7 @@
 :is(#cardbit-store,html) .cbm-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px 28px;align-items:center;padding:20px 22px;border:1px solid #1c363e;border-radius:16px;
   background:radial-gradient(700px 220px at 0% 0%,rgba(69,227,236,.12),transparent 70%),#0f1c20;color:#eef7f8}
 :is(#cardbit-store,html) .cbm-home-copy{display:flex;gap:14px;align-items:center}
-:is(#cardbit-store,html) .cbm-home h2{margin:0 0 4px;font:800 clamp(22px,2.6vw,28px)/1.1 var(--cb-display,"Cardbit Outfit",system-ui,sans-serif)}
+:is(#cardbit-store,html) .cbm-home h2{margin:0 0 4px;font:800 clamp(22px,2.6vw,28px)/1.1 var(--cb-display,"Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif)}
 :is(#cardbit-store,html) .cbm-home p{margin:0;color:#a9c0c4;font-size:15px;line-height:1.45}
 :is(#cardbit-store,html) .cbm-badge{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#45e3ec;color:#03262a;box-shadow:0 0 22px rgba(69,227,236,.35)}
 :is(#cardbit-store,html) .cbm-badge svg{width:26px;height:26px}
@@ -10,7 +10,7 @@
 :is(#cardbit-store,html) .cbm-row{display:flex;gap:10px;align-items:center;min-width:0}
 :is(#cardbit-store,html) .cbm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :is(#cardbit-store,html) .cbm-power{appearance:none;flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #2a4a52;background:#10232a;color:#eef7f8;
-  font:800 15px/1 var(--cb-display,"Cardbit Outfit",system-ui,sans-serif);cursor:pointer;white-space:nowrap}
+  font:800 15px/1 var(--cb-display,"Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif);cursor:pointer;white-space:nowrap}
 :is(#cardbit-store,html) .cbm-power.is-on{background:#45e3ec;border-color:#45e3ec;color:#03262a}
 :is(#cardbit-store,html) .cbm-dot{width:10px;height:10px;border-radius:50%;background:#55707a;box-shadow:inset 0 0 0 2px rgba(0,0,0,.2)}
 :is(#cardbit-store,html) .cbm-power.is-on .cbm-dot{background:#03262a}

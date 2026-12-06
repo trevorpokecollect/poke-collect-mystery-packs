@@ -6,7 +6,7 @@
 #cardbit-store .hiw-eq b,#cardbit-store .hiw-eq-result b,#cardbit-store .hiw-ladder b,#cardbit-store .hiw-xp b,#cardbit-store .hiw-streak b,
 #cardbit-store .hiw-mini-bits b,#cardbit-store .hiw-badges b,#cardbit-store .hiw-price,#cardbit-store .hiw-badge,#cardbit-store .hiw-vault-head b,
 #cardbit-store .hiw-panel-title,#cardbit-store .hiw-odds figcaption b,#cardbit-store .hiw-give-art b,#cardbit-store .hiw-loop-n,#cardbit-store .hiw-note>b {
-  font-family:var(--cb-display,'Cardbit Atkinson',system-ui,sans-serif); font-weight:800; letter-spacing:-.01em; }
+  font-family:var(--cb-display,'Cardbit Atkinson','Cardbit Atkinson Fallback',system-ui,sans-serif); font-weight:800; letter-spacing:-.01em; }
 #cardbit-store .hiw p { line-height:1.6; }
 #cardbit-store .hiw a:not([class]) { color:var(--hiw-cyan); }
 #cardbit-store .hiw strong { color:#fff; }

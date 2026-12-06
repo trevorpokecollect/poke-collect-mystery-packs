@@ -18,7 +18,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-head{text-align:center;margin:0 0 18px}
 #cardbit-store .cbx-emblem{display:block;margin:0 auto 10px;width:40px;height:40px;object-fit:contain}
 #cardbit-store .cbx .cbx-head .cb-kicker{justify-content:center;padding:0}
-#cardbit-store .cbx h2{font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800;font-size:26px;line-height:1.15;margin:6px 0 6px;color:var(--cb-text,#f6faf9)}
+#cardbit-store .cbx h2{font-family:var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);font-weight:800;font-size:26px;line-height:1.15;margin:6px 0 6px;color:var(--cb-text,#f6faf9)}
 #cardbit-store .cbx .cbx-sub{margin:0 auto;max-width:32ch;color:var(--cb-muted,#b6c4c5);font-size:14px;line-height:1.45}
 #cardbit-store .cbx .cbx-sub b{color:var(--cb-text,#f6faf9);overflow-wrap:anywhere}
 
@@ -45,8 +45,8 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx input:not([type=radio]):not([type=checkbox]),#cardbit-store .cbx select{display:block;box-sizing:border-box;width:100%;min-height:46px;margin-top:6px;padding:10px 12px;color:var(--cb-text,#f6faf9);
   background:#0d1416;border:1px solid #3b4a4e;border-radius:10px;font:inherit;font-size:16px}
 #cardbit-store .cbx input:focus-visible,#cardbit-store .cbx select:focus-visible{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:1px;border-color:transparent}
-#cardbit-store .cbx .cbx-code{text-align:center;font:800 26px/1 var(--cb-display,'Cardbit Outfit',sans-serif);letter-spacing:.35em;padding-left:.35em}
-#cardbit-store .cbx .cbx-wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;min-height:48px;font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800;font-size:16px}
+#cardbit-store .cbx .cbx-code{text-align:center;font:800 26px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);letter-spacing:.35em;padding-left:.35em}
+#cardbit-store .cbx .cbx-wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;min-height:48px;font-family:var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);font-weight:800;font-size:16px}
 #cardbit-store .cbx .cbx-wide:disabled{opacity:.75;cursor:progress}
 #cardbit-store .cbx-error{margin:4px 0 0;padding:9px 11px;border-radius:9px;background:#ff6b6b1a;border:1px solid #ff6b6b55;color:#ffb3b3;font-size:14px}
 #cardbit-store .cbx-error[hidden]{display:none}
@@ -67,14 +67,14 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-pack input{position:absolute;opacity:0;pointer-events:none}
 #cardbit-store .cbx-pack:has(input:checked){border-color:var(--cb-accent,#00e6e1);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 9%,#0f181b);box-shadow:0 0 0 3px color-mix(in srgb,var(--cb-accent,#00e6e1) 18%,transparent)}
 #cardbit-store .cbx-pack:has(input:focus-visible){outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
-#cardbit-store .cbx-pack-bits{display:flex;align-items:center;gap:6px;font:800 22px/1.1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-text,#f6faf9)}
+#cardbit-store .cbx-pack-bits{display:flex;align-items:center;gap:6px;font:800 22px/1.1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);color:var(--cb-text,#f6faf9)}
 #cardbit-store .cbx-pack-bits img{width:20px;height:22px;object-fit:contain}
 #cardbit-store .cbx-pack-math{font-size:12px;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbx-pack-bonus .cbx-pack-math{color:#ffb65c;font-weight:700}
-#cardbit-store .cbx-pack-price{margin-top:4px;font:800 15px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-gold,#73e6dc)}
+#cardbit-store .cbx-pack-price{margin-top:4px;font:800 15px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);color:var(--cb-gold,#73e6dc)}
 #cardbit-store .cbx-flag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);padding:2px 8px;border-radius:99px;background:#ffb65c;color:#1d1405;font:800 10px/1.5 var(--cb-sans,system-ui,sans-serif);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
 #cardbit-store .cbx-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:12px 0 2px;padding:11px 12px;border-radius:10px;background:#0d1416;border:1px solid #2b383c;font-size:14px;color:var(--cb-muted,#b6c4c5)}
-#cardbit-store .cbx-total b{color:var(--cb-text,#f6faf9);font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800}
+#cardbit-store .cbx-total b{color:var(--cb-text,#f6faf9);font-family:var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);font-weight:800}
 #cardbit-store .cbx-total small{display:block;font-size:12px}
 #cardbit-store .cbx-row{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
 
@@ -100,8 +100,8 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-custom label{margin:0;font-weight:700;color:#d4e0df}
 #cardbit-store .cbx-custom label small{font-weight:400;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbx-custom-in{display:flex;align-items:center;gap:6px;padding:0 12px;border:1.5px solid #34444a;border-radius:12px;background:#0f181b}
-#cardbit-store .cbx-custom-in span{font:800 20px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-muted,#b6c4c5)}
-#cardbit-store .cbx input#cbx-custom{flex:1;min-width:0;width:auto;margin:0;min-height:0;border:0;background:transparent;padding:12px 0;font:800 20px/1.1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-text,#f6faf9);box-shadow:none}
+#cardbit-store .cbx-custom-in span{font:800 20px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);color:var(--cb-muted,#b6c4c5)}
+#cardbit-store .cbx input#cbx-custom{flex:1;min-width:0;width:auto;margin:0;min-height:0;border:0;background:transparent;padding:12px 0;font:800 20px/1.1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);color:var(--cb-text,#f6faf9);box-shadow:none}
 #cardbit-store .cbx input#cbx-custom:focus,#cardbit-store .cbx input#cbx-custom:focus-visible{outline:none}
 #cardbit-store .cbx-custom-in:focus-within{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
 #cardbit-store .cbx-custom.is-on .cbx-custom-in{border-color:var(--cb-accent,#00e6e1);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 9%,#0f181b)}
@@ -110,7 +110,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-claim-opt{display:block;padding:12px 14px;border:1px solid #2b4448;border-radius:12px;background:#10201f}
 #cardbit-store .cbx .cbx-claim .cbx-claim-opt label:not(.cbx-sr),#cardbit-store .cbx .cbx-claim label.cbx-claim-opt{display:flex;margin:0;font-weight:400;gap:10px;align-items:flex-start;cursor:pointer;font-size:14px;line-height:1.35;color:#c9d6d6}
 #cardbit-store .cbx-claim-opt input[type=checkbox]{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#00e6e1}
-#cardbit-store .cbx-claim-opt b{display:block;margin-bottom:2px;font:800 15px/1.2 var(--cb-display,'Cardbit Outfit',sans-serif);color:#fff}
+#cardbit-store .cbx-claim-opt b{display:block;margin-bottom:2px;font:800 15px/1.2 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);color:#fff}
 #cardbit-store .cbx-claim-opt em{margin-left:6px;font-style:normal;color:#00e6e1}
 #cardbit-store .cbx-claim-sms input[type=tel]{width:100%;margin-top:10px;min-height:44px}
 #cardbit-store .cbx-claim-sms .cbx-fine{margin:8px 0 0;font-size:11.5px}
@@ -125,7 +125,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbs-icon{position:absolute;left:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbs-icon:hover{color:var(--cb-text,#f6faf9);background:#ffffff0f}
 #cardbit-store .cbs-method{position:relative}
-#cardbit-store .cbs-method-btn{display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px 8px 14px;border:1px solid #2f3f44;border-radius:12px;background:#0f181b;color:var(--cb-text,#f6faf9);font:800 16px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
+#cardbit-store .cbs-method-btn{display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px 8px 14px;border:1px solid #2f3f44;border-radius:12px;background:#0f181b;color:var(--cb-text,#f6faf9);font:800 16px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);cursor:pointer}
 #cardbit-store .cbs-method-btn:hover{border-color:#4a5f66}
 #cardbit-store .cbs-method-btn[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 #cardbit-store .cbs-method-btn:focus-visible,#cardbit-store .cbs-menu button:focus-visible,#cardbit-store .cbs-menu a:focus-visible{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
@@ -138,11 +138,11 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbs-menu [aria-selected=true] svg:last-child{color:var(--cb-accent,#00e6e1)}
 #cardbit-store .cbs-bal{margin:0;text-align:center;font-size:13px;color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbs-bal b{color:var(--cb-text,#f6faf9)}
-#cardbit-store .cbs-amount{display:block;width:100%;margin:6px 0 0;padding:0;border:0;background:none;color:var(--cb-text,#f6faf9);font:800 52px/1.05 var(--cb-display,'Cardbit Outfit',sans-serif);text-align:center;letter-spacing:-.01em;cursor:default;font-variant-numeric:tabular-nums}
+#cardbit-store .cbs-amount{display:block;width:100%;margin:6px 0 0;padding:0;border:0;background:none;color:var(--cb-text,#f6faf9);font:800 52px/1.05 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);text-align:center;letter-spacing:-.01em;cursor:default;font-variant-numeric:tabular-nums}
 #cardbit-store .cbs-is-card .cbs-amount{cursor:pointer}
 #cardbit-store .cbs-amount.is-bad{color:#8fa0a3}
 #cardbit-store .cbs-sum{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin:4px 0 0;font-size:15px;color:var(--cb-muted,#b6c4c5)}
-#cardbit-store .cbs-sum b{color:var(--cb-text,#f6faf9);font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800}
+#cardbit-store .cbs-sum b{color:var(--cb-text,#f6faf9);font-family:var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);font-weight:800}
 #cardbit-store .cbs-get{display:inline-flex;align-items:center;gap:6px}
 #cardbit-store .cbs-get img{width:18px;height:20px;object-fit:contain}
 #cardbit-store .cbs-opens{min-height:20px;margin:6px 0 0;text-align:center;font-size:13px;color:var(--cb-gold,#73e6dc)}
@@ -164,14 +164,14 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbs-promo-form .cb-secondary{flex:none;min-height:44px;padding:0 16px}
 #cardbit-store .cbs-promo-err{margin:0;padding:0 14px 10px;font-size:13px;color:#ffb3b3}
 #cardbit-store .cbs-presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:12px 0 0;padding:4px;border-radius:12px;background:#0b1113;border:1px solid #222f33}
-#cardbit-store .cbs-presets button{position:relative;min-height:42px;padding:0 2px;border:1px solid transparent;border-radius:9px;background:none;color:#c6d3d4;font:800 15px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer;white-space:nowrap}
+#cardbit-store .cbs-presets button{position:relative;min-height:42px;padding:0 2px;border:1px solid transparent;border-radius:9px;background:none;color:#c6d3d4;font:800 15px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);cursor:pointer;white-space:nowrap}
 #cardbit-store .cbs-presets button small{position:absolute;top:-7px;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:#ffb65c;color:#17213b;font-size:9px;font-weight:800;line-height:1.3}
 #cardbit-store .cbs-presets button:hover{color:var(--cb-text,#f6faf9)}
 #cardbit-store .cbs-presets button.is-on{background:#1d2a2e;border-color:#3e555c;color:var(--cb-text,#f6faf9)}
 #cardbit-store .cbs-presets button:focus-visible,#cardbit-store .cbs-keypad button:focus-visible{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:1px}
 #cardbit-store .cbs-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:8px 0 0}
 #cardbit-store .cbs-keypad[hidden]{display:none}
-#cardbit-store .cbs-keypad button{min-height:50px;border:0;border-radius:12px;background:none;color:var(--cb-text,#f6faf9);font:800 26px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#cardbit-store .cbs-keypad button{min-height:50px;border:0;border-radius:12px;background:none;color:var(--cb-text,#f6faf9);font:800 26px/1 var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #cardbit-store .cbs-keypad button:hover{background:#ffffff08}
 #cardbit-store .cbs-keypad button:active{background:#ffffff14}
 #cardbit-store .cbs-keypad .cbs-done{visibility:hidden;font-size:15px;color:var(--cb-accent,#00e6e1)}
