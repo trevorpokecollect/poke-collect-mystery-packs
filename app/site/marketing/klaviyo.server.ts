@@ -8,6 +8,7 @@
 // Only customers who currently have marketing consent get events. Transactional email stays on Resend.
 
 import { createHash } from "node:crypto";
+import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 
@@ -139,7 +140,7 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 100) {
     if (emailOn(m) && !c.closedAt)
       subEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } } } });
     else if (m.emailOptOutAt || c.closedAt) unsubEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } } } });
-    if (cfg.smsListId && m.smsPhone) {
+    if (cfg.smsListId && m.smsPhone && !isTestPhone(m.smsPhone)) {
       const phone = { ...base, phone_number: m.smsPhone };
       if (smsOn(m) && !c.closedAt)
         subSms.push({ type: "profile", attributes: { ...phone, subscriptions: { sms: { marketing: { consent: "SUBSCRIBED" } } } } });

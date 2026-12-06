@@ -23,6 +23,11 @@ export function isTestEmail(email: string | null | undefined, env: NodeJS.Proces
   return STAFF_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith("." + d));
 }
 
+
+/** Reserved fictional numbers (NANP 555-0100 to 555-0199, any area code). Nobody can get a text there, so
+ *  they are for testing (Trevor, Dec 5 2026: test the free pack without a spare phone) and never go to Klaviyo. */
+export const isTestPhone = (e164: string | null | undefined) => /^\+1[2-9]\d{2}55501\d{2}$/.test(e164 ?? "");
+
 const where = (env: NodeJS.ProcessEnv) => ({
   OR: [
     { email: { in: [...testEmails(env)] } },
