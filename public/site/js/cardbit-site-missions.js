@@ -217,6 +217,58 @@
     rerender(note);
   }
 
+
+  // ---- /rewards: Collector Milestones (Trevor, Dec 6 2026) ----
+  // One-time rewards for lifetime paid on Cardbit (top-ups + Pack Pass, refunds don't count): Bonus Cardbits, a
+  // Top-Up Boost, Free Shipments and Collector Rings. Data: /api/missions .milestones (app/site/promos/milestones.server.ts).
+  const usd = c => '$' + (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  function msRow(m, act) {
+    const icon = m.ring ? '<img src="/site/img/pass/rings/' + esc(m.ring) + '.svg" alt="" width="44" height="44" loading="lazy" decoding="async">' : '<span class="cbml-glyph cbml-' + esc(m.reward) + '" aria-hidden="true">' + (m.reward === 'bits' ? '+' : m.reward === 'boost' ? '%' : '✉') + '</span>';
+    return '<li class="cbml-step' + (act ? ' is-ready' : '') + '"><span class="cbml-icon">' + icon + '</span><div><b>' + esc(usd(m.cents)) + ' Paid</b><span>' + esc(m.title) + '</span></div>' +
+      (act ? '<button type="button" class="cb-primary cbml-claim" data-ms-claim="' + m.cents + '">Claim</button>' : '<span class="cbml-lock">Locked</span>') + '</li>';
+  }
+  function renderMilestones(el, note) {
+    const ms = data && data.milestones;
+    if (!ms) { el.hidden = true; return; }
+    el.hidden = false;
+    const next = ms.next;
+    const from = !next || next.cents <= 2500 ? 0 : next.cents - (next.cents <= 10000 ? 2500 : 5000); // the step before it
+    const pct = next ? Math.max(2, Math.min(100, Math.round(((ms.paidCents - from) / (next.cents - from)) * 100))) : 100;
+    const chips = [
+      ms.boostReady ? '<span class="cbml-chip">Top-Up Boost Ready: +' + ms.boostReady.pct + '% on Your Next Top-Up (Up to ' + fmt(ms.boostReady.maxBits) + ')</span>' : '',
+      ms.shipCredits ? '<span class="cbml-chip">' + ms.shipCredits + ' Free Shipment' + (ms.shipCredits > 1 ? 's' : '') + ' Waiting</span>' : '',
+    ].join('');
+    const ready = ms.ready.length ? '<h3>Ready to Claim</h3><ul class="cbml-list">' + ms.ready.map(m => msRow(m, true)).join('') + '</ul>' + (ms.ready.length > 1 ? '<button type="button" class="cb-primary cbml-all" data-ms-claim="all">Claim All (' + ms.ready.length + ')</button>' : '') : '';
+    const ahead = [next, ...(ms.upcoming || [])].filter(Boolean);
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-milestones">Collector Milestones</h2><p class="cbr-muted">One-Time Rewards for What You Pay on Cardbit (Top-Ups and ' + esc((window.cardbitPlan && window.cardbitPlan.name) || 'Pack Pass') + '). Each One Unlocks Once.</p></div>' +
+      '<div class="cbms-side"><p class="cbms-tally"><b>' + esc(usd(ms.paidCents)) + '</b> Paid So Far</p></div></div>' +
+      (next ? '<div class="cbml-next"><p><b>' + esc(usd(next.needCents)) + ' More</b> Unlocks ' + esc(next.title) + '</p><div class="cbms-bar" role="progressbar" aria-label="Progress to the ' + esc(usd(next.cents)) + ' milestone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
+        '<button type="button" class="cb-secondary cbml-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>' : '') +
+      (chips ? '<p class="cbml-chips">' + chips + '</p>' : '') + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' + ready +
+      (ahead.length ? '<h3>Coming Up</h3><ul class="cbml-list">' + ahead.map(m => msRow(m, false)).join('') + '</ul>' : '') +
+      '<p class="cbr-muted cbml-fine">Free Play, Sell Back Cardbits and Gift Cards Don’t Count. A Refund or Chargeback Takes Back Bonus Cardbits From Milestones It Drops You Below. Top-Up Boost Adds 10% of the Cardbits You Buy, Up to 150 Bonus Cardbits. Free Shipments Never Expire. <a href="/policies#milestones">Details</a></p>';
+  }
+  async function claimMilestone(cents, rerender) {
+    if (busy) return;
+    busy = true;
+    let note = '';
+    try {
+      const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'milestone', ...(cents === 'all' ? {} : { cents: Number(cents) }) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      else {
+        data.milestones = j.milestones;
+        const got = (j.milestoneClaim && j.milestoneClaim.claimed) || [];
+        note = got.length ? 'Claimed: ' + got.map(m => m.title).join(', ') : 'Already Claimed.';
+        if (j.milestoneClaim && j.milestoneClaim.bits) document.querySelectorAll('[data-wallet-balance]').forEach(n => { n.textContent = fmt(j.milestoneClaim.balance); });
+        if (got.length) window.CardbitUnlocks?.celebrate({ kind: 'mission', title: got.length > 1 ? got.length + ' Collector Milestones' : 'Collector Milestone: ' + got[0].title, badge: null });
+        window.CardbitBell?.refresh?.();
+      }
+    } catch (e) { note = 'Something Went Wrong. Try Again.'; }
+    busy = false;
+    rerender(note);
+  }
+
   // ---- /rewards: Invite Friends (F6) ----
   async function mountInvite(after) {
     let v;
@@ -351,11 +403,12 @@
   const VIEWS = [
     { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins' },
     { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions' },
+    { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones' },
     { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize' },
     { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite' },
     { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]' },
   ];
-  const HASH_VIEW = { spins: 'spins', missions: 'missions', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
   let viewRoot = null, viewBar = null;
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -373,7 +426,7 @@
     const ready = data ? CATS.slice(0, 2).reduce((n, c) => n + catCounts(c).ready, 0) : 0;
     const keep = document.activeElement && viewBar.contains(document.activeElement) ? document.activeElement.dataset.view : null;
     viewBar.innerHTML = VIEWS.filter(v => viewRoot.querySelector('[data-rw-sec="' + v.id + '"]')).map(v => {
-      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : 0;
+      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : 0;
       const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
       const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '>' + name + tag + '</button>';
@@ -467,6 +520,12 @@
     try { await load(); } catch (e) { sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">We Couldn’t Load Missions. Refresh to Try Again.</p>'; return; }
     cat = loadCat();
     const draw = note => { renderRewards(sec, note); paintViews(); };
+    // Collector Milestones: its own section after Missions (hidden when switched off).
+    let msSec = document.getElementById('milestones');
+    if (!msSec) { msSec = document.createElement('section'); msSec.id = 'milestones'; msSec.className = 'cbr-card cbms cbml'; msSec.setAttribute('aria-labelledby', 'rw-milestones'); sec.after(msSec); }
+    const drawMs = note => { renderMilestones(msSec, note); paintViews(); };
+    drawMs();
+    msSec.addEventListener('click', e => { const b = e.target.closest('[data-ms-claim]'); if (b) claimMilestone(b.dataset.msClaim, drawMs); });
     draw();
     paintViews();
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
@@ -491,7 +550,7 @@
   const refresh = () => {
     const sec = document.getElementById('missions');
     if (!data || !sec) return Promise.resolve();
-    return load().then(() => { renderRewards(sec, ''); paintViews(); }).catch(() => {});
+    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); paintViews(); }).catch(() => {});
   };
   window.CardbitMissions = { reload: () => load(), refresh };
   // A Claim on an unlock toast: reload so the list shows it as earned.

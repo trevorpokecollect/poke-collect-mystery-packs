@@ -1,5 +1,5 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
-// GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. GET ?first=1 -> Everything Unlocked window. POST {action:"claim", id} claims a finished mission once.
+// GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. GET ?first=1 -> Everything Unlocked window. POST {action:"claim", id} claims a finished mission once. POST {action:"milestone", cents?} claims Collector Milestones.
 import { lockedResponse, unlocked } from "../site/promos/unlock.server";
 import { isPeriodMission } from "../site/engage/periodic.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
@@ -12,6 +12,7 @@ import { ensureSlug } from "../site/engage/profiles.server";
 import { dexSummary } from "../site/engage/dex.server";
 import { unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
+import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -26,7 +27,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // ?first=1: the "Everything Unlocked" window after the first top-up (Dec 6 2026), app/site/promos/unlocked-window.server.ts.
   if (q.get("first") === "1") return json(await unlockedWindowView(db, customer));
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
-  return json({ ...(await missionsView(db, customer.id)), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
+  // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
+  return json({ ...(await missionsView(db, customer.id)), milestones: await milestoneView(db, customer.id).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -36,7 +38,20 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown } | null;
+  // Collector Milestones (Dec 6 2026): {action:"milestone", cents} claims one reached step; no cents claims all of them.
+  // Paid-only by design (lifetime paid), so the first-top-up lock never applies.
+  if (input?.action === "milestone") {
+    const cents = input.cents == null ? null : Number(input.cents);
+    if (cents !== null && !Number.isSafeInteger(cents)) return json({ error: "Pick a Milestone." }, 400);
+    try {
+      const claim = await claimMilestones(db, customer.id, cents);
+      return json({ milestoneClaim: { claimed: claim.claimed, bits: claim.bits, balance: claim.balance }, milestones: await milestoneView(db, customer.id) });
+    } catch (e) {
+      if (e instanceof MilestoneError) return json({ error: e.message, code: e.code }, e.code === "off" ? 404 : 409);
+      throw e;
+    }
+  }
   if (input?.action !== "claim" || typeof input.id !== "string") return json({ error: "Unknown action." }, 400);
   // One-time missions and badges wait for the first top-up; Daily and Weekly missions reset, so they stay claimable.
   if (!isPeriodMission(input.id)) { const lock = await lockedResponse(db, customer, "Mission and Badge Rewards"); if (lock) return json(lock.body, lock.status); }

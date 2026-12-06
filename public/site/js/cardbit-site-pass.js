@@ -320,9 +320,11 @@
     const tiles = [
       { key: 'default', name: 'Default', tag: tier ? TIER_NAME[tier] + ' Frame' : 'Automatic', unlocked: true },
       { key: 'none', name: 'No Ring', tag: 'Free', unlocked: true },
-      ...rg.rings.filter((r) => !r.animated).map((r) => ({ key: r.id, name: r.name, tag: 'Free', unlocked: r.unlocked })),
+      ...rg.rings.filter((r) => !r.animated && !r.collector).map((r) => ({ key: r.id, name: r.name, tag: 'Free', unlocked: r.unlocked })),
     ];
-    const passTiles = rg.rings.filter((r) => r.animated).map((r) => ({ key: r.id, name: r.name, tag: TIER_NAME[r.tier] + (r.tier === 'ultimate' ? '' : '+'), unlocked: r.unlocked, how: r.how, tier: r.tier }));
+    const passTiles = rg.rings.filter((r) => r.animated && !r.collector).map((r) => ({ key: r.id, name: r.name, tag: TIER_NAME[r.tier] + (r.tier === 'ultimate' ? '' : '+'), unlocked: r.unlocked, how: r.how, tier: r.tier }));
+    // Collector Rings (Dec 6 2026): claimed from Collector Milestones, kept for good.
+    const collectorTiles = rg.rings.filter((r) => r.collector).map((r) => ({ key: r.id, name: r.name, tag: r.collector + ' Milestone', unlocked: r.unlocked, how: r.how, collector: true }));
     const frameTiles = rg.frames.map((f) => ({ key: f.id, name: f.name, tag: TIER_NAME[f.id], unlocked: f.unlocked, how: f.how, tier: f.id }));
     if (ringPv.key === undefined) ringPv.key = savedKey;
     const tileHtml = (t) => '<button type="button" class="cbp-ring' + (t.unlocked ? '' : ' is-locked') + (t.tier === 'ultimate' ? ' is-ult' : '') + '" data-ring="' + esc(t.key) + '" aria-pressed="' + (t.key === savedKey) + '"' +
@@ -335,6 +337,7 @@
       '<div class="cbp-ring-pv"><span class="cbp-ring-big" aria-hidden="true"></span><div><p class="cbp-ring-pv-title"></p><p class="cbp-ring-status" role="status" aria-live="polite"></p></div></div>' +
       '<h4>Free Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Free rings">' + tiles.map(tileHtml).join('') + '</div>' +
       '<h4>Animated ' + esc(p.name) + ' Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Animated rings">' + passTiles.map(tileHtml).join('') + '</div>' +
+      (collectorTiles.length ? '<h4>Collector Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Collector rings">' + collectorTiles.map(tileHtml).join('') + '</div>' : '') +
       '<h4>Member Frames</h4><div class="cbp-ring-grid" role="group" aria-label="Member frames">' + frameTiles.map(tileHtml).join('') + '</div>' +
       (all ? '' : '<p class="cbp-note">' + esc(p.name) + ' Plus Unlocks 3 Animated Rings, Pro Unlocks 6, and Ultimate Unlocks All 8.</p><a class="cb-primary cbp-join" href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>');
     const big = box.querySelector('.cbp-ring-big');
@@ -343,7 +346,7 @@
       n.className = 'cbp-ring-status' + (kind ? ' is-' + kind : '');
       n.innerHTML = (kind === 'ok' ? CHECK_SVG : kind === 'lock' ? LOCK_SVG : '') + '<span>' + esc(text) + '</span>' + (join ? ' <a href="' + esc(p.path) + '">See ' + esc(p.name) + '</a>' : '');
     };
-    const byKey = new Map([...tiles, ...passTiles, ...frameTiles].map((t) => [t.key, t]));
+    const byKey = new Map([...tiles, ...passTiles, ...collectorTiles, ...frameTiles].map((t) => [t.key, t]));
     const preview = (k) => {
       ringPv.key = k;
       const t = byKey.get(k) || byKey.get('default');
@@ -356,7 +359,7 @@
       const b = e.target.closest('[data-ring]'); if (!b || !box.contains(b)) return;
       const t = byKey.get(b.dataset.ring); if (!t) return;
       preview(t.key);
-      if (!t.unlocked) { say('Preview Only. ' + (t.how || ''), 'lock', true); return; }
+      if (!t.unlocked) { say('Preview Only. ' + (t.how || ''), 'lock', !t.collector); return; }
       if (t.key === savedKey) { say('You’re Already Wearing ' + t.name + '.', 'ok'); return; }
       saveRing(root, data, t, b);
     };

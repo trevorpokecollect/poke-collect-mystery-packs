@@ -188,9 +188,32 @@ const PASS = {
   },
 };
 
+/* ---------- Collector Rings (Collector Milestones, Dec 6 2026: $25 / $100 / $250 / $500 / $1,000 paid) ---------- */
+// Metal bands with four studs; the higher ones get a moving shine. Ids: collector-<metal>.
+const metal = (id, label, stops, stud, opts = {}) => (small) => {
+  const { mid, w } = band(small ? 15 : 10);
+  const C = 2 * Math.PI * mid;
+  const g = `${id}-m`;
+  const studs = [0, 90, 180, 270].map((d) => { const [x, y] = at(d - 90, mid); return `<rect x="${f(x - (small ? 6 : 5))}" y="${f(y - (small ? 6 : 5))}" width="${small ? 12 : 10}" height="${small ? 12 : 10}" rx="2" transform="rotate(45 ${f(x)} ${f(y)})" fill="${stud}" stroke="${NAVY}" stroke-width="1.6"/>`; }).join("");
+  const shine = opts.shine ? `<g class="sh">${circle(mid, "#FFFFFF", w - 3, `stroke-dasharray="${f(C * 0.05)} ${f(C * 0.95)}" opacity=".8"`)}</g>` : "";
+  const halo = opts.halo ? circle(mid, opts.halo, w + 8, `class="halo" opacity=".25" filter="url(#${id}-g)"`) : "";
+  const spin = opts.spin ? `<g class="sp">${circle(mid, `url(#${g})`, w)}</g>` : circle(mid, `url(#${g})`, w);
+  const style = (opts.shine ? `.sh{animation:spin 3.2s linear infinite;${SPIN}}` : "") + (opts.spin ? `.sp{animation:spin 5s linear infinite;${SPIN}}` : "") +
+    (opts.halo ? `.halo{animation:halo 2.4s ease-in-out infinite}@keyframes halo{0%,100%{opacity:.15}50%{opacity:.55}}` : "") + (opts.shine || opts.spin ? "@keyframes spin{to{transform:rotate(360deg)}}" : "");
+  const defs = `<linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>` + (opts.halo ? glow(`${id}-g`, 4) : "");
+  return svg(id, label, halo + circle(mid + w / 2 + 1, NAVY, 2.4) + spin + circle(r + 0.6, NAVY, 2.4) + shine + (small ? "" : studs), style, defs);
+};
+const COLLECTOR = {
+  "collector-bronze": { name: "Bronze Collector", make: metal("collector-bronze", "Bronze Collector ring", [[0, "#F2B27A"], [0.5, "#B8692F"], [1, "#7A3F17"]], "#F7C99B") },
+  "collector-silver": { name: "Silver Collector", make: metal("collector-silver", "Silver Collector ring", [[0, "#FFFFFF"], [0.5, "#B9C3D1"], [1, "#6E7A8C"]], "#EEF2F7") },
+  "collector-gold": { name: "Gold Collector", make: metal("collector-gold", "Gold Collector ring", [[0, "#FFF1B8"], [0.45, "#FFC94D"], [1, "#B5791A"]], "#FFF4C9", { shine: true }) },
+  "collector-cobalt": { name: "Cobalt Collector", make: metal("collector-cobalt", "Cobalt Collector ring", [[0, "#9FB0FF"], [0.5, "#4057F5"], [1, "#1B2A8C"]], "#2EE6F0", { shine: true, halo: "#4057F5" }) },
+  "collector-prism": { name: "Prism Collector", make: metal("collector-prism", "Prism Collector ring", [[0, "#7DF3EA"], [0.33, "#B98CFF"], [0.66, "#FF6FD8"], [1, "#FFE07A"]], "#FFFFFF", { shine: true, spin: true, halo: "#B98CFF" }) },
+};
+
 mkdirSync(OUT, { recursive: true });
-for (const [id, ring] of Object.entries({ ...FREE, ...PASS })) {
+for (const [id, ring] of Object.entries({ ...FREE, ...PASS, ...COLLECTOR })) {
   writeFileSync(`${OUT}/${id}.svg`, ring.make(false));
   writeFileSync(`${OUT}/${id}-sm.svg`, ring.make(true));
 }
-console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length} rings to ${OUT}`);
+console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length + Object.keys(COLLECTOR).length} rings to ${OUT}`);

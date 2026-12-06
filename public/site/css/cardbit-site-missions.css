@@ -266,7 +266,8 @@
 #cardbit-store [data-rw-view="missions"]>[data-rw-sec]:not([data-rw-sec="missions"]),
 #cardbit-store [data-rw-view="look"]>[data-rw-sec]:not([data-rw-sec="look"]),
 #cardbit-store [data-rw-view="invite"]>[data-rw-sec]:not([data-rw-sec="invite"]),
-#cardbit-store [data-rw-view="xp"]>[data-rw-sec]:not([data-rw-sec="xp"]) { display:none !important; }
+#cardbit-store [data-rw-view="xp"]>[data-rw-sec]:not([data-rw-sec="xp"]),
+#cardbit-store [data-rw-view="milestones"]>[data-rw-sec]:not([data-rw-sec="milestones"]) { display:none !important; }
 #cardbit-store [data-rw-view]>[data-rw-sec] { scroll-margin-top:84px; }
 #cardbit-store .cbrv-bar { display:flex; gap:6px; margin:18px 0 16px; padding:5px; border:1px solid #2b4448; border-radius:14px; background:#0d1618; overflow-x:auto; scrollbar-width:none; scroll-margin-top:84px; }
 #cardbit-store .cbrv-bar::-webkit-scrollbar { display:none; }
@@ -304,3 +305,26 @@
 .cbms-lock-note > span { flex:1 1 220px; }
 .cbms-lock-note b { color:#ffb65c; }
 .cbms-lock-buy { min-height:36px; padding:8px 14px; }
+
+/* Collector Milestones (Dec 6 2026): one-time rewards for lifetime paid. */
+.cbml h3 { margin:18px 0 8px; font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#d7e3e4; }
+.cbml-next { display:grid; grid-template-columns:1fr auto; gap:6px 14px; align-items:center; margin:12px 0 4px; padding:14px 16px; border:1px solid #2b3d42; border-radius:14px; background:#0b1719; }
+.cbml-next p { margin:0; color:#e8f4f3; }
+.cbml-next p b { color:var(--ms-apricot); }
+.cbml-next .cbms-bar { grid-column:1; margin:0; }
+.cbml-next .cbml-buy { grid-column:2; grid-row:1 / span 2; }
+.cbml-chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; }
+.cbml-chip { padding:6px 10px; border-radius:99px; background:rgba(46,230,240,.12); border:1px solid rgba(46,230,240,.4); color:#bff7fa; font:700 13px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbml-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.cbml-step { display:grid; grid-template-columns:48px 1fr auto; gap:12px; align-items:center; padding:10px 12px; border:1px solid #22343a; border-radius:12px; background:#0b1719; }
+.cbml-step.is-ready { border-color:var(--ms-apricot); box-shadow:0 0 0 1px rgba(255,182,92,.35) inset; }
+.cbml-step b { display:block; font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#fff; }
+.cbml-step span { color:var(--ms-muted); font-size:14px; }
+.cbml-icon { display:grid; place-items:center; width:48px; height:48px; }
+.cbml-icon img { width:48px; height:48px; }
+.cbml-glyph { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:#13262b; border:2px solid #2b3d42; color:var(--ms-cyan); font:800 18px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbml-glyph.cbml-bits { color:var(--ms-apricot); }
+.cbml-lock { color:var(--ms-muted); font:700 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbml-all { margin-top:10px; }
+.cbml-fine { margin-top:14px; font-size:13px; }
+@media (max-width:560px) { .cbml-next { grid-template-columns:1fr; } .cbml-next .cbml-buy { grid-column:1; grid-row:auto; justify-self:start; } .cbml-step { grid-template-columns:40px 1fr auto; gap:10px; } }

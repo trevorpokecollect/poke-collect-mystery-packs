@@ -13,6 +13,7 @@ import { clawUnlocks, settlePassUnlocks } from "../promos/unlock.server";
 import type { Prisma, PrismaClient, SiteSubscription } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { reclaimVaultCards } from "../payments/reclaim.server";
+import { clawMilestones } from "../promos/milestones.server";
 import { PLAN } from "./plan-brand";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -210,6 +211,7 @@ export async function reverseSubscriptionPayment(db: PrismaClient, paymentId: st
     const owed = want - taken - recovered;
     await tx.siteSubscriptionPayment.update({ where: { id: p.id }, data: { status: kind === "REFUND" ? "REFUNDED" : "CHARGEBACK", clawedBits: { increment: taken + recovered }, owedBits: { increment: owed } } });
     await clawUnlocks(tx, { id: p.id, customerId: p.customerId }, kind); // what this month released as the first purchase
+    await clawMilestones(tx, p.customerId, p.id, kind); // Collector Milestones lifetime paid dropped (Dec 6 2026)
     if (kind === "CHARGEBACK") {
       await tx.siteCustomer.update({ where: { id: p.customerId }, data: { frozenAt: new Date() } });
       await tx.siteSubscription.update({ where: { id: p.subscriptionId }, data: { status: "CANCELED", canceledAt: new Date(), cancelReason: "chargeback" } });

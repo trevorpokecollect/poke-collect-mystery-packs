@@ -13,7 +13,7 @@ import { PLAN } from "./plan-brand";
 import { PASS_FRAME_SM_URLS, PASS_FRAME_URLS, isPassTier, type PassTierId } from "./pass-icons";
 
 export type RingId = string;
-type Ring = { id: string; name: string; animated: boolean; tier: PassTierId | null };
+type Ring = { id: string; name: string; animated: boolean; tier: PassTierId | null; collector?: string };
 export const RINGS: Ring[] = [
   { id: "cobalt", name: "Cobalt", animated: false, tier: null },
   { id: "apricot", name: "Apricot", animated: false, tier: null },
@@ -31,6 +31,13 @@ export const RINGS: Ring[] = [
   { id: "ember", name: "Ember", animated: true, tier: "pro" },
   { id: "nova", name: "Nova", animated: true, tier: "ultimate" },
   { id: "galaxy", name: "Galaxy", animated: true, tier: "ultimate" },
+  // Collector Rings (Dec 6 2026): claimed from Collector Milestones (app/site/promos/milestones.server.ts) at $25, $100,
+  // $250, $500 and $1,000 of lifetime paid. Kept for good once claimed, with or without a plan.
+  { id: "collector-bronze", name: "Bronze Collector", animated: false, tier: null, collector: "$25" },
+  { id: "collector-silver", name: "Silver Collector", animated: false, tier: null, collector: "$100" },
+  { id: "collector-gold", name: "Gold Collector", animated: true, tier: null, collector: "$250" },
+  { id: "collector-cobalt", name: "Cobalt Collector", animated: true, tier: null, collector: "$500" },
+  { id: "collector-prism", name: "Prism Collector", animated: true, tier: null, collector: "$1,000" },
 ];
 const BY_ID = new Map(RINGS.map((r) => [r.id, r]));
 const RANK: Record<PassTierId, number> = { plus: 1, pro: 2, ultimate: 3 };
@@ -44,10 +51,16 @@ export const RING_NAMES: Record<string, string> = Object.fromEntries(RINGS.map((
 /** Anything a collector may save: a ring id, a plan frame id, or "none". null means the default. */
 export const isRingChoice = (v: unknown): v is string => v === "none" || isPassTier(v) || (typeof v === "string" && BY_ID.has(v));
 
-/** Why this choice isn't allowed on this plan right now, or null when it is. */
-export function ringLock(id: unknown, tier: string | null | undefined): { code: "unknown" | PassTierId; text: string } | null {
+/**
+ * Why this choice isn't allowed on this plan right now, or null when it is. `owned` = the Collector Rings this
+ * collector has claimed; left out (showing someone's saved ring), a Collector Ring counts as allowed, since it could
+ * only be saved after it was claimed and it is kept for good.
+ */
+export function ringLock(id: unknown, tier: string | null | undefined, owned?: ReadonlySet<string>): { code: "unknown" | "collector" | PassTierId; text: string } | null {
   if (!isRingChoice(id)) return { code: "unknown", text: "Pick a Ring." };
   if (id === "none") return null;
+  const c = BY_ID.get(id);
+  if (c?.collector) return !owned || owned.has(id) ? null : { code: "collector", text: `Unlocks at the ${c.collector} Collector Milestone.` };
   const have = isPassTier(tier) ? RANK[tier] : 0;
   if (isPassTier(id)) return tier === id ? null : { code: id, text: `The ${TIER_NAME[id]} Frame Is for ${PLAN.name} ${TIER_NAME[id]} Members.` };
   const r = BY_ID.get(id)!;
@@ -65,15 +78,15 @@ export function shownRing(saved: string | null | undefined, tier: string | null 
 }
 
 /** Ring picker data for the Rewards page Customize → Ring tab. */
-export function ringPicker(saved: string | null | undefined, tier: string | null | undefined) {
+export function ringPicker(saved: string | null | undefined, tier: string | null | undefined, owned: ReadonlySet<string> = new Set()) {
   const t = isPassTier(tier) ? tier : null;
   return {
     saved: saved && isRingChoice(saved) ? saved : null,
     shown: shownRing(saved, tier),
     tier: t,
     rings: RINGS.map((r) => {
-      const lock = ringLock(r.id, tier);
-      return { id: r.id, name: r.name, animated: r.animated, tier: r.tier, url: ringUrl(r.id), unlocked: !lock, how: lock?.text ?? null };
+      const lock = ringLock(r.id, tier, owned);
+      return { id: r.id, name: r.name, animated: r.animated, tier: r.tier, collector: r.collector ?? null, url: ringUrl(r.id), unlocked: !lock, how: lock?.text ?? null };
     }),
     frames: (["plus", "pro", "ultimate"] as const).map((id) => ({
       id,

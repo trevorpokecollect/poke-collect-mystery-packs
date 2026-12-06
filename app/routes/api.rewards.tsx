@@ -15,6 +15,7 @@ import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-i
 import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
 import { isRingChoice, ringLock, ringPicker } from "../site/play/pass-rings";
+import { collectorRings } from "../site/promos/milestones.server";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
@@ -68,7 +69,8 @@ async function viewWithClub(customerId: string) {
   };
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
-  const rings = ringPicker(saved?.ringId, tier?.id);
+  const owned = await collectorRings(db, customerId); // Collector Rings from Collector Milestones (Dec 6 2026)
+  const rings = ringPicker(saved?.ringId, tier?.id, owned);
   // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
   const tree = await treeView(db, customerId);
   return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
@@ -119,7 +121,7 @@ export async function action({ request }: ActionFunctionArgs) {
       const ring = input.ring ?? null;
       if (ring !== null && !isRingChoice(ring)) return json({ error: "Pick a Ring." }, 400);
       if (ring !== null) {
-        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id);
+        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id, await collectorRings(db, customer.id));
         if (lock) return json({ error: lock.text, code: "ring_locked" }, 403);
       }
       await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
