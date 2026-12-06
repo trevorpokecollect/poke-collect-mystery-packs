@@ -108,7 +108,7 @@ const QUIET = new Set(["catalog_changed", "retry"]);
 function logRefusal(action: unknown, e: unknown) {
   if (!(e instanceof StoreError) || e.status < 400 || e.status === 404 || QUIET.has(e.code)) return;
   const a = typeof action === "string" ? action.replace(/[^a-z-]/gi, "").slice(0, 24) : "?";
-  // welcome_used covers two cases (already opened / shared connection), so the first words tell them apart.
-  const why = e.code === "welcome_used" ? (e.message.includes("connection") ? " why=connection" : " why=opened") : "";
+  // welcome_used covers two cases (already opened / same browser), so the first words tell them apart.
+  const why = e.code === "welcome_used" ? (e.message.includes("browser") ? " why=browser" : " why=opened") : "";
   console.warn(`[store-refused] action=${a} code=${e.code} status=${e.status}${why}`);
 }
