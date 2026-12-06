@@ -152,6 +152,37 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     await db.sitePageView.deleteMany({ where: { visitId: visit.id } });
   });
 
+  it("Started Top-Up says which bonus that person can earn (Dec 6 2026)", async () => {
+    // First purchase: first_topup true and no code. Repeat buyer: the COMEBACK10 code while active and unused.
+    await db.sitePromoCode.deleteMany({ where: { code: "COMEBACK10" } });
+    await db.sitePromoCode.create({ data: { code: "COMEBACK10", kind: "PERCENT", value: 10, maxBonusBits: 1000 } });
+    const first = await db.siteTopup.create({ data: { customerId: fan.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TN", billingZip: "00000" } });
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k.fetch });
+    const a = k.calls.find((c) => c.path === "/events" && c.body.data.attributes.unique_id === `topup-started:${first.id}`)!.body.data.attributes;
+    expect(a.properties).toMatchObject({ first_topup: true, comeback_code: null });
+    expect(typeof a.properties.held_cardbits).toBe("number");
+
+    await db.siteKlaviyoEvent.deleteMany();
+    await db.siteTopup.update({ where: { id: first.id }, data: { status: "CREDITED" } });
+    const again = await db.siteTopup.create({ data: { customerId: fan.id, baseBits: 5000, bonusBits: 0, cents: 5000, billingState: "TN", billingZip: "00000" } });
+    const k2 = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k2.fetch });
+    const b = k2.calls.find((c) => c.path === "/events" && c.body.data.attributes.unique_id === `topup-started:${again.id}`)!.body.data.attributes;
+    expect(b.properties).toMatchObject({ first_topup: false, held_cardbits: 0, comeback_code: "COMEBACK10", comeback_url: "https://cardbit.com/cardbits?promo=COMEBACK10" });
+
+    // Already used the code: no code offered.
+    await db.siteKlaviyoEvent.deleteMany();
+    await db.siteTopup.update({ where: { id: first.id }, data: { promoCode: "COMEBACK10" } });
+    const third = await db.siteTopup.create({ data: { customerId: fan.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TN", billingZip: "00000" } });
+    const k3 = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k3.fetch });
+    const c3 = k3.calls.find((c) => c.path === "/events" && c.body.data.attributes.unique_id === `topup-started:${third.id}`)!.body.data.attributes;
+    expect(c3.properties).toMatchObject({ first_topup: false, comeback_code: null });
+    await db.siteTopup.deleteMany({ where: { billingZip: "00000" } });
+    await db.sitePromoCode.deleteMany({ where: { code: "COMEBACK10" } });
+  });
+
   it("queues retention events: low balance, hit waiting to ship, Pack Pass invite data (Dec 6 2026)", async () => {
     const h = 3600_000;
     await db.sitePack.create({ data: { id: "kl-cheap", title: "Wildcard Pack", priceBits: 500, active: true } });

@@ -12,6 +12,42 @@ import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 
+// Abandoned top-up offer (Trevor Dec 6 2026): each "Started Cardbits Top-Up" says which bonus that person can
+// actually earn, so the email shows only that one. First purchase: the +20% First Top-Up Bonus (when on) and the
+// Cardbits held until a first top-up (sign-up rewards + Locked Cardbits), never promised when they have none.
+// Repeat buyers: the retention code (SITE_RETENTION_CODE, default COMEBACK10) while it's active and unused by them.
+const noOffer = (origin: string) => ({ first_topup: false, first_bonus_pct: 0, held_cardbits: 0, comeback_code: null as string | null, comeback_url: `${origin}/cardbits` });
+async function topupOffers(db: PrismaClient, pending: { id: string; customerId: string }[], origin: string) {
+  const out = new Map<string, ReturnType<typeof noOffer>>();
+  if (!pending.length) return out;
+  const [promos, held, ftbMod] = await Promise.all([
+    import("../promos/promos.server"), import("../promos/unlocked-window.server"), import("../promos/first-topup.server"),
+  ]);
+  const code = (process.env.SITE_RETENTION_CODE ?? "COMEBACK10").trim().toUpperCase();
+  const now = new Date();
+  const promo = code ? await db.sitePromoCode.findUnique({ where: { code } }).catch(() => null) : null;
+  const promoLive = !!promo && promo.active && !promo.firstTopupOnly && (!promo.startsAt || promo.startsAt <= now) && (!promo.endsAt || now < promo.endsAt);
+  const ftb = ftbMod.firstTopupConfig();
+  for (const t of pending) {
+    try {
+      const o = noOffer(origin);
+      if (!(await promos.hasFirstPurchase(db, t.customerId, t.id))) {
+        const customer = await db.siteCustomer.findUnique({ where: { id: t.customerId }, select: { id: true, email: true } });
+        o.first_topup = true;
+        o.first_bonus_pct = ftb.on ? ftb.pct : 0;
+        o.held_cardbits = customer ? (await held.heldView(db, customer as never)).bits : 0;
+      } else if (promoLive && !(await db.siteTopup.count({ where: { customerId: t.customerId, promoCode: code, status: { not: "PENDING" } } }))) {
+        o.comeback_code = code;
+        o.comeback_url = `${origin}/cardbits?promo=${encodeURIComponent(code)}`;
+      }
+      out.set(t.id, o);
+    } catch {
+      // leave the plain email
+    }
+  }
+  return out;
+}
+
 export const METRICS = {
   viewed: "Viewed Item", // R01 Browse Reminder
   shortfall: "Not Enough Cardbits", // R02 (was Saved Cart; Trevor chose this Nov 25)
@@ -318,8 +354,10 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   // Top-ups: started (R03/R04 trigger) and credited (their conversion filter).
   const topups = await db.siteTopup.findMany({ where: { createdAt: { gte: since }, kind: "CARDBITS" }, // gift card purchases aren't top-ups for the buyer
     select: { id: true, customerId: true, baseBits: true, bonusBits: true, cents: true, status: true, createdAt: true, updatedAt: true } });
+  const offers = await topupOffers(db, topups.filter((t) => t.status === "PENDING"), cfg.origin);
   for (const t of topups) {
-    const props = { cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id };
+    const props = { cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id,
+      ...(offers.get(t.id) ?? noOffer(cfg.origin)) };
     events.push({ dedupeKey: `topup-started:${t.id}`, customerId: t.customerId, metric: METRICS.topupStarted, properties: props, value: t.cents / 100, time: t.createdAt });
     if (t.status !== "PENDING") credited.push(t);
   }
