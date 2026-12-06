@@ -100,3 +100,5 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
 .cbuw-plus { margin:12px 0 0; padding:10px 14px; border-radius:12px; background:rgba(69,227,236,.08); border:1px solid rgba(69,227,236,.3); color:#d8f7f9; text-align:center; }
 .cbuw-plus b { color:#45e3ec; font-family:'Cardbit Outfit',system-ui,sans-serif; }
 .cbuw-also { margin:10px 2px 0; color:#aab6c7; font-size:13.5px; text-align:center; }
+/* Phone header room: with the lock chip, Pack Pass shows its icon only (it keeps aria-label "Pack Pass"). */
+@media (max-width:640px) { html.cbuw-has-held .cb-head .cb-head-pass > span { display:none; } html.cbuw-has-held .cb-head .cb-head-pass { padding-left:8px !important; padding-right:8px !important; gap:0 !important; } }
