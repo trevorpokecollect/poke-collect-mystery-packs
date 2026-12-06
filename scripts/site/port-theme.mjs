@@ -636,6 +636,9 @@ PAGE_COPY['how-it-works.html'].push(...ONE_PAGE_BUY['how-it-works.html']);
 // Free First Shipment after $25 spent (Trevor, Dec 6 2026): How It Works, Policies, My Vault note. Ship page copy is in patches/ship-together.js.
 const FIRST_SHIP_FREE = JSON.parse(readFileSync(join(here, 'patches/first-ship-free.json'), 'utf8'));
 for (const name of Object.keys(FIRST_SHIP_FREE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_SHIP_FREE[name]);
+// Whatnot bonus claim rules (Trevor, Dec 6 2026): orders from Dec 4 on, new Whatnot accounts only (Terms 4.2).
+const WHATNOT_RULES = JSON.parse(readFileSync(join(here, 'patches/whatnot-rules-dec6.json'), 'utf8'));
+PAGE_COPY['policies.html'].push(...WHATNOT_RULES['policies.html']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

@@ -75,7 +75,7 @@ const steps = `<ol class="wb-steps">
 const rules = `<ul class="wb-rules">
   <li>For new Whatnot buyers who sign up with Poke-Collect's link and buy from Poke-Collect's Whatnot Shop (not other sellers).</li>
   <li>One bonus per Cardbit account, per Whatnot account and per order. 18+, US only, not available in ${EXCLUDED_STATES.join(", ")}.</li>
-  <li>Staff check claims by hand, usually within 2 business days. A canceled or refunded Whatnot order doesn't qualify, and a bonus can be taken back if it was.</li>
+  <li>Staff check claims by hand, usually within 2 business days. A canceled or refunded Whatnot order doesn't qualify, and a bonus can be taken back if it was. The bonus is for new Whatnot accounts, so established accounts and accounts Whatnot has removed don't qualify.</li>
   <li>Bonus Cardbits are promotional: no cash value, can't be transferred, and show as a bonus in your history. <a href="/policies#terms">Terms</a></li>
   <li>Cardbit isn't affiliated with or endorsed by Whatnot. Cardbit doesn't sell or stream on Whatnot; the Whatnot Shop is Poke-Collect's.</li>
 </ul>`;
@@ -92,8 +92,8 @@ function formHtml(f: Form, needAge: boolean, err?: { message: string; field?: st
     <input id="wb-user" name="username" value="${esc(f.username)}" placeholder="@yourname" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="41" required${bad("username")}>
     <p class="wb-hint">Shown on your Whatnot profile.</p>
     <label for="wb-order">Order Number</label>
-    <input id="wb-order" name="orderNumber" value="${esc(f.orderNumber)}" placeholder="From your Whatnot order details" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" required${bad("order")}>
-    <p class="wb-hint">Find it in the order details for your Poke-Collect purchase in the Whatnot app.</p>
+    <input id="wb-order" name="orderNumber" value="${esc(f.orderNumber)}" placeholder="10 digits, like 1625180811" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="60" required${bad("order")}>
+    <p class="wb-hint">Open your Poke-Collect purchase in the Whatnot app and copy the number after "Order #". Orders placed before December 4, 2026 don't count.</p>
     <label for="wb-state">Your State</label>
     <select id="wb-state" name="state" required${bad("state")}><option value="">Choose…</option>${ALLOWED_STATES.map((s) => `<option${s === f.state ? " selected" : ""}>${s}</option>`).join("")}</select>
     ${needAge ? `<label class="wb-age"><input type="checkbox" name="age" value="on" required${bad("age")}> I'm 18 or older.</label>` : ""}
