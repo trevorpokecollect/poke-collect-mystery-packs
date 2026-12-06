@@ -79,6 +79,7 @@ describe.skipIf(!url)("profit feed", () => {
       { id: "welcome", title: "Welcome Packs (Free)", n: 1, bits: 0 },
     ]);
     expect(r.unspent).toEqual({ startBits: 3000, endBits: 7500, nowBits: 7500, holders: 1 });
+    expect(r.shipping).toEqual([]); // both moved copies went back to stock
   });
 
   it("follows pulled cards by value band without staff, demo or spins", async () => {
