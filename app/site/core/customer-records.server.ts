@@ -7,6 +7,7 @@
 import type { PrismaClient, SiteMarketing } from "@prisma/client";
 import { listOrders } from "./orders-desk.server";
 import { leave } from "../promos/promos.server";
+import { klaviyoAudience, type KlaviyoAudience } from "../marketing/klaviyo.server";
 
 const PAID = ["CREDITED", "CHARGEBACK_WON"];
 const MAX_SCAN = 20_000;
@@ -45,9 +46,10 @@ export type RecordsQuery = {
   sms?: string; // subscribed | pending | unsubscribed | never
   tag?: string;
   buyer?: string; // yes | no
-  status?: string; // active | frozen | closed | review
+  status?: string; // active | frozen | closed | review | waitlist (signed up on the waitlist, no account yet)
   club?: string; // yes
   sort?: string; // newest | oldest | spent | orders | last_order
+  audience?: boolean; // false skips the Klaviyo count (tests, CSV paging)
   offset?: number;
   limit?: number;
 };
@@ -80,6 +82,48 @@ async function totals(db: PrismaClient, ids: string[]) {
 }
 
 /** Customers with consent, tags and order totals, filtered and sorted like Shopify's customer list. */
+type RecordRow = {
+  id: string; email: string; name: string | null; status: string; createdAt: string; signupMethod: string | null; tags: string[];
+  emailStatus: EmailStatus; smsStatus: SmsStatus; orders: number; spentCents: number; lastOrderAt: string | null; balanceBits: number;
+  packsOpened: number; vaultCards: number; club: string | null; waitlist?: boolean;
+};
+
+/** Waitlist signups that never became an account (not claimed, and no account uses the same email). */
+export async function waitlistOnly(db: PrismaClient) {
+  const [signups, emails] = await Promise.all([
+    db.siteWaitlist.findMany({
+      where: { customerId: null },
+      orderBy: { createdAt: "desc" },
+      take: MAX_SCAN,
+      select: { id: true, email: true, smsConsentAt: true, phone: true, createdAt: true },
+    }),
+    db.siteCustomer.findMany({ select: { email: true }, take: 50_000 }),
+  ]);
+  const taken = new Set(emails.map((c) => c.email.trim().toLowerCase()));
+  return signups.filter((w) => !taken.has(w.email.trim().toLowerCase()));
+}
+
+// Waitlist signups gave email consent on the coming-soon page; a phone with text consent waits for the text line.
+const waitlistRow = (w: Awaited<ReturnType<typeof waitlistOnly>>[number]): RecordRow => ({
+  id: `waitlist:${w.id}`,
+  email: w.email,
+  name: null,
+  status: "Waitlist",
+  createdAt: w.createdAt.toISOString(),
+  signupMethod: "waitlist",
+  tags: [],
+  emailStatus: "subscribed",
+  smsStatus: w.phone && w.smsConsentAt ? "pending" : "never",
+  orders: 0,
+  spentCents: 0,
+  lastOrderAt: null,
+  balanceBits: 0,
+  packsOpened: 0,
+  vaultCards: 0,
+  club: null,
+  waitlist: true,
+});
+
 export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery) {
   const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
   const offset = Math.max(Number(query.offset) || 0, 0);
@@ -97,7 +141,7 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
     select: { id: true, email: true, name: true, signupMethod: true, tags: true, riskStatus: true, frozenAt: true, closedAt: true, createdAt: true },
   });
   const t = await totals(db, base.map((c) => c.id));
-  let rows = base.map((c) => {
+  let rows: RecordRow[] = base.map((c) => {
     const top = t.topups.get(c.id),
       op = t.opens.get(c.id),
       si = t.singles.get(c.id),
@@ -122,6 +166,18 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
       club: t.clubs.get(c.id)?.tier ?? null,
     };
   });
+  // Waitlist people who never made an account are Customers too (Trevor Dec 5 2026: "get rid of the waitlist
+  // data to merge it into the total data"). They show as Account "Waitlist" with no orders. Someone whose
+  // waitlist email already belongs to an account is counted once, as that account.
+  const waitlist = await waitlistOnly(db);
+  const wlRows = waitlist
+    .filter((w) => (!q || w.email.includes(q) || w.id === q) && !tag && (!status || status === "waitlist") && query.buyer !== "yes" && query.club !== "yes")
+    .map(waitlistRow);
+  if (status === "waitlist") rows = [];
+  if (wlRows.length) {
+    rows = rows.concat(wlRows);
+    rows.sort((a, b) => (query.sort === "oldest" ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
+  }
   if (query.email) rows = rows.filter((r) => r.emailStatus === query.email);
   if (query.sms) rows = rows.filter((r) => r.smsStatus === query.sms);
   if (query.buyer === "yes") rows = rows.filter((r) => r.orders > 0);
@@ -130,17 +186,23 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
   if (query.sort === "spent") rows.sort((a, b) => b.spentCents - a.spentCents || b.orders - a.orders);
   if (query.sort === "orders") rows.sort((a, b) => b.orders - a.orders || b.spentCents - a.spentCents);
   if (query.sort === "last_order") rows.sort((a, b) => (b.lastOrderAt ?? "").localeCompare(a.lastOrderAt ?? ""));
-  const [total, tagRows] = await Promise.all([
+  const [accounts, tagRows, audience] = await Promise.all([
     db.siteCustomer.count(),
     db.$queryRaw<{ tag: string; n: bigint }[]>`SELECT t AS tag, COUNT(*) AS n FROM "SiteCustomer", unnest("tags") AS t GROUP BY t ORDER BY t`,
+    query.audience === false ? Promise.resolve(null) : klaviyoAudience({ db }).catch(() => null),
   ]);
   const all = rows.length;
   return {
-    total,
+    total: accounts + waitlist.length,
+    accounts,
+    waitlistOnly: waitlist.length,
     matched: all,
+    // Klaviyo's own count of who can receive Cardbit email / text marketing (null when Klaviyo can't be read).
+    audience: audience as KlaviyoAudience | null,
     counts: {
       emailSubscribed: rows.filter((r) => r.emailStatus === "subscribed").length,
       smsSubscribed: rows.filter((r) => r.smsStatus === "subscribed").length,
+      smsPending: rows.filter((r) => r.smsStatus === "pending").length,
       buyers: rows.filter((r) => r.orders > 0).length,
       spentCents: rows.reduce((s, r) => s + r.spentCents, 0),
     },
