@@ -207,5 +207,25 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 @media (max-width:640px){
   html.cb-app.cb-member .cb-head .cb-logo-exact{content:url("/site/fast/brand-emblem.webp");width:auto!important;height:32px!important;max-width:none}
   html.cb-app.cb-member .cb-head .cb-brand{flex:none}
-  html.cb-app.cb-member .cb-account:not(:has(.cb-sparks-link:not([hidden])))::before{content:"";flex:none;width:69px;height:37px;order:1}
+  html.cb-app.cb-member .cb-account:not(:has(.cb-sparks-link:not([hidden])))::before{content:"";flex:none;width:var(--cb-spk-w,44px);height:37px;order:1}
+}
+
+/* Steady header for members, every width (Dec 5 2026, Trevor still saw the header buttons slide). The balance, Sparks
+   and account group keep the widths they had on the member's last page (--cb-*-w, set before the page draws from
+   localStorage cbHeadW by the head script; saved by cardbit-site-appnav.js). New members get room for a 3-digit
+   balance and 2-digit Sparks. */
+html.cb-member .cb-head .cb-balance{min-width:var(--cb-bal-w,0px);justify-content:center}
+html.cb-member .cb-head [data-wallet-balance]{display:inline-block;min-width:3ch;font-variant-numeric:tabular-nums;text-align:left}
+html.cb-member .cb-head .cb-sparks-link{min-width:var(--cb-spk-w,0px);justify-content:center}
+html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch;font-variant-numeric:tabular-nums;text-align:left}
+@media (min-width:641px){
+  html.cb-member .cb-head .cb-wallet-link{order:-1}
+  html.cb-member .cb-head .cb-account:not(:has(.cb-sparks-link:not([hidden])))::before{content:"";flex:none;width:var(--cb-spk-w,57px);height:38px}
+}
+@media (min-width:641px){
+  /* "My Account" (128px) is swapped for the bell + level ring once the account menu loads; give both the same width,
+     and keep the ring's room on pages that don't draw it, so the wallet and Sparks never move. */
+  html.cb-member:not(.cb-app) .cb-head .cbr-nav{min-width:80px!important;justify-content:center}
+  html.cb-member:not(.cb-app) .cb-head .cb-account:has(.cbb-bell):not(:has(.cbr-nav))::after{content:"";flex:none;width:80px;height:38px;order:9}
+  html.cb-member:not(.cb-app) .cb-head .cb-account{min-width:var(--cb-acc-w,0px);justify-content:flex-end}
 }

@@ -442,8 +442,8 @@
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
-      '<p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
-      '<p class="cbws-err" role="alert" data-cbws-err></p>' +
+      '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
+      '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
       '<div class="cbws-ts" data-cbws-ts></div>' +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
