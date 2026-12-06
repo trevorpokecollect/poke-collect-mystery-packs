@@ -49,7 +49,9 @@ export function metaCapiConfig(env: NodeJS.ProcessEnv = process.env) {
 
 /** The Graph API request body for one credited top-up, or null when it must not be sent. */
 export function purchasePayload(t: Pick<SiteTopup, "id" | "customerId" | "cents" | "kind" | "ip" | "userAgent" | "adMatch" | "updatedAt">, now = new Date()) {
-  if (t.kind !== "CARDBITS") return null;
+  // Gift cards are real money too (Trevor, Dec 6 2026: Meta value optimization learns from every dollar paid).
+  if (t.kind !== "CARDBITS" && t.kind !== "GIFT") return null;
+  if (!(t.cents > 0)) return null;
   const m = t.adMatch as AdMatch | null;
   if (!m || typeof m !== "object") return null; // no ad consent at checkout
   const user_data: Record<string, unknown> = { external_id: [sha256(t.customerId)] };
@@ -64,15 +66,62 @@ export function purchasePayload(t: Pick<SiteTopup, "id" | "customerId" | "cents"
     action_source: "website",
     event_source_url: "https://cardbit.com/checkout/cardbits/return",
     user_data,
-    custom_data: { value: t.cents / 100, currency: "USD", content_type: "product", content_name: "Cardbits", order_id: t.id },
+    custom_data: { value: t.cents / 100, currency: "USD", content_type: "product", content_name: t.kind === "GIFT" ? "Cardbits Gift Card" : "Cardbits", order_id: t.id },
   };
+}
+
+
+
+/** Stripe metadata keys for a consenting Pack Pass buyer (each value well under Stripe's 500-character limit). */
+export function passAdMetadata(request: Request, ip: string | null): Record<string, string> {
+  const m = adMatchFromRequest(request);
+  if (!m) return {};
+  const ua = (request.headers.get("user-agent") || "").slice(0, 300);
+  return {
+    ad_ok: "1",
+    ...(m.fbp ? { ad_fbp: m.fbp } : {}),
+    ...(m.fbc ? { ad_fbc: m.fbc.slice(0, 480) } : {}),
+    ...(ip ? { ad_ip: ip.slice(0, 64) } : {}),
+    ...(ua ? { ad_ua: ua } : {}),
+  };
+}
+
+/** The first Pack Pass payment as a Purchase (renewals are not ad conversions). Null without ad consent. */
+export function passPurchasePayload(
+  p: { paymentId: string; customerId: string; cents: number; plan: string; metadata: Record<string, string | undefined> | null | undefined },
+  now = new Date(),
+) {
+  const md = p.metadata ?? {};
+  if (md.ad_ok !== "1" || !(p.cents > 0)) return null;
+  const user_data: Record<string, unknown> = { external_id: [sha256(p.customerId)] };
+  if (md.ad_ip) user_data.client_ip_address = md.ad_ip;
+  if (md.ad_ua) user_data.client_user_agent = md.ad_ua;
+  if (md.ad_fbp && FBP.test(md.ad_fbp)) user_data.fbp = md.ad_fbp;
+  if (md.ad_fbc && FBC.test(md.ad_fbc)) user_data.fbc = md.ad_fbc;
+  return {
+    event_name: "Purchase",
+    event_time: Math.floor(now.getTime() / 1000),
+    event_id: p.paymentId,
+    action_source: "website",
+    event_source_url: "https://cardbit.com/pass",
+    user_data,
+    custom_data: { value: p.cents / 100, currency: "USD", content_type: "product", content_name: `Pack Pass ${p.plan}`, order_id: p.paymentId },
+  };
+}
+
+/** Send one Pack Pass Purchase. Never throws. */
+export async function sendMetaPassPurchase(p: Parameters<typeof passPurchasePayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {}) {
+  return postEvent(p.paymentId, passPurchasePayload(p), deps);
 }
 
 /** Send one Purchase. Never throws: ad measurement must not affect crediting. Returns a short result. */
 export async function sendMetaPurchase(t: Parameters<typeof purchasePayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {}) {
+  return postEvent(t.id, purchasePayload(t), deps);
+}
+
+async function postEvent(id: string, event: Record<string, unknown> | null, deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv }) {
   const cfg = metaCapiConfig(deps.env);
   if (!cfg) return "off";
-  const event = purchasePayload(t);
   if (!event) return "skipped";
   const body: Record<string, unknown> = { data: [event], access_token: cfg.token };
   if (cfg.testCode) body.test_event_code = cfg.testCode;
@@ -84,12 +133,12 @@ export async function sendMetaPurchase(t: Parameters<typeof purchasePayload>[0],
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
-      console.error("[site] meta capi purchase failed", t.id, res.status, (await res.text().catch(() => "")).slice(0, 300));
+      console.error("[site] meta capi purchase failed", id, res.status, (await res.text().catch(() => "")).slice(0, 300));
       return `error:${res.status}`;
     }
     return "sent";
   } catch (e) {
-    console.error("[site] meta capi purchase error", t.id, e instanceof Error ? e.message : e);
+    console.error("[site] meta capi purchase error", id, e instanceof Error ? e.message : e);
     return "error";
   }
 }
