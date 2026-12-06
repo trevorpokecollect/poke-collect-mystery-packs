@@ -8,6 +8,7 @@
 // Only customers who currently have marketing consent get events. Transactional email stays on Resend.
 
 import { createHash } from "node:crypto";
+import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 
@@ -139,7 +140,7 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 100) {
     if (emailOn(m) && !c.closedAt)
       subEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } } } });
     else if (m.emailOptOutAt || c.closedAt) unsubEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } } } });
-    if (cfg.smsListId && m.smsPhone) {
+    if (cfg.smsListId && m.smsPhone && !isTestPhone(m.smsPhone)) {
       const phone = { ...base, phone_number: m.smsPhone };
       if (smsOn(m) && !c.closedAt)
         subSms.push({ type: "profile", attributes: { ...phone, subscriptions: { sms: { marketing: { consent: "SUBSCRIBED" } } } } });
@@ -438,6 +439,54 @@ export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
   }
   return { sent, failed };
 }
+
+// ---- audience size (Dec 5 2026) ---------------------------------------------------------------
+// Trevor: "show the active subscribers in Card Broker". Klaviyo is the only place that knows who can still get
+// Cardbit marketing (unsubscribe links, spam complaints and bounces happen there), so Card Broker shows Klaviyo's
+// own count: two segments in the Cardbit account, "Active Email Subscribers (Card Broker count)" (Person can
+// receive email marketing, Xf9S3u) and "All Text Message Subscribers" (UF6CbC). Read-only, cached 10 minutes.
+
+export type KlaviyoAudience = { email: number | null; sms: number | null; at: string };
+const AUDIENCE_TTL_MS = 10 * 60_000;
+let audienceCache: { keyHash: string; at: number; value: KlaviyoAudience } | null = null;
+
+export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: PrismaClient }): Promise<KlaviyoAudience | null> {
+  const cfg = klaviyoConfig(deps.env);
+  if (!cfg) return null;
+  const now = (deps.now?.() ?? new Date()).getTime();
+  const keyHash = hashKey(cfg.key);
+  if (audienceCache && audienceCache.keyHash === keyHash && now - audienceCache.at < AUDIENCE_TTL_MS) return audienceCache.value;
+  const env = deps.env ?? process.env;
+  const emailSeg = (env.KLAVIYO_EMAIL_AUDIENCE_SEGMENT_ID || "Xf9S3u").trim();
+  const smsSeg = (env.KLAVIYO_SMS_AUDIENCE_SEGMENT_ID || "UF6CbC").trim();
+  const d = deps as KlaviyoDeps;
+  try {
+    const account = await verifyAccount(d, cfg);
+    if (!account.ok) return null;
+  } catch (e) {
+    console.error("[site-klaviyo] audience account check failed", (e as Error).message);
+    return audienceCache?.value ?? null;
+  }
+  const count = async (id: string) => {
+    if (!/^[A-Za-z0-9]{4,12}$/.test(id)) return null;
+    try {
+      const r = await call(d, cfg, "GET", `/segments/${id}?additional-fields%5Bsegment%5D=profile_count`);
+      const v = r?.data?.attributes?.profile_count;
+      return typeof v === "number" ? v : null;
+    } catch (e) {
+      console.error("[site-klaviyo] audience count failed", (e as Error).message);
+      return null;
+    }
+  };
+  const [email, sms] = await Promise.all([count(emailSeg), count(smsSeg)]);
+  if (email == null && sms == null) return audienceCache?.value ?? null;
+  const value = { email, sms, at: new Date(now).toISOString() };
+  audienceCache = { keyHash, at: now, value };
+  return value;
+}
+export const resetKlaviyoAudience = () => {
+  audienceCache = null;
+};
 
 /** One pass: account check, consent sync, collect, send. Safe to run any time; no-op without the key. */
 export async function runKlaviyoSync(deps: KlaviyoDeps) {

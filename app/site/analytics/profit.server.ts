@@ -16,7 +16,7 @@
 //   "welcome" instead of the pack id, so Card Broker counts them as a promo cost, not as that pack's pulls.
 // - Unspent Cardbits: the ledger summed for non-staff customers at the start and end of the range.
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { staffEmails } from "../shipping/staff.server";
+import { testCustomerIds } from "../core/test-accounts.server";
 import { compareRange, localDay, parseRange, type AnalyticsDeps, type ReportInput } from "./report.server";
 
 const PAID_TOPUP = ["CREDITED", "REFUNDED", "CHARGEBACK", "CHARGEBACK_WON", "CHARGEBACK_LOST"];
@@ -119,8 +119,7 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
   const main = deps.range ?? parseRange(input.from, input.to, now, tz);
   const r = input.side === "compare" ? compareRange(main, input, now, tz) : main;
   if (!r) return null;
-  const emails = [...staffEmails(deps.env ?? process.env)];
-  const ids = emails.length ? (await db.siteCustomer.findMany({ where: { email: { in: emails } }, select: { id: true } })).map((c) => c.id) : [];
+  const ids = await testCustomerIds(db, deps.env ?? process.env, { fresh: true }); // staff + test accounts (core/test-accounts.server.ts)
   const ns = (col: string) => Prisma.sql`(${Prisma.raw(col)} IS NULL OR NOT (${Prisma.raw(col)} = ANY(${ids}::text[])))`;
   const day = (col: string) => Prisma.sql`to_char((${Prisma.raw(col)} AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'YYYY-MM-DD')`;
   const inR = (col: string) => Prisma.sql`${Prisma.raw(col)} >= ${r.start} AND ${Prisma.raw(col)} < ${r.end}`;

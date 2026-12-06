@@ -351,10 +351,10 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "signin_code": {
       const d = data as EmailData["signin_code"];
       const preheader = `Your Cardbit sign-in code is ${d.code}`;
-      // One-tap link: the code rides in the #fragment, so it never reaches server logs, and the
+      // One-tap link: the code and email ride in the #fragment, so they never reach server logs, and the
       // page asks for a tap before signing in (mail scanners that open links can't use it up).
       const link = d.email && d.code
-        ? `${base}/sign-in/link?e=${encodeURIComponent(d.email)}${d.returnTo ? `&rt=${encodeURIComponent(d.returnTo)}` : ""}#c=${encodeURIComponent(d.code)}`
+        ? `${base}/sign-in/link${d.returnTo ? `?rt=${encodeURIComponent(d.returnTo)}` : ""}#c=${encodeURIComponent(d.code)}&e=${encodeURIComponent(d.email)}`
         : null;
       return {
         subject: `${d.code} Is Your Cardbit Sign-In Code`,

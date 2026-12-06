@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { profit } from "./profit.server";
+import { pullFates } from "./pull-fates.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -78,5 +79,13 @@ describe.skipIf(!url)("profit feed", () => {
       { id: "welcome", title: "Welcome Packs (Free)", n: 1, bits: 0 },
     ]);
     expect(r.unspent).toEqual({ startBits: 3000, endBits: 7500, nowBits: 7500, holders: 1 });
+  });
+
+  it("follows pulled cards by value band without staff, demo or spins", async () => {
+    const r = await pullFates(db, { from: "2026-12-01", to: "2026-12-02" }, { now, env });
+    const band = r.rows.find((x) => x.band === "10-25")!;
+    expect(band.paid).toMatchObject({ pulls: 1, soldBack: 1, held: 0, soldBackBits: 960, valueBits: 1200 });
+    expect(band.free).toMatchObject({ pulls: 1, soldBack: 1, soldBackBits: 1020 });
+    expect(r.rows.reduce((s, x) => s + x.paid.pulls + x.free.pulls, 0)).toBe(2);
   });
 });

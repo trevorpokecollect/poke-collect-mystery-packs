@@ -11,6 +11,7 @@
 // DISCORD_BOT_TOKEN (only to register the metadata schema, once, at boot), DISCORD_PULLS_WEBHOOK_URL,
 // DISCORD_PULLS_TIERS (default "Legendary,Epic"). Kill switches: SITE_DISCORD_ROLES=off, SITE_DISCORD_PULLS=off.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { testCustomerIds } from "../core/test-accounts.server";
 import type { PrismaClient } from "@prisma/client";
 import { levelForXp, rankFor } from "../../lib/cardbit-levels";
 import { activeTier, activeTiers } from "../play/subscriptions.server";
@@ -296,7 +297,8 @@ export function pullMessage(p: FeedPull) {
 
 /** Top-tier pulls revealed recently by opted-in customers that haven't been posted yet. */
 export async function pendingFeedPulls(db: PrismaClient, env: Env = process.env, now = new Date()): Promise<FeedPull[]> {
-  const links = await db.siteDiscordLink.findMany({ where: { shareFeedAt: { not: null } }, select: { customerId: true, discordUserId: true, shareFeedAt: true } });
+  const testIds = new Set(await testCustomerIds(db, env));
+  const links = (await db.siteDiscordLink.findMany({ where: { shareFeedAt: { not: null } }, select: { customerId: true, discordUserId: true, shareFeedAt: true } })).filter((l) => !testIds.has(l.customerId));
   if (!links.length) return [];
   const since = new Date(now.getTime() - 60 * 60_000);
   const openings = await db.siteOpening.findMany({
