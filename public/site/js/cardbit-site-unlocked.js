@@ -32,6 +32,11 @@
     rewards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M16 5.5h3a3 3 0 0 1-3 3.5M8 5.5H5a3 3 0 0 0 3 3.5"/><path d="M12 13v3.5M8.5 20h7l-.8-3.5H9.3z"/></svg>',
   };
 
+  // Cardbits emblem and Sparks icon beside every amount (Trevor, Dec 6 2026), the same images the header uses.
+  const imgSrc = (sel, fallback) => document.querySelector(sel)?.getAttribute('src') || fallback;
+  const BITS = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-wallet-link .cb-balance img', '/site/assets/cardbit-bits-card-emblem.png')) + '">';
+  const SPARK = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-sparks-link img', '/site/assets/cardbit-sparks.svg')) + '">';
+  const bitsAmt = (n, sign = '', px = 16) => '<span class="cbuw-amt">' + BITS(px) + sign + fmt(n) + '</span>';
   let wasLocked = false, data = null, dlg = null, asking = null, held = null;
 
   function signedIn() {
@@ -64,12 +69,12 @@
 
   // ---- Window -------------------------------------------------------------------------------------
   function linesHtml(v) {
-    return v.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>+' + fmt(l.bits) + '</b></li>').join('');
+    return v.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + bitsAmt(l.bits, '+') + '</b></li>').join('');
   }
   function rewardsHtml(v) {
     const r = v.rewards;
     if (!r || !r.count) return '';
-    const chips = [r.xp && '<span class="cbuw-chip is-xp">+' + fmt(r.xp) + ' XP</span>', r.sparks && '<span class="cbuw-chip is-sparks">+' + fmt(r.sparks) + ' Sparks</span>',
+    const chips = [r.xp && '<span class="cbuw-chip is-xp">+' + fmt(r.xp) + ' XP</span>', r.sparks && '<span class="cbuw-chip is-sparks">' + SPARK(15) + '+' + fmt(r.sparks) + ' Sparks</span>',
       '<span class="cbuw-chip is-badge">' + r.count + (r.count === 1 ? ' Badge' : ' Badges') + '</span>', r.emotes && '<span class="cbuw-chip is-emote">' + r.emotes + (r.emotes === 1 ? ' Emote' : ' Emotes') + '</span>'].filter(Boolean).join('');
     const art = r.items.filter(i => i.art).slice(0, 5).map(i => '<img src="' + esc(i.art) + '" alt="" width="44" height="44" loading="lazy" title="' + esc(i.badge || i.title) + '">').join('');
     return '<section class="cbuw-card cbuw-rewards" aria-labelledby="cbuw-rw-h"><h3 id="cbuw-rw-h" class="cbuw-h">Rewards You Earned, Ready to Claim</h3>' +
@@ -97,8 +102,8 @@
       '<p class="cbuw-kicker">First Top-Up Complete</p><h2 id="cbuw-title" class="cbuw-title">Everything Is Unlocked</h2>' +
       '<p class="cbuw-lede">Thanks for Your First Purchase. Here’s Everything That’s Yours Now.</p></div>' +
       (v.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Added</h3><ul class="cbuw-lines">' + linesHtml(v) + '</ul>' +
-        '<div class="cbuw-total"><span>Total Added</span><b data-cbuw-count="' + v.total + '">+' + fmt(v.total) + '</b></div>' +
-        '<p class="cbuw-bal">Your Balance Is Now <b>' + fmt(v.balance) + ' Cardbits</b></p></section>' : '') +
+        '<div class="cbuw-total"><span>Total Added</span><b class="cbuw-amt">' + BITS(24) + '<span data-cbuw-count="' + v.total + '">+' + fmt(v.total) + '</span></b></div>' +
+        '<p class="cbuw-bal">Your Balance Is Now <b class="cbuw-amt">' + BITS(15) + fmt(v.balance) + ' Cardbits</b></p></section>' : '') +
       rewardsHtml(v) + featuresHtml(v) +
       '<div class="cbuw-foot"><button type="button" class="cbuw-btn cbuw-go" data-cbuw="close">Keep Collecting</button>' +
       '<p class="cbuw-fine"><a href="/policies#first-topup-unlocks">What Your First Top-Up Unlocks</a></p></div>';
@@ -147,7 +152,7 @@
   // ---- Header wallet lock chip + "Waiting For You" panel (Trevor, Dec 6 2026: "Let's go with the header wallet") ----
   // Never-topped-up accounts: a lock count beside the header balance. Tapping it lists what the first top-up releases:
   // sign-up / Founding Cardbits, Locked Cardbits from Sell Back, and the Sparks and XP of rewards already earned.
-  function chipLabel(h) { return h.bits > 0 ? fmt(h.bits) : (h.rewards.sparks ? fmt(h.rewards.sparks) + ' Sparks' : h.rewards.count + (h.rewards.count === 1 ? ' Reward' : ' Rewards')); }
+  function chipLabel(h) { return h.bits > 0 ? BITS(17) + '<span>' + fmt(h.bits) + '</span>' : h.rewards.sparks ? SPARK(17) + '<span>' + fmt(h.rewards.sparks) + '</span>' : '<span>' + h.rewards.count + (h.rewards.count === 1 ? ' Reward' : ' Rewards') + '</span>'; }
   function chipAria(h) {
     return 'Waiting for Your First Top-Up: ' + [h.bits && fmt(h.bits) + ' Cardbits', h.rewards.sparks && fmt(h.rewards.sparks) + ' Sparks', h.rewards.xp && fmt(h.rewards.xp) + ' XP'].filter(Boolean).join(', ');
   }
@@ -157,7 +162,7 @@
       let c = w.nextElementSibling?.classList?.contains('cbuw-chip-held') ? w.nextElementSibling : null;
       if (!want) { c?.remove(); continue; }
       if (!c) { c = document.createElement('button'); c.type = 'button'; c.className = 'cbuw-chip-held'; c.dataset.cbuwHeld = ''; w.after(c); }
-      const html = ICON.lockShut + '<span>' + esc(chipLabel(h)) + '</span>';
+      const html = ICON.lockShut + chipLabel(h);
       if (c.innerHTML !== html) c.innerHTML = html;
       c.setAttribute('aria-label', chipAria(h)); c.title = 'Waiting for Your First Top-Up';
     }
@@ -186,7 +191,7 @@
     dlg.className = 'cbuw cbuw-held' + (reduced() ? ' is-still' : '');
     dlg.setAttribute('aria-labelledby', 'cbuw-title');
     const r = h.rewards;
-    const chips = [r.xp && '<span class="cbuw-chip is-xp">+' + fmt(r.xp) + ' XP</span>', r.sparks && '<span class="cbuw-chip is-sparks">+' + fmt(r.sparks) + ' Sparks</span>',
+    const chips = [r.xp && '<span class="cbuw-chip is-xp">+' + fmt(r.xp) + ' XP</span>', r.sparks && '<span class="cbuw-chip is-sparks">' + SPARK(15) + '+' + fmt(r.sparks) + ' Sparks</span>',
       r.count && '<span class="cbuw-chip is-badge">' + r.count + (r.count === 1 ? ' Badge' : ' Badges') + '</span>'].filter(Boolean).join('');
     const art = r.items.filter(i => i.art).map(i => '<img src="' + esc(i.art) + '" alt="" width="40" height="40" loading="lazy" title="' + esc(i.badge || i.title) + '">').join('');
     dlg.innerHTML =
@@ -195,8 +200,8 @@
       '<p class="cbuw-kicker">Waiting for You</p><h2 id="cbuw-title" class="cbuw-title">Unlocks With Your <span class="cbuw-nw">First Top-Up</span></h2>' +
       '<p class="cbuw-lede">You’ve Earned These Already. Any Top-Up Adds Them to Your Account.</p></div>' +
       (h.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Waiting</h3><ul class="cbuw-lines">' +
-        h.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + fmt(l.bits) + '</b></li>').join('') + '</ul>' +
-        '<div class="cbuw-total"><span>Total Waiting</span><b>' + fmt(h.bits) + '</b></div></section>' : '') +
+        h.lines.map(l => '<li class="cbuw-line is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + bitsAmt(l.bits) + '</b></li>').join('') + '</ul>' +
+        '<div class="cbuw-total"><span>Total Waiting</span><b class="cbuw-amt">' + BITS(24) + fmt(h.bits) + '</b></div></section>' : '') +
       (r.count ? '<section class="cbuw-card" aria-labelledby="cbuw-rw-h"><h3 id="cbuw-rw-h" class="cbuw-h">Rewards Earned, Ready to Claim</h3>' +
         (art ? '<div class="cbuw-art">' + art + (r.count > r.items.length ? '<span class="cbuw-more">+' + (r.count - r.items.length) + '</span>' : '') + '</div>' : '') +
         '<div class="cbuw-chips">' + chips + '</div><p class="cbuw-sub">From ' + r.count + (r.count === 1 ? ' Mission or Badge' : ' Missions and Badges') + ' You’ve Finished.</p></section>' : '') +
