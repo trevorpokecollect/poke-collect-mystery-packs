@@ -27,13 +27,15 @@
       case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
+      case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
       default: return '';
     }
   }
-  const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : ['/packs', 'Open Packs'];
+  const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : e.kind === 'sellback_bonus' ? ['/vault', 'Sell Back'] : ['/packs', 'Open Packs'];
 
   function banner() {
-    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now());
+    // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
+    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus');
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());
     const soon = evs.filter(e => Date.parse(e.startsAt) > now() && Date.parse(e.startsAt) - now() < 48 * 3600000);
     // A 12 Days deal that pairs with Double Sparks (Day 7, Day 10) shows its main deal, not the Sparks half.

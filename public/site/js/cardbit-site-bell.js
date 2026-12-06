@@ -105,7 +105,7 @@
       const d = await r.json(); friendReqs = (d.friends && d.friends.incoming && d.friends.incoming.length) || 0; render();
     } catch (e) { /* social off or offline */ }
   }
-  const KIND_ICON = { friend: '👋', trade: '⇄',  want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡' };
+  const KIND_ICON = { friend: '👋', trade: '⇄',  want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡', offer: '🎁' };
 
   function ago(iso) {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -216,12 +216,30 @@
   document.addEventListener('keydown', e => { if (open && e.key === 'Escape') close(true); });
   window.addEventListener('resize', () => { if (open) place(); });
 
+  // Special offer pop-up (Sell Back Bonus, Trevor Dec 6 2026: "you have a special offer" that takes you to your vault).
+  // Shows once per offer notice while it's unread; not on My Vault itself (the vault shows the offer) or during an opening.
+  function offerPop() {
+    const n = (data.notices || []).find(x => x.kind === 'offer' && !x.read && x.href);
+    const shown = document.querySelector('.cbb-offer');
+    if (shown && n && shown.dataset.id === n.id) return;
+    shown?.remove();
+    if (!n || store('cbOfferPop:' + n.id) || /^\/(open|vault)(\/|$)/.test(location.pathname)) return;
+    const t = document.createElement('div');
+    t.className = 'cbb-tip cbb-offer'; t.dataset.id = n.id; t.setAttribute('role', 'region'); t.setAttribute('aria-label', 'Special Offer');
+    t.innerHTML = '<span class="cbb-offer-ic" aria-hidden="true">🎁</span><p><strong>' + esc(n.title) + '</strong><span>' + esc(n.body || '') + '</span></p>' +
+      '<a class="cbb-btn" href="' + esc(n.href) + '" data-cbb-offer-go>See My Offer</a><button type="button" class="cbb-x" data-cbb-offer-close aria-label="Dismiss">×</button>';
+    t.addEventListener('click', e => {
+      if (e.target.closest('[data-cbb-offer-go]')) { store('cbOfferPop:' + n.id, '1'); markRead([n.id]); }
+      else if (e.target.closest('[data-cbb-offer-close]')) { store('cbOfferPop:' + n.id, '1'); t.remove(); }
+    });
+    document.body.append(t);
+  }
   async function refresh() {
     try {
       const r = await fetch('/api/notices', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (!r.ok) return;
       data = await r.json(); loaded = true;
-      mountButton(); render(); claimRef();
+      mountButton(); render(); claimRef(); offerPop();
     } catch (e) { /* offline: keep what we have */ }
   }
   async function markRead(ids) {

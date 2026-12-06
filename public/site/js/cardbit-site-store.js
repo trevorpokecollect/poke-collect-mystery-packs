@@ -376,6 +376,9 @@
       // Pack Pass Ultimate: the offers already include the bonus; show how much of the credit it is (Trevor, Dec 1 2026).
       const bonus = copies.reduce((sum, c) => sum + (Number(c.passBonusBits) > 0 ? Number(c.passBonusBits) : 0), 0);
       const bonusPct = Number(ctx.state()?.account?.buybackBonusPct) || 5;
+      // Sell Back Bonus event (Dec 6 2026): the offers already include it; show it as its own line too.
+      const promo = copies.reduce((sum, c) => sum + (Number(c.promoBonusBits) > 0 ? Number(c.promoBonusBits) : 0), 0);
+      const promoPct = Number(ctx.state()?.account?.sellBackBonus?.pct) || 100;
       // Locked Cardbits (Dec 6 2026): same split as the server (the held part of each card's offer rounds down).
       const held = window.CardbitTopupLock?.locked() ? copies.reduce((sum, c) => sum + Math.floor(offerFor(c).amount / 2), 0) : 0;
       const rows = copies.slice(0, 8).map(c => [c.name || c.title || 'Card', fmt(offerFor(c).amount) + ' Cardbits']);
@@ -385,7 +388,7 @@
         ? 'Card prices moved since you looked. Review the current Cardbits offer before confirming.'
         : (many ? 'These Cards Will' : 'This Card Will') + ' Return to Cardbit and the Cardbits Will Be Added to Your Balance. Sold Cards Can’t Be Shipped, and Cardbits Can’t Be Cashed Out.';
       ctx.modal('<p class="cb-kicker">Instant Sell Back</p><h2>' + ctx.esc(title) + '</h2><p>' + ctx.esc(lead) + '</p>' +
-        ctx.facts([...(many ? rows : []), ...(bonus > 0 ? [['Includes Ultimate Bonus (+' + bonusPct + '%)', '+' + fmt(bonus) + ' Cardbits']] : []), ['Current Balance', fmt(balance) + ' Cardbits'],
+        ctx.facts([...(many ? rows : []), ...(bonus > 0 ? [['Includes Ultimate Bonus (+' + bonusPct + '%)', '+' + fmt(bonus) + ' Cardbits']] : []), ...(promo > 0 ? [['Includes Sell Back Bonus (' + promoPct + '%)', '+' + fmt(promo) + ' Cardbits']] : []), ['Current Balance', fmt(balance) + ' Cardbits'],
           ...(held ? [['Added Now', '+' + fmt(total - held) + ' Cardbits'], ['Locked Until Your First Top-Up', '+' + fmt(held) + ' Cardbits']] : [['Credit', '+' + fmt(total) + ' Cardbits']]), ['Balance After', fmt(balance + total - held) + ' Cardbits']]) +
         (held ? '<p class="cb-sub cbx-sell-lock">Before your first top-up, part of each Sell Back is held as Locked Cardbits. Your first top-up adds them all to your balance.</p>' : '') +
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +

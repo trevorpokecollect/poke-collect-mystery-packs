@@ -7,6 +7,7 @@ import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
+import { promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -227,6 +228,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     openingRewards(db, customer.id, openingIds),
   ]);
   const prices = await pricesFor(db, [...owned, ...openingCopies].map(pk));
+  const sellPromo = await sellBackPromo(db).catch(() => null);
   const openingPrices = prices;
   const packRules = new Map(allPacks.map((p) => [p.id, tierRules(p.tierRules)]));
   const openingPack = new Map(openings.map((o) => [o.id, o.packId]));
@@ -234,8 +236,11 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Bonus cap = the higher of the copy's stored price and the current price, so an outdated stored price can't eat the bonus (Dec 1 2026).
   const withBonus = (v: ReturnType<typeof cardView>, current?: number | null) => {
     const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
+    // Sell Back Bonus (Dec 6 2026): extra on cheap cards while the event runs; shown as its own line like the Pass bonus.
+    const promo = promoExtra(offer, v.retailBits, sellPromo);
+    const total = offer == null ? offer : offer + promo;
     // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
-    return offer === v.buybackBits ? v : { ...v, buybackBits: offer, cardbitValue: offer ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0) };
+    return total === v.buybackBits ? v : { ...v, buybackBits: total, cardbitValue: total ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0), ...(promo ? { promoBonusBits: promo } : {}) };
   };
   const copyView = (c: SiteCopy, p: Prices) => ({
     ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c)), p.get(pk(c))?.retailBits),
@@ -251,7 +256,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -360,7 +365,7 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
 }
 
 /** Current sell-back offer for one vaulted copy this customer owns (same rules as the vault). Throws when there is none. */
-export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: number) {
+export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonus: number, promo: SellBackPromo | null = null) {
   const c = await tx.siteCopy.findFirst({ where: { id, ownerId: customerId } });
   if (!c) throw new StoreError("not_found", "This card could not be found in your vault.", 404);
   if (c.status !== "VAULTED") throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
@@ -380,11 +385,14 @@ export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonu
   // Pack Pass Ultimate: +3% Cardbits on the offer (same rule the vault view shows).
   // Cap the bonus at the higher of the stored and current price (an outdated stored price must not cancel it; Dec 1 2026).
   const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
-  return { copy: c, offer: memberBuyback(base, bonus, capAt)! };
+  const offer = memberBuyback(base, bonus, capAt)!;
+  // Sell Back Bonus (Dec 6 2026): same rule as the vault view; credited as its own BONUS row by sellBackCopy.
+  const promoBits = promoExtra(offer, retailNow, promo);
+  return { copy: c, offer: offer + promoBits, promoBits };
 }
 
 /** lock = Locked Cardbits apply (no top-up yet, Dec 6 2026): part of the offer waits in SiteLockedBits. Returns the split. */
-export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number }, ledgerKey: string, lock = false) {
+export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCopy; offer: number; promoBits?: number }, ledgerKey: string, lock = false) {
   const c = q.copy;
   // Conditional move: a shipment request that locked this copy a moment ago wins, and nothing is credited.
   const moved = await tx.siteCopy.updateMany({
@@ -395,9 +403,13 @@ export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCo
   });
   if (moved.count !== 1) throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
   const split = lock ? splitOffer(q.offer) : { now: q.offer, locked: 0 };
-  await applyLedger(tx, { customerId, delta: split.now, kind: "BUYBACK", idempotencyKey: ledgerKey, ref: c.id, note: `Sold back ${c.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") });
+  // Sell Back Bonus: its extra is a separate BONUS row (promotional credit stays identifiable). The locked half is
+  // taken from the whole offer as before, and the bonus (at most 10% of the offer) always fits in the part paid now.
+  const promo = Math.max(0, Math.min(q.promoBits ?? 0, split.now));
+  await applyLedger(tx, { customerId, delta: split.now - promo, kind: "BUYBACK", idempotencyKey: ledgerKey, ref: c.id, note: `Sold back ${c.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") });
+  if (promo) await applyLedger(tx, { customerId, delta: promo, kind: "BONUS", idempotencyKey: `${ledgerKey}:sbb`, ref: c.id, note: `Sell Back Bonus: ${c.title}` });
   if (split.locked) await tx.siteLockedBits.create({ data: { customerId, bits: split.locked, source: "buyback", ref: c.id, idempotencyKey: ledgerKey } });
-  await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "VAULTED", toStatus: "DRAFT", actor: `customer:${customerId}`, reason: `buyback ${q.offer} Cardbits` + (split.locked ? ` (${split.locked} locked)` : "") } });
+  await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "VAULTED", toStatus: "DRAFT", actor: `customer:${customerId}`, reason: `buyback ${q.offer} Cardbits` + (promo ? ` (incl. ${promo} Sell Back Bonus)` : "") + (split.locked ? ` (${split.locked} locked)` : "") } });
   return split;
 }
 
@@ -593,7 +605,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       } else if (a.action === "buyback") {
         // Vault Sell Back and the per-card Sell Back on the opening results screen.
         const bonus = await buybackBonusFor(tx, customer.id);
-        const q = await quoteSellBack(tx, customer.id, a.id || "", bonus);
+        const q = await quoteSellBack(tx, customer.id, a.id || "", bonus, await sellBackPromo(tx, new Date(), true));
         if (a.amount !== q.offer) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
         const split = await sellBackCopy(tx, customer.id, q, key, !(await unlocked(tx, customer)));
         result = { copyId: q.copy.id, credited: split.now, ...(split.locked ? { locked: split.locked } : {}) };
@@ -604,8 +616,9 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300))
           throw new StoreError("invalid", "Review this action again.", 400);
         const bonus = await buybackBonusFor(tx, customer.id);
+        const promo = await sellBackPromo(tx, new Date(), true);
         const quotes = [];
-        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
+        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus, promo));
         const total = quotes.reduce((sum, q) => sum + q.offer, 0);
         if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
         // One BUYBACK ledger row per copy (ref = copy id), so staff reversals and reports see each card.
@@ -621,8 +634,9 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!ids.length || ids.length > 50 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id.length > 300) || !a.id)
           throw new StoreError("invalid", "Review this exchange again.", 400);
         const bonus = await buybackBonusFor(tx, customer.id);
+        const promo = await sellBackPromo(tx, new Date(), true);
         const quotes = [];
-        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus));
+        for (const id of ids) quotes.push(await quoteSellBack(tx, customer.id, id, bonus, promo));
         const total = quotes.reduce((sum, q) => sum + q.offer, 0);
         if (a.amount !== total) throw new StoreError("catalog_changed", "The Cardbits offer changed. Review the current price.");
         // Locked Cardbits (Dec 6 2026): an exchange is a card-for-card swap, so the sell-back pays for the single in full;

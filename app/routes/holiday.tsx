@@ -321,7 +321,7 @@ async function render(request: Request, err?: string, status = 200) {
     const y = Math.round(14 * Math.sin((i / 11) * Math.PI));
     return `<li class="hd-orn ${st}" style="--c:${ORN[i]};--y:${y}px"><span class="cap"></span><span class="ball">${day}</span><span class="lbl">${main ? esc(shortDeal(main.title)) : "Surprise"}</span><span class="hd-sr">Dec ${day}${st === "live" ? ", today" : ""}</span></li>`;
   }).join("");
-  const dealHref = (k: string) => (k === "free_shipping" ? "/vault" : k === "spark_shop_off" ? "/sparks" : k === "spin_sparks" ? "/rewards" : "/packs");
+  const dealHref = (k: string) => (k === "free_shipping" ? "/vault" : k === "spark_shop_off" ? "/sparks" : k === "spin_sparks" ? "/rewards" : k === "sellback_bonus" ? "/vault" : "/packs");
   const dealCta = (k: string) => (k === "free_shipping" ? "Ship Cards" : k === "spark_shop_off" ? "Spark Shop" : k === "spin_sparks" ? "Spin Now" : "Open Packs");
   const dealsSec = `<section class="hd-sec" id="twelve" aria-labelledby="hd-deals">
     <h2 id="hd-deals">${SVG.tree()} 12 Days of Cardbit</h2>
