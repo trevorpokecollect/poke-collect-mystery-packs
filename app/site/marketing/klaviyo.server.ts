@@ -469,16 +469,24 @@ export async function klaviyoAudience(deps: Omit<KlaviyoDeps, "db"> & { db?: Pri
   }
   const count = async (id: string) => {
     if (!/^[A-Za-z0-9]{4,12}$/.test(id)) return null;
-    try {
-      const r = await call(d, cfg, "GET", `/segments/${id}?additional-fields%5Bsegment%5D=profile_count`);
-      const v = r?.data?.attributes?.profile_count;
-      return typeof v === "number" ? v : null;
-    } catch (e) {
-      console.error("[site-klaviyo] audience count failed", (e as Error).message);
-      return null;
+    // Segment counts are throttled hard by Klaviyo (about 1 a second), so ask one at a time and wait out a 429.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await call(d, cfg, "GET", `/segments/${id}?additional-fields%5Bsegment%5D=profile_count`);
+        const v = r?.data?.attributes?.profile_count;
+        return typeof v === "number" ? v : null;
+      } catch (e) {
+        if (e instanceof KlaviyoHttpError && e.status === 429 && attempt < 2) {
+          await (d.sleep ?? sleep)(1100 + Math.floor(Math.random() * 1500));
+          continue;
+        }
+        console.error("[site-klaviyo] audience count failed", (e as Error).message);
+        return null;
+      }
     }
   };
-  const [email, sms] = await Promise.all([count(emailSeg), count(smsSeg)]);
+  const email = await count(emailSeg);
+  const sms = await count(smsSeg);
   if (email == null && sms == null) return audienceCache?.value ?? null;
   const value = { email, sms, at: new Date(now).toISOString() };
   audienceCache = { keyHash, at: now, value };

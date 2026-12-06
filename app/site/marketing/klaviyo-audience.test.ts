@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { klaviyoAudience, resetKlaviyoAccountCheck, resetKlaviyoAudience } from "./klaviyo.server";
 
 const env = { KLAVIYO_PRIVATE_KEY: "pk_test_audience" } as NodeJS.ProcessEnv;
-function fakeFetch(org: string, counts: Record<string, number | "fail">) {
+function fakeFetch(org: string, counts: Record<string, number | "fail" | "throttle">) {
   const paths: string[] = [];
   const f = (async (url: string) => {
     const path = String(url).replace("https://a.klaviyo.com/api", "");
@@ -10,6 +10,10 @@ function fakeFetch(org: string, counts: Record<string, number | "fail">) {
     if (path === "/accounts") return new Response(JSON.stringify({ data: [{ attributes: { contact_information: { organization_name: org } } }] }));
     const id = path.match(/^\/segments\/(\w+)\?additional-fields%5Bsegment%5D=profile_count$/)?.[1];
     const v = id ? counts[id] : undefined;
+    if (v === "throttle") {
+      counts[id!] = 7;
+      return new Response("{}", { status: 429 });
+    }
     if (v === undefined || v === "fail") return new Response("{}", { status: 403 });
     return new Response(JSON.stringify({ data: { attributes: { profile_count: v } } }));
   }) as unknown as typeof fetch;
@@ -37,5 +41,9 @@ describe("klaviyoAudience (Card Broker active subscribers)", () => {
     resetKlaviyoAccountCheck();
     const r = await klaviyoAudience({ env, fetch: fakeFetch("Cardbit", { Xf9S3u: 12, UF6CbC: "fail" }).f });
     expect(r).toMatchObject({ email: 12, sms: null });
+  });
+  it("waits out a throttled count and retries", async () => {
+    const r = await klaviyoAudience({ env, fetch: fakeFetch("Cardbit", { Xf9S3u: 30, UF6CbC: "throttle" }).f, sleep: async () => {} });
+    expect(r).toMatchObject({ email: 30, sms: 7 });
   });
 });
