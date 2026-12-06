@@ -587,6 +587,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     }
     if (dlg !== me) return; // closed while confirming: the webhook still adds the Cardbits
     if (last?.status === 'CREDITED') {
+      try { document.dispatchEvent(new CustomEvent('cardbit:topup-credited', { detail: { bits: last.bits, balance: last.balance, opening: !!afterPaid } })); } catch {}
       if (last.ad) {
         const m = document.createElement('meta');
         m.name = 'cb-ad-event'; m.content = JSON.stringify(last.ad);
@@ -601,6 +602,8 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
         setTimeout(() => { close(); try { run(); } catch (e) { console.error('[cardbit] buy & open', e); } }, 450);
         return;
       }
+      // First top-up: the Everything Unlocked window (cardbit-site-unlocked.js) shows the Cardbits, held rewards and features instead.
+      if (window.CardbitUnlocked?.takeOver?.()) { close(); return; }
       open('Cardbits Added',
         head('All Set', num(last.bits) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
         '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
