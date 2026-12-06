@@ -63,7 +63,7 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     await receiveSiteIntake(db, card("fpg:" + randomUUID(), copies, "Snorlax"));
     await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
     const c = await db.siteCopy.findFirstOrThrow();
-    await db.sitePrice.upsert({ where: { printingKey: priceKey(c.printingKey, c.condition) }, create: { printingKey: priceKey(c.printingKey, c.condition), retailBits: retail, buybackBits: Math.round(retail * 0.85) }, update: { retailBits: retail, buybackBits: Math.round(retail * 0.85) } });
+    await db.sitePrice.upsert({ where: { printingKey: priceKey(c.printingKey, c.condition) }, create: { printingKey: priceKey(c.printingKey, c.condition), retailBits: retail, buybackBits: Math.round(retail * 0.9) }, update: { retailBits: retail, buybackBits: Math.round(retail * 0.9) } });
     await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: price, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
   };
 
@@ -84,25 +84,25 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
   });
 
   it("pays the gap once on the first pack after the first purchase, shows it on results, and never again", async () => {
-    await stockPack(1000); // each card's Sell Back offer = 255
+    await stockPack(1000); // each card's Sell Back offer = 270
     const c = await newCustomer();
     expect(await firstPackStatus(db, c.id)).toBe("on_buy");
     await topUp(c.id, 2000);
     expect(await firstPackStatus(db, c.id)).toBe("ready");
     const req = randomUUID();
     const r = await storeAction(db, c, { action: "open", requestId: req, id: "cobalt" });
-    expect((r.rewards as { guarantee?: number }).guarantee).toBe(745);
-    expect(await balanceOf(db, c.id)).toBe(2000 - 1000 + 745);
+    expect((r.rewards as { guarantee?: number }).guarantee).toBe(730);
+    expect(await balanceOf(db, c.id)).toBe(2000 - 1000 + 730);
     // Replay of the same request: same saved result, no second bonus.
     await storeAction(db, c, { action: "open", requestId: req, id: "cobalt" });
-    expect(await balanceOf(db, c.id)).toBe(1745);
+    expect(await balanceOf(db, c.id)).toBe(1730);
     const state = await storeState(db, c);
     expect(state.account?.firstPack).toBeNull();
-    expect(state.openings[0].rewards).toMatchObject({ guarantee: 745 });
+    expect(state.openings[0].rewards).toMatchObject({ guarantee: 730 });
     // Second pack: no guarantee.
     const r2 = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
     expect((r2.rewards as { guarantee?: number }).guarantee).toBeUndefined();
-    expect(await balanceOf(db, c.id)).toBe(745);
+    expect(await balanceOf(db, c.id)).toBe(730);
     // Staff reversal of the protected pack takes the bonus back.
     await reversePack(db, "staff:test", { openingId: r.openingId, reason: "test", requestId: randomUUID() });
     expect(await db.siteLedger.count({ where: { customerId: c.id, kind: "ADJUST", note: { startsWith: "First Pack Guarantee reversed" } } })).toBe(1);
@@ -116,11 +116,11 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect((free.rewards as { guarantee?: number }).guarantee).toBeUndefined();
     await topUp(c.id, 1000);
     const paid = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
-    expect((paid.rewards as { guarantee?: number }).guarantee).toBe(245);
+    expect((paid.rewards as { guarantee?: number }).guarantee).toBe(230);
   });
 
   it("covers only the first pack of a multi-pack order, skips a pull that covered its price, and respects the switch", async () => {
-    await stockPack(200); // Sell Back 255 > price: nothing due
+    await stockPack(200); // Sell Back 270 > price: nothing due
     const a = await newCustomer();
     await topUp(a.id, 2000);
     const many = await storeAction(db, a, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 3, amount: 600 });
@@ -163,8 +163,8 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect(open.welcome).toBe(true);
     expect(open.rewards).toMatchObject({ welcome: true });
     const copyId = open.cards[0].id as string;
-    await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 255 });
-    expect(await balanceOf(db, a.id)).toBe(255);
+    await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 270 });
+    expect(await balanceOf(db, a.id)).toBe(270);
     await expect(storeAction(db, a, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
     // Same connection, second account: refused.
     const b = await newCustomer();
