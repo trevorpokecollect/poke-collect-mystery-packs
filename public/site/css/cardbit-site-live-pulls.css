@@ -154,3 +154,6 @@
 #cardbit-store .cbr-pp-skel-line{display:block;height:10px;width:70%;border-radius:4px;background:#132226}
 @keyframes cbr-pp-shimmer{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbr-pp-skel-img{animation:none}}
+#cardbit-store .cbr-pp-all-btn{border-color:#ffffff40;color:#e8f3f2}
+#cardbit-store .cbr-pp-all-btn:hover{background:#ffffff14}
+#cardbit-store .cbr-pp-head .cbr-pp-all-btn{margin-left:auto}

@@ -29,7 +29,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (pack && params.get("staff") === "1") {
     // The pack page asks once whether to show the staff-only Demo Pulls switch. Private: never cached.
     const staff = await isStaff(request);
-    const body = staff && params.get("demo") === "1" ? { pulls: await demoPackPulls(db, pack), demo: true, staff } : { pulls: await recentPulls(db, limit, pack), staff };
+    // &hits=1: Rare and up only (pack page "Recent Hits", Dec 5 2026).
+    const hits = params.get("hits") === "1";
+    const body = staff && params.get("demo") === "1" ? { pulls: await demoPackPulls(db, pack), demo: true, staff } : { pulls: await recentPulls(db, limit, pack, hits), staff, hits };
     return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" } });
   }
   // ?hit=1 adds latestHit: the newest Epic or Legendary pull, for the home page's Latest Hit tile.

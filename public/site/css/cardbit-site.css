@@ -301,6 +301,9 @@
 /* Pack page (Nov 27 2026): Edition Guide has three tiles (no Typical Cardbits); Restock History is a closed dropdown at the bottom. */
 #cardbit-store .cb-edition-guide .cg-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
 @media (max-width: 640px) { #cardbit-store .cb-edition-guide .cg-metrics { grid-template-columns: 1fr 1fr; } #cardbit-store .cb-edition-guide .cg-metrics > div:first-child { grid-column: 1 / -1; } }
+/* Two metrics when the pack count is hidden (100+ packs left, Dec 5 2026): fill the row instead of leaving an empty box. */
+#cardbit-store .cb-edition-guide .cg-metrics:has(> div:nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#cardbit-store .cb-edition-guide .cg-metrics:has(> div:nth-child(2):last-child) > div:first-child { grid-column: auto; }
 #cardbit-store .cb-edition-guide + .cb-restocks { margin-top: -20px; }
 #cardbit-store .cb-restocks summary > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 #cardbit-store .cb-restocks .cb-restock-version { font-size: 13px; font-weight: 500; color: var(--cb-muted); }

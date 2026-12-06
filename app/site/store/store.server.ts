@@ -669,13 +669,15 @@ export async function demoPackPulls(db: PrismaClient, packId: string, count = 12
 }
 
 /** Live Pulls feed: recent revealed, paid, non-demo pack pulls. Card fields only, no customer data. */
-export async function recentPulls(db: PrismaClient, limit = 12, packId?: string) {
+export async function recentPulls(db: PrismaClient, limit = 12, packId?: string, hitsOnly = false) {
   const take = Math.min(Math.max(Math.floor(limit) || 12, 1), 24);
+  // hitsOnly (pack page "Recent Hits", Trevor Dec 5 2026): Rare, Epic and Legendary pulls only, from the latest 300 openings.
+  const HIT_TIERS = new Set(["Rare", "Epic", "Legendary"]);
   const testIds = await testCustomerIds(db); // test accounts never show in Live Pulls (Dec 5 2026)
   const openings = await db.siteOpening.findMany({
     where: { sealed: false, demo: false, revealedAt: { not: null }, reversedAt: null, ...(packId ? { packId } : {}), ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
     orderBy: { revealedAt: "desc" },
-    take,
+    take: hitsOnly ? 300 : take,
     select: { id: true, packId: true, revealedAt: true, customerId: true },
   });
   if (!openings.length) return [];
@@ -691,8 +693,9 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string)
   for (const o of openings) {
     for (const c of copies.filter((x) => x.openingId === o.id)) {
       const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
-      // value: the card's Cardbits value, shown on each Live Pulls row (Trevor, Dec 4 2026).
-      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null });
+      if (hitsOnly && !HIT_TIERS.has(v.tier ?? "")) continue;
+      // value: the card's Card Shop price in Cardbits (Dec 5 2026; was the Sell Back offer), shown on each Live Pulls row.
+      pulls.push({ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.priceBits ?? v.cardbitValue, packId: o.packId, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null });
     }
   }
   const shown = pulls.slice(0, take);

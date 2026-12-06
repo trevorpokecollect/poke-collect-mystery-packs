@@ -331,7 +331,10 @@
       const copies=n=>n===1?'1 Copy':Number(n).toLocaleString('en-US')+' Copies';
       const chip=(t,cls='')=>'<span class="cp-chip'+(cls?' '+cls:'')+'">'+t+'</span>';
       const chips=[allTiers.map(t=>ctx.tierMarkup({tier:t})).join(''),c.rarity?chip(esc(c.rarity)):'',chip(esc(lang)),c.printing?chip(esc(c.printing)):''].join('');
-      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h"><h2 id="cp-value-h">Sell-Back Offer</h2>'+
+      /* SITE: Card Shop price first, Sell Back offer under it (Trevor, Dec 5 2026). Highest price among this printing's copies in packs. */
+      const shop=ctx.shelfPrice?packRows.flatMap(p=>p.copies).map(x=>ctx.shelfPrice(x)).filter(v=>v!=null):[];
+      const shopTop=shop.length?Math.max(...shop):null;
+      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h">'+(shopTop!=null?'<h2 class="cp-shop-h">Card Shop Price</h2><p class="cp-value-big cp-shop-big">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id="cp-value-h">Sell-Back Offer</h2>'+
         (best==null?'<p class="cp-value-big is-off">No Offer Right Now</p>':
           '<p class="cp-value-big">'+esc(ctx.money(best))+'</p>'+(offerList.length>1?'<ul class="cp-offers">'+offerList.map(([k,v])=>'<li><span>'+esc(k)+'</span><b>'+esc(ctx.money(v))+'</b></li>').join('')+'</ul>':'<p class="cp-value-note">'+esc(offerList[0][0])+'</p>'))+
         '<p class="cp-value-fine">What Cardbit Pays in Cardbits If You Pull This Card and Sell It Back. Offers Follow Each Card’s Condition and Can Change Daily.</p></section>';

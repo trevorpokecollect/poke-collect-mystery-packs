@@ -229,12 +229,12 @@
   const known = (array,id) => (array||[]).find(x=>String(x.id)===String(id));
   const context = {
     root:()=>root, state:()=>state, setState:next=>{state=next;}, busy:()=>working, setBusy:value=>{working=value;},
-    esc, enc, link, btn, art, /* SITE */ frontScan, productCard, displayName, setLine, tierColor, languageName, condBadge, wrapper, cardViewer, money, plural, asset, artURL, icon, tierMarkup, cardBuyback, bread, empty, packTitle, facts, loginForm, vaultStatusIcon,
+    esc, enc, link, btn, art, /* SITE */ frontScan, productCard, displayName, setLine, tierColor, languageName, condBadge, wrapper, cardViewer, money, plural, asset, artURL, icon, tierMarkup, cardBuyback, /* SITE */ shelfPrice, poolValue, bread, empty, packTitle, facts, loginForm, vaultStatusIcon,
     date:describeDate, shipmentStatus:p=>pages.parcelState(p), modal, dialog:()=>dialog, close:closeDialog, render, refresh, go:navigate, error:errorNote, requestId
   };
   const collectors = window.CardbitCollectors.create(context);/* SITE F8 */if (site()) window.CardbitStoreContext = context;
   const pages = window.CardbitCollectorPages.create({...context, skin, wrapper, plural, money, cardViewer, cardTile, sectionHd,
-    shelf:shelfOrder, tierName, tierSymbol, compareTiers, cardBuyback, option:(...args)=>option(...args), purchaseControl,
+    shelf:shelfOrder, tierName, tierSymbol, compareTiers, cardBuyback, /* SITE */ shelfPrice, poolValue, option:(...args)=>option(...args), purchaseControl,
     welcomeAccount:()=>window.CardbitWelcome?.teaser('account') || ''});
   function accountLink() {
     const label = icon('user',18) + '<span>My Account</span>';
@@ -288,7 +288,7 @@
       const key = window.CardbitCollectorRules.printingKey(card);
       const value = retailAmount(card);
       if (value == null || printings.has(key)) continue;
-      printings.set(key, {card, key, value: /* SITE */ cardBuyback(card).amount ?? value});
+      printings.set(key, {card, key, value: /* SITE */ poolValue(card) ?? value});
     }
     return [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key)).slice(0,3);
   }
@@ -313,8 +313,13 @@
     return {amount:null, label:'Buyback Unavailable'};
   }
 
+  /* SITE (Trevor, Dec 5 2026): a card still in a pack shows its Card Shop price (the Cardbits price the Singles shop
+     charges for that exact card and condition), with the Sell Back offer as a second line. Cards you own (Vault) keep
+     showing the Sell Back offer, since that is the number you act on there. */
+  function shelfPrice(card) { const v = Number(card?.priceBits); return Number.isSafeInteger(v) && v > 0 ? v : null; }
+  function poolValue(card) { return site() ? (shelfPrice(card) ?? cardBuyback(card).amount) : cardBuyback(card).amount; }
   function pullCardLink(card, key, pack, isChase, available = true) {
-    const {amount, label:quote} = cardBuyback(card, available);
+    const {amount, label:quote} = /* SITE */ isChase && site() && available && shelfPrice(card) ? {amount:shelfPrice(card), label:money(shelfPrice(card))} : cardBuyback(card, available);
     const hasOffer = amount !== null;
     const tier = window.CardbitOpening?.tierFor(card);
     const tierLabel = tier?.name || (typeof card.tier === 'string' ? card.tier.trim() : '');
@@ -369,7 +374,7 @@
       items.map(({pack, top}) => {
         const card = top.card, src = safeImage(card.thumbnail) || artURL(card);
         const tier = window.CardbitOpening?.tierFor(card), color = /^#[\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';
-        const offer = cardBuyback(card).amount;
+        const offer = /* SITE */ poolValue(card);
         const price = Number(pack.priceBits) || 0;
         const short = acct && Number.isFinite(bal) && price > bal ? price - bal : 0;
         const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Open'+(price ? ' · '+money(price) : '');
@@ -661,8 +666,10 @@
     const amount = o.value !== undefined ? o.value : cardBuyback(c).amount;
     const value = '<span class="cb-pcard-value' + (amount == null ? ' is-off' : '') + '">' + (amount == null ? esc(o.valueNote || 'No Offer Right Now') : money(amount)) + '</span>';
     const odds = o.odds ? '<span class="cb-pcard-odds"><span class="cb-sr">Pull Odds </span>' + o.odds + '</span>' : '';
+    /* SITE: Sell Back line under a pool card's Card Shop price (Dec 5 2026). */
+    const sell = Number.isSafeInteger(o.sellBack) && o.sellBack > 0 && o.sellBack !== amount ? '<small class="cb-pcard-sell">Sell Back ' + number(o.sellBack) + '</small>' : '';
     const body = '<span class="cb-pcard-art">' + frontScan(c, !!o.eager) + condBadge(c) + '</span><span class="cb-pcard-body">' +
-      '<span class="cb-pcard-top">' + value + odds + (o.tailTop && o.tail ? '<span class="cb-pcard-status">' + o.tail + '</span>' : '') + '</span><h3 class="cb-pcard-name">' + esc(displayName(c)) + '</h3>' +
+      '<span class="cb-pcard-top">' + value + odds + sell + (o.tailTop && o.tail ? '<span class="cb-pcard-status">' + o.tail + '</span>' : '') + '</span><h3 class="cb-pcard-name">' + esc(displayName(c)) + '</h3>' +
       '<small class="cb-pcard-meta">' + esc(setLine(c)) + '</small>' + (tier ? '<span class="cb-pcard-tier">' + tierMarkup(c) + '</span>' : '') +
       (o.tail && !o.tailTop ? '<span class="cb-pcard-tail">' + o.tail + '</span>' : '') + '</span>';
     const cls = 'cb-card-tile cb-pcard' + (color ? ' has-tier' : '') + (o.cls ? ' ' + o.cls : '');
@@ -1031,6 +1038,9 @@
     return tiers.indexOf(b) - tiers.indexOf(a) || a.localeCompare(b);
   }
   function availableRows(cards) {
+    /* SITE: highest Cardbits first on pack and pool pages (Trevor, Dec 5 2026). */
+    if (site()) return cards.filter(card => card.remaining > 0)
+      .sort((a,b) => (poolValue(b) ?? -1) - (poolValue(a) ?? -1) || compareTiers(tierName(a),tierName(b)) || cardName(a).localeCompare(cardName(b)));
     return cards.filter(card => card.remaining > 0)
       .sort((a,b) => compareTiers(tierName(a),tierName(b)) || cardName(a).localeCompare(cardName(b)));
   }
@@ -1038,8 +1048,10 @@
     const {amount} = cardBuyback(card);
     return '<span class="cb-art-value">'+(amount === null ? 'Offer Unavailable' : money(amount))+'</span>';
   }
-  function seriesCardTiles(cards, odds, /* SITE */ pack) {
-    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,odds:odds ? oddsValue(odds.card?.(card)) : '',
+  function seriesCardTiles(cards, odds, /* SITE */ pack, hideOdds) {
+    /* SITE: pool cards show the Card Shop price + Sell Back; per-card odds stay on the full pool page and card page,
+       not the pack page (tier odds stay at the top of every pack page) (Trevor, Dec 5 2026). */
+    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -1453,6 +1465,7 @@
       (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available,model,/* SITE */ pack)+'</div>' :
         '<p>No cards are available '+(tier ? 'in this tier.' : 'in this pool.')+'</p>')+'</div>';
   }
+  /* SITE */ const LOW_STOCK = 100;
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
     const portrait = '<div class="cb-detail-stage" style="--foil:' + edition.hue + '"><div class="cb-stage-ring"></div>' +
@@ -1471,9 +1484,12 @@
     const checkout = purchaseControl('open', pack.id, pack.priceBits, available, 'Buy Pack');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = ['Pack Size','Pool Size','Price'];
-    const factsMarkup = '<div class="cb-facts"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +
-      '</b></div><div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') +
-      '</b></div><div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
+    /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
+    const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
+    const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
+      lowStock ? '<div class="cb-fact-low"><small>Packs Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
+    const factsMarkup = '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, 'card') +
+      '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
@@ -1482,13 +1498,13 @@
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
     const visibleCards = inStock;
-    const tiles = visibleCards.length ? '<div class="cb-card-grid">' + seriesCardTiles(visibleCards.slice(0,10),odds,/* SITE */ pack) +
+    const tiles = visibleCards.length ? '<div class="cb-card-grid">' + seriesCardTiles(visibleCards.slice(0,10),odds,/* SITE */ pack, site()) +
       '</div>' : empty('Pool Unavailable', 'No Eligible Card Records Were Returned.', '', '', 'pack');
     const fullList = inStock.length > 10 ? link(path+'/pool','View All ' + number(inStock.length) + ' Printings','cb-secondary') : '';
 
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div><section class="cb-pool"><div class="cb-section-head"><div>' +
-      '<h2>Inside This Edition</h2></div><span>' + plural(remaining, 'eligible copy') + '</span></div>' +
+      '<h2>Inside This Edition</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
       poolNote + tiles + fullList + (/* SITE */ site() ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
@@ -1663,7 +1679,7 @@
     return rows.map((c,i)=>({...c,copyId:'sample-'+pack.id+'-'+(i+1),image:artURL(c)}));
   }
   function demoSpread(pack,cards){
-    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
+    return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true,value:poolValue(c),sellBack:cardBuyback(c).amount}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
   }
   function sampleInspect(card){
     modal('<p class="cb-kicker">Card Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image">'+cardViewer(card)+'</div>'+facts([['Card Number',card.number],['Printing',card.printing]])+'');

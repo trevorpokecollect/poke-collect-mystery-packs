@@ -53,7 +53,8 @@
     try { sessionStorage.setItem('cardbit.music.last', String(i)); } catch {}
     return MUSIC_URLS[i];
   }
-  const bitsOf = c => { const v = Number(c?.buybackBits); return Number.isSafeInteger(v) && v > 0 ? v : 0; };
+  // Card Shop price (Dec 5 2026, Trevor): the reveal and results show what the card sells for in the Card Shop; the Sell buttons show the Sell Back offer.
+  const bitsOf = c => { const p = Number(c?.priceBits); if (Number.isSafeInteger(p) && p > 0) return p; const v = Number(c?.buybackBits); return Number.isSafeInteger(v) && v > 0 ? v : 0; };
   const fmtBits = n => Math.round(n).toLocaleString('en-US');
   // Results show the card name without the repeated card number ("Mega Golurk ex - 047/103" -> "Mega Golurk ex").
   const shortName = c => { const name = String(c.name || 'Card'), num = String(c.number || '').split('/')[0].trim(); if (!num) return name; const safe = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return name.replace(new RegExp('\\s+[-\u2013]\\s+#?' + safe + '(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))'), '').trim() || name; };

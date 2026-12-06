@@ -190,3 +190,11 @@
 #cardbit-store .sv-tile > .cb-pcard { display: flex; }
 #cardbit-store .sv-tile > :is(.sv-sell, .sv-sell-off) { margin-top: auto; }
 #cardbit-store .sv-passnote { margin: 4px 0 10px; font-size: .9rem; color: var(--cb-accent, #5fe3ff); }
+
+/* Card Shop price + Sell Back line on pool cards (Trevor, Dec 5 2026) */
+#cardbit-store .cb-pcard-sell { flex-basis: 100%; margin-top: -2px; font-size: 12px; font-weight: 600; color: var(--cb-muted); line-height: 1.2; }
+#cardbit-store .cb-pcard-odds + .cb-pcard-sell { margin-top: 0; }
+#cardbit-store .cb-fact-low b { color: var(--cb-gold, #ffb65c); }
+#cardbit-store .cp-value .cp-shop-big + h2 { margin-top: 14px; }
+#cardbit-store .cp-value .cp-shop-big ~ .cp-value-big:not(.cp-shop-big) { font-size: clamp(20px, 2.2vw, 26px); }
+@media (max-width: 560px) { #cardbit-store .cb-pcard-sell { font-size: 11px; } }
