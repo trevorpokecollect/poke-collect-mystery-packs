@@ -22,7 +22,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate 
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { SOUNDTRACK, songReady, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
-import { SubscriptionError, TIERS, currentSubscription, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
+import { SubscriptionError, TIERS, currentSubscription, firstMonthBonus, firstMonthEligible, firstMonthPct, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -59,6 +59,11 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   const me = customerId ? await db.siteCustomer.findUnique({ where: { id: customerId }, select: { id: true, email: true } }) : null;
   const held = me && !(await unlocked(db, me)) ? await heldView(db, me).catch(() => null) : null;
   const heldBits = held?.bits ?? 0, heldSparks = held?.rewards.sparks ?? 0, heldXp = held?.rewards.xp ?? 0;
+  const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
+  // First paid month +20% bonus (Dec 6 2026): shown to signed-out visitors and accounts with no Pack Pass payment yet.
+  const firstPct = firstMonthPct();
+  const showFirst = firstPct > 0 && !live && (!customerId || (await firstMonthEligible(db, customerId)));
+  const firstLine = showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
   // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
   // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
   const amt = (icon: string, n: number, label: string) => `<span class="ftb-amt"><img src="${icon}" alt="" width="20" height="20">${fmt(n)} ${label}</span>`;
@@ -69,13 +74,12 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
            <p class="ftb-kicker">Haven't Topped Up Yet?</p>
            <h2 id="ftb-h">Joining Counts as Your First Top-Up</h2>
            <p class="ftb-txt">Your first paid month unlocks chat, friend messages, trades, the Spark Shop, bonus codes and mission and badge rewards, and adds every Cardbit you're holding.</p>
-           <p class="ftb-bonus"></p>
+           <p class="ftb-bonus">${firstLine}</p>
            ${heldBits || heldSparks || heldXp ? `<p class="ftb-held"><b>Waiting for You Now</b>${[heldBits && amt("/site/assets/cardbit-bits-card-emblem.png", heldBits, "Cardbits"), heldSparks && amt("/site/assets/cardbit-sparks.svg", heldSparks, "Sparks"), heldXp && `<span class="ftb-amt"><span class="ftb-xp">XP</span>${fmt(heldXp)} XP</span>`].filter(Boolean).join("")}</p>` : ""}
          </div>
        </section>`
     : "";
   const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note" role="status">${esc(flash.ok)}</p>` : "";
-  const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
   const cards = TIERS.map((t) => {
     const mine = v.current?.tier === t.id && live;
     const cta = !ready && !mine
@@ -98,6 +102,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       <div class="bits"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="34" height="34">
         <div><b>${fmt(total)}</b><span>Cardbits every month</span></div></div>
       <p class="bits-split">${fmt(t.monthlyBits)} + <em>${fmt(t.bonusBits)} bonus</em></p>
+      ${showFirst ? `<p class="first-month">First month: <b>+${fmt(firstMonthBonus(t))} bonus Cardbits</b></p>` : ""}
       <ul class="perks">
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>
         <li>${ICON.spark}<span><b>+${t.sparksBonusPct}% Sparks</b> on every paid pack</span></li>
@@ -132,6 +137,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
+       ${showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
        <ul class="steps" aria-label="How it works">
          <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
@@ -142,7 +148,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
      <div class="plans">${cards}</div>
      ${soundtrackBox(ready && soundtrackReady(), !!v.perksTier && soundtrackReady(), !!customerId)}
      <p class="free">${ICON.gift}<span>Daily Spins, giveaway entries and the leaderboard stay <b>free for everyone</b>. A plan never adds spins, entries or points.</span></p>
-     <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. Plan charges count toward your Top-Up Limits.
+     <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. ${firstPct > 0 ? `First-month bonus: an account&rsquo;s first paid ${esc(PLAN.name)} month adds ${firstPct}% of that plan&rsquo;s monthly Cardbits as bonus Cardbits, once per account; it&rsquo;s taken back if that payment is refunded or charged back.` : ""} Plan charges count toward your Top-Up Limits.
      Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}${customerId && ready && !live ? PAY_IN_PAGE : ""}`,
     siteChromeHead() + appNavTags() + passTag(), // phones: the site's bottom tab bar, with Pack Pass lit
     { chrome: siteHeader("pass"), footer: siteFooter() }, // U9: the normal site header and footer
@@ -218,7 +224,7 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 .price{font:800 2.1rem/1.1 'Cardbit Outfit',system-ui,sans-serif;margin:2px 0 0}.price small{font-size:.9rem;color:var(--muted);margin-left:2px}
 .bits{display:flex;align-items:center;gap:10px;margin:16px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,var(--glow),transparent);border:1px solid #ffffff14}
 .bits img{flex:none}.bits b{display:block;font:800 1.55rem/1.1 'Cardbit Outfit',system-ui,sans-serif}.bits span{font-size:.85rem;color:var(--muted)}
-.bits-split{margin:4px 2px 10px;font-size:.85rem;color:var(--muted)}.bits-split em{font-style:normal;color:var(--c1);font-weight:700}
+.hero-first{display:inline-block;margin:10px auto 0}.first-month{margin:-4px 2px 10px;padding:6px 10px;border-radius:10px;background:#ffb65c14;border:1px solid #ffb65c55;color:#ffce95;font-size:.85rem}.first-month b{color:#ffb65c}.bits-split{margin:4px 2px 10px;font-size:.85rem;color:var(--muted)}.bits-split em{font-style:normal;color:var(--c1);font-weight:700}
 .perks{list-style:none;padding:0;margin:4px 0 14px;display:grid;gap:9px;flex:1}
 .perks li{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;line-height:1.35}
 .pi{width:20px;height:20px;flex:none;color:var(--c1);margin-top:1px}
