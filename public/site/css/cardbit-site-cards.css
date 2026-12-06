@@ -210,7 +210,6 @@
 .cb-topchase-name { font: 800 16px/1.25 Outfit, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cb-topchase-value { flex: 0 0 auto; font: 800 16px Outfit, sans-serif; white-space: nowrap; }
 .cb-topchase-pill { flex: 0 0 auto; padding: 5px 11px; border-radius: 999px; background: rgba(255,182,92,.22); color: #FFD9A3; font: 800 14px Outfit, sans-serif; white-space: nowrap; }
-.cb-topchase-odds { flex: 0 0 auto; color: #aab3c2; font-size: 13px; white-space: nowrap; }
 @media (max-width: 700px) {
   .cb-topchase { flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px 8px 8px; }
   .cb-topchase-art { flex-basis: 34px; width: 34px; }
@@ -218,5 +217,4 @@
   .cb-topchase-copy { flex-basis: calc(100% - 44px); }
   .cb-topchase-value { margin-left: 44px; font-size: 14px; }
   .cb-topchase-pill { font-size: 12px; padding: 3px 9px; }
-  .cb-topchase-odds { font-size: 12px; flex-basis: calc(100% - 44px); margin-left: 44px; }
 }

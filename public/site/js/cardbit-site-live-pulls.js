@@ -367,6 +367,12 @@
     // the art box, which is a fixed-ratio, overflow-hidden frame, so it covered the wrapper and was cut off.
     if (wide.matches && stage) { if (box.parentElement !== detail) detail.appendChild(box); }
     else if (box.previousElementSibling !== detail) detail.after(box);
+    // Top Chase bar (Trevor, Dec 6 2026): on computers it sits under Recent Hits in the left column and stretches to
+    // fill the gap so the left column ends even with the buy column. On phones it stays a slim bar after Recent Hits.
+    const chase = detail.querySelector(':scope > .cb-topchase') || detail.parentElement?.querySelector(':scope > .cb-topchase');
+    if (!chase) return;
+    if (wide.matches && stage) { if (chase.previousElementSibling !== box) box.after(chase); }
+    else if (chase.previousElementSibling !== box) box.after(chase);
   }
   // Staff only: "Demo Pulls" fills the box with pretend pulls to test the layout. The server decides who is staff and
   // only then sends demo rows; they are labeled "Demo — no purchase" and never shown to customers.
