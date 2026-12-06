@@ -59,6 +59,11 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   const me = customerId ? await db.siteCustomer.findUnique({ where: { id: customerId }, select: { id: true, email: true } }) : null;
   const held = me && !(await unlocked(db, me)) ? await heldView(db, me).catch(() => null) : null;
   const heldBits = held?.bits ?? 0, heldSparks = held?.rewards.sparks ?? 0, heldXp = held?.rewards.xp ?? 0;
+  const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
+  // First paid month +20% bonus (Dec 6 2026): shown to signed-out visitors and accounts with no Pack Pass payment yet.
+  const firstPct = firstMonthPct();
+  const showFirst = firstPct > 0 && !live && (!customerId || (await firstMonthEligible(db, customerId)));
+  const firstLine = showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
   // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
   // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
   const amt = (icon: string, n: number, label: string) => `<span class="ftb-amt"><img src="${icon}" alt="" width="20" height="20">${fmt(n)} ${label}</span>`;
@@ -69,16 +74,12 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
            <p class="ftb-kicker">Haven't Topped Up Yet?</p>
            <h2 id="ftb-h">Joining Counts as Your First Top-Up</h2>
            <p class="ftb-txt">Your first paid month unlocks chat, friend messages, trades, the Spark Shop, bonus codes and mission and badge rewards, and adds every Cardbit you're holding.</p>
-           <p class="ftb-bonus"></p>
+           <p class="ftb-bonus">${firstLine}</p>
            ${heldBits || heldSparks || heldXp ? `<p class="ftb-held"><b>Waiting for You Now</b>${[heldBits && amt("/site/assets/cardbit-bits-card-emblem.png", heldBits, "Cardbits"), heldSparks && amt("/site/assets/cardbit-sparks.svg", heldSparks, "Sparks"), heldXp && `<span class="ftb-amt"><span class="ftb-xp">XP</span>${fmt(heldXp)} XP</span>`].filter(Boolean).join("")}</p>` : ""}
          </div>
        </section>`
     : "";
   const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note" role="status">${esc(flash.ok)}</p>` : "";
-  const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
-  // First paid month +20% bonus (Dec 6 2026): shown to signed-out visitors and accounts with no Pack Pass payment yet.
-  const firstPct = firstMonthPct();
-  const showFirst = firstPct > 0 && !live && (!customerId || (await firstMonthEligible(db, customerId)));
   const cards = TIERS.map((t) => {
     const mine = v.current?.tier === t.id && live;
     const cta = !ready && !mine
@@ -136,7 +137,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
-       ${showFirst ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
+       ${showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
        <ul class="steps" aria-label="How it works">
          <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
