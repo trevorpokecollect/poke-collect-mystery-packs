@@ -125,7 +125,7 @@ btn('pp-btn','See Pack Pass Plans')
 
 # ---------------- Dec 6 promos: repeat-buyer +10% code, Pass first month +20% ----------------
 def codebox(name,top,sub):
-    if want(name): shot(name,262,f'''<div style="padding:12px 24px 8px"><div style="background:linear-gradient(180deg,#22190c,#141008);border:2px dashed #ffb65c;border-radius:22px;padding:20px 20px 22px;text-align:center">
+    if want(name): shot(name,284,f'''<div style="padding:12px 24px 8px"><div style="background:linear-gradient(180deg,#22190c,#141008);border:2px dashed #ffb65c;border-radius:22px;padding:20px 20px 22px;text-align:center">
  <div class="o" style="font-size:30px;color:#ffb65c;line-height:1.1">{top}</div>
  <div style="margin:14px auto 0;display:inline-block;padding:10px 26px;border-radius:14px;background:#0b1114;border:1.5px solid #ffb65c88"><span style="font:600 16px Outfit;letter-spacing:2px;color:#b4c4c6">CODE</span> <span class="o" style="font-size:36px;letter-spacing:3px;color:#ffffff;margin-left:8px">COMEBACK10</span></div>
  <div style="font-size:19px;color:#dfe9ea;margin-top:14px;line-height:1.3">{sub}</div></div></div>''')
