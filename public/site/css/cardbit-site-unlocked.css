@@ -77,11 +77,11 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
 @keyframes cbuw-row { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:none; } }
 
 /* Header wallet lock chip (Dec 6 2026): never-topped-up accounts; opens the "Waiting For You" panel. */
-.cbuw-chip-held { display:inline-flex; align-items:center; gap:5px; flex:none; min-height:40px; padding:0 11px 0 9px; border:1px solid #6a4f2a; border-radius:10px; cursor:pointer;
-  background:linear-gradient(180deg, #2a2116, #1f1912); color:#ffce95; font:800 .95rem/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap;
+:is(#cardbit-store, body) .cbuw-chip-held, .cbuw-chip-held { display:inline-flex; align-items:center; gap:5px; flex:none; min-height:40px; padding:0 11px 0 9px; border:1px solid #6a4f2a !important; border-radius:10px; cursor:pointer;
+  background:linear-gradient(180deg, #2a2116, #1f1912) !important; color:#ffce95 !important; font:800 .95rem/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap;
   box-shadow:0 0 0 0 rgba(255,182,92,.0); animation:cbuw-chip-in .5s cubic-bezier(.2,1.4,.4,1) both; }
 .cbuw-chip-held svg { width:15px; height:15px; flex:none; color:#FFB65C; }
-.cbuw-chip-held:hover { background:#33281a; border-color:#a37a3f; }
+:is(#cardbit-store, body) .cbuw-chip-held:hover { background:#33281a !important; border-color:#a37a3f !important; }
 .cbuw-chip-held:focus-visible { outline:2px solid #45e3ec; outline-offset:2px; }
 @media (min-width:641px) { html.cb-member .cb-head .cbuw-chip-held { order:-1; } }
 @media (max-width:640px) { .cbuw-chip-held { min-height:37px; padding:0 8px 0 7px; gap:4px; font-size:.85rem; } .cbuw-chip-held svg { width:13px; height:13px; } }
