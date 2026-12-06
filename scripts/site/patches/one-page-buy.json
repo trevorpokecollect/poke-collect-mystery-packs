@@ -1,0 +1,12 @@
+{
+ "how-it-works.html": [
+  [
+   "Pick a top-up package from <strong>Buy Cardbits</strong> in the header, or type any whole-dollar amount from $10 to $2,000, and pay right there in the same window. If you try to open a pack without enough Cardbits, that same window opens with the package that covers it already picked. For packs of 1,000 Cardbits or more, the button reads <strong>Buy &amp; Open</strong>: pay the amount shown and the pack opens by itself.",
+   "Tap <strong>Buy Cardbits</strong> (or <strong>+ Buy</strong>) in the header, pick $10, $50, $100, $250, $500 or $1,000 or tap in any whole-dollar amount from $10 to $2,000, and pay right there. On a phone or computer that has it set up, <strong>Apple Pay</strong> or <strong>Google Pay</strong> is one tap with nothing to type: we fill in your billing state from your connection (tap Change if it’s wrong), and Alabama asks once for a ZIP code for sales tax. Prefer a card? Pick <strong>Card</strong> at the top of the window to pay by card, Cash App Pay or Link. If you try to open a pack without enough Cardbits, that same window opens with an amount that covers it already picked. For packs of 1,000 Cardbits or more, the button reads <strong>Buy &amp; Open</strong>: the window names the pack and the dollars it takes, and the pack opens by itself as soon as you pay."
+  ],
+  [
+   "Packs under 1,000 Cardbits are paid from your Cardbits balance only, so buy Cardbits first. Card details go straight",
+   "Packs under 1,000 Cardbits are paid from your Cardbits balance only, so buy Cardbits first. Payment details go straight"
+  ]
+ ]
+}
