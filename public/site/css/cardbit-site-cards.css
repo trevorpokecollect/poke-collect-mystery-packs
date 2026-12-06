@@ -198,3 +198,24 @@
 #cardbit-store .cp-value .cp-shop-big + h2 { margin-top: 14px; }
 #cardbit-store .cp-value .cp-shop-big ~ .cp-value-big:not(.cp-shop-big) { font-size: clamp(20px, 2.2vw, 26px); }
 @media (max-width: 560px) { #cardbit-store .cb-pcard-sell { font-size: 11px; } }
+
+/* Top Chase spot on one-card pack pages (Trevor, Dec 6 2026). */
+.cb-topchase { display: flex; gap: 22px; align-items: center; margin: 8px 0 28px; padding: 18px 22px; border-radius: 18px;
+  background: linear-gradient(120deg, rgba(255,182,92,.16), rgba(64,87,245,.14)); border: 1px solid rgba(255,182,92,.45); max-width: 760px; }
+.cb-topchase-art { flex: 0 0 120px; width: 120px; display: block; }
+.cb-topchase-art .cb-card-image { width: 120px; aspect-ratio: .716; display: block; border-radius: 8px; box-shadow: 0 0 24px rgba(255,182,92,.45); }
+.cb-topchase-copy { min-width: 0; }
+.cb-topchase-kicker { margin: 0; font: 800 12px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #FFB65C; }
+.cb-topchase h2 { margin: 4px 0 2px; font: 800 22px/1.2 Outfit, sans-serif; }
+.cb-topchase h2 a { color: #fff; text-decoration: none; }
+.cb-topchase h2 a:hover, .cb-topchase h2 a:focus-visible { text-decoration: underline; }
+.cb-topchase-value { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.cb-topchase-value b { font: 800 18px Outfit, sans-serif; color: #fff; }
+.cb-topchase-value small { color: #aab3c2; font-size: 14px; }
+.cb-topchase-pill { display: inline-block; margin: 10px 0 0; padding: 6px 12px; border-radius: 999px; background: rgba(255,182,92,.2); color: #FFD9A3; font: 700 14px Outfit, sans-serif; }
+.cb-topchase-note { margin: 6px 0 0; color: #aab3c2; font-size: 12px; }
+@media (max-width: 600px) {
+  .cb-topchase { gap: 14px; padding: 14px; }
+  .cb-topchase-art, .cb-topchase-art .cb-card-image { flex-basis: 88px; width: 88px; }
+  .cb-topchase h2 { font-size: 18px; }
+}

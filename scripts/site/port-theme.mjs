@@ -613,6 +613,8 @@ PAGE_COPY['policies.html'].push(...HOME_CHASES['policies.html']); // one-click B
 // Pack pages: Card Shop price + Sell Back on pool cards, highest first, no per-card odds on the pack page, pack count only under 100 (Trevor, Dec 5 2026).
 const PACK_VALUE_VIEW = JSON.parse(readFileSync(join(here, 'patches/pack-value-view.json'), 'utf8'));
 for (const name of Object.keys(PACK_VALUE_VIEW)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...PACK_VALUE_VIEW[name]);
+const TOP_CHASE = JSON.parse(readFileSync(join(here, 'patches/top-chase.json'), 'utf8'));
+for (const name of Object.keys(TOP_CHASE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...TOP_CHASE[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

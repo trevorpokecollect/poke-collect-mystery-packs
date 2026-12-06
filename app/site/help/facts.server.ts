@@ -101,6 +101,7 @@ export function siteFacts(plansOpen: boolean): string {
     "## Card pages (Nov 30 2026)",
     "- Tapping any card in a pack's pool, on Chase or in Other Printings opens its card page: picture (Show Back flips it), tier, rarity, language and printing, its Card Shop price in Cardbits (the same price it sells for in the Singles shop), the Cardbits sell-back offer for each condition, card details (set, number, rarity, printing, language, conditions, copies available) and Where to Find It: every pack that holds it with its tier, conditions, copies left and live pull odds per pack, plus a Card Shop single if one is listed. Save to Want List is there too.",
     "- Pool cards are outlined in their tier's color.",
+    "- One-card pack pages (not Booster) show a Top Chase spot: the highest Card Shop price card still in the pool, with its Sell Back offer, and the live chance the pulled card is worth 2x+ the pack price (\"X% Chance of 2x+ Pack Value\"), from the exact pull odds of the remaining cards.",
     "- On pack pages, pool cards are listed from the highest Cardbits down. Each card shows its Card Shop price in Cardbits with its Sell Back offer under it. Per-card pull odds are on the full pool page and card pages; the pack page shows tier odds. A pack's Recent Pulls box shows Recent Hits (Rare and up) with a Show All Pulls button. The number of packs left is shown only once fewer than 100 remain (\"Only N Left\").",
     "",
     "## Sparks and the Spark Shop",

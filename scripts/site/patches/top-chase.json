@@ -1,0 +1,18 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    return '<div class=\"cb-wrap cb-page\" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class=\"cb-detail cb-detail-with-odds\">' + portrait + intro +\n      '</div><section class=\"cb-pool\">",
+   "    return '<div class=\"cb-wrap cb-page\" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class=\"cb-detail cb-detail-with-odds\">' + portrait + intro +\n      '</div>' + (/* SITE */ site() && !walkthrough ? topChaseSpot(pack, inStock) : '') + '<section class=\"cb-pool\">"
+  ],
+  [
+   "  /* SITE */ // Condition Guide (Trevor, Nov 30 2026)",
+   "  /* SITE (Trevor, Dec 6 2026): Top Chase spot on one-card pack pages: the highest Card Shop price card still in the\n     pool, plus the live chance that the card you pull is worth 2x+ the pack price (\"Pack Value\"). Not on multi-card\n     packs (Booster). The chance adds up each remaining copy's exact pull chance, the same numbers the pool page shows. */\n  function topChaseSpot(pack, rows) {\n    if (!(pack.cardsPerPack === 1) || !(pack.remaining > 0) || !rows?.length) return '';\n    const top = rows.reduce((best, c) => (poolValue(c) ?? -1) > (poolValue(best) ?? -1) ? c : best, rows[0]);\n    const value = poolValue(top);\n    if (!(value > 0)) return '';\n    const twice = 2 * pack.priceBits;\n    const chance = (pack.cards || []).reduce((sum, c) => sum + ((poolValue(c) ?? 0) >= twice && Number.isFinite(c.chanceInPack) ? c.chanceInPack : 0), 0);\n    const pct = chance > 0 ? chanceText(chance) : null;\n    const sell = cardBuyback(top).amount;\n    return '<section class=\"cb-topchase\" aria-labelledby=\"cb-topchase-title\">' + link(printingRoute(top), frontScan(top), 'cb-topchase-art', 'aria-hidden=\"true\" tabindex=\"-1\"') +\n      '<div class=\"cb-topchase-copy\"><p class=\"cb-topchase-kicker\" id=\"cb-topchase-title\">Top Chase</p><h2>' + link(printingRoute(top), esc(displayName(top))) + '</h2>' +\n      '<p class=\"cb-topchase-value\"><b>' + money(value) + '</b>' + (Number.isSafeInteger(sell) && sell > 0 && sell !== value ? '<small>Sell Back ' + number(sell) + '</small>' : '') + '</p>' +\n      (pct ? '<p class=\"cb-topchase-pill\">' + esc(pct) + ' Chance of 2x+ Pack Value</p><p class=\"cb-topchase-note\">2x+ means a card worth ' + number(twice) + '+ Cardbits. Odds update as cards are pulled.</p>' : '') +\n      '</div></section>';\n  }\n  /* SITE */ // Condition Guide (Trevor, Nov 30 2026)"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "each card's Card Shop price with its Sell Back offer, and the range of Cardbits inside each tier. Nothing is hidden.</p>",
+   "each card's Card Shop price with its Sell Back offer, and the range of Cardbits inside each tier. Nothing is hidden.</p>\n      <p><strong>Top Chase:</strong> one-card pack pages show the pack's Top Chase, the highest-priced card still in its pool, with the live chance that the card you pull is worth at least twice the pack price (\"2x+ Pack Value\"). That chance adds up the pull odds of every remaining card worth that much, and it changes as cards are pulled and restocked.</p>"
+  ]
+ ]
+}
