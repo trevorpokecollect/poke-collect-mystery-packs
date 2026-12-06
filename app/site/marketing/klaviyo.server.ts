@@ -282,8 +282,8 @@ const packProps = (origin: string, p: { id: string; title: string }) => ({
   item_type: "pack",
   item_name: p.title,
   edition_name: p.title,
-  // The R05 template switches pack art on mystery | booster | gold | japanese | wildcard.
-  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
+  // The R05 template switches pack art on mystery | booster | gold | japanese | wildcard | chase | collector | bit.
+  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
   pack_id: p.id,
   item_url: `${origin}/packs/${p.id}`,
   item_image_url: null,
@@ -329,7 +329,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     const ids = [...new Set(credited.map((t) => t.customerId))];
     const [history, subs] = await Promise.all([
       db.siteTopup.findMany({ where: { customerId: { in: ids }, kind: "CARDBITS", status: { not: "PENDING" } }, select: { id: true, customerId: true, createdAt: true } }),
-      db.siteSubscription.findMany({ where: { customerId: { in: ids }, status: "ACTIVE", OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] }, select: { customerId: true, tier: true } }),
+      db.siteSubscription.findMany({ where: { customerId: { in: ids }, status: { in: ["ACTIVE", "PAST_DUE"] }, OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] }, select: { customerId: true, tier: true } }),
     ]);
     const pass = new Map(subs.map((s) => [s.customerId, s.tier]));
     for (const t of credited) {
@@ -503,6 +503,7 @@ async function hitWaitingEvents(db: PrismaClient, cfg: Config, now: Date): Promi
       tier: c.pulledTier,
       hits_held: held.get(c.ownerId!) ?? 1,
       vault_url: `${cfg.origin}/vault`,
+      ship_url: `${cfg.origin}/ship-together`,
     },
     time: now,
   }));
