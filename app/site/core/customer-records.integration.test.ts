@@ -30,6 +30,8 @@ describe.skipIf(!url)("customer records", () => {
   });
   const clean = async () => {
     const old = (await db.siteCustomer.findMany({ where: { email: { startsWith: "cr-" } }, select: { id: true } })).map((c) => c.id);
+    await db.siteSubscriptionPayment.deleteMany({ where: { customerId: { in: old } } });
+    await db.siteSubscription.deleteMany({ where: { customerId: { in: old } } });
     await db.siteTopup.deleteMany({ where: { customerId: { in: old } } });
     await db.siteLedger.deleteMany({ where: { customerId: { in: old } } });
     await db.siteShipment.deleteMany({ where: { customerId: { in: old } } });
@@ -70,6 +72,18 @@ describe.skipIf(!url)("customer records", () => {
     expect(ids2(await listCustomerRecords(db, { q: "cr-", sort: "spent" }))[0]).toBe("cr-a@example.com");
     const page = await listCustomerRecords(db, { q: "cr-", limit: 1 });
     expect(page).toMatchObject({ matched: 2, next: 1 });
+  });
+
+  it("adds Pack Pass subscribers and estimated monthly revenue", async () => {
+    const before = (await listCustomerRecords(db, { q: "cr-", audience: false })).packPass!;
+    const end = new Date(Date.now() + 10 * 86_400_000);
+    const s = await db.siteSubscription.create({ data: { customerId: ids[0], tier: "pro", provider: "stripe", providerRef: `cr-sub-${ids[0]}`, status: "ACTIVE", currentPeriodEnd: end } });
+    await db.siteSubscription.create({ data: { customerId: ids[1], tier: "ultimate", provider: "comp", providerRef: `cr-comp-${ids[1]}`, status: "ACTIVE", currentPeriodEnd: end } });
+    await db.siteSubscriptionPayment.create({ data: { subscriptionId: s.id, customerId: ids[0], paymentId: `cr-pay-${ids[0]}`, cents: 4999, paidBits: 4999, bonusBits: 151, periodStart: new Date(), periodEnd: end } });
+    const p = (await listCustomerRecords(db, { q: "cr-", audience: false })).packPass!;
+    expect(p.subscribers - before.subscribers).toBe(1); // the staff test pass is left out
+    expect(p.mrrCents - before.mrrCents).toBe(4999);
+    expect(p.collected30dCents - before.collected30dCents).toBe(4999);
   });
 
   it("returns the full record and applies staff edits", async () => {
