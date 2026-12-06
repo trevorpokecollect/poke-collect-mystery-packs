@@ -249,12 +249,22 @@ export async function assertWelcomeRegion(ip: string | null, geo?: GeoLookup | n
     console.warn(`[welcome-region] refused ${e.code} country=${found!.country} region=${found!.region ?? "?"} net=${maskIp(addr)} isp="${found!.network ?? "?"}"`);
     return e;
   };
-  if (found.anonymous)
+  // Trevor, Dec 6 2026: home and mobile internet that ipinfo flags as anonymous (overnight: Charter, Hunter, Allo
+  // households retrying 5-9 times) can still spin. Only VPN servers and hosting networks are refused here; the US and
+  // state checks still apply, and one-per-connection + one-phone-per-account still stop extra accounts. Top-ups keep the
+  // full VPN check.
+  if (found.anonymous && !homeNetwork(found.network))
     throw refuse(new RegionBlocked("IP_ANONYMOUS", "ip", "It looks like you're using a VPN or proxy. Turn it off and try again to open your Welcome Pack."));
+  if (found.anonymous) console.info(`[welcome-region] allowed anonymous-flag on home network net=${maskIp(addr)} isp="${found.network ?? "?"}"`);
   if (norm(found.country) !== "US") throw refuse(new RegionBlocked("IP_NOT_US", "ip", customerMessage));
   const region = norm(found.region);
   if ((EXCLUDED_STATES as readonly string[]).includes(region))
     throw refuse(new RegionBlocked("IP_EXCLUDED_STATE", "ip", `Your internet connection looks like it's in ${region}, where Cardbit isn't available yet. The Welcome Pack isn't offered in HI, ID, NV, UT or WA.`));
+}
+
+/** A consumer ISP or mobile carrier (ipinfo as.type "isp", the last word of `network`), not a VPN, hosting or business network. */
+export function homeNetwork(network: string | null | undefined) {
+  return /\sisp$/i.test(String(network ?? "").trim());
 }
 
 /** 203.0.113.7 -> 203.0.113.x; IPv6 keeps the first three groups. */
