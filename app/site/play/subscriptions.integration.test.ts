@@ -8,7 +8,7 @@ import { topupCentsSince } from "./limits.server";
 import { sendPlanCanceledEmail, sendPlanPaymentEmail } from "./plan-emails.server";
 import { PLAN, withPlanCopy } from "./plan-brand";
 import { buybackBonusFor, claimFreeShip, passFreeShip } from "./pass-perks.server";
-import { activeTier, activeTiers, compPasses, endCompPass, grantCompPass, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
+import { activeTier, activeTiers, compPasses, endCompPass, firstMonthBonus, grantCompPass, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -31,6 +31,10 @@ const wipe = async () => {
 };
 
 describe("tiers", () => {
+  it("first-month bonus is 20% of monthly Cardbits by default", () => {
+    expect(TIERS.map((t) => firstMonthBonus(t, {}))).toEqual([500, 1000, 4000]);
+    expect(firstMonthBonus(tierById("plus")!, { SITE_PASS_FIRST_MONTH_PCT: "0" })).toBe(0);
+  });
   it("splits each month into paid and bonus Cardbits", () => {
     expect(monthlyCredit(tierById("plus")!)).toEqual({ paid: 2499, bonus: 51 });
     expect(monthlyCredit(tierById("pro")!)).toEqual({ paid: 4999, bonus: 151 });
@@ -76,6 +80,23 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect(s.status).toBe("ACTIVE");
     // Two months paid: period ends about two months out.
     expect(s.currentPeriodEnd!.getTime() - Date.now()).toBeGreaterThan(55 * 86_400_000);
+  });
+
+  it("first paid month adds +20% bonus Cardbits once per account (Dec 6 2026)", async () => {
+    process.env.SITE_PASS_FIRST_MONTH_PCT = "20";
+    try {
+      await created();
+      expect(await settled("pay_1")).toBe("credited");
+      expect(await balanceOf(db, customerId)).toBe(6150); // Pro 5,150 + 1,000
+      const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
+      expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 151], ["BONUS", 1000]]);
+      // Stored with the payment, so a refund or chargeback claws it back.
+      expect((await db.siteSubscriptionPayment.findFirstOrThrow()).bonusBits).toBe(1151);
+      expect(await settled("pay_2")).toBe("credited");
+      expect(await balanceOf(db, customerId)).toBe(6150 + 5150); // month 2: no first-month bonus
+    } finally {
+      process.env.SITE_PASS_FIRST_MONTH_PCT = "0";
+    }
   });
 
   it("looks up many members' tiers at once and drops lapsed plans right away", async () => {
