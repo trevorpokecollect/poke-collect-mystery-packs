@@ -312,3 +312,4 @@ dialog.cbws.is-gate { overflow-y:auto; }
 .cbws-ts, .cbws.is-gate .cbws-ts { position:absolute; left:50%; top:var(--cbws-mid,45%); transform:translate(-50%,-50%); z-index:8; margin:0; max-width:calc(100% - 24px); }
 .cbws-msg { min-height:2.9em; align-items:center; }
 .cbws-msg > .cbws-err { font-size:15px; line-height:1.4; }
+#cardbit-store .cbw-pack a.cb-primary[data-cbw-join] { display:inline-flex; align-items:center; justify-content:center; min-height:44px; text-decoration:none; }

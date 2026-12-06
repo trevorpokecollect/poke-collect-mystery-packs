@@ -4,6 +4,7 @@
 import prisma from "../../db.server";
 import { defaultGeoLookup } from "../region.server";
 import { claimFreeShip, passFreeShip } from "../play/pass-perks.server";
+import { claimFirstShip, firstShipFree } from "../promos/first-ship.server";
 import { mailerFromEnv } from "../email/mailer.server";
 import { shipmentNotifier } from "../email/outbox.server";
 import { fromAddressFromEnv, type ShippingDeps } from "./service.server";
@@ -54,6 +55,7 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
     from: fromAddressFromEnv(env),
     services: env.CARDBIT_SHIP_SERVICES ? env.CARDBIT_SHIP_SERVICES.split(",").map((s) => s.trim()) : undefined,
     passShip: { available: (customerId, now) => passFreeShip(prisma, customerId, now), claim: claimFreeShip },
+    firstShip: { available: (customerId) => firstShipFree(prisma, customerId, env), claim: claimFirstShip },
     hold: (input, now) => shipHoldFor(prisma, input, now),
   };
 }

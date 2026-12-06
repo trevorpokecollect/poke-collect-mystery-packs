@@ -183,6 +183,62 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(await statusOf("c4")).toBe("VAULTED");
   });
 
+  it("Free First Shipment: unlocks at $25 spent, one per account, never used on an already-free shipment, back on cancel", async () => {
+    const fs = await import("../promos/first-ship.server");
+    await db.sitePlayEvent.deleteMany({ where: { customerId: "u1" } });
+    await db.siteSubscriptionPayment.deleteMany({ where: { customerId: "u1" } });
+    await db.siteTopup.deleteMany({ where: { customerId: "u1" } });
+    const firstDeps: ShippingDeps = {
+      ...deps,
+      firstShip: { available: (c) => fs.firstShipFree(db, c, {}), claim: fs.claimFirstShip },
+      passShip: { available: async () => ({ kind: "monthly", tier: "pro", left: 1 }), claim: async () => { throw new Error("pass perk must be kept"); } },
+    };
+    const topup = (cents: number, status: string, kind = "CARDBITS") =>
+      db.siteTopup.create({ data: { customerId: "u1", baseBits: cents, bonusBits: 0, cents, status, kind, billingState: "TX", billingZip: "75001" } });
+    // $20 credited + $10 refunded + $50 gift card: not enough yet.
+    await topup(2000, "CREDITED");
+    await topup(1000, "REFUNDED");
+    await topup(5000, "CREDITED", "GIFT");
+    expect(await fs.firstShipFree(db, "u1", {})).toEqual({ status: "progress", spentCents: 2000, needCents: 500 });
+    // Pack Pass payment counts toward it ($5 more = $25).
+    const sub = await db.siteSubscription.create({ data: { customerId: "u1", tier: "plus", providerRef: `ref-${Date.now()}`, status: "ACTIVE" } });
+    await db.siteSubscriptionPayment.create({ data: { subscriptionId: sub.id, customerId: "u1", paymentId: `pay-${Date.now()}`, cents: 500, paidBits: 0, bonusBits: 0, periodStart: new Date(), periodEnd: new Date() } });
+    expect(await fs.firstShipFree(db, "u1", {})).toMatchObject({ status: "ready", spentCents: 2500 });
+    expect(await fs.firstShipFree(db, "u1", { SITE_FIRST_SHIP_FREE: "off" })).toBeNull();
+    // A 30-card shipment already ships free: the perk stays unused.
+    const big = await createShipment(firstDeps, base({ idempotencyKey: "fs-big", copyIds: Array.from({ length: 30 }, (_, i) => `c${i + 1}`) }));
+    expect(big.shipment.feeKind).toBe("FREE");
+    expect(await fs.firstShipFree(db, "u1", {})).toMatchObject({ status: "ready" });
+    // Next shipment that would cost 600 ships free and uses it (Pack Pass perk is not touched).
+    const one = await createShipment(firstDeps, base({ idempotencyKey: "fs-1", copyIds: ["c31"] }));
+    expect(one.shipment).toMatchObject({ feeKind: "FREE", feeBits: 0 });
+    expect(balances.get("u1")).toBe(1000);
+    expect(await fs.firstShipFree(db, "u1", {})).toBeNull();
+    const ev = await db.siteShipmentEvent.findFirstOrThrow({ where: { shipmentId: one.shipment.id, kind: "created" } });
+    expect(ev.detail).toMatchObject({ firstShipFree: true });
+    // Canceling it gives the free shipment back.
+    await cancelShipment(firstDeps, one.shipment.id, "customer:u1", "test");
+    expect(await fs.firstShipFree(db, "u1", {})).toMatchObject({ status: "ready" });
+    // Two at once: exactly one ships free; the other is refused and fully undone.
+    const results = await Promise.allSettled([
+      createShipment(firstDeps, base({ idempotencyKey: "fs-a", copyIds: ["c32"] })),
+      createShipment(firstDeps, base({ idempotencyKey: "fs-b", copyIds: ["c33"] })),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const bad = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    expect(ok).toHaveLength(1);
+    expect(bad).toHaveLength(1);
+    expect(bad[0].reason).toMatchObject({ code: "FIRST_SHIP_USED" });
+    expect(await db.siteCopy.count({ where: { id: { in: ["c32", "c33"] }, status: "VAULTED" } })).toBe(1);
+    // After it's used, shipments pay the fee again.
+    const after = await createShipment({ ...firstDeps, passShip: undefined }, base({ idempotencyKey: "fs-2", copyIds: ["c34"] }));
+    expect(after.shipment).toMatchObject({ feeKind: "CARDBITS", feeBits: 600 });
+    await db.siteSubscriptionPayment.deleteMany({ where: { customerId: "u1" } });
+    await db.siteSubscription.deleteMany({ where: { customerId: "u1" } });
+    await db.siteTopup.deleteMany({ where: { customerId: "u1" } });
+    await db.sitePlayEvent.deleteMany({ where: { customerId: "u1" } });
+  });
+
   it("ships 30 or more cards free", async () => {
     const ids = Array.from({ length: 30 }, (_, i) => `c${i + 1}`);
     const { shipment } = await createShipment(deps, base({ copyIds: ids }));

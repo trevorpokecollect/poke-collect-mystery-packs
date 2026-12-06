@@ -1,6 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { firstShipOn } from "../promos/first-ship.server";
 import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
@@ -62,6 +63,9 @@ export function siteFacts(plansOpen: boolean): string {
     "",
     "## Where Cardbit is available",
     `- Cardbit is for people 18 and older in the United States. Buying Cardbits, packs and singles, shipping and trades are available in every state and DC except ${list(states)} (the Excluded States). Anyone can browse from anywhere. Shipping is to U.S. addresses only, never to the Excluded States. If someone asks why a state is excluded, say the Terms list it as an Excluded State and support can answer more; don't guess a reason.`,
+    ...(firstShipOn()
+      ? ["- Free First Shipment (Dec 6 2026): once an account has spent $25 or more on Cardbits purchases and Pack Pass payments combined (pre-tax, any time, including before Dec 6; gift card purchases, bonus/promo Cardbits and refunded or charged-back payments don't count), one shipment ships free. It's used automatically on the first shipment that would otherwise cost the $6 / 600 Cardbits fee (never on one that already ships free at 30+ cards or 10,000+ Cardbits of card value), before any Pack Pass free shipment. One per account; canceling that shipment restores it. The Ship Together page and My Vault show how much more to spend. Policies: cardbit.com/policies#shipping-policy."]
+      : []),
     "",
     "## Founding Collector bonus (people who joined the waitlist before launch)",
     `- Up to ${n(FOUNDING_TOTAL)} promotional Cardbits plus a Founding Collector badge: ${n(FOUNDING.email)} for the waitlist email and ${n(FOUNDING.sms)} for a U.S. mobile number given on the waitlist with the text-alert box ticked. The phone part does NOT need a text confirmation or a YES reply (changed December 3, 2026).`,

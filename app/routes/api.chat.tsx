@@ -7,7 +7,7 @@
 //   POST {action:"report", id, reason}       (any reader, someone else's message; see chat-moderation.server.ts)
 //   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
 //   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
-import { lockedResponse } from "../site/promos/unlock.server";
+import { lockedResponse, unlocked } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -42,7 +42,9 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     here,
     social,
     access: access.canRead
-      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined }
+      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined,
+          // Top-Up Lock (Dec 6 2026): chat knows by itself, so pages without the store state still show the lock note first.
+          topupLocked: customer ? !(await unlocked(db, customer)) : false }
       : access,
     messages,
   };
