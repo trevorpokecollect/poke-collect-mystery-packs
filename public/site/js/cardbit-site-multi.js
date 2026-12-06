@@ -591,6 +591,7 @@
       // Motion blur on desktop only: on iPhone Safari a blur per pack every frame ran the GPU out of memory (Dec 5 2026).
       if (!LITE) it.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : '';
     });
+    const st = d.querySelector('.cbws-stage'); if (st) d.style.setProperty('--cbws-mid', (st.offsetTop + st.offsetHeight / 2) + 'px');
     const f = d.querySelector('.cbws-frame');
     f.style.width = (pw * 1.12 + 24) + 'px'; f.style.height = (ph * 1.12 + 24) + 'px';
     d.style.setProperty('--cbws-ph', (ph * 1.12) + 'px');
@@ -608,7 +609,7 @@
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
     const tsToken = await botToken(d);
-    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Below, Then Spin.'; return; }
+    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Over the Packs, Then Spin.'; return; }
     btn.textContent = 'Spinning…';
     d.classList.remove('is-land');
     const N = d._packs.length, still = stillMotion();
@@ -640,7 +641,7 @@
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
       if (code === 'welcome_signup') { closeSpin(); window.CardbitStoreContext?.refresh?.(); return; }
-      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.hidden = true; later.hidden = false; later.textContent = 'Close'; }
+      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.textContent = 'Close'; btn.dataset.cbws = 'later'; later.hidden = true; }
       return;
     }
     if (result.state) window.CardbitStoreContext?.setState?.(result.state);

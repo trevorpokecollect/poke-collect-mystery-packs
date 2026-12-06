@@ -305,3 +305,10 @@ dialog.cbws.is-gate { overflow-y:auto; }
 #cardbit-store .cbw-pack-x:focus-visible { outline:3px solid #00e6e1; outline-offset:2px; }
 #cardbit-store .cbw-pack-gone { margin:0; color:#d7e6e7; font-size:14px; }
 @media (max-width:700px) { #cardbit-store .cbw-pack { padding-right:14px; } #cardbit-store .cbw-pack-copy { padding-right:34px; } }
+
+/* Trevor, Dec 5 2026 8:11 PM CT: the Cloudflare check floats over the packs instead of taking a row in the window, so
+   nothing moves when it appears or goes away. It sits on the reel's centre (--cbws-mid, set by placeReel). The error
+   line has room for two lines, so a refusal doesn't grow the window either. */
+.cbws-ts, .cbws.is-gate .cbws-ts { position:absolute; left:50%; top:var(--cbws-mid,45%); transform:translate(-50%,-50%); z-index:8; margin:0; max-width:calc(100% - 24px); }
+.cbws-msg { min-height:2.9em; align-items:center; }
+.cbws-msg > .cbws-err { font-size:15px; line-height:1.4; }
