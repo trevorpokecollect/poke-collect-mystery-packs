@@ -1,0 +1,17 @@
+import json,sys
+src=open('/mnt/project-files/launch-emails/free-pack-dec6/build.py').read()
+start=src.index("C='https://cdn"); end=src.index('# Email 1')
+exec(src[start:end])
+IMG.update(json.load(open('/mnt/project-files/launch-emails/abandoned-checkout-first/img.json')))
+c='abandoned_checkout_first'
+buy=u('/cardbits',c)
+b=(img('co2-hero',buy,'Finish your first top-up and get +20% bonus Cardbits on any amount, no cap. Pay with Apple Pay, Google Pay or card.')
+ + p('You started your first Cardbits top-up on cardbit.com but it didn&rsquo;t go through. Finish it now and your first top-up gets <b style="color:#ffffff;">+20% bonus Cardbits</b> on any amount, with no cap. Everything lands in your account the moment you pay.')
+ + img('co2-btn',buy,'Finish My Top-Up: +20% Bonus')
+ + img('co2-unlocks',u('/how-it-works',c)+'#first-topup-unlocks','Your first top-up also unlocks chat, trades, Spark Shop cards, and mission and badge rewards.')
+ + p('Missions, badges and Pok&eacute;dex progress keep counting before you top up. Your first top-up unlocks the rewards you&rsquo;ve already earned.',15,23,'#d5e0e1','6px 32px 8px')
+ + img('co1-help',u('/how-it-works',c),'Why finish now: Cardbits credited instantly, secure checkout by Stripe, and a real person answers if you reply.')
+ + p('Card declined or checkout froze? Just reply to this email and we&rsquo;ll sort it out. If you already finished, thank you, and you can ignore this one.',14,21,'#aebcbe','14px 32px 18px'))
+f=('First top-up bonus: 20% of the Cardbits in your first completed Cardbits purchase (rounded down), with no maximum. One per person, payment card and device; accounts that have already bought Cardbits don&rsquo;t qualify. The bonus is taken back if the purchase is refunded or charged back. What your first top-up unlocks: cardbit.com/policies#first-topup-unlocks. Top-ups are final sale. Bonus Cardbits are promotional and have no cash value. Cardbit LLC. Hosted by Poke-Collect. US only, 18+. Purchases not available in WA, HI, UT, ID or NV, or over a VPN or proxy.')
+h=page('Finish Your First Top-Up','Finish your first top-up and get +20% bonus Cardbits on any amount, with no cap.',c,b,f)
+open(sys.argv[1],'w').write(h); print(len(h))
