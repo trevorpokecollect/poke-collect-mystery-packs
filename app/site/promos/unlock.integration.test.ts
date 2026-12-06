@@ -28,7 +28,7 @@ describe.skipIf(!url)("top-up locks", () => {
     await db.siteTopup.deleteMany();
     await db.siteLedger.deleteMany();
     await db.siteWallet.deleteMany();
-    await db.siteMarketing.deleteMany({ where: { customer: { email: { endsWith: "@lock.test" } } } }).catch(() => db.siteMarketing.deleteMany());
+    await db.siteMarketing.deleteMany();
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@lock.test" } } });
   };
   beforeAll(() => {
