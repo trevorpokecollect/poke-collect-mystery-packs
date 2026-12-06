@@ -61,7 +61,7 @@ const later = (...ds: (Date | null | undefined)[]) => ds.reduce<Date | null>((a,
 /** Per-customer order totals for the given ids (paid top-ups, real pack openings, singles bought). */
 async function totals(db: PrismaClient, ids: string[]) {
   const where = { customerId: { in: ids } };
-  const [topups, opens, singles, wallets, vault, marketing, clubs] = await Promise.all([
+  const [topups, opens, singles, wallets, vault, marketing, clubs, passPays, shipPays] = await Promise.all([
     db.siteTopup.groupBy({ by: ["customerId"], where: { ...where, status: { in: PAID } }, _count: { _all: true }, _sum: { cents: true }, _max: { createdAt: true } }),
     db.siteOpening.groupBy({ by: ["customerId"], where: { ...where, demo: false }, _count: { _all: true }, _sum: { priceBits: true }, _max: { createdAt: true } }),
     db.siteLedger.groupBy({ by: ["customerId"], where: { ...where, kind: "SINGLE" }, _count: { _all: true }, _max: { createdAt: true } }),
@@ -69,7 +69,18 @@ async function totals(db: PrismaClient, ids: string[]) {
     db.siteCopy.groupBy({ by: ["ownerId"], where: { ownerId: { in: ids }, status: "VAULTED" }, _count: { _all: true } }),
     db.siteMarketing.findMany({ where }),
     db.siteSubscription.findMany({ where: { ...where, status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { customerId: true, tier: true } }),
+    db.siteSubscriptionPayment.groupBy({ by: ["customerId"], where: { ...where, cents: { gt: 0 } }, _sum: { cents: true } }),
+    db.siteShipment.groupBy({ by: ["customerId"], where: { ...where, feeKind: "USD", feeCents: { gt: 0 }, status: { notIn: ["DRAFT", "CANCELED"] } }, _sum: { feeCents: true } }),
   ]);
+  // Money actually paid (Trevor Dec 6 2026: a buyer is someone who spent money): top-ups incl. gift cards,
+  // Pack Pass payments and dollar shipping. Opening packs with free or bonus Cardbits doesn't make a buyer.
+  const spent = new Map<string, number>();
+  const add = (id: string | null, c: number | null | undefined) => {
+    if (id && c) spent.set(id, (spent.get(id) ?? 0) + c);
+  };
+  for (const t of topups) add(t.customerId, t._sum.cents);
+  for (const p of passPays) add(p.customerId, p._sum.cents);
+  for (const s of shipPays) add(s.customerId, s._sum.feeCents);
   const by = <T extends { customerId: string }>(rows: T[]) => new Map(rows.map((r) => [r.customerId, r]));
   return {
     topups: by(topups),
@@ -79,6 +90,7 @@ async function totals(db: PrismaClient, ids: string[]) {
     vault: new Map(vault.map((v) => [v.ownerId as string, v._count._all])),
     marketing: by(marketing),
     clubs: by(clubs),
+    spent,
   };
 }
 
@@ -159,7 +171,7 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
       emailStatus: emailStatus(m),
       smsStatus: smsStatus(m),
       orders,
-      spentCents: top?._sum.cents ?? 0,
+      spentCents: t.spent.get(c.id) ?? 0,
       lastOrderAt: iso(later(top?._max.createdAt, op?._max.createdAt, si?._max.createdAt)),
       balanceBits: t.wallets.get(c.id)?.balance ?? 0,
       packsOpened: op?._count._all ?? 0,
@@ -181,8 +193,8 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
   }
   if (query.email) rows = rows.filter((r) => r.emailStatus === query.email);
   if (query.sms) rows = rows.filter((r) => r.smsStatus === query.sms);
-  if (query.buyer === "yes") rows = rows.filter((r) => r.orders > 0);
-  if (query.buyer === "no") rows = rows.filter((r) => r.orders === 0);
+  if (query.buyer === "yes") rows = rows.filter((r) => r.spentCents > 0);
+  if (query.buyer === "no") rows = rows.filter((r) => r.spentCents === 0);
   if (query.club === "yes") rows = rows.filter((r) => r.club);
   if (query.sort === "spent") rows.sort((a, b) => b.spentCents - a.spentCents || b.orders - a.orders);
   if (query.sort === "orders") rows.sort((a, b) => b.orders - a.orders || b.spentCents - a.spentCents);
@@ -207,7 +219,7 @@ export async function listCustomerRecords(db: PrismaClient, query: RecordsQuery)
       emailSubscribed: rows.filter((r) => r.emailStatus === "subscribed").length,
       smsSubscribed: rows.filter((r) => r.smsStatus === "subscribed").length,
       smsPending: rows.filter((r) => r.smsStatus === "pending").length,
-      buyers: rows.filter((r) => r.orders > 0).length,
+      buyers: rows.filter((r) => r.spentCents > 0).length, // paying customers
       spentCents: rows.reduce((s, r) => s + r.spentCents, 0),
     },
     tags: tagRows.map((r) => ({ tag: r.tag, count: Number(r.n) })),
@@ -283,7 +295,8 @@ export async function customerRecord(db: PrismaClient, id: string) {
       topups: top?._count._all ?? 0,
       packsOpened: op?._count._all ?? 0,
       singlesBought: si?._count._all ?? 0,
-      spentCents: top?._sum.cents ?? 0,
+      spentCents: t.spent.get(id) ?? 0,
+      topupCents: top?._sum.cents ?? 0,
       avgTopupCents: top?._count._all ? Math.round((top._sum.cents ?? 0) / top._count._all) : 0,
       firstOrderAt: iso(firstTop?.createdAt && firstOpen?.createdAt ? (firstTop.createdAt < firstOpen.createdAt ? firstTop.createdAt : firstOpen.createdAt) : (firstTop?.createdAt ?? firstOpen?.createdAt)),
       lastOrderAt: iso(later(top?._max.createdAt, op?._max.createdAt, si?._max.createdAt)),
