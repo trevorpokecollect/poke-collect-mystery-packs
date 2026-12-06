@@ -148,7 +148,7 @@ export const missionsTag = () =>
 // Phones: mark the page as app layout before it first draws (Dec 5 2026 layout-shift pass). Before, the class came
 // from cardbit-site-appnav.js after the page had drawn, so every page drew the old two-row header first and then
 // jumped up 36px once the menu row moved to the tab bar. The script still owns the class after it loads.
-const APP_EARLY = `<script>if(matchMedia("(max-width: 640px)").matches){document.documentElement.classList.add("cb-app");try{if(localStorage.getItem("cbMember"))document.documentElement.classList.add("cb-member")}catch(e){}if(location.pathname.indexOf("/open/")===0||location.pathname==="/open")document.documentElement.classList.add("cb-app-immersive")}</script>`;
+const APP_EARLY = `<script>(function(){var d=document.documentElement,p=matchMedia("(max-width: 640px)").matches;if(p){d.classList.add("cb-app");if(location.pathname.indexOf("/open/")===0||location.pathname==="/open")d.classList.add("cb-app-immersive")}try{if(localStorage.getItem("cbMember")){d.classList.add("cb-member");var w=JSON.parse(localStorage.getItem("cbHeadW")||"{}")[p?"p":innerWidth<1100?"t":"d"];if(w){if(w.b)d.style.setProperty("--cb-bal-w",w.b+"px");if(w.s)d.style.setProperty("--cb-spk-w",w.s+"px");if(w.a)d.style.setProperty("--cb-acc-w",w.a+"px")}}}catch(e){}})()</script>`;
 export const appNavTags = () =>
   APP_EARLY +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +

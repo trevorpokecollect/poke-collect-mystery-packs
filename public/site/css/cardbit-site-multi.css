@@ -273,3 +273,12 @@ dialog.cbws { height:min(800px,100dvh); }
   .cbws-it img { filter:drop-shadow(0 10px 14px rgba(0,0,0,.55)); }
   .cbws.is-land .cbws-it.is-win img { filter:drop-shadow(0 10px 14px rgba(0,0,0,.55)) drop-shadow(0 0 16px var(--cbws-c)); }
 }
+
+/* Layout-shift pass, round 2 (Dec 5 2026): "You Got A …" (or an error) appearing, and Not Now hiding while it spins,
+   changed the window's height, so the reel and buttons jumped the moment it landed. Both lines share one reserved
+   slot, and hidden buttons keep their space. */
+.cbws-msg { display:grid; width:100%; margin:14px 0 0; position:relative; z-index:3; }
+.cbws-msg > .cbws-got, .cbws-msg > .cbws-err { grid-area:1/1; margin:0; align-self:center; }
+.cbws-msg > .cbws-got { min-height:1.2em; }
+.cbws-msg > .cbws-got:empty, .cbws-msg > .cbws-err:empty { display:block; visibility:hidden; }
+.cbws-acts [hidden] { display:block !important; visibility:hidden; pointer-events:none; }
