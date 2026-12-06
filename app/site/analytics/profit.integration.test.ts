@@ -37,10 +37,12 @@ describe.skipIf(!url)("profit feed", () => {
         { id: "o1", customerId: "cust", packId: "cobalt", priceBits: 1000, createdAt: at("2026-12-01T19:00:00Z") },
         { id: "o2", customerId: "staff", packId: "cobalt", priceBits: 1000, createdAt: at("2026-12-01T19:00:00Z") },
         { id: "o3", customerId: "cust", packId: "cobalt", priceBits: 0, demo: true, createdAt: at("2026-12-01T19:00:00Z") },
+        // Free Welcome Pack: its own "welcome" source, never the pack's pulls (Trevor 2026-12-05).
+        { id: "o4", customerId: "cust", packId: "cobalt", priceBits: 0, createdAt: at("2026-12-01T20:00:00Z") },
       ],
     });
     const copy = (id: string, demo = false) => ({ id, receiptKey: "r:" + id, printingKey: "pk", title: id, game: "pokemon", setName: "s", number: "1", name: id, finish: "Normal", language: "English", condition: "Near Mint", lookKey: "l" + id, faceKey: "f" + id, retailBits: 1200, demo });
-    await db.siteCopy.createMany({ data: [copy("c1"), copy("c2"), copy("c3", true), copy("c4")] });
+    await db.siteCopy.createMany({ data: [copy("c1"), copy("c2"), copy("c3", true), copy("c4"), copy("c5")] });
     await db.siteCopyEvent.createMany({
       data: [
         { copyId: "c1", fromStatus: "POOLED", toStatus: "VAULTED", actor: "customer:cust", reason: "pack opening o1", createdAt: at("2026-12-01T19:00:00Z") },
@@ -48,6 +50,8 @@ describe.skipIf(!url)("profit feed", () => {
         { copyId: "c2", fromStatus: "POOLED", toStatus: "VAULTED", actor: "customer:staff", reason: "pack opening o2", createdAt: at("2026-12-01T19:00:00Z") },
         { copyId: "c3", fromStatus: "POOLED", toStatus: "VAULTED", actor: "customer:cust", reason: "pack opening o1", createdAt: at("2026-12-01T19:00:00Z") },
         { copyId: "c4", fromStatus: "POOLED", toStatus: "VAULTED", actor: "staff:x", reason: "demo pack o3", createdAt: at("2026-12-01T19:00:00Z") },
+        { copyId: "c5", fromStatus: "POOLED", toStatus: "VAULTED", actor: "customer:cust", reason: "pack opening o4", createdAt: at("2026-12-01T20:00:00Z") },
+        { copyId: "c5", fromStatus: "VAULTED", toStatus: "DRAFT", actor: "customer:cust", reason: "buyback 1020 Cardbits", createdAt: at("2026-12-02T16:30:00Z") },
       ],
     });
     await db.siteShipment.create({
@@ -65,9 +69,14 @@ describe.skipIf(!url)("profit feed", () => {
     expect(r.days[1]).toMatchObject({ refundCents: 1000, shipUsd: 1, shipCents: 600, postageCents: 450, labels: 1 });
     expect(r.moves).toEqual([
       { copyId: "c1", day: "2026-12-01", dir: 1, kind: "pack", source: "cobalt", bits: 0, retailBits: 1200 },
+      { copyId: "c5", day: "2026-12-01", dir: 1, kind: "pack", source: "welcome", bits: 0, retailBits: 1200 },
       { copyId: "c1", day: "2026-12-02", dir: -1, kind: "sellback", source: "cobalt", bits: 960, retailBits: 1200 },
+      { copyId: "c5", day: "2026-12-02", dir: -1, kind: "sellback", source: "welcome", bits: 1020, retailBits: 1200 },
     ]);
-    expect(r.openings).toEqual([{ id: "cobalt", title: "Mystery Pack", n: 1, bits: 1000 }]);
+    expect([...r.openings].sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "cobalt", title: "Mystery Pack", n: 1, bits: 1000 },
+      { id: "welcome", title: "Welcome Packs (Free)", n: 1, bits: 0 },
+    ]);
     expect(r.unspent).toEqual({ startBits: 3000, endBits: 7500, nowBits: 7500, holders: 1 });
   });
 });
