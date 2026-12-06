@@ -72,6 +72,8 @@
   function open(label, html, cls) {
     // Close a storefront dialog that asked the shopper to sign in, so only one window shows.
     store()?.querySelector('dialog.cb-dialog:not(.cbx) [data-cb-do=close]')?.click();
+    // The free pack spin window steps aside (as Not Now) so it can't sit over or close Buy (Dec 6 2026).
+    document.querySelector('dialog.cbws:not([data-busy="1"]) [data-cbws=later]')?.click();
     if (dlg) { dlg.remove(); dlg = null; } else lastFocus = document.activeElement;
     dlg = document.createElement('dialog');
     dlg.className = 'cb-dialog cbx ' + (cls || '');
@@ -108,7 +110,7 @@
     try { res = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, body }); }
     catch { throw new Error('Cardbit Could Not Be Reached. Check Your Connection and Try Again.'); }
     try { data = await res.json(); } catch { data = {}; }
-    if (!res.ok || data.error) throw Object.assign(new Error(data.error || 'Something Went Wrong. Please Try Again.'), { code: data.code, status: res.status });
+    if (!res.ok || data.error) throw Object.assign(new Error(data.error || 'Something Went Wrong. Please Try Again.'), { code: data.code, state: data.state, status: res.status });
     return data;
   }
 
@@ -397,7 +399,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     d.classList.toggle('cbs-is-card', cardShown);
     d.classList.toggle('cbs-has-wallet', hasWallet);
     // Checkout didn't start (server or Stripe error): no endless "Loading" card form, just Try Again.
-    const failed = !S.loading && !S.ctrl && !S.redirect && !S.waitingForAmount;
+    const failed = !S.loading && !S.ctrl && !S.redirect && !S.waitingForAmount && !S.waitingForZip;
     q('[data-cbs-card-wrap]').hidden = !cardShown || !!S.redirect || failed;
     // billing
     const name = STATE_NAME[S.state] || S.state;
@@ -418,12 +420,12 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     area.classList.toggle('is-blocked', blocked && !S.redirect);
     // While Stripe works out which wallets this device has, hold the space (spinner) instead of showing Pay With Card
     // alone and then pushing it down when the wallet buttons arrive (Trevor, Dec 6 2026). Capped by WALLET_WAIT_MS.
-    const pending = S.wallets === null && !failed && !S.redirect;
+    const pending = S.wallets === null && !failed && !S.redirect && !S.waitingForZip;
     const ex = q('[data-cbs-express]');
     ex.hidden = !hasWallet || !!S.redirect;
     q('[data-cbs-express-wait]').hidden = !pending;
     q('[data-cbs-or]').hidden = !hasWallet || cardShown || !!S.redirect;
-    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || pending;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || pending || !!S.waitingForZip;
     q('[data-cbx=sheet-retry]').hidden = !failed;
     const pay = q('[data-cbs-pay]');
     pay.hidden = !cardShown || !!S.redirect || failed;
@@ -441,6 +443,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     if (!sheetOpen()) return;
     const gen = ++S.gen;
     clearTimeout(S.timer);
+    S.waitingForZip = false;
     S.pay = null; S.ctrl = null; S.redirect = null; S.loading = true; S.updating = false; S.inflight = false;
     const d = S.dlg;
     d.querySelector('[data-cbs-express]').innerHTML = '';
@@ -449,7 +452,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     render();
     if (!amountOk()) { S.loading = false; render(); S.waitingForAmount = true; return; }
     S.waitingForAmount = false;
-    if (TAX_STATES.includes(S.state) && !/^\d{5}$/.test(S.zip)) { S.loading = false; S.stateOpen = true; render(); setError('Enter Your ' + (STATE_NAME[S.state] || S.state) + ' Billing ZIP Code for Sales Tax.'); return; }
+    if (TAX_STATES.includes(S.state) && !/^\d{5}$/.test(S.zip)) { S.loading = false; S.waitingForZip = true; S.stateOpen = true; render(); setError('Enter Your ' + (STATE_NAME[S.state] || S.state) + ' Billing ZIP Code for Sales Tax.'); return; }
     let device = '';
     try { device = window.nSureSDK?.getDeviceId?.() || ''; } catch {}
     let r;
@@ -462,7 +465,9 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       if (e.code === 'sign_in') { busy = false; signIn({ after: 'buy:' + S.amount, error: 'Sign In to Buy Cardbits.' }); return; }
       if (e.code === 'promo') { S.promoError = e.message; S.promo = ''; local.set(PROMO_KEY, null); startCheckout(); return; }
       if (e.code === 'state') { S.state = ''; S.stateOpen = true; render(); setError('Choose Your Billing State to Continue.'); return; }
-      if (e.code === 'zip') { S.stateOpen = true; render(); setError(e.message); return; }
+      // The server guessed the state from the connection (e.g. Alabama) and needs a ZIP: show that state with its ZIP box
+      // instead of "Choose…" with no ZIP box (Dec 6 2026 bug check), and wait for the ZIP rather than offering Try Again.
+      if (e.code === 'zip') { if (e.state && STATE_NAME[e.state]) S.state = e.state; S.waitingForZip = true; S.stateOpen = true; render(); setError(e.message); S.dlg.querySelector('#cbs-zip')?.focus(); return; }
       render(); setError(e.message); return;
     }
     if (gen !== S.gen || !sheetOpen()) return;
