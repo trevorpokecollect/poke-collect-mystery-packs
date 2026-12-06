@@ -100,8 +100,6 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
 .cbuw-plus { margin:12px 0 0; padding:10px 14px; border-radius:12px; background:rgba(69,227,236,.08); border:1px solid rgba(69,227,236,.3); color:#d8f7f9; text-align:center; }
 .cbuw-plus b { color:#45e3ec; font-family:'Cardbit Outfit',system-ui,sans-serif; }
 .cbuw-also { margin:10px 2px 0; color:#aab6c7; font-size:13.5px; text-align:center; }
-/* Phone header room: with the lock chip, Pack Pass shows its icon only (it keeps aria-label "Pack Pass"). */
-@media (max-width:640px) { html.cbuw-has-held .cb-head .cb-head-pass > span { display:none; } html.cbuw-has-held .cb-head .cb-head-pass { padding-left:8px !important; padding-right:8px !important; gap:0 !important; } }
 .cbuw-nw { white-space:nowrap; }
 /* Cardbits emblem + Sparks icon beside amounts (Dec 6 2026). */
 .cbuw-amt { display:inline-flex; align-items:center; gap:5px; }
@@ -109,8 +107,17 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
 .cbuw-chip.is-sparks { display:inline-flex; align-items:center; gap:4px; }
 .cbuw-chip-held .cbuw-ico { width:17px; height:17px; }
 @media (max-width:640px) { .cbuw-chip-held .cbuw-ico { width:15px; height:15px; } }
-/* Phones: the lock sits as a small badge on the chip's corner so the header still fits. */
+/* Phones: the lock chip is a small lock badge on the wallet's top-left corner and takes no header width, so the
+   logo keeps its room (Trevor, Dec 6 2026). The First Top-Up bar shows the amount; tapping the badge opens the
+   "Waiting For You" panel (aria-label still names the amount). Pack Pass is icon-only on phones for every member
+   (cardbit-site-appnav.css). */
 @media (max-width:640px) {
-  :is(#cardbit-store, body) .cbuw-chip-held { position:relative; padding:0 8px; }
-  .cbuw-chip-held svg { position:absolute; top:-5px; right:-5px; width:15px !important; height:15px !important; padding:2px; box-sizing:border-box; border-radius:50%; background:#FFB65C; color:#2a1a06 !important; box-shadow:0 0 0 2px #0b111b; }
+  html.cb-app #cardbit-store .cb-account:has(.cbuw-chip-held) { position:relative; }
+  html.cb-app #cardbit-store .cb-account .cbuw-chip-held { position:absolute; left:-7px; top:-5px; z-index:2; display:inline-grid; place-items:center; width:22px; height:22px; min-height:0;
+    margin:0; padding:0 !important; border-radius:50%; border:0 !important; background:#FFB65C !important; box-shadow:0 0 0 2px #0b111b; animation:none; }
+  html.cb-app #cardbit-store .cb-account .cbuw-chip-held:hover { background:#ffc77f !important; }
+  html.cb-app #cardbit-store .cb-account .cbuw-chip-held > :not(svg) { display:none; }
+  html.cb-app #cardbit-store .cb-account .cbuw-chip-held svg { display:block; position:static; width:13px !important; height:13px !important; padding:0; background:none; box-shadow:none; color:#2a1a06 !important; }
+  html.cb-app #cardbit-store .cb-account .cbuw-chip-held::before { content:""; position:absolute; inset:-9px; }
+  html.cb-app.cb-member #cardbit-store .cb-account .cb-wallet-link { order:-1; }
 }
