@@ -58,11 +58,11 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
     expect(await db.cardbitGiveawayEvent.count({ where: { shop, kind: "mail-in" } })).toBe(0);
   });
 
-  it("adds 101 giveaway entries once per Entry Period with no email or Whatnot, and a mail-in entrant can win", async () => {
+  it("adds 250 giveaway entries once per Entry Period with no email or Whatnot, and a mail-in entrant can win", async () => {
     await expect(logMailIn(db, "staff", card("giveaway", "a@mailin.test"), at)).rejects.toThrow(/paused/);
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
     const first = await logMailIn(db, "staff", card("giveaway", "a@mailin.test"), at);
-    expect(first).toMatchObject({ status: "accepted", value: 101, customerId: a.id });
+    expect(first).toMatchObject({ status: "accepted", value: 250, customerId: a.id });
     // Same log number again is a safe retry.
     expect((await logMailIn(db, "staff", { ...card("giveaway", "a@mailin.test"), ref: first.ref }, at)).id).toBe(first.id);
     expect((await logMailIn(db, "staff", card("giveaway", "a@mailin.test"), at)).reason).toBe("Over the limit for this period");
@@ -73,7 +73,7 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
     await db.cardbitGiveawayRound.update({ where: { shop_day: { shop, day: round.day } }, data: { closesAt: new Date(Date.now() - 1000) } });
     expect(await settleDueSiteRounds(db)).toBe(1);
     const closed = await db.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } });
-    expect(closed).toMatchObject({ winnerId: a.id, participantCount: 1, totalEntries: 101 });
+    expect(closed).toMatchObject({ winnerId: a.id, participantCount: 1, totalEntries: 250 });
     expect(await balanceOf(db, a.id)).toBe(10000);
   });
 

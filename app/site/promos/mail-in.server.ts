@@ -2,8 +2,8 @@
 // Staff log every postcard they open in Card Broker → Giveaways → Mail-In, accepted or rejected; the
 // server looks up the Cardbit account from the email written on the card, never from the browser.
 //
-// - Daily Giveaway: one postcard per person per Entry Period, worth 1 daily entry + the share bonus
-//   (101 with the default 100 share entries: the most a person can earn free online in one period).
+// - Daily Giveaway: one postcard per person per Entry Period, worth DAILY_MAIL_IN_ENTRIES (250, Trevor Dec 6 2026:
+//   more than the most a person can earn free online in one period: 1 daily + 100 share + 50 + 50 social, + 100 Whatnot once).
 //   Mail-in entries need no email subscription and no Whatnot visit.
 // - Weekly Leaderboard: 1,000 points per postcard, up to 7 per person per Week.
 // - Daily Spinner: one spin on each unlocked tier not yet spun that day (or the next day if all are used),
@@ -20,6 +20,9 @@ import { SITE_REWARDS_SHOP } from "../../lib/cardbit-flags.server";
 import { activeRound, lockDesk, post } from "../../giveaway/entries.server";
 import { drawWindow, giveawayRegionOk } from "../../giveaway/rules";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
+/** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
+export const DAILY_MAIL_IN_ENTRIES = 250;
+
 
 const ADVENT_MAIL_IN_LAST_RECEIVED = "2026-12-23";
 
@@ -148,7 +151,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
         return tx.cardbitMailIn.create({ data: { ...base, period: day, status: "rejected", reason: HELD } });
       // A mail-in entrant needs no Whatnot visit: whatnotAt stays empty, so online entry still asks for it.
       if (!person) await tx.cardbitGiveawayPerson.create({ data: { shop, customerId: id, region, ageConfirmedAt: now } });
-      const entries = 1 + cfg.shareEntries;
+      const entries = DAILY_MAIL_IN_ENTRIES;
       await post(tx, { day, customerId: id, key: "mail:" + ref, kind: "mail-in", entries, actor, note: "Postcard " + ref + " received " + receivedOn }, shop);
       const row = await tx.cardbitMailIn.create({ data: { ...base, period: day, status: "accepted", value: entries } });
       await tx.cardbitGiveawayAudit.create({ data: { shop, actor, action: "mail-in", detail: ref + " " + id + " " + entries } });

@@ -1,0 +1,86 @@
+{
+ "giveaway.html": [
+  [
+   "<h4>Text Alerts <span class=\"cbg-optional\">Optional</span>",
+   "<h4>Text Alerts <span class=\"cbg-optional\">Required to Enter</span>"
+  ],
+  [
+   "data-label=\"email_note_inline\">Join Cardbit Email News Below to Unlock Your Free Entry.",
+   "data-label=\"email_note_inline\">Join Cardbit Email News and Text Alerts Below to Unlock Your Free Entry."
+  ],
+  [
+   "data-label=\"email_note\">Join Cardbit Email News in Welcome Rewards to Unlock Entry.",
+   "data-label=\"email_note\">Join Cardbit Email News and Text Alerts to Unlock Entry."
+  ],
+  [
+   "data-label=\"refresh\">Join Email News to Enter",
+   "data-label=\"refresh\">Join Email News and Text Alerts to Enter"
+  ],
+  [
+   "<p data-cbg-email-note>Online Entry Needs Cardbit Email News.</p>",
+   "<p data-cbg-email-note>Online Entry Needs Cardbit Email News and Text Alerts.</p>"
+  ],
+  [
+   "Cardbit Email News Must Be On (Welcome Rewards).",
+   "Cardbit Email News and Text Alerts Must Be On (Welcome Rewards)."
+  ],
+  [
+   "data-label=\"buy_info\">Every 100 Paid Cardbits Earns One Entry Automatically. For Example, a 1,000-Cardbit Purchase Earns 10 Entries.",
+   "data-label=\"buy_info\">Every 100 Paid Cardbits Earns 5 Entries Automatically. For Example, a 1,000-Cardbit Purchase Earns 50 Entries."
+  ],
+  [
+   "<span data-cbg-rate>+1</span><span class=\"cbg-sr\"> Entry</span></span></span>\n                <span class=\"cbg-method-title\">Buy Cardbits</span>",
+   "<span data-cbg-rate>+5</span><span class=\"cbg-sr\"> Entries</span></span></span>\n                <span class=\"cbg-method-title\">Buy Cardbits</span>"
+  ],
+  [
+   "          <div class=\"cbg-daily\">\n            <h3>Your Free Daily Entry</h3>",
+   "          <div class=\"cbg-daily\">\n            <ol class=\"cbg-steps\" aria-label=\"How to Enter\"><li>Sign In</li><li>Email + Texts</li><li>Join Free Daily</li></ol>\n            <h3>Your Free Daily Entry</h3>"
+  ],
+  [
+   "data-label=\"purchase_hint\">Per 100 Paid Cardbits",
+   "data-label=\"purchase_hint\">Every $1 of Paid Cardbits"
+  ],
+  [
+   "<span data-cbg-hint>Per 100 Paid Cardbits</span>",
+   "<span data-cbg-hint>Every $1 of Paid Cardbits</span>"
+  ]
+ ],
+ "cardbit-giveaway-entry.js": [
+  [
+   "referral:view?.referralEntries ?? 500, purchase:1 };",
+   "referral:view?.referralEntries ?? 500, purchase:5 }; // 5 entries per 100 paid Cardbits (Trevor, Dec 6 2026)"
+  ],
+  [
+   "el('email-note').textContent = 'Online Entry Needs Cardbit Email News.' +",
+   "el('email-note').textContent = 'Online Entry Needs Cardbit Email News and Text Alerts.' +"
+  ],
+  [
+   "const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && !welcome.sms?.status;",
+   "const smsOpen = siteMode && mode === 'live' && welcome?.enabled && welcome.signedIn !== false && (!welcome.sms?.status || welcome.sms.status === 'unsubscribed'); // texts are required to enter (Dec 6 2026)"
+  ],
+  [
+   "el('optin-email').hidden = key !== 'email';",
+   "el('optin-email').hidden = key !== 'email' || welcome?.email?.status === 'subscribed';"
+  ],
+  [
+   "if (kind === 'email' && view && !gate()) {",
+   "if (view && !gate()) {"
+  ],
+  [
+   "    const key = mode === 'loading' ? 'loading' : lock;\n",
+   "    const key = mode === 'loading' ? 'loading' : lock;\n    dialog.dataset.cbgStage = key === 'signin' ? '1' : key === 'email' ? '2' : already ? 'done' : '3'; // How to Enter strip (Dec 6 2026)\n"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "(Cardbit email news must be on, and you visit Poke-Collect on Whatnot once through its <a href=\"/partners#whatnot\">$25 invite</a>)",
+   "(Cardbit email news and text alerts must be on, and you visit Poke-Collect on Whatnot once through its <a href=\"/partners#whatnot\">$25 invite</a>)"
+  ]
+ ],
+ "cardbit-giveaway-entry.css": [
+  [
+   "a.cbg-method { text-decoration:none; }",
+   "a.cbg-method { text-decoration:none; }\n\n/* ===== Daily Giveaway redesign (Trevor, Dec 6 2026: \"more visually appealing and read better\") ===== */\n.cbg-dialog { --cbg-cyan:#00e6e1; --cbg-apricot:#ffb65c; background:linear-gradient(180deg,#121b1e 0%,#0e1517 100%); border-color:#2c3c3f; }\n.cbg-top { background:linear-gradient(90deg,rgba(0,230,225,.10),rgba(0,230,225,0) 60%); border-bottom:1px solid #22302f; }\n.cbg-top h2 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; letter-spacing:.2px; }\n.cbg-top h2 svg { color:var(--cbg-cyan); }\n/* Prize: one clear headline, gradient number, countdown as a chip */\n.cbg-overline { color:var(--cbg-apricot)!important; letter-spacing:2.5px!important; text-transform:uppercase; font-weight:800!important; font-size:12px!important; }\n.cbg-amount strong { background:linear-gradient(180deg,#ffffff 30%,#9ff7f3); -webkit-background-clip:text; background-clip:text; color:transparent!important; }\n.cbg-amount > span:not(.cbg-amount-row) { color:var(--cbg-cyan)!important; }\n.cbg-winner { color:#cfe0e1!important; }\n.cbg-stats .cbg-draw { background:rgba(0,230,225,.06); border:1px solid rgba(0,230,225,.25); border-radius:14px; padding:10px 12px!important; }\n.cbg-clock { color:#fff!important; font-variant-numeric:tabular-nums; }\n/* 3 steps to your free entry */\n.cbg-steps { list-style:none; margin:0 0 12px; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; counter-reset:cbgstep; }\n.cbg-steps li { counter-increment:cbgstep; display:flex; align-items:center; gap:7px; min-width:0; padding:8px 9px; border-radius:12px; background:#172225; border:1px solid #2a393c; color:#9fb1b3; font:700 12.5px/1.15 Outfit,'Cardbit Outfit',sans-serif; }\n.cbg-steps li::before { content:counter(cbgstep); flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; background:#24353a; color:#cfe0e1; }\n.cbg-dialog[data-cbg-stage=\"1\"] .cbg-steps li:nth-child(1),\n.cbg-dialog[data-cbg-stage=\"2\"] .cbg-steps li:nth-child(2),\n.cbg-dialog[data-cbg-stage=\"3\"] .cbg-steps li:nth-child(3) { color:#fff; border-color:var(--cbg-cyan); background:rgba(0,230,225,.08); box-shadow:0 0 18px rgba(0,230,225,.15); }\n.cbg-dialog[data-cbg-stage=\"1\"] .cbg-steps li:nth-child(1)::before,\n.cbg-dialog[data-cbg-stage=\"2\"] .cbg-steps li:nth-child(2)::before,\n.cbg-dialog[data-cbg-stage=\"3\"] .cbg-steps li:nth-child(3)::before { background:var(--cbg-cyan); color:#062022; }\n.cbg-dialog[data-cbg-stage=\"2\"] .cbg-steps li:nth-child(1)::before,\n.cbg-dialog[data-cbg-stage=\"3\"] .cbg-steps li:nth-child(-n+2)::before,\n.cbg-dialog[data-cbg-stage=\"done\"] .cbg-steps li::before { content:\"✓\"; background:#1f5b55; color:#bff8f2; }\n/* Free entry card */\n.cbg-daily { background:#162124; border:1px solid #2a393c; border-radius:16px; padding:14px 14px 12px; }\n.cbg-actions h3 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; }\n.cbg-primary { background:linear-gradient(180deg,#22f3ee,#00cfca)!important; color:#062022!important; font-weight:800!important; border-radius:14px!important; box-shadow:0 6px 22px rgba(0,230,225,.25); }\n.cbg-primary[data-joined] { background:#1f3b3a!important; color:#bff8f2!important; box-shadow:none; }\n.cbg-free { background:#062022!important; color:var(--cbg-cyan)!important; }\n.cbg-optin h4 { display:flex; align-items:center; gap:8px; }\n.cbg-optional { color:var(--cbg-apricot)!important; border-color:rgba(255,182,92,.5)!important; }\n/* Bonus entries: easy-to-scan rows */\n.cbg-actions .cbg-method-heading { margin-top:16px!important; display:flex; align-items:baseline; justify-content:space-between; }\n.cbg-options { grid-template-columns:minmax(0,1fr)!important; gap:8px!important; }\n.cbg-method { display:grid!important; grid-template-columns:38px minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:10px; align-items:center; min-height:64px!important; padding:10px 12px!important; background:#172225!important; border:1px solid #2a393c!important; border-radius:14px!important; }\n.cbg-method:hover, .cbg-method[aria-expanded=\"true\"] { background:#1c2b2e!important; border-color:#4f8f8a!important; }\n.cbg-method-top { display:contents!important; }\n.cbg-symbol { grid-row:1 / span 2; grid-column:1; width:38px!important; height:38px!important; border-radius:11px!important; }\n.cbg-rate { grid-row:1 / span 2; grid-column:3; align-self:center; padding:5px 9px; border-radius:99px; background:rgba(0,230,225,.1); border:1px solid rgba(0,230,225,.35); color:var(--cbg-cyan)!important; font:800 14px/1 Outfit,'Cardbit Outfit',sans-serif!important; white-space:nowrap; }\n.cbg-method-title { grid-column:2; grid-row:1; margin:0!important; font:800 14.5px/1.2 Outfit,'Cardbit Outfit',sans-serif!important; color:#f4f8f6; }\n.cbg-method-hint { grid-column:2; grid-row:2; margin:2px 0 0!important; font-size:12.5px!important; color:#9fb1b3!important; }\n.cbg-method[data-complete] { opacity:.7; }\n.cbg-method[data-complete] .cbg-rate { background:#1f3b3a; border-color:#2f5d58; color:#bff8f2!important; }\n.cbg-purchase { grid-column:1 / -1; border-color:rgba(255,182,92,.45)!important; background:linear-gradient(90deg,rgba(255,182,92,.10),rgba(255,182,92,0) 70%),#172225!important; }\n.cbg-purchase .cbg-rate { background:rgba(255,182,92,.12); border-color:rgba(255,182,92,.5); color:var(--cbg-apricot)!important; }\n.cbg-purchase .cbg-method-title::after { content:\" · Most Entries\"; color:var(--cbg-apricot); font-size:12px; letter-spacing:.3px; }\n.cbg-details { border-top:1px solid #22302f!important; }\n.cbg-details summary { color:#9fb1b3!important; font-size:13px!important; }\n.cbg-optin { background:#162124!important; border:1px solid #2a393c!important; border-radius:16px!important; padding:14px!important; margin-top:10px!important; }\n.cbg-optin [data-cbg-optin-sms] { margin-top:14px; padding-top:14px; border-top:1px solid #22302f; }\n.cbg-optin [data-cbg-optin-email][hidden] + [data-cbg-optin-sms] { margin-top:0; padding-top:0; border-top:0; }\n.cbg-optin [data-cbg-act=\"sms\"] { width:100%; min-height:46px; margin-top:8px; background:linear-gradient(180deg,#22f3ee,#00cfca)!important; color:#062022!important; font-weight:800!important; border:0!important; border-radius:14px!important; }\n.cbg-optin h4 { font-family:Outfit,'Cardbit Outfit',sans-serif; font-weight:800; font-size:17px; }\n.cbg-optin .cbg-fine { font-size:12px!important; color:#7f9395!important; }\n@media (max-width:700px) {\n  .cbg-steps li { font-size:11.5px; padding:7px 7px; gap:5px; }\n  .cbg-steps li::before { width:19px; height:19px; font-size:11px; }\n  .cbg-options { grid-template-columns:minmax(0,1fr)!important; }\n  .cbg-method { min-height:58px!important; }\n  .cbg-daily { padding:12px 12px 10px; }\n}\n"
+  ]
+ ]
+}
