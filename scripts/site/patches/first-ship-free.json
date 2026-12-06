@@ -1,0 +1,48 @@
+{
+ "how-it-works.html": [
+  [
+   "        <p class=\"hiw-free\"><b>Free Shipping</b> on Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value.</p>\n",
+   "        <p class=\"hiw-free\"><b>Free Shipping</b> on Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value.</p>\n        <p class=\"hiw-free\"><b>Free First Shipment</b> once you’ve spent $25 on Cardbits or Pack Pass. It’s used on your first shipment that would otherwise cost $6, never on one that already ships free. One per account.</p>\n"
+  ],
+  [
+   "Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value, ship free. You can combine cards",
+   "Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value, ship free. Once you’ve spent $25 on Cardbits or Pack Pass, your first shipment that would otherwise cost $6 ships free too (one per account). You can combine cards"
+  ]
+ ],
+ "policies.html": [
+  [
+   "<b>Ships Within 48 Hours</b><span>Tracked and insured. $6 or 600 Cardbits, free at 30+ cards or 10,000 Cardbits of card value.</span>",
+   "<b>Ships Within 48 Hours</b><span>Tracked and insured. $6 or 600 Cardbits, free at 30+ cards or 10,000 Cardbits of card value. Your first shipment is free after $25 spent.</span>"
+  ],
+  [
+   "          <div class=\"is-free\"><b>Free</b><span>30+ cards or 10,000 Cardbits value</span></div>\n",
+   "          <div class=\"is-free\"><b>Free</b><span>30+ cards or 10,000 Cardbits value</span></div>\n          <div class=\"is-free\"><b>Free</b><span>First shipment after $25 spent</span></div>\n"
+  ],
+  [
+   "shipments of 30 or more cards, or of cards worth 10,000 Cardbits or more in total, ship free. Shipments are processed within 48 hours,",
+   "shipments of 30 or more cards, or of cards worth 10,000 Cardbits or more in total, ship free. After you have spent $25 on Cardbits purchases and Pack Pass payments, one shipment ships free, as described in the Shipping Policy. Shipments are processed within 48 hours,"
+  ],
+  [
+   "<li><strong>Free shipping</strong> for any single shipment of 30 or more cards, or of cards worth 10,000 Cardbits or more in total.</li>\n",
+   "<li><strong>Free shipping</strong> for any single shipment of 30 or more cards, or of cards worth 10,000 Cardbits or more in total.</li>\n<li><strong>Free First Shipment.</strong> Once your account has spent $25 or more on Cardbits purchases and Pack Pass payments combined (before sales tax, at any time, including before this offer began), one shipment ships free. It is used automatically on your first shipment that would otherwise cost the $6.00 or 600 Cardbits fee, never on a shipment that already ships free, and before any Pack Pass free shipment. Gift card purchases, Bonus Cardbits, promotional credits and refunded or charged-back payments do not count toward the $25. One per account; if you cancel the shipment that used it, it is restored. We may end this offer at any time; a free shipment already unlocked stays available.</li>\n"
+  ],
+  [
+   "<details id=\"shipping-policy\"><summary><b>Shipping Policy</b><span>Costs, Timing, Lost Packages</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 2, 2026</strong></p>",
+   "<details id=\"shipping-policy\"><summary><b>Shipping Policy</b><span>Costs, Timing, Lost Packages</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 6, 2026</strong></p>"
+  ],
+  [
+   "<details id=\"terms\" open><summary><b>Terms of Service</b><span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 5, 2026</strong></p>",
+   "<details id=\"terms\" open><summary><b>Terms of Service</b><span>Includes Arbitration and Class Action Waiver</span></summary><div class=\"cbp-legal-body\"><p><strong>Last Updated: December 6, 2026</strong></p>"
+  ],
+  [
+   "<p class=\"cbp-meta\">Last Updated December 5, 2026 · ",
+   "<p class=\"cbp-meta\">Last Updated December 6, 2026 · "
+  ]
+ ],
+ "cardbit-collector-pages.js": [
+  [
+   "        (held().length ? action('ship-together','Select Cards to Ship','cb-secondary') : '') + '</div>' +\n",
+   "        (held().length ? action('ship-together','Select Cards to Ship','cb-secondary') : '') + '</div>' +\n        /* SITE */ (root.CardbitStore?.site && !opening && get().account?.firstShipFree ? (f => '<p class=\"cb-note cc-first-ship\" role=\"note\">' + icon('ship',16) + ' ' + (f.status === 'ready' ? 'Your First Shipment Ships Free. You’ve Spent $25 With Cardbit.' : 'Spend $' + (Math.ceil(Number(f.needCents) || 0) / 100).toFixed(2).replace(/\\.00$/, '') + ' More on Cardbits or Pack Pass and Your First Shipment Ships Free.') + '</p>')(get().account.firstShipFree) : '') +\n"
+  ]
+ ]
+}

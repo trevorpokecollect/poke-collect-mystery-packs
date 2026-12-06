@@ -35,18 +35,23 @@ type Customer = { id: string; email: string };
 
 export async function unlockedWindowView(db: PrismaClient, customer: Customer, now = new Date()) {
   if (!topupLockOn()) return { show: false as const, done: true };
-  const t = await db.siteTopup.findFirst({
-    where: { customerId: customer.id, kind: "CARDBITS", status: { in: ["CREDITED", "CHARGEBACK_WON"] } },
-    orderBy: { createdAt: "asc" },
-  });
-  // No purchase yet: "locked" lets the browser keep asking; staff and Pack Pass members are unlocked without one.
-  if (!t) return (await unlocked(db, customer)) ? { show: false as const, done: true } : { show: false as const, locked: true, held: await heldView(db, customer) };
-  const base = await db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:base` } });
-  const at = base?.createdAt ?? t.createdAt;
+  const [topup, pass] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId: customer.id, kind: "CARDBITS", status: { in: ["CREDITED", "CHARGEBACK_WON"] } }, orderBy: { createdAt: "asc" } }),
+    // A paid Pack Pass month acts as the first top-up too (Trevor, Dec 6 2026).
+    db.siteSubscriptionPayment.findFirst({ where: { customerId: customer.id, status: "CREDITED" }, orderBy: { createdAt: "asc" } }),
+  ]);
+  // No purchase yet: "locked" lets the browser keep asking; staff are unlocked without one.
+  if (!topup && !pass) return (await unlocked(db, customer)) ? { show: false as const, done: true } : { show: false as const, locked: true, held: await heldView(db, customer) };
+  const base = topup ? await db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${topup.id}:base` } }) : null;
+  const topupAt = topup ? base?.createdAt ?? topup.createdAt : null;
+  const usePass = !!pass && (!topupAt || pass.createdAt < topupAt);
+  const id = usePass ? pass!.id : topup!.id;
+  const at = usePass ? pass!.createdAt : topupAt!;
   if (at < UNLOCKED_WINDOW_FROM || now.getTime() - at.getTime() > UNLOCKED_WINDOW_DAYS * 864e5) return { show: false as const, done: true };
+  const t = { id };
 
   const [bonusRow, held, locked, view, balance] = await Promise.all([
-    db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:bonus` } }),
+    usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:bonus` } }),
     db.siteLedger.findMany({ where: { customerId: customer.id, ref: t.id, kind: "BONUS" }, select: { idempotencyKey: true, delta: true } }),
     db.siteLockedBits.aggregate({ where: { customerId: customer.id, releasedRef: t.id }, _sum: { bits: true } }),
     unlocksView(db, customer.id),
@@ -54,8 +59,9 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   ]);
   const sum = (prefix: string) => held.filter((r) => r.idempotencyKey.startsWith(prefix)).reduce((s, r) => s + Math.max(0, r.delta), 0);
   const lines = [
-    { key: "topup", label: "Your Top-Up", bits: t.baseBits },
-    { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) },
+    ...(usePass
+      ? [{ key: "topup", label: "Pack Pass Monthly Cardbits", bits: pass!.paidBits }, { key: "bonus", label: "Pack Pass Bonus", bits: pass!.bonusBits }]
+      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }]),
     { key: "first", label: "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) },
     { key: "welcome", label: "Sign-Up Rewards", bits: sum("welcome:") },
     { key: "founding", label: "Founding Collector Cardbits", bits: sum("founding:") },
@@ -67,6 +73,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   return {
     show: true as const,
     id: t.id,
+    kind: usePass ? ("pass" as const) : ("topup" as const),
     at: at.toISOString(),
     lines,
     total: lines.reduce((s, l) => s + l.bits, 0),

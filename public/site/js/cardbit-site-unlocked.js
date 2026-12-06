@@ -99,7 +99,7 @@
     dlg.innerHTML =
       '<button type="button" class="cbuw-x" data-cbuw="close" aria-label="Close">×</button>' +
       '<div class="cbuw-hero"><div class="cbuw-badge"><span class="cbuw-rays" aria-hidden="true"></span><span class="cbuw-ring" aria-hidden="true"></span><span class="cbuw-lock">' + ICON.lock + '</span></div>' +
-      '<p class="cbuw-kicker">First Top-Up Complete</p><h2 id="cbuw-title" class="cbuw-title">Everything Is Unlocked</h2>' +
+      '<p class="cbuw-kicker">' + (v.kind === 'pass' ? 'Welcome to Pack Pass' : 'First Top-Up Complete') + '</p><h2 id="cbuw-title" class="cbuw-title">Everything Is Unlocked</h2>' +
       '<p class="cbuw-lede">Thanks for Your First Purchase. Here’s Everything That’s Yours Now.</p></div>' +
       (v.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Added</h3><ul class="cbuw-lines">' + linesHtml(v) + '</ul>' +
         '<div class="cbuw-total"><span>Total Added</span><b class="cbuw-amt">' + BITS(24) + '<span data-cbuw-count="' + v.total + '">+' + fmt(v.total) + '</span></b></div>' +
