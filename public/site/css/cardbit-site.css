@@ -70,6 +70,8 @@
 .cbpr-bar { height:12px; border-radius:999px; background:#0b1214; border:1px solid #2b3d40; overflow:hidden; }
 .cbpr-bar i { display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#00e6e1,#8ff7b6); box-shadow:0 0 12px rgba(0,230,225,.55); transition:width .75s cubic-bezier(.3,.8,.3,1); }
 .cbpr-note { display:block; margin-top:6px; color:#b6c4c5; font-size:13px; font-variant-numeric:tabular-nums; }
+/* Next Unlock (Dec 6 2026) */
+.cbpr-unlock { display:block; margin-top:4px; color:#7fe6f2; font-size:12.5px; font-weight:700; font-variant-numeric:tabular-nums; }
 .cbpr-sparks { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; background:#21190f; border:1px solid #4a3a26; }
 .cbpr-sparks b { display:block; font:800 22px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#ffd59a; }
 .cbpr-sparks small { display:block; margin-top:3px; color:#d8c3a5; font-size:13px; }

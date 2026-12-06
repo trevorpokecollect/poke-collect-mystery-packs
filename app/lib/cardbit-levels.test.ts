@@ -18,14 +18,15 @@ import {
   previousDay,
   spinnerFor,
   xpForLevel,
+  nextUnlock,
 } from "./cardbit-levels";
 
 describe("Cardbit levels", () => {
   it("uses a rising curve starting at zero", () => {
     expect(xpForLevel(1)).toBe(0);
-    expect(xpForLevel(2)).toBe(40);
-    expect(xpForLevel(5)).toBe(496);
-    expect(xpForLevel(10)).toBe(3096);
+    expect(xpForLevel(2)).toBe(10);
+    expect(xpForLevel(5)).toBe(105);
+    expect(xpForLevel(10)).toBe(760);
     expect(xpForLevel(20)).toBe(20596);
     expect(xpForLevel(30)).toBe(64496);
     expect(xpForLevel(31)).toBe(70466);
@@ -34,11 +35,24 @@ describe("Cardbit levels", () => {
     for (let l = 2; l <= MAX_LEVEL; l++) expect(xpForLevel(l)).toBeGreaterThan(xpForLevel(l - 1));
     // Each level's step never shrinks, including across the Level 30 seam.
     for (let l = 3; l <= MAX_LEVEL; l++) expect(xpForLevel(l) - xpForLevel(l - 1)).toBeGreaterThanOrEqual(xpForLevel(l - 1) - xpForLevel(l - 2));
-    expect(levelForXp(39)).toBe(1);
-    expect(levelForXp(40)).toBe(2);
+    expect(levelForXp(9)).toBe(1);
+    expect(levelForXp(10)).toBe(2);
     expect(levelForXp(10_000_000)).toBe(MAX_LEVEL);
-    expect(levelProgress(60)).toMatchObject({ level: 2, levelXp: 20, nextLevelXp: 88, toNext: 68 });
+    expect(levelProgress(40)).toMatchObject({ level: 3, levelXp: 10, nextLevelXp: 30, toNext: 20 });
     expect(levelProgress(10_000_000).nextLevelXp).toBeNull();
+  });
+
+  it("names the next level that unlocks something", () => {
+    expect(nextUnlock(1)).toEqual({ level: 5, name: "Ember Spin", kind: "spin" });
+    expect(nextUnlock(5)).toEqual({ level: 10, name: "Frost Spin", kind: "spin" });
+    expect(nextUnlock(MAX_LEVEL)).toBeNull();
+    expect(levelProgress(40).unlock).toEqual({ level: 5, name: "Ember Spin", kind: "spin", xpAway: 65 });
+  });
+
+  it("never needs more XP for a level than the Nov 30 2026 curve did, so nobody drops a level", () => {
+    const nov30 = (l: number) => { if (l > 30) { const k = l - 30; return 64496 + 5920 * k + 25 * k * (k + 1); } const n = l - 1; return 2 * (n ** 3 + 9 * n ** 2 + 10 * n); };
+    for (let l = 1; l <= MAX_LEVEL; l++) expect(xpForLevel(l)).toBeLessThanOrEqual(nov30(l));
+    for (let l = 20; l <= MAX_LEVEL; l++) expect(xpForLevel(l)).toBe(nov30(l));
   });
 
   it("gives 1 XP per $1 spent with no flat amount per pack", () => {

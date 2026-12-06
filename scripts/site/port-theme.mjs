@@ -639,6 +639,9 @@ for (const name of Object.keys(FIRST_SHIP_FREE)) (name.endsWith('.html') ? PAGE_
 // Whatnot bonus claim rules (Trevor, Dec 6 2026): orders from Dec 4 on, new Whatnot accounts only (Terms 4.2).
 const WHATNOT_RULES = JSON.parse(readFileSync(join(here, 'patches/whatnot-rules-dec6.json'), 'utf8'));
 PAGE_COPY['policies.html'].push(...WHATNOT_RULES['policies.html']);
+// Reachable early levels + Next Unlock (Trevor, Dec 6 2026): Ember Spin at 105 XP, Frost at 760.
+const REACH_LEVELS = JSON.parse(readFileSync(join(here, 'patches/reach-levels.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...REACH_LEVELS['how-it-works.html']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

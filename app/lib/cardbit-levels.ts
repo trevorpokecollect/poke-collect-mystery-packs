@@ -17,14 +17,20 @@ export const XP_RULES = {
 export const MAX_LEVEL = 50;
 
 /**
- * Total XP needed to reach a level. Levels 1–30: 2 × (n³ + 9n² + 10n) with n = level - 1 (Level 2 is 40, Level 5 is
- * 496, Level 10 is 3,096, Level 30 is 64,496). Levels 31–50 are eased (Trevor, Nov 30 2026): each one takes 5,920 XP
- * (the Level 30 step) plus 50 more than the one before, so Level 40 is 126,446 and Level 50 is 193,396.
- * Doubled Nov 30 2026; existing XP was doubled once by migration 20261130180000_site_xp_double so nobody lost a level.
+ * Total XP needed to reach a level.
+ * - Levels 1–20 come from EARLY_LEVEL_XP (Trevor, Dec 6 2026: "make things more achievable"): Level 2 is 10, Level 5 is
+ *   105 (Ember Spin), Level 10 is 760 (Frost Spin), so a first top-up shows real progress. Level 20 stays 20,596, and every
+ *   level needs the same or less XP than before, so nobody ever drops a level. Each step is at least as big as the one
+ *   before it, up to the 3,004 XP step from Level 20 to 21.
+ * - Levels 21–30: 2 × (n³ + 9n² + 10n) with n = level - 1 (Level 30 is 64,496), unchanged since Nov 30 2026.
+ * - Levels 31–50 are eased (Trevor, Nov 30 2026): each one takes 5,920 XP (the Level 30 step) plus 50 more than the one
+ *   before, so Level 40 is 126,446 and Level 50 is 193,396.
  */
+export const EARLY_LEVEL_XP = [0, 10, 30, 60, 105, 170, 260, 380, 540, 760, 1180, 1900, 3020, 4580, 6580, 8980, 11700, 14620, 17608, 20596] as const;
 export const LEVEL_30_XP = 64_496;
 export function xpForLevel(level: number) {
   const l = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL);
+  if (l <= EARLY_LEVEL_XP.length) return EARLY_LEVEL_XP[l - 1];
   if (l > 30) {
     const k = l - 30;
     return LEVEL_30_XP + 5920 * k + 25 * k * (k + 1);
@@ -50,8 +56,11 @@ export function levelProgress(xp: number) {
     levelXp: safe - floor,
     nextLevelXp: next === null ? null : next - floor,
     toNext: next === null ? 0 : next - safe,
+    /** The next level that unlocks something, and what (Next Unlock bar, Dec 6 2026). Null at the top. */
+    unlock: withXpAway(nextUnlock(level), safe),
   };
 }
+const withXpAway = (u: ReturnType<typeof nextUnlock>, xp: number) => (u ? { ...u, xpAway: Math.max(0, xpForLevel(u.level) - xp) } : null);
 
 /** XP for one paid pack opening, from the Cardbits actually spent. */
 export function packXp(cardbitsSpent: number, packs = 1) {
@@ -230,4 +239,21 @@ export function previousDay(day: string) {
   const d = new Date(day + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Next Unlock (Trevor, Dec 6 2026: make rewards feel achievable): the first level above `level` that unlocks something,
+ * named by the best thing it unlocks (a Daily Spin first, then a BitBot icon, then a rank). Null once nothing is left.
+ */
+export function nextUnlock(level: number): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver" } | null {
+  for (let l = Math.max(1, Math.floor(level)) + 1; l <= MAX_LEVEL; l++) {
+    const spin = SPINNER_TIERS.find((t) => t.minLevel === l);
+    if (spin) return { level: l, name: spin.name, kind: "spin" };
+    const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission);
+    if (icon) return { level: l, name: `${icon.name} Icon`, kind: "icon" };
+    const rank = RANKS.find((r) => r.minLevel === l);
+    if (rank) return { level: l, name: `${rank.name} Rank`, kind: "rank" };
+    if (STREAK_SAVER.level === l) return { level: l, name: "Streak Saver", kind: "saver" };
+  }
+  return null;
 }

@@ -172,7 +172,9 @@
       '<div class="cb-lr-xp"><div class="cb-lr-xp-top"><span class="cb-lr-rank">' + esc(rank || 'Collector') + '</span>' +
       '<span class="cb-lr-xp-num">' + (rw.nextLevelXp ? num(rw.levelXp) + ' / ' + num(rw.nextLevelXp) + ' XP' : 'Max Level') + '</span></div>' +
       '<div class="cb-lr-bar" role="progressbar" aria-label="XP to next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i data-pct="' + pct + '"></i></div>' +
-      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To Level ' + esc(rw.level + 1) : 'Top Level Reached') + '</p></div></div>';
+      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To Level ' + esc(rw.level + 1) : 'Top Level Reached') + '</p>' +
+      // Next Unlock (Dec 6 2026): what the next unlocking level gives and how far away it is.
+      (rw.unlock && rw.unlock.level ? '<p class="cb-lr-unlock">Level ' + esc(rw.unlock.level) + ' Unlocks <b>' + esc(rw.unlock.name) + '</b> · ' + num(rw.unlock.xpAway) + ' XP Away</p>' : '') + '</div></div>';
     const stats = '<div class="cb-lr-stats">' +
       '<div class="cb-lr-stat cb-lr-streak' + (streak ? ' is-lit' : '') + '">' + FLAME +
       '<div><b>' + esc(streak) + (streak === 1 ? ' Day' : ' Days') + '</b><span>Streak</span><span class="cb-lr-pips" aria-hidden="true">' + pips + '</span></div></div>' +

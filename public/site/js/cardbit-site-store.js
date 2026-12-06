@@ -80,7 +80,8 @@
 
   // Player card on pack pages: level, XP bar, what this pack earns, Cardbits and Sparks.
   // Mirrors app/lib/cardbit-levels.ts (XP_RULES, xpForLevel, RANKS, SPINNER_TIERS).
-  const xpForLevel = level => { const l = Math.min(Math.max(Math.floor(level), 1), 50); if (l > 30) { const k = l - 30; return 64496 + 5920 * k + 25 * k * (k + 1); } const n = l - 1; return 2 * (n * n * n + 9 * n * n + 10 * n); };
+  const EARLY_XP = [0, 10, 30, 60, 105, 170, 260, 380, 540, 760, 1180, 1900, 3020, 4580, 6580, 8980, 11700, 14620, 17608, 20596];
+  const xpForLevel = level => { const l = Math.min(Math.max(Math.floor(level), 1), 50); if (l <= 20) return EARLY_XP[l - 1]; if (l > 30) { const k = l - 30; return 64496 + 5920 * k + 25 * k * (k + 1); } const n = l - 1; return 2 * (n * n * n + 9 * n * n + 10 * n); };
   const levelForXp = xp => { let l = 1; while (l < 50 && xp >= xpForLevel(l + 1)) l++; return l; };
   const packXp = bits => Math.round((Number(bits) || 0) * 0.01);
   const ranks = [[50, 'Mythic'], [40, 'Legend'], [30, 'Vaultkeeper'], [20, 'Archivist'], [10, 'Curator'], [5, 'Collector'], [1, 'Rookie']];
@@ -105,12 +106,12 @@
       const rank = (ranks.find(([min]) => lv.level >= min) || [1, 'Rookie'])[1];
       const pct = lv.nextLevelXp ? Math.min(100, Math.round(lv.levelXp / lv.nextLevelXp * 1000) / 10) : 100;
       const after = levelForXp(lv.xp + gain);
-      const unlock = spins.find(([min]) => min > lv.level);
+      const unlock = lv.unlock && lv.unlock.level ? [lv.unlock.level, lv.unlock.name] : spins.find(([min]) => min > lv.level);
       let note;
       if (lv.nextLevelXp == null) note = 'Max Level Reached.';
       else if (after > lv.level) note = 'Opening This Pack Takes You to Level ' + after + '.';
       else note = ppNum(lv.toNext) + ' XP to Level ' + (lv.level + 1) + '.';
-      if (unlock) note += ' Reach Level ' + unlock[0] + ' to Unlock the ' + unlock[1] + '.';
+      if (unlock) note += ' Level ' + unlock[0] + ' Unlocks ' + (/Spin$/.test(unlock[1]) ? 'the ' : '') + unlock[1] + ' (' + ppNum(Math.max(0, xpForLevel(unlock[0]) - lv.xp)) + ' XP Away).';
       const passNote = bonus ? '<p class="cbpp-pass">Includes Your ' + escText(bonus.name) + ' Pack Pass Bonus: +' + bonus.xpPct + '% XP and +' + bonus.sparksPct + '% Sparks.</p>' : '';
       return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><span class="cbpp-level"><small>Level</small>' + lv.level + '</span>' +
         '<div class="cbpp-who"><b>' + escText(acct.name) + '</b><small>' + rank + '</small></div></div>' +
@@ -207,13 +208,15 @@
       bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Level Progress');
       bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(level.nextLevelXp || 1)); bar.setAttribute('aria-valuenow', String(level.nextLevelXp ? level.levelXp : 1));
       const note = el('small', 'cbpr-note', level.nextLevelXp ? fmt(level.levelXp) + ' / ' + fmt(level.nextLevelXp) + ' XP to Level ' + (level.level + 1) : 'Max Level');
+      // Next Unlock (Dec 6 2026): the next level that unlocks something and how far away it is.
+      const nextUp = level.unlock && level.unlock.level ? el('small', 'cbpr-unlock', 'Level ' + level.unlock.level + ' Unlocks ' + level.unlock.name + ' · ' + fmt(level.unlock.xpAway != null ? level.unlock.xpAway : Math.max(0, xpForLevel(level.unlock.level) - (level.xp || 0))) + ' XP Away') : null;
       // The member's icon (with any Pack Pass frame) beside the XP (Trevor, Nov 30).
       const faceHtml = window.CardbitRewardsNav?.face?.(40);
       if (faceHtml) {
         const face = el('span', 'cbpr-face'); face.setAttribute('aria-hidden', 'true'); face.innerHTML = faceHtml;
-        const main = el('div', 'cbpr-xp-main'); main.append(head, bar, note);
+        const main = el('div', 'cbpr-xp-main'); main.append(head, bar, note); if (nextUp) main.append(nextUp);
         xp.classList.add('has-face'); xp.append(face, main);
-      } else xp.append(head, bar, note);
+      } else { xp.append(head, bar, note); if (nextUp) xp.append(nextUp); }
       row.append(xp);
       const before = first?.level;
       if (first && before && !reduced()) {
