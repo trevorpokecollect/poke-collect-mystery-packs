@@ -1,6 +1,6 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
 // GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. POST {action:"claim", id} claims a finished mission once.
-import { lockedResponse } from "../site/promos/unlock.server";
+import { lockedResponse, unlocked } from "../site/promos/unlock.server";
 import { isPeriodMission } from "../site/engage/periodic.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -22,7 +22,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (q.get("summary") === "1") return json(await dexSummary(db, customer.id));
   // ?unlocks=1: reward unlock toasts (Dec 4 2026), app/site/engage/unlocks.server.ts.
   if (q.get("unlocks") === "1") return json(await unlocksView(db, customer.id));
-  return json({ ...(await missionsView(db, customer.id)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
+  // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
+  return json({ ...(await missionsView(db, customer.id)), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -38,7 +39,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!isPeriodMission(input.id)) { const lock = await lockedResponse(db, customer, "Mission and Badge Rewards"); if (lock) return json(lock.body, lock.status); }
   try {
     const result = await claimMission(db, customer.id, input.id.slice(0, 60));
-    return json({ result, ...(await missionsView(db, customer.id)) });
+    return json({ result, ...(await missionsView(db, customer.id)), topupLocked: !(await unlocked(db, customer)) });
   } catch (e) {
     if (e instanceof MissionError) return json({ error: e.message, code: e.code }, e.status);
     throw e;

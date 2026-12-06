@@ -31,7 +31,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   const leaderboard = siteLeaderboardOn() ? await siteWeeklyStandings(db, customer?.id) : null;
   if (!customer) return json({ enabled: true, signedIn: false, leaderboard });
-  return json({ signedIn: true, ...(await viewWithClub(customer.id)), leaderboard });
+  return json({ signedIn: true, ...(await viewWithClub(customer.id)), initials: memberInitials(customer), leaderboard });
+}
+
+/** Letters for the header/tab-bar badge when the member hasn't picked a BitBot (same rule as the Rewards page avatar).
+ *  Pages without the store script never set #cardbit-store data-initials, so the badge showed "?" there (Dec 6 2026). */
+function memberInitials(customer: { name: string | null; email: string }): string {
+  const parts = (customer.name || customer.email.split("@")[0] || "").trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] || "", last = parts.length > 1 ? parts[parts.length - 1] : "";
+  return ((first[0] || "") + (last[0] || "")).toUpperCase() || "?";
 }
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
