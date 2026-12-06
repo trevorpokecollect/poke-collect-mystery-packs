@@ -622,7 +622,8 @@
           (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : ''), false)
       : '';
     open('Buy Cardbits',
-      packHead || head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false) +
+      // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).
+      (packHead || head('Cardbits Wallet', 'Buy Cardbits', need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.', false)) +
       '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
       (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
       '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
