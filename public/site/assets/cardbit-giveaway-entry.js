@@ -237,6 +237,7 @@
     const intros = { loading:t.loading, error:t.unavailable, paused:t.paused, held:t.held, signin:t.signin_note, email:t.email_note };
     const captions = { loading:t.loading, error:t.retry, paused:t.paused, held:t.held, signin:t.signin, email:t.refresh };
     const key = mode === 'loading' ? 'loading' : lock;
+    dialog.dataset.cbgStage = key === 'signin' ? '1' : key === 'email' ? '2' : already ? 'done' : '3'; // How to Enter strip (Dec 6 2026)
     el('preview').hidden = !sample; el('sample-note').hidden = !sample;
     el('prize').textContent = count(view?.prize || 10000);
     el('total').textContent = valid && view.signedIn ? count(view.total) : '—';

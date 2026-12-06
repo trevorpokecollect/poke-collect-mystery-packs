@@ -576,6 +576,7 @@ for (const name of ['cardbit-giveaway-entry.js', 'cardbit-giveaway-entry.css']) 
 // Daily Giveaway (Trevor, Dec 6 2026): email + text alerts required to enter online; 5 entries per 100 paid Cardbits. Applied after giveaway-optin.
 const GIVEAWAY_SMS = JSON.parse(readFileSync(join(here, 'patches/giveaway-sms.json'), 'utf8'));
 (PATCHES['cardbit-giveaway-entry.js'] ||= []).push(...GIVEAWAY_SMS['cardbit-giveaway-entry.js']);
+(PATCHES['cardbit-giveaway-entry.css'] ||= []).push(...GIVEAWAY_SMS['cardbit-giveaway-entry.css']);
 // (How It Works copy is pushed after the partners patch below.)
 for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PARTNERS[name]);
 // Speed pass (Dec 4 2026): 480 px pack art on shelves + pack page (srcset), WOFF2 body font, versioned font URLs.
