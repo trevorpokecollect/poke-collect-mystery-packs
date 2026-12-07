@@ -22,11 +22,48 @@ export type OrderRow = {
 
 export type OrdersQuery = { type?: string; q?: string; before?: string; limit?: number; demo?: "only" | "hide"; status?: string };
 
-// Top-up status filter on Card Broker Orders → Cardbit top-ups (Trevor 2026-12-05). PENDING = checkout started, never paid.
+// Status buttons on Card Broker Orders (Trevor 2026-12-05 top-ups; 2026-12-07 every type with states).
+// Each filter is a Prisma where for that type's table; counts use the same customer search across every date.
+// PENDING top-up = checkout started, never paid. Ship "To Ship" excludes held shipments (shipping/hold.server.ts).
 export const TOPUP_STATUS_FILTERS = ["PENDING", "CREDITED", "REFUNDED", "CHARGEBACK"] as const;
-const topupStatusWhere = (status?: string) =>
-  status === "CHARGEBACK" ? { status: { startsWith: "CHARGEBACK" } } : (TOPUP_STATUS_FILTERS as readonly string[]).includes(status || "") ? { status } : {};
-const topupStatusGroup = (status: string) => (status.startsWith("CHARGEBACK") ? "CHARGEBACK" : status);
+const chargeback = { status: { startsWith: "CHARGEBACK" } };
+const unheld = (now: Date) => ({ OR: [{ approvedAt: { not: null } }, { approvalNeeded: false, OR: [{ holdUntil: null }, { holdUntil: { lte: now } }] }] });
+const held = (now: Date) => ({ status: "PAID", approvedAt: null, OR: [{ approvalNeeded: true }, { holdUntil: { gt: now } }] });
+type Where = Record<string, unknown>;
+export const STATUS_FILTERS: Partial<Record<OrderType, Record<string, (now: Date) => Where>>> = {
+  SHIPPING: {
+    TO_SHIP: (now) => ({ status: { in: ["PAID", "LABEL_PENDING"] }, ...unheld(now) }),
+    OVERDUE: (now) => ({ status: { in: ["PAID", "LABEL_PENDING"] }, processBy: { lt: now }, ...unheld(now) }),
+    ON_HOLD: held,
+    LABEL_PURCHASED: () => ({ status: "LABEL_PURCHASED" }),
+    IN_TRANSIT: () => ({ status: "IN_TRANSIT" }),
+    DELIVERED: () => ({ status: "DELIVERED" }),
+    PROBLEM: () => ({ status: { in: ["EXCEPTION", "RETURNED"] } }),
+    CANCELED: () => ({ status: "CANCELED" }),
+    DRAFT: () => ({ status: "DRAFT" }),
+  },
+  PACK: {
+    OPENED: () => ({ revealedAt: { not: null }, reversedAt: null }),
+    SEALED: () => ({ sealed: true, revealedAt: null, reversedAt: null }),
+    REVERSED: () => ({ reversedAt: { not: null } }),
+  },
+  TOPUP: {
+    PENDING: () => ({ status: "PENDING" }),
+    CREDITED: () => ({ status: "CREDITED" }),
+    REFUNDED: () => ({ status: "REFUNDED" }),
+    CHARGEBACK: () => chargeback,
+  },
+  PASS: {
+    CREDITED: () => ({ status: "CREDITED" }),
+    REFUNDED: () => ({ status: "REFUNDED" }),
+    CHARGEBACK: () => chargeback,
+  },
+};
+const statusWhere = (type: OrderType, status: string | undefined, types: OrderType[], now: Date): Where => {
+  if (types.length !== 1 || types[0] !== type || !status) return {};
+  const f = STATUS_FILTERS[type]?.[status];
+  return f ? f(now) : {};
+};
 
 const city = (a: unknown) => {
   const v = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
@@ -45,16 +82,18 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const take = limit + 1;
   const rows: OrderRow[] = [];
   const want = (t: OrderType) => types.includes(t);
+  const now = new Date();
+  const demoWhere = query.demo === "only" ? { demo: true } : query.demo === "hide" ? { demo: false } : {};
 
   const [openings, ledger, shipments, topups, passes] = await Promise.all([
-    want("PACK") ? db.siteOpening.findMany({ where: { ...who, ...at, ...(query.demo === "only" ? { demo: true } : query.demo === "hide" ? { demo: false } : {}) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("PACK") ? db.siteOpening.findMany({ where: { ...who, ...at, ...demoWhere, ...statusWhere("PACK", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
     want("SINGLE") || want("BUYBACK")
       ? db.siteLedger.findMany({ where: { ...who, ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
       : [],
-    want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take }) : [],
-    want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at, ...topupStatusWhere(query.status) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at, ...statusWhere("SHIPPING", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at, ...statusWhere("TOPUP", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
     want("PASS")
-      ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
+      ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at, ...statusWhere("PASS", query.status, types, now) }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
       : [],
   ]);
   const packs = new Map((await db.sitePack.findMany({ select: { id: true, title: true } })).map((p) => [p.id, p.title]));
@@ -147,15 +186,23 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const emails = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(page.map((r) => r.customerId))] } }, select: { id: true, email: true } })).map((c) => [c.id, c.email]));
   for (const r of page) r.email = emails.get(r.customerId) ?? null;
   const next = rows.length > limit ? page[page.length - 1].createdAt : null;
-  if (types.length !== 1 || types[0] !== "TOPUP" || query.demo === "only") return { orders: page, next };
-  // Counts for the status buttons (same customer search, every date).
-  const topupCounts: Record<string, number> = { ALL: 0 };
-  for (const g of await db.siteTopup.groupBy({ by: ["status"], where: who, _count: { _all: true } })) {
-    const k = topupStatusGroup(g.status);
-    topupCounts[k] = (topupCounts[k] ?? 0) + g._count._all;
-    topupCounts.ALL += g._count._all;
-  }
-  return { orders: page, next, topupCounts };
+  const only = types.length === 1 ? types[0] : null;
+  const filters = only ? STATUS_FILTERS[only] : undefined;
+  if (!only || !filters || (query.demo === "only" && only !== "PACK")) return { orders: page, next };
+  // Counts for the status buttons (same customer search and demo filter, every date).
+  const count = (where: Where): Promise<number> => {
+    if (only === "PACK") return db.siteOpening.count({ where: { ...who, ...demoWhere, ...where } });
+    if (only === "SHIPPING") return db.siteShipment.count({ where: { ...who, ...where } });
+    if (only === "TOPUP") return db.siteTopup.count({ where: { ...who, ...where } });
+    return db.siteSubscriptionPayment.count({ where: { ...who, ...where } });
+  };
+  const keys = Object.keys(filters);
+  const totals = await Promise.all([count({}), ...keys.map((k) => count(filters[k](now)))]);
+  const statusCounts: Record<string, number> = { ALL: totals[0] };
+  keys.forEach((k, i) => (statusCounts[k] = totals[i + 1]));
+  if (only !== "TOPUP") return { orders: page, next, statusCounts };
+  const topupCounts = statusCounts; // older Card Broker builds read topupCounts
+  return { orders: page, next, statusCounts, topupCounts };
 }
 
 /** Customers newest first with balance and lifetime totals. */
