@@ -48,3 +48,43 @@
 .cbe-bar.is-new { overflow:hidden; animation:cbe-in .35s ease-out; }
 @keyframes cbe-in { from { max-height:0; opacity:0; } to { max-height:120px; opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .cbe-bar.is-new { animation:none; } }
+/* Holiday bar (Dec 7 2026 redesign, Trevor: thin but easier to read). Deep cranberry-to-pine ribbon, white title,
+   gold door line, entries chip, bright button; a string of twinkling lights runs along the bottom edge. */
+.cbe-bar.cbe-hol { position:relative; overflow:hidden; color:#fff; border-bottom:0;
+  background:radial-gradient(120px 60px at 8% 50%,rgba(255,214,120,.22),transparent 70%),linear-gradient(90deg,#5b0d1d 0%,#8c1428 38%,#7a1224 62%,#0f4a33 100%); }
+.cbe-bar.cbe-hol::before { content:''; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(-45deg,#fff 0 6px,transparent 6px 16px); opacity:.06; }
+.cbe-bar.cbe-hol::after { content:''; position:absolute; left:0; right:0; bottom:0; height:3px; pointer-events:none;
+  background:radial-gradient(circle,#ffd27a 0 1.4px,transparent 2px) 0 50%/22px 3px repeat-x,radial-gradient(circle,#5ff2a6 0 1.4px,transparent 2px) 11px 50%/22px 3px repeat-x,rgba(0,0,0,.35); }
+.cbe-hol .cbe-inner { position:relative; z-index:1; flex-wrap:nowrap; gap:12px; min-height:44px; padding-top:5px; padding-bottom:7px; }
+.cbe-hol .cbe-gift { flex:none; width:34px; height:34px; margin:-6px 0 -4px; filter:drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.cbe-hol .cbe-t { flex:none; color:#fff; font:800 15px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.01em; text-shadow:0 1px 2px rgba(0,0,0,.4); }
+.cbe-hol .cbe-door { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#ffe08f; font:800 15px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-shadow:0 1px 2px rgba(0,0,0,.4); }
+.cbe-hol .cbe-t + .cbe-door::before { content:''; display:inline-block; width:5px; height:5px; margin:0 12px 2px 0; border-radius:50%; background:rgba(255,255,255,.55); vertical-align:middle; }
+.cbe-hol .cbe-ent { flex:none; padding:5px 10px; border-radius:99px; background:rgba(0,0,0,.28); border:1px solid rgba(255,224,143,.55); color:#fff; font:800 12.5px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; white-space:nowrap; }
+.cbe-hol .cbe-time { flex:none; color:#fff; }
+.cbe-hol .cbe-go { position:relative; overflow:hidden; flex:none; margin-left:auto; padding:8px 14px; border-radius:10px; color:#2a1606; background:linear-gradient(135deg,#ffe49a,#ffb93f); box-shadow:0 2px 0 #a8631a,0 4px 14px rgba(0,0,0,.35); font:800 14px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; white-space:nowrap; }
+.cbe-hol .cbe-go:hover { filter:brightness(1.06); }
+.cbe-hol .cbe-go:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.cbe-hol .cbe-time + .cbe-go, .cbe-hol .cbe-ent + .cbe-go { margin-left:0; }
+.cbe-hol .cbe-time, .cbe-hol .cbe-ent { margin-left:auto; }
+@media (prefers-reduced-motion:no-preference) {
+  .cbe-bar.cbe-hol::after { animation:cbe-twinkle 1.8s steps(2,jump-none) infinite; }
+  .cbe-hol .cbe-gift { animation:cbe-bob 3.2s ease-in-out infinite; transform-origin:50% 90%; }
+  .cbe-hol .cbe-go::after { content:''; position:absolute; top:0; bottom:0; left:-60%; width:40%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent); transform:skewX(-20deg); animation:cbe-shine 3.6s ease-in-out infinite; }
+}
+@keyframes cbe-twinkle { 50% { background-position:11px 50%,0 50%,0 0; } }
+@keyframes cbe-bob { 0%,70%,100% { transform:rotate(0) translateY(0); } 78% { transform:rotate(-9deg) translateY(-2px); } 86% { transform:rotate(7deg) translateY(-1px); } 93% { transform:rotate(-3deg); } }
+@keyframes cbe-shine { 0%,62% { left:-60%; } 100% { left:130%; } }
+@media (max-width:900px) { .cbe-hol .cbe-t { display:none; } .cbe-hol .cbe-t + .cbe-door::before { display:none; } }
+@media (max-width:640px) {
+  .cbe-hol .cbe-inner { gap:9px; min-height:40px; }
+  .cbe-hol .cbe-gift { width:30px; height:30px; }
+  .cbe-hol .cbe-door { font-size:14px; }
+  .cbe-hol .cbe-ent { margin-left:auto; padding:4px 8px; font-size:11.5px; }
+  .cbe-hol .cbe-ent { font-size:0; } .cbe-hol .cbe-ent::before { content:attr(data-short); font-size:11.5px; }
+  .cbe-hol .cbe-go { padding:7px 12px; font-size:13px; }
+  .cbe-hol .cbe-go .cbe-x { display:none; }
+  .cbe-hol .cbe-time { margin-left:auto; font-size:12px; }
+}
+@media (max-width:360px) { .cbe-hol .cbe-ent { display:none; } .cbe-hol .cbe-go { margin-left:auto; } }

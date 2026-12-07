@@ -752,6 +752,8 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
 #cardbit-store .cbx-promo-gift .cbx-promo-art{width:76px;height:48px;border-radius:7px;box-shadow:0 2px 8px #0008,inset 0 0 0 1px #ffffff22}
 #cardbit-store .cbx-promo-whatnot .cbx-promo-art{width:54px;height:54px;margin:-3px 0;background:none;border-radius:0;overflow:visible}
 #cardbit-store .cbx-promo-whatnot .cbx-promo-art img{object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
+#cardbit-store .cbx-promo-holiday .cbx-promo-art{width:54px;height:54px;margin:-3px 0;background:none;border-radius:0;overflow:visible}
+#cardbit-store .cbx-promo-holiday .cbx-promo-art img{object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
 #cardbit-store .cbx-promo-badge{position:absolute;right:-2px;bottom:-2px;padding:1px 5px;border-radius:999px;background:#ffb65c;color:#17213b;font:800 10px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',var(--cb-sans)}
 #cardbit-store .cbx-promo-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 #cardbit-store .cbx-promo-copy em{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--cbx-edge,#7fe7f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -783,6 +785,7 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
   #cardbit-store .cbx-promo-art,#cardbit-store .cbx-promo-gift .cbx-promo-art{width:auto;height:38px;aspect-ratio:1;border-radius:9px}
   #cardbit-store .cbx-promo-gift .cbx-promo-art{aspect-ratio:1.6;border-radius:5px}
   #cardbit-store .cbx-promo-whatnot .cbx-promo-art{width:auto;height:44px;margin:-3px 0}
+  #cardbit-store .cbx-promo-holiday .cbx-promo-art{width:auto;height:44px;margin:-3px 0;border-radius:0}
   #cardbit-store .cbx-promo-copy{flex:none;width:100%;align-items:center}
   #cardbit-store .cbx-promo-copy strong,#cardbit-store .cbx-promo-copy small,#cardbit-store .cbx-promo-copy em,#cardbit-store .cbx-promo-go{display:none}
   #cardbit-store .cbx-promo-short{display:block;font:800 13px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',var(--cb-sans);color:#fff;text-wrap:balance;white-space:normal;overflow:visible}
