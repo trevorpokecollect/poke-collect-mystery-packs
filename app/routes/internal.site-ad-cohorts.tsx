@@ -1,11 +1,13 @@
 // Card Broker Marketing tab "Ad Cohorts" card ↔ site. Server-to-server only (pairing secret).
-// POST {op:"report", weeks?} → sign-up weeks × source: accounts, paid within 7 days, money paid within 7/30 days, ad spend
+// POST {op:"report", weeks?, days?} → sign-up weeks × source: accounts, paid within 7 days, money paid within 7/30 days, ad spend;
+//   plus freePack: Welcome Pack claim days × source (free-pack-cohorts.server.ts)
 // POST {op:"saveSpend", week:"YYYY-MM-DD" (any day; stored as its Monday), platform:"meta"|"google"|"tiktok"|"other",
 //       cents, note?, actor?} → {week, platform, cents}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { AdSpendError, adCohorts, saveAdSpend } from "../site/analytics/ad-cohorts.server";
+import { freePackCohorts } from "../site/analytics/free-pack-cohorts.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -21,7 +23,10 @@ export async function action({ request }: ActionFunctionArgs) {
   }
   const headers = { "Cache-Control": "no-store" };
   try {
-    if (b.op === "report") return Response.json(await adCohorts(db, { weeks: b.weeks }), { headers });
+    if (b.op === "report") {
+      const [report, freePack] = await Promise.all([adCohorts(db, { weeks: b.weeks }), freePackCohorts(db, { days: b.days })]);
+      return Response.json({ ...report, freePack }, { headers });
+    }
     if (b.op === "saveSpend") {
       const actor = typeof b.actor === "string" ? b.actor : null;
       return Response.json(await saveAdSpend(db, { week: b.week, platform: b.platform, cents: b.cents, note: b.note }, actor), { headers });
