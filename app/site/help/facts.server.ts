@@ -76,7 +76,7 @@ export function siteFacts(plansOpen: boolean): string {
     "- Both parts are added together after the first top-up of any amount (confirmed by the payment processor) on a Cardbit account that uses the same email as the waitlist. Nothing is added before a top-up. Signup rewards already received count toward the total. One bonus per person, email and phone number. Missing bonus after a top-up: email support.",
     "",
     "## Pack pools",
-    `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing). A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page.`,
+    `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing). A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page. Every few days a Fresh Shuffle may swap unpulled cards between packs (and bring in Card Shop cards) for a fresh mix; it is published the same way, as a pool version marked Fresh Shuffle, and never changes cards already pulled.`,
     "",
     "## Levels and XP (cardbit.com/rewards)",
     `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,

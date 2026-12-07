@@ -390,7 +390,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   const packIds = new Set(openings.map((o) => o.packId));
 
   // Manual restocks going live (hourly automatic buyback restocks are skipped so nobody gets an email every hour).
-  const restocks = await db.siteRestock.findMany({ where: { status: "LIVE", auto: false, liveAt: { gte: since } }, select: { id: true, packId: true, version: true, liveAt: true } });
+  const restocks = await db.siteRestock.findMany({ where: { status: "LIVE", auto: false, liveAt: { gte: since }, OR: [{ note: null }, { note: { not: "Fresh Shuffle" } }] }, select: { id: true, packId: true, version: true, liveAt: true } });
   for (const r of restocks) packIds.add(r.packId);
 
   // Browse: signed-in page views of a pack or a single.
@@ -427,7 +427,8 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     if (props) events.push({ dedupeKey: `viewed:${customerId}:${kind}:${id}:${day(v.createdAt)}`, customerId, metric: METRICS.viewed, properties: props, time: v.createdAt });
   }
 
-  // R05: a manual restock went live → everyone who opened that pack before.
+  // R05: a manual restock went live → everyone who opened that pack before. A Fresh Shuffle (every few days, all
+  // packs) is not a restock email (Dec 7 2026).
   for (const r of restocks) {
     const p = packs.get(r.packId);
     if (!p?.active) continue;

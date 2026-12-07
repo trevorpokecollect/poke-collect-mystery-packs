@@ -124,7 +124,7 @@
   // Restocks (staff Publish Restock and the automatic buyback / Auto-Fill restocks) count when, within the last hour,
   // they added at least 10 cards and 10% of the pool. Trevor (Dec 4 2026): automatic restocks run all day, so the tag
   // stays up 1 hour at most. Reshuffles, pool resets and prize-pool loans are not restocks.
-  const LOW_STOCK = 25, RESTOCK_WINDOW = 3600000;
+  const LOW_STOCK = 25, RESTOCK_WINDOW = 3600000, FRESH_WINDOW = 86400000;
   function stockLabel(p) {
     const left = Number(p.remaining);
     if (!Number.isFinite(left) || left <= 0) return null;
@@ -132,11 +132,17 @@
     let added = 0, size = 0;
     for (const r of p.restocks || []) {
       if (!r || r.starting || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
-      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From)/i.test(String(r.note || ''))) continue;
+      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From|Fresh Shuffle)/i.test(String(r.note || ''))) continue;
       added += Number(r.added) || 0;
       size = Math.max(size, Number(r.poolSize) || 0);
     }
     if (added >= 10 && added >= size * 0.1) return { cls: 'is-new', text: 'Just Restocked', html: '<span class="cbe-x">Just</span>Restocked' };
+    // Fresh Shuffle (Trevor, Dec 7 2026): a published "Fresh Shuffle" version that brought in at least 10 cards and a
+    // tenth of the pool shows "Fresh Shuffle" for 24 hours.
+    for (const r of p.restocks || []) {
+      if (!r || !r.at || now() - Date.parse(r.at) > FRESH_WINDOW || !/^Fresh Shuffle/i.test(String(r.note || ''))) continue;
+      if (Number(r.added) >= 10 && Number(r.added) >= (Number(r.poolSize) || 0) * 0.1) return { cls: 'is-new', text: 'Fresh Shuffle', html: '<span class="cbe-x">Fresh</span>Shuffle' };
+    }
     return null;
   }
   function stockChips() {
