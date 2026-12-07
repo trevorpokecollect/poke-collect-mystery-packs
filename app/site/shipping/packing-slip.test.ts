@@ -25,6 +25,9 @@ describe("packing slip", () => {
     expect(splitTitle("Surfing Pikachu V 008/025 - Holofoil (Celebrations)")).toEqual({ name: "Surfing Pikachu V", detail: "008/025 · Holofoil (Celebrations)" });
     expect(splitTitle("Rapid Strike Style Mustard TG27/TG30 - Holofoil")).toEqual({ name: "Rapid Strike Style Mustard", detail: "TG27/TG30 · Holofoil" });
     expect(splitTitle("Delcatty 5/109 - Holofoil")).toEqual({ name: "Delcatty", detail: "5/109 · Holofoil" });
+    expect(splitTitle("Dhelmise - 091/084 · Holofoil (ME05: Pitch Black)")).toEqual({ name: "Dhelmise", detail: "091/084 · Holofoil (ME05: Pitch Black)" });
+    expect(splitTitle("Surfing Pikachu V 008/025 · Holofoil (Celebrations)")).toEqual({ name: "Surfing Pikachu V", detail: "008/025 · Holofoil (Celebrations)" });
+    expect(splitTitle("Bulbasaur - 046 (Cosmos Holo) · Holofoil (SV: Scarlet & Violet Promo Cards)").name).toBe("Bulbasaur");
     expect(splitTitle("Mew")).toEqual({ name: "Mew", detail: "" });
   });
 

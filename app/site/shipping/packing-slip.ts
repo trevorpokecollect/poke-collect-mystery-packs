@@ -47,9 +47,9 @@ function feeText(s: SiteShipment) {
   return usd(s.feeCents || 600);
 }
 
-/** "Charizard ex - 199/165 - Holofoil" → name + detail line. */
+/** "Dhelmise - 091/084 · Holofoil (ME05: Pitch Black)" or "Surfing Pikachu V 008/025 · Holofoil (Celebrations)" → name + detail line. */
 export function splitTitle(title: string) {
-  const parts = title.split(" - ");
+  const parts = title.split(/ - | · /);
   let name = parts[0] ?? title;
   const rest = parts.slice(1);
   // Some titles carry the number on the name ("Surfing Pikachu V 008/025 - Holofoil (Celebrations)").
