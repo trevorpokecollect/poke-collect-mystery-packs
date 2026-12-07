@@ -277,15 +277,37 @@
   // ---- /rewards: Community (Trevor, Dec 6 2026): Community Goals + Pull of the Week ----
   // Data: /api/missions .goals (community-goals.server.ts) and .potw (pull-of-week.server.ts).
   const dayLeft = iso => { const ms = new Date(iso).getTime() - Date.now(); const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24; return ms <= 0 ? 'Ended' : d ? d + 'd ' + h + 'h Left' : h + 'h Left'; };
-  function goalsHtml(g, label) {
+  // Phone redesign (Trevor, Dec 7 2026: "the community reward doesn't make sense"): a plain 3-step explainer, the
+  // viewer's own status (in or not yet), then one row per goal with its reward, progress and Claim, plus Claim All.
+  function goalsHtml(g, label, current) {
     const top = g.goals[g.goals.length - 1].target;
     const pct = Math.min(100, Math.round((g.opened / top) * 100));
-    const marks = g.goals.map(x => '<li class="cbcg-goal' + (x.reached ? ' is-reached' : '') + '" style="--at:' + Math.min(100, (x.target / top) * 100) + '%"><b>' + fmt(x.target) + '</b><span>' + (x.sparks ? '+' + fmt(x.sparks) + ' Sparks' : 'Goal ' + x.n) + '</span>' +
-      (x.reached && g.eligible ? (x.claimed ? '<em>✓ Claimed</em>' : '<button type="button" class="cb-primary cbcg-claim" data-goal="' + esc(g.week) + ':' + x.n + '">Claim</button>') : '') + '</li>').join('');
-    return '<div class="cbcg"><p class="cbcg-k">' + esc(label) + '</p><p class="cbcg-n"><b>' + fmt(g.opened) + '</b> Paid Packs Opened by the Community' + (label === 'This Week' ? ' · ' + esc(dayLeft(g.endsAt)) : '') + '</p>' +
-      '<div class="cbms-bar cbcg-bar" role="progressbar" aria-label="Community packs opened" aria-valuemin="0" aria-valuemax="' + top + '" aria-valuenow="' + g.opened + '"><span style="width:' + pct + '%"></span></div><ol class="cbcg-goals">' + marks + '</ol>' +
-      '<p class="cbr-muted">' + (g.eligible ? 'You’ve Opened ' + fmt(g.yours) + ' Paid Pack' + (g.yours === 1 ? '' : 's') + ' This Week, So You Share Every Goal the Community Reaches.' : 'Open One Paid Pack This Week to Share in Every Goal the Community Reaches.') + '</p></div>';
+    const open = g.goals.filter(x => x.reached && g.eligible && !x.claimed);
+    const total = g.goals.reduce((n, x) => n + (x.sparks || 0), 0);
+    const rows = g.goals.map(x => {
+      const left = Math.max(0, x.target - g.opened);
+      const state = !x.reached ? '<span class="cbcg-togo">' + fmt(left) + ' To Go</span>' :
+        !g.eligible ? '<span class="cbcg-togo is-done">Reached</span>' :
+        x.claimed ? '<span class="cbcg-done">' + CHECK + 'Claimed</span>' :
+        '<button type="button" class="cb-primary cbcg-claim" data-goal="' + esc(g.week) + ':' + x.n + '">Claim</button>';
+      return '<li class="cbcg-goal' + (x.reached ? ' is-reached' : '') + (x.claimed ? ' is-claimed' : '') + '"><span class="cbcg-num" aria-hidden="true">' + x.n + '</span>' +
+        '<span class="cbcg-what"><b>+' + fmt(x.sparks) + ' Sparks</b><span>When the Community Opens ' + fmt(x.target) + ' Paid Packs</span>' +
+        '<span class="cbcg-mini" aria-hidden="true"><i style="width:' + Math.min(100, Math.round((g.opened / x.target) * 100)) + '%"></i></span></span>' + state + '</li>';
+    }).join('');
+    const you = g.eligible
+      ? '<p class="cbcg-you is-in">' + CHECK + '<span><b>You’re In.</b> You Opened ' + fmt(g.yours) + ' Paid Pack' + (g.yours === 1 ? '' : 's') + (current ? ' This Week' : ' Last Week') + ', So You Get Every Goal Reward Below.</span></p>'
+      : current ? '<p class="cbcg-you"><span><b>You’re Not In Yet.</b> Open 1 Paid Pack This Week to Get Every Goal Reward, Including Goals Already Reached.</span><a class="cb-primary cbcg-shop" href="/packs">Shop Packs</a></p>'
+      : '<p class="cbcg-you"><span>You Didn’t Open a Paid Pack Last Week, So These Rewards Aren’t Yours. Open One This Week to Join.</span></p>';
+    return '<div class="cbcg' + (current ? '' : ' is-prev') + '"><div class="cbcg-top"><p class="cbcg-k">' + esc(label) + '</p>' + (current ? '<span class="cbcg-time">' + CLOCK + esc(dayLeft(g.endsAt)) + '</span>' : '') + '</div>' +
+      '<p class="cbcg-n"><b>' + fmt(g.opened) + '</b> Paid Packs Opened by Everyone' + (g.opened >= top ? ' · All Goals Reached!' : '') + '</p>' +
+      '<div class="cbms-bar cbcg-bar" role="progressbar" aria-label="Community packs opened" aria-valuemin="0" aria-valuemax="' + top + '" aria-valuenow="' + Math.min(g.opened, top) + '"><span style="width:' + pct + '%"></span></div>' +
+      you + '<ol class="cbcg-goals">' + rows + '</ol>' +
+      (open.length > 1 ? '<button type="button" class="cb-primary cbcg-all" data-goal-all="' + esc(g.week) + '">Claim All · +' + fmt(open.reduce((n, x) => n + x.sparks, 0)) + ' Sparks</button>' : '') +
+      (current ? '<p class="cbr-muted cbcg-fine">Up to ' + fmt(total) + ' Sparks Each This Week. Unclaimed Rewards Stay Claimable Through Next Week.</p>' : '') + '</div>';
   }
+  const GOALS_HOW = '<ol class="cbcg-how"><li><b>1</b><span>Every Paid Pack Anyone Opens This Week Counts Toward the Goals.</span></li>' +
+    '<li><b>2</b><span>Each Goal Reached Unlocks Sparks for Everyone Who Opened at Least 1 Paid Pack This Week.</span></li>' +
+    '<li><b>3</b><span>Claim Your Sparks Here. Goals Reset Every Monday.</span></li></ol>';
   // Pull of the Week (redesign Dec 6 2026, Trevor: "needs a lot of improvement"): last week's winner in a spotlight,
   // then the nominees as tier-lit cards with a live vote meter, a Leading tag and the viewer's own vote marked.
   const POTW_BADGE = '/site/img/badges/potw-win.webp';
@@ -323,7 +345,7 @@
     if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-community">Community</h2><p class="cbr-muted">Weekly Goals Everyone Works Toward Together, and a Vote on the Best Hit.</p></div></div><p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
-      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + goalsHtml(data.goals.current, 'This Week') + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday') : '') : '') +
+      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + GOALS_HOW + goalsHtml(data.goals.current, 'This Week', true) + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday', false) : '') : '') +
       (data.potw ? '<h3 class="cbcg-h">Pull of the Week</h3>' + potwHtml(data.potw) : '');
   }
   async function communityAct(body, rerender) {
@@ -476,14 +498,16 @@
   // Invite Friends or How to Earn XP. The sections stay where cardbit-rewards.js and cardbit-site-pass.js
   // draw them; data-rw-view on [data-rw-content] picks which one shows (CSS in cardbit-site-missions.css).
   // Old links keep working: #missions/#achievements/#badges, #invite and ?tab=emote open their section.
+  // Phone redesign (Trevor, Dec 7 2026: "the buttons aren't clearly defined"): every section is a framed tile with
+  // its ChatGPT badge art, so the bar reads as buttons, not text. Icons reuse existing ChatGPT webp badges.
   const VIEWS = [
-    { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins' },
-    { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions' },
-    { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones' },
-    { id: 'community', label: 'Community', sel: '#community' },
-    { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize' },
-    { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite' },
-    { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]' },
+    { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins', icon: 'badges/spins-10' },
+    { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions', icon: 'rewards/cat-missions' },
+    { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones', icon: 'rewards/milestones/ring-gold' },
+    { id: 'community', label: 'Community', sel: '#community', icon: 'badges/friends-5' },
+    { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize', icon: 'badges/icon' },
+    { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite', icon: 'badges/referral-1' },
+    { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]', icon: 'badges/level-10' },
   ];
   const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
@@ -506,7 +530,7 @@
       const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : v.id === 'community' ? communityReady() : 0;
       const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
       const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
-      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '>' + name + tag + '</button>';
+      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '><img class="cbrv-ic" src="/site/img/' + v.icon + '.webp" alt="" width="30" height="30" decoding="async"><span class="cbrv-name">' + name + '</span>' + tag + '</button>';
     }).join('');
     if (keep) viewBar.querySelector('[data-view="' + keep + '"]')?.focus({ preventScroll: true });
   }
@@ -609,6 +633,10 @@
     drawCm();
     cmSec.addEventListener('click', e => {
       const v = e.target.closest('[data-potw]'); if (v) { communityAct({ action: 'potw', id: v.dataset.potw }, drawCm); return; }
+      const all = e.target.closest('[data-goal-all]');
+      if (all) { (async () => { const w = data.goals && [data.goals.current, data.goals.previous].find(x => x && x.week === all.dataset.goalAll); if (!w) return; let got = 0;
+        for (const x of w.goals.filter(y => y.reached && !y.claimed)) { await communityAct({ action: 'goal', week: w.week, n: x.n }, () => {}); got += x.sparks; }
+        drawCm(got ? 'Community Goals Claimed · +' + fmt(got) + ' Sparks' : ''); })(); return; }
       const g = e.target.closest('[data-goal]'); if (g) { const [week, n] = g.dataset.goal.split(':'); communityAct({ action: 'goal', week, n: Number(n) }, drawCm); }
     });
     draw();
@@ -632,6 +660,58 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
+  // ---- Swipe rails (Trevor, Dec 7 2026: "make the user aware that you need to swipe to see more options") ----
+  // On phones the Customize rows (BitBots, Pack Pass characters, emotes, sleeves, reveal effects) and the Pull of the
+  // Week nominees scroll sideways. Each gets a "N · Swipe" cue on its heading, edge fades, an arrow button and page dots.
+  // Rows are re-drawn by cardbit-rewards.js / cardbit-site-pass.js, so a MutationObserver re-wraps new ones.
+  const RAIL_SEL = '[data-rw-icons], .cbp-chars, .cbp-emotes, .cbp-sleeves, .cbp-fxs, .cbpw-rail';
+  const ARROW = d => '<svg viewBox="0 0 24 24" width="' + (d ? 18 : 12) + '" height="' + (d ? 18 : 12) + '" aria-hidden="true"><path d="' + (d === 'l' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function railRefresh(w) {
+    const row = w.querySelector(':scope > ' + RAIL_SEL.split(', ').join(', :scope > '));
+    if (!row) return;
+    const over = row.scrollWidth > row.clientWidth + 4 && matchMedia('(max-width:760px)').matches;
+    w.classList.toggle('is-rail', over);
+    const x = row.scrollLeft, max = row.scrollWidth - row.clientWidth;
+    w.classList.toggle('at-start', x <= 4);
+    w.classList.toggle('at-end', x >= max - 4);
+    for (const el of w.querySelectorAll('.cbsw-fade, .cbsw-go, .cbsw-dots')) el.hidden = !over;
+    const pages = over ? Math.min(8, Math.ceil(row.scrollWidth / row.clientWidth)) : 0;
+    const dots = w.querySelector('.cbsw-dots');
+    if (dots.children.length !== pages) dots.innerHTML = '<i></i>'.repeat(pages);
+    const on = pages ? Math.round((x / Math.max(1, max)) * (pages - 1)) : -1;
+    [...dots.children].forEach((d, i) => d.classList.toggle('is-on', i === on));
+    const head = w.previousElementSibling && /^(LEGEND|H3|H4)$/.test(w.previousElementSibling.tagName) ? w.previousElementSibling : null;
+    if (head) {
+      let cue = head.querySelector('.cbsw-cue');
+      if (over && !cue) { cue = document.createElement('span'); cue.className = 'cbsw-cue'; head.append(cue); }
+      if (cue) { cue.hidden = !over; const n = String(row.children.length); if (cue.dataset.n !== n) { cue.dataset.n = n; cue.innerHTML = n + ' · Swipe ' + ARROW(); } }
+    }
+  }
+  function railify(row) {
+    if (row.parentElement && row.parentElement.classList.contains('cbsw')) return;
+    const w = document.createElement('div');
+    w.className = 'cbsw at-start';
+    row.before(w); w.append(row);
+    w.insertAdjacentHTML('beforeend', '<span class="cbsw-fade is-l" aria-hidden="true"></span><span class="cbsw-fade is-r" aria-hidden="true"></span>' +
+      '<button type="button" class="cbsw-go is-l" aria-label="Scroll Back">' + ARROW('l') + '</button><button type="button" class="cbsw-go is-r" aria-label="See More">' + ARROW('r') + '</button>');
+    const dots = document.createElement('div'); dots.className = 'cbsw-dots'; dots.setAttribute('aria-hidden', 'true'); w.append(dots);
+    let raf = 0;
+    row.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => railRefresh(w)); }, { passive: true });
+    for (const b of w.querySelectorAll('.cbsw-go')) b.addEventListener('click', () => row.scrollBy({ left: (b.classList.contains('is-l') ? -1 : 1) * row.clientWidth * 0.8, behavior: reduceMotion() ? 'auto' : 'smooth' }));
+    if (window.ResizeObserver) new ResizeObserver(() => railRefresh(w)).observe(row);
+    if (window.MutationObserver) new MutationObserver(() => railRefresh(w)).observe(row, { childList: true });
+    railRefresh(w);
+  }
+  function watchRails() {
+    const root = document.querySelector('[data-rw-content]') || document.querySelector('.cbr-page');
+    if (!root) return;
+    const scan = () => { for (const r of root.querySelectorAll(RAIL_SEL)) railify(r); for (const w of root.querySelectorAll('.cbsw')) railRefresh(w); };
+    let t = 0;
+    if (window.MutationObserver) new MutationObserver(() => { cancelAnimationFrame(t); t = requestAnimationFrame(scan); }).observe(root, { childList: true, subtree: true });
+    scan();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRails, { once: true });
+  else watchRails();
   // refresh (Dec 5 2026 bug check): the Rewards page calls this after a check-in or spin so a mission that just became
   // ready shows Claim without a page reload. It doesn't fire cardbit:missions-changed, so unlock toasts still play.
   const refresh = () => {
