@@ -63,6 +63,7 @@
   function close() {
     if (!dlg || busy) return;
     const old = dlg; dlg = null;
+    if (S && S.dlg === old) sheetStep('closed');
     if (old.open) old.close();
     old.remove();
     document.documentElement.classList.remove('cbx-lock');
@@ -228,6 +229,20 @@
 
   let S = null; // the open sheet
   const sheetOpen = () => !!(S && dlg && dlg.classList.contains('cbx-sheet') && dlg === S.dlg);
+  // Steps for staff reports (Dec 6 2026): the sheet opens a pending top-up before the shopper does anything, so it says what
+  // happened next (wallets offered, card form, Pay tapped, error, closed) and only a tapped Pay counts as an abandoned checkout.
+  function sheetStep(step, detail) {
+    try {
+      const id = S && S.pay && S.pay.topupId;
+      if (!id) return;
+      if (step === 'card' || step === 'closed' || step === 'cancel') { S.sent = S.sent || {}; if (S.sent[id + step]) return; S.sent[id + step] = 1; }
+      const fd = new FormData();
+      fd.append('topup', id); fd.append('step', step);
+      if (detail) fd.append('detail', String(detail).slice(0, 200));
+      if (!(navigator.sendBeacon && navigator.sendBeacon('/checkout/cardbits/step', fd)))
+        fetch('/checkout/cardbits/step', { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true }).catch(() => {});
+    } catch {}
+  }
 
   // Which Buy Cardbits window to show (Trevor, Dec 5 2026: "I like this for the app but not yet for the website"):
   // the one-tap sheet only when FROM_APP (Safari's payment sheet the app opens); everywhere else the classic window.
@@ -406,7 +421,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     // Wallet button only once Stripe says this device has one; no wallet (or no answer in time) = card form open.
     const hasWallet = !!(S.wallets && S.wallets.length);
     const cardShown = S.cardOpen || (S.wallets !== null && !hasWallet);
-    if (cardShown && S.ctrl) S.ctrl.showCard();
+    if (cardShown && S.ctrl) { S.ctrl.showCard(); sheetStep('card'); }
     d.classList.toggle('cbs-is-card', cardShown);
     d.classList.toggle('cbs-has-wallet', hasWallet);
     // Checkout didn't start (server or Stripe error): no endless "Loading" card form, just Try Again.
@@ -494,7 +509,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     S.ctrl = ctrl; S.loading = false;
     if (!ctrl) S.wallets = S.wallets || [];
     // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
-    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; render(); } }, WALLET_WAIT_MS);
+    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; sheetStep('wallets', 'timeout'); render(); } }, WALLET_WAIT_MS);
     render();
     if (!matched()) queueUpdate(0);
   }
@@ -515,6 +530,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       onWallets: list => {
         if (!live()) return;
         S.wallets = list;
+        sheetStep('wallets', list.join(',') || 'none');
         render();
       },
       checkWallet: billing => {
@@ -528,6 +544,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
         return null;
       },
       onChange: () => {},
+      onStep: (step, detail) => { if (live()) sheetStep(step, detail); },
     };
   }
   function queueUpdate(delay = 380) {

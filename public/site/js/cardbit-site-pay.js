@@ -114,7 +114,8 @@
    * Buy Cardbits sheet (Dec 5 2026): Apple Pay / Google Pay first, card form only when the shopper picks Card.
    *   CardbitPay.sheet(root, pay, hooks) -> Promise<controller>
    *     root:  holds [data-cbs-express] (wallet button), [data-cbs-card] (card form) and the card Pay button [data-cbs-pay]
-   *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid(), onWallets(names[]), checkWallet(billing) -> error|null, onChange(session) }
+   *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid(), onWallets(names[]), checkWallet(billing) -> error|null, onChange(session),
+ *              onStep(name, detail) for staff reports: 'tap' (card|wallet), 'cancel' (wallet sheet closed), 'error' (text shown) }
    *     controller: { update(fn) runs fn (a server call that changes the Checkout Session) through runServerUpdate,
    *                   showCard() mounts the card form once, total() }
    * The amount can change while the buttons stay mounted: the server updates the same Checkout Session.
@@ -122,7 +123,8 @@
   async function sheet(root, pay, h) {
     const button = root.querySelector('[data-cbs-pay]');
     let actions = null, sdk, card = null;
-    const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); };
+    const step = (name, detail) => { try { h.onStep?.(name, detail); } catch {} };
+    const fail = text => { if (!h.active()) return; step('error', text); h.setError(text); h.setBusy(false); };
     try {
       const Stripe = await loadStripe();
       sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
@@ -152,10 +154,12 @@
       h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
     });
     exp.on('loaderror', () => h.onWallets([]));
+    exp.on('cancel', () => step('cancel'));
     exp.on('confirm', async event => {
       if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
       const problem = h.checkWallet?.(event.billingDetails || null);
+      step('tap', 'wallet');
       if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
       h.setError(''); h.setBusy(true);
       try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
@@ -165,6 +169,7 @@
     button?.addEventListener('click', async e => {
       e.preventDefault();
       if (h.isBusy() || !actions || !card) return;
+      step('tap', 'card');
       h.setError(''); h.setBusy(true);
       try { finish(await confirm({})); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }

@@ -11,6 +11,14 @@ export const TZ = "America/Chicago";
 const LIVE_MS = 5 * 60_000;
 const PAID_TOPUP = ["CREDITED", "REFUNDED", "CHARGEBACK", "CHARGEBACK_WON", "CHARGEBACK_LOST"];
 const REFUNDED_TOPUP = ["REFUNDED", "CHARGEBACK", "CHARGEBACK_LOST"];
+// Since the one-tap Buy sheet went live (Dec 6 2026 1:09 PM CT) a PENDING top-up is made the moment Buy Cardbits opens, so
+// a pending row alone means "looked at Buy". From then on a checkout counts as started only when the window reported a Pay
+// tap (checkout-steps.server.ts). Older rows came from the "Continue to Payment" form, which was a real start.
+const SHEET_FROM = new Date("2026-12-06T19:09:00Z");
+const tried = (t: string) =>
+  Prisma.sql`(${Prisma.raw(t)}.status <> 'PENDING' OR ${Prisma.raw(t)}.kind <> 'CARDBITS' OR ${Prisma.raw(t)}."createdAt" < ${SHEET_FROM} OR ${Prisma.raw(t)}."checkoutSteps"->>'tap' IS NOT NULL)`;
+const paidAfter = (t: string) =>
+  Prisma.sql`EXISTS (SELECT 1 FROM "SiteTopup" pl WHERE pl."customerId" = ${Prisma.raw(t)}."customerId" AND pl.status = ANY(${PAID_TOPUP}::text[]) AND pl."createdAt" > ${Prisma.raw(t)}."createdAt")`;
 const SHIP_DONE = ["DRAFT", "CANCELED"];
 
 // ---------- Dates ----------
@@ -195,6 +203,10 @@ function visitsSql(start: Date, end: Date, ids: string[]) {
       AND NOT EXISTS (SELECT 1 FROM "SiteVisit" s WHERE s."visitorId" = v."visitorId" AND s.staff)`;
 }
 
+/** Same rule as tried() for one row already loaded. */
+const startedPay = (t: { status: string; kind: string; createdAt: Date; checkoutSteps: unknown }) =>
+  t.status !== "PENDING" || t.kind !== "CARDBITS" || t.createdAt < SHEET_FROM || !!(t.checkoutSteps as { tap?: string } | null)?.tap;
+
 // ---------- Overview ----------
 
 type Totals = Awaited<ReturnType<typeof totalsFor>>;
@@ -202,15 +214,18 @@ type Totals = Awaited<ReturnType<typeof totalsFor>>;
 async function totalsFor(db: PrismaClient, start: Date, end: Date, ids: string[]) {
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
   const [topups, ship, club, opens, ledger, buyers, signups, visits] = await Promise.all([
-    db.$queryRaw<{ n: bigint; cents: bigint; base: bigint; bonus: bigint; refunds: bigint; refunded_n: bigint; abandoned: bigint }[]>`
+    db.$queryRaw<{ n: bigint; cents: bigint; base: bigint; bonus: bigint; refunds: bigint; refunded_n: bigint; abandoned: bigint; browsed: bigint }[]>`
       SELECT count(*) FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])) n,
              coalesce(sum(cents) FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])), 0) cents,
              coalesce(sum("baseBits") FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])), 0) base,
              coalesce(sum("bonusBits") FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])), 0) bonus,
              coalesce(sum(cents) FILTER (WHERE status = ANY(${REFUNDED_TOPUP}::text[])), 0) refunds,
              count(*) FILTER (WHERE status = ANY(${REFUNDED_TOPUP}::text[])) refunded_n,
-             count(*) FILTER (WHERE status = 'PENDING' AND "createdAt" < now() - interval '1 hour') abandoned
-      FROM "SiteTopup" WHERE "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+             -- People, not rows: tapped Pay (or used the old form), never paid, and haven't paid since.
+             count(DISTINCT "customerId") FILTER (WHERE status = 'PENDING' AND "createdAt" < now() - interval '1 hour' AND ${tried('t')} AND NOT ${paidAfter('t')}) abandoned,
+             -- Opened Buy Cardbits and closed it without tapping Pay (and haven't paid since).
+             count(DISTINCT "customerId") FILTER (WHERE status = 'PENDING' AND "createdAt" < now() - interval '1 hour' AND NOT ${tried('t')} AND NOT ${paidAfter('t')}) browsed
+      FROM "SiteTopup" t WHERE "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
     db.$queryRaw<{ n: bigint; usd: bigint; bits: bigint; free: bigint; cards: bigint }[]>`
       SELECT count(*) n,
              coalesce(sum("feeCents") FILTER (WHERE "feeKind" = 'USD'), 0) usd,
@@ -255,7 +270,7 @@ async function totalsFor(db: PrismaClient, start: Date, end: Date, ids: string[]
     grossCents,
     refundCents,
     netCents: grossCents - refundCents,
-    topups: { n: num(t.n), cents: num(t.cents), paidBits: num(t.base), bonusBits: num(t.bonus), avgCents: num(t.n) ? Math.round(num(t.cents) / num(t.n)) : 0, refunded: num(t.refunded_n), abandoned: num(t.abandoned) },
+    topups: { n: num(t.n), cents: num(t.cents), paidBits: num(t.base), bonusBits: num(t.bonus), avgCents: num(t.n) ? Math.round(num(t.cents) / num(t.n)) : 0, refunded: num(t.refunded_n), abandoned: num(t.abandoned), browsed: num(t.browsed) },
     shipping: { n: shipments, usdCents: num(ship[0].usd), bits: num(ship[0].bits), free: num(ship[0].free), cards: num(ship[0].cards) },
     club: { n: num(club[0].n), cents: num(club[0].cents) },
     orders,
@@ -401,9 +416,11 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
       GROUP BY 1`,
     totalsFor(db, today.start, today.end, ids),
     totalsFor(db, yday.start, yday.end, ids),
-    db.$queryRaw<{ pending: bigint; paid: bigint }[]>`
-      SELECT count(*) FILTER (WHERE status = 'PENDING') pending, count(*) FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])) paid
-      FROM "SiteTopup" WHERE "createdAt" >= ${half} AND ${ns('"customerId"')}`,
+    db.$queryRaw<{ pending: bigint; opened: bigint; paid: bigint }[]>`
+      SELECT count(*) FILTER (WHERE status = 'PENDING' AND ${tried('t')}) pending,
+             count(DISTINCT "customerId") FILTER (WHERE status = 'PENDING' AND NOT ${tried('t')}) opened,
+             count(*) FILTER (WHERE status = ANY(${PAID_TOPUP}::text[])) paid
+      FROM "SiteTopup" t WHERE "createdAt" >= ${half} AND ${ns('"customerId"')}`,
     db.siteTopup.findMany({ where: { createdAt: { gte: hour }, customerId: { notIn: ids } }, orderBy: { createdAt: "desc" }, take: 20 }),
     db.siteOpening.findMany({ where: { createdAt: { gte: hour }, demo: false, customerId: { notIn: ids } }, orderBy: { createdAt: "desc" }, take: 20 }),
     db.siteLedger.findMany({ where: { createdAt: { gte: hour }, kind: { in: ["SINGLE", "BUYBACK"] }, customerId: { notIn: ids } }, orderBy: { createdAt: "desc" }, take: 20 }),
@@ -416,7 +433,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     ...feedTopups.map((t) => ({
       at: t.createdAt.toISOString(),
       kind: t.status === "PENDING" ? "checkout" : "topup",
-      label: t.status === "PENDING" ? "Started a Cardbits checkout" : "Bought Cardbits",
+      label: t.status !== "PENDING" ? "Bought Cardbits" : startedPay(t) ? "Tapped Pay, not paid yet" : "Opened Buy Cardbits",
       customerId: t.customerId,
       cents: t.cents,
       bits: t.baseBits + t.bonusBits,
@@ -453,7 +470,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     devices: rows(devices),
     places: rows(places),
     perMinute,
-    checkout: { pending: num(checkout[0].pending), paid: num(checkout[0].paid) },
+    checkout: { pending: num(checkout[0].pending), opened: num(checkout[0].opened), paid: num(checkout[0].paid) },
     today: dayStats(today.from, todayTotals),
     // Same totals for yesterday up to this time of day, so Live compares like Shopify.
     yesterday: { ...dayStats(yday.from, ydayTotals), until: yday.end.toISOString(), untilLabel: timeLabel(yday.end, tz) },
@@ -552,7 +569,7 @@ export async function funnel(db: PrismaClient, input: ReportInput, deps: Analyti
       SELECT count(*) sessions,
              count(*) FILTER (WHERE "customerId" IS NOT NULL) signed,
              count(*) FILTER (WHERE "customerId" IS NOT NULL AND EXISTS (
-               SELECT 1 FROM "SiteTopup" t WHERE t."customerId" = v."customerId"
+               SELECT 1 FROM "SiteTopup" t WHERE t."customerId" = v."customerId" AND ${tried('t')}
                  AND t."createdAt" BETWEEN v."startedAt" AND v."lastSeenAt" + interval '30 minutes')) checkout,
              count(*) FILTER (WHERE converted) bought
       FROM v`;
@@ -576,14 +593,14 @@ export async function funnel(db: PrismaClient, input: ReportInput, deps: Analyti
       SELECT t.id, t."createdAt", t.cents, t."baseBits", t."bonusBits", c.email,
              EXISTS (SELECT 1 FROM "SiteTopup" t2 WHERE t2."customerId" = t."customerId" AND t2.status = ANY(${PAID_TOPUP}::text[]) AND t2."createdAt" > t."createdAt") "paidLater"
       FROM "SiteTopup" t JOIN "SiteCustomer" c ON c.id = t."customerId"
-      WHERE t.status = 'PENDING' AND t."createdAt" < now() - interval '1 hour'
+      WHERE t.status = 'PENDING' AND t."createdAt" < now() - interval '1 hour' AND ${tried('t')}
         AND t."createdAt" >= ${r.start} AND t."createdAt" < ${r.end} AND ${notStaff(Prisma.sql`t."customerId"`, ids)}
       ORDER BY t."createdAt" DESC LIMIT 100`,
   ]);
   const sess = (x: (typeof s)[number]) => [
     { step: "Sessions", n: num(x.sessions) },
     { step: "Signed In", n: num(x.signed) },
-    { step: "Started Checkout", n: num(x.checkout) },
+    { step: "Tapped Pay", n: num(x.checkout) },
     { step: "Paid", n: num(x.bought) },
   ];
   const acct = (x: (typeof a)[number]) => [

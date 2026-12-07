@@ -1557,6 +1557,7 @@ model SiteTopup {
   taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
   adMatch      Json? // {fbp, fbc}: Meta cookie IDs saved at checkout only when cb_consent=granted and no GPC; used by the server-side Purchase (meta-capi.server.ts)
   kind         String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
+  checkoutSteps Json? // Buy window steps {wallets, card, tap, cancel, error, closed} (checkout-steps.server.ts). tap = Pay or a wallet confirmed
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   @@index([customerId, createdAt])

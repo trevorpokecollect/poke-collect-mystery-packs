@@ -177,7 +177,18 @@ describe.skipIf(!url)("analytics", () => {
     await db.sitePageView.createMany({ data: ["/", "/packs", "/packs"].map((path) => ({ visitId: v.id, path, createdAt: new Date(now.getTime() - 2 * 60_000) })) });
     await db.siteVisit.create({ data: { visitorId: "visitor-anon-00000001", landingPath: "/", exitPath: "/", source: "direct", device: "desktop", pageviews: 1, startedAt: new Date(now.getTime() - 20 * 60_000), lastSeenAt: new Date(now.getTime() - 20 * 60_000) } });
     await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 5000, bonusBits: 0, cents: 5000, status: "CREDITED", paymentId: "an:1", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - 5 * 60_000) } });
-    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 10000, bonusBits: 500, cents: 10000, status: "PENDING", paymentId: "an:2", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - 2 * 3600_000) } });
+    // Checkout steps (Dec 6 2026): the buyer tapped Pay 2 hours ago and bought 5 minutes ago, so nobody is lost there. Another
+    // account tapped Pay and never paid (abandoned); a third only opened Buy Cardbits and closed it (browsed, not abandoned).
+    const old = new Date("2020-01-01T00:00:00Z"); // accounts outside the New Account Journey window
+    const quitter = (await db.siteCustomer.create({ data: { email: "quitter-an@example.com", createdAt: old } })).id;
+    const looker = (await db.siteCustomer.create({ data: { email: "looker-an@example.com", createdAt: old } })).id;
+    const ago = (m: number) => new Date(now.getTime() - m * 60_000);
+    await db.siteTopup.create({ data: { customerId: quitter, baseBits: 2000, bonusBits: 0, cents: 2000, status: "PENDING", paymentId: "an:q", billingState: "TX", billingZip: "75001", createdAt: ago(100), checkoutSteps: { wallets: "googlePay", tap: ago(99).toISOString(), taps: 2, error: { at: ago(99).toISOString(), msg: "Your card was declined." } } } });
+    await db.siteTopup.create({ data: { customerId: looker, baseBits: 1000, bonusBits: 0, cents: 1000, status: "PENDING", paymentId: "an:l1", billingState: "TX", billingZip: "75001", createdAt: ago(80), checkoutSteps: { wallets: "none", card: ago(80).toISOString(), closed: ago(79).toISOString() } } });
+    await db.siteTopup.create({ data: { customerId: looker, baseBits: 1000, bonusBits: 0, cents: 1000, status: "PENDING", paymentId: "an:l2", billingState: "TX", billingZip: "75001", createdAt: ago(70) } });
+    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 10000, bonusBits: 500, cents: 10000, status: "PENDING", paymentId: "an:2", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - 2 * 3600_000), checkoutSteps: { wallets: "none", card: new Date(now.getTime() - 2 * 3600_000).toISOString(), tap: new Date(now.getTime() - 2 * 3600_000).toISOString(), taps: 1 } } });
+    // Opened Buy Cardbits and closed it (no Pay tap): only "browsed", never an abandoned checkout.
+    await db.siteTopup.create({ data: { customerId: buyerId, baseBits: 1000, bonusBits: 0, cents: 1000, status: "PENDING", paymentId: "an:2b", billingState: "TX", billingZip: "75001", createdAt: new Date(now.getTime() - 90 * 60_000), checkoutSteps: { wallets: "applePay", closed: new Date(now.getTime() - 89 * 60_000).toISOString() } } });
     await db.siteOpening.create({ data: { customerId: buyerId, packId: "cobalt", priceBits: 1234, createdAt: new Date(now.getTime() - 4 * 60_000) } });
     await db.siteOpening.create({ data: { customerId: buyerId, packId: "cobalt", priceBits: 1234, demo: true, createdAt: new Date(now.getTime() - 4 * 60_000) } });
     await db.siteLedger.create({ data: { customerId: buyerId, delta: 800, balanceAfter: 800, kind: "BUYBACK", idempotencyKey: "an:bb", createdAt: new Date(now.getTime() - 3 * 60_000) } });
@@ -188,7 +199,7 @@ describe.skipIf(!url)("analytics", () => {
 
     const o = await overview(db, {}, { env, now });
     expect(o.current.grossCents).toBe(5000);
-    expect(o.current.topups).toMatchObject({ n: 1, paidBits: 5000, bonusBits: 0, abandoned: 1 });
+    expect(o.current.topups).toMatchObject({ n: 1, paidBits: 5000, bonusBits: 0, abandoned: 1, browsed: 1 });
     expect(o.current.packs).toEqual({ n: 1, bits: 1234 });
     expect(o.current.buybacks).toEqual({ n: 1, bits: 800 });
     expect(o.current.sessions).toBe(2);
@@ -217,8 +228,9 @@ describe.skipIf(!url)("analytics", () => {
     expect(f.accounts[0].n).toBe(1); // the buyer (staff left out)
     // One payment (the top-up); the pack was paid in Cardbits, so not "Paid Again" (Trevor Dec 6 2026).
     expect(f.accounts.map((x) => x.n)).toEqual([1, 1, 1, 0]);
-    expect(f.abandoned).toHaveLength(1);
-    expect(f.abandoned[0]).toMatchObject({ cents: 10000, email: "buyer-an@example.com" });
+    // Every checkout where Pay was tapped and nothing was paid after an hour; the buyer's is marked Bought Later.
+    expect(f.abandoned.map((a) => [a.email, a.paidLater]).sort()).toEqual([["buyer-an@example.com", true], ["quitter-an@example.com", false]]);
+    expect(f.sessions.map((x) => x.step)).toEqual(["Sessions", "Signed In", "Tapped Pay", "Paid"]);
 
     const s = await sales(db, {}, { env, now });
     expect(s.tiers).toEqual([{ cents: 5000, n: 1, paidBits: 5000, bonusBits: 0 }]);
