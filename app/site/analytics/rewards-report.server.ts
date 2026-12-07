@@ -5,6 +5,8 @@
 // - Daily Spins by tier: spins, accounts and card prizes won. Check-ins: accounts that checked in.
 // - Levels now: how many collectors sit at each level band (staff and test accounts left out everywhere).
 // - Sparks: issued and spent in the range.
+// - New programs (Dec 6 2026): Collector Milestones (claims by reward, Bonus Cardbits + Top-Up Boost paid, taken back,
+//   free shipments used), Pull of the Week votes, Community Goal claims, chat missions (Cheer a Hit, Talk Shop).
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { testCustomerIds } from "../core/test-accounts.server";
 import { xpForLevel } from "../../lib/cardbit-levels";
@@ -25,7 +27,7 @@ export async function rewardsReport(db: PrismaClient, input: ReportInput, deps: 
   const ids = await testCustomerIds(db, deps.env ?? process.env, { fresh: true });
   const ns = (col: string) => Prisma.sql`(${Prisma.raw(col)} IS NULL OR NOT (${Prisma.raw(col)} = ANY(${ids}::text[])))`;
   const run = async (start: Date, end: Date) => {
-    const [visitors, claims, topClaims, spins, checkins, sparks] = await Promise.all([
+    const [visitors, claims, topClaims, spins, checkins, sparks, msClaims, msLedger, msShips, potw, goals, chat] = await Promise.all([
       db.$queryRaw<{ rewards: boolean; customers: bigint; paid: bigint }[]>`
         WITH seen AS (
           SELECT v."customerId", bool_or(pv.path = '/rewards') rewards
@@ -53,7 +55,29 @@ export async function rewardsReport(db: PrismaClient, input: ReportInput, deps: 
       db.$queryRaw<{ issued: bigint; spent: bigint }[]>`
         SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0) issued, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0) spent
         FROM "CardbitSparkTxn" WHERE shop = ${SHOP} AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+      db.$queryRaw<{ reward: string | null; n: bigint; accounts: bigint }[]>`
+        SELECT detail->>'reward' reward, count(*) n, count(DISTINCT "customerId") accounts FROM "SitePlayEvent"
+        WHERE kind = 'milestone' AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')} GROUP BY 1`,
+      db.$queryRaw<{ bits: bigint; boost: bigint; boosts: bigint; taken: bigint }[]>`
+        SELECT coalesce(sum(delta) FILTER (WHERE "idempotencyKey" LIKE 'milestone:%'), 0) bits,
+               coalesce(sum(delta) FILTER (WHERE "idempotencyKey" LIKE 'milestone-boost:%' AND delta > 0), 0) boost,
+               count(*) FILTER (WHERE "idempotencyKey" LIKE 'milestone-boost:%' AND delta > 0) boosts,
+               coalesce(-sum(delta) FILTER (WHERE delta < 0), 0) taken
+        FROM "SiteLedger" WHERE "idempotencyKey" LIKE 'milestone%' AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+      db.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) n FROM "SitePlayEvent" WHERE kind = 'milestone_ship_used' AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+      db.$queryRaw<{ votes: bigint; voters: bigint }[]>`
+        SELECT count(*) votes, count(DISTINCT "customerId") voters FROM "SitePlayEvent"
+        WHERE kind = 'potw_vote' AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+      db.$queryRaw<{ n: bigint; accounts: bigint; sparks: bigint }[]>`
+        SELECT count(*) n, count(DISTINCT "customerId") accounts, coalesce(sum(delta), 0) sparks FROM "CardbitSparkTxn"
+        WHERE shop = ${SHOP} AND "eventKey" LIKE 'spark:cgoal:%' AND "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns('"customerId"')}`,
+      db.$queryRaw<{ id: string; n: bigint; accounts: bigint }[]>`
+        SELECT regexp_replace("missionId", ':[0-9]{4}-[0-9]{2}-[0-9]{2}$', '') id, count(*) n, count(DISTINCT "customerId") accounts
+        FROM "SiteMissionClaim" WHERE ("missionId" LIKE 'daily-cheer:%' OR "missionId" LIKE 'weekly-chat:%')
+          AND "claimedAt" >= ${start} AND "claimedAt" < ${end} AND ${ns('"customerId"')} GROUP BY 1`,
     ]);
+    const chatRow = (id: string) => { const x = chat.find((c) => c.id === id); return { claims: num(x?.n), accounts: num(x?.accounts) }; };
     const group = (rewards: boolean) => {
       const row = visitors.find((x) => x.rewards === rewards);
       const customers = num(row?.customers), paid = num(row?.paid);
@@ -66,6 +90,15 @@ export async function rewardsReport(db: PrismaClient, input: ReportInput, deps: 
       spins: spins.map((x) => ({ tier: x.tier, spins: num(x.n), accounts: num(x.accounts), cards: num(x.cards), cardBits: num(x.card_bits) })),
       checkins: { n: num(checkins[0]?.n), accounts: num(checkins[0]?.accounts) },
       sparks: { issued: num(sparks[0]?.issued), spent: num(sparks[0]?.spent) },
+      milestones: {
+        claims: msClaims.reduce((a, x) => a + num(x.n), 0),
+        byReward: msClaims.map((x) => ({ reward: x.reward ?? "other", claims: num(x.n), accounts: num(x.accounts) })),
+        bonusBits: num(msLedger[0]?.bits), boostBits: num(msLedger[0]?.boost), boosts: num(msLedger[0]?.boosts),
+        takenBack: num(msLedger[0]?.taken), freeShipsUsed: num(msShips[0]?.n),
+      },
+      potw: { votes: num(potw[0]?.votes), voters: num(potw[0]?.voters) },
+      communityGoals: { claims: num(goals[0]?.n), accounts: num(goals[0]?.accounts), sparks: num(goals[0]?.sparks) },
+      chatMissions: { cheer: chatRow("daily-cheer"), talkShop: chatRow("weekly-chat") },
     };
   };
   const bandCase = Prisma.raw(
