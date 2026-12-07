@@ -35,7 +35,7 @@ export const HOLIDAY_PATH = "/holiday";
 // public/site/img/promos/* are not in the theme asset manifest; ?v= is the file's sha256 prefix (checked in strip.test.ts).
 export const PROMO_ART = {
   gift: "/site/img/promos/gift.webp?v=560df0495e",
-  holiday: "/site/img/promos/holiday.svg?v=18bcc64b06",
+  holiday: "/site/img/holiday/v2/gift-pile.webp?v=46dee570e0", // ChatGPT art (Dec 7 2026, icon rule)
 };
 
 export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH): Promo[] {
