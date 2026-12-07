@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, billClaims, cleanUsername, denyClaim, whatnotOrderDigits, whatnotMinOrder, listClaims, myClaim, orderKeyOf, submitClaim,
+  MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, approveClaim, billClaims, cleanUsername, denyClaim, suggestClaim, whatnotOrderDigits, whatnotMinOrder, listClaims, myClaim, orderKeyOf, submitClaim,
 } from "./whatnot-bonus.server";
 import { partnersPage } from "../partners.server";
 import { MISSIONS, claimMission, missionsView } from "../engage/missions.server";
@@ -133,6 +133,22 @@ describe.skipIf(!url)("whatnot bonus claims", () => {
     await db.siteCustomer.update({ where: { id: a }, data: { frozenAt: new Date() } });
     await expect(approveClaim(db, "s", { id: c.id })).rejects.toThrow(/frozen/i);
     expect(await balance(a)).toBe(0);
+  });
+
+  it("stores a pre-check suggestion on a waiting claim only, and clears it on resend", async () => {
+    const c1 = await submitClaim(db, cust(a), good);
+    await expect(suggestClaim(db, "cardbroker:x", { id: c1.id, verdict: "nope" })).rejects.toThrow(/Pick a suggestion/);
+    await expect(suggestClaim(db, "cardbroker:x", { id: c1.id, verdict: "DENY" })).rejects.toThrow(/needs the reason/);
+    await suggestClaim(db, "cardbroker:x", { id: c1.id, verdict: "deny", reason: "We couldn't find a Poke-Collect Whatnot order with that number.", notes: "Not in Seller Hub list" });
+    let row = (await listClaims(db, { view: "pending" })).claims[0];
+    expect(row.suggestion).toMatchObject({ verdict: "DENY", reason: "We couldn't find a Poke-Collect Whatnot order with that number.", notes: "Not in Seller Hub list", by: "cardbroker:x" });
+    expect(row.status).toBe("PENDING");
+    expect(await balance(a)).toBe(0);
+    await denyClaim(db, "cardbroker:trevor", { id: c1.id, reason: "No order" });
+    await expect(suggestClaim(db, "cardbroker:x", { id: c1.id, verdict: "APPROVE" })).rejects.toThrow(/Only claims waiting/);
+    await submitClaim(db, cust(a), { ...good, orderNumber: "1625100999" });
+    row = (await listClaims(db, { view: "pending" })).claims[0];
+    expect(row.suggestion).toBeNull();
   });
 
   it("lists the queue with counts and approvals per month", async () => {

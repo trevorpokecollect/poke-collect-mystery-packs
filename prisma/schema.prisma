@@ -2391,6 +2391,13 @@ model SiteWhatnotClaim {
   reviewedBy  String?
   reviewedAt  DateTime?
   ledgerId    String?
+  /// Pre-check suggestion for staff (Trevor, Dec 6 2026): APPROVE | DENY | HOLD | PAY (approve despite follower limits,
+  /// order over $100, internal only). Advice only; staff still Approve or Deny. Cleared when the claim is resent.
+  suggestion       String?
+  suggestionReason String? // the deny reason to use (DENY) or the short why
+  suggestionNotes  String? // evidence checked (order, status, followers)
+  suggestedBy      String?
+  suggestedAt      DateTime?
   submittedAt DateTime  @default(now())
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

@@ -146,7 +146,7 @@ export async function submitClaim(
   if (prior?.status === "APPROVED") throw new WhatnotClaimError("You've Already Received the Whatnot Welcome Bonus. It's One Per Account.", 409);
   if (prior && prior.attempts >= MAX_ATTEMPTS) throw new WhatnotClaimError("This Claim Can't Be Sent Again. Contact Support@cardbit.com If You Think It's a Mistake.", 409);
 
-  const data = { username, usernameKey: username.toLowerCase(), orderNumber, orderKey, state, ipRegion, status: "PENDING", bits: WHATNOT_BONUS_BITS, denyReason: null, reviewedBy: null, reviewedAt: null, submittedAt: now };
+  const data = { username, usernameKey: username.toLowerCase(), orderNumber, orderKey, state, ipRegion, status: "PENDING", bits: WHATNOT_BONUS_BITS, denyReason: null, reviewedBy: null, reviewedAt: null, submittedAt: now, suggestion: null, suggestionReason: null, suggestionNotes: null, suggestedBy: null, suggestedAt: null };
   try {
     const row = prior
       ? await db.siteWhatnotClaim.update({ where: { id: prior.id, status: "DENIED" }, data: { ...data, attempts: { increment: 1 } } })
@@ -245,12 +245,36 @@ export async function listClaims(db: PrismaClient, input: { view?: unknown; q?: 
         ...view(r),
         ipRegion: r.ipRegion,
         reviewedBy: r.reviewedBy,
+        suggestion: r.suggestion
+          ? { verdict: r.suggestion, reason: r.suggestionReason, notes: r.suggestionNotes, by: r.suggestedBy, at: r.suggestedAt?.toISOString() ?? null }
+          : null,
         customer: p
           ? { id: p.id, email: p.email, name: p.name, username: p.username, joined: p.createdAt.toISOString(), frozen: !!p.frozenAt, closed: !!p.closedAt }
           : null,
       };
     }),
   };
+}
+
+export const SUGGESTIONS = ["APPROVE", "DENY", "HOLD", "PAY"] as const;
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "") || null;
+
+/**
+ * The 3-hour pre-check's advice on a waiting claim (Trevor, Dec 6 2026: "I wanted the suggestions to show up in
+ * cardbroker"). Only for PENDING claims; never changes status or credits anything. A newer suggestion replaces the old.
+ */
+export async function suggestClaim(db: PrismaClient, actor: string | null, input: { id?: unknown; verdict?: unknown; reason?: unknown; notes?: unknown }, now = new Date()) {
+  const c = await claimOrThrow(db, input.id);
+  const verdict = String(input.verdict ?? "").toUpperCase();
+  if (!(SUGGESTIONS as readonly string[]).includes(verdict)) throw new WhatnotClaimError("Pick a suggestion: APPROVE, DENY, HOLD or PAY.", 400);
+  const reason = clip(input.reason, 300);
+  if (verdict === "DENY" && (!reason || reason.length < 3)) throw new WhatnotClaimError("A deny suggestion needs the reason to show the collector.", 400);
+  const r = await db.siteWhatnotClaim.updateMany({
+    where: { id: c.id, status: "PENDING" },
+    data: { suggestion: verdict, suggestionReason: reason, suggestionNotes: clip(input.notes, 1000), suggestedBy: actor, suggestedAt: now },
+  });
+  if (r.count !== 1) throw new WhatnotClaimError("Only claims waiting for review can get a suggestion.", 409);
+  return { id: c.id, suggestion: verdict };
 }
 
 async function claimOrThrow(db: PrismaClient | Prisma.TransactionClient, id: unknown) {
