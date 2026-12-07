@@ -7,8 +7,8 @@ const url = process.env.TEST_DATABASE_URL;
 const secret = "x".repeat(40);
 
 describe.skipIf(!url)("POST /internal/site-prices", () => {
-  let db: typeof import("../db.server").default;
-  let action: typeof import("./internal.site-prices").action;
+  let db: typeof import("../../db.server").default;
+  let action: typeof import("../../routes/internal.site-prices").action;
   const row = (n: number, priceBits: number | null, extra: Record<string, unknown> = {}) => ({
     game: "pokemon", setName: "Test Set", number: String(n), finish: "Normal", language: "English", condition: "Near Mint",
     priceBits, buybackBits: priceBits == null ? null : Math.round(priceBits * 0.9), ...extra,
@@ -29,8 +29,8 @@ describe.skipIf(!url)("POST /internal/site-prices", () => {
     vi.stubEnv("CARDBIT_SITE", "on");
     vi.stubEnv("CARDBIT_SITE_INTAKE_SECRET", secret);
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
-    db = (await import("../db.server")).default;
-    action = (await import("./internal.site-prices")).action;
+    db = (await import("../../db.server")).default;
+    action = (await import("../../routes/internal.site-prices")).action;
   });
   beforeEach(async () => {
     await db.sitePrice.deleteMany();
