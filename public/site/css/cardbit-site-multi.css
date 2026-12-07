@@ -313,3 +313,12 @@ dialog.cbws.is-gate { overflow-y:auto; }
 .cbws-msg { min-height:2.9em; align-items:center; }
 .cbws-msg > .cbws-err { font-size:15px; line-height:1.4; }
 #cardbit-store .cbw-pack a.cb-primary[data-cbw-join] { display:inline-flex; align-items:center; justify-content:center; min-height:44px; text-decoration:none; }
+/* Spin overhaul (Dec 7 2026): Nebula Vault sky + glass floor behind the whole window (CardbitStage), landing shake. */
+dialog.cbws { isolation:isolate; }
+.cbws-bg { position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none; }
+dialog.cbws.has-bg { background:#05080a; }
+.cbws.has-bg .cbws-grid { display:none; }
+.cbws.has-bg.is-land .cbws-rays { opacity:.22; }
+.cbws-stage.is-hit { animation:cbwsHit .42s cubic-bezier(.2,.8,.3,1); }
+@keyframes cbwsHit { 0% { transform:translate(0,0) } 15% { transform:translate(-5px,3px) } 30% { transform:translate(5px,-3px) } 50% { transform:translate(-3px,2px) } 70% { transform:translate(2px,-1px) } 100% { transform:none } }
+@media (prefers-reduced-motion:reduce) { .cbws-stage.is-hit { animation:none; } }

@@ -190,6 +190,14 @@ describe("link previews and reveal rewards", () => {
     const rewards = readFileSync(new URL("../../public/site/assets/cardbit-rewards.js", import.meta.url), "utf8");
     expect(rewards).toContain("if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }");
   });
+  it("Free Pack spinner (Dec 7 2026): Nebula sky, Daily Spin sound kit, hit on stop; server still picks the pack", () => {
+    const multi = readFileSync(new URL("../../public/site/js/cardbit-site-multi.js", import.meta.url), "utf8");
+    expect(multi).toContain("document.currentScript?.dataset?.spin");
+    expect(multi).toContain("window.CardbitStage.backdrop(g, now,");
+    expect(multi).toContain("d._audio?.riserEndIn(T / 1000)");
+    expect(multi).toContain("result = await window.CardbitStore.action(body)"); // the reel only lands on the server's pick
+    expect(multi).toContain("if (d._bgRaf) cancelAnimationFrame(d._bgRaf)");
+  });
   it("round 5: Live Pulls title, streak copy, icon-save flash, live level badge, player card, photo fallback, launcher image", () => {
     const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     expect(store).toContain("site() ? 'Live Pulls' : 'Just Pulled'");
