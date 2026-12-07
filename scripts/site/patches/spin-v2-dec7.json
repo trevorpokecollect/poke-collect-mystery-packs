@@ -1,0 +1,8 @@
+{
+ "cardbit-rewards.js": [
+  [
+   "  function openSpin(id) {\n    tier = (state.spins || START.spins).find((t) => t.id === id);",
+   "  /* SITE */ // Daily Spin v2 (Trevor, Dec 7 2026): when cardbit-site-spin.js loaded, it runs this window (new reel, stage and sound).\n  let spin2 = null;\n  const spin2Ctx = () => ({ root, $, fmt, call, render, friendly, pool, shuffle, resultPrize, prizeName, oddsList, spinArt, START,\n    state: () => state, busy: (b) => { if (b !== undefined) busy = b; return busy; } });\n  function openSpin(id) {\n    /* SITE */ if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }\n    tier = (state.spins || START.spins).find((t) => t.id === id);"
+  ]
+ ]
+}

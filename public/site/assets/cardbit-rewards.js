@@ -456,7 +456,12 @@
     if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[prize.kind === 'card' ? 1 : 0]);
     done.focus();
   }
+  /* SITE */ // Daily Spin v2 (Trevor, Dec 7 2026): when cardbit-site-spin.js loaded, it runs this window (new reel, stage and sound).
+  let spin2 = null;
+  const spin2Ctx = () => ({ root, $, fmt, call, render, friendly, pool, shuffle, resultPrize, prizeName, oddsList, spinArt, START,
+    state: () => state, busy: (b) => { if (b !== undefined) busy = b; return busy; } });
   function openSpin(id) {
+    /* SITE */ if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }
     tier = (state.spins || START.spins).find((t) => t.id === id);
     if (!tier) return;
     lastFocus = document.activeElement;

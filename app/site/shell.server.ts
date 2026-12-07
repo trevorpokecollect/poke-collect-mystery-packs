@@ -32,6 +32,8 @@ import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pull
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
+import siteSpinSource from "../../public/site/js/cardbit-site-spin.js?raw";
+import siteSpinCssSource from "../../public/site/css/cardbit-site-spin.css?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
 import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
@@ -108,6 +110,13 @@ const SITE_DECODE_V = version(siteDecodeSource);
 const SITE_CALM_V = version(siteCalmSource);
 const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
+/** Daily Spin v2 (Trevor, Dec 7 2026): new reel, the opening's nebula + floor themed per spin, designed sound kit.
+ * SITE_SPIN_V2=off loads the previous spin scene (cardbit-spin-fx.js) instead. Bump SPIN_AUDIO_V with public/site/audio/spin/. */
+const SITE_SPIN_V = version(siteStageSource + siteSpinSource + siteSpinCssSource);
+export const spinV2On = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SPIN_V2 !== "off";
+export const spinTags = () =>
+  `<link rel="stylesheet" href="/site/css/cardbit-site-spin.css?v=${SITE_SPIN_V}">` +
+  `<script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script><script src="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}" defer></script>`;
 // Pack opening music: twelve original 8-bit loops; the decode script picks one at random per opening.
 // Bump OPENING_MUSIC_V whenever a file in public/site/audio/opening/ changes (source: scripts/audio/cardbit-opening-songs.py).
 const OPENING_MUSIC_V = "s3";

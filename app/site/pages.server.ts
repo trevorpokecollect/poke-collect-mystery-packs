@@ -6,7 +6,7 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
@@ -123,7 +123,7 @@ const rewardStyles = [...STYLES, "cardbit-rewards.css"];
 const script = (name: string) => `<script src="${assetUrl(name)}" defer></script>`;
 
 export function rewardsPage(customer: { name: string | null; email: string } | null): string {
-  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + script("cardbit-spin-fx.js") + script("cardbit-rewards.js") + missionsTag() : "");
+  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + (spinV2On() ? spinTags() : script("cardbit-spin-fx.js")) + script("cardbit-rewards.js") + missionsTag() : "");
   return page("Rewards", "Cardbit Rewards: levels, XP, daily check-in streaks, free Daily Spins and BitBot icons.", body, rewardStyles, "/rewards");
 }
 

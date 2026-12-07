@@ -1,0 +1,22 @@
+/* Daily Spin v2 (Dec 7 2026): the reel, sky and effects are drawn on one canvas (cardbit-site-spin.js). The DOM reel box
+   stays as the layout anchor only; the reveal shows the prize's name and buttons under the lifted prize on the stage. */
+.cbr .cbr-spin-modal.cbs2{background:#04070a;backdrop-filter:none}
+.cbr .cbr-spin-modal.cbs2 .cbs2-stage{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:-1;pointer-events:none}
+.cbr .cbr-spin-modal.cbs2 .cbr-spin-stage{gap:14px}
+.cbr .cbr-spin-modal.cbs2 .cbr-reel{height:clamp(220px,34vh,300px);border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-mask:none;mask:none;overflow:visible;pointer-events:none}
+.cbr .cbr-spin-modal.cbs2 .cbr-reel::after,.cbr .cbr-spin-modal.cbs2 .cbr-marker,.cbr .cbr-spin-modal.cbs2 .cbr-reel-track{display:none}
+/* the prize stays on the stage; the reveal is its caption */
+.cbr .cbr-spin-modal.cbs2 .cbr-reveal{gap:4px;margin-top:-4px;animation:cbs2-up .45s cubic-bezier(.2,1,.3,1) both}
+.cbr .cbr-spin-modal.cbs2 .cbr-reveal-tile{display:none}
+.cbr .cbr-spin-modal.cbs2 .cbr-reveal .cbr-kicker{letter-spacing:.14em}
+.cbr .cbr-spin-modal.cbs2 .cbr-reveal-name{font-size:clamp(24px,3.6vw,34px);text-shadow:0 2px 18px rgba(0,0,0,.85),0 0 30px color-mix(in srgb,var(--spa) 45%,transparent)}
+.cbr .cbr-spin-modal.cbs2 .cbr-modal-head{gap:2px}
+.cbr .cbr-spin-modal.cbs2 .cbr-modal-head h2{letter-spacing:.01em}
+.cbr .cbr-spin-modal.cbs2 .cbr-spin-go{min-width:min(100%,300px);font-size:19px;letter-spacing:.02em;background:linear-gradient(180deg,color-mix(in srgb,var(--spb) 55%,#fff),var(--spa));color:#071014;border:0;box-shadow:0 10px 30px color-mix(in srgb,var(--spa) 40%,transparent),inset 0 1px 0 rgba(255,255,255,.5);animation:cbs2-breathe 2.4s ease-in-out infinite}
+.cbr .cbr-spin-modal.cbs2 .cbr-spin-go:disabled{animation:none;opacity:.85}
+.cbr .cbr-spin-modal.cbs2 [data-rw-skip]{background:rgba(6,10,13,.55);backdrop-filter:blur(6px)}
+.cbr .cbr-spin-modal.cbs2 .cbr-odds-wrap{background:rgba(6,10,13,.72);border-color:rgba(255,255,255,.08)}
+@keyframes cbs2-up{from{opacity:0;transform:translateY(14px)}}
+@keyframes cbs2-breathe{50%{box-shadow:0 10px 44px color-mix(in srgb,var(--spa) 65%,transparent),inset 0 1px 0 rgba(255,255,255,.5);transform:translateY(-1px)}}
+@media (max-width:480px){.cbr .cbr-spin-modal.cbs2 .cbr-reel{height:clamp(200px,30vh,250px)}}
+@media (prefers-reduced-motion:reduce){.cbr .cbr-spin-modal.cbs2 .cbr-reveal,.cbr .cbr-spin-modal.cbs2 .cbr-spin-go{animation:none}}
