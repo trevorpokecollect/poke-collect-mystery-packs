@@ -136,9 +136,9 @@ img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
 @media (prefers-reduced-motion:reduce){.hd-act .hd-latch,.hd-hgift *,.hd-prizeart *{animation:none!important}.hd-hgift .cl{opacity:1}}
 
 /* How it works strip */
-.hd-how{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 0;padding:0;list-style:none;counter-reset:how}
+.hd-how{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0 0;padding:0;list-style:none;counter-reset:how}
 .hd-how li{position:relative;display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center;padding:16px 18px;border-radius:18px;background:linear-gradient(160deg,#152224,#0f1719);border:1px solid var(--line)}
-.hd-how li:before{counter-increment:how;content:counter(how);position:absolute;top:10px;left:10px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font:800 .78rem/1 'Cardbit Outfit',sans-serif;box-shadow:0 0 0 3px #0f1719}
+.hd-how li:before{counter-increment:how;content:counter(how);position:absolute;z-index:2;top:-9px;left:-9px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font:800 .78rem/1 'Cardbit Outfit',sans-serif;box-shadow:0 0 0 3px #101619}
 .hd-how li.ent{border-color:rgba(255,210,122,.55);background:radial-gradient(240px 120px at 0% 50%,rgba(255,210,122,.16),transparent),linear-gradient(160deg,#1d1a14,#111717)}
 .hd-how img{width:64px;height:64px;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.4))}
 .hd-how b{display:block;font:800 1.08rem/1.2 'Cardbit Outfit',sans-serif;color:#fff}
@@ -329,7 +329,7 @@ img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
   .hd-latch{width:124px;bottom:24px;left:50%}
   .hd-tree{width:120px;right:0}
   .hd-pile{width:110px}
-  .hd-how{grid-template-columns:1fr;gap:8px}
+  .hd-how{grid-template-columns:1fr;gap:14px}
   .hd-how li{grid-template-columns:52px 1fr;padding:12px 14px}
   .hd-how img{width:52px;height:52px}
   .hd-prog{grid-template-columns:1fr}
