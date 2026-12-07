@@ -4,7 +4,14 @@ vi.mock("./market-chart.server", () => ({
   marketChartHistory: vi.fn(async (prints: { key: string }[]) =>
     Object.fromEntries(prints.map((p) => [p.key, [["2026-12-06", 1000], ["2026-12-07", 2000]]])),
   ),
-  printingConditions: vi.fn(async () => []),
+  printingConditions: vi.fn(async (p: { product: number }) =>
+    p.product === 65
+      ? [
+          { condition: "Lightly Played", medianShipped: "6.10", sampleCount: 5, fetchedAt: new Date().toISOString() },
+          { condition: "Damaged", medianShipped: null, sampleCount: 1, fetchedAt: new Date().toISOString() },
+        ]
+      : [],
+  ),
 }));
 import { marketPrintings, vaultMarketHistory } from "./vault-market.server";
 afterEach(() => vi.unstubAllEnvs());
@@ -42,19 +49,20 @@ it("omits history when market display is disabled", async () => {
   expect(await vaultMarketHistory(["65|en|normal|near mint"])).toBeNull();
 });
 
-it("scales each held condition's history from its printing's market", async () => {
+it("uses each played copy's own condition listings and keeps Near Mint on the market history", async () => {
   vi.stubEnv("CARDBIT_TCGPLAYER_MARKET_APPROVED", "true");
   vi.stubEnv("CARDBIT_MARKET_DATABASE_URL", "");
+  const today = new Date().toISOString().slice(0, 10);
   const history = await vaultMarketHistory([
     "65|en|normal|near mint",
     "65|en|normal|lightly played",
     "65|en|normal|damaged",
     "77|ja|holofoil|lightly played",
+    "77|ja|holofoil|heavily played",
   ]);
   expect(history).toEqual({
     "65|en|normal|near mint": [["2026-12-06", 1000], ["2026-12-07", 2000]],
-    "65|en|normal|lightly played": [["2026-12-06", 700], ["2026-12-07", 1400]],
-    "65|en|normal|damaged": [["2026-12-06", 250], ["2026-12-07", 500]],
+    "65|en|normal|lightly played": [[today, 610]],
     "77|ja|holofoil|lightly played": [["2026-12-06", 800], ["2026-12-07", 1600]],
   });
 });
