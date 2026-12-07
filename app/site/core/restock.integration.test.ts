@@ -868,10 +868,12 @@ describe.skipIf(!url)("verified restocks", () => {
       const now = new Date();
       expect(await maybeRotate(db, now)).toBeNull();
       await saveRotationSettings(db, { on: true, days: 3, hour: centralHour(now) }, "t");
-      const auto = await maybeRotate(db, now);
+      expect(await maybeRotate(db, now)).toBeNull(); // the staff shuffle just now counts as this cycle
+      const later = new Date(now.getTime() + 3 * 24 * 60 * 60_000);
+      const auto = await maybeRotate(db, later);
       expect(auto?.applied).toBe(true);
       expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } })).toMatchObject({ note: "Fresh Shuffle", auto: true, actor: "auto-shuffle" });
-      expect(await maybeRotate(db, new Date(now.getTime() + 60_000))).toBeNull();
+      expect(await maybeRotate(db, new Date(later.getTime() + 60_000))).toBeNull();
       await expect(saveRotationSettings(db, { days: 0 }, "t")).rejects.toThrow(RestockError);
     } finally {
       for (const p of prices) await db.sitePack.update({ where: { id: p.id }, data: { priceBits: p.priceBits } });

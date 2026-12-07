@@ -605,6 +605,8 @@ export function centralHour(now: Date) {
 export async function maybeRotate(db: PrismaClient, now = new Date()) {
   const s = await rotationSettings(db);
   if (!s.on || centralHour(now) !== s.hour) return null;
+  // A staff Shuffle Now counts as this cycle's run: the next scheduled one is N days after it (on that day's hour).
+  if (s.lastRun && now.getTime() - Date.parse(s.lastRun.at) < (s.days * 24 - 20) * 60 * 60_000) return null;
   // Atomic claim: one instance, once per cycle (a little under N days so the run hour doesn't drift).
   const since = new Date(now.getTime() - (s.days * 24 - 2) * 60 * 60_000);
   const claimed = await db.$queryRaw<{ key: string }[]>`
