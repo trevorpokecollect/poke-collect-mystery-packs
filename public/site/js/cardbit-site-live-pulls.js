@@ -306,6 +306,18 @@
       if (s < 172800) return Math.floor(s / 3600) + 'h Ago';
       return Math.floor(s / 86400) + 'd Ago';
     }
+    // Pull of the Week (Dec 6 2026): last week's winning hit, all week, in a strip under the Live Pulls heading.
+    function drawPotw(p) {
+      let el = section.querySelector('.cbx-potw');
+      const src = safeSrc(p?.image);
+      if (!p || !src) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('a'); el.className = 'cbx-potw'; el.href = '/rewards#community'; heading.after(el); }
+      el.setAttribute('aria-label', 'Pull of the Week: ' + p.name + ', pulled by ' + p.owner + '. See this week\u2019s vote.');
+      el.innerHTML = '<span class="cbx-potw-rays" aria-hidden="true"></span><span class="cbx-potw-card"><img src="' + esc(src) + '" alt="" width="52" height="72" loading="lazy"></span>' +
+        '<span class="cbx-potw-copy"><b class="cbx-potw-k"><img src="/site/img/badges/potw-win.svg" alt="" width="20" height="20">Pull of the Week</b>' +
+        '<span class="cbx-potw-n">' + esc(p.name) + '</span><span class="cbx-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span></span>' +
+        '<span class="cbx-potw-go">Vote This Week</span>';
+    }
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
@@ -315,6 +327,7 @@
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
         list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); });
+        drawPotw(data?.potw);
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }

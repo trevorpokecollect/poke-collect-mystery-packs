@@ -98,6 +98,10 @@ const ICONS = {
   rank: `<path ${W} d="M34 52l26-16 26 16v10L60 46 34 62z"/><path ${W} d="M34 70l26-16 26 16v10L60 64 34 80z"/><path fill="#fff" d="M60 82l4 8 9 1-7 6 2 8-8-4-8 4 2-8-7-6 9-1z" opacity=".9"/>`,
   safe: `<rect x="32" y="32" width="56" height="56" rx="8" ${W}/><circle cx="60" cy="60" r="15" fill="#0005"/><circle cx="60" cy="60" r="9" fill="none" stroke="#fff" stroke-width="3"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M60 45v6M60 69v6M45 60h6M69 60h6"/><rect x="30" y="42" width="5" height="10" rx="2" fill="#0006"/><rect x="30" y="68" width="5" height="10" rx="2" fill="#0006"/>`,
   coins: [0, 1, 2].map((i) => `<ellipse cx="${48 + i * 4}" cy="${80 - i * 14}" rx="20" ry="8" fill="#fff" stroke="#0005" stroke-width="2"/><path fill="#fff" stroke="#0005" stroke-width="2" d="M${28 + i * 4} ${80 - i * 14}v6a20 8 0 0 0 40 0v-6"/>`).reverse().join("") + `<path fill="#ffd84a" d="M80 30l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>`,
+  // Collector Milestones (Dec 6 2026): Free Shipment parcel, Top-Up Boost coin + arrow, Collector Ring.
+  ship: `<path ${W} d="M30 48l30-14 30 14v32L60 94 30 80z"/><path fill="#0004" d="M60 62v32l30-14V48z"/><path fill="none" stroke="#0006" stroke-width="2.5" stroke-linejoin="round" d="M30 48l30 14 30-14M60 62v32"/><path fill="#ffd84a" stroke="#fff" stroke-width="1.6" d="M44 41l30 14v10l-7-3v-10L37 38z"/><path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" d="M14 56h10M10 66h12M16 76h8"/>`,
+  boost: `<ellipse cx="54" cy="80" rx="22" ry="9" fill="#fff" stroke="#0005" stroke-width="2"/><path fill="#fff" stroke="#0005" stroke-width="2" d="M32 80v-8a22 9 0 0 0 44 0v8a22 9 0 0 1-44 0z"/><ellipse cx="54" cy="72" rx="22" ry="9" fill="#fff" stroke="#0005" stroke-width="2"/><path fill="#ffd84a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" d="M80 24l16 18h-9v22h-14V42h-9z"/>`,
+  "ring-medal": `<circle cx="60" cy="64" r="24" fill="none" stroke="#fff" stroke-width="9"/><circle cx="60" cy="64" r="24" fill="none" stroke="#0005" stroke-width="1.5"/><path fill="#7ff6ff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" d="M60 26l10 10-10 12-10-12z"/><path fill="#fff" opacity=".7" d="M60 26l-10 10h10z"/>`,
   gift: `<rect x="32" y="52" width="56" height="38" rx="4" ${W}/><rect x="28" y="40" width="64" height="14" rx="3" ${W}/><path fill="#0005" d="M56 40h8v50h-8z"/><path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M60 40c-6-12-20-14-20-5 0 6 10 5 20 5zm0 0c6-12 20-14 20-5 0 6-10 5-20 5z"/>`,
   bag: `<path ${W} d="M36 46h48l-4 44H40z"/><path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M48 50v-8a12 12 0 0 1 24 0v8"/><rect x="50" y="60" width="20" height="16" rx="2" fill="#0005" transform="rotate(-8 60 68)"/>`,
   spark: `<path fill="#fff" d="M60 26c3 20 9 28 30 34-21 6-27 14-30 34-3-20-9-28-30-34 21-6 27-14 30-34z"/><path fill="#ffd84a" d="M86 28c1 6 3 8 9 10-6 2-8 4-9 10-1-6-3-8-9-10 6-2 8-4 9-10z"/>`,
@@ -391,3 +395,17 @@ fs.writeFileSync(path.resolve("app/site/engage/badge-art.ts"),
   `const WEBP = new Set<string>(${JSON.stringify(BADGES.filter((b) => EXT[b[0]] === "webp").map((b) => b[0]))});\n` +
   `export const badgeArt = (id: string) => (BADGE_IDS.includes(id) ? \`/site/img/badges/\${id}.\${WEBP.has(id) ? "webp" : "svg"}?v=\${BADGE_ART_V}\` : null);\n`);
 console.log("wrote", BADGES.length, "badges to", OUT);
+
+// Collector Milestones medallions (Dec 6 2026): public/site/img/rewards/milestones/<reward>-<metal>[-<label key>].svg.
+// Not badges (no mission), so they stay out of BADGE_IDS. Metal follows the step: bronze under $100, silver to $250,
+// gold to $500, holo from $500. app/site/promos/milestones.server.ts names the file (medal) for each step.
+const MS_OUT = path.resolve("public/site/img/rewards/milestones");
+fs.mkdirSync(MS_OUT, { recursive: true });
+const MS_FACE = { bits: ["#ffb65c", "#5a2a06"], boost: ["#2ee6f0", "#06424a"], ship: ["#4d63ff", "#121a5c"], ring: ["#b98cff", "#2a0f5c"] };
+const MS_KIND = { bits: ["Vault", "coins", "+100"], boost: ["Daily", "boost", "+10%"], ship: ["Packs", "ship", "FREE"], ring: ["Pokédex", "ring-medal", ""], "ring-bits": ["Pokédex", "ring-medal", "+100"] };
+let msCount = 0;
+for (const metal of ["bronze", "silver", "gold", "holo"]) for (const [kind, [group, icon, label]] of Object.entries(MS_KIND)) {
+  fs.writeFileSync(path.join(MS_OUT, `${kind}-${metal}.svg`), svg([`ms-${kind}`, group, metal, MS_FACE[kind.split("-")[0]], icon, label]));
+  msCount++;
+}
+console.log("wrote", msCount, "milestone medals to", MS_OUT);

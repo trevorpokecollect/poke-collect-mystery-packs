@@ -236,12 +236,12 @@ export function previousDay(day: string) {
  * Next Unlock (Trevor, Dec 6 2026: make rewards feel achievable): the first level above `level` that unlocks something,
  * named by the best thing it unlocks (a Daily Spin first, then a BitBot icon, then a rank). Null once nothing is left.
  */
-export function nextUnlock(level: number): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver" } | null {
+export function nextUnlock(level: number): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver"; id?: string } | null {
   for (let l = Math.max(1, Math.floor(level)) + 1; l <= MAX_LEVEL; l++) {
     const spin = SPINNER_TIERS.find((t) => t.minLevel === l);
-    if (spin) return { level: l, name: spin.name, kind: "spin" };
+    if (spin) return { level: l, name: spin.name, kind: "spin", id: spin.id };
     const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission);
-    if (icon) return { level: l, name: `${icon.name} Icon`, kind: "icon" };
+    if (icon) return { level: l, name: `${icon.name} Icon`, kind: "icon", id: icon.id };
     const rank = RANKS.find((r) => r.minLevel === l);
     if (rank) return { level: l, name: `${rank.name} Rank`, kind: "rank" };
     if (STREAK_SAVER.level === l) return { level: l, name: "Streak Saver", kind: "saver" };

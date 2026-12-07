@@ -10,6 +10,7 @@ import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
 import { memo } from "../site/core/memo.server";
 import { demoPackPulls, latestHit, recentPulls } from "../site/store/store.server";
+import { potwShoutout } from "../site/engage/pull-of-week.server";
 
 /** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
 async function isStaff(request: Request) {
@@ -47,7 +48,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
     }),
     wantHit ? memo("recent/latest-hit", ttl, () => latestHit(db)) : Promise.resolve(undefined),
   ]);
-  return new Response(JSON.stringify(hit === undefined ? { pulls } : { pulls, latestHit: hit }), {
+  // ?hit=1 or &potw=1 (Dec 6 2026): last week's Pull of the Week winner for the home strip and the chat card.
+  const potw = wantHit || params.get("potw") === "1" ? await memo("recent/potw", { ttlMs: 60_000, maxStaleMs: 300_000 }, () => potwShoutout(db)).catch(() => null) : undefined;
+  const out: Record<string, unknown> = { pulls };
+  if (hit !== undefined) out.latestHit = hit;
+  if (potw !== undefined) out.potw = potw;
+  return new Response(JSON.stringify(out), {
     headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" },
   });
 }

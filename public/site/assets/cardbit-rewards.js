@@ -245,10 +245,22 @@
     $('[data-rw-fill]').style.width = pct + '%';
     $('[data-rw-xp]').textContent = data.nextLevelXp ? fmt(data.levelXp) + ' / ' + fmt(data.nextLevelXp) + ' XP' : fmt(data.xp) + ' XP';
     $('[data-rw-next]').textContent = data.nextLevelXp ? /* SITE */ fmt(Math.max(0, data.nextLevelXp - data.levelXp)) + ' XP to Level ' + (data.level + 1) : 'Max Level';
-    /* SITE */ // Next Unlock (Dec 6 2026): the next level that unlocks something, under the XP bar.
-    { const meta = $('[data-rw-next]').parentElement; let nu = root.querySelector('[data-rw-unlock]');
-      if (!nu && meta) { nu = el('small', 'cbpr-unlock'); nu.setAttribute('data-rw-unlock', ''); meta.after(nu); }
-      if (nu) { const u = data.unlock; nu.hidden = !(u && u.level); nu.textContent = u && u.level ? 'Next Unlock: ' + u.name + ' at Level ' + u.level + ' · ' + fmt(u.xpAway) + ' XP Away' : ''; } }
+    /* SITE */ // Next Unlock (Dec 6 2026): a showcase of the next level reward in the level card (art, name, XP away).
+    { const main = root.querySelector('.cbr-hero-main'); let nu = root.querySelector('[data-rw-unlock]');
+      if (!nu && main) { nu = el('div', 'cbr-next'); nu.setAttribute('data-rw-unlock', ''); main.append(nu); }
+      const u = data.unlock;
+      if (nu) { nu.hidden = !(u && u.level); nu.textContent = '';
+        if (u && u.level) {
+          const src = u.kind === 'spin' ? spinArt[u.id] : u.kind === 'icon' ? iconUrls[u.id] : '';
+          const art = el('span', 'cbr-next-art is-' + u.kind);
+          if (src) art.append(img(src, 72, 72)); else art.innerHTML = u.kind === 'saver' ? '<svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="#FFB65C" d="M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 4 0-4-1-6 1-9z"/></svg>' : '<svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="#7FE6F2" d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>';
+          const away = Math.max(0, u.xpAway || 0), pct = Math.max(4, Math.min(100, Math.round(100 * (1 - away / Math.max(1, away + (data.levelXp || 0))))));
+          const copy = el('span', 'cbr-next-copy');
+          copy.append(el('span', 'cbr-next-k', 'Next Unlock'), el('b', 'cbr-next-n', u.name), el('span', 'cbr-next-m', 'Level ' + u.level + ' · ' + fmt(away) + ' XP Away'));
+          const bar = el('span', 'cbr-next-bar'); const fill = el('i'); fill.style.width = pct + '%'; bar.append(fill); copy.append(bar);
+          nu.setAttribute('aria-label', 'Next unlock: ' + u.name + ' at Level ' + u.level + ', ' + fmt(away) + ' XP away');
+          nu.append(art, copy);
+        } } }
     $('[data-rw-total]').textContent = fmt(data.xp);
     $('[data-rw-month]').textContent = fmt(data.monthXp);
     const spins = data.spins || START.spins.map((t) => ({ ...t, unlocked: data.level >= t.minLevel }));

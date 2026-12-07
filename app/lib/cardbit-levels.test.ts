@@ -42,10 +42,10 @@ describe("Cardbit levels", () => {
   });
 
   it("names the next level that unlocks something", () => {
-    expect(nextUnlock(1)).toEqual({ level: 5, name: "Ember Spin", kind: "spin" });
-    expect(nextUnlock(5)).toEqual({ level: 10, name: "Frost Spin", kind: "spin" });
+    expect(nextUnlock(1)).toMatchObject({ level: 5, name: "Ember Spin", kind: "spin" });
+    expect(nextUnlock(5)).toMatchObject({ level: 10, name: "Frost Spin", kind: "spin" });
     expect(nextUnlock(MAX_LEVEL)).toBeNull();
-    expect(levelProgress(40).unlock).toEqual({ level: 5, name: "Ember Spin", kind: "spin", xpAway: 40 });
+    expect(levelProgress(40).unlock).toMatchObject({ level: 5, name: "Ember Spin", kind: "spin", xpAway: 40 });
   });
 
   it("never needs more XP for a level than the Nov 30 2026 curve did, so nobody drops a level", () => {

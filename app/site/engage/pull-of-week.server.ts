@@ -139,3 +139,13 @@ export async function potwRingFor(db: PrismaClient, customerId: string, at = new
   const w = await winnerOf(db, pullWeek(at, 2));
   return w && w.ownerId === customerId ? weekWindow(at).end : null;
 }
+
+/**
+ * The public Pull of the Week shoutout (home page strip + chat card): the winner of the vote that closed most
+ * recently, shown all week (the same week the winner wears the ring). Display name, card and vote count only.
+ */
+export async function potwShoutout(db: PrismaClient, at = new Date()) {
+  const w = await winnerOf(db, pullWeek(at, 2));
+  if (!w) return null;
+  return { id: `potw-${w.week}`, week: w.week, at: weekWindow(at).start.toISOString(), owner: w.owner, name: w.name, setName: w.setName, tier: w.tier, image: w.image, votes: w.votes };
+}

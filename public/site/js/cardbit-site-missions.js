@@ -224,7 +224,10 @@
   // Top-Up Boost, Free Shipments and Collector Rings. Data: /api/missions .milestones (app/site/promos/milestones.server.ts).
   const usd = c => '$' + (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   function msRow(m, act) {
-    const icon = m.ring ? '<img src="/site/img/pass/rings/' + esc(m.ring) + '.svg" alt="" width="44" height="44" loading="lazy" decoding="async">' : '<span class="cbml-glyph cbml-' + esc(m.reward) + '" aria-hidden="true">' + (m.reward === 'bits' ? '+' : m.reward === 'boost' ? '%' : '✉') + '</span>';
+    // Medallion art (Dec 6 2026): public/site/img/rewards/milestones/<reward>-<metal>.svg, made by scripts/site/make-badges.mjs.
+    const metal = m.cents < 10000 ? 'bronze' : m.cents < 25000 ? 'silver' : m.cents < 50000 ? 'gold' : 'holo';
+    const kind = m.ring ? (m.reward === 'bits' ? 'ring-bits' : 'ring') : m.reward;
+    const icon = '<img src="/site/img/rewards/milestones/' + esc(kind) + '-' + metal + '.svg?v=2" alt="" width="64" height="64" loading="lazy" decoding="async">';
     return '<li class="cbml-step' + (act ? ' is-ready' : '') + '"><span class="cbml-icon">' + icon + '</span><div><b>' + esc(usd(m.cents)) + ' Paid</b><span>' + esc(m.title) + '</span></div>' +
       (act ? '<button type="button" class="cb-primary cbml-claim" data-ms-claim="' + m.cents + '">Claim</button>' : '<span class="cbml-lock">Locked</span>') + '</li>';
   }
@@ -283,15 +286,38 @@
       '<div class="cbms-bar cbcg-bar" role="progressbar" aria-label="Community packs opened" aria-valuemin="0" aria-valuemax="' + top + '" aria-valuenow="' + g.opened + '"><span style="width:' + pct + '%"></span></div><ol class="cbcg-goals">' + marks + '</ol>' +
       '<p class="cbr-muted">' + (g.eligible ? 'You’ve Opened ' + fmt(g.yours) + ' Paid Pack' + (g.yours === 1 ? '' : 's') + ' This Week, So You Share Every Goal the Community Reaches.' : 'Open One Paid Pack This Week to Share in Every Goal the Community Reaches.') + '</p></div>';
   }
+  // Pull of the Week (redesign Dec 6 2026, Trevor: "needs a lot of improvement"): last week's winner in a spotlight,
+  // then the nominees as tier-lit cards with a live vote meter, a Leading tag and the viewer's own vote marked.
+  const POTW_BADGE = '/site/img/badges/potw-win.svg';
+  const CROWN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function potwHtml(p) {
     if (!p) return '';
-    const card = (n, vote) => '<li class="cbpw-card' + (p.myVote === n.copyId ? ' is-voted' : '') + '">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" decoding="async" width="146" height="204">' : '<span class="cbpw-ph"></span>') +
-      '<b>' + esc(n.name) + '</b><span>' + esc(n.setName) + '</span><small class="cbpw-tier cbpw-' + esc(String(n.tier).toLowerCase()) + '">' + esc(n.tier) + '</small><span class="cbpw-by">Pulled by ' + esc(n.owner) + '</span>' +
-      (vote ? (n.mine ? '<em>Your Pull</em>' : p.myVote === n.copyId ? '<em>✓ Your Vote · ' + fmt(n.votes) + '</em>' : '<button type="button" class="cb-secondary cbpw-vote" data-potw="' + esc(n.copyId) + '">Vote · ' + fmt(n.votes) + '</button>') : '') + '</li>';
+    const total = p.nominees.reduce((n, x) => n + (x.votes || 0), 0);
+    const top = Math.max(0, ...p.nominees.map(x => x.votes || 0));
+    const tier = t => String(t || '').toLowerCase();
+    const card = n => {
+      const pct = total ? Math.round((n.votes / total) * 100) : 0;
+      const lead = top > 0 && n.votes === top;
+      const act = n.mine ? '<span class="cbpw-state is-mine">Your Pull</span>' : p.myVote === n.copyId ? '<span class="cbpw-state is-voted">' + CHECK + 'Your Vote</span>' :
+        '<button type="button" class="cbpw-vote" data-potw="' + esc(n.copyId) + '" aria-label="Vote for ' + esc(n.name) + ' pulled by ' + esc(n.owner) + '">Vote</button>';
+      return '<li class="cbpw-card t-' + esc(tier(n.tier)) + (p.myVote === n.copyId ? ' is-voted' : '') + (lead ? ' is-lead' : '') + '">' +
+        '<div class="cbpw-art">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" decoding="async" width="180" height="252">' : '<span class="cbpw-ph"></span>') +
+        '<span class="cbpw-tier">' + esc(n.tier) + '</span>' + (lead ? '<span class="cbpw-lead">' + CROWN + 'Leading</span>' : '') + '</div>' +
+        '<div class="cbpw-body"><b class="cbpw-name">' + esc(n.name) + '</b><span class="cbpw-set">' + esc(n.setName) + '</span><span class="cbpw-by">Pulled by <strong>' + esc(n.owner) + '</strong></span>' +
+        '<div class="cbpw-meter" aria-hidden="true"><i style="width:' + Math.max(pct, n.votes ? 4 : 0) + '%"></i></div><span class="cbpw-count">' + fmt(n.votes) + (n.votes === 1 ? ' Vote' : ' Votes') + (total ? ' · ' + pct + '%' : '') + '</span>' + act + '</div></li>';
+    };
     const w = p.winner;
-    return '<div class="cbpw">' + (w ? '<div class="cbpw-win"><p class="cbcg-k">Last Week’s Pull of the Week</p><ul class="cbpw-grid">' + card(w, false) + '</ul><p class="cbr-muted">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : fmt(w.votes) + ' Vote' + (w.votes === 1 ? '' : 's') + '. The Winner Wears the Pull of the Week Ring This Week.') + '</p></div>' : '') +
-      '<p class="cbcg-k">Vote for Last Week’s Best Hit · ' + esc(dayLeft(p.closesAt)) + '</p>' +
-      (p.nominees.length ? '<ul class="cbpw-grid">' + p.nominees.map(n => card(n, true)).join('') + '</ul><p class="cbr-muted">One Vote per Collector; You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' : '<p class="cbr-muted">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
+    const hero = w ? '<div class="cbpw-hero t-' + esc(tier(w.tier)) + '"><div class="cbpw-hero-art">' + (w.image ? '<img src="' + esc(w.image) + '" alt="" loading="lazy" decoding="async" width="150" height="210">' : '') + '</div>' +
+      '<div class="cbpw-hero-copy"><span class="cbpw-hero-k"><img src="' + POTW_BADGE + '" alt="" width="34" height="34">Last Week’s Pull of the Week</span><b>' + esc(w.name) + '</b><span class="cbpw-set">' + esc(w.setName) + ' · ' + esc(w.tier) + '</span>' +
+      '<span class="cbpw-by">Pulled by <strong>' + esc(w.owner) + '</strong> · ' + fmt(w.votes) + (w.votes === 1 ? ' Vote' : ' Votes') + '</span>' +
+      '<span class="cbpw-hero-ring"><img src="/site/img/pass/rings/potw.svg" alt="" width="40" height="40">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : 'Wears the Pull of the Week Ring All Week') + '</span></div></div>' : '';
+    const head = '<div class="cbpw-head"><img src="' + POTW_BADGE + '" alt="" width="56" height="56"><div><b>Vote for Last Week’s Best Hit</b><span>The Top Epic and Legendary Pulls, One per Collector. The Winner Gets the Badge and Wears the Ring for a Week.</span></div>' +
+      '<span class="cbpw-clock">' + CLOCK + esc(dayLeft(p.closesAt)) + '</span></div>';
+    return '<div class="cbpw">' + hero + head +
+      (p.nominees.length ? '<ol class="cbpw-rail">' + p.nominees.map(card).join('') + '</ol><p class="cbr-muted cbpw-fine">One Vote per Collector. You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' :
+        '<p class="cbpw-empty">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
   }
   function renderCommunity(el, note) {
     if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
