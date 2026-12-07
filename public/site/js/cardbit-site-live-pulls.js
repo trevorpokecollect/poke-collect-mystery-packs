@@ -314,7 +314,7 @@
       if (!el) { el = document.createElement('a'); el.className = 'cbx-potw'; el.href = '/rewards#community'; heading.after(el); }
       el.setAttribute('aria-label', 'Pull of the Week: ' + p.name + ', pulled by ' + p.owner + '. See this week\u2019s vote.');
       el.innerHTML = '<span class="cbx-potw-rays" aria-hidden="true"></span><span class="cbx-potw-card"><img src="' + esc(src) + '" alt="" width="52" height="72" loading="lazy"></span>' +
-        '<span class="cbx-potw-copy"><b class="cbx-potw-k"><img src="/site/img/badges/potw-win.svg" alt="" width="20" height="20">Pull of the Week</b>' +
+        '<span class="cbx-potw-copy"><b class="cbx-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="20" height="20">Pull of the Week</b>' +
         '<span class="cbx-potw-n">' + esc(p.name) + '</span><span class="cbx-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span></span>' +
         '<span class="cbx-potw-go">Vote This Week</span>';
     }

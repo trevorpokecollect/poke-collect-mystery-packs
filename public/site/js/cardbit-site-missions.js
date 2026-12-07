@@ -224,10 +224,10 @@
   // Top-Up Boost, Free Shipments and Collector Rings. Data: /api/missions .milestones (app/site/promos/milestones.server.ts).
   const usd = c => '$' + (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   function msRow(m, act) {
-    // Medallion art (Dec 6 2026): public/site/img/rewards/milestones/<reward>-<metal>.svg, made by scripts/site/make-badges.mjs.
+    // Medallion art (Dec 6 2026): public/site/img/rewards/milestones/<reward>-<metal>.webp, ChatGPT art finished by scripts/site/rewards-icons-webp.py.
     const metal = m.cents < 10000 ? 'bronze' : m.cents < 25000 ? 'silver' : m.cents < 50000 ? 'gold' : 'holo';
     const kind = m.ring ? (m.reward === 'bits' ? 'ring-bits' : 'ring') : m.reward;
-    const icon = '<img src="/site/img/rewards/milestones/' + esc(kind) + '-' + metal + '.svg?v=2" alt="" width="64" height="64" loading="lazy" decoding="async">';
+    const icon = '<img src="/site/img/rewards/milestones/' + esc(kind) + '-' + metal + '.webp?v=3" alt="" width="64" height="64" loading="lazy" decoding="async">';
     return '<li class="cbml-step' + (act ? ' is-ready' : '') + '"><span class="cbml-icon">' + icon + '</span><div><b>' + esc(usd(m.cents)) + ' Paid</b><span>' + esc(m.title) + '</span></div>' +
       (act ? '<button type="button" class="cb-primary cbml-claim" data-ms-claim="' + m.cents + '">Claim</button>' : '<span class="cbml-lock">Locked</span>') + '</li>';
   }
@@ -288,7 +288,7 @@
   }
   // Pull of the Week (redesign Dec 6 2026, Trevor: "needs a lot of improvement"): last week's winner in a spotlight,
   // then the nominees as tier-lit cards with a live vote meter, a Leading tag and the viewer's own vote marked.
-  const POTW_BADGE = '/site/img/badges/potw-win.svg';
+  const POTW_BADGE = '/site/img/badges/potw-win.webp';
   const CROWN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
   const CLOCK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   const CHECK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';

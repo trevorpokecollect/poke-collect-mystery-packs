@@ -216,7 +216,7 @@ describe.skipIf(!url)("pre-launch features", () => {
     // periodic claims never show up as badges
     const view = await missionsView(db, me.id);
     expect(view.badges.some((x) => x.id.startsWith("daily"))).toBe(false);
-    expect(view.period.missions).toHaveLength(8);
+    expect(view.period.missions).toHaveLength(10);
   });
 
   it("F2: a want that comes into stock gets one bell notice and one email, not repeats", async () => {

@@ -162,7 +162,7 @@
   // Pull of the Week (Dec 6 2026): last week's winning hit, posted in Everyone at the start of the week it's shown.
   function potwHtml(p) {
     const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
-    return '<li class="cb-chat-pull cb-chat-potw"><div><p class="cb-chat-pull-k"><img src="/site/img/badges/potw-win.svg" alt="" width="18" height="18">Pull of the Week</p>' +
+    return '<li class="cb-chat-pull cb-chat-potw"><div><p class="cb-chat-pull-k"><img src="/site/img/badges/potw-win.webp" alt="" width="18" height="18">Pull of the Week</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.setName || '') + '</p>' +
       '<p class="cb-chat-pull-t">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</p><a class="cb-chat-potw-go" href="/rewards#community">Vote This Week</a></div>' + (img ? '<span class="cb-chat-potw-card">' + img + '</span>' : '') + '</li>';
   }

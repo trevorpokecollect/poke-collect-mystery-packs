@@ -251,9 +251,10 @@
       const u = data.unlock;
       if (nu) { nu.hidden = !(u && u.level); nu.textContent = '';
         if (u && u.level) {
-          const src = u.kind === 'spin' ? spinArt[u.id] : u.kind === 'icon' ? iconUrls[u.id] : '';
+          let src = u.kind === 'spin' ? spinArt[u.id] : u.kind === 'icon' ? iconUrls[u.id] : '';
           const art = el('span', 'cbr-next-art is-' + u.kind);
-          if (src) art.append(img(src, 72, 72)); else art.innerHTML = u.kind === 'saver' ? '<svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="#FFB65C" d="M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 4 0-4-1-6 1-9z"/></svg>' : '<svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="#7FE6F2" d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>';
+          if (!src) src = u.kind === 'saver' ? '/site/img/badges/streak-7.webp' : '/site/img/badges/level-10.webp';
+          art.append(img(src, 72, 72));
           const away = Math.max(0, u.xpAway || 0), pct = Math.max(4, Math.min(100, Math.round(100 * (1 - away / Math.max(1, away + (data.levelXp || 0))))));
           const copy = el('span', 'cbr-next-copy');
           copy.append(el('span', 'cbr-next-k', 'Next Unlock'), el('b', 'cbr-next-n', u.name), el('span', 'cbr-next-m', 'Level ' + u.level + ' · ' + fmt(away) + ' XP Away'));
