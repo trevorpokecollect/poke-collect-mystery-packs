@@ -64,7 +64,22 @@
     function parcelName(p) {
       return 'Parcel · ' + String(p.id).replace(/[^a-z0-9]/gi,'').slice(-6).toUpperCase();
     }
-    const parcelState = p => /* SITE */ p.hold ? (p.hold.until ? 'Ships After ' + new Date(p.hold.until).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Quick Team Check Before Shipping') : ({preparing:'Preparing',in_transit:'In Transit',requested:'Awaiting Tracking', pending:'Awaiting Tracking', shipped:'Shipped', delivered:'Delivered'})[String(p.status).toLowerCase()] || 'Shipment Requested';
+    const parcelState = p => /* SITE */ p.hold ? (p.hold.until ? 'Ships After ' + new Date(p.hold.until).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Quick Team Check Before Shipping') : ({preparing:'Preparing',in_transit:'In Transit',requested:'Awaiting Tracking', pending:'Awaiting Tracking', shipped:'Shipped', delivered:'Delivered',
+      /* SITE: every site shipment status gets its own step name (Dec 6 2026) */ paid:'Packing Your Cards', label_pending:'Packing Your Cards', label_purchased:'Label Created',
+      exception:'Delivery Issue', returned:'Returned to Cardbit', canceled:'Canceled'})[String(p.status).toLowerCase()] || 'Shipment Requested';
+    /* SITE: the line under the step name (Dec 6 2026). Tracking number + the carrier's latest scan once a label exists. */
+    const parcelDate = v => new Date(v).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    function parcelDetail(p) {
+      const st = String(p.status).toLowerCase();
+      if (st === 'canceled') return 'This Shipment Was Canceled. Its Cards Are Back in Your Vault' + (p.feeBits ? ' and the Shipping Cardbits Were Refunded.' : '.');
+      const num = p.tracking?.number ? [p.tracking.company || p.tracking.carrier,'Tracking Number '+p.tracking.number].filter(Boolean).join(' · ') : '';
+      if (!num) return (p.processBy && !p.hold && (st === 'paid' || st === 'label_pending') ? 'We’ll Ship by ' + parcelDate(p.processBy) + '. ' : '') + 'Tracking Will Appear Here When a Carrier Number Is Available.';
+      const note = st === 'label_purchased' ? 'Your Label Is Printed. Tracking Updates Once the Carrier Scans Your Package.'
+        : st === 'delivered' && p.deliveredAt ? 'Delivered ' + parcelDate(p.deliveredAt) + '.'
+        : st === 'exception' ? 'The Carrier Reported a Problem. Check Tracking or Contact Us and We’ll Help.'
+        : st === 'returned' ? 'The Carrier Returned This Package to Cardbit. Contact Us and We’ll Sort It Out.' : '';
+      return [num, p.tracking.detail && st !== 'label_purchased' ? 'Latest Update: ' + p.tracking.detail : '', note].filter(Boolean).join('\n');
+    }
     function cover(p, css = '') {
       return '<div class="cc-pack-art ' + css + '" style="--cc-foil:' + skin(p.id).hue + '"><img src="' + esc(wrapper(p)) +
         '" width="842" height="1520" alt="' + esc(packTitle(p)) + ' wrapper"></div>';
@@ -238,10 +253,11 @@
         const dest = root.CardbitCollectorRules.destinations[p.destination];
         return page(nav('shipments') + bread('shipments','All Shipments') + start(parcelName(p)) +
           '<div class="cc-status">' + icon('ship',26) + '<div><b>' + esc(parcelState(p)) + '</b><p>' +
-          (p.tracking?.number ? esc([p.tracking.company || p.tracking.carrier,'Tracking Number '+p.tracking.number].filter(Boolean).join(' · ')) : 'Tracking Will Appear Here When a Carrier Number Is Available.') + '</p>' +
-          (trackURL(p) ? '<a class="cb-primary cc-track" target="_blank" rel="noopener noreferrer" href="' + esc(trackURL(p)) + '">Track Package</a>' : '') + '</div></div>' +
+          /* SITE */ (root.CardbitStore?.site ? parcelDetail(p).split('\n').map(esc).join('<br>') : p.tracking?.number ? esc([p.tracking.company || p.tracking.carrier,'Tracking Number '+p.tracking.number].filter(Boolean).join(' · ')) : 'Tracking Will Appear Here When a Carrier Number Is Available.') + '</p>' +
+          (trackURL(p) && String(p.status).toLowerCase() !== 'canceled' ? '<a class="cb-primary cc-track" target="_blank" rel="noopener noreferrer" href="' + esc(trackURL(p)) + '">Track Package</a>' : '') + '</div></div>' +
           facts([['Requested',p.at ? date(p.at) : 'Date Unavailable'],['Selected Cards',p.copyIds.length],['Destination',dest?.label || (typeof p.destination==='string' ? p.destination : null)],
-            /* SITE */ ['Shipping',root.CardbitStore?.site ? (p.feeBits ? Number(p.feeBits).toLocaleString('en-US')+' Cardbits' : 'Free') : 'Calculated at Shipping Checkout'],['Parcel Reference',p.earlier ? null : p.id]]) +
+            /* SITE */ ['Shipping',root.CardbitStore?.site ? (p.feeBits ? Number(p.feeBits).toLocaleString('en-US')+' Cardbits' + (String(p.status).toLowerCase() === 'canceled' ? ' (Refunded)' : '') : 'Free') : 'Calculated at Shipping Checkout'],
+            /* SITE */ ['Shipped',p.shippedAt ? date(p.shippedAt) : null],['Delivered',p.deliveredAt ? date(p.deliveredAt) : null],['Parcel Reference',p.earlier ? null : p.id]]) +
           '<div class="cb-actions">' + contact('Cardbit Package ' + (p.tracking?.number || p.id)) + '</div>' +
           '<section class="cb-separated">' + sectionHd('Cards in This Shipment') + tiles(cards) + '</section>');
       }

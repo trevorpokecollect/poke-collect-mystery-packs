@@ -288,7 +288,11 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
         feeBits: s.feeBits,
         feeKind: s.feeKind,
         copyIds: s.items.map((i) => i.copyId),
-        tracking: s.trackingNumber ? { number: s.trackingNumber, url: s.trackingUrl, carrier: s.carrier } : null,
+        // Latest carrier scan ("Out for Delivery…") and the step dates, so Shipments can show each step (Dec 6 2026).
+        tracking: s.trackingNumber ? { number: s.trackingNumber, url: s.trackingUrl, carrier: s.carrier, detail: s.trackingDetail || null } : null,
+        processBy: s.processBy ? s.processBy.toISOString() : null,
+        shippedAt: s.shippedAt ? s.shippedAt.toISOString() : null,
+        deliveredAt: s.deliveredAt ? s.deliveredAt.toISOString() : null,
         hold: (() => { const h = holdView(s); return h ? { kind: h.kind, until: h.until ? h.until.toISOString() : null } : null; })(),
       };
     }),
