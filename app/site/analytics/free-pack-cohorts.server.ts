@@ -68,7 +68,7 @@ export async function freePackCohorts(db: PrismaClient, input: { days?: unknown 
     fc AS (SELECT "customerId" cid, min("createdAt") claimed FROM w GROUP BY 1),
     cl AS (
       SELECT fc.cid, fc.claimed, (c."createdAt" > fc.claimed - interval '2 days') newacct,
-             to_char((fc.claimed AT TIME ZONE 'UTC') AT TIME ZONE ${TZ}, 'YYYY-MM-DD') day
+             to_char((fc.claimed AT TIME ZONE 'UTC') AT TIME ZONE ${TZ}, 'YYYY-MM-DD') AS day
       FROM fc JOIN "SiteCustomer" c ON c.id = fc.cid
       WHERE fc.claimed >= ${start} AND fc.claimed < ${now}
     ),
@@ -86,7 +86,7 @@ export async function freePackCohorts(db: PrismaClient, input: { days?: unknown 
     ),
     pm AS (
       SELECT cl.cid,
-        bool_or(p."createdAt" < cl.claimed) before,
+        bool_or(p."createdAt" < cl.claimed) AS before,
         min(p."createdAt") FILTER (WHERE p."createdAt" >= cl.claimed) first_after,
         coalesce(sum(p.cents) FILTER (WHERE p."createdAt" >= cl.claimed AND p."createdAt" < cl.claimed + interval '7 days'), 0) c7,
         coalesce(sum(p.cents) FILTER (WHERE p."createdAt" >= cl.claimed AND p."createdAt" < cl.claimed + interval '30 days'), 0) c30
@@ -113,7 +113,7 @@ export async function freePackCohorts(db: PrismaClient, input: { days?: unknown 
           WHEN f."sourceName" = 'Google Ads' OR (f.source = 'paid' AND lower(coalesce(f."utmSource", '')) IN ('google', 'youtube')) THEN 'google'
           WHEN f."sourceName" IN ('TikTok Ads', 'TikTok') OR lower(coalesce(f."utmSource", '')) IN ('tiktok', 'tt') THEN 'tiktok'
           ELSE 'free' END source,
-        coalesce(pm.before, false) before,
+        coalesce(pm.before, false) AS before,
         NOT coalesce(pm.before, false) AND pm.first_after < cl.claimed + interval '7 days' p7,
         NOT coalesce(pm.before, false) AND pm.first_after < cl.claimed + interval '30 days' p30,
         CASE WHEN coalesce(pm.before, false) THEN 0 ELSE coalesce(pm.c7, 0) END c7,
@@ -122,7 +122,7 @@ export async function freePackCohorts(db: PrismaClient, input: { days?: unknown 
       FROM cl LEFT JOIN f ON f."customerId" = cl.cid LEFT JOIN pm ON pm.cid = cl.cid
       LEFT JOIN cards ON cards.cid = cl.cid LEFT JOIN bonus ON bonus.cid = cl.cid
     )
-    SELECT day, source, count(*) claimers, count(*) FILTER (WHERE before) before, count(*) FILTER (WHERE p7) p7, count(*) FILTER (WHERE p30) p30,
+    SELECT day, source, count(*) claimers, count(*) FILTER (WHERE before) AS before, count(*) FILTER (WHERE p7) p7, count(*) FILTER (WHERE p30) p30,
       sum(c7) c7, sum(c30) c30, sum(given) given
     FROM m GROUP BY 1, 2`;
 
