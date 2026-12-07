@@ -47,7 +47,10 @@ function sameOrigin(request: Request) {
 /** ChatGPT-made art (Dec 7 2026). Bump ART_V when a file changes. */
 const ART_V = "1";
 const art = (name: string) => `/site/img/holiday/v2/${name}.webp?v=${ART_V}`;
-const ico = (name: string, cls = "hd-ico", size = 64) => `<img class="${cls}" src="${art("icon-" + name)}" alt="" width="${size}" height="${size}" decoding="async">`;
+/** Real brand art where it exists (Trevor, Dec 7 2026): the Cardbits emblem, the Sparks logo and a Pokémon card back. */
+const REAL: Record<string, string> = { coins: "cardbit-bits-card-emblem.png", sparks: "cardbit-sparks.svg", card: "cardbit-card-back-en.webp" };
+const ico = (name: string, cls = "hd-ico", size = 64) =>
+  `<img class="${cls}${name === "card" ? " hd-cb" : ""}" src="${REAL[name] ? assetUrl(REAL[name]) : art("icon-" + name)}" alt="" width="${size}" height="${size}" decoding="async">`;
 /** Door colors → box art. c0 red, c1 green, c2 gold, c3 white, c4 teal. */
 const BOX = ["box-red", "box-green", "box-gold", "box-white", "box-teal"];
 
@@ -55,6 +58,8 @@ const CSS = `
 main{max-width:1100px!important;padding:22px 18px 44px!important}
 .hd-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hd-ico{width:1.35em;height:1.35em;vertical-align:-.3em;flex:none;object-fit:contain}
+img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
+.hd-how img.hd-cb{transform:rotate(-8deg)}
 .hd{--red:#e2394a;--red2:#a3172a;--pine:#1fa36a;--gold:#ffd27a;--gold2:#f0a637;--ink:#f6faf9;--mut:#c3d0d2;--card:#111b1d;--line:#26383b;color:var(--ink)}
 .hd p{line-height:1.5}
 
@@ -88,11 +93,47 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .hd-tree{position:absolute;right:-10px;bottom:22px;width:170px;height:auto;z-index:1;filter:drop-shadow(0 10px 24px rgba(0,0,0,.45))}
 .hd-pile{position:absolute;left:-6px;bottom:20px;width:150px;height:auto;z-index:3;filter:drop-shadow(0 10px 20px rgba(0,0,0,.5))}
 .hd-ground{position:absolute;left:0;right:0;bottom:0;height:48px;z-index:2;background:radial-gradient(60% 120% at 20% 100%,#eef7fb 60%,transparent 61%),radial-gradient(70% 120% at 80% 100%,#e3f0f5 60%,transparent 61%);opacity:.95}
-.hd-snow{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
-.hd-snow i{position:absolute;top:-10px;width:6px;height:6px;border-radius:50%;background:#fff;opacity:.75;animation:hd-fall linear infinite}
-@keyframes hd-fall{to{transform:translateY(380px) translateX(24px);opacity:.1}}
 .hd-float{animation:hd-float 4s ease-in-out infinite}
 @keyframes hd-float{50%{transform:translateY(-6px)}}
+
+/* Grand prize art: a gold gift with real Cardbits emblems rising out of it (Trevor: Cardbits, not coins) */
+.hd-prizeart{position:relative;width:min(300px,80%);aspect-ratio:1;margin:-4px auto 6px}
+.hd-prizeart .bx{position:absolute;left:12%;right:12%;bottom:0;width:76%;height:auto;z-index:2;filter:drop-shadow(0 18px 28px rgba(0,0,0,.5))}
+.hd-prizeart .glow{position:absolute;left:10%;right:10%;top:8%;bottom:30%;border-radius:50%;background:radial-gradient(circle,rgba(120,240,255,.55),rgba(64,87,245,.25) 45%,transparent 70%);z-index:0}
+.hd-prizeart .rays{position:absolute;inset:-12% -12% 18%;border-radius:50%;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(150,240,255,.32) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(closest-side,#000 25%,transparent 100%);mask:radial-gradient(closest-side,#000 25%,transparent 100%);animation:hd-spin 22s linear infinite}
+.hd-prizeart .tk{position:absolute;z-index:1;height:auto;filter:drop-shadow(0 0 14px rgba(63,214,232,.75)) drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.hd-prizeart .t1{width:30%;left:35%;top:2%;animation:hd-tk 3.2s ease-in-out infinite}
+.hd-prizeart .t2{width:22%;left:12%;top:20%;transform:rotate(-16deg);animation:hd-tk2 3.6s .4s ease-in-out infinite}
+.hd-prizeart .t3{width:22%;right:12%;top:18%;transform:rotate(14deg);animation:hd-tk3 3.4s .8s ease-in-out infinite}
+.hd-prizeart .sp{position:absolute;z-index:3;width:16px;height:16px;background:radial-gradient(circle,#fff 0 18%,transparent 20%),conic-gradient(from 45deg,transparent 0 20%,#e8fdff 22% 28%,transparent 30% 45%,#e8fdff 47% 53%,transparent 55% 70%,#e8fdff 72% 78%,transparent 80% 95%,#e8fdff 97%);-webkit-mask:radial-gradient(circle,#000 0 30%,transparent 70%);mask:radial-gradient(circle,#000 0 30%,transparent 70%);animation:hd-sp 2.4s ease-in-out infinite}
+@keyframes hd-tk{50%{transform:translateY(-8px) rotate(3deg)}}
+@keyframes hd-tk2{0%,100%{transform:rotate(-16deg)}50%{transform:translateY(-7px) rotate(-10deg)}}
+@keyframes hd-tk3{0%,100%{transform:rotate(14deg)}50%{transform:translateY(-6px) rotate(8deg)}}
+.hd-big img{width:.62em;height:auto;margin-right:.14em;vertical-align:-.04em;filter:drop-shadow(0 0 12px rgba(63,214,232,.6))}
+
+/* Hero: real snow (canvas) + Latch opening a gift on a 7 s loop */
+.hd-snowfx{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+.hd-act{position:absolute;left:46%;bottom:26px;width:200px;height:240px;transform:translateX(-50%);z-index:2}
+.hd-act .hd-latch{position:absolute;left:50%;bottom:34px;width:150px;transform:translateX(-50%);animation:hl-latch 7s ease-in-out infinite}
+.hd-hgift{position:absolute;left:50%;bottom:0;width:108px;height:108px;margin-left:-54px;z-index:3}
+.hd-hgift>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 8px 12px rgba(0,0,0,.5))}
+.hd-hgift .cl{animation:hl-closed 7s ease-in-out infinite;transform-origin:50% 90%}
+.hd-hgift .op{opacity:0;animation:hl-open 7s ease-in-out infinite}
+.hd-hgift .rays{position:absolute;inset:-70%;border-radius:50%;opacity:0;background:repeating-conic-gradient(from 0deg,rgba(255,222,140,.55) 0 8deg,transparent 8deg 22deg);-webkit-mask:radial-gradient(closest-side,#000 25%,transparent 100%);mask:radial-gradient(closest-side,#000 25%,transparent 100%);animation:hl-rays 7s linear infinite}
+.hd-hgift .fl{position:absolute;inset:-30%;border-radius:50%;opacity:0;background:radial-gradient(circle,#fff,rgba(255,230,160,.8) 35%,transparent 65%);animation:hl-flash 7s ease-out infinite}
+.hd-hgift .pop{position:absolute;left:50%;top:30%;height:auto;opacity:0;filter:drop-shadow(0 0 10px rgba(255,230,160,.8))}
+.hd-hgift .pb{width:46px;margin-left:-23px;animation:hl-popb 7s cubic-bezier(.2,1.2,.4,1) infinite}
+.hd-hgift .pc{width:44px;margin-left:-22px;animation:hl-popc 7s cubic-bezier(.2,1.2,.4,1) infinite}
+@keyframes hl-latch{0%,14%{transform:translateX(-50%) translateY(0)}7%{transform:translateX(-50%) translateY(-4px)}20%,29%{transform:translateX(-50%) translateY(6px) rotate(-3deg) scaleY(.96)}35%{transform:translateX(-50%) translateY(-26px) rotate(2deg) scaleY(1.04)}41%{transform:translateX(-50%) translateY(0) scaleY(.97)}47%,59%,71%{transform:translateX(-50%) translateY(-8px)}53%,65%,77%{transform:translateX(-50%) translateY(0)}100%{transform:translateX(-50%) translateY(0)}}
+@keyframes hl-closed{0%,15%{opacity:1;transform:none}7%{transform:translateY(-3px)}18%{transform:rotate(-6deg)}21%{transform:rotate(6deg)}24%{transform:rotate(-9deg) scale(1.05)}27%{transform:rotate(9deg) scale(1.08)}30%{transform:rotate(-4deg) scale(1.1);opacity:1}32%{transform:scale(1.25);opacity:0}88%{opacity:0;transform:scale(.8)}94%,100%{opacity:1;transform:none}}
+@keyframes hl-open{0%,31%{opacity:0;transform:scale(.7)}35%{opacity:1;transform:scale(1.08)}39%,84%{opacity:1;transform:none}90%,100%{opacity:0;transform:scale(.9)}}
+@keyframes hl-rays{0%,31%{opacity:0;transform:scale(.4) rotate(0)}38%{opacity:1;transform:scale(1) rotate(20deg)}84%{opacity:.9;transform:scale(1) rotate(80deg)}90%,100%{opacity:0;transform:scale(.6) rotate(90deg)}}
+@keyframes hl-flash{0%,30%{opacity:0;transform:scale(.3)}33%{opacity:1;transform:scale(1)}40%,100%{opacity:0;transform:scale(1.6)}}
+@keyframes hl-popb{0%,32%{opacity:0;transform:translate(0,0) scale(.3) rotateY(0)}44%{opacity:1;transform:translate(-80px,-74px) scale(1) rotateY(360deg)}80%{opacity:1;transform:translate(-82px,-80px) scale(1) rotateY(360deg)}88%,100%{opacity:0;transform:translate(-82px,-50px) scale(.6) rotateY(360deg)}}
+@keyframes hl-popc{0%,35%{opacity:0;transform:translate(0,0) scale(.3) rotate(0)}48%{opacity:1;transform:translate(82px,-70px) scale(1) rotate(12deg)}80%{opacity:1;transform:translate(84px,-76px) scale(1) rotate(8deg)}88%,100%{opacity:0;transform:translate(84px,-46px) scale(.6) rotate(8deg)}}
+@media (max-width:860px){.hd-act{left:50%;width:170px;height:200px;bottom:22px}.hd-act .hd-latch{width:118px;bottom:30px}.hd-hgift{width:80px;height:80px;margin-left:-40px}}
+@media (max-width:520px){.hd-act{width:150px;height:176px}.hd-act .hd-latch{width:100px;bottom:26px}.hd-hgift{width:70px;height:70px;margin-left:-35px}.hd-hgift .pb{width:32px;margin-left:-16px}.hd-hgift .pc{width:30px;margin-left:-15px}}
+@media (prefers-reduced-motion:reduce){.hd-act .hd-latch,.hd-hgift *,.hd-prizeart *{animation:none!important}.hd-hgift .cl{opacity:1}}
 
 /* How it works strip */
 .hd-how{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 0;padding:0;list-style:none;counter-reset:how}
@@ -161,7 +202,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .hd-door.xmas .hd-box{aspect-ratio:auto;height:auto;min-height:150px}
 .hd-door.xmas .hd-box>img{max-height:180px}
 .hd-door form{margin:0;width:100%}
-.hd-open{position:relative;overflow:hidden;display:grid;place-items:center;width:100%;min-height:46px;border:0;border-radius:12px;background:linear-gradient(135deg,#ffe49a,#f0a637);box-shadow:0 3px 0 #a8631a,0 8px 18px rgba(240,166,55,.3);color:#2a1606;font:800 1.02rem 'Cardbit Outfit',sans-serif;cursor:pointer;text-decoration:none}
+.hd-open{position:relative;overflow:hidden;white-space:nowrap;display:grid;place-items:center;width:100%;min-height:46px;border:0;border-radius:12px;background:linear-gradient(135deg,#ffe49a,#f0a637);box-shadow:0 3px 0 #a8631a,0 8px 18px rgba(240,166,55,.3);color:#2a1606;font:800 1.02rem 'Cardbit Outfit',sans-serif;cursor:pointer;text-decoration:none}
 .hd-open:hover{filter:brightness(1.07)}.hd-open:active{transform:translateY(2px);box-shadow:0 1px 0 #a8631a}
 .hd-open:after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg);animation:hd-shine 3s ease-in-out infinite}
 @keyframes hd-shine{0%,60%{left:-60%}100%{left:130%}}
@@ -325,7 +366,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
   .hd-ways img{width:42px;height:42px}
 }
 @media (prefers-reduced-motion:reduce){
-  .hd-snow,.hd-box .sp{display:none}
+  .hd-box .sp{display:none}
   .hd-lights li,.hd-door.open .hd-box>img.cl,.hd-door.open .hd-box .rays,.hd-float,.hd-orn.live .ball,.hd-open:after,.hd-reveal .hd-rstage .rays{animation:none!important}
 }
 `;
@@ -334,8 +375,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 const HAT = `<svg class="hat" viewBox="0 0 100 70" aria-hidden="true"><path d="M14 52C22 22 48 6 72 12c10 3 14 14 16 24-8-8-16-10-22-6 4 6 6 14 6 22z" fill="#d62839"/><path d="M60 14c8-2 16 4 20 14" fill="none" stroke="#a3172a" stroke-width="3" opacity=".5"/><rect x="6" y="48" width="74" height="16" rx="8" fill="#f8f8f4"/><circle cx="88" cy="40" r="9" fill="#f8f8f4"/></svg>`;
 const LIGHT_COLORS = ["#ff4d5e", "#ffd27a", "#2fd47f", "#38e6e1", "#ff8a3d"];
 const lights = () => `<div class="hd-lights" aria-hidden="true"><ul>${Array.from({ length: 22 }, (_, i) => `<li style="--c:${LIGHT_COLORS[i % 5]};--d:-${(i * 0.37) % 1.6}s;--y:${8 + Math.round(10 * Math.sin((i / 21) * Math.PI))}px"></li>`).join("")}</ul></div>`;
-const snow = () => `<div class="hd-snow" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-duration:${6 + (i % 5)}s;animation-delay:-${(i * 1.3) % 8}s;transform:scale(${0.5 + (i % 4) * 0.25})"></i>`).join("")}</div>`;
-const latch = () => `<div class="hd-latch hd-float"><img alt="" src="${assetUrl("cardbit-latch-cheer.webp")}" width="170">${HAT}</div>`;
+const latch = () => `<div class="hd-latch"><img alt="" src="${assetUrl("cardbit-latch-cheer.webp")}" width="170">${HAT}</div>`;
 
 /** Reward chips for a door: icon + amount + word, and the Mega entries in gold. */
 const rewardChips = (r: DoorReward) => {
@@ -390,6 +430,17 @@ const shortDeal = (t: string) => t.replace(/^Day \d+: /, "").replace(/ Day$/, ""
 const SCRIPT = `(function(){
 var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 var C=['#ff4d5e','#ffd27a','#2fd47f','#38e6e1','#ffffff','#f0a637'];
+(function snow(){var cv=document.querySelector('.hd-snowfx');if(!cv||!cv.getContext)return;var x=cv.getContext('2d'),host=cv.parentNode,W=0,H=0,F=[],vis=true,raf=0,last=0,t=0;
+  function size(){var dpr=Math.min(2,devicePixelRatio||1),r=host.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);var n=Math.round(Math.min(160,W*H/5200));while(F.length<n)F.push(mk(true));F.length=n}
+  function mk(any){var z=Math.random();return{x:Math.random()*W,y:any?Math.random()*H:-10,z:z,r:.8+z*z*3.6,v:.25+z*1.1,s:Math.random()*6.28,a:.35+z*.6}}
+  function draw(dt){x.clearRect(0,0,W,H);t+=dt;var wind=Math.sin(t*.00025)*.35;for(var i=0;i<F.length;i++){var f=F[i];f.y+=f.v*dt*.06;f.x+=(wind+Math.sin(t*.0012+f.s)*.35*f.z)*dt*.06;if(f.y>H+6){F[i]=mk(false);continue}if(f.x>W+6)f.x=-6;else if(f.x<-6)f.x=W+6;
+    if(f.r>2.6){var g=x.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r*1.6);g.addColorStop(0,'rgba(255,255,255,'+f.a+')');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(f.x,f.y,f.r*1.6,0,6.283);x.fill()}else{x.fillStyle='rgba(255,255,255,'+f.a+')';x.beginPath();x.arc(f.x,f.y,f.r,0,6.283);x.fill()}}}
+  function loop(now){raf=0;if(!vis||document.hidden)return;var dt=last?Math.min(50,now-last):16;last=now;draw(dt);raf=requestAnimationFrame(loop)}
+  function go(){if(!raf&&vis&&!document.hidden){last=0;raf=requestAnimationFrame(loop)}}
+  size();addEventListener('resize',size);
+  if(rm){draw(0);return}
+  if('IntersectionObserver'in window)new IntersectionObserver(function(e){vis=e[0].isIntersecting;go()}).observe(host);
+  document.addEventListener('visibilitychange',go);go()})();
 document.addEventListener('submit',function(e){
   var f=e.target;if(!f.classList||!f.classList.contains('hd-open-f'))return;
   var b=f.querySelector('button');if(b&&b.disabled){e.preventDefault();return}
@@ -489,9 +540,9 @@ async function render(request: Request, err?: string, status = 200) {
     <h2 id="hd-mega">${ico("trophy")} Christmas Eve Mega Giveaway</h2>
     <p class="hd-sub">${mega.prizes.length} winners share ${num(total)} Cardbits. No purchase necessary.</p>
     <div class="hd-mega">
-      <div class="prize"><img src="${art("mega-prize")}" alt="" width="480" height="480" decoding="async">
+      <div class="prize"><div class="hd-prizeart" aria-hidden="true"><span class="rays"></span><span class="glow"></span><img class="bx" src="${art("box-gold")}" alt="" width="320" height="320"><img class="tk t1" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="tk t2" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="tk t3" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><i class="sp" style="left:14%;top:22%"></i><i class="sp" style="right:12%;top:12%;animation-delay:.8s"></i><i class="sp" style="right:22%;top:48%;animation-delay:1.5s"></i></div>
         <span class="when">${ico("calendar")} Drawing Thu, Dec 24 · 8 PM CT</span>
-        <p class="hd-big">${num(mega.prizes[0] ?? 0)}</p><span>Cardbits Grand Prize</span>
+        <p class="hd-big"><img src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="60" height="70">${num(mega.prizes[0] ?? 0)}</p><span>Cardbits Grand Prize</span>
         ${mega.prizes.length > 1 ? `<p class="hd-plus">+ <b>${mega.prizes.length - 1} more prizes</b> of ${num(mega.prizes[1])} Cardbits</p>` : ""}
       </div>
       <div><h3 style="font:800 1.15rem 'Cardbit Outfit',sans-serif;margin:0 0 10px">How to Get Entries</h3>
@@ -499,7 +550,6 @@ async function render(request: Request, err?: string, status = 200) {
           <li class="top">${ico("gift", "", 128)}<div><b>Open Advent Doors</b><span>Every door Dec 7–24 plus the Bonus Door. Christmas Eve's door gives ${num(perDoor + L.eve.entries)}.</span></div><em>+${perDoor}<small>per door</small></em></li>
           <li>${ico("coins", "", 128)}<div><b>Top Up Cardbits</b><span>Paid Cardbits only, not bonuses.</span></div><em>+1<small>per 100</small></em></li>
           <li>${ico("tree", "", 128)}<div><b>12 Days Deal Days</b><span>Watch for bonus-entry deals Dec 14–25.</span></div><em>Bonus</em></li>
-          <li>${ico("mail", "", 128)}<div><b>Free by Mail</b><span>One postcard a day, received by Dec 22. See Fine Print.</span></div><em>+${MEGA_MAIL_IN_ENTRIES}<small>per card</small></em></li>
         </ul>
       </div>
     </div>
@@ -521,10 +571,10 @@ async function render(request: Request, err?: string, status = 200) {
       "Holiday Event",
       `<style>${CSS}</style><div class="hd">
       ${lights()}
-      <div class="hd-hero">${snow()}
+      <div class="hd-hero"><canvas class="hd-snowfx" aria-hidden="true"></canvas>
         <div class="txt"><span class="hd-kick">${ico("calendar")} Dec 7–25</span><h1>Latch's <em>Holiday</em> Countdown</h1><p class="hd-lead">Open a gift every day until Christmas.${mega.on ? ` Every door also adds <b>${perDoor} entries</b> to the Mega Giveaway.` : ""}</p>
           <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} Days to Christmas` : "Happy Holidays!"}</a><a href="#advent">${ico("gift")} Advent</a><a href="#twelve">${ico("tree")} 12 Days</a><a href="#mega">${ico("trophy")} Mega Giveaway</a></div></div>
-        <div class="hd-stage" aria-hidden="true"><img class="hd-tree" src="${art("tree-big")}" alt="" width="384" height="384">${latch()}<img class="hd-pile" src="${art("gift-pile")}" alt="" width="256" height="256"></div>
+        <div class="hd-stage" aria-hidden="true"><img class="hd-tree" src="${art("tree-big")}" alt="" width="384" height="384"><div class="hd-act">${latch()}<div class="hd-hgift"><span class="rays"></span><span class="fl"></span><img class="cl" src="${art("box-red")}" alt="" width="320" height="320"><img class="op" src="${art("box-open")}" alt="" width="320" height="320"><img class="pop pb" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="pop pc hd-cb" src="${assetUrl("cardbit-card-back-en.webp")}" alt="" width="120" height="167"></div></div><img class="hd-pile" src="${art("gift-pile")}" alt="" width="256" height="256"></div>
         <div class="hd-ground"></div>
       </div>
       ${how}
