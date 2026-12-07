@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import { catalogMarketNow, marketChartHistory } from "./market-chart.server";
+import { catalogMarketNow, marketChartHistory, printingConditions } from "./market-chart.server";
+import { conditionShare, scaleHistory } from "./condition-market";
 import { marketApproved } from "./market.server";
 
 type MarketRow = { key: string; day: string; cents: number };
@@ -7,10 +8,11 @@ export type VaultSeries = Record<string, [string, number][]>;
 let market: PrismaClient | undefined;
 
 // TCGplayer Market (and Card Broker Market's history) is per printing, not per condition, so every held condition
-// (NM, LP, MP, HP, DMG; played cards are in packs since Nov 30) is matched to its printing's market.
+// (NM, LP, MP, HP, DMG; played cards are in packs since Nov 30) is matched to its printing's market, then scaled to
+// the held condition (condition-market.ts, Trevor 2026-12-07).
 export function marketPrintings(keys: string[]) {
   return [...new Set(keys)].flatMap((key) => {
-    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|[^|]+$/.exec(key);
+    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|([^|]+)$/.exec(key);
     if (!match || Number(match[1]) > 2147483647 || Number(match[1]) < 1)
       return [];
     return [
@@ -19,6 +21,7 @@ export function marketPrintings(keys: string[]) {
         product: Number(match[1]),
         game: match[2] === "en" ? "pokemon" : "pokemon-japan",
         finish: match[3],
+        condition: match[4],
       },
     ];
   });
@@ -33,6 +36,25 @@ export async function vaultMarketHistory(
     return null;
   const wanted = marketPrintings(keys);
   if (!wanted.length) return {};
+  const printings = wanted.map(({ condition: _, ...p }) => p);
+  const history = await printingHistory(printings);
+  if (!history) return null;
+  // Each held condition's share of its printing's market (Near Mint copies keep the full market).
+  const result: VaultSeries = {};
+  await Promise.all(
+    wanted.map(async ({ condition, ...p }) => {
+      const points = history[p.key];
+      if (!points?.length) return;
+      const share = /^near mint$/i.test(condition) ? 1 : conditionShare(condition, p.game, await printingConditions(p));
+      result[p.key] = scaleHistory(points, share);
+    }),
+  );
+  return result;
+}
+
+type Printing = Omit<ReturnType<typeof marketPrintings>[number], "condition">;
+
+async function printingHistory(wanted: Printing[]): Promise<VaultSeries | null> {
   if (!process.env.CARDBIT_MARKET_DATABASE_URL) return marketChartHistory(wanted);
   try {
     if (!market) {

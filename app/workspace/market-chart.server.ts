@@ -1,5 +1,6 @@
 import { UNSAFE_decodeViaTurboStream as decode } from "react-router";
 import { site } from "./sources.server";
+import type { ConditionRow } from "./condition-market";
 
 type Printing = { key: string; product: number; game: string; finish: string };
 type Prices = [string, number][];
@@ -13,6 +14,8 @@ type CatalogCard = {
   set: { name: string } | null;
   // Present when the Site API key has market:read: the catalog's current TCG API market for this printing.
   market?: { market: string | null; fetchedAt: string | null } | null;
+  // Present when Card Broker sends its stored TCGplayer listing summary per condition (market:read, English cards).
+  conditions?: ConditionRow[] | null;
 };
 type ChartData = {
   card: { id: string; game: string; printing: string };
@@ -104,8 +107,31 @@ export async function japaneseSetMarkets(names: Set<string>) {
   return prices;
 }
 
+const cards = new Map<string, { expires: number; data: Promise<CatalogCard | null> }>();
+// One catalog read per printing an hour, shared by the chart, the catalog fallback and the condition shares.
+function catalogCard(p: Printing) {
+  const id = [p.product, p.game, p.finish].join("|");
+  const item = cards.get(id);
+  if (item && item.expires > Date.now()) return item.data;
+  if (cards.size >= 4096) cards.delete(cards.keys().next().value!);
+  const data = readCatalogCard(p);
+  cards.set(id, { expires: Date.now() + 3600000, data });
+  data.catch(() => cards.get(id)?.data === data && cards.delete(id));
+  return data;
+}
+
+/** Card Broker's per-condition listing summary for this printing (empty when it sends none, e.g. Japanese cards). */
+export async function printingConditions(p: Printing): Promise<ConditionRow[]> {
+  try {
+    const rows = (await catalogCard(p))?.conditions;
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
 // The one Site API catalog row for this exact product, game and printing, or null when missing or ambiguous.
-async function catalogCard(p: Printing) {
+async function readCatalogCard(p: Printing) {
   const params = new URLSearchParams({
     game: p.game,
     tcgplayerId: String(p.product),
