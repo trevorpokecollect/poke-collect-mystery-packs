@@ -7,6 +7,7 @@ import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { listNotices, markNoticesRead } from "../site/engage/notices.server";
 import { ensureSellBackNotice } from "../site/store/sellback-bonus";
+import { ensureAdventNotice } from "../site/promos/holiday.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -14,6 +15,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ unread: 0, notices: [], signedIn: false });
   await ensureSellBackNotice(db, customer.id).catch((e) => console.error("[sbb] notice", e)); // Sell Back Bonus offer (Dec 6 2026)
+  await ensureAdventNotice(db, customer.id).catch((e) => console.error("[advent] notice", e)); // daily door bell (Dec 7 2026)
   return json({ ...(await listNotices(db, customer.id, 30)), signedIn: true });
 }
 

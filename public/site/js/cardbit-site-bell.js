@@ -105,7 +105,7 @@
       const d = await r.json(); friendReqs = (d.friends && d.friends.incoming && d.friends.incoming.length) || 0; render();
     } catch (e) { /* social off or offline */ }
   }
-  const KIND_ICON = { friend: '👋', trade: '⇄',  want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡', offer: '🎁' };
+  const KIND_ICON = { friend: '👋', trade: '⇄',  want: '♥', shipment: '📦', mission: '★', referral: '🤝', event: '⚡', sellback: '↺', spin: '🎡', offer: '🎁', advent: '🎄' };
 
   function ago(iso) {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
