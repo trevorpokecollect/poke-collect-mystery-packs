@@ -509,7 +509,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     S.ctrl = ctrl; S.loading = false;
     if (!ctrl) S.wallets = S.wallets || [];
     // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
-    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; sheetStep('wallets', 'timeout'); render(); } }, WALLET_WAIT_MS);
+    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, WALLET_WAIT_MS);
     render();
     if (!matched()) queueUpdate(0);
   }

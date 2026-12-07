@@ -146,7 +146,9 @@
     // Wallet buttons Stripe confirms for this device, stacked: Apple Pay (Safari/iOS), Google Pay (Chrome/Android), Link (Trevor, Dec 6 2026).
     const exp = sdk.createExpressCheckoutElement({
       buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
-      layout: { maxColumns: 1, maxRows: 3, overflow: 'never' },
+      // Never maxRows together with overflow 'never': Stripe then silently never draws the buttons or fires 'ready', so after the sheet went
+      // live (Dec 6 1:09 PM CT) until this fix no one saw Apple Pay / Google Pay / Link and everyone waited out WALLET_WAIT_MS (checked live Dec 7 2026).
+      layout: { maxColumns: 1, maxRows: 3 },
       paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' },
     });
     exp.on('ready', e => {
