@@ -9,6 +9,8 @@
 // Engines: app/site/promos/holiday.server.ts, app/site/engage/events.server.ts. 404 unless CARDBIT_SITE=on.
 import { spinLockOn, unlocked } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { createHash } from "node:crypto";
+import heroSource from "../../public/site/js/cardbit-holiday-hero.js?raw";
 import db from "../db.server";
 import { clientIp, currentCustomer } from "../site/core/auth.server";
 import { takeToken } from "../site/core/guard.server";
@@ -45,6 +47,7 @@ function sameOrigin(request: Request) {
 }
 
 /** ChatGPT-made art (Dec 7 2026). Bump ART_V when a file changes. */
+const HERO_V = createHash("sha256").update(heroSource).digest("hex").slice(0, 10);
 const ART_V = "1";
 const art = (name: string) => `/site/img/holiday/v2/${name}.webp?v=${ART_V}`;
 /** Real brand art where it exists (Trevor, Dec 7 2026): the Cardbits emblem, the Sparks logo and a Pokémon card back. */
@@ -112,6 +115,8 @@ img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
 .hd-big img{width:.62em;height:auto;margin-right:.14em;vertical-align:-.04em;filter:drop-shadow(0 0 12px rgba(63,214,232,.6))}
 
 /* Hero: real snow (canvas) + Latch opening a gift on a 7 s loop */
+.hd-herofx{position:absolute;left:-12%;width:124%;top:-90px;height:calc(100% + 90px);z-index:2;pointer-events:none}
+.hd-stage.hd-live .hd-act{display:none}
 .hd-snowfx{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
 .hd-act{position:absolute;left:46%;bottom:26px;width:200px;height:240px;transform:translateX(-50%);z-index:2}
 .hd-act .hd-latch{position:absolute;left:50%;bottom:34px;width:150px;transform:translateX(-50%);animation:hl-latch 7s ease-in-out infinite}
@@ -325,7 +330,8 @@ img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
 @media (max-width:860px){
   .hd-hero{grid-template-columns:1fr;padding:24px 18px 0;min-height:0}
   .hd-hero .txt{padding-bottom:0}
-  .hd-stage{min-height:200px}
+  .hd-stage{min-height:250px}
+  .hd-herofx{top:-24px;height:calc(100% + 24px)}
   .hd-latch{width:124px;bottom:24px;left:50%}
   .hd-tree{width:120px;right:0}
   .hd-pile{width:110px}
@@ -347,7 +353,7 @@ img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
   .hd-hero h1{font-size:2.1rem}
   .hd-lead{font-size:1.02rem}
   .hd-count{gap:6px}.hd-count a{min-height:40px;padding:7px 11px;font-size:.88rem}
-  .hd-stage{min-height:176px}
+  .hd-stage{min-height:240px}
   .hd-latch{width:104px}
   .hd-tree{width:100px}
   .hd-pile{width:92px}
@@ -432,7 +438,7 @@ var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 var C=['#ff4d5e','#ffd27a','#2fd47f','#38e6e1','#ffffff','#f0a637'];
 (function snow(){var cv=document.querySelector('.hd-snowfx');if(!cv||!cv.getContext)return;var x=cv.getContext('2d'),host=cv.parentNode,W=0,H=0,F=[],vis=true,raf=0,last=0,t=0;
   function size(){var dpr=Math.min(2,devicePixelRatio||1),r=host.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);var n=Math.round(Math.min(160,W*H/5200));while(F.length<n)F.push(mk(true));F.length=n}
-  function mk(any){var z=Math.random();return{x:Math.random()*W,y:any?Math.random()*H:-10,z:z,r:.8+z*z*3.6,v:.25+z*1.1,s:Math.random()*6.28,a:.35+z*.6}}
+  function mk(any){var l=Math.random(),z=l<.55?Math.random()*.35:l<.93?.35+Math.random()*.45:1+Math.random()*.6;return{x:Math.random()*W,y:any?Math.random()*H:-12,z:z,r:z>1?5+(z-1)*9:.8+z*z*3.6,v:.25+z*1.1,s:Math.random()*6.28,a:z>1?.2:.3+z*.6}}
   function draw(dt){x.clearRect(0,0,W,H);t+=dt;var wind=Math.sin(t*.00025)*.35;for(var i=0;i<F.length;i++){var f=F[i];f.y+=f.v*dt*.06;f.x+=(wind+Math.sin(t*.0012+f.s)*.35*f.z)*dt*.06;if(f.y>H+6){F[i]=mk(false);continue}if(f.x>W+6)f.x=-6;else if(f.x<-6)f.x=W+6;
     if(f.r>2.6){var g=x.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r*1.6);g.addColorStop(0,'rgba(255,255,255,'+f.a+')');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(f.x,f.y,f.r*1.6,0,6.283);x.fill()}else{x.fillStyle='rgba(255,255,255,'+f.a+')';x.beginPath();x.arc(f.x,f.y,f.r,0,6.283);x.fill()}}}
   function loop(now){raf=0;if(!vis||document.hidden)return;var dt=last?Math.min(50,now-last):16;last=now;draw(dt);raf=requestAnimationFrame(loop)}
@@ -482,6 +488,14 @@ async function render(request: Request, err?: string, status = 200) {
   const xmas = Date.UTC(2026, 11, 25, 6);
   const daysLeft = Math.max(0, Math.ceil((xmas - now.getTime()) / 86_400_000));
   const fromDoors = mega.byKind.advent ?? 0;
+  // Hero scene: today's door number on the gift and the entries it adds (Dec 24 gives more). Central time, CST in December.
+  const ctDay = new Date(now.getTime() - 6 * 3_600_000).toISOString().slice(0, 10);
+  const todayDoor = advent.doors.find((d) => d.day === ctDay);
+  const hero = JSON.stringify({
+    rig: assetUrl("cardbit-latch-rig-cut.webp"), box: art("box-red"), lid: art("gift-lid"), base: art("gift-base"),
+    bits: assetUrl("cardbit-bits-card-emblem.png"), sparks: assetUrl("cardbit-sparks.svg"), card: assetUrl("cardbit-card-back-en.webp"), ticket: art("icon-ticket"),
+    door: todayDoor?.door ?? 0, entries: mega.on ? (todayDoor?.reward.entries ?? perDoor) : 0,
+  });
 
   const need = Math.max(0, ADVENT_CARD_MIN_DOORS - advent.opened);
   const prog = customer
@@ -574,7 +588,7 @@ async function render(request: Request, err?: string, status = 200) {
       <div class="hd-hero"><canvas class="hd-snowfx" aria-hidden="true"></canvas>
         <div class="txt"><span class="hd-kick">${ico("calendar")} Dec 7–25</span><h1>Latch's <em>Holiday</em> Countdown</h1><p class="hd-lead">Open a gift every day until Christmas.${mega.on ? ` Every door also adds <b>${perDoor} entries</b> to the Mega Giveaway.` : ""}</p>
           <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} Days to Christmas` : "Happy Holidays!"}</a><a href="#advent">${ico("gift")} Advent</a><a href="#twelve">${ico("tree")} 12 Days</a><a href="#mega">${ico("trophy")} Mega Giveaway</a></div></div>
-        <div class="hd-stage" aria-hidden="true"><img class="hd-tree" src="${art("tree-big")}" alt="" width="384" height="384"><div class="hd-act">${latch()}<div class="hd-hgift"><span class="rays"></span><span class="fl"></span><img class="cl" src="${art("box-red")}" alt="" width="320" height="320"><img class="op" src="${art("box-open")}" alt="" width="320" height="320"><img class="pop pb" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="pop pc hd-cb" src="${assetUrl("cardbit-card-back-en.webp")}" alt="" width="120" height="167"></div></div><img class="hd-pile" src="${art("gift-pile")}" alt="" width="256" height="256"></div>
+        <div class="hd-stage" aria-hidden="true" data-hero="${esc(hero)}"><img class="hd-tree" src="${art("tree-big")}" alt="" width="384" height="384"><div class="hd-act">${latch()}<div class="hd-hgift"><span class="rays"></span><span class="fl"></span><img class="cl" src="${art("box-red")}" alt="" width="320" height="320"><img class="op" src="${art("box-open")}" alt="" width="320" height="320"><img class="pop pb" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="pop pc hd-cb" src="${assetUrl("cardbit-card-back-en.webp")}" alt="" width="120" height="167"></div></div><img class="hd-pile" src="${art("gift-pile")}" alt="" width="256" height="256"></div>
         <div class="hd-ground"></div>
       </div>
       ${how}
@@ -588,7 +602,7 @@ async function render(request: Request, err?: string, status = 200) {
         <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Cool-off and self-exclusion pause doors. Staff can't win.</li>
         ${mega.commitment ? `<li>Mega drawing commitment (SHA-256 of the secret seed, shown before the drawing): <span class="hd-hash">${esc(mega.commitment)}</span></li>` : ""}
         <li><a href="/official-rules#advent">Official Rules</a> · <a href="/help">How It Works</a> · <a href="/policies">Policies</a></li>
-      </ul></details>${reveal}</div><script>${SCRIPT}</script>`,
+      </ul></details>${reveal}</div><script>${SCRIPT}</script><script src="/site/js/cardbit-holiday-hero.js?v=${HERO_V}" defer></script>`,
       siteChromeHead() + appNavTags() + passTag(),
       { chrome: siteHeader("holiday"), footer: siteFooter() + walletScript },
     ),
