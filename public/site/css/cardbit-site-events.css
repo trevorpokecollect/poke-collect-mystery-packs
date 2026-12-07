@@ -64,6 +64,8 @@
 .cbe-hol .cbe-ent { flex:none; padding:5px 10px; border-radius:99px; background:rgba(0,0,0,.28); border:1px solid rgba(255,224,143,.55); color:#fff; font:800 12.5px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; white-space:nowrap; }
 .cbe-hol .cbe-time { flex:none; color:#fff; }
 .cbe-hol .cbe-go { position:relative; overflow:hidden; flex:none; margin-left:auto; padding:8px 14px; border-radius:10px; color:#2a1606; background:linear-gradient(135deg,#ffe49a,#ffb93f); box-shadow:0 2px 0 #a8631a,0 4px 14px rgba(0,0,0,.35); font:800 14px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; white-space:nowrap; }
+/* The storefront's #cardbit-store a { color:inherit } outranks the class rule and turned the label white on gold (Trevor, Dec 7). */
+#cardbit-store .cbe-hol .cbe-go, .cbe-bar.cbe-hol a.cbe-go { color:#2a1606; }
 .cbe-hol .cbe-go:hover { filter:brightness(1.06); }
 .cbe-hol .cbe-go:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .cbe-hol .cbe-time + .cbe-go, .cbe-hol .cbe-ent + .cbe-go { margin-left:0; }
