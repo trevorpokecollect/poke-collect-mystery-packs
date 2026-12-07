@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packingSlipHtml, slipLocation, slipOrderNumber } from "./packing-slip";
+import { packingSlipHtml, slipLocation, slipOrderNumber, splitTitle } from "./packing-slip";
 
 const base = {
   id: "cmiv8x2k10000abcd9f3k7q2p", customerId: "c", status: "LABEL_PURCHASED", toName: "Jordan <Rivera>", toEmail: null,
@@ -18,6 +18,14 @@ describe("packing slip", () => {
     expect(slipLocation(10032, 4)).toBe("B1-R2-S2-C4");
     expect(slipLocation(null, null)).toBe("—");
     expect(slipOrderNumber(base.id)).toBe("CB-9F3K7Q2P");
+  });
+
+  it("splits card names from number and finish", () => {
+    expect(splitTitle("Dhelmise - 091/084 - Holofoil (ME05: Pitch Black)")).toEqual({ name: "Dhelmise", detail: "091/084 · Holofoil (ME05: Pitch Black)" });
+    expect(splitTitle("Surfing Pikachu V 008/025 - Holofoil (Celebrations)")).toEqual({ name: "Surfing Pikachu V", detail: "008/025 · Holofoil (Celebrations)" });
+    expect(splitTitle("Rapid Strike Style Mustard TG27/TG30 - Holofoil")).toEqual({ name: "Rapid Strike Style Mustard", detail: "TG27/TG30 · Holofoil" });
+    expect(splitTitle("Delcatty 5/109 - Holofoil")).toEqual({ name: "Delcatty", detail: "5/109 · Holofoil" });
+    expect(splitTitle("Mew")).toEqual({ name: "Mew", detail: "" });
   });
 
   it("lists cards in pick order, escapes customer text and shows the real fee", () => {

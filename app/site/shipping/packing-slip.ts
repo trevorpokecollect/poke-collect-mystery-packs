@@ -48,9 +48,17 @@ function feeText(s: SiteShipment) {
 }
 
 /** "Charizard ex - 199/165 - Holofoil" → name + detail line. */
-function splitTitle(title: string) {
+export function splitTitle(title: string) {
   const parts = title.split(" - ");
-  return { name: parts[0] ?? title, detail: parts.slice(1).join(" · ") };
+  let name = parts[0] ?? title;
+  const rest = parts.slice(1);
+  // Some titles carry the number on the name ("Surfing Pikachu V 008/025 - Holofoil (Celebrations)").
+  const num = /^(.*\S)\s+([A-Z]{0,4}\d+[A-Za-z]?\/[A-Z]{0,4}\d+)$/.exec(name);
+  if (num) {
+    name = num[1];
+    rest.unshift(num[2]);
+  }
+  return { name, detail: rest.join(" · ") };
 }
 
 export function packingSlipHtml(s: SiteShipment & { items: SiteShipmentItem[] }, now = new Date()) {
