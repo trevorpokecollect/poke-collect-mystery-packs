@@ -848,7 +848,7 @@ describe.skipIf(!url)("verified restocks", () => {
       expect(await db.siteRestock.count({ where: { note: "Fresh Shuffle" } })).toBe(0);
       const done = await rotatePools(db, "t", true);
       expect(done.applied).toBe(true);
-      expect(done.versions.map((v) => v.packId).sort()).toEqual(["cobalt", "gold"]);
+      expect(("versions" in done ? done.versions : []).map((v) => v.packId).sort()).toEqual(["cobalt", "gold"]);
       const after = await db.siteCopy.findMany({ where: { status: "POOLED" } });
       expect(after).toHaveLength(40);
       for (const id of ["cobalt", "gold"]) {
