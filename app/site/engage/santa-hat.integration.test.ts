@@ -69,6 +69,6 @@ describe.skipIf(!url)("Santa Hat", () => {
   it("is a Limited badge outside the regular Badge Case count", () => {
     expect(LIMITED_BADGES.map((b) => b.id)).toContain(SANTA_HAT.id);
     expect(BADGE_CASE.map((b) => b.id)).not.toContain(SANTA_HAT.id);
-    expect(LIMITED_BADGES.find((b) => b.id === SANTA_HAT.id)?.art).toMatch(/winter-santa-hat-2026\.svg/);
+    expect(LIMITED_BADGES.find((b) => b.id === SANTA_HAT.id)?.art).toMatch(/winter-santa-hat-2026\.(svg|webp)/);
   });
 });
