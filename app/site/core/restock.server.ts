@@ -1625,9 +1625,13 @@ let timer: ReturnType<typeof setInterval> | undefined;
 export function startAutoRestockClock(db: PrismaClient) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_AUTO_RESTOCK === "off") return;
   const tick = () => {
-    void runAutoRestock(db).catch(() => console.error("Cardbit auto restock will retry."));
-    // Scheduled Fresh Shuffle (Dec 7 2026), off unless staff switch it on. Lazy import: rotation imports this module.
-    void import("./rotation.server").then((m) => m.maybeRotate(db)).catch(() => console.error("Cardbit Fresh Shuffle will retry."));
+    // Scheduled Fresh Shuffle (Dec 7 2026), off unless staff switch it on, runs after this tick's restock so it never
+    // sees that restock's staged cards (which would make it skip every pack). Lazy import: rotation imports this module.
+    void runAutoRestock(db)
+      .catch(() => console.error("Cardbit auto restock will retry."))
+      .then(() => import("./rotation.server"))
+      .then((m) => m.maybeRotate(db))
+      .catch(() => console.error("Cardbit Fresh Shuffle will retry."));
   };
   timer = setInterval(tick, 60_000);
   timer.unref();

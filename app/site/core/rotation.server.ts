@@ -441,7 +441,7 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
   // A pack with cards staged by staff is mid-restock: leave it alone.
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: packs.map((p) => p.id) } }, select: { id: true, packId: true } });
   const busy = new Set<string>();
-  for (const r of open) if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
+  for (const r of open) if (await db.siteCopy.count({ where: { restockId: r.id, status: { in: [...UNPOOLED_STATUSES, "POOLED"] } } })) busy.add(r.packId);
   const pooledRows = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, ownerId: null } });
   const listedBefore = new Date(now.getTime() - DRAFT_HOLD_MIN * 60_000);
   const freeRows = await db.siteCopy.findMany({
@@ -617,6 +617,8 @@ export async function maybeRotate(db: PrismaClient, now = new Date()) {
     return await rotatePools(db, AUTO_ACTOR, true, now);
   } catch (e) {
     console.error(`[fresh-shuffle] scheduled run failed: ${e instanceof Error ? e.message : String(e)}`);
+    // Give the claim back so the next minute in the same hour can try again (e.g. a restock was mid-publish).
+    await db.appValue.deleteMany({ where: { key: CLAIM_KEY } }).catch(() => undefined);
     return null;
   }
 }
