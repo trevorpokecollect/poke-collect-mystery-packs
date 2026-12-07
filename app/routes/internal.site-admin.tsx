@@ -23,7 +23,7 @@
 // POST {op:"whatnot-claims", view:"pending"|"approved"|"denied"|"all", q?}    → Whatnot Welcome Bonus queue + counts
 // POST {op:"whatnot-approve", id}                                            → credits the bonus once {status, bits, ledgerId}
 // POST {op:"whatnot-deny", id, reason}                                       → {status:"DENIED"} (reason shown to the collector)
-// POST {op:"whatnot-suggest", id, verdict, reason?, notes?}                 → pre-check advice on a waiting claim (no status change)
+// POST {op:"whatnot-suggest", id, verdict|kind, reason?, notes?|body?}     → (Card Broker forwards kind/body) pre-check advice on a waiting claim (no status change)
 // POST {op:"whatnot-bill"}                                                   → every approved claim (Central day/month) for the Poke-Collect bill
 // POST {op:"holiday"}                                                        → holiday switches, Advent stats, Mega Giveaway stats, 12 Days deals
 // POST {op:"holiday-set", advent?, mega?, level?}                            → saves the switches (level locks after the first claim)
@@ -118,7 +118,7 @@ export async function action({ request }: ActionFunctionArgs) {
       case "whatnot-deny":
         return ok(await denyClaim(db, actor, { id: b.id, reason: b.reason }));
       case "whatnot-suggest":
-        return ok(await suggestClaim(db, actor, { id: b.id, verdict: b.verdict, reason: b.reason, notes: b.notes }));
+        return ok(await suggestClaim(db, actor, { id: b.id, verdict: b.verdict ?? b.kind, reason: b.reason, notes: b.notes ?? b.body }));
       case "whatnot-bill":
         return ok(await billClaims(db));
       case "holiday":
