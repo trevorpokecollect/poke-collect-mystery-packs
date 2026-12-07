@@ -347,3 +347,103 @@ html.cbr-lock-scroll{overflow:hidden}
 .cbr-tree-list li.is-on { opacity:1; }
 .cbr-tree-list li:not(.is-on) img { filter:grayscale(1); }
 @media (max-width: 640px) { .cbr-tree-body { grid-template-columns:1fr; } .cbr-tree-wrap { max-width:260px; margin:0 auto; width:100%; } }
+
+/* ---------- Daily Spin overhaul (Dec 7 2026, Trevor: spins should look and sound premium) ----------
+   Curved 3D reel driven by cardbit-rewards.js (--ry/--sc/--tz/--dim/--hot per tile, --blur/--smear on the reel),
+   physical pointer flapper (--flap), tense finish, impact shake, and the 3D card reveal. */
+.cbr .cbr-spin-modal .cbr-reel.cbr-reel3d{height:300px;perspective:1000px;perspective-origin:50% 50%;border-radius:26px;overflow:hidden;
+  background:radial-gradient(60% 90% at 50% 50%,color-mix(in srgb,var(--spa) 16%,rgba(6,10,14,.5)),rgba(4,7,10,.78));
+  -webkit-mask:linear-gradient(90deg,transparent 0,#000 15%,#000 85%,transparent);mask:linear-gradient(90deg,transparent 0,#000 15%,#000 85%,transparent);
+  transition:transform 1.7s cubic-bezier(.3,0,.15,1)}
+.cbr .cbr-spin-modal .cbr-reel3d::before{content:"";position:absolute;inset:auto 8% 10px;height:46px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--spa) 45%,transparent),transparent);filter:blur(6px);opacity:.55;pointer-events:none}
+.cbr .cbr-spin-modal .cbr-reel3d::after{top:10px;bottom:10px;width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,#fff 18%,var(--spb) 50%,#fff 82%,transparent);box-shadow:0 0 10px var(--spb),0 0 26px var(--spa),0 0 60px color-mix(in srgb,var(--spa) 60%,transparent);opacity:.75;z-index:3;transition:opacity .3s}
+.cbr .cbr-spin-modal .cbr-reel3d.is-spinning::after{opacity:.95}
+.cbr .cbr-spin-modal .cbr-reel3d.is-tense{transform:scale(1.05)}
+.cbr .cbr-spin-modal .cbr-reel3d.is-tense::after{opacity:1;box-shadow:0 0 12px var(--spb),0 0 34px var(--spa),0 0 90px var(--spa)}
+.cbr .cbr-reel3d .cbr-reel-track{top:42px;gap:12px;transform-style:preserve-3d}
+.cbr .cbr-reel3d .cbr-tile{width:136px;height:216px;border-radius:18px;transform:translateZ(var(--tz,0)) rotateY(var(--ry,0deg)) scale(var(--sc,1));transition:none;
+  backface-visibility:hidden;box-shadow:0 16px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;isolation:isolate}
+.cbr .cbr-reel3d .cbr-tile::after{content:"";position:absolute;inset:-2px;border-radius:inherit;background:#03060a;opacity:calc(var(--dim,0) * .62);pointer-events:none;z-index:3}
+.cbr .cbr-reel3d .cbr-tile::before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.16),transparent 55%),linear-gradient(0deg,color-mix(in srgb,var(--spa) 30%,transparent),transparent 45%);opacity:calc(.35 + var(--hot,0) * .65);pointer-events:none;z-index:2}
+.cbr .cbr-reel3d .cbr-tile > *{transform:scaleX(var(--smear,1));z-index:1}
+.cbr .cbr-reel3d .cbr-tile-card{width:112px;height:156px}
+.cbr .cbr-reel3d .cbr-tile.is-card.is-u{box-shadow:0 16px 30px rgba(0,0,0,.55),0 0 18px rgba(61,214,163,.25)}
+.cbr .cbr-reel3d .cbr-tile.is-card.is-r{box-shadow:0 16px 30px rgba(0,0,0,.55),0 0 22px rgba(83,143,255,.35)}
+.cbr .cbr-reel3d .cbr-tile.is-card.is-e{box-shadow:0 16px 30px rgba(0,0,0,.55),0 0 26px rgba(180,122,255,.5)}
+.cbr .cbr-reel3d .cbr-tile.is-card.is-l{box-shadow:0 16px 30px rgba(0,0,0,.55),0 0 32px rgba(255,182,92,.6)}
+.cbr .cbr-reel3d .cbr-tile.is-card.is-e::before,.cbr .cbr-reel3d .cbr-tile.is-card.is-l::before{background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.28) 47%,rgba(140,220,255,.2) 52%,transparent 62%) 0 0/300% 100%,radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.16),transparent 55%);animation:cbr-tsheen 2.4s linear infinite}
+@keyframes cbr-tsheen{from{background-position:120% 0,0 0}to{background-position:-120% 0,0 0}}
+@media (min-width:700px){.cbr .cbr-reel3d.is-spinning .cbr-tile > *{filter:blur(var(--blur,0))}}
+.cbr .cbr-reel3d.is-landed .cbr-tile:not(.is-winner){opacity:1}
+.cbr .cbr-reel3d.is-landed .cbr-tile:not(.is-winner)::after{opacity:.72;transition:opacity .45s}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-tile.is-winner{--sc:1.16!important;--tz:30px!important;--ry:0deg!important;--dim:0!important;--hot:1!important;z-index:4;transition:transform .5s cubic-bezier(.2,1.7,.4,1);
+  box-shadow:0 0 0 3px var(--spb),0 0 34px var(--spa),0 0 90px color-mix(in srgb,var(--spa) 70%,transparent),0 24px 40px rgba(0,0,0,.6)}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-tile.is-winner.is-card.is-l{box-shadow:0 0 0 3px #ffd79a,0 0 40px #ffb65c,0 0 110px rgba(255,182,92,.8),0 24px 40px rgba(0,0,0,.6)}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-tile.is-winner.is-card.is-e{box-shadow:0 0 0 3px #d9bfff,0 0 40px #b47aff,0 0 110px rgba(180,122,255,.8),0 24px 40px rgba(0,0,0,.6)}
+/* pointer flappers */
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker{border:0;width:34px;height:46px;z-index:5;filter:drop-shadow(0 0 6px var(--spa)) drop-shadow(0 4px 6px rgba(0,0,0,.6));animation:none}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#fff,var(--spb) 45%,color-mix(in srgb,var(--spa) 80%,#000));clip-path:polygon(8% 0,92% 0,92% 34%,50% 100%,8% 34%)}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker::after{content:"";position:absolute;left:50%;top:5px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#0a0f14;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker-top{top:-2px;transform:translateX(-50%) rotate(var(--flap,0deg));transform-origin:50% 6px}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker-bottom{bottom:-2px;transform:translateX(-50%) rotate(180deg) rotate(var(--flap,0deg));transform-origin:50% 40px}
+.cbr .cbr-spin-modal .cbr-reel3d .cbr-marker-bottom::after{top:5px}
+/* impact shake */
+.cbr .cbr-spin-modal .cbr-reel3d.is-impact{animation:cbr-impact .42s cubic-bezier(.3,.8,.4,1)}
+@keyframes cbr-impact{0%{transform:scale(1.05)}12%{transform:scale(1.07) translate(-7px,3px)}26%{transform:scale(1.03) translate(6px,-3px)}42%{transform:scale(1.02) translate(-4px,2px)}62%{transform:scale(1.01) translate(2px,-1px)}100%{transform:none}}
+/* focus while rolling */
+.cbr .cbr-spin-modal .cbr-odds-wrap{transition:opacity .5s,filter .5s}
+.cbr .cbr-spin-modal.is-rolling .cbr-odds-wrap{opacity:.18;filter:blur(2px);pointer-events:none}
+.cbr .cbr-spin-modal.is-rolling .cbr-modal-head{opacity:.85;transition:opacity .5s}
+/* ---------- reveal ---------- */
+.cbr .cbr-spin-modal .cbr-reveal-tile:has(.cbr-prize)::before{display:none}
+.cbr .cbr-spin-modal .cbr-reveal.is-animate{animation:none}
+.cbr .cbr-prize{--rc:var(--spb);position:relative;width:min(270px,62vw,calc(40vh * var(--ar,.716)));aspect-ratio:var(--ar,.716);display:grid;place-items:center;margin:10px 0 26px}
+.cbr .cbr-prize.is-c{--rc:#b9c6d0}.cbr .cbr-prize.is-u{--rc:#62e987}.cbr .cbr-prize.is-r{--rc:#6aa2ff}.cbr .cbr-prize.is-e{--rc:#b47aff}.cbr .cbr-prize.is-l{--rc:#ffb65c}
+.cbr .cbr-prize.is-sparks,.cbr .cbr-prize.is-xp{aspect-ratio:1;width:min(230px,56vw);margin-bottom:14px}
+.cbr .cbr-prize-rays{position:absolute;inset:-75%;pointer-events:none;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--rc) 60%,transparent) 0 5deg,transparent 5deg 18deg);
+  -webkit-mask:radial-gradient(closest-side,#000 12%,rgba(0,0,0,.5) 40%,transparent 72%);mask:radial-gradient(closest-side,#000 12%,rgba(0,0,0,.5) 40%,transparent 72%);opacity:0;transform:scale(.6);transition:opacity .7s,transform 1.1s cubic-bezier(.2,1.2,.3,1);animation:cbr-halo 16s linear infinite}
+.cbr .cbr-prize-glow{position:absolute;inset:-28%;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--rc) 75%,transparent),color-mix(in srgb,var(--spa) 25%,transparent) 55%,transparent 72%);filter:blur(8px);opacity:0;transition:opacity .6s}
+.cbr .cbr-reveal.is-settled .cbr-prize-rays{opacity:.8;transform:none}
+.cbr .cbr-reveal.is-settled .cbr-prize-glow{opacity:.9}
+.cbr .cbr-p3d{position:absolute;inset:0;transform-style:preserve-3d;transform:perspective(1100px) rotateY(calc(var(--tx,0) * 16deg)) rotateX(calc(var(--ty,0) * -14deg));transition:transform .2s ease-out;touch-action:none}
+.cbr .cbr-reveal.is-settled .cbr-p3d:not(.is-hover){animation:cbr-sway 6s ease-in-out infinite}
+@keyframes cbr-sway{0%,100%{transform:perspective(1100px) rotateY(-7deg) rotateX(3deg)}50%{transform:perspective(1100px) rotateY(7deg) rotateX(-2deg)}}
+.cbr .cbr-p3d-spin{position:absolute;inset:0;transform-style:preserve-3d}
+.cbr .cbr-reveal.is-animate .cbr-p3d-spin{animation:cbr-cardspin 1.3s cubic-bezier(.1,.62,.16,1) both}
+.cbr .cbr-reveal.is-animate .cbr-prize.is-card{animation:cbr-fadein .18s ease-out both}
+@keyframes cbr-fadein{from{opacity:0}}
+@keyframes cbr-cardspin{0%{transform:translateY(60px) scale(.38) rotateY(-900deg) rotateX(24deg)}72%{transform:translateY(-14px) scale(1.07) rotateY(-14deg) rotateX(-3deg)}88%{transform:translateY(3px) scale(.985) rotateY(4deg)}100%{transform:none}}
+.cbr .cbr-p3d-face{position:absolute;inset:0;border-radius:4.5%/3.2%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 26px 50px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.08)}
+.cbr .cbr-p3d-front{background:#0b1014}
+.cbr .cbr-p3d-img{width:100%;height:100%;object-fit:cover;display:block}
+.cbr .cbr-p3d-back{transform:rotateY(180deg);display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 46%,color-mix(in srgb,var(--spa) 55%,#0d1830) 0,#0b1226 46%,#070b18 100%);
+  border:5px solid color-mix(in srgb,var(--spb) 70%,#fff);box-sizing:border-box}
+.cbr .cbr-p3d-back::before{content:"";position:absolute;inset:8px;border-radius:3.5%/2.5%;border:1px solid color-mix(in srgb,var(--spb) 50%,transparent);
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0 2px,transparent 2px 11px),repeating-linear-gradient(-45deg,rgba(255,255,255,.04) 0 2px,transparent 2px 11px)}
+.cbr .cbr-p3d-back::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.35) 48%,transparent 60%) 0 0/300% 100%;animation:cbr-tsheen 1.1s linear infinite}
+.cbr .cbr-p3d-emblem{position:relative;width:44%;height:auto;filter:drop-shadow(0 0 16px var(--spa)) drop-shadow(0 0 4px #fff)}
+.cbr .cbr-p3d-sheen{position:absolute;inset:0;pointer-events:none;mix-blend-mode:color-dodge;opacity:0;
+  background:linear-gradient(115deg,transparent 28%,rgba(255,255,255,.6) 44%,rgba(120,220,255,.45) 50%,rgba(255,130,220,.38) 56%,transparent 72%);background-size:260% 260%;
+  background-position:calc(50% + var(--tx,0) * 45%) calc(50% + var(--ty,0) * 30%);transition:opacity .4s}
+.cbr .cbr-reveal.is-settled .cbr-p3d-sheen{opacity:.5;animation:cbr-sheen-in 1.2s ease-out}
+.cbr .cbr-reveal.is-settled .cbr-p3d.is-hover .cbr-p3d-sheen{animation:none;opacity:.7}
+.cbr .cbr-prize.is-e .cbr-p3d-sheen,.cbr .cbr-prize.is-l .cbr-p3d-sheen{background:linear-gradient(115deg,transparent 20%,rgba(255,90,90,.45) 32%,rgba(255,220,90,.45) 40%,rgba(90,255,150,.45) 48%,rgba(90,200,255,.5) 56%,rgba(200,110,255,.45) 64%,transparent 78%);background-size:260% 260%;background-position:calc(50% + var(--tx,0) * 45%) calc(50% + var(--ty,0) * 30%)}
+@keyframes cbr-sheen-in{from{background-position:140% 50%;opacity:.9}to{background-position:50% 50%;opacity:.5}}
+.cbr .cbr-prize-badge{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);z-index:2;padding:6px 14px;border-radius:999px;font:800 13px/1 var(--cbr-display);letter-spacing:.08em;text-transform:uppercase;color:#0a0f14;
+  background:linear-gradient(180deg,#fff,var(--rc));box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 22px var(--rc);opacity:0}
+.cbr .cbr-reveal.is-settled .cbr-prize-badge{opacity:1;animation:cbr-badge .5s cubic-bezier(.2,1.8,.4,1)}
+@keyframes cbr-badge{from{transform:translateX(-50%) scale(.3);opacity:0}}
+.cbr .cbr-prize-chip{position:relative;z-index:1;width:100%;height:100%;border-radius:50%;display:grid;place-items:center;align-content:center;gap:2px;
+  background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--rc) 30%,#18222a),#0b1116 70%);box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 70%,transparent),0 0 50px color-mix(in srgb,var(--rc) 55%,transparent),inset 0 0 40px rgba(0,0,0,.5)}
+.cbr .cbr-prize.is-sparks{--rc:#ffb65c}.cbr .cbr-prize.is-xp{--rc:#7f9cff}
+.cbr .cbr-prize-icon{width:44%;height:auto;filter:drop-shadow(0 0 18px rgba(255,182,92,.7))}
+.cbr .cbr-prize-xp{width:44%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#c4dcff,var(--cbr-cobalt));font:800 30px/1 var(--cbr-display);color:#fff;box-shadow:0 0 26px rgba(64,87,245,.8)}
+.cbr .cbr-prize-num{font:800 clamp(38px,8vw,52px)/1 var(--cbr-display);color:#fff;text-shadow:0 0 18px var(--rc)}
+.cbr .cbr-prize-unit{font:800 13px/1 var(--cbr-display);letter-spacing:.12em;text-transform:uppercase;color:var(--rc)}
+.cbr .cbr-reveal.is-animate .cbr-prize-chip{animation:cbr-chip .75s cubic-bezier(.2,1.6,.35,1) both}
+@keyframes cbr-chip{0%{transform:scale(.2) rotate(-25deg);opacity:0}60%{transform:scale(1.1) rotate(4deg);opacity:1}100%{transform:none}}
+.cbr .cbr-reveal.is-animate .cbr-reveal-name,.cbr .cbr-reveal.is-animate .cbr-muted,.cbr .cbr-reveal.is-animate > .cbr-kicker{opacity:0;transform:translateY(8px);transition:opacity .4s .1s,transform .4s .1s}
+.cbr .cbr-reveal.is-animate.is-settled .cbr-reveal-name,.cbr .cbr-reveal.is-animate.is-settled .cbr-muted,.cbr .cbr-reveal.is-animate.is-settled > .cbr-kicker{opacity:1;transform:none}
+@media (max-width:480px){.cbr .cbr-spin-modal .cbr-reel.cbr-reel3d{height:244px;-webkit-mask:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent);mask:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent)}.cbr .cbr-reel3d .cbr-reel-track{top:34px}.cbr .cbr-reel3d .cbr-tile{width:100px;height:172px}.cbr .cbr-reel3d .cbr-tile-card{width:84px;height:118px}.cbr .cbr-prize{width:min(230px,62vw)}}
+@media (prefers-reduced-motion:reduce){.cbr .cbr-spin-modal .cbr-reel3d,.cbr .cbr-spin-modal .cbr-reel3d.is-tense{transform:none;transition:none;animation:none}.cbr .cbr-reel3d .cbr-tile::before,.cbr .cbr-p3d-back::after,.cbr .cbr-prize-rays,.cbr .cbr-reveal.is-settled .cbr-p3d,.cbr .cbr-reveal.is-settled .cbr-p3d-sheen{animation:none}}

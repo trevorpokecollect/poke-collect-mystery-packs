@@ -21,7 +21,7 @@
   const FRAG = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uT; uniform vec2 uC; uniform float uBand; uniform int uTheme;
-uniform vec3 uA; uniform vec3 uB2; uniform float uE; uniform float uDist; uniform vec2 uBurst; uniform float uWin;
+uniform vec3 uA; uniform vec3 uB2; uniform float uE; uniform float uDist; uniform vec2 uBurst; uniform float uWin; uniform float uTen; uniform float uFlash;
 out vec4 o;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -165,6 +165,19 @@ void main(){
   vec3 col;
   if(uTheme==0) col=sprout(p,uv); else if(uTheme==1) col=ember(p,uv); else if(uTheme==2) col=frost(p,uv);
   else if(uTheme==3) col=gold(p,uv); else if(uTheme==4) col=dragon(p,uv); else col=prism(p,uv);
+  // Dec 7 2026 overhaul: depth and speed. Parallax star-dust that rushes outward (warp) with reel speed, a light
+  // column behind the pointer, an anamorphic flare along the reel and a glowing floor under it.
+  {
+    float r=length(p), a=atan(p.y,p.x);
+    float lanes=220.; float li=floor((a+3.1416)/6.2832*lanes); float hl=h21(vec2(li,9.));
+    float spd=.25+uE*2.6; float ph=fract(hl*7.3+uT*.06*spd*(.6+hl));
+    float rr=mix(.05,1.6,ph); float len=.02+uE*.22*(.4+hl);
+    float seg=smoothstep(rr-len,rr,r)*smoothstep(rr+.004,rr,r)*step(.55,hl);
+    float lw=fract((a+3.1416)/6.2832*lanes)-.5; seg*=exp(-lw*lw*60.);
+    col+=mix(uA,uB2,hl)*seg*(.12+uE*.9)*smoothstep(.05,.3,r);
+    float beam=exp(-abs(p.x)*(26.-uE*10.))*smoothstep(.95,0.,abs(p.y));
+    col+=mix(uA,uB2,.6)*beam*(.10+uE*.25+uTen*.35);
+  }
   // reel speed streaks: lines racing left behind the reel band while it spins
   float band=uBand/uRes.y; float inBand=smoothstep(band*.75,band*.45,abs(p.y));
   if(uE>.01){
@@ -174,6 +187,8 @@ void main(){
     col+=mix(uA,uB2,hl)*st*inBand*uE*.5;
   }
   col+=uA*inBand*.05*(1.+uE*2.);
+  float flare=exp(-abs(p.y)*55.)*exp(-abs(p.x)*1.4); col+=mix(uB2,vec3(1),.3)*flare*(.08+uE*.35+uTen*.25);
+  float fl=p.y+band*.62; col+=uA*exp(-fl*fl*90.)*exp(-p.x*p.x*1.8)*smoothstep(.0,-.05,fl+.03)*(.18+uE*.25);
   // land burst: chromatic shockwave, flash and rays from the winning tile
   if(uBurst.y>0.){
     float bt=uBurst.x, s=uBurst.y, r=length(p);
@@ -187,18 +202,21 @@ void main(){
     float a=atan(p.y,p.x);
     col+=uB2*pow(.5+.5*sin(a*18.+bt*2.),24.)*exp(-r*2.)*exp(-bt*1.6)*s*(.5+uWin*.8);
   }
-  // keep the reel and copy readable: gentle vignette
-  col*=mix(1.,.55,smoothstep(.55,1.2,length((uv-.5)*vec2(1.2,1.))));
+  // keep the reel and copy readable: gentle vignette that tightens (with a heartbeat pulse) over the slow finish
+  float hb=uTen*(.5+.5*pow(max(0.,sin(uT*7.)),8.));
+  col*=mix(1.,.55-uTen*.3,smoothstep(.55-uTen*.25,1.2-uTen*.3,length((uv-.5)*vec2(1.2,1.))));
+  col+=mix(uA,uB2,.5)*hb*.06*exp(-length(p)*2.);
+  col+=mix(uB2,vec3(1),.35)*uFlash*(.12+.5*exp(-length(p)*3.));
   col=1.-exp(-col*1.1);
   o=vec4(col,1.);
 }`;
   const VERT = `#version 300 es
 in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
-  const U = ['uRes', 'uT', 'uC', 'uBand', 'uTheme', 'uA', 'uB2', 'uE', 'uDist', 'uBurst', 'uWin'];
+  const U = ['uRes', 'uT', 'uC', 'uBand', 'uTheme', 'uA', 'uB2', 'uE', 'uDist', 'uBurst', 'uWin', 'uTen', 'uFlash'];
 
   function mount(canvas, opts = {}) {
     let gl = null;
-    try { gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: 'low-power' }); } catch {}
+    try { gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: 'low-power' }); } catch { /* no WebGL2 */ }
     if (!gl) return null;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
     const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG); if (!vs || !fs) return null;
@@ -209,7 +227,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     const u = {}; for (const k of U) u[k] = gl.getUniformLocation(pr, k);
 
     const reduced = () => !!opts.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const st = { theme: 'basic', energy: 0, eTarget: 0, dist: 0, burstAt: -1, burstS: 0, win: 0, time: 0, last: 0, raf: 0, ok: true, quality: 1, slow: 0 };
+    const st = { theme: 'basic', ten: 0, tenT: 0, flashAt: -1, flashS: 1, energy: 0, eTarget: 0, dist: 0, burstAt: -1, burstS: 0, win: 0, time: 0, last: 0, raf: 0, ok: true, quality: 1, slow: 0 };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); st.ok = false; stop(); canvas.hidden = true; opts.onLost?.(); });
 
     function size() {
@@ -239,6 +257,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
       const [c1, c2] = COLORS[st.theme] || COLORS.basic; gl.uniform3fv(u.uA, rgb(c1)); gl.uniform3fv(u.uB2, rgb(c2));
       gl.uniform1f(u.uE, still ? 0 : st.energy); gl.uniform1f(u.uDist, st.dist);
       gl.uniform2f(u.uBurst, Math.max(0, bt), bt >= 0 ? st.burstS : 0); gl.uniform1f(u.uWin, st.win);
+      st.ten += (st.tenT - st.ten) * (1 - Math.pow(.92, dt / 16)); gl.uniform1f(u.uTen, still ? 0 : st.ten);
+      const ft = st.flashAt < 0 || still ? 1e9 : (now - st.flashAt) / 1000; gl.uniform1f(u.uFlash, ft < 1 ? Math.exp(-ft * 9) * (st.win ? 1 : .6) * st.flashS : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     function loop(now) { draw(now); st.raf = reduced() ? 0 : requestAnimationFrame(loop); }
@@ -247,11 +267,13 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     const redrawStill = () => { if (reduced() && st.ok) requestAnimationFrame(draw); };
     addEventListener('resize', redrawStill);
     return {
-      theme(id) { st.theme = THEMES[id] != null ? id : 'basic'; st.burstAt = -1; st.energy = st.eTarget = 0; redrawStill(); },
+      theme(id) { st.theme = THEMES[id] != null ? id : 'basic'; st.burstAt = -1; st.flashAt = -1; st.energy = st.eTarget = 0; st.ten = st.tenT = 0; redrawStill(); },
+      /** 0..1 tension over the slow final stretch: tighter vignette, heartbeat glow, brighter pointer beam. */
+      tension(v) { st.tenT = Math.max(0, Math.min(1, v)); },
       /** v: 0..1 reel speed. d: reel distance travelled (px / 1000), scrolls the speed streaks with the reel. */
       motion(v, d) { st.eTarget = Math.max(0, Math.min(1, v)); if (d != null) st.dist = d; },
       /** One land burst. big: a card prize gets the larger double ring. */
-      burst(big) { st.burstAt = performance.now(); st.burstS = 1; st.win = big ? 1 : 0; },
+      burst(big, soft) { st.burstAt = st.flashAt = performance.now(); st.burstS = soft ? .55 : 1; st.flashS = soft ? .35 : 1; st.win = big ? 1 : 0; st.tenT = 0; },
       start, stop,
       get ok() { return st.ok; },
     };

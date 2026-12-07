@@ -385,15 +385,23 @@
      Dec 1 2026 (Trevor): each spin plays on its own themed GPU scene (cardbit-spin-fx.js) with a JS-driven reel:
      it creeps while the server rolls, speeds up once the stored result is back, then eases out with marker ticks and
      lands on that result with a themed burst. The reel only displays data.result; nothing here picks or changes a prize,
-     and View Spin, Skip, replay and refresh show the saved result without another award. */
+     and View Spin, Skip, replay and refresh show the saved result without another award.
+     Dec 7 2026 overhaul (Trevor: spins looked and sounded low quality): the reel is a curved 3D strip (tiles turn and
+     shrink away from the pointer, smear with speed), the pointer is a physical flapper that the tiles knock as they pass,
+     the last stretch slows into a tense crawl (camera push, vignette, riser), the landing hits (flash, shake, impact),
+     and a card prize flies out of the reel and spins round from a Cardbit card back to its face with a holo sheen.
+     Sound: cardbit-spin-sfx.js. Reduced motion: no 3D, no shake, no sound effects; the result shows directly. */
   const modal = $('[data-rw-modal]'), track = $('[data-rw-reel]'), wrap = $('[data-rw-reel-wrap]');
   const go = $('[data-rw-go]'), skip = $('[data-rw-skip]'), done = $('[data-rw-done]'), vault = $('[data-rw-vault]');
   const reveal = $('[data-rw-reveal]'), mstatus = $('[data-rw-modal-status]'), hero = $('[data-rw-hero]'), sky = $('[data-rw-sky]');
+  const pointer = wrap.querySelector('.cbr-marker-top'), pointerB = wrap.querySelector('.cbr-marker-bottom');
   vault.href = root.dataset.vault || '#';
+  wrap.classList.add('cbr-reel3d');
   let tier = null, finish = null, lastFocus = null, spin = null;
-  const TILE = () => (track.firstElementChild ? track.firstElementChild.getBoundingClientRect().width + 12 : 132);
+  const TILE = () => (track.firstElementChild ? track.firstElementChild.offsetWidth + 12 : 132);
   const THEME_IDS = ['basic', 'bronze', 'silver', 'gold', 'cobalt', 'holo'];
   const themeColor = (id) => (window.CardbitSpinFx?.colors?.[id] || ['#00e6e1', '#ffb65c']);
+  const sfx = () => (reduce ? null : window.CardbitSpinSfx || null);
   let fx; // themed GPU scene; null when WebGL2 is unavailable (the modal keeps its themed CSS gradient)
   const scene = () => {
     if (fx === undefined) {
@@ -402,37 +410,50 @@
     }
     return fx;
   };
-  const setX = (x) => { track.style.transform = 'translate3d(' + x + 'px,0,0)'; };
-  const getX = () => { const m = /translate(?:3d)?\(([-\d.]+)px/.exec(track.style.transform); return m ? +m[1] : 0; };
-  /* Sound: marker ticks + a themed landing chord, only when site sound is on (same setting as pack openings). */
-  const soundOn = () => { try { return (window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'off'; } catch { return true; } };
-  let ac = null;
-  function chord(big) {
-    if (!soundOn() || reduce) return;
-    try {
-      if (ac && ac.state === 'closed') ac = null; ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */
-      const ROOT = { basic: 523.25, bronze: 440, silver: 659.25, gold: 587.33, cobalt: 392, holo: 698.46 }[tier?.id] || 523.25;
-      const notes = big ? [1, 1.25, 1.5, 2, 2.5] : [1, 1.25, 1.5];
-      notes.forEach((m, i) => {
-        const t = ac.currentTime + i * .07, o = ac.createOscillator(), g = ac.createGain();
-        o.type = tier?.id === 'bronze' || tier?.id === 'cobalt' ? 'sawtooth' : 'triangle'; o.frequency.value = ROOT * m;
-        const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
-        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(big ? .09 : .07, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + (big ? 1.4 : .8));
-        o.connect(f).connect(g).connect(ac.destination); o.start(t); o.stop(t + 1.5);
-      });
-    } catch {}
+  const setX = (x) => { track.style.transform = 'translate3d(' + x + 'px,0,0)'; curve(x); };
+
+  /* Curved strip: each tile near the window turns away from the pointer and recedes, so the reel reads as a drum. */
+  let half = 0;
+  function curve(x) {
+    if (reduce) return;
+    const kids = track.children, w = TILE(); half = half || Math.max(300, wrap.clientWidth / 2) || 1; const mid = wrap.clientWidth / 2;
+    const first = Math.max(0, Math.floor((-x) / w) - 1), last = Math.min(kids.length - 1, Math.ceil((wrap.clientWidth - x) / w) + 1);
+    for (let i = first; i <= last; i++) {
+      const c = x + i * w + (w - 12) / 2, n = Math.max(-1.25, Math.min(1.25, (c - mid) / half)), a = Math.abs(n);
+      const s = kids[i].style;
+      s.setProperty('--ry', (-n * 34).toFixed(2) + 'deg');
+      s.setProperty('--sc', (1.06 - Math.min(1, a) * .26).toFixed(3));
+      s.setProperty('--tz', (-a * a * 70).toFixed(1) + 'px');
+      s.setProperty('--dim', (Math.min(1, a * 1.15)).toFixed(3));
+      s.setProperty('--hot', Math.max(0, 1 - a * 5).toFixed(3));
+    }
   }
+
+  /* Pointer flapper: a damped spring; every tile edge that passes knocks it back, harder when slow. */
+  const flap = { a: 0, v: 0, raf: 0, last: 0 };
+  function flapLoop(now) {
+    const dt = Math.min(40, now - (flap.last || now)) / 1000; flap.last = now;
+    flap.v += (-420 * flap.a - 15 * flap.v) * dt; flap.a += flap.v * dt;
+    const deg = Math.max(-38, Math.min(38, flap.a));
+    if (pointer) pointer.style.setProperty('--flap', deg.toFixed(2) + 'deg');
+    if (pointerB) pointerB.style.setProperty('--flap', (-deg).toFixed(2) + 'deg');
+    if (Math.abs(flap.a) < .05 && Math.abs(flap.v) < .05 && !spin) { flap.raf = 0; flap.a = flap.v = 0; return; }
+    flap.raf = requestAnimationFrame(flapLoop);
+  }
+  const knock = (speed) => { if (reduce) return; flap.v -= 260 + (1 - Math.min(1, speed)) * 420; if (!flap.raf) { flap.last = 0; flap.raf = requestAnimationFrame(flapLoop); } };
+
   let lastTick = 0;
   const tick = (speed) => {
-    const now = performance.now(); if (now - lastTick < 55) return; lastTick = now;
-    const m = wrap.querySelector('.cbr-marker-top'); if (m) { m.classList.remove('is-tick'); void m.offsetWidth; m.classList.add('is-tick'); }
-    if (soundOn() && window.CardbitFlair?.tick) window.CardbitFlair.tick(.8 + Math.min(1, speed) * .5);
+    knock(speed);
+    const now = performance.now(); if (now - lastTick < 45) return; lastTick = now;
+    sfx()?.tick(Math.min(1, speed));
   };
 
   function idleReel(t) {
     const items = shuffle(pool(t)).slice(0, 24);
     while (items.length < 24) items.push(...pool(t));
     track.replaceChildren(...items.slice(0, 24).map(tile));
+    half = 0;
     requestAnimationFrame(() => setX(wrap.clientWidth / 2 - TILE() * 12 + 6 - TILE() / 2));
   }
   function oddsList(t) {
@@ -443,18 +464,77 @@
     box.replaceChildren(...t.cards.slice(0, 18).map((c) => { const f = el('figure'); if (c.imageUrl) f.append(img(c.imageUrl, 72, 100)); f.append(el('figcaption', null, c.title)); return f; }));
     box.hidden = !t.cards.length;
   }
+
+  /* The prize on the reveal: a card is a two-sided 3D card (Cardbit back, card face) that spins round; Sparks and XP
+     are a large badge whose number counts up. */
+  const rarityKey = (p) => (RARITY[String(p.rarity || '').toLowerCase()] || 'r');
+  function prizeStage(prize) {
+    const box = el('div', 'cbr-prize is-' + prize.kind + (prize.kind === 'card' ? ' is-' + rarityKey(prize) : ''));
+    box.append(el('span', 'cbr-prize-rays'), el('span', 'cbr-prize-glow'));
+    if (prize.kind === 'card') {
+      const card = el('div', 'cbr-p3d'), spinEl = el('div', 'cbr-p3d-spin');
+      const back = el('div', 'cbr-p3d-face cbr-p3d-back'); back.append(img('/site/assets/cardbit-brand-emblem.png', 96, 96, 'cbr-p3d-emblem'));
+      const front = el('div', 'cbr-p3d-face cbr-p3d-front');
+      if (prize.imageUrl) {
+        const face = img(prize.imageUrl, 300, 418, 'cbr-p3d-img'); front.append(face);
+        const fit = () => { const ar = face.naturalWidth / face.naturalHeight; if (ar > .5 && ar < 1.1) box.style.setProperty('--ar', ar.toFixed(4)); };
+        if (face.complete) fit(); else face.addEventListener('load', fit, { once: true });
+      } else front.append(el('span', 'cbr-tile-blank', 'Card'));
+      front.append(el('span', 'cbr-p3d-sheen'));
+      spinEl.append(back, front); card.append(spinEl); box.append(card);
+      box.append(el('span', 'cbr-prize-badge', prize.rarity || 'Card'));
+      // Holo sheen and tilt follow the pointer (or a finger) once the card has landed.
+      if (!reduce) {
+        const move = (e) => {
+          const r = card.getBoundingClientRect(), x = ((e.clientX ?? r.left + r.width / 2) - r.left) / r.width - .5, y = ((e.clientY ?? r.top + r.height / 2) - r.top) / r.height - .5;
+          card.style.setProperty('--tx', (x * 2).toFixed(3)); card.style.setProperty('--ty', (y * 2).toFixed(3)); card.classList.add('is-hover');
+        };
+        card.addEventListener('pointermove', move); card.addEventListener('pointerleave', () => card.classList.remove('is-hover'));
+      }
+    } else {
+      const badge = el('div', 'cbr-prize-chip');
+      if (prize.kind === 'sparks') badge.append(img(sparksArt, 120, 120, 'cbr-prize-icon')); else badge.append(el('span', 'cbr-prize-xp', 'XP'));
+      const num = el('b', 'cbr-prize-num', prize.kind === 'xp' ? '+' + fmt(prize.amount) : fmt(prize.amount));
+      badge.append(num, el('span', 'cbr-prize-unit', prize.kind === 'sparks' ? 'Sparks' : 'XP'));
+      box.append(badge);
+    }
+    return box;
+  }
+  function countUp(node, to, prefix, ms) {
+    const t0 = performance.now();
+    const stepFn = (now) => { const u = Math.min(1, (now - t0) / ms), v = Math.round(to * (1 - Math.pow(1 - u, 3))); node.textContent = prefix + fmt(v); if (u < 1) requestAnimationFrame(stepFn); };
+    node.textContent = prefix + '0'; requestAnimationFrame(stepFn);
+  }
   function showResult(prize, replay) {
-    wrap.classList.remove('is-spinning', 'is-landed');
+    wrap.classList.remove('is-spinning', 'is-landed', 'is-tense', 'is-impact');
+    modal.classList.remove('is-rolling');
     wrap.hidden = true;
     reveal.hidden = false;
     reveal.classList.toggle('is-card', prize.kind === 'card');
-    $('[data-rw-reveal-tile]').replaceChildren(tile(prize));
+    const stage = prizeStage(prize), animate = !replay && !reduce;
+    $('[data-rw-reveal-tile]').replaceChildren(stage);
     $('[data-rw-reveal-name]').textContent = prizeName(prize);
     $('[data-rw-reveal-note]').textContent = (prize.kind === 'card' ? 'It’s in Your Vault. Ship It or Keep It.' : replay ? 'You Already Spun This One Today.' : 'Added to Your Account.') +
       /* SITE */ (!replay && state?.lastSpinStreak?.sparks ? ' Plus ' + fmt(state.lastSpinStreak.sparks) + ' Bonus Sparks for a ' + state.lastSpinStreak.days + '-Day Spin Streak!' : '');
     go.hidden = true; skip.hidden = true; done.hidden = false; vault.hidden = prize.kind !== 'card';
-    if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[prize.kind === 'card' ? 1 : 0]);
-    done.focus();
+    reveal.classList.toggle('is-animate', animate);
+    if (animate) {
+      reveal.classList.remove('is-settled'); void reveal.offsetWidth;
+      const rar = prize.kind === 'card' ? (prize.rarity || 'Rare') : '';
+      if (prize.kind === 'card') {
+        sfx()?.flip(); setTimeout(() => sfx()?.flip(), 420); setTimeout(() => sfx()?.flip(), 820);
+        setTimeout(() => {
+          reveal.classList.add('is-settled'); sfx()?.reveal(rar); fx?.burst(true, true);
+          if (window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[1]);
+        }, 1250);
+      } else {
+        const num = stage.querySelector('.cbr-prize-num'); if (num) countUp(num, prize.amount, prize.kind === 'xp' ? '+' : '', 900);
+        if (prize.kind === 'sparks') sfx()?.coins(Math.min(12, 5 + Math.round((prize.amount || 0) / 60))); else sfx()?.xp();
+        setTimeout(() => reveal.classList.add('is-settled'), 450);
+        if (window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[0]);
+      }
+    } else reveal.classList.add('is-settled');
+    done.focus({ preventScroll: true });
   }
   function openSpin(id) {
     tier = (state.spins || START.spins).find((t) => t.id === id);
@@ -465,9 +545,10 @@
     THEME_IDS.forEach((k) => modal.classList.toggle('is-theme-' + k, k === tier.id));
     hero.src = spinArt[tier.id] || ''; hero.hidden = !spinArt[tier.id]; hero.classList.remove('is-cheer');
     reveal.hidden = true; wrap.hidden = false; mstatus.textContent = '';
-    wrap.classList.remove('is-spinning', 'is-landed');
+    wrap.classList.remove('is-spinning', 'is-landed', 'is-tense', 'is-impact'); modal.classList.remove('is-rolling');
     go.hidden = !!tier.result; go.disabled = false; go.textContent = 'Spin'; skip.hidden = true; done.hidden = !tier.result; vault.hidden = true;
     modal.hidden = false; document.documentElement.classList.add('cbr-lock-scroll');
+    window.CardbitSpinSfx?.theme(tier.id);
     const f = scene(); modal.classList.toggle('has-sky', !!f);
     if (f) { f.theme(tier.id); f.motion(0, 0); f.start(); }
     oddsList(tier); idleReel(tier);
@@ -477,7 +558,7 @@
   function closeSpin() {
     if (busy || wrap.classList.contains('is-spinning')) return;
     modal.hidden = true; document.documentElement.classList.remove('cbr-lock-scroll');
-    fx?.stop();
+    fx?.stop(); window.CardbitSpinSfx?.stopAll();
     if (lastFocus) lastFocus.focus();
   }
   $('[data-rw-close]').addEventListener('click', closeSpin);
@@ -485,9 +566,11 @@
   modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSpin(); });
   modal.addEventListener('click', (e) => { if (e.target === modal) closeSpin(); });
 
-  /* Reel motion. Phase "creep": a slow start while the server rolls. Phase "run": a short push to top speed, then a long
-     ease-out (velocity-matched, so there is no jerk) to a resting point inside the winning tile; then a settle onto its
-     centre. Every frame reports speed to the GPU scene and ticks the marker as tiles pass it. */
+  /* Reel motion. Phase "creep": a slow start while the server rolls. Phase "push": a short push to top speed. Phase
+     "ease": a long ease-out (velocity-matched, so there is no jerk) whose last ~1.6 s is a tense crawl, to a resting
+     point inside the winning tile; then a settle onto its centre. Every frame reports speed to the GPU scene and the
+     sound bed, and knocks the pointer as tiles pass it. */
+  const EASE_POW = 5; // quintic ease-out: fast run, long slow tail
   function runReel(r) {
     const now = performance.now(), dt = Math.min(50, now - (r.last || now)); r.last = now;
     const x0 = r.x;
@@ -495,38 +578,51 @@
       const target = r.travelled > 900 ? 0 : .55; // px/ms; slows to a stop if the server is unusually slow
       r.v += (target - r.v) * (1 - Math.pow(.92, dt / 16)); r.x -= r.v * dt; r.travelled += r.v * dt;
     } else if (r.phase === 'push') {
-      const k = Math.min(1, (now - r.t0) / r.pushMs); r.v = r.v0 + (r.vmax - r.v0) * k;
+      const k = Math.min(1, (now - r.t0) / r.pushMs); r.v = r.v0 + (r.vmax - r.v0) * (k * k * (3 - 2 * k));
       r.x -= r.v * dt;
-      if (k >= 1) { r.phase = 'ease'; r.t0 = now; r.xs = r.x; r.dist = r.x - r.end; r.ms = Math.max(1200, 4 * r.dist / r.vmax); }
+      if (k >= 1) { r.phase = 'ease'; r.t0 = now; r.xs = r.x; r.dist = r.x - r.end; r.ms = Math.max(1600, EASE_POW * r.dist / r.vmax); }
     } else if (r.phase === 'ease') {
-      const u = Math.min(1, (now - r.t0) / r.ms), g = 1 - Math.pow(1 - u, 4);
-      r.x = r.xs - r.dist * g; r.v = 4 * r.dist / r.ms * Math.pow(1 - u, 3);
+      const u = Math.min(1, (now - r.t0) / r.ms), g = 1 - Math.pow(1 - u, EASE_POW);
+      r.x = r.xs - r.dist * g; r.v = EASE_POW * r.dist / r.ms * Math.pow(1 - u, EASE_POW - 1);
+      const left = r.ms * (1 - u);
+      if (!r.tense && left < 1700) { r.tense = true; wrap.classList.add('is-tense'); sfx()?.tension(left / 1000); }
+      if (r.tense) fx?.tension(Math.min(1, 1.15 - left / 1700));
       if (u >= 1) { r.phase = 'land'; }
     }
     setX(r.x);
+    const speed = Math.min(1, r.v / 4.5);
+    wrap.style.setProperty('--blur', (speed * 3.2).toFixed(2) + 'px');
+    wrap.style.setProperty('--smear', (1 + speed * .22).toFixed(3));
     const w = r.w, idx = Math.floor((r.center - r.x) / w), moved = x0 - r.x;
     if (idx !== r.idx) { r.idx = idx; if (r.phase !== 'creep' || r.v > .2) tick(r.v / 5); }
     r.total += Math.max(0, moved);
-    fx?.motion(Math.min(1, r.v / 4.5), r.total / 1000);
+    fx?.motion(speed, r.total / 1000);
+    sfx()?.bed(speed);
     if (r.phase === 'land') { land(r); return; }
     r.raf = requestAnimationFrame(() => runReel(r));
   }
   function land(r) {
     cancelAnimationFrame(r.raf); finish = null;
-    fx?.motion(0);
+    fx?.motion(0); fx?.tension(0);
+    wrap.style.setProperty('--blur', '0px'); wrap.style.setProperty('--smear', '1');
     const exact = r.center - (r.w * r.win + (r.w - 12) / 2);
-    track.style.transition = reduce || r.skipped ? 'none' : 'transform 380ms cubic-bezier(.3,1.5,.5,1)';
-    setX(exact);
     const big = r.prize.kind === 'card';
+    const instant = reduce || r.skipped;
     track.children[r.win]?.classList.add('is-winner');
-    wrap.classList.remove('is-spinning'); wrap.classList.add('is-landed'); skip.hidden = true;
-    if (!reduce) { fx?.burst(big); hero.classList.remove('is-cheer'); void hero.offsetWidth; hero.classList.add('is-cheer'); }
-    chord(big);
+    wrap.classList.remove('is-spinning', 'is-tense'); wrap.classList.add('is-landed'); skip.hidden = true;
+    sfx()?.land(big, r.prize.rarity);
+    if (!reduce) { fx?.burst(big); hero.classList.remove('is-cheer'); void hero.offsetWidth; hero.classList.add('is-cheer'); wrap.classList.remove('is-impact'); void wrap.offsetWidth; wrap.classList.add('is-impact'); }
+    // Settle onto the winning tile's centre (a small overshoot), re-curving the strip as it moves.
+    if (instant) setX(exact);
+    else {
+      const from = r.x, t0 = performance.now(), ms = 520;
+      const settle = (now) => { const u = Math.min(1, (now - t0) / ms), k = 1 - Math.pow(1 - u, 3) * Math.cos(u * 4.2); setX(from + (exact - from) * k); if (u < 1) requestAnimationFrame(settle); };
+      requestAnimationFrame(settle);
+    }
     setTimeout(() => {
-      track.style.transition = 'none';
       render(r.data); /* SITE */ state.lastSpinStreak = r.data.result && r.data.result.spinStreak; tier = (r.data.spins || []).find((t) => t.id === tier.id) || tier;
       showResult(r.prize, r.data.result.replay); busy = false; spin = null; if (!r.data.result.replay) { try { window.dispatchEvent(new CustomEvent('cardbit:spin-done')); } catch (e) { /* old browser */ } /* SITE */ setTimeout(() => window.CardbitMissions?.refresh?.(), 2200); }
-    }, reduce ? 0 : big ? 1100 : 800);
+    }, instant ? 0 : big ? 1150 : 850);
   }
   function startRun(r) {
     const { data } = r; const prize = resultPrize(data.result);
@@ -539,29 +635,32 @@
     const jitter = (Math.random() - 0.5) * (r.w - 44);
     r.end = r.center - (r.w * r.win + (r.w - 12) / 2) + jitter;
     if (reduce || r.skipped) { r.phase = 'land'; r.x = r.end; setX(r.end); land(r); return; }
-    r.phase = 'push'; r.t0 = performance.now(); r.v0 = r.v; r.pushMs = 380;
-    // Pick a top speed so the push + ease-out lasts about 5 s whatever the distance left.
-    const left = r.x - r.end; r.vmax = Math.max(1.6, Math.min(6, (left * 4.4) / 5200));
+    r.phase = 'push'; r.t0 = performance.now(); r.v0 = r.v; r.pushMs = 420;
+    // Pick a top speed so the push + ease-out lasts about 6 s whatever the distance left.
+    const left = r.x - r.end; r.vmax = Math.max(1.8, Math.min(7, (left * EASE_POW) / 6000));
   }
 
   go.addEventListener('click', async () => {
     if (busy || !tier) return; busy = true;
     go.disabled = true; go.textContent = 'Spinning…'; mstatus.textContent = '';
+    window.CardbitSpinSfx?.prime();
     const items = shuffle(pool(tier).concat(pool(tier), pool(tier), pool(tier), pool(tier))).slice(0, 64);
     while (items.length < 64) items.push(...pool(tier));
     track.style.transition = 'none';
     track.replaceChildren(...items.slice(0, 64).map(tile));
+    half = 0;
     const w = TILE(), center = wrap.clientWidth / 2;
-    const r = spin = { items, win: 56, w, center, x: center - w * 2, v: 0, travelled: 0, total: 0, idx: null, phase: 'creep', last: 0, skipped: false };
+    const r = spin = { items, win: 56, w, center, x: center - w * 2, v: 0, travelled: 0, total: 0, idx: null, phase: 'creep', last: 0, skipped: false, tense: false };
     setX(r.x); void track.offsetWidth;
-    wrap.classList.add('is-spinning'); go.hidden = true; skip.hidden = false;
+    wrap.classList.add('is-spinning'); modal.classList.add('is-rolling'); go.hidden = true; skip.hidden = false;
+    sfx()?.start();
     finish = () => { r.skipped = true; if (r.phase !== 'creep') { cancelAnimationFrame(r.raf); r.x = r.end; setX(r.end); land(r); } };
     if (!reduce) r.raf = requestAnimationFrame(() => runReel(r));
     let data;
     try { data = await call({ action: 'spin', tier: tier.id }); }
     catch (e) {
-      cancelAnimationFrame(r.raf); spin = null; finish = null; fx?.motion(0);
-      wrap.classList.remove('is-spinning'); skip.hidden = true; go.hidden = false;
+      cancelAnimationFrame(r.raf); spin = null; finish = null; fx?.motion(0); window.CardbitSpinSfx?.stopAll();
+      wrap.classList.remove('is-spinning', 'is-tense'); modal.classList.remove('is-rolling'); skip.hidden = true; go.hidden = false;
       mstatus.textContent = friendly(e, "Spins Aren't Available Right Now. Please Try Again Later."); go.disabled = false; go.textContent = 'Spin'; busy = false; idleReel(tier); return;
     }
     r.data = data;

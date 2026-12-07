@@ -172,6 +172,20 @@ describe("link previews and reveal rewards", () => {
     expect(rewards).toContain("if (tier.result) showResult(resultPrize(tier.result), true);");
     expect(rewardsPage({ name: "T", email: "t@example.com" })).toContain("cardbit-spin-fx.js");
   });
+  it("Daily Spins overhaul: 3D reel, pointer flapper, tense finish, card reveal spin and synthesised sound", () => {
+    const rewards = readFileSync(new URL("../../public/site/assets/cardbit-rewards.js", import.meta.url), "utf8");
+    const sfx = readFileSync(new URL("../../public/site/assets/cardbit-spin-sfx.js", import.meta.url), "utf8");
+    const fx = readFileSync(new URL("../../public/site/assets/cardbit-spin-fx.js", import.meta.url), "utf8");
+    const page = rewardsPage({ name: "T", email: "t@example.com" });
+    expect(page.indexOf("cardbit-spin-sfx.js")).toBeGreaterThan(-1);
+    expect(page.indexOf("cardbit-spin-sfx.js")).toBeLessThan(page.indexOf("cardbit-rewards.js"));
+    expect(sfx).toContain("window.CardbitSpinSfx = api;");
+    expect(sfx).toContain("!== 'off'");
+    expect(rewards).toContain("const sfx = () => (reduce ? null : window.CardbitSpinSfx || null);");
+    expect(rewards).toContain("function prizeStage(prize)");
+    expect(rewards).toContain("cbr-p3d-back");
+    expect(fx).toContain("tension(v)");
+  });
   it("round 5: Live Pulls title, streak copy, icon-save flash, live level badge, player card, photo fallback, launcher image", () => {
     const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     expect(store).toContain("site() ? 'Live Pulls' : 'Just Pulled'");
