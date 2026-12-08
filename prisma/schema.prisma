@@ -1394,6 +1394,23 @@ model SiteWallet {
   updatedAt  DateTime @updatedAt
 }
 
+// Locked Cardbits (Trevor, Dec 6 2026): before an account's first Cardbits top-up, part of each Sell Back waits here
+// instead of the wallet, and the first credited top-up moves it all to the wallet (ledger kind BUYBACK, key
+// "locked:<id>"). Never shown as a percentage to customers.
+model SiteLockedBits {
+  id             String    @id @default(cuid())
+  customerId     String
+  bits           Int
+  source         String // "buyback"
+  ref            String? // the sold copy's id
+  idempotencyKey String    @unique // the Sell Back's ledger key
+  createdAt      DateTime  @default(now())
+  releasedAt     DateTime?
+  releasedRef    String? // the top-up that unlocked it
+
+  @@index([customerId, releasedAt])
+}
+
 // Marketing consent for the standalone site (Welcome Rewards and the Daily Giveaway email requirement).
 model SiteMarketing {
   customerId     String    @id
@@ -1541,6 +1558,7 @@ model SiteTopup {
   taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
   adMatch      Json? // {fbp, fbc}: Meta cookie IDs saved at checkout only when cb_consent=granted and no GPC; used by the server-side Purchase (meta-capi.server.ts)
   kind         String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
+  checkoutSteps Json? // Buy window steps {wallets, card, tap, cancel, error, closed} (checkout-steps.server.ts). tap = Pay or a wallet confirmed
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   @@index([customerId, createdAt])
@@ -1611,7 +1629,10 @@ model SiteOpening {
   reversedBy String?
   reverseReason String?
   createdAt  DateTime @default(now())
+  /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
+  welcomeBrowser String?
   @@index([customerId, createdAt])
+  @@index([welcomeBrowser])
   @@index([revealedAt])
   fair       SiteOpeningFair?
 }
@@ -1875,6 +1896,20 @@ model SiteChatMute {
 
 // Site analytics (app/site/analytics). First-party only: one SiteVisit per browsing session
 // (ends after 30 idle minutes), one SitePageView per page. Read by Card Broker's Analytics tab.
+// Ad spend by week and platform, typed in on Card Broker's Marketing tab (Trevor, Dec 6 2026). The Ad Cohorts card
+// compares each sign-up week's money paid within 7 and 30 days against what was spent on ads that week.
+model SiteAdSpend {
+  id        String   @id @default(cuid())
+  weekStart String // Monday of the week, America/Chicago, "YYYY-MM-DD"
+  platform  String // meta | google | tiktok | other
+  cents     Int
+  note      String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([weekStart, platform])
+}
+
 model SiteVisit {
   id           String    @id @default(cuid())
   visitorId    String // random first-party cookie (cb_vid), not tied to anything else
@@ -1950,6 +1985,7 @@ model SitePromoCode {
   maxUses        Int? // total credited uses allowed
   minCents       Int? // smallest top-up it applies to
   firstTopupOnly Boolean   @default(false)
+  repeatOnly     Boolean   @default(false) // only after a paid Cardbits top-up, so it never stacks with the First Top-Up Bonus (Trevor Dec 6 2026)
   startsAt       DateTime?
   endsAt         DateTime?
   active         Boolean   @default(true)
@@ -2359,6 +2395,13 @@ model SiteWhatnotClaim {
   reviewedBy  String?
   reviewedAt  DateTime?
   ledgerId    String?
+  /// Pre-check suggestion for staff (Trevor, Dec 6 2026): APPROVE | DENY | HOLD | PAY (approve despite follower limits,
+  /// order over $100, internal only). Advice only; staff still Approve or Deny. Cleared when the claim is resent.
+  suggestion       String?
+  suggestionReason String? // the deny reason to use (DENY) or the short why
+  suggestionNotes  String? // evidence checked (order, status, followers)
+  suggestedBy      String?
+  suggestedAt      DateTime?
   submittedAt DateTime  @default(now())
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

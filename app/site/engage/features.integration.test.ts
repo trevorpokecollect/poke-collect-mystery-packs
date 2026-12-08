@@ -18,6 +18,7 @@ import { clearEventCache, createEvent } from "./events.server";
 import { collectorProfile, ensureSlug, profileLinks, setProfilePublic } from "./profiles.server";
 import type { Mailer } from "../email/mailer.server";
 
+import { lockedBits } from "../promos/unlock.server";
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 const card = (eventKey: string, quantity: number, name: string) => ({
@@ -112,6 +113,30 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: shopCopy.id } })).ownerId).toBe(me.id);
   });
 
+  it("F8 exchange before the first top-up: the sale pays the single in full, half of any leftover is Locked", async () => {
+    const was = process.env.SITE_TOPUP_LOCK;
+    process.env.SITE_TOPUP_LOCK = "on";
+    try {
+      await receiveSiteIntake(db, card("fxl:mine", 2, "Mew"));
+      const mine = await db.siteCopy.findMany({ orderBy: { id: "asc" } });
+      await db.sitePrice.create({ data: { printingKey: priceKey(mine[0].printingKey, mine[0].condition), retailBits: 300, buybackBits: 240 } });
+      await db.siteCopy.updateMany({ data: { status: "VAULTED", ownerId: me.id } });
+      await receiveSiteIntake(db, { ...card("fxl:shop", 2, "Pikachu"), number: "58/102", title: "Pikachu - 58/102" });
+      const shop = await db.siteCopy.findMany({ where: { status: "FOR_SALE" } });
+      await db.sitePrice.create({ data: { printingKey: priceKey(shop[0].printingKey, shop[0].condition), retailBits: 300, buybackBits: 200 } });
+      const single = (await storeState(db, me)).singles[0];
+      const ids = mine.map((c) => c.id);
+      // 480 for the two cards, 300 for the single: 180 left over, 90 of it Locked.
+      const r = await storeAction(db, me, { action: "exchange", requestId: randomUUID(), id: single.id, copyIds: ids, amount: 480, price: 300 });
+      expect(r).toMatchObject({ credited: 390, locked: 90, charged: 300, net: 90 });
+      expect(await balanceOf(db, me.id)).toBe(5000 + 480 - 300 - 90);
+      expect(await lockedBits(db, me.id)).toBe(90);
+    } finally {
+      if (was === undefined) delete process.env.SITE_TOPUP_LOCK; else process.env.SITE_TOPUP_LOCK = was;
+      await db.siteLockedBits.deleteMany({ where: { customerId: me.id } });
+    }
+  });
+
   it("F3 + F1: a pull registers its species for good; missions claim once and pay XP + Sparks", async () => {
     await expect(claimMission(db, me.id, "first-pack")).rejects.toMatchObject({ code: "not_done" });
     const r = await openOne("Charizard ex", "fx:dex");
@@ -191,7 +216,7 @@ describe.skipIf(!url)("pre-launch features", () => {
     // periodic claims never show up as badges
     const view = await missionsView(db, me.id);
     expect(view.badges.some((x) => x.id.startsWith("daily"))).toBe(false);
-    expect(view.period.missions).toHaveLength(8);
+    expect(view.period.missions).toHaveLength(10);
   });
 
   it("F2: a want that comes into stock gets one bell notice and one email, not repeats", async () => {

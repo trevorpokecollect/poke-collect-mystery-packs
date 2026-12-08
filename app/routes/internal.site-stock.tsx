@@ -17,6 +17,10 @@
 //        fewest packs left first and ignore the bottom of EV bands (loop EV ceiling still applies); "restocks" returns buildMode
 //      "restocks" also returns guide: what cards to list (per pack + overall, Nov 29 2026)
 //      {intent:"pack-empty", packId} sends every card in that pack's pool back to Draft (published "Pool Reset" version)
+//      {intent:"pool-rotate", apply?} Fresh Shuffle (Dec 7 2026): previews (apply false) or publishes a re-deal of every
+//        pack's unpulled cards (+ free cards that fit) across packs, same pool sizes, one "Fresh Shuffle" version per pack
+//      {intent:"pool-rotation", on?, days?, hour?} scheduled Fresh Shuffle settings (every N days at hour, Central Time);
+//        "restocks" returns rotation (settings + last run)
 //      {intent:"auto-restock-run"} runs the hourly automatic restock now (buybacks + listed Drafts for Auto-Fill packs)
 //      {intent:"remove", copyIds, reason} deletes unsold Draft/Active copies (→ REMOVED, pocket freed, logged)
 //      {intent:"slot", copyId, slot, pocket?} moves one copy to a chosen slot (10001+) and pocket
@@ -35,6 +39,7 @@ import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
+import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
 import { SpinTableError, saveSiteSpinTier, siteSpinTableView } from "../site/rewards/spin-table.server";
 
@@ -95,7 +100,7 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       case "restocks":
         return Response.json(
-          { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db) },
+          { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db) },
           { headers: { "Cache-Control": "no-store" } },
         );
       // Build Mode (Trevor, Nov 28 2026): pre-launch even fill; band bottom ignored, loop EV ceiling kept.
@@ -116,6 +121,11 @@ export async function action({ request }: ActionFunctionArgs) {
       // Send Whole Pool Back To Drafts (Trevor, Nov 28 2026): one published "Pool Reset" version.
       case "pack-empty":
         return Response.json({ ok: true, ...(await emptyPool(db, actor, String(b.packId || ""))) });
+      // Fresh Shuffle (Trevor, Dec 7 2026): re-deal pooled cards across packs so chases look fresh; same pool sizes.
+      case "pool-rotate":
+        return Response.json({ ok: true, ...(await rotatePools(db, actor, b.apply === true)) });
+      case "pool-rotation":
+        return Response.json({ ok: true, rotation: await saveRotationSettings(db, b, actor) });
       case "pack-reshuffle":
         return Response.json({ ok: true, ...(await reshufflePack(db, actor, String(b.packId || ""), b.apply === true)) });
       case "pack-ev": {

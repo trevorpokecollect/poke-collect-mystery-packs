@@ -1,6 +1,7 @@
 // GET/POST /api/rewards: Levels, daily check-in, Latch & the BitBots icons, Daily Spins and the Weekly
 // Leaderboard for the signed-in site customer. Same engagement code and response shape as the
 // Shopify proxy route (proxy.api.rewards.tsx), keyed by the site's own shop key.
+import { lockedResponse, spinLockOn } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -13,7 +14,9 @@ import { activeTier } from "../site/play/subscriptions.server";
 import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
 import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
-import { isRingChoice, ringLock, ringPicker } from "../site/play/pass-rings";
+import { isRingChoice, ringLock, ringPicker, savedRing, wonRingValue } from "../site/play/pass-rings";
+import { wonRings } from "../site/engage/leaderboard-rings.server";
+import { collectorRings } from "../site/promos/milestones.server";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
@@ -30,7 +33,21 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   const leaderboard = siteLeaderboardOn() ? await siteWeeklyStandings(db, customer?.id) : null;
   if (!customer) return json({ enabled: true, signedIn: false, leaderboard });
-  return json({ signedIn: true, ...(await viewWithClub(customer.id)), leaderboard });
+  return json({ signedIn: true, ...(await viewWithClub(customer.id)), initials: memberInitials(customer), leaderboard });
+}
+
+/** Letters for the header/tab-bar badge when the member hasn't picked a BitBot (same rule as the Rewards page avatar).
+ *  Pages without the store script never set #cardbit-store data-initials, so the badge showed "?" there (Dec 6 2026). */
+function memberInitials(customer: { name: string | null; email: string }): string {
+  const parts = (customer.name || customer.email.split("@")[0] || "").trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] || "", last = parts.length > 1 ? parts[parts.length - 1] : "";
+  return ((first[0] || "") + (last[0] || "")).toUpperCase() || "?";
+}
+
+/** Rings this collector may pick beyond the free and plan rings: claimed Collector Rings and this week's won rings. */
+async function ownedRings(customerId: string) {
+  const [collector, won] = await Promise.all([collectorRings(db, customerId), wonRings(db, customerId).catch(() => new Map<string, Date>())]);
+  return Object.assign(new Set<string>([...collector, ...won.keys()]), { until: won });
 }
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
@@ -59,7 +76,8 @@ async function viewWithClub(customerId: string) {
   };
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
-  const rings = ringPicker(saved?.ringId, tier?.id);
+  const owned = await ownedRings(customerId); // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
+  const rings = ringPicker(saved?.ringId, tier?.id, owned);
   // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
   const tree = await treeView(db, customerId);
   return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
@@ -82,10 +100,12 @@ export async function action({ request }: ActionFunctionArgs) {
       return json({ ok: true });
     }
     if (input?.action === "checkin") {
+      if (spinLockOn()) { const lock = await lockedResponse(db, customer, "Daily Check-In Rewards"); if (lock) return json(lock.body, lock.status); }
       const result = await dailyCheckIn(db, SITE_SHOP, customer.id);
       return json({ checkIn: result, ...(await viewWithClub(customer.id)) });
     }
     if (input?.action === "spin") {
+      if (spinLockOn()) { const lock = await lockedResponse(db, customer, "Daily Spins"); if (lock) return json(lock.body, lock.status); }
       if (!(await ageConfirmed(db, SITE_SHOP, customer.id))) return json(AGE_REQUIRED, 403);
       await assertNotPaused(db, customer.id);
       // Online spins (Dec 3 2026): no VPN/proxy/Tor, and a few accounts per connection per day. Staff are exempt.
@@ -108,11 +128,15 @@ export async function action({ request }: ActionFunctionArgs) {
       const ring = input.ring ?? null;
       if (ring !== null && !isRingChoice(ring)) return json({ error: "Pick a Ring." }, 400);
       if (ring !== null) {
-        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id);
+        const owned = await ownedRings(customer.id);
+        const lock = ringLock(ring, (await activeTier(db, customer.id))?.id, owned);
         if (lock) return json({ error: lock.text, code: "ring_locked" }, 403);
+        // A won ring is saved with when it ends, so it stops showing everywhere on its own.
+        const until = owned.until.get(savedRing(ring as string).id);
+        if (until) input.ring = wonRingValue(savedRing(ring as string).id, until);
       }
       await setAvatar(db, SITE_SHOP, customer.id, {}); // makes sure the profile row exists
-      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { ringId: ring as string | null } });
+      await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, data: { ringId: (input.ring ?? null) as string | null } });
       return json(await viewWithClub(customer.id));
     }
     // My Opening Style: card sleeve and reveal effect (Pro and Ultimate; Gold Legendary sleeve is Ultimate only).

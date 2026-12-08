@@ -80,7 +80,8 @@
 
   // Player card on pack pages: level, XP bar, what this pack earns, Cardbits and Sparks.
   // Mirrors app/lib/cardbit-levels.ts (XP_RULES, xpForLevel, RANKS, SPINNER_TIERS).
-  const xpForLevel = level => { const l = Math.min(Math.max(Math.floor(level), 1), 50); if (l > 30) { const k = l - 30; return 64496 + 5920 * k + 25 * k * (k + 1); } const n = l - 1; return 2 * (n * n * n + 9 * n * n + 10 * n); };
+  const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400];
+  const xpForLevel = level => LEVEL_XP[Math.min(Math.max(Math.floor(level), 1), 50) - 1];
   const levelForXp = xp => { let l = 1; while (l < 50 && xp >= xpForLevel(l + 1)) l++; return l; };
   const packXp = bits => Math.round((Number(bits) || 0) * 0.01);
   const ranks = [[50, 'Mythic'], [40, 'Legend'], [30, 'Vaultkeeper'], [20, 'Archivist'], [10, 'Curator'], [5, 'Collector'], [1, 'Rookie']];
@@ -105,12 +106,12 @@
       const rank = (ranks.find(([min]) => lv.level >= min) || [1, 'Rookie'])[1];
       const pct = lv.nextLevelXp ? Math.min(100, Math.round(lv.levelXp / lv.nextLevelXp * 1000) / 10) : 100;
       const after = levelForXp(lv.xp + gain);
-      const unlock = spins.find(([min]) => min > lv.level);
+      const unlock = lv.unlock && lv.unlock.level ? [lv.unlock.level, lv.unlock.name] : spins.find(([min]) => min > lv.level);
       let note;
       if (lv.nextLevelXp == null) note = 'Max Level Reached.';
       else if (after > lv.level) note = 'Opening This Pack Takes You to Level ' + after + '.';
       else note = ppNum(lv.toNext) + ' XP to Level ' + (lv.level + 1) + '.';
-      if (unlock) note += ' Reach Level ' + unlock[0] + ' to Unlock the ' + unlock[1] + '.';
+      if (unlock) note += ' Level ' + unlock[0] + ' Unlocks ' + (/Spin$/.test(unlock[1]) ? 'the ' : '') + unlock[1] + ' (' + ppNum(Math.max(0, xpForLevel(unlock[0]) - lv.xp)) + ' XP Away).';
       const passNote = bonus ? '<p class="cbpp-pass">Includes Your ' + escText(bonus.name) + ' Pack Pass Bonus: +' + bonus.xpPct + '% XP and +' + bonus.sparksPct + '% Sparks.</p>' : '';
       return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><span class="cbpp-level"><small>Level</small>' + lv.level + '</span>' +
         '<div class="cbpp-who"><b>' + escText(acct.name) + '</b><small>' + rank + '</small></div></div>' +
@@ -207,13 +208,15 @@
       bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Level Progress');
       bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(level.nextLevelXp || 1)); bar.setAttribute('aria-valuenow', String(level.nextLevelXp ? level.levelXp : 1));
       const note = el('small', 'cbpr-note', level.nextLevelXp ? fmt(level.levelXp) + ' / ' + fmt(level.nextLevelXp) + ' XP to Level ' + (level.level + 1) : 'Max Level');
+      // Next Unlock (Dec 6 2026): the next level that unlocks something and how far away it is.
+      const nextUp = level.unlock && level.unlock.level ? el('small', 'cbpr-unlock', 'Level ' + level.unlock.level + ' Unlocks ' + level.unlock.name + ' · ' + fmt(level.unlock.xpAway != null ? level.unlock.xpAway : Math.max(0, xpForLevel(level.unlock.level) - (level.xp || 0))) + ' XP Away') : null;
       // The member's icon (with any Pack Pass frame) beside the XP (Trevor, Nov 30).
       const faceHtml = window.CardbitRewardsNav?.face?.(40);
       if (faceHtml) {
         const face = el('span', 'cbpr-face'); face.setAttribute('aria-hidden', 'true'); face.innerHTML = faceHtml;
-        const main = el('div', 'cbpr-xp-main'); main.append(head, bar, note);
+        const main = el('div', 'cbpr-xp-main'); main.append(head, bar, note); if (nextUp) main.append(nextUp);
         xp.classList.add('has-face'); xp.append(face, main);
-      } else xp.append(head, bar, note);
+      } else { xp.append(head, bar, note); if (nextUp) xp.append(nextUp); }
       row.append(xp);
       const before = first?.level;
       if (first && before && !reduced()) {
@@ -376,6 +379,11 @@
       // Pack Pass Ultimate: the offers already include the bonus; show how much of the credit it is (Trevor, Dec 1 2026).
       const bonus = copies.reduce((sum, c) => sum + (Number(c.passBonusBits) > 0 ? Number(c.passBonusBits) : 0), 0);
       const bonusPct = Number(ctx.state()?.account?.buybackBonusPct) || 5;
+      // Sell Back Bonus event (Dec 6 2026): the offers already include it; show it as its own line too.
+      const promo = copies.reduce((sum, c) => sum + (Number(c.promoBonusBits) > 0 ? Number(c.promoBonusBits) : 0), 0);
+      const promoPct = Number(ctx.state()?.account?.sellBackBonus?.pct) || 100;
+      // Locked Cardbits (Dec 6 2026): same split as the server (the held part of each card's offer rounds down).
+      const held = window.CardbitTopupLock?.locked() ? copies.reduce((sum, c) => sum + Math.floor(offerFor(c).amount / 2), 0) : 0;
       const rows = copies.slice(0, 8).map(c => [c.name || c.title || 'Card', fmt(offerFor(c).amount) + ' Cardbits']);
       if (copies.length > 8) rows.push(['+ ' + (copies.length - 8) + ' More ' + (copies.length - 8 === 1 ? 'Card' : 'Cards'), fmt(copies.slice(8).reduce((sum, c) => sum + offerFor(c).amount, 0)) + ' Cardbits']);
       const title = changed ? 'The Offer Changed' : many ? 'Sell ' + copies.length + ' Cards?' : 'Sell Back ' + (copies[0].name || 'This Card') + '?';
@@ -383,7 +391,9 @@
         ? 'Card prices moved since you looked. Review the current Cardbits offer before confirming.'
         : (many ? 'These Cards Will' : 'This Card Will') + ' Return to Cardbit and the Cardbits Will Be Added to Your Balance. Sold Cards Can’t Be Shipped, and Cardbits Can’t Be Cashed Out.';
       ctx.modal('<p class="cb-kicker">Instant Sell Back</p><h2>' + ctx.esc(title) + '</h2><p>' + ctx.esc(lead) + '</p>' +
-        ctx.facts([...(many ? rows : []), ...(bonus > 0 ? [['Includes Ultimate Bonus (+' + bonusPct + '%)', '+' + fmt(bonus) + ' Cardbits']] : []), ['Current Balance', fmt(balance) + ' Cardbits'], ['Credit', '+' + fmt(total) + ' Cardbits'], ['Balance After', fmt(balance + total) + ' Cardbits']]) +
+        ctx.facts([...(many ? rows : []), ...(bonus > 0 ? [['Includes Ultimate Bonus (+' + bonusPct + '%)', '+' + fmt(bonus) + ' Cardbits']] : []), ...(promo > 0 ? [['Includes Sell Back Bonus (' + promoPct + '%)', '+' + fmt(promo) + ' Cardbits']] : []), ['Current Balance', fmt(balance) + ' Cardbits'],
+          ...(held ? [['Added Now', '+' + fmt(total - held) + ' Cardbits'], ['Locked Until Your First Top-Up', '+' + fmt(held) + ' Cardbits']] : [['Credit', '+' + fmt(total) + ' Cardbits']]), ['Balance After', fmt(balance + total - held) + ' Cardbits']]) +
+        (held ? '<p class="cb-sub cbx-sell-lock">Before your first top-up, part of each Sell Back is held as Locked Cardbits. Your first top-up adds them all to your balance.</p>' : '') +
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">' + ctx.btn('cancel', 'Cancel', 'cb-secondary') +
         '<button type="button" class="cb-primary" data-sb-confirm>' + ctx.esc((many ? 'Sell ' + copies.length + ' for ' : 'Sell for ') + fmt(total)) + ' Cardbits</button></div>');
       const dialog = ctx.dialog();
@@ -405,7 +415,8 @@
         ctx.requestId(action, refId, true);
         ctx.setState(result.state); setBalance();
         busy = false; ctx.setBusy(false); ctx.close();
-        listener('Sold Back. +' + fmt(result.credited ?? total) + ' Cardbits Added to Your Balance.');
+        // Locked Cardbits (Dec 6 2026): before the first top-up, part of the offer waits for that top-up.
+        listener('Sold Back. +' + fmt(result.credited ?? total) + ' Cardbits Added to Your Balance.' + (result.locked ? ' +' + fmt(result.locked) + ' Locked Cardbits Unlock With Your First Top-Up.' : ''));
       } catch (err) {
         busy = false; ctx.setBusy(false);
         const code = String(err?.code || '').toLowerCase();

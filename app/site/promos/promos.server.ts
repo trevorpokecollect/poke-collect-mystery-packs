@@ -26,6 +26,62 @@ type Tx = Prisma.TransactionClient;
 
 export const welcomeOn = (env: NodeJS.ProcessEnv = process.env) => env.CARDBIT_SITE_WELCOME === "on";
 
+// Signup Lock (Trevor, Dec 6 2026): "lock the 500 signup Cardbits until first top-up and let it stack with +20%".
+// Joining email news (200) or text alerts (300) still records the consent right away, but the Cardbits are paid by
+// settleWelcome inside the transaction that credits the account's first Cardbits top-up (gift card purchases don't
+// count). Accounts that already topped up are paid on consent as before. Founding Collectors get their whole 1,000
+// at the first top-up (settleFounding), so their starter waits too. SITE_SIGNUP_LOCK=off turns the lock off.
+export const signupLockOn = (env: NodeJS.ProcessEnv = process.env) => (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off";
+
+/** True once the account has a credited (processor-confirmed) Cardbits top-up. */
+export async function hasCreditedTopup(db: PrismaClient | Tx, customerId: string) {
+  return !!(await db.siteTopup.findFirst({ where: { customerId, status: "CREDITED", kind: { not: "GIFT" } }, select: { id: true } }));
+}
+
+/**
+ * First purchase for the Top-Up Lock and Signup Lock (Trevor, Dec 6 2026: "the pack pass also unlocks everything ...
+ * It should act as a top up"): a credited Cardbits top-up (not a gift card) or a paid Pack Pass month that wasn't
+ * refunded or charged back. `exceptRef` leaves out one purchase (a top-up id or a Pack Pass payment row id).
+ */
+export async function hasFirstPurchase(db: PrismaClient | Tx, customerId: string, exceptRef?: string) {
+  const [t, p] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId, status: "CREDITED", kind: { not: "GIFT" }, ...(exceptRef ? { id: { not: exceptRef } } : {}) }, select: { id: true } }),
+    db.siteSubscriptionPayment.findFirst({ where: { customerId, status: "CREDITED", ...(exceptRef ? { id: { not: exceptRef } } : {}) }, select: { id: true } }),
+  ]);
+  return !!(t || p);
+}
+
+/** Welcome Rewards wait for the first top-up while the lock is on. */
+async function welcomeLocked(db: PrismaClient | Tx, customerId: string) {
+  return signupLockOn() && !(await hasFirstPurchase(db, customerId));
+}
+
+/**
+ * Pays the Welcome Rewards an account consented to but hasn't been paid (Signup Lock). Call inside the transaction
+ * that credits a top-up, after settleFounding. Same ledger keys as joinEmail/requestSms, so it never pays twice, and
+ * a Founding Collector whose founding bonus for that channel is paid gets nothing more (1,000 total).
+ */
+export async function settleWelcome(tx: Tx, customerId: string, ref: string) {
+  if (!welcomeOn()) return { credited: 0 };
+  const customer = await tx.siteCustomer.findUnique({ where: { id: customerId }, select: { closedAt: true, frozenAt: true, signupMethod: true } });
+  if (!customer || customer.closedAt || customer.frozenAt || customer.signupMethod === "demo") return { credited: 0 };
+  const m = await tx.siteMarketing.findUnique({ where: { customerId } });
+  if (!m) return { credited: 0 };
+  let credited = 0;
+  for (const channel of ["email", "sms"] as const) {
+    const consented = channel === "email" ? !!m.emailOptInAt : !!(m.smsPhone && m.smsRequestedAt);
+    if (!consented) continue;
+    const founding = await tx.siteLedger.findFirst({ where: { customerId, idempotencyKey: { startsWith: channel === "email" ? "founding:email:" : "founding:sms-phone:" } } });
+    if (founding) continue;
+    const { replay } = await applyLedger(tx, {
+      customerId, delta: WELCOME[channel], kind: "BONUS", idempotencyKey: `welcome:${channel}:${customerId}`, ref,
+      note: channel === "email" ? "Welcome Rewards: Email Signup (Unlocked by First Top-Up)" : "Welcome Rewards: Text Signup (Unlocked by First Top-Up)",
+    });
+    if (!replay) credited += WELCOME[channel];
+  }
+  return { credited };
+}
+
 export class PromoError extends Error {
   constructor(message: string, readonly status = 409) {
     super(message);
@@ -47,9 +103,19 @@ export async function subscribedToEmail(db: PrismaClient | Tx, customerId: strin
   return emailOn(await db.siteMarketing.findUnique({ where: { customerId } }));
 }
 
+/**
+ * Daily Giveaway online entry (Trevor, Dec 6 2026): Cardbit email news AND text alerts. Texting isn't live yet, so a
+ * saved number with consent counts (same rule as the Welcome Pack sign-up lock). Mail-In needs neither.
+ */
+export async function giveawaySignedUp(db: PrismaClient | Tx, customerId: string) {
+  const m = await db.siteMarketing.findUnique({ where: { customerId } });
+  const since = m?.smsConfirmedAt ?? m?.smsRequestedAt ?? null;
+  return emailOn(m) && !!m?.smsPhone && !!since && (!m.smsOptOutAt || m.smsOptOutAt < since);
+}
+
 export async function welcomeView(db: PrismaClient, customer: SiteCustomer | null) {
   if (!welcomeOn()) return { enabled: false };
-  if (!customer) return { enabled: true, signedIn: false, amounts: WELCOME };
+  if (!customer) return { enabled: true, signedIn: false, amounts: WELCOME, lock: signupLockOn() ? { pending: 0 } : null };
   const [m, awards] = await Promise.all([
     db.siteMarketing.findUnique({ where: { customerId: customer.id } }),
     db.siteLedger.findMany({
@@ -60,10 +126,14 @@ export async function welcomeView(db: PrismaClient, customer: SiteCustomer | nul
   const awarded = (c: Channel) => awards.find((a) => a.idempotencyKey === `welcome:${c}:${customer.id}`)?.createdAt.toISOString() ?? null;
   const smsOn = !!m?.smsConfirmedAt && (!m.smsOptOutAt || m.smsOptOutAt < m.smsConfirmedAt);
   const smsPending = !!m?.smsRequestedAt && !smsOn && (!m.smsOptOutAt || m.smsOptOutAt < m.smsRequestedAt);
+  const locked = await welcomeLocked(db, customer.id);
+  // What the first top-up will add: consented channels not paid yet (Signup Lock, Dec 6 2026).
+  const pending = locked ? (m?.emailOptInAt && !awarded("email") ? WELCOME.email : 0) + (m?.smsPhone && m.smsRequestedAt && !awarded("sms") ? WELCOME.sms : 0) : 0;
   return {
     enabled: true,
     signedIn: true,
     amounts: WELCOME,
+    lock: locked ? { pending } : null,
     email: {
       status: emailOn(m) ? "subscribed" : m?.emailOptOutAt ? "unsubscribed" : null,
       address: customer.email,
@@ -91,6 +161,7 @@ export async function joinEmail(db: PrismaClient, customer: SiteCustomer, consen
     });
     // A Founding Collector whose 400 email bonus is already paid gets no extra 200 (1,000 total, not 1,200).
     if (await tx.siteLedger.findFirst({ where: { customerId: customer.id, idempotencyKey: { startsWith: "founding:email:" } } })) return { credited: 0 };
+    if (await welcomeLocked(tx, customer.id)) return { credited: 0, locked: WELCOME.email };
     const { replay } = await applyLedger(tx, {
       customerId: customer.id, delta: WELCOME.email, kind: "BONUS",
       idempotencyKey: "welcome:email:" + customer.id, ref: "welcome", note: "Welcome Rewards: Email Signup",
@@ -122,6 +193,7 @@ export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone
       // A Founding Collector whose 600 text bonus is already paid gets no extra 300 (1,000 total, not 1,300).
       if (await tx.siteLedger.findFirst({ where: { customerId: customer.id, idempotencyKey: { startsWith: "founding:sms-phone:" } } }))
         return { pending: true, credited: 0 };
+      if (await welcomeLocked(tx, customer.id)) return { pending: true, credited: 0, locked: WELCOME.sms };
       const { replay } = await applyLedger(tx, {
         customerId: customer.id, delta: WELCOME.sms, kind: "BONUS",
         idempotencyKey: "welcome:sms:" + customer.id, ref: "welcome", note: "Welcome Rewards: Text Signup",
@@ -148,6 +220,7 @@ export async function confirmSms(db: PrismaClient, customerId: string, phone: st
     // A Founding Collector whose 600 text bonus is already paid (waitlist phones earn it without confirming,
     // Dec 3 2026) gets no extra 300 (1,000 total, not 1,300).
     if (await tx.siteLedger.findFirst({ where: { customerId, idempotencyKey: { startsWith: "founding:sms-phone:" } } })) return { credited: 0 };
+    if (await welcomeLocked(tx, customerId)) return { credited: 0, locked: WELCOME.sms };
     const { replay } = await applyLedger(tx, {
       customerId, delta: WELCOME.sms, kind: "BONUS",
       idempotencyKey: "welcome:sms:" + customerId, ref: "welcome", note: "Welcome Rewards: Text Signup",
@@ -242,9 +315,12 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
   return closed;
 }
 
-/** Official Rules: 1 entry per 100 paid Cardbits (base top-up only, never the bonus). Inside the credit transaction. */
+/** Daily Giveaway entries per 100 paid Cardbits (Trevor, Dec 6 2026: 5x the old 1). Site only; Poke-Collect keeps paidEntries. */
+export const SITE_ENTRIES_PER_100 = 5;
+
+/** Official Rules: 5 entries per 100 paid Cardbits (base top-up only, never the bonus). Inside the credit transaction. */
 export async function siteFundEntries(tx: Tx, customerId: string, topupId: string, paidBits: number) {
-  const entries = paidEntries(paidBits);
+  const entries = paidEntries(paidBits) * SITE_ENTRIES_PER_100;
   if (!entries) return;
   const shop = SITE_GIVEAWAY_SHOP;
   await lockDesk(tx, shop);

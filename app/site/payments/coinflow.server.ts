@@ -7,10 +7,12 @@ import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupBonusFor, topupMaxBits } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
-import { siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
+import { clawUnlocks, releaseLocked } from "../promos/unlock.server";
+import { settleWelcome, siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
+import { applyMilestoneBoost, clawMilestones } from "../promos/milestones.server";
 import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
 import { sendMetaPurchase } from "../marketing/meta-capi.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
@@ -241,7 +243,10 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
+      await settleWelcome(tx, t.customerId, t.id); // Signup Lock: Welcome Rewards (200 email + 300 texts) unlock with the first top-up
+      await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
       await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
+      await applyMilestoneBoost(tx, t); // Collector Milestones Top-Up Boost: +10% up to 150 (Dec 6 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);
       credited = { t, balance: await balanceOf(tx, t.customerId), risk };
@@ -287,6 +292,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
       await clawFirstTopup(tx, t, "REFUND");
+      await clawUnlocks(tx, t, "REFUND"); // sign-up rewards + Locked Cardbits that this first top-up released
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
       // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
@@ -301,6 +307,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
           ...(taxBack > 0 ? { taxRefundedCents: { increment: taxBack } } : {}),
         },
       });
+      await clawMilestones(tx, t.customerId, t.id, "REFUND"); // after the status change, so lifetime paid drops first
       const tail = back?.cards ? `:cards_${back.cards}` : "";
       return r.owed - recovered ? `refunded:owed_${r.owed - recovered}${tail}` : `refunded${tail}`;
     });
@@ -326,12 +333,14 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await voidMegaFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
       await clawFirstTopup(tx, t, "CHARGEBACK");
+      await clawUnlocks(tx, t, "CHARGEBACK"); // sign-up rewards + Locked Cardbits that this first top-up released
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;
       const recovered = back?.recoveredBits ?? 0;
       await tx.siteTopup.update({
         where: { id: t.id },
         data: { status: "CHARGEBACK", clawedBits: { increment: r.taken + recovered }, owedBits: { increment: r.owed - recovered } },
       });
+      await clawMilestones(tx, t.customerId, t.id, "CHARGEBACK");
       // Policy: freeze the account on any chargeback; staff reviews and unfreezes.
       await tx.siteCustomer.update({ where: { id: t.customerId }, data: { frozenAt: new Date() } });
       const tail = back?.cards ? `:cards_${back.cards}` : "";

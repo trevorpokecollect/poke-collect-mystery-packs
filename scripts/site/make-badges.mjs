@@ -98,6 +98,7 @@ const ICONS = {
   rank: `<path ${W} d="M34 52l26-16 26 16v10L60 46 34 62z"/><path ${W} d="M34 70l26-16 26 16v10L60 64 34 80z"/><path fill="#fff" d="M60 82l4 8 9 1-7 6 2 8-8-4-8 4 2-8-7-6 9-1z" opacity=".9"/>`,
   safe: `<rect x="32" y="32" width="56" height="56" rx="8" ${W}/><circle cx="60" cy="60" r="15" fill="#0005"/><circle cx="60" cy="60" r="9" fill="none" stroke="#fff" stroke-width="3"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M60 45v6M60 69v6M45 60h6M69 60h6"/><rect x="30" y="42" width="5" height="10" rx="2" fill="#0006"/><rect x="30" y="68" width="5" height="10" rx="2" fill="#0006"/>`,
   coins: [0, 1, 2].map((i) => `<ellipse cx="${48 + i * 4}" cy="${80 - i * 14}" rx="20" ry="8" fill="#fff" stroke="#0005" stroke-width="2"/><path fill="#fff" stroke="#0005" stroke-width="2" d="M${28 + i * 4} ${80 - i * 14}v6a20 8 0 0 0 40 0v-6"/>`).reverse().join("") + `<path fill="#ffd84a" d="M80 30l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>`,
+  // Collector Milestones (Dec 6 2026): Free Shipment parcel, Top-Up Boost coin + arrow, Collector Ring.
   gift: `<rect x="32" y="52" width="56" height="38" rx="4" ${W}/><rect x="28" y="40" width="64" height="14" rx="3" ${W}/><path fill="#0005" d="M56 40h8v50h-8z"/><path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M60 40c-6-12-20-14-20-5 0 6 10 5 20 5zm0 0c6-12 20-14 20-5 0 6-10 5-20 5z"/>`,
   bag: `<path ${W} d="M36 46h48l-4 44H40z"/><path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M48 50v-8a12 12 0 0 1 24 0v8"/><rect x="50" y="60" width="20" height="16" rx="2" fill="#0005" transform="rotate(-8 60 68)"/>`,
   spark: `<path fill="#fff" d="M60 26c3 20 9 28 30 34-21 6-27 14-30 34-3-20-9-28-30-34 21-6 27-14 30-34z"/><path fill="#ffd84a" d="M86 28c1 6 3 8 9 10-6 2-8 4-9 10-1-6-3-8-9-10 6-2 8-4 9-10z"/>`,
@@ -243,6 +244,10 @@ function EXPANSION() {
   add("follow-facebook", "Daily", "bronze", FOLLOW, "thumb");
   add("join-discord", "Daily", "bronze", FOLLOW, "headset");
   add("whatnot-bonus", "Daily", "gold", SHOP, "gift");
+  // Weekly winners (Dec 6 2026): Leaderboard Top 10 / #1 and Pull of the Week.
+  add("lb-top10", "Daily", "silver", SOCIAL, "trophy", "10");
+  add("lb-champion", "Daily", "gold", SOCIAL, "trophy", "1");
+  add("potw-win", "Daily", "holo", SOCIAL, "trophy", "POTW");
   // Pokédex milestones
   [[1, "bronze", "dex-25"], [10, "bronze", "dex-25"], [50, "silver", "dex-25"], [151, "gold", "dex-100"], [400, "gold", "dex-250"], [500, "gold", "dex-250"], [750, "holo", "dex-250"], [1025, "holo", "dex-250"]]
     .forEach(([n, m, icon]) => add(`dex-${n}`, "Pokédex", m, DEX, icon, n === 1025 ? "ALL" : String(n)));
@@ -387,3 +392,6 @@ fs.writeFileSync(path.resolve("app/site/engage/badge-art.ts"),
   `const WEBP = new Set<string>(${JSON.stringify(BADGES.filter((b) => EXT[b[0]] === "webp").map((b) => b[0]))});\n` +
   `export const badgeArt = (id: string) => (BADGE_IDS.includes(id) ? \`/site/img/badges/\${id}.\${WEBP.has(id) ? "webp" : "svg"}?v=\${BADGE_ART_V}\` : null);\n`);
 console.log("wrote", BADGES.length, "badges to", OUT);
+
+// Collector Milestones medallions (Dec 6 2026) are ChatGPT art (Trevor: icons are always made in ChatGPT):
+// public/site/img/rewards/milestones/<reward>-<metal>.webp, finished by scripts/site/rewards-icons-webp.py.

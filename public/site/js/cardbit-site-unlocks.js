@@ -118,7 +118,8 @@
       const m = t.m, k = KIND[m.kind] || KIND.mission;
       return '<p class="cbu-kicker">' + k.kicker + '</p><h3 class="cbu-title">' + esc(m.title) + '</h3>' +
         (m.badge ? '<p class="cbu-sub">Badge: ' + esc(m.badge) + '</p>' : '') + '<p class="cbu-chips">' + rewardChips(m) + '</p>' +
-        '<div class="cbu-acts"><button type="button" class="cbu-btn cbu-primary" data-cbu-claim>Claim</button><a class="cbu-btn" href="/rewards#' + (m.kind === 'achievement' ? 'achievements' : 'missions') + '">View</a></div>';
+        (window.CardbitTopupLock?.locked() && m.kind !== 'daily' && m.kind !== 'weekly' ? '<p class="cbu-sub">Earned! Your Reward Unlocks With Your First Top-Up.</p>' : '') +
+        '<div class="cbu-acts">' + (window.CardbitTopupLock?.locked() && m.kind !== 'daily' && m.kind !== 'weekly' ? '<button type="button" class="cbu-btn cbu-primary" data-cb-buy-cardbits>Buy Cardbits</button>' : '<button type="button" class="cbu-btn cbu-primary" data-cbu-claim>Claim</button>') + '<a class="cbu-btn" href="/rewards#' + (m.kind === 'achievement' ? 'achievements' : 'missions') + '">View</a></div>';
     }
     if (t.type === 'level') {
       const list = t.unlocks.slice(0, 4);
@@ -253,7 +254,9 @@
   function chime() {
     try {
       if ((window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'on') return;
+      if (ac && ac.state === 'closed') ac = null;
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state !== 'running') ac.resume().catch(() => {}); // iPhone "interrupted" after a lock or app switch (Dec 6 2026)
       [659.25, 987.77].forEach((f, i) => {
         const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .09;
         o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.06, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .5);

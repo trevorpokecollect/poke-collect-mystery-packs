@@ -173,6 +173,35 @@ describe.skipIf(!url)("staff tools", () => {
     expect((await listOrders(db, { q })).topupCounts).toBeUndefined();
   });
 
+  it("filters Orders ship requests by fulfillment status (held ones apart) and counts each", async () => {
+    const hour = 3_600_000;
+    let k = 0;
+    const mk = (status: string, extra: Record<string, unknown> = {}) =>
+      db.siteShipment.create({ data: { customerId: customer.id, toName: "Ash", toAddress: {}, cardCount: 1, feeKind: "FREE", idempotencyKey: `od-ship-${customer.id}-${k++}`, processBy: new Date(Date.now() + 24 * hour), status, ...extra } });
+    await mk("PAID");
+    await mk("PAID", { processBy: new Date(Date.now() - hour) }); // past 48 hours
+    await mk("PAID", { holdUntil: new Date(Date.now() + 10 * hour) });
+    await mk("PAID", { approvalNeeded: true });
+    await mk("PAID", { approvalNeeded: true, approvedAt: new Date() }); // released -> to ship
+    await mk("PAID", { holdUntil: new Date(Date.now() - hour) }); // hold over -> to ship
+    await mk("LABEL_PURCHASED");
+    await mk("IN_TRANSIT");
+    await mk("DELIVERED");
+    await mk("EXCEPTION");
+    await mk("RETURNED");
+    await mk("CANCELED");
+    const q = customer.email;
+    const toShip = await listOrders(db, { type: "SHIPPING", q, status: "TO_SHIP" });
+    expect(toShip.orders).toHaveLength(4);
+    expect((await listOrders(db, { type: "SHIPPING", q, status: "ON_HOLD" })).orders).toHaveLength(2);
+    expect((await listOrders(db, { type: "SHIPPING", q, status: "OVERDUE" })).orders).toHaveLength(1);
+    expect((await listOrders(db, { type: "SHIPPING", q, status: "PROBLEM" })).orders.map((o) => o.status).sort()).toEqual(["EXCEPTION", "RETURNED"]);
+    expect(toShip.statusCounts).toEqual({ ALL: 12, TO_SHIP: 4, OVERDUE: 1, ON_HOLD: 2, LABEL_PURCHASED: 1, IN_TRANSIT: 1, DELIVERED: 1, PROBLEM: 2, CANCELED: 1, DRAFT: 0 });
+    // A status meant for one type never filters another.
+    expect((await listOrders(db, { q, status: "TO_SHIP" })).orders.filter((o) => o.type === "SHIPPING")).toHaveLength(12);
+    expect((await listOrders(db, { q })).statusCounts).toBeUndefined();
+  });
+
   it("closes, reopens, exports and erases (keeping transaction records)", async () => {
     await db.siteSession.create({ data: { id: "s1-admin", customerId: customer.id, expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.siteMarketing.create({ data: { customerId: customer.id, emailOptInAt: new Date(), smsPhone: "+12565550111" } });

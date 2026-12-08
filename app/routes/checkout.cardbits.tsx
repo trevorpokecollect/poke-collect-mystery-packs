@@ -102,7 +102,19 @@ export async function loader({ request }: LoaderFunctionArgs) {
   return htmlResponse(form({ amount: g.amount, returnTo, promo: normalizeCode(url.searchParams.get("promo")).slice(0, 32) }));
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+// Every refused checkout start is logged with its reason (bug test Dec 6 2026: several 403s had no log line, so we
+// couldn't tell a frozen account, a play break, a limit, a region block or the gate apart). No emails or IPs.
+export async function action(args: ActionFunctionArgs) {
+  const res = await startCheckout(args);
+  if (res.status >= 400 && res.status !== 404) {
+    let why = "";
+    try { const b = (await res.clone().json()) as { error?: string; code?: string }; why = `code=${b.code ?? "-"} error="${String(b.error ?? "").slice(0, 160)}"`; } catch { why = "html"; }
+    console.warn(`[checkout-refused] status=${res.status} ${why} cust=${(await currentCustomer(db, args.request).catch(() => null))?.id ?? "none"}`);
+  }
+  return res;
+}
+
+async function startCheckout({ request }: ActionFunctionArgs) {
   if (!on()) return new Response("Not found", { status: 404 });
   { const gated = gateCheckout(request, "api"); if (gated) return gated; }
   const asJson = wantsJson(request);
@@ -151,7 +163,7 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     region = await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(g.customer.email));
   } catch (e) {
-    if (e instanceof RegionBlocked) return again(e.message, 403);
+    if (e instanceof RegionBlocked) { console.warn(`[topup-region] refused ${e.code} source=${e.source} state=${state}`); return again(e.message, 403); }
     throw e;
   }
   if (!ip) return again("We couldn't confirm your connection. Please try again.");

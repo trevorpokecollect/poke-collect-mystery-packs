@@ -8,6 +8,7 @@
 // The -sm versions (icons under 48px: chat, header, leaderboard rows) use a bolder band and fewer details.
 // Ids and who may use them: app/site/play/pass-rings.ts.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { COLLECTOR, WON } from "./prestige-rings.mjs";
 
 const OUT = "public/site/img/pass/rings";
 const cx = 128, cy = 120, r = 86;
@@ -188,9 +189,10 @@ const PASS = {
   },
 };
 
+/* ---------- Collector Rings + Won Rings: prestige-rings.mjs (Dec 6 2026 redesign) ---------- */
 mkdirSync(OUT, { recursive: true });
-for (const [id, ring] of Object.entries({ ...FREE, ...PASS })) {
+for (const [id, ring] of Object.entries({ ...FREE, ...PASS, ...COLLECTOR, ...WON })) {
   writeFileSync(`${OUT}/${id}.svg`, ring.make(false));
   writeFileSync(`${OUT}/${id}-sm.svg`, ring.make(true));
 }
-console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length} rings to ${OUT}`);
+console.log(`Wrote ${Object.keys(FREE).length + Object.keys(PASS).length + Object.keys(COLLECTOR).length + Object.keys(WON).length} rings to ${OUT}`);

@@ -3,6 +3,7 @@
 //   GET ?with=<friendId>      -> trade builder: { friend, mine, theirs, holdHours, maxPerSide }
 //   POST {action:"propose", friendId, give:[cardIds], get:[cardIds], requestId}
 //   POST {action:"accept"|"decline"|"cancel", id}
+import { lockedResponse } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -40,6 +41,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const where = { ip: clientIp(request), geo: geoLookupFor(c.email) };
   try {
+    if (b.action === "propose" || b.action === "accept") { const lock = await lockedResponse(db, c, "Trades"); if (lock) return json({ ...lock.body, ...(await tradesView(db, c)) }, lock.status); }
     if (b.action === "propose") return json({ ...(await proposeTrade(db, c, { friendId: b.friendId, give: b.give, get: b.get, requestId: b.requestId }, where)), ...(await tradesView(db, c)) });
     if (b.action === "accept") return json({ ...(await acceptTrade(db, c, b.id, where)), ...(await tradesView(db, c)) });
     if (b.action === "decline" || b.action === "cancel") return json({ ...(await closeTrade(db, c, b.id, b.action)), ...(await tradesView(db, c)) });

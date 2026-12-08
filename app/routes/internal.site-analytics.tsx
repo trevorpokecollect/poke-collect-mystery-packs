@@ -5,6 +5,7 @@
 // POST {view:"funnel" | "sales" | "customers" | "metrics" | "marketing", from?, to?} → funnels + abandoned checkouts; sales by day,
 //   product, tier and billing state, refunds, Cardbits owed; buyers, signup methods, top spenders, cohorts
 // POST {view:"profit", from?, to?} → cash by day, card movements (copy ids for Card Broker to cost), pack spend, unspent Cardbits
+// POST {view:"rewards", from?, to?} → Rewards visitors vs others (share who paid), claims, Daily Spins by tier, check-ins, level spread, Sparks
 // POST {view:"pull-fates", from?, to?} → cards pulled from packs in the range by value band: sold back / shipped / held now
 // Dates are inclusive local days (America/Chicago), "YYYY-MM-DD"; default the last 30 days.
 // Every ranged view also takes compare ("period" default | "year" | "year_weekday" | "custom" | "none") with
@@ -16,6 +17,7 @@ import { cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { customers, funnel, live, marketing, metrics, overview, sales, traffic } from "../site/analytics/report.server";
 import { profit } from "../site/analytics/profit.server";
 import { pullFates } from "../site/analytics/pull-fates.server";
+import { rewardsReport } from "../site/analytics/rewards-report.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -40,6 +42,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (b.view === "metrics") return Response.json(await metrics(db, q), { headers });
   if (b.view === "profit") return Response.json(await profit(db, { ...q, side: b.side }), { headers });
   if (b.view === "pull-fates") return Response.json(await pullFates(db, q), { headers });
+  if (b.view === "rewards") return Response.json(await rewardsReport(db, q), { headers });
   if (b.view === "marketing") return Response.json(await marketing(db, q), { headers });
   return Response.json({ error: "Unknown view." }, { status: 422 });
 }

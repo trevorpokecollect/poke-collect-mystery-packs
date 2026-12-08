@@ -16,6 +16,9 @@
  */
 (() => {
   'use strict';
+  // Top-Up Lock (Dec 6 2026): the chat API says so itself (access.topupLocked), so the lock note shows before the
+  // username picker even on pages without the store state (Rewards, Pass, ...).
+  const chatLocked = () => !!(window.CardbitTopupLock?.locked() || (data && data.access && data.access.topupLocked));
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const icons = () => window.CardbitRewardIcons || {};
   const PLAN = Object.assign({ name: 'Pack Pass', short: 'Pass', path: '/pass' }, window.cardbitPlan || {});
@@ -58,7 +61,7 @@
   let replyTo = null; // { id, name, body }
   let reportTarget = null; // { id, name, body } while the Report sheet is open
   let notice = ''; // short confirmation under the composer (e.g. after a report)
-  let pulls = [], pullsAt = 0, pullReacts = {};
+  let pulls = [], pullsAt = 0, pullReacts = {}, potw = null;
   // Emote messages play once when they arrive, then rest. playing: message key -> end time.
   const playing = new Map(), played = new Set();
   const EM = () => window.CardbitEmotes;
@@ -156,6 +159,25 @@
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
   }
+  // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
+  // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
+  function potwLeft(iso) {
+    const ms = Date.parse(iso) - Date.now();
+    if (!(ms > 0)) return '';
+    const d = Math.floor(ms / 86400e3), h = Math.floor((ms % 86400e3) / 3600e3);
+    return d ? d + 'd ' + h + 'h Left' : h ? h + 'h Left' : 'Closing Soon';
+  }
+  function potwHtml(p) {
+    const o = p.open;
+    const pics = p.name ? (p.image ? [p.image] : []) : o ? o.images : [];
+    const art = pics.length ? '<span class="cb-chat-potw-cards">' + pics.slice(0, 3).map(src => '<img src="' + esc(src) + '" alt="" width="34" height="48" loading="lazy">').join('') + '</span>' : '';
+    const line = p.name
+      ? '<b class="cb-chat-potw-n">' + esc(p.name) + '</b><span class="cb-chat-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span>'
+      : '<b class="cb-chat-potw-n">Vote for Last Week’s Best Hit</b><span class="cb-chat-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote' + (potwLeft(o.closesAt) ? ' · ' + esc(potwLeft(o.closesAt)) : '') + '</span>';
+    return '<a class="cb-chat-potw" href="/rewards#potw" aria-label="Pull of the Week: ' + esc(p.name ? p.name + ' pulled by ' + p.owner + '. Vote this week.' : 'vote for last week’s best hit.') + '">' + art +
+      '<span class="cb-chat-potw-copy"><span class="cb-chat-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="16" height="16">Pull of the Week</span>' + line + '</span>' +
+      (o ? '<span class="cb-chat-potw-go">Vote</span>' : '') + '</a>';
+  }
   // Big pulls carry the collector's own reaction (from their results screen) and everyone's reactions.
   function pullReactHtml(p) {
     const r = pullReacts[p.id] || p.reactions || null;
@@ -218,7 +240,9 @@
         ? dm.messages.map(m => '<li class="cb-chat-dm' + (m.mine ? ' is-mine' : '') + '"><p class="cb-chat-text">' + esc(m.body) + '</p><time>' + esc(time(m.createdAt)) + (m.mine && m.read ? ' · Seen' : '') + '</time>' +
             (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
         : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
-      const form = a.mutedUntil
+      const form = chatLocked()
+        ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
         : '<form class="cb-chat-form" data-chat-dmform><label class="cb-chat-sr" for="cb-chat-input">Message ' + esc(f.name) + '</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Message ' + esc(f.name) + '…" required>' +
@@ -230,6 +254,7 @@
         (f.profile ? '<a href="' + esc(f.profile) + '" title="View Profile">Profile</a>' : '') + '<a href="/friends?tab=trades&amp;with=' + encodeURIComponent(f.id) + '" title="Trade cards">' + svg(I.swap, 15) + 'Trade</a></div>' +
         '<ol class="cb-chat-list" aria-live="polite">' + msgs + '</ol><p class="cb-chat-err" role="alert" hidden></p>' + form;
     }
+    if (!social.me.username && chatLocked()) return '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b> Pick Your Username After That.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>';
     if (!social.me.username) return usernameForm('Pick a username to add friends and chat 1:1.');
     const fr = social.friends;
     const req = fr.incoming.length ? '<a class="cb-chat-reqs" href="/friends?tab=requests">' + svg(I.addf, 16) + fr.incoming.length + ' Friend Request' + (fr.incoming.length === 1 ? '' : 's') + '</a>' : '';
@@ -307,7 +332,9 @@
         ? '<div class="cb-chat-replying">' + svg(I.reply, 14) + '<span>Replying to <b>' + esc(replyTo.name) + '</b> ' + esc(replyTo.body.slice(0, 60)) + '</span>' +
           '<button type="button" data-chat-unreply aria-label="Cancel reply">×</button></div>'
         : '';
-      const form = a.mutedUntil
+      const form = chatLocked()
+        ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+        : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
         : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())
         ? usernameForm('Pick a username before you chat. It shows on your messages, Live Pulls and the Leaderboard.') + '<button type="button" class="cb-chat-later" data-chat-later>Not Now</button>'
@@ -318,7 +345,7 @@
           '<button type="submit" class="cb-chat-send">Send</button></form>' +
           (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '') +
           (menu === 'emotes' ? emotesPop() : '');
-      body = '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
+      body = (room === 'main' && potw && (potw.name || potw.open) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
@@ -394,11 +421,11 @@
   }
 
   async function loadPulls() {
-    if (!open || room !== 'main' || !showPulls || Date.now() - pullsAt < 30_000) return;
+    if (!open || room !== 'main' || Date.now() - pullsAt < 30_000) return; // also feeds the pinned Pull of the Week card
     pullsAt = Date.now();
     try {
-      const r = await fetch('/api/recent?limit=24', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      if (r.ok) pulls = ((await r.json()).pulls || []).filter(p => BIG[p.tier]);
+      const r = await fetch('/api/recent?limit=24&potw=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (r.ok) { const j = await r.json(); pulls = (j.pulls || []).filter(p => BIG[p.tier]); potw = j.potw || null; }
       await loadPullReacts();
     } catch (_) { /* next time */ }
   }

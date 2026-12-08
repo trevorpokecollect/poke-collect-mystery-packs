@@ -1,0 +1,8 @@
+{
+ "cardbit-rewards.js": [
+  [
+   "    $('[data-rw-total]').textContent = fmt(data.xp);\n",
+   "    /* SITE */ // Next Unlock (Dec 6 2026): a showcase of the next level reward in the level card (art, name, XP away).\n    { const main = root.querySelector('.cbr-hero-main'); let nu = root.querySelector('[data-rw-unlock]');\n      if (!nu && main) { nu = el('div', 'cbr-next'); nu.setAttribute('data-rw-unlock', ''); main.append(nu); }\n      const u = data.unlock;\n      if (nu) { nu.hidden = !(u && u.level); nu.textContent = '';\n        if (u && u.level) {\n          let src = u.kind === 'spin' ? spinArt[u.id] : u.kind === 'icon' ? iconUrls[u.id] : '';\n          const art = el('span', 'cbr-next-art is-' + u.kind);\n          if (!src) src = u.kind === 'saver' ? '/site/img/badges/streak-7.webp' : '/site/img/badges/level-10.webp';\n          art.append(img(src, 72, 72));\n          const away = Math.max(0, u.xpAway || 0), pct = Math.max(4, Math.min(100, Math.round(100 * (1 - away / Math.max(1, away + (data.levelXp || 0))))));\n          const copy = el('span', 'cbr-next-copy');\n          copy.append(el('span', 'cbr-next-k', 'Next Unlock'), el('b', 'cbr-next-n', u.name), el('span', 'cbr-next-m', 'Level ' + u.level + ' \u00b7 ' + fmt(away) + ' XP Away'));\n          const bar = el('span', 'cbr-next-bar'); const fill = el('i'); fill.style.width = pct + '%'; bar.append(fill); copy.append(bar);\n          nu.setAttribute('aria-label', 'Next unlock: ' + u.name + ' at Level ' + u.level + ', ' + fmt(away) + ' XP away');\n          nu.append(art, copy);\n        } } }\n    $('[data-rw-total]').textContent = fmt(data.xp);\n"
+  ]
+ ]
+}

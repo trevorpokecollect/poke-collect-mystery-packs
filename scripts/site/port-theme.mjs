@@ -311,7 +311,7 @@ const PATCHES = {
     // Pack Pass: frame around the header badge (public/site/js/cardbit-site-pass.js).
     ["  function badge() {\n", "  function badge() { /* SITE */ const t = data.ring || (data.pass && data.pass.tier); return window.CardbitPass ? window.CardbitPass.wrap(siteBadge(), t, true, data.noScarf) : siteBadge(); }\n  function siteBadge() {\n"],
     // Pack results: the framed icon beside the XP (cardbit-site-store.js).
-    ["  /* SITE */ window.CardbitRewardsNav = { update(next) {", "  /* SITE */ window.CardbitRewardsNav = {\n  /** The member's icon with its Pack Pass frame at `px` (for the pack results Pack Rewards panel). Null until loaded. */\n  face(px) {\n    if (!data || data === START) return null;\n    const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];\n    const url = data.avatar.iconId && icons[data.avatar.iconId];\n    const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';\n    const f = url ? '<img src=\"' + esc(url) + '\" alt=\"\" width=\"' + px + '\" height=\"' + px + '\" style=\"' + s + ';background:#17213B\">' : '<span style=\"' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '\">' + esc(store.dataset.initials || '?') + '</span>';\n    const t = data.ring || (data.pass && data.pass.tier);\n    return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;\n  },\n  update(next) {"],
+    ["  /* SITE */ window.CardbitRewardsNav = { update(next) {", "  /* SITE */ window.CardbitRewardsNav = {\n  /** The member's icon with its Pack Pass frame at `px` (for the pack results Pack Rewards panel). Null until loaded. */\n  face(px) {\n    if (!data || data === START) return null;\n    const c = data.colors.find((x) => x.id === data.avatar.color) || data.colors[0];\n    const url = data.avatar.iconId && icons[data.avatar.iconId];\n    const s = 'width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none;font:800 ' + Math.round(px * .38) + 'px/1 var(--cb-display,system-ui)';\n    const f = url ? '<img src=\"' + esc(url) + '\" alt=\"\" width=\"' + px + '\" height=\"' + px + '\" style=\"' + s + ';background:#17213B\">' : '<span style=\"' + s + ';background:' + esc(c.bg) + ';color:' + esc(c.fg) + '\">' + esc(data.initials || store.dataset.initials || '?') + '</span>';\n    const t = data.ring || (data.pass && data.pass.tier);\n    return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;\n  },\n  update(next) {"],
   ],
   'cardbit-how-it-works.js': [
     // Never leave a tile invisible: anything at or above the viewport bottom shows (fast jumps, anchors, find-in-page, print).
@@ -360,6 +360,16 @@ const PAGE_LINKS = [
   [/href="\/policies\/privacy-policy"/g, 'href="/policies#privacy-policy"'],
   [/href="\/policies\/contact-information"/g, 'href="/policies#contact"'],
 ];
+
+// Opening/reward sounds wake iPhone 'interrupted' audio, not only 'suspended' (Dec 6 2026, music stopping after a few packs).
+const AUDIO_WAKE_DEC6 = JSON.parse(readFileSync(join(here, 'patches/audio-wake-dec6.json'), 'utf8'));
+for (const name of Object.keys(AUDIO_WAKE_DEC6)) (PATCHES[name] ||= []).push(...AUDIO_WAKE_DEC6[name]);
+// Daily Spin v2 (Dec 7 2026): the spin window is handed to public/site/js/cardbit-site-spin.js when it loaded.
+const SPIN_V2_DEC7 = JSON.parse(readFileSync(join(here, 'patches/spin-v2-dec7.json'), 'utf8'));
+for (const name of Object.keys(SPIN_V2_DEC7)) (PATCHES[name] ||= []).push(...SPIN_V2_DEC7[name]);
+// Rewards page Next Unlock line under the XP bar (Dec 6 2026, reach-levels).
+const NEXT_UNLOCK = JSON.parse(readFileSync(join(here, 'patches/next-unlock.json'), 'utf8'));
+for (const name of Object.keys(NEXT_UNLOCK)) (PATCHES[name] ||= []).push(...NEXT_UNLOCK[name]);
 
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
@@ -573,13 +583,21 @@ const PARTNERS = JSON.parse(readFileSync(join(here, 'patches/partners.json'), 'u
 // Daily Giveaway: Email News + Text Alerts join inside the window (Trevor, Dec 4 2026).
 const GIVEAWAY_OPTIN = JSON.parse(readFileSync(join(here, 'patches/giveaway-optin.json'), 'utf8'));
 for (const name of ['cardbit-giveaway-entry.js', 'cardbit-giveaway-entry.css']) (PATCHES[name] ||= []).push(...GIVEAWAY_OPTIN[name]);
+// Daily Giveaway (Trevor, Dec 6 2026): email + text alerts required to enter online; 5 entries per 100 paid Cardbits. Applied after giveaway-optin.
+const GIVEAWAY_SMS = JSON.parse(readFileSync(join(here, 'patches/giveaway-sms.json'), 'utf8'));
+(PATCHES['cardbit-giveaway-entry.js'] ||= []).push(...GIVEAWAY_SMS['cardbit-giveaway-entry.js']);
+(PATCHES['cardbit-giveaway-entry.css'] ||= []).push(...GIVEAWAY_SMS['cardbit-giveaway-entry.css']);
+// (How It Works copy is pushed after the partners patch below.)
 for (const name of ['cardbit-storefront.js']) (PATCHES[name] ||= []).push(...PARTNERS[name]);
 // Speed pass (Dec 4 2026): 480 px pack art on shelves + pack page (srcset), WOFF2 body font, versioned font URLs.
 const SPEED_DEC4 = JSON.parse(readFileSync(join(here, 'patches/speed-dec4.json'), 'utf8'));
 for (const [name, list] of Object.entries(SPEED_DEC4)) (PATCHES[name] ||= []).push(...list);
 const CUSTOM_TOPUP = JSON.parse(readFileSync(join(here, 'patches/custom-topup.json'), 'utf8')); // custom top-up amounts + not-enough-Cardbits window (Dec 4 2026)
 for (const name of Object.keys(CUSTOM_TOPUP)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...CUSTOM_TOPUP[name]);
-PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
+PAGE_COPY['how-it-works.html'].push(...PARTNERS['how-it-works.html']); PAGE_COPY['how-it-works.html'].push(...GIVEAWAY_SMS['how-it-works.html']); // Daily Giveaway: "visit Poke-Collect on Whatnot" (not "follow us")
+// Top-Up Lock + Signup Lock + Locked Cardbits (Trevor, Dec 6 2026): what the first top-up unlocks.
+const TOPUP_LOCK = JSON.parse(readFileSync(join(here, 'patches/topup-lock.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...TOPUP_LOCK[name]);
 // Whatnot Welcome Bonus (Trevor, Dec 4 2026): How It Works + Policies (Terms 4.2, Privacy) copy; app/site/promos/whatnot-bonus.server.ts.
 const WHATNOT_BONUS = JSON.parse(readFileSync(join(here, 'patches/whatnot-bonus.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...WHATNOT_BONUS[name]);
@@ -615,6 +633,27 @@ const PACK_VALUE_VIEW = JSON.parse(readFileSync(join(here, 'patches/pack-value-v
 for (const name of Object.keys(PACK_VALUE_VIEW)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...PACK_VALUE_VIEW[name]);
 const TOP_CHASE = JSON.parse(readFileSync(join(here, 'patches/top-chase.json'), 'utf8'));
 for (const name of Object.keys(TOP_CHASE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...TOP_CHASE[name]);
+// Locked Cardbits on the single Sell Back confirm + message (Trevor, Dec 6 2026 bug test item 4).
+const LOCK_FIXES_DEC6 = JSON.parse(readFileSync(join(here, 'patches/lock-fixes-dec6.json'), 'utf8'));
+(PATCHES['cardbit-storefront.js'] ||= []).push(...LOCK_FIXES_DEC6['cardbit-storefront.js']);
+// One-page Buy & Open + one-tap sheet on the website (Dec 5 2026, Trevor "push it live"): How It Works buy paragraph.
+const ONE_PAGE_BUY = JSON.parse(readFileSync(join(here, 'patches/one-page-buy.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...ONE_PAGE_BUY['how-it-works.html']);
+// Free First Shipment after $25 spent (Trevor, Dec 6 2026): How It Works, Policies, My Vault note. Ship page copy is in patches/ship-together.js.
+const FIRST_SHIP_FREE = JSON.parse(readFileSync(join(here, 'patches/first-ship-free.json'), 'utf8'));
+for (const name of Object.keys(FIRST_SHIP_FREE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...FIRST_SHIP_FREE[name]);
+// Whatnot bonus claim rules (Trevor, Dec 6 2026): orders from Dec 4 on, new Whatnot accounts only (Terms 4.2).
+const WHATNOT_RULES = JSON.parse(readFileSync(join(here, 'patches/whatnot-rules-dec6.json'), 'utf8'));
+PAGE_COPY['policies.html'].push(...WHATNOT_RULES['policies.html']);
+// Reachable early levels + Next Unlock (Trevor, Dec 6 2026): Ember Spin at 105 XP, Frost at 760.
+const REACH_LEVELS = JSON.parse(readFileSync(join(here, 'patches/reach-levels.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...REACH_LEVELS['how-it-works.html']);
+// Collector Milestones (Trevor, Dec 6 2026): Policies + How It Works.
+const MILESTONES = JSON.parse(readFileSync(join(here, 'patches/milestones.json'), 'utf8'));
+for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MILESTONES[name]);
+// How to Earn XP redesign (Trevor, Dec 7 2026): How It Works lists every way to earn XP.
+const EARN_XP = JSON.parse(readFileSync(join(here, 'patches/earn-xp-dec7.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...EARN_XP['how-it-works.html']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
@@ -641,6 +680,7 @@ writeFileSync(join(outPartials, 'policies.html'), patch('policies.html', await s
   // Whatnot step is Poke-Collect's invite, not a Cardbit account (Trevor, Dec 4 2026; patches/partners.json).
   for (const [from, to] of PARTNERS['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
   for (const [from, to] of GIVEAWAY_OPTIN['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
+  for (const [from, to] of GIVEAWAY_SMS['giveaway.html']) { if (!html.includes(from)) throw new Error('giveaway: missing ' + from); html = html.split(from).join(to); }
   if (!html.includes('data-cbg-dialog') || /apps\/packs|account_login|customer_authentication/.test(html)) throw new Error('giveaway: unported markup');
   writeFileSync(join(outPartials, 'giveaway.html'), html.trim() + '\n');
 }

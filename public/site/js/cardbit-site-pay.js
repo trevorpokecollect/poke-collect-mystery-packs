@@ -60,6 +60,8 @@
   async function mount(root, pay, h) {
     const button = root.querySelector('[data-cbx-pay]');
     const express = root.querySelector('[data-cbx-express]');
+    // Hidden until Stripe says this device has a wallet (bug check Dec 6 2026: an empty gap + "or Pay by Card" showed on devices with none).
+    if (express) express.hidden = true;
     const loading = () => root.querySelector('[data-cbx-loading]')?.remove();
     let actions = null;
     const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); if (!actions) button.disabled = true; };
@@ -112,7 +114,8 @@
    * Buy Cardbits sheet (Dec 5 2026): Apple Pay / Google Pay first, card form only when the shopper picks Card.
    *   CardbitPay.sheet(root, pay, hooks) -> Promise<controller>
    *     root:  holds [data-cbs-express] (wallet button), [data-cbs-card] (card form) and the card Pay button [data-cbs-pay]
-   *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid(), onWallets(names[]), checkWallet(billing) -> error|null, onChange(session) }
+   *     hooks: { active(), isBusy(), setBusy(on), setError(text), onPaid(), onWallets(names[]), checkWallet(billing) -> error|null, onChange(session),
+ *              onStep(name, detail) for staff reports: 'tap' (card|wallet), 'cancel' (wallet sheet closed), 'error' (text shown) }
    *     controller: { update(fn) runs fn (a server call that changes the Checkout Session) through runServerUpdate,
    *                   showCard() mounts the card form once, total() }
    * The amount can change while the buttons stay mounted: the server updates the same Checkout Session.
@@ -120,7 +123,8 @@
   async function sheet(root, pay, h) {
     const button = root.querySelector('[data-cbs-pay]');
     let actions = null, sdk, card = null;
-    const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); };
+    const step = (name, detail) => { try { h.onStep?.(name, detail); } catch {} };
+    const fail = text => { if (!h.active()) return; step('error', text); h.setError(text); h.setBusy(false); };
     try {
       const Stripe = await loadStripe();
       sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
@@ -139,21 +143,25 @@
       if (result?.type === 'success') { h.onPaid(); return; }
       fail(result?.error?.message || FAILED);
     };
-    // One big wallet button (Apple Pay on iPhone/Safari, Google Pay on Android/Chrome). Link and Cash App Pay stay in the card form.
+    // Wallet buttons Stripe confirms for this device, stacked: Apple Pay (Safari/iOS), Google Pay (Chrome/Android), Link (Trevor, Dec 6 2026).
     const exp = sdk.createExpressCheckoutElement({
       buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
-      layout: { maxColumns: 1, maxRows: 1, overflow: 'never' },
-      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', klarna: 'never', amazonPay: 'never', paypal: 'never' },
+      // Never maxRows together with overflow 'never': Stripe then silently never draws the buttons or fires 'ready', so after the sheet went
+      // live (Dec 6 1:09 PM CT) until this fix no one saw Apple Pay / Google Pay / Link and everyone waited out WALLET_WAIT_MS (checked live Dec 7 2026).
+      layout: { maxColumns: 1, maxRows: 3 },
+      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' },
     });
     exp.on('ready', e => {
       const a = e.availablePaymentMethods || {};
-      h.onWallets(['applePay', 'googlePay'].filter(k => a[k]));
+      h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
     });
     exp.on('loaderror', () => h.onWallets([]));
+    exp.on('cancel', () => step('cancel'));
     exp.on('confirm', async event => {
       if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
       const problem = h.checkWallet?.(event.billingDetails || null);
+      step('tap', 'wallet');
       if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
       h.setError(''); h.setBusy(true);
       try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
@@ -163,6 +171,7 @@
     button?.addEventListener('click', async e => {
       e.preventDefault();
       if (h.isBusy() || !actions || !card) return;
+      step('tap', 'card');
       h.setError(''); h.setBusy(true);
       try { finish(await confirm({})); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }

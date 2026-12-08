@@ -6,7 +6,7 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
@@ -79,7 +79,7 @@ export function siteHeader(current = ""): string {
   return `<a href="#cbp-main" class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">` +
     `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${fastUrl("brand-lockup.webp")}"></span></a>` +
     `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Card Shop", current)}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
-    `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${fastUrl("bits-card-emblem.webp")}"><span data-wallet-balance>0</span></span></a>` +
+    `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits?cb_buy=" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${fastUrl("bits-card-emblem.webp")}"><span data-wallet-balance>0</span></span></a>` +
     `<a class="cb-sparks-link" href="/sparks" aria-label="Sparks" hidden><img alt="" width="20" height="20" src="${assetUrl("cardbit-sparks.svg")}"><span data-sparks-balance>0</span></a>` +
     `<a class="cb-binder-link" aria-label="My Account" href="/account">${userIcon}<span>My Account</span></a></nav></div></header>`;
 }
@@ -92,7 +92,8 @@ export function siteFooter(): string {
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
-export const walletScript = `<script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");try{if(s&&s.account)localStorage.setItem("cbMember","1");else if(s)localStorage.removeItem("cbMember")}catch(e){}document.documentElement.classList.toggle("cb-member",!!(s&&s.account));const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>` +
+// Pages without the Buy window (no cardbit-site-auth.js) send header + Buy buttons to /cardbits?cb_buy=, which opens it (Trevor, Dec 6 2026).
+export const walletScript = `<script>document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest(".cb-wallet-link,[data-cb-buy-cardbits]");if(!t||(window.CardbitSiteAuth&&window.CardbitSiteAuth.buy))return;e.preventDefault();location.assign("/cardbits?cb_buy=")});</script><script>fetch("/api/store/state",{credentials:"same-origin",headers:{Accept:"application/json"}}).then(r=>r.ok?r.json():null).then(s=>{const b=s&&s.account?Number(s.account.bits):0;for(const el of document.querySelectorAll("[data-wallet-balance]"))el.textContent=b.toLocaleString("en-US");try{if(s&&s.account)localStorage.setItem("cbMember","1");else if(s)localStorage.removeItem("cbMember")}catch(e){}document.documentElement.classList.toggle("cb-member",!!(s&&s.account));const sp=s&&s.account?s.account.sparks:null,pill=document.querySelector(".cb-sparks-link");if(pill&&sp!=null){const v=Number(sp).toLocaleString("en-US");pill.querySelector("[data-sparks-balance]").textContent=v;pill.setAttribute("aria-label","Sparks, Balance "+v);pill.hidden=false}const a=document.querySelector(".cb-wallet-link");if(a)a.setAttribute("aria-label","Buy Cardbits, Balance "+b.toLocaleString("en-US")+" Cardbits")}).catch(()=>{})</script>` +
   // Level badge beside My Account, the same one the storefront header shows (launch polish, Dec 3 2026).
   `<script>window.CardbitRewardIcons=window.CardbitRewardIcons||${rewardIcons()}</script><script src="${assetUrl("cardbit-rewards-nav.js")}" defer></script>`;
 /** Stylesheets + wallet filler for a simple page that borrows the site header and footer (Pack Pass, U9). */
@@ -122,7 +123,7 @@ const rewardStyles = [...STYLES, "cardbit-rewards.css"];
 const script = (name: string) => `<script src="${assetUrl(name)}" defer></script>`;
 
 export function rewardsPage(customer: { name: string | null; email: string } | null): string {
-  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + script("cardbit-spin-fx.js") + script("cardbit-rewards.js") + missionsTag() : "");
+  const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + (spinV2On() ? spinTags() : script("cardbit-spin-fx.js")) + script("cardbit-rewards.js") + missionsTag() : "");
   return page("Rewards", "Cardbit Rewards: levels, XP, daily check-in streaks, free Daily Spins and BitBot icons.", body, rewardStyles, "/rewards");
 }
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  ADVENT_EVENT, CATCH_UP_DOOR, HolidayError, LEVELS, MEGA_CLOSES, MEGA_DAY, MEGA_SHOP, adventMax, adventView, doorReward, holidayForOpening,
+  ADVENT_EVENT, CATCH_UP_DOOR, HolidayError, LEVELS, MEGA_CLOSES, MEGA_DAY, MEGA_SHOP, adventMax, adventView, doorReward, doorRewardText, ensureAdventNotice, holidayForOpening,
   joinMega, megaView, openAdventDoor, reverseHolidayForOpening, setHolidaySettings, settleMega,
 } from "./holiday.server";
 import { TWELVE_DAYS, TWELVE_DAYS_PLAN, clearEventCache, dealText, liveEvent, loadTwelveDays } from "../engage/events.server";
@@ -22,6 +22,8 @@ describe("holiday tables", () => {
     expect(doorReward("standard", CATCH_UP_DOOR)).toEqual({ sparks: 100, xp: 50, entries: 10 });
     expect(adventMax("standard")).toEqual({ bits: 650, sparks: 875, xp: 150, entries: 200 });
     expect(LEVELS.standard.mega.reduce((a, b) => a + b, 0)).toBe(50_000);
+    expect(doorRewardText(doorReward("standard", 12))).toBe("75 Bonus Cardbits + 100 Sparks + 10 Mega Giveaway entries");
+    expect(doorRewardText(doorReward("standard", 25))).toMatch(/real Pokémon card/);
   });
   it("plans 12 deals Dec 14-25 with no top-up bonuses", () => {
     expect(TWELVE_DAYS_PLAN.map((p) => p.day)).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
@@ -78,6 +80,27 @@ describe.skipIf(!url)("holiday events", () => {
     expect(v.opened).toBe(2);
     // Mega entries: 10 per door.
     expect((await megaView(db, a, now)).entries).toBe(20);
+  });
+
+  it("rings the bell once per door until it's opened, then clears it", async () => {
+    await db.siteNotice.deleteMany({ where: { customerId: { in: [a, b] } } });
+    const now = at("2026-12-08T15:00:00Z"); // Tue Dec 8, 9 AM CT
+    await ensureAdventNotice(db, a, now);
+    await ensureAdventNotice(db, a, now); // reload: no duplicate
+    const rows = await db.siteNotice.findMany({ where: { customerId: a } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "advent", title: "Door 8 Is Open", href: "/holiday", readAt: null });
+    expect(rows[0].body).toContain("75 Sparks + 20 XP + 10 Mega Giveaway entries");
+    const c = await db.siteCustomer.findUniqueOrThrow({ where: { id: a } });
+    await openAdventDoor(db, c, 8, { now });
+    await ensureAdventNotice(db, a, now);
+    expect((await db.siteNotice.findFirstOrThrow({ where: { customerId: a } })).readAt).not.toBeNull();
+    // Opened before the bell ever loaded: no notice at all. Calendar off or outside Dec 7-25: none.
+    const cb = await db.siteCustomer.findUniqueOrThrow({ where: { id: b } });
+    await openAdventDoor(db, cb, 8, { now });
+    await ensureAdventNotice(db, b, now);
+    await ensureAdventNotice(db, b, at("2026-12-26T15:00:00Z"));
+    expect(await db.siteNotice.count({ where: { customerId: b } })).toBe(0);
   });
 
   it("allows 3 accounts per connection per door", async () => {

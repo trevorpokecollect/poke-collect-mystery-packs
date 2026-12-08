@@ -306,6 +306,23 @@
       if (s < 172800) return Math.floor(s / 3600) + 'h Ago';
       return Math.floor(s / 86400) + 'd Ago';
     }
+    // Pull of the Week (Dec 6 2026): last week's winning hit, all week, in a strip under the Live Pulls heading. With no
+    // winner yet, the strip invites everyone to this week's open vote instead (Dec 7 2026).
+    function drawPotw(p) {
+      let el = section.querySelector('.cbx-potw');
+      const o = p && p.open;
+      const src = safeSrc(p?.name ? p.image : o?.images?.[0]);
+      if (!p || !src || (!p.name && !o)) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('a'); el.className = 'cbx-potw'; heading.after(el); }
+      el.href = '/rewards#potw';
+      el.setAttribute('aria-label', p.name ? 'Pull of the Week: ' + p.name + ', pulled by ' + p.owner + '. See this week\u2019s vote.' : 'Pull of the Week: vote for last week\u2019s best hit.');
+      el.innerHTML = '<span class="cbx-potw-rays" aria-hidden="true"></span><span class="cbx-potw-card"><img src="' + esc(src) + '" alt="" width="52" height="72" loading="lazy"></span>' +
+        '<span class="cbx-potw-copy"><b class="cbx-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="20" height="20">Pull of the Week</b>' +
+        (p.name
+          ? '<span class="cbx-potw-n">' + esc(p.name) + '</span><span class="cbx-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span></span>'
+          : '<span class="cbx-potw-n">Vote for Last Week\u2019s Best Hit</span><span class="cbx-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote</span></span>') +
+        (o ? '<span class="cbx-potw-go">Vote This Week</span>' : '');
+    }
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
@@ -315,6 +332,7 @@
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
         list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); });
+        drawPotw(data?.potw);
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }

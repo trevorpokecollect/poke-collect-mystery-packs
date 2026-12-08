@@ -34,9 +34,11 @@ import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteGiftboxSource from "../../public/site/js/cardbit-site-giftbox.js?raw";
 import siteGiftboxCssSource from "../../public/site/css/cardbit-site-giftbox.css?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
+import siteSpinSource from "../../public/site/js/cardbit-site-spin.js?raw";
+import siteSpinCssSource from "../../public/site/css/cardbit-site-spin.css?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
-import { withWelcomeCopy } from "./promos/welcome-pack.server";
+import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
 import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
@@ -65,6 +67,8 @@ import siteReviewSource from "../../public/site/js/cardbit-site-review.js?raw";
 import siteReviewCssSource from "../../public/site/css/cardbit-site-review.css?raw";
 import siteUnlocksSource from "../../public/site/js/cardbit-site-unlocks.js?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
+import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
+import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
 import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
@@ -111,6 +115,13 @@ const SITE_GIFTBOX_V = version(siteGiftboxSource);
 const SITE_GIFTBOX_CSS_V = version(siteGiftboxCssSource);
 const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
+/** Daily Spin v2 (Trevor, Dec 7 2026): new reel, the opening's nebula + floor themed per spin, designed sound kit.
+ * SITE_SPIN_V2=off loads the previous spin scene (cardbit-spin-fx.js) instead. Bump SPIN_AUDIO_V with public/site/audio/spin/. */
+const SITE_SPIN_V = version(siteStageSource + siteSpinSource + siteSpinCssSource);
+export const spinV2On = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SPIN_V2 !== "off";
+export const spinTags = () =>
+  `<link rel="stylesheet" href="/site/css/cardbit-site-spin.css?v=${SITE_SPIN_V}">` +
+  `<script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script><script src="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}" defer></script>`;
 // Pack opening music: twelve original 8-bit loops; the decode script picks one at random per opening.
 // Bump OPENING_MUSIC_V whenever a file in public/site/audio/opening/ changes (source: scripts/audio/cardbit-opening-songs.py).
 const OPENING_MUSIC_V = "s3";
@@ -144,6 +155,7 @@ const SITE_EXCHANGE_V = version(siteExchangeSource); // F8 One-step Exchange on 
 // Trustpilot review prompt + footer link (Dec 2 2026); rides along with the app nav.
 const SITE_REVIEW_V = version(siteReviewSource + siteReviewCssSource);
 const SITE_UNLOCKS_V = version(siteUnlocksSource + siteUnlocksCssSource); // reward unlock toasts (Dec 4 2026)
+const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
 export const missionsTag = () =>
@@ -160,7 +172,8 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-review.css?v=${SITE_REVIEW_V}"><script src="/site/js/cardbit-site-review.js?v=${SITE_REVIEW_V}" defer></script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocked.css?v=${SITE_UNLOCKED_V}"><script src="/site/js/cardbit-site-unlocked.js?v=${SITE_UNLOCKED_V}" defer></script>`;
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {
@@ -398,7 +411,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
-    `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}"${spinV2On() ? ` data-spin="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}"` : ""} defer></script>` +
     (gameMusicOn() ? `\n    <script src="/site/js/cardbit-site-music.js?v=${SITE_MUSIC_V}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
@@ -417,7 +430,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="theme-color" content="#101619">
     ${robotsTags(indexPath ?? null)}
     <meta name="referrer" content="same-origin">
-    <meta name="cb-topup-max" content="${topupMaxBits()}">${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
+    <meta name="cb-topup-max" content="${topupMaxBits()}">${process.env.SITE_BUY_SHEET === "on" ? `\n    <meta name="cb-buy-sheet" content="on">` : ""}${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
     <title>${escapeAttr(title)}</title>
     ${shareMeta(share ?? { ...HOME_SHARE, title })}
     ${FAVICON_TAGS}
@@ -440,6 +453,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
       window.cardbitTurnstileKey = ${JSON.stringify(turnstileSiteKey())};
+      window.cardbitWelcomeOn = ${welcomePackOn() ? "true" : "false"};
       window.cardbitWelcomeRetest = ${process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on" ? "true" : "false"};
     </script>
     ${passTag()}

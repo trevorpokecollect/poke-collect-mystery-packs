@@ -9,6 +9,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
+import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -30,7 +31,7 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
-  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode"] } } });
+  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode", "cardbit-site:rotation", "cardbit-site:rotation-claim", "cardbit-site:rotation-last"] } } });
   await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
   await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@restock.test" } } });
   await db.sitePack.updateMany({
@@ -805,6 +806,105 @@ describe.skipIf(!url)("verified restocks", () => {
     v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
     expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
     expect(v.now.evPct!).toBeGreaterThanOrEqual(93);
+  });
+
+  it("Auto-Fill fills tier-floored packs in their tier mix without Build Mode (Dec 6 2026)", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }], topTierMin: 3_000, autoDrafts: true });
+    // Pool at aim with its Common tier already full: card-by-card routing refuses commons and a hit alone breaks the ceiling.
+    const pool = [...(await stock("TfC", 2, 800)), ...(await stock("TfU", 1, 1_100)), ...(await stock("TfR", 1, 1_220))];
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    const listed = [...(await stock("TfC2", 12, 800)), ...(await stock("TfU2", 6, 1_050)), ...(await stock("TfR2", 4, 1_250)), ...(await stock("TfE2", 2, 1_700)), ...(await stock("TfL2", 1, 3_200))];
+    await db.siteCopy.updateMany({ where: { id: { in: listed.map((c) => c.id) } }, data: { createdAt: new Date(Date.now() - 3 * 60 * 60_000) } });
+    expect(await buildModeOn(db)).toBe(false);
+    const run = await runAutoRestock(db);
+    const v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
+    expect(run.routed).toBeGreaterThanOrEqual(15);
+    expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    expect(v.now.evPct!).toBeGreaterThanOrEqual(95);
+    expect(run.rebalanced).toEqual([]);
+  });
+
+  it("Fresh Shuffle swaps cards between packs as one published version each, same sizes, nothing lost (Dec 7 2026)", async () => {
+    const prices = await db.sitePack.findMany({ where: { id: { in: ["cobalt", "gold"] } }, select: { id: true, priceBits: true } });
+    try {
+      const mix = [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }];
+      for (const id of ["cobalt", "gold"]) {
+        await db.sitePack.update({ where: { id }, data: { active: true, priceBits: 1_000, cardsPerPack: 1, languages: Prisma.DbNull, eras: Prisma.DbNull } });
+        await savePackEv(db, id, { targetEvPct: 98, evBandPct: 3 });
+        await savePackEv(db, id, { tierMix: mix, topTierMin: 3_000 });
+      }
+      // Two pools at ~98% EV with the same shape (12 / 4 / 2 / 1 / 1), different cards.
+      for (const [id, k] of [["cobalt", "Fa"], ["gold", "Fb"]] as const) {
+        const pool = [...(await stock(`${k}C`, 12, 680)), ...(await stock(`${k}U`, 4, 1_050)), ...(await stock(`${k}R`, 2, 1_300)), ...(await stock(`${k}E`, 1, 1_700)), ...(await stock(`${k}L`, 1, 3_000))];
+        await stageRestock(db, "t", id, pool.map((c) => c.id), "add");
+        await publishRestock(db, "t", id);
+      }
+      const before = new Map((await db.siteCopy.findMany({ where: { status: "POOLED" } })).map((c) => [c.id, c.packId]));
+      expect(before.size).toBe(40);
+      const preview = await rotatePools(db, "t", false);
+      expect(preview.applied).toBe(false);
+      expect(await db.siteRestock.count({ where: { note: "Fresh Shuffle" } })).toBe(0);
+      const done = await rotatePools(db, "t", true);
+      expect(done.applied).toBe(true);
+      expect(("versions" in done ? done.versions : []).map((v) => v.packId).sort()).toEqual(["cobalt", "gold"]);
+      const after = await db.siteCopy.findMany({ where: { status: "POOLED" } });
+      expect(after).toHaveLength(40);
+      for (const id of ["cobalt", "gold"]) {
+        const rows = after.filter((c) => c.packId === id);
+        expect(rows).toHaveLength(20);
+        expect(rows.some((c) => before.get(c.id) !== id)).toBe(true); // got cards from the other pack
+        const v = await db.siteRestock.findFirstOrThrow({ where: { packId: id, status: "LIVE" }, orderBy: { version: "desc" } });
+        expect(v).toMatchObject({ note: "Fresh Shuffle", auto: false, poolSize: 20 });
+        expect(v.poolHash).toBe(poolHashOf(rows.map((c) => c.id)));
+        const ev = (await stagedRestocks(db)).find((p) => p.packId === id)!.now.evPct!;
+        expect(ev).toBeGreaterThanOrEqual(95);
+        expect(ev).toBeLessThanOrEqual(EV_CEILING);
+      }
+      expect(await db.siteCopyEvent.count({ where: { reason: { startsWith: "Fresh Shuffle" } } })).toBeGreaterThan(0);
+
+      // Schedule: off by default; when on, runs once in its Central Time hour and not again until N days later.
+      const now = new Date();
+      expect(await maybeRotate(db, now)).toBeNull();
+      await saveRotationSettings(db, { on: true, days: 3, hour: centralHour(now) }, "t");
+      expect(await maybeRotate(db, now)).toBeNull(); // the staff shuffle just now counts as this cycle
+      const later = new Date(now.getTime() + 3 * 24 * 60 * 60_000);
+      const auto = await maybeRotate(db, later);
+      expect(auto?.applied).toBe(true);
+      expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } })).toMatchObject({ note: "Fresh Shuffle", auto: true, actor: "auto-shuffle" });
+      expect(await maybeRotate(db, new Date(later.getTime() + 60_000))).toBeNull();
+      await expect(saveRotationSettings(db, { days: 0 }, "t")).rejects.toThrow(RestockError);
+    } finally {
+      for (const p of prices) await db.sitePack.update({ where: { id: p.id }, data: { priceBits: p.priceBits } });
+    }
+  });
+
+  it("each automatic run reshuffles Auto-Fill packs outside their EV band, never one with staff-staged cards (Dec 6 2026)", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { autoDrafts: true });
+    const pool = [...(await stock("RbBase", 7, 950)), ...(await stock("RbMid", 2, 1_150)), ...(await stock("RbTop", 1, 1_250))]; // EV 102
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    expect((await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!).toBeGreaterThan(EV_CEILING);
+    // Staff have a card staged for this pack: the automatic run leaves the pack alone.
+    const held = await stock("RbStaged", 1, 950);
+    await db.siteCopy.updateMany({ where: { id: held[0].id }, data: { createdAt: new Date() } });
+    await stageRestock(db, "t", "cobalt", [held[0].id], "add");
+    const first = await runAutoRestock(db);
+    expect(first.rebalanced).toEqual([]);
+    await unstageRestock(db, "t", [held[0].id]);
+    await db.siteCopy.update({ where: { id: held[0].id }, data: { status: "DRAFT", autoRestock: false, demo: true } }); // out of the way
+    // Next run (10 minutes later by default): the pack is reshuffled back under the ceiling as its own version.
+    const run = await runAutoRestock(db, { now: new Date(Date.now() + 11 * 60_000) });
+    expect(run.rebalanced).toHaveLength(1);
+    expect(run.rebalanced[0]).toMatchObject({ packId: "cobalt" });
+    const latest = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } });
+    expect(latest).toMatchObject({ actor: "auto-rebalance", note: "Reshuffle" });
+    const v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
+    expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    // Inside the window nothing runs again.
+    expect((await runAutoRestock(db, { now: new Date(Date.now() + 15 * 60_000) })).ran).toBe(false);
   });
 
   it("flags pools outside their EV band and suggests Draft cards that bring them back", async () => {

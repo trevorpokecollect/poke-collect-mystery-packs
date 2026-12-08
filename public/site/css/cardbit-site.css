@@ -70,6 +70,8 @@
 .cbpr-bar { height:12px; border-radius:999px; background:#0b1214; border:1px solid #2b3d40; overflow:hidden; }
 .cbpr-bar i { display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#00e6e1,#8ff7b6); box-shadow:0 0 12px rgba(0,230,225,.55); transition:width .75s cubic-bezier(.3,.8,.3,1); }
 .cbpr-note { display:block; margin-top:6px; color:#b6c4c5; font-size:13px; font-variant-numeric:tabular-nums; }
+/* Next Unlock (Dec 6 2026) */
+.cbpr-unlock { display:block; margin-top:4px; color:#7fe6f2; font-size:12.5px; font-weight:700; font-variant-numeric:tabular-nums; }
 .cbpr-sparks { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; background:#21190f; border:1px solid #4a3a26; }
 .cbpr-sparks b { display:block; font:800 22px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#ffd59a; }
 .cbpr-sparks small { display:block; margin-top:3px; color:#d8c3a5; font-size:13px; }
@@ -750,6 +752,8 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
 #cardbit-store .cbx-promo-gift .cbx-promo-art{width:76px;height:48px;border-radius:7px;box-shadow:0 2px 8px #0008,inset 0 0 0 1px #ffffff22}
 #cardbit-store .cbx-promo-whatnot .cbx-promo-art{width:54px;height:54px;margin:-3px 0;background:none;border-radius:0;overflow:visible}
 #cardbit-store .cbx-promo-whatnot .cbx-promo-art img{object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
+#cardbit-store .cbx-promo-holiday .cbx-promo-art{width:54px;height:54px;margin:-3px 0;background:none;border-radius:0;overflow:visible}
+#cardbit-store .cbx-promo-holiday .cbx-promo-art img{object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
 #cardbit-store .cbx-promo-badge{position:absolute;right:-2px;bottom:-2px;padding:1px 5px;border-radius:999px;background:#ffb65c;color:#17213b;font:800 10px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',var(--cb-sans)}
 #cardbit-store .cbx-promo-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 #cardbit-store .cbx-promo-copy em{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--cbx-edge,#7fe7f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -781,6 +785,7 @@ html.cbw-claimed #cardbit-store .cbx-promo-list{grid-template-columns:none;grid-
   #cardbit-store .cbx-promo-art,#cardbit-store .cbx-promo-gift .cbx-promo-art{width:auto;height:38px;aspect-ratio:1;border-radius:9px}
   #cardbit-store .cbx-promo-gift .cbx-promo-art{aspect-ratio:1.6;border-radius:5px}
   #cardbit-store .cbx-promo-whatnot .cbx-promo-art{width:auto;height:44px;margin:-3px 0}
+  #cardbit-store .cbx-promo-holiday .cbx-promo-art{width:auto;height:44px;margin:-3px 0;border-radius:0}
   #cardbit-store .cbx-promo-copy{flex:none;width:100%;align-items:center}
   #cardbit-store .cbx-promo-copy strong,#cardbit-store .cbx-promo-copy small,#cardbit-store .cbx-promo-copy em,#cardbit-store .cbx-promo-go{display:none}
   #cardbit-store .cbx-promo-short{display:block;font:800 13px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',var(--cb-sans);color:#fff;text-wrap:balance;white-space:normal;overflow:visible}
@@ -840,3 +845,55 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
    web font swaps in. Numbers measured from the font files (average advance, hhea ascent/descent). */
 @font-face { font-family:'Cardbit Atkinson Fallback'; src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans'); font-weight:200 800; size-adjust:98.2%; ascent-override:100.2%; descent-override:32.2%; line-gap-override:0%; }
 @font-face { font-family:'Cardbit Outfit Fallback'; src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Liberation Sans Bold'); font-weight:800; size-adjust:97%; ascent-override:103.1%; descent-override:26.8%; line-gap-override:0%; }
+/* Desktop header never lets the nav run into the Cardbits/Buy pill (Trevor, Dec 6 2026: Pack Pass cut into + Buy on
+   a Mac). The account pills keep their full width, the nav gets whatever is left in the middle and is a size
+   container, so its links tighten their spacing, then drop their icons, then shrink a little before they could
+   touch the pills. Before: fixed breakpoints that no longer fit after Partners, the bell and wider balances. */
+@media (min-width:1001px) {
+  html:not(.cb-chat-open) #cardbit-store .cb-head { grid-template-columns:auto minmax(0,1fr) auto; }
+}
+@media (min-width:1365px) {
+  html.cb-chat-open #cardbit-store .cb-head { grid-template-columns:auto minmax(0,1fr) auto; }
+}
+#cardbit-store .cb-head .cb-nav, html.cb-chat-open #cardbit-store .cb-head .cb-nav { container:cbnav / inline-size; min-width:0; justify-content:center; gap:0; }
+#cardbit-store .cb-head .cb-nav .cb-navlink { flex:none; white-space:nowrap; }
+#cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:32px; }
+@container cbnav (max-width:720px) { #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:18px; } }
+@container cbnav (max-width:640px) {
+  #cardbit-store .cb-head .cb-nav .cb-nav-icon { display:none; }
+  #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:22px; }
+}
+@container cbnav (max-width:500px) { #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:14px; } }
+@container cbnav (max-width:440px) {
+  #cardbit-store .cb-head .cb-nav .cb-navlink { font-size:13px; }
+  #cardbit-store .cb-head .cb-nav .cb-navlink + .cb-navlink { margin-left:11px; }
+}
+/* Signed in, the pills are wide enough that the nav moves to its own row a little sooner (up to 1120px, or 1484px
+   with the chat docked) instead of squeezing between the logo and the pills. */
+@media (min-width:1001px) and (max-width:1120px) {
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  html.cb-member:not(.cb-app):not(.cb-chat-open) #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
+@media (min-width:1365px) and (max-width:1484px) {
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head { grid-template-columns:1fr auto; gap:0 12px; padding-top:9px; min-height:0; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-nav { grid-row:2; grid-column:1/-1; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-navlink { padding:12px 0; }
+  html.cb-member.cb-chat-open:not(.cb-app) #cardbit-store .cb-head .cb-account { grid-row:1; grid-column:2; }
+}
+/* Rewards level card: Next Unlock showcase (Dec 6 2026) */
+.cbr .cbr-hero-main { flex-wrap: wrap; }
+.cbr .cbr-next { margin-left: auto; display: flex; align-items: center; gap: 14px; min-width: 280px; max-width: 380px; padding: 12px 18px 12px 12px; border-radius: 18px; background: linear-gradient(135deg, rgba(64,87,245,.28), rgba(10,20,30,.55) 60%); border: 1px solid rgba(127,230,242,.35); box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
+.cbr .cbr-next[hidden] { display: none; }
+.cbr .cbr-next-art { position: relative; flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, rgba(127,230,242,.35), rgba(23,33,59,.9) 70%); box-shadow: 0 0 0 2px rgba(127,230,242,.45), 0 0 24px rgba(46,230,240,.35); }
+.cbr .cbr-next-art img { width: 68px; height: 68px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+.cbr .cbr-next-art.is-icon img { width: 58px; height: 58px; border-radius: 50%; }
+.cbr .cbr-next-art::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: #17213B url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFB65C' d='M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/13px no-repeat; border: 2px solid #FFB65C; }
+.cbr .cbr-next-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.cbr .cbr-next-k { font: 800 11px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #7fe6f2; }
+.cbr .cbr-next-n { font: 800 19px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbr .cbr-next-m { font: 700 13px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color: #ffb65c; font-variant-numeric: tabular-nums; }
+.cbr .cbr-next-bar { display: block; height: 6px; margin-top: 6px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.cbr .cbr-next-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #FFB65C, #FFD88A); box-shadow: 0 0 10px rgba(255,182,92,.6); }
+@media (max-width: 760px) { .cbr .cbr-next { margin-left: 0; flex-basis: 100%; max-width: none; min-width: 0; padding: 10px 14px 10px 10px; } .cbr .cbr-next-art { width: 60px; height: 60px; } .cbr .cbr-next-art img { width: 54px; height: 54px; } .cbr .cbr-next-art.is-icon img { width: 46px; height: 46px; } .cbr .cbr-next-n { font-size: 17px; } }

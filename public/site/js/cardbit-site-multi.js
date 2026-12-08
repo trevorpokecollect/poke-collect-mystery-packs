@@ -14,6 +14,7 @@
  */
 (() => {
   'use strict';
+  const SPIN_KIT = document.currentScript?.dataset?.spin || ''; // Daily Spin v2 sound kit (Dec 7 2026), loaded on first Free Pack spin
   const MAX = 20; // same as MAX_PACKS_PER_ORDER on the server (20 Booster packs = 100 cards = the Sell All cap)
   const QUICK = [3, 5, 10];
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -140,7 +141,7 @@
       if (window.CardbitSiteAuth?.buy) {
         ctx.close?.();
         if (total < DIRECT_BUY_MIN) { window.CardbitSiteAuth.buy(short, { need: short }); return; }
-        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n }, then: async () => {
+        window.CardbitSiteAuth.buy(short, { need: short, pack: { title, count: n, image: wrapperOf(pack) }, then: async () => {
           try { const next = await window.CardbitStore.state(); if (next) ctx.setState(next); } catch {}
           review(ctx, id);
         } });
@@ -391,6 +392,22 @@
     const wp = s?.account?.welcomePack;
     // Home and the pack shelf only, so a pack page still opens on the pack itself.
     const shelf = /^\/(packs\/?)?$/.test(location.pathname);
+    // Signed out (bug test Dec 6 2026, item 5): visitors never heard about the free pack before signing in.
+    const guest = !!window.cardbitWelcomeOn && !!s && !s.account;
+    let guestHidden = false; try { guestHidden = !!sessionStorage.getItem('cardbit:free-pack-guest-hidden'); } catch {}
+    if (root && shelf && guest && !guestHidden) {
+      const main = root.querySelector('#cb-stage');
+      if (!main || old) return;
+      const box = document.createElement('section');
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'guest'); box.setAttribute('aria-label', 'Free Welcome Pack');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Open a Free Pokémon Pack When You Join</h2>' +
+        '<p>Create Your Account, Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. Real Cards, Straight to Your Vault. No Purchase Needed.</p></div>' +
+        '<a class="cb-primary" href="/sign-in?return_to=' + encodeURIComponent('/packs?free-pack=1') + '" data-cbw-join>Join and Get My Free Pack</a>' +
+        '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
+      main.prepend(box);
+      return;
+    }
+    if (old?.dataset.cbwPack === 'guest' && !guest) old.remove();
     if (!root || !wp || !shelf || hidden()) { old?.remove(); return; }
     const main = root.querySelector('#cb-stage');
     if (!main || old) return;
@@ -415,6 +432,7 @@
   const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
+  const autoKey = () => 'cardbit:welcome-spin-auto:' + (window.CardbitSiteSession?.id || '');
   // The banner's X hides the banner and stops the window opening by itself on this account (Dec 5 2026). The free pack
   // still waits under the account menu (Free Pack) until it's claimed.
   const hideKey = () => 'cardbit:welcome-hidden:' + (window.CardbitSiteSession?.id || '');
@@ -426,6 +444,8 @@
     if (!spinDlg || spinDlg.dataset.busy === '1') return;
     const d = spinDlg; spinDlg = null;
     if (d._raf) cancelAnimationFrame(d._raf);
+    if (d._bgRaf) cancelAnimationFrame(d._bgRaf); d._bgRaf = 0;
+    try { d._audio?.stopAll(); } catch {}
     try { d._ro?.disconnect(); } catch {}
     try { if (window.turnstile && d._tsId !== undefined) window.turnstile.remove(d._tsId); } catch {}
     if (d.open) d.close();
@@ -444,7 +464,7 @@
     const d = spinDlg = document.createElement('dialog');
     d.className = 'cbws'; d.setAttribute('aria-labelledby', 'cbws-title');
     d._packs = packs.slice();
-    d.innerHTML =
+    d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
       '<p class="cbws-kicker">Free Welcome Pack</p>' +
       '<h2 id="cbws-title" class="cbws-h"><span>Spin For Your</span><b>Free Pack</b></h2>' +
@@ -471,6 +491,7 @@
       d._ro.observe(d.querySelector('.cbws-win'));
     }
     document.documentElement.classList.add('cbws-lock');
+    sky(d); kit(d);
     (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
     botCheck(d);
   }
@@ -543,23 +564,82 @@
     });
     return tsLoad;
   }
-  function botCheck(d) {
+  // Dec 6 2026 support email: a founder saw "Finish the Quick Check Over the Packs" with no check in sight and was stuck.
+  // The check is invisible unless Cloudflare wants a tap, so when no token arrives the window now swaps to the always
+  // visible checkbox and waits for it, and a check that errors (content blocker, VPN, strict privacy) says so plainly.
+  function botCheck(d, visible) {
     const key = window.cardbitTurnstileKey; if (!key) return;
-    d._ts = null;
+    d._ts = null; d._tsErr = '';
     loadTurnstile().then(ts => {
       if (!d.isConnected) return;
-      d._tsId = ts.render(d.querySelector('[data-cbws-ts]'), {
-        sitekey: key, action: 'welcome-spin', appearance: 'interaction-only', theme: 'dark',
-        callback: t => { d._ts = t; }, 'expired-callback': () => { d._ts = null; }, 'error-callback': () => { d._ts = null; },
+      const box = d.querySelector('[data-cbws-ts]');
+      if (d._tsId !== undefined) { try { ts.remove(d._tsId); } catch {} d._tsId = undefined; box.innerHTML = ''; }
+      d._tsVisible = !!visible;
+      d._tsId = ts.render(box, {
+        sitekey: key, action: 'welcome-spin', appearance: visible ? 'always' : 'interaction-only', theme: 'dark',
+        callback: t => { d._ts = t; d._tsErr = ''; }, 'expired-callback': () => { d._ts = null; },
+        'error-callback': c => { d._ts = null; d._tsErr = String(c || 'error').slice(0, 12); },
       });
-    }).catch(() => { const e = d.querySelector('[data-cbws-err]'); if (e) e.textContent = 'The Bot Check Didn’t Load. Check Your Connection and Reopen This Window.'; });
+    }).catch(() => { d._tsErr = 'load'; const e = d.querySelector('[data-cbws-err]'); if (e) e.textContent = 'The Security Check Didn’t Load. Turn Off Any Content Blocker or VPN, Then Reopen This Window.'; });
   }
-  async function botToken(d) {
+  async function botToken(d, ms = 8000) {
     if (!window.cardbitTurnstileKey) return undefined;
-    for (let i = 0; i < 80 && !d._ts && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
+    for (let i = 0; i < ms / 100 && !d._ts && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
     return d._ts || null;
   }
   function botReset(d) { d._ts = null; try { if (window.turnstile && d._tsId !== undefined) window.turnstile.reset(d._tsId); } catch {} }
+
+  /* Spin overhaul (Trevor, Dec 7 2026: "the sound effect is bad ... and the background effects"). The window gets the
+   * same Nebula Vault sky + glass floor as the pack opening (CardbitStage.backdrop), tinted to the pack in the frame and
+   * speeding up with the reel, plus the Daily Spin sound kit (ticks per pack, rushing air, a riser timed to the stop,
+   * a landing hit). The server still picks the pack; none of this changes what is awarded. */
+  let kitLoad = null;
+  function kit(d) {
+    if (!SPIN_KIT) return Promise.resolve(null);
+    if (!kitLoad) kitLoad = window.CardbitSpin ? Promise.resolve(window.CardbitSpin) : new Promise(res => {
+      const sc = document.createElement('script'); sc.src = SPIN_KIT; sc.async = true;
+      sc.onload = () => res(window.CardbitSpin || null); sc.onerror = () => { kitLoad = null; res(null); };
+      document.head.append(sc);
+    });
+    return kitLoad.then(K => {
+      if (K?.makeAudio && d && !d._audio) d._audio = K.makeAudio(() => { try { return (window.CardbitMedia?.soundChoice?.() || localStorage.getItem('cardbit.sound.v1')) !== 'off'; } catch { return true; } });
+      return d?._audio || null;
+    });
+  }
+  function sky(d) {
+    const cv = d.querySelector('.cbws-bg'), g = cv?.getContext?.('2d');
+    if (!g || !window.CardbitStage?.backdrop) return;
+    d.classList.add('has-bg');
+    const st = {}, lite = LITE, cmix = { r: 0, g: 230, b: 225 };
+    const hex = h => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(h || ''); return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : { r: 0, g: 230, b: 225 }; };
+    let energy = 0, last = 0;
+    const draw = now => {
+      d._bgRaf = 0; if (!d.isConnected) return;
+      const W = d.clientWidth, H = d.clientHeight, dpr = Math.min(lite ? 1.5 : 2, devicePixelRatio || 1);
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      const dt = Math.min(48, now - (last || now)); last = now;
+      const win = d.querySelector('.cbws-win'), dr = d.getBoundingClientRect(), wr = win.getBoundingClientRect();
+      const cx = W / 2, cy = wr.top - dr.top + wr.height / 2, ph = parseFloat(d.style.getPropertyValue('--cbws-ph')) || wr.height * .6;
+      const speed = Math.min(1, Math.abs(d._vel || 0) / 24);
+      energy += (speed - energy) * (1 - Math.pow(.9, dt / 16));
+      d._burst = (d._burst || 0) * Math.pow(.955, dt / 16);
+      // colour eases toward the pack in the frame (or the landed pack)
+      const tc = hex(getComputedStyle(d).getPropertyValue('--cbws-c').trim() || d.querySelector('[data-cbws-name]')?.style.color);
+      const k = 1 - Math.pow(.92, dt / 16); cmix.r += (tc.r - cmix.r) * k; cmix.g += (tc.g - cmix.g) * k; cmix.b += (tc.b - cmix.b) * k;
+      const col = '#' + [cmix.r, cmix.g, cmix.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      let ok = false;
+      try { ok = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx, cy, platY: Math.min(H - 8, cy + ph / 2 + 10), ratio: .2, color: col, energy: Math.min(1, .25 + energy * .75 + d._burst * .5), burst: d._burst, reduced: stillMotion(), state: st, res: lite ? 700 : 1100 }); } catch { ok = false; }
+      if (!ok) { d.classList.remove('has-bg'); g.clearRect(0, 0, W, H); return; }
+      // keep the headline, buttons and fine print readable over the bright sky
+      const sc = g.createLinearGradient(0, 0, 0, H);
+      sc.addColorStop(0, 'rgba(4,8,11,.78)'); sc.addColorStop(Math.max(.05, (cy - wr.height / 2) / H - .02), 'rgba(4,8,11,.15)');
+      sc.addColorStop(Math.min(.95, (cy + wr.height / 2) / H), 'rgba(4,8,11,.2)'); sc.addColorStop(1, 'rgba(4,8,11,.82)');
+      g.fillStyle = sc; g.fillRect(0, 0, W, H);
+      d._bgRaf = requestAnimationFrame(draw);
+    };
+    d._bgRaf = requestAnimationFrame(draw);
+  }
 
   // Same reel as the free pack ad: the pack in the frame is big and bright, neighbours shrink, fade and sit lower,
   // and everything motion-blurs with speed. A cyan frame with pointers top and bottom; the pill names the pack in it.
@@ -597,7 +677,10 @@
     const f = d.querySelector('.cbws-frame');
     f.style.width = (pw * 1.12 + 24) + 'px'; f.style.height = (ph * 1.12 + 24) + 'px';
     d.style.setProperty('--cbws-ph', (ph * 1.12) + 'px');
-    const p = d._packs[((Math.round(d._pos) % N) + N) % N];
+    const ri = Math.round(d._pos);
+    if (d._tickAt !== undefined && ri !== d._tickAt && d.dataset.busy === '1') d._audio?.tick(Math.min(1, Math.abs(d._vel || 0) / 24));
+    d._tickAt = ri;
+    const p = d._packs[((ri % N) + N) % N];
     const pill = d.querySelector('[data-cbws-name]');
     if (pill && !d.classList.contains('is-land')) { pill.textContent = String(p?.title || '').replace(/\s+Edition$/i, ''); pill.style.color = TINT[slugOf(p)] || '#00e6e1'; }
   }
@@ -609,25 +692,47 @@
     const gotLine = d.querySelector('[data-cbws-got]'); if (gotLine) gotLine.textContent = '';
     const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
+    const au = d._audio; if (au) { au.wake(); au.load(); }
     btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
-    const tsToken = await botToken(d);
-    if (tsToken === null) { d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false; err.textContent = 'Finish the Quick Check Over the Packs, Then Spin.'; return; }
+    let tsToken = await botToken(d);
+    if (tsToken === null && !d._tsVisible) {
+      // No token yet: show the visible checkbox over the packs and keep waiting, so there's always something to tap.
+      botCheck(d, true);
+      btn.textContent = 'Checking…';
+      err.textContent = 'Tap the Security Check Box Over the Packs. Your Spin Starts Right After.';
+      tsToken = await botToken(d, 45000);
+    }
+    if (tsToken === null) {
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
+      err.textContent = d._tsErr
+        ? 'The Security Check Couldn’t Finish on This Browser. Turn Off Any VPN or Content Blocker, or Try Another Browser, Then Spin Again.'
+        : 'Tap the Security Check Box Over the Packs, Then Spin Again.';
+      // Tell the server (no spin happens without a token) so these show in the logs.
+      welcomePost({ action: 'bot-check', code: d._tsErr || 'none' }).catch(() => {});
+      return;
+    }
+    err.textContent = '';
     btn.textContent = 'Spinning…';
-    d.classList.remove('is-land');
+    d.classList.remove('is-land'); d._hit = false;
     const N = d._packs.length, still = stillMotion();
     // Phase 1: spin at full speed while the server picks (it decides; the reel never does).
     const v = 0.024; // items per ms
     let last = performance.now(), result = null, failure = null, t0 = last;
     const ask = (async () => {
       let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
-      try { result = await window.CardbitStore.action(tsToken ? { action: 'welcome-open', requestId: req, turnstile: tsToken } : { action: 'welcome-open', requestId: req }); }
+      // One free pack per browser (Dec 6 2026): a random id kept in this browser goes with the spin.
+      let browser = '';
+      try { browser = localStorage.getItem('cardbit:browser-id') || ''; if (!/^[A-Za-z0-9_-]{8,64}$/.test(browser)) { browser = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ''); localStorage.setItem('cardbit:browser-id', browser); } } catch { browser = ''; }
+      const body = { action: 'welcome-open', requestId: req, ...(tsToken ? { turnstile: tsToken } : {}), ...(browser ? { browser } : {}) };
+      try { result = await window.CardbitStore.action(body); }
       catch (x) { failure = x; }
     })();
     if (!still) {
+      d._audio?.airStart();
       await new Promise(res => {
         const step = now => {
           const dt = Math.min(48, now - last); last = now;
-          d._pos += v * dt; d._vel = v * 1000;
+          d._pos += v * dt; d._vel = v * 1000; d._audio?.airSpeed(Math.min(1, (now - t0) / 500));
           if (d._pos > N * 6) d._pos -= N * 3;
           placeReel(d);
           if ((result || failure) && now - t0 > 900) { res(); return; }
@@ -639,7 +744,7 @@
     await ask;
     if (failure || !result?.openingId) {
       d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
-      d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d);
+      d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d); d._audio?.stopAll();
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
       if (code === 'welcome_signup') { // Bug check Dec 5: keep the window open and show the sign-up step instead of closing silently.
@@ -666,6 +771,7 @@
       tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
       const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
       const M = d._items.length, wi = ((Math.round(d._pos) % M) + M) % M; d._items.forEach((it, i) => it.classList.toggle('is-win', i === wi));
+      if (!d._hit) hit(d);
       sparks(d);
       const name = String(picked?.title || 'Pack');
       d.querySelector('[data-cbws-got]').innerHTML = 'You Got A <b>' + esc(name) + '</b>!';
@@ -679,9 +785,11 @@
     let to = base; while (to - from < N * 2 || 3 * (to - from) / v < 3800) to += N;
     const D = to - from, T = Math.min(6500, 3 * D / v), SETTLE = 420;
     const s0 = performance.now();
+    if (T > 2700) d._audio?.riserEndIn(T / 1000);
     await new Promise(res => {
       const step = now => {
         const el = now - s0, prev = d._pos;
+        if (el < T) d._audio?.airSpeed(Math.pow(1 - el / T, 2)); else if (!d._hit) hit(d); // the hit lands as the pack stops, not after the settle
         if (el < T) { const u = el / T; d._pos = from + D * (1 - Math.pow(1 - u, 3)); }
         else { const u = Math.min(1, (el - T) / SETTLE); d._pos = to + Math.sin(u * Math.PI) * 0.06 * (1 - u); }
         d._vel = (d._pos - prev) * 60; placeReel(d);
@@ -692,17 +800,27 @@
     land();
   }
 
+  function hit(d) {
+    d._hit = true; d._audio?.airStop(.2); d._audio?.land(true); d._burst = 1;
+    if (stillMotion()) return;
+    const st = d.querySelector('.cbws-stage'); st?.classList.remove('is-hit'); void st?.offsetWidth; st?.classList.add('is-hit');
+  }
   function sparks(d) {
     if (stillMotion()) return;
     const cv = d.querySelector('.cbws-fx'), cx = cv?.getContext?.('2d'); if (!cx) return;
     const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = getComputedStyle(d).getPropertyValue('--cbws-c').trim() || '#5ff0f2', parts = [];
-    for (let i = 0; i < 70; i++) { const a = Math.random() * 6.283, sp = 2 + Math.random() * 4.5; parts.push({ x: r.width / 2, y: r.height / 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, l: 1, c: Math.random() < .35 ? '#fff' : (Math.random() < .5 ? c : '#ffd27e'), s: 1.2 + Math.random() * 2.2 }); }
+    for (let i = 0; i < (LITE ? 90 : 140); i++) { const a = Math.random() * 6.283, sp = 2 + Math.random() * 4.5; parts.push({ x: r.width / 2, y: r.height / 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, l: 1, c: Math.random() < .35 ? '#fff' : (Math.random() < .5 ? c : '#ffd27e'), s: 1.2 + Math.random() * 2.2 }); }
+    const t0 = performance.now(), ox = r.width / 2, oy = r.height / 2;
     const draw = () => {
       cx.clearRect(0, 0, r.width, r.height); cx.globalCompositeOperation = 'lighter';
+      const e = (performance.now() - t0) / 1000;
+      if (e < .45) { const fl = cx.createRadialGradient(ox, oy, 0, ox, oy, r.width * .55); fl.addColorStop(0, 'rgba(255,255,255,' + (.55 * (1 - e / .45)).toFixed(3) + ')'); fl.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = fl; cx.fillRect(0, 0, r.width, r.height); }
+      for (const [d0, sp, w] of [[0, 1, 3], [.12, .8, 2]]) { const u = (e - d0) / .9; if (u <= 0 || u >= 1) continue; cx.globalAlpha = (1 - u) * .9; cx.strokeStyle = c; cx.lineWidth = w * (1 - u) + .5; cx.beginPath(); cx.ellipse(ox, oy, (40 + r.width * .5 * sp) * (1 - Math.pow(1 - u, 3)), (30 + r.height * .45 * sp) * (1 - Math.pow(1 - u, 3)), 0, 0, 6.283); cx.stroke(); }
+      cx.globalAlpha = 1;
       for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += .07; p.vx *= .97; p.vy *= .97; p.l -= .018; if (p.l <= 0) { parts.splice(i, 1); continue; } cx.globalAlpha = p.l; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, p.s, 0, 6.283); cx.fill(); }
-      cx.globalAlpha = 1; if (parts.length && d.isConnected) requestAnimationFrame(draw);
+      cx.globalAlpha = 1; if ((parts.length || performance.now() - t0 < 1100) && d.isConnected) requestAnimationFrame(draw); else cx.clearRect(0, 0, r.width, r.height);
     };
     requestAnimationFrame(draw);
   }
@@ -714,6 +832,10 @@
       document.querySelector('.cbb-panel [data-cbb-close]')?.click();
       setTimeout(openSpin, 50); return;
     }
+    const join = e.target.closest?.('[data-cbw-join]');
+    if (join && window.CardbitSiteAuth?.signIn && !e.metaKey && !e.ctrlKey) { e.preventDefault(); window.CardbitSiteAuth.signIn({ returnTo: '/packs?free-pack=1' }); return; }
+    const gx = e.target.closest?.('[data-cbw-pack="guest"] [data-cbw-hide]');
+    if (gx) { try { sessionStorage.setItem('cardbit:free-pack-guest-hidden', '1'); } catch {} gx.closest('[data-cbw-pack]')?.remove(); return; }
     if (e.target.closest?.('[data-cbw-hide]')) {
       e.preventDefault();
       try { localStorage.setItem(hideKey(), String(Date.now())); } catch {}
@@ -734,6 +856,8 @@
 
   // Opens by itself once per visit, after any age or Welcome Rewards window, never over another window or a pack opening.
   let autoTries = 0, autoTimer = 0;
+  // Landed to buy (/cardbits?cb_buy=, Dec 6 2026): the Buy sheet opens by itself, so the spin must not pop up over it.
+  const buyLanding = /[?&]cb_buy=/.test(location.search);
   function autoSpin() {
     clearTimeout(autoTimer);
     const s = liveState();
@@ -743,9 +867,14 @@
     if (hidden()) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
+    // At most once a day per account on this browser, however it was closed (Trevor, Dec 6 2026: it popped up too often
+    // when people didn't dismiss it). The banner button and the account menu's Free Pack still open it any time.
+    const today = new Date().toDateString();
+    try { if (!window.cardbitWelcomeRetest && localStorage.getItem(autoKey()) === today) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
-    if (busyPage) return;
-    if (document.querySelector('dialog[open]')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
+    if (busyPage || buyLanding) return;
+    if (document.querySelector('dialog[open], dialog.cbx')) { if (autoTries++ < 40) autoTimer = setTimeout(autoSpin, 1500); return; }
+    try { localStorage.setItem(autoKey(), today); } catch {}
     openSpin();
   }
   let autoArmed = false;

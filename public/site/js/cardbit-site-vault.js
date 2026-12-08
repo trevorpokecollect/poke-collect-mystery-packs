@@ -9,7 +9,9 @@
 (() => {
   'use strict';
   const PER_PAGE = 10;
-  const F = { pack: '', set: '', condition: '', language: '', sort: 'newest' };
+  // bonus: only cards with a Sell Back Bonus offer. The bell's "You Have a Special Offer" notice links to /vault?bonus=1.
+  const F = { pack: '', set: '', condition: '', language: '', sort: 'newest', bonus: /[?&]bonus=1\b/.test(location.search) };
+  const hasBonus = c => Number(c.promoBonusBits) > 0;
   let pageNo = 1;
   let lastKey = '';
   const selected = new Set();
@@ -32,7 +34,7 @@
 
   function apply(cards) {
     const out = cards.filter(c => (!F.pack || origin(c) === F.pack) && (!F.set || c.set === F.set) &&
-      (!F.condition || c.condition === F.condition) && (!F.language || lang(c.language) === F.language));
+      (!F.condition || c.condition === F.condition) && (!F.language || lang(c.language) === F.language) && (!F.bonus || hasBonus(c)));
     const by = {
       newest: (a, b) => at(b) - at(a), oldest: (a, b) => at(a) - at(b),
       'value-high': (a, b) => value(b) - value(a), 'value-low': (a, b) => value(a) - value(b),
@@ -67,8 +69,9 @@
     const name = c.name || 'Card';
     const box = can ? '<label class="sv-check" title="Select ' + e(name) + '"><input type="checkbox" data-sv-pick="' + e(c.id) + '"' +
       (selected.has(String(c.id)) ? ' checked' : '') + ' aria-label="Select ' + e(name) + ' for Sell Back"></label>' : '';
+    const promo = can && Number(c.promoBonusBits) > 0 ? ' <i class="sv-bonus">+' + fmt(c.promoBonusBits) + ' Bonus</i>' : '';
     const sell = can
-      ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits"><span>Sell Back</span> <b>' + fmt(o.amount) + ' Cardbits</b></button>'
+      ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits"><span>Sell Back</span> <b>' + fmt(o.amount) + ' Cardbits</b>' + promo + '</button>'
       : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
     return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + sell + '</div>';
   }
@@ -96,6 +99,8 @@
     });
     const key = scope + '|' + openingId;
     if (key !== lastKey) { lastKey = key; pageNo = 1; }
+    // Offer over, or every bonus card sold: show every card again.
+    if (F.bonus && !(a.ctx.state()?.account?.sellBackBonus && scoped.some(c => hasBonus(c) && offer(c).status === 'sellable'))) F.bonus = false;
     const list = apply(matches);
     const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
     pageNo = Math.min(Math.max(1, pageNo), pages);
@@ -117,6 +122,16 @@
     // Pack Pass Ultimate (Trevor, Dec 1 2026): say the Sell Back offers already include the bonus.
     const passPct = Number(api.ctx.state()?.account?.buybackBonusPct) || 0;
     const passNote = seller && sellableAll.length && passPct > 0 ? '<p class="sv-passnote">Ultimate Pack Pass: Sell Back Offers Include +' + passPct + '% Cardbits.</p>' : '';
+    // Sell Back Bonus event (Trevor, Dec 6 2026): say which held cards get the higher offer and let them pick those.
+    const sbb = api.ctx.state()?.account?.sellBackBonus;
+    const bonusCards = sbb ? scoped.filter(c => hasBonus(c) && offer(c).status === 'sellable') : [];
+    const bonusExtra = bonusCards.reduce((s, c) => s + Number(c.promoBonusBits), 0);
+    const ends = sbb ? new Date(sbb.endsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT' : '';
+    const promoNote = seller && bonusCards.length ? '<div class="sv-promo" role="note"><strong>Sell Back Bonus · ' + Number(sbb.pct) + '%</strong>' +
+      '<span>Cards Worth Up to ' + fmt(sbb.capBits) + ' Cardbits Sell Back for ' + Number(sbb.pct) + '% of Their Price Until ' + a.esc(ends) + '. ' +
+      a.plural(bonusCards.length, 'card') + ' in Your Vault ' + (bonusCards.length === 1 ? 'Qualifies' : 'Qualify') + ', +' + fmt(bonusExtra) + ' Extra Cardbits.</span>' +
+      '<button type="button" class="cb-secondary sv-btn" data-sv="pick-bonus">Select Bonus Cards</button>' +
+      '<button type="button" class="cb-textlink" data-sv="' + (F.bonus ? 'bonus-off">Show All Cards' : 'bonus-on">Show Only Bonus Cards') + '</button></div>' : '';
     const status = '<p class="sv-note" role="status" aria-live="polite">' + a.esc(note) + '</p>';
     note = '';
     const all = scoped;
@@ -126,7 +141,7 @@
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
-    return dex + filterBar(all) + status + head + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
   }
 
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
@@ -181,9 +196,12 @@
     const visible = () => apply(api.matchesNow());
     switch (el.dataset.sv) {
       case 'page': pageNo = Number(el.dataset.page) || 1; api.refresh(); box?.scrollIntoView({ block: 'start', behavior: 'smooth' }); refocus('.sv-pager [aria-current]'); break;
-      case 'clear': Object.assign(F, { pack: '', set: '', condition: '', language: '' }); pageNo = 1; api.refresh(); break;
-      case 'clear-all': Object.assign(F, { pack: '', set: '', condition: '', language: '' }); pageNo = 1; api.clearSearch(); break;
+      case 'clear': Object.assign(F, { pack: '', set: '', condition: '', language: '', bonus: false }); pageNo = 1; api.refresh(); break;
+      case 'clear-all': Object.assign(F, { pack: '', set: '', condition: '', language: '', bonus: false }); pageNo = 1; api.clearSearch(); break;
       case 'unpick': selected.clear(); api.refresh(); break;
+      case 'bonus-on': F.bonus = true; pageNo = 1; api.refresh(); break;
+      case 'bonus-off': F.bonus = false; pageNo = 1; api.refresh(); break;
+      case 'pick-bonus': for (const c of visible()) if (Number(c.promoBonusBits) > 0 && offer(c).status === 'sellable') selected.add(String(c.id)); api.refresh(); refocus('[data-sv="sell-selected"]'); break;
       case 'sell': seller?.sell({ id: el.dataset.id }); break;
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;

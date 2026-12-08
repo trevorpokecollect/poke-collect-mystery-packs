@@ -1,16 +1,18 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import { catalogMarketNow, marketChartHistory } from "./market-chart.server";
+import { catalogMarketNow, marketChartHistory, printingConditions } from "./market-chart.server";
+import { conditionPoint, isNearMint, japanesePlayed } from "./condition-market";
 import { marketApproved } from "./market.server";
 
 type MarketRow = { key: string; day: string; cents: number };
 export type VaultSeries = Record<string, [string, number][]>;
 let market: PrismaClient | undefined;
 
-// TCGplayer Market (and Card Broker Market's history) is per printing, not per condition, so every held condition
-// (NM, LP, MP, HP, DMG; played cards are in packs since Nov 30) is matched to its printing's market.
+// TCGplayer Market (and Card Broker Market's history) is per printing, which is the Near Mint price. Near Mint copies
+// use it; played copies (LP, MP, HP, DMG; in packs since Nov 30) use TCGplayer's median listing with shipping in their
+// own condition (condition-market.ts, Trevor 2026-12-07).
 export function marketPrintings(keys: string[]) {
   return [...new Set(keys)].flatMap((key) => {
-    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|[^|]+$/.exec(key);
+    const match = /^(\d{1,10})\|(en|ja)\|([^|]+)\|([^|]+)$/.exec(key);
     if (!match || Number(match[1]) > 2147483647 || Number(match[1]) < 1)
       return [];
     return [
@@ -19,6 +21,7 @@ export function marketPrintings(keys: string[]) {
         product: Number(match[1]),
         game: match[2] === "en" ? "pokemon" : "pokemon-japan",
         finish: match[3],
+        condition: match[4],
       },
     ];
   });
@@ -33,6 +36,38 @@ export async function vaultMarketHistory(
     return null;
   const wanted = marketPrintings(keys);
   if (!wanted.length) return {};
+  const nearMint = wanted.filter((w) => isNearMint(w.condition) || w.game === "pokemon-japan");
+  const history = nearMint.length ? await printingHistory(nearMint.map(({ condition: _, ...p }) => p)) : {};
+  if (!history) return null;
+  const result: VaultSeries = {};
+  const played: typeof wanted = [];
+  for (const w of wanted) {
+    const { condition, ...p } = w;
+    const points = isNearMint(condition)
+      ? history[p.key] ?? []
+      : p.game === "pokemon-japan"
+        ? japanesePlayed(condition, history[p.key] ?? [])
+        : (played.push(w), []);
+    if (points.length) result[p.key] = points;
+  }
+  // English played copies: Card Broker's condition listings, 4 at a time and at most 60 printings per load (each is
+  // cached an hour here and stored a day in Card Broker), so a big vault can't use up the Site API rate limit.
+  let next = 0;
+  const work = played.slice(0, 60);
+  async function read() {
+    while (next < work.length) {
+      const { condition, ...p } = work[next++];
+      const points = conditionPoint(condition, await printingConditions(p));
+      if (points.length) result[p.key] = points;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, work.length) }, read));
+  return result;
+}
+
+type Printing = Omit<ReturnType<typeof marketPrintings>[number], "condition">;
+
+async function printingHistory(wanted: Printing[]): Promise<VaultSeries | null> {
   if (!process.env.CARDBIT_MARKET_DATABASE_URL) return marketChartHistory(wanted);
   try {
     if (!market) {

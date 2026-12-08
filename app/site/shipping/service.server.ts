@@ -6,6 +6,7 @@ import { addNotice } from "../engage/notices.server";
 import { NO_HOLD, holdBlocker, type ShipHold } from "./hold.server";
 import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
 import type { FreeShip } from "../play/pass-perks.server";
+import type { FirstShip } from "../promos/first-ship.server";
 import { assertAllowedRegion, US_STATES, zipStateMismatch, type GeoLookup } from "../region.server";
 import {
   cardsUntilFree,
@@ -51,6 +52,7 @@ export class ShippingError extends Error {
       | "DUPLICATE_COPY"
       | "BAD_PACKAGE"
       | "PASS_SHIP_USED"
+      | "FIRST_SHIP_USED"
       | "ON_HOLD",
     public details: string[] = [],
   ) {
@@ -75,6 +77,11 @@ export type ShippingDeps = {
   passShip?: {
     available(customerId: string, now: Date): Promise<FreeShip>;
     claim(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, perk: NonNullable<FreeShip>, now: Date): Promise<boolean>;
+  };
+  /** Free First Shipment after $25 spent (app/site/promos/first-ship.server.ts). Left out, it never applies. */
+  firstShip?: {
+    available(customerId: string): Promise<FirstShip>;
+    claim(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now: Date): Promise<boolean>;
   };
   /** Targeted shipping hold (hold.server.ts). Left out, shipments are never held. */
   hold?: (input: { customerId: string; valueBits: number; staff: boolean }, now: Date) => Promise<ShipHold>;
@@ -182,6 +189,9 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
   // 12 Days of Cardbit "Free Shipping Day": every ship request ships free, and no Pack Pass free shipment is used.
   if (fee.kind !== "FREE" && (await liveEvent(db, "free_shipping", deps.now?.() ?? new Date(), { fresh: true }))) fee = { kind: "FREE", bits: 0, cents: 0 };
+  // Free First Shipment ($25 spent): used before a Pack Pass monthly free shipment, so members keep theirs.
+  const firstShip = fee.kind !== "FREE" && deps.firstShip ? (await deps.firstShip.available(input.customerId))?.status === "ready" : false;
+  if (firstShip) fee = { kind: "FREE", bits: 0, cents: 0 };
   const passPerk = fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
   if (passPerk) fee = { kind: "FREE", bits: 0, cents: 0 };
 
@@ -271,6 +281,8 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
         })),
       });
       let paymentRef = created.paymentRef;
+      if (firstShip && !(await deps.firstShip!.claim(tx, input.customerId, created.id, now)))
+        throw new ShippingError("Your free first shipment was just used. Review the shipping fee and try again.", "FIRST_SHIP_USED");
       if (passPerk && !(await deps.passShip!.claim(tx, input.customerId, created.id, passPerk, now)))
         throw new ShippingError("Your free Pack Pass shipment for this month was just used. Review the shipping fee and try again.", "PASS_SHIP_USED");
       if (fee.kind === "CARDBITS") {
@@ -290,7 +302,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
           fromStatus: null,
           toStatus: "PAID",
           actor: `customer:${input.customerId}`,
-          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
+          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(firstShip ? { firstShipFree: true } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
         },
       });
       return tx.siteShipment.update({

@@ -11,7 +11,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { cardbitDay, previousDay } from "../../lib/cardbit-levels";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 
-type PMetric = "checkin" | "spin" | "packs" | "dex" | "sellbacks" | "checkinDays" | "dailyAll";
+type PMetric = "checkin" | "spin" | "packs" | "dex" | "sellbacks" | "checkinDays" | "dailyAll" | "cheers" | "chatDays";
 export type PeriodMission = { id: string; period: "daily" | "weekly"; title: string; detail: string; metric: PMetric; goal: number; xp: number; sparks: number };
 
 export const PERIOD_MISSIONS: PeriodMission[] = [
@@ -22,6 +22,10 @@ export const PERIOD_MISSIONS: PeriodMission[] = [
   { id: "weekly-packs", period: "weekly", title: "Weekly Ripper", detail: "Open 10 paid packs this week.", metric: "packs", goal: 10, xp: 50, sparks: 150 },
   { id: "weekly-checkins", period: "weekly", title: "Regular", detail: "Check in on 5 days this week.", metric: "checkinDays", goal: 5, xp: 25, sparks: 0 },
   { id: "weekly-dex", period: "weekly", title: "New Discoveries", detail: "Register 3 new Pokémon in your Pokédex this week.", metric: "dex", goal: 3, xp: 25, sparks: 100 },
+  // Chat missions (Trevor, Dec 6 2026: "I don't love the idea of everyone spamming the same thing"). Chat and reactions
+  // unlock with the first top-up, so these Sparks can't be farmed by free accounts. See chatValues below for what counts.
+  { id: "daily-cheer", period: "daily", title: "Cheer a Hit", detail: "React with an emote to Epic or Legendary hits from 3 different collectors in chat.", metric: "cheers", goal: 3, xp: 10, sparks: 10 },
+  { id: "weekly-chat", period: "weekly", title: "Talk Shop", detail: "Chat on 4 different days this week. Real messages only: 3+ words, not a repeat.", metric: "chatDays", goal: 4, xp: 15, sparks: 50 },
   { id: "weekly-sellbacks", period: "weekly", title: "Weekly Trader", detail: "Sell back 5 cards this week.", metric: "sellbacks", goal: 5, xp: 20, sparks: 50 },
 ];
 
@@ -42,12 +46,13 @@ async function periodValues(db: PrismaClient, customerId: string, at: Date) {
   const since = new Date(at.getTime() - 9 * 86_400_000);
   const inDay = (d: Date) => cardbitDay(d) === day;
   const inWeek = (d: Date) => weekOf(cardbitDay(d)) === week && d <= at;
-  const [openings, checkins, spinsToday, dex, sellbacks] = await Promise.all([
+  const [openings, checkins, spinsToday, dex, sellbacks, chat] = await Promise.all([
     db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 }, createdAt: { gte: since } }, select: { createdAt: true } }),
     db.cardbitXpEvent.findMany({ where: { shop: SITE_SHOP, customerId, kind: "checkin", createdAt: { gte: since } }, select: { eventKey: true, createdAt: true } }),
     db.cardbitSpin.count({ where: { shop: SITE_SHOP, customerId, day } }),
     db.siteDexEntry.findMany({ where: { customerId, createdAt: { gte: since } }, select: { createdAt: true } }),
     db.siteLedger.findMany({ where: { customerId, kind: "BUYBACK", delta: { gt: 0 }, createdAt: { gte: since } }, select: { createdAt: true } }),
+    chatValues(db, customerId, at, day, week),
   ]);
   // Check-in event keys end with their Cardbit day ("checkin:<id>:<YYYY-MM-DD>").
   const checkinDays = new Set(checkins.map((c) => c.eventKey.split(":").pop() ?? cardbitDay(c.createdAt)));
@@ -55,12 +60,14 @@ async function periodValues(db: PrismaClient, customerId: string, at: Date) {
     checkin: checkinDays.has(day) ? 1 : 0,
     spin: spinsToday > 0 ? 1 : 0,
     packs: openings.filter((o) => inDay(o.createdAt)).length,
+    cheers: chat.cheers,
   };
   const weekly = {
     packs: openings.filter((o) => inWeek(o.createdAt)).length,
     checkinDays: [...checkinDays].filter((d) => weekOf(d) === week && d <= day).length,
     dex: dex.filter((d) => inWeek(d.createdAt)).length,
     sellbacks: sellbacks.filter((s) => inWeek(s.createdAt)).length,
+    chatDays: chat.chatDays,
   };
   const value = (m: PeriodMission): number => {
     if (m.metric === "dailyAll") return (daily.checkin ? 1 : 0) + (daily.spin ? 1 : 0) + (daily.packs ? 1 : 0);
@@ -68,6 +75,49 @@ async function periodValues(db: PrismaClient, customerId: string, at: Date) {
     return weekly[m.metric as keyof typeof weekly] ?? 0;
   };
   return { day, week, value };
+}
+
+const BIG_TIERS = ["Epic", "Legendary"];
+/** Lowercase letters and digits only, so "GG!!" and "gg" are the same message. */
+export const chatNorm = (body: string) => body.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const words = (norm: string) => (norm ? norm.split(" ").length : 0);
+
+/**
+ * Chat mission progress.
+ * - cheers (today): emote reactions on Live Pulls that are Epic or Legendary hits, counted once per hit owner, never
+ *   your own pulls.
+ * - chatDays (this week): days with at least one message that counts. A message counts when it is still up (not
+ *   deleted by staff or automod), has 3+ words, isn't the same as any of your earlier messages this week, and isn't the
+ *   same as anything someone else said in that room in the 10 minutes before it. Emote messages don't count.
+ */
+export async function chatValues(db: PrismaClient, customerId: string, at: Date, day = cardbitDay(at), week = weekOf(day)) {
+  const dayStart = new Date(at.getTime() - 26 * 3_600_000);
+  const reacts = await db.sitePullReaction.findMany({ where: { customerId, owner: false, createdAt: { gte: dayStart, lte: at } }, select: { copyId: true, createdAt: true } });
+  const today = reacts.filter((r) => cardbitDay(r.createdAt) === day);
+  let cheers = 0;
+  if (today.length) {
+    const copies = await db.siteCopy.findMany({ where: { id: { in: today.map((r) => r.copyId) }, pulledTier: { in: BIG_TIERS } }, select: { openingId: true } });
+    const openingIds = [...new Set(copies.map((c) => c.openingId).filter((x): x is string => !!x))];
+    const owners = openingIds.length ? await db.siteOpening.findMany({ where: { id: { in: openingIds }, customerId: { not: customerId } }, select: { customerId: true } }) : [];
+    cheers = new Set(owners.map((o) => o.customerId)).size;
+  }
+  const since = new Date(at.getTime() - 8 * 86_400_000);
+  const mine = (await db.siteChatMessage.findMany({ where: { customerId, emote: null, createdAt: { gte: since, lte: at } }, orderBy: { createdAt: "asc" }, select: { body: true, room: true, createdAt: true, deletedAt: true } }))
+    .filter((m) => weekOf(cardbitDay(m.createdAt)) === week);
+  const seen = new Set<string>();
+  const days = new Set<string>();
+  for (const m of mine) {
+    const norm = chatNorm(m.body);
+    const repeat = seen.has(norm);
+    seen.add(norm);
+    if (m.deletedAt || repeat || words(norm) < 3) continue;
+    const d = cardbitDay(m.createdAt);
+    if (days.has(d)) continue;
+    const before = await db.siteChatMessage.findMany({ where: { room: m.room, customerId: { not: customerId }, emote: null, createdAt: { gte: new Date(m.createdAt.getTime() - 10 * 60_000), lt: m.createdAt } }, select: { body: true }, take: 200 });
+    if (before.some((b) => chatNorm(b.body) === norm)) continue;
+    days.add(d);
+  }
+  return { cheers, chatDays: days.size };
 }
 
 /** Milliseconds until the next Central midnight / next Monday Central midnight (for the reset labels). */

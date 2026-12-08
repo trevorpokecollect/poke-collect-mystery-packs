@@ -82,6 +82,7 @@
   function audio(on) {
     if (!on) return null;
     try {
+      if (ac && ac.state === 'closed') ac = null;
       if (!ac) {
         ac = new (window.AudioContext || window.webkitAudioContext)();
         master = ac.createGain(); master.gain.value = Math.max(.0001, volGain(volNow));
@@ -92,10 +93,24 @@
         verb = ac.createConvolver(); verb.buffer = ir; const vg = ac.createGain(); vg.gain.value = .38; verb.connect(vg).connect(master);
         noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       }
-      if (ac.state === 'suspended') ac.resume();
+      wake();
       return ac;
     } catch { return null; }
   }
+  // iPhone/iPad Safari (and the Cardbit app) put the audio in an "interrupted" state, not "suspended", when the
+  // screen locks, the app or tab is left, a call or notification comes in, or a payment sheet opens. Only waking
+  // "suspended" left every later opening silent for the rest of the visit (music stopped after a couple of packs,
+  // Dec 6 2026). Wake it from any state but running, again on the next tap if the browser refused, and rebuild the
+  // sound graph if the browser closed it.
+  function wake() {
+    if (!ac) return;
+    if (ac.state === 'closed') { ac = null; return; }
+    if (ac.state !== 'running') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
+  }
+  const wakeOnTap = () => { if (ac && ac.state === 'closed') ac = null; else wake(); };
+  for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wakeOnTap, { capture: true, passive: true });
+  addEventListener('pageshow', wakeOnTap);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeOnTap(); });
   const bgm = playing => { try { window.dispatchEvent(new CustomEvent('cardbit:opening-music', { detail: { playing } })); } catch {} };
   function makeSfx(isOn, MUSIC_URL = '', onMusic = () => {}) {
     const A = () => audio(isOn());
@@ -122,7 +137,12 @@
       let src = null, t0 = 0, stopped = false;
       const bus = c.createGain(); bus.gain.setValueAtTime(.0001, c.currentTime); bus.connect(master);
       const me = music = { stop() { stopped = true; const t = c.currentTime; if (src) musicPos = (musicPos + t - t0) % src.buffer.duration; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .5); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch {} }, 700); } };
-      (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))))
+      // A load that never finishes (stalled phone connection) counts as failed after 20 seconds, so the built-in tune
+      // plays and the song is tried again later instead of that song staying silent for the rest of the visit.
+      (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, Promise.race([
+        fetch(MUSIC_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))),
+        new Promise((_, no) => setTimeout(() => no(new Error('music timeout')), 20000))
+      ])))
         .then(buf => {
           keepMusic(MUSIC_URL, Promise.resolve(buf));
           if (stopped || music !== me) return;
@@ -789,15 +809,16 @@
           on(buyBtn, 'click', () => window.CardbitSiteAuth.buy(undefined, nextPrice > 0 && Number.isFinite(bal) && bal < nextPrice ? { need: nextPrice - bal } : {}));
         }
         nudge = document.createElement('p'); nudge.className = 'cbd-nudge';
-        const ft = acct.firstTopup, ends = ft ? Date.parse(ft.endsAt) : NaN;
+        const ft = acct.firstTopup, ends = ft && ft.endsAt ? Date.parse(ft.endsAt) : Infinity;
         const guarantee = 'Your First Pack After Buying Is Protected: Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + fmtBits(Number(fp.capBits) || 1200) + ' Bonus Cardbits.';
         if (ft && ends > Date.now()) {
+          // No endsAt = no deadline (Dec 6 2026): no countdown. No capBits = no cap.
           // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase, with a live countdown.
           const left = () => { const m = Math.max(0, Math.floor((ends - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
           nudge.classList.add('cbd-nudge-bonus');
-          nudge.innerHTML = '<span class="cbd-nudge-top"><b>+' + Number(ft.pct) + '% Bonus Cardbits on Your First Top-Up</b> <span class="cbd-nudge-time">Ends in <i>' + left() + '</i></span></span>' +
-            '<span class="cbd-nudge-sub">$10 Gets ' + fmtBits(1000 + Math.min(Number(ft.capBits) || 1000, Math.floor(1000 * Number(ft.pct) / 100))) + ' Cardbits. ' + guarantee + '</span>';
-          const tick = setInterval(() => { if (!nudge.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
+          nudge.innerHTML = '<span class="cbd-nudge-top"><b>+' + Number(ft.pct) + '% Bonus Cardbits on Your First Top-Up</b> ' + (Number.isFinite(ends) ? '<span class="cbd-nudge-time">Ends in <i>' + left() + '</i></span>' : '') + '</span>' +
+            '<span class="cbd-nudge-sub">$10 Gets ' + fmtBits(1000 + Math.min(Number(ft.capBits) || Infinity, Math.floor(1000 * Number(ft.pct) / 100))) + ' Cardbits. ' + guarantee + '</span>';
+          const tick = Number.isFinite(ends) && setInterval(() => { if (!nudge.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
           buyBtn.setAttribute('aria-label', 'Buy Cardbits. Plus ' + Number(ft.pct) + ' Percent Bonus Cardbits on Your First Top-Up.');
         } else nudge.innerHTML = '<b>First Pack Guarantee</b> ' + guarantee;
       }

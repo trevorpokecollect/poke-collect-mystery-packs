@@ -9,7 +9,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { firstPackStatus, guaranteeAmount } from "./first-pack.server";
 import { reversePack } from "../core/admin-desk.server";
-import { sharedConnectionClaimed, welcomeBlock, welcomeWeights } from "./welcome-pack.server";
+import { sameBrowserClaimed, welcomeBlock, welcomeWeights } from "./welcome-pack.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -147,14 +147,14 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     expect(await firstPackStatus(db, c.id)).toBe("used");
   });
 
-  it("Welcome Pack: one free random pack, sell back allowed, one per connection, doesn't use up the guarantee", async () => {
+  it("Welcome Pack: one free random pack, sell back allowed, one per browser, doesn't use up the guarantee", async () => {
     await stockPack(500);
     process.env.SITE_WELCOME_PACK = "on";
     const a = await newCustomer();
-    await db.siteSession.create({ data: { customerId: a.id, id: "fpg-a-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
+    await db.siteSession.create({ data: { customerId: a.id, id: "fpg-a-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7", userAgent: "UA-1" } });
     let state = await storeState(db, a);
     expect(state.account?.welcomePack).toMatchObject({ ready: true, needs: { email: false, sms: false } });
-    const r = await storeAction(db, a, { action: "welcome-open", requestId: randomUUID() });
+    const r = await storeAction(db, a, { action: "welcome-open", requestId: randomUUID(), browser: "browserAAAA1" });
     expect(r.packId).toBe("cobalt");
     expect(await balanceOf(db, a.id)).toBe(0);
     state = await storeState(db, a);
@@ -166,26 +166,31 @@ describe.skipIf(!url)("first pack guarantee + welcome pack", () => {
     await storeAction(db, a, { action: "buyback", requestId: randomUUID(), id: copyId, amount: 270 });
     expect(await balanceOf(db, a.id)).toBe(270);
     await expect(storeAction(db, a, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
-    // Same connection, second account: refused.
+    // Same internet connection, another browser: allowed now (Trevor, Dec 6 2026: only block the same browser).
     const b = await newCustomer();
-    await db.siteSession.create({ data: { customerId: b.id, id: "fpg-b-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
-    await expect(storeAction(db, b, { action: "welcome-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "welcome_used" });
-    // Same IP but signed in more than a day apart (phone carriers share and rotate IPs): allowed.
-    const d = await newCustomer();
-    await db.siteSession.create({ data: { customerId: d.id, id: "fpg-d-" + randomUUID(), createdAt: new Date(Date.now() + 2 * 864e5), expiresAt: new Date(Date.now() + 9 * 864e5), ip: "203.0.113.7" } });
-    expect(await sharedConnectionClaimed(db, d.id)).toBe(false);
-    expect(await sharedConnectionClaimed(db, b.id)).toBe(true);
-    // Test accounts (SITE_TEST_EMAILS / staff / company emails) skip the connection rule and never use one up.
+    await db.siteSession.create({ data: { customerId: b.id, id: "fpg-b-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7", userAgent: "UA-1" } });
+    expect(await sameBrowserClaimed(db, b.id, "browserBBBB2")).toBe(false);
+    // Same browser, second account: refused.
+    await expect(storeAction(db, b, { action: "welcome-open", requestId: randomUUID(), browser: "browserAAAA1" })).rejects.toMatchObject({ code: "welcome_used" });
+    expect(await sameBrowserClaimed(db, b.id, "browserAAAA1")).toBe(true);
+    // Openings from before browser ids: same IP + exact same browser string within a day counts as the same browser.
+    const old = await newCustomer();
+    await db.siteSession.create({ data: { customerId: old.id, id: "fpg-o-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-2" } });
+    await db.siteOpening.create({ data: { customerId: old.id, packId: "cobalt", priceBits: 0, demo: false } });
+    const g = await newCustomer();
+    await db.siteSession.create({ data: { customerId: g.id, id: "fpg-g-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-2" } });
+    expect(await sameBrowserClaimed(db, g.id, null)).toBe(true);
+    const h = await newCustomer();
+    await db.siteSession.create({ data: { customerId: h.id, id: "fpg-h-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.9", userAgent: "UA-3" } });
+    expect(await sameBrowserClaimed(db, h.id, null)).toBe(false);
+    // Test accounts (SITE_TEST_EMAILS / staff / company emails) skip the rule and never use a browser up.
     const tester = await newCustomer();
     process.env.SITE_TEST_EMAILS = tester.email!;
-    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.7" } });
-    expect(await welcomeBlock(db, tester.id)).toBeNull();
-    const rt = await storeAction(db, tester, { action: "welcome-open", requestId: randomUUID() });
+    expect(await welcomeBlock(db, tester.id, process.env, "browserAAAA1")).toBeNull();
+    const rt = await storeAction(db, tester, { action: "welcome-open", requestId: randomUUID(), browser: "browserTTTT1" });
     expect(rt.openingId).toBeTruthy();
     const f = await newCustomer();
-    await db.siteSession.create({ data: { customerId: tester.id, id: "fpg-t2-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
-    await db.siteSession.create({ data: { customerId: f.id, id: "fpg-f-" + randomUUID(), expiresAt: new Date(Date.now() + 864e5), ip: "203.0.113.8" } });
-    expect(await sharedConnectionClaimed(db, f.id)).toBe(false);
+    expect(await sameBrowserClaimed(db, f.id, "browserTTTT1")).toBe(false);
     delete process.env.SITE_TEST_EMAILS;
     // The welcome pack doesn't count as the protected pack.
     await topUp(a.id, 1000);
@@ -219,7 +224,7 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     await postLedger(db, { customerId: c.id, delta: 500, kind: "BONUS", idempotencyKey: `t:${c.id}` });
     const paid = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
     const sent: string[] = [];
-    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on" } } as never;
+    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2100-01-01T00:00:00Z" } } as never; // claimed before the cutoff: 30 days
     const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
     const day = 864e5;
     // Day 10: nothing.
@@ -238,6 +243,29 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     expect(row?.note).toMatch(/^Auto Sell Back after 30 days inactive/);
     // A second pass does nothing more.
     expect((await runWelcomeExpiry(deps, new Date(t0 + 32 * day))).sold).toBe(0);
+  });
+
+  it("claims from the Dec 6 cutoff on: reminder at day 5, sell back at day 7", async () => {
+    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    await receiveSiteIntake(db, card("fpz:" + randomUUID(), 2, "Pikachu"));
+    await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
+    const c0 = (await db.siteCopy.findFirst({ where: { name: "Pikachu" } }))!;
+    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: 270 }, update: { retailBits: 300, buybackBits: 270 } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
+    process.env.SITE_WELCOME_PACK = "on";
+    const c = await db.siteCustomer.create({ data: { email: `z-${randomUUID().slice(0, 6)}@fpg.test` } });
+    await confirmAge(db, "cardbit-site", c.id, "signup");
+    const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
+    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
+    const day = 864e5;
+    expect(await runWelcomeExpiry(deps, new Date(t0 + 4 * day))).toEqual({ reminded: 0, sold: 0 });
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 5 * day + 3600e3))).reminded).toBe(1);
+    const mail = await db.siteEmail.findFirst({ where: { to: c.email, kind: "welcome_expiring" } });
+    expect((mail?.payload as { days: number }).days).toBe(7);
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 7 * day + 3600e3))).sold).toBe(1);
+    const row = await db.siteLedger.findFirst({ where: { customerId: c.id, kind: "BUYBACK" } });
+    expect(row?.note).toMatch(/^Auto Sell Back after 7 days inactive/);
   });
 
   it("an active member keeps the cards", async () => {

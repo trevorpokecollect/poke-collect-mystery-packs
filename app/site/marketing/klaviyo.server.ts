@@ -12,6 +12,42 @@ import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 
+// Abandoned top-up offer (Trevor Dec 6 2026): each "Started Cardbits Top-Up" says which bonus that person can
+// actually earn, so the email shows only that one. First purchase: the +20% First Top-Up Bonus (when on) and the
+// Cardbits held until a first top-up (sign-up rewards + Locked Cardbits), never promised when they have none.
+// Repeat buyers: the retention code (SITE_RETENTION_CODE, default COMEBACK10) while it's active and unused by them.
+const noOffer = (origin: string) => ({ first_topup: false, first_bonus_pct: 0, held_cardbits: 0, comeback_code: null as string | null, comeback_url: `${origin}/cardbits` });
+async function topupOffers(db: PrismaClient, pending: { id: string; customerId: string }[], origin: string) {
+  const out = new Map<string, ReturnType<typeof noOffer>>();
+  if (!pending.length) return out;
+  const [promos, held, ftbMod] = await Promise.all([
+    import("../promos/promos.server"), import("../promos/unlocked-window.server"), import("../promos/first-topup.server"),
+  ]);
+  const code = (process.env.SITE_RETENTION_CODE ?? "COMEBACK10").trim().toUpperCase();
+  const now = new Date();
+  const promo = code ? await db.sitePromoCode.findUnique({ where: { code } }).catch(() => null) : null;
+  const promoLive = !!promo && promo.active && !promo.firstTopupOnly && (!promo.startsAt || promo.startsAt <= now) && (!promo.endsAt || now < promo.endsAt);
+  const ftb = ftbMod.firstTopupConfig();
+  for (const t of pending) {
+    try {
+      const o = noOffer(origin);
+      if (!(await promos.hasFirstPurchase(db, t.customerId, t.id))) {
+        const customer = await db.siteCustomer.findUnique({ where: { id: t.customerId }, select: { id: true, email: true } });
+        o.first_topup = true;
+        o.first_bonus_pct = ftb.on ? ftb.pct : 0;
+        o.held_cardbits = customer ? (await held.heldView(db, customer as never)).bits : 0;
+      } else if (promoLive && !(await db.siteTopup.count({ where: { customerId: t.customerId, promoCode: code, status: { not: "PENDING" } } }))) {
+        o.comeback_code = code;
+        o.comeback_url = `${origin}/cardbits?promo=${encodeURIComponent(code)}`;
+      }
+      out.set(t.id, o);
+    } catch {
+      // leave the plain email
+    }
+  }
+  return out;
+}
+
 export const METRICS = {
   viewed: "Viewed Item", // R01 Browse Reminder
   shortfall: "Not Enough Cardbits", // R02 (was Saved Cart; Trevor chose this Nov 25)
@@ -22,7 +58,14 @@ export const METRICS = {
   backInStock: "Wanted Card Back In Stock", // R06 Exact Single Restock
   // Trustpilot review email 2 days after delivery (Dec 2 2026). Every delivered shipment, no filter on what was in it.
   delivered: "Shipment Delivered",
+  // Retention flows (Trevor approved Dec 6 2026): low balance, ship your hit, Pack Pass invite after the 3rd top-up.
+  lowBalance: "Low Cardbits Balance", // balance below the cheapest pack, 1h+ after the last paid opening
+  hitWaiting: "Hit Waiting To Ship", // an Epic/Legendary pull still in the Vault 24-72h after the opening
+  passStarted: "Started Pack Pass", // suppression for the Pack Pass invite
 } as const;
+
+/** Tiers that count as a "hit" for the Ship Your Hit email, best first. */
+export const HIT_TIERS = ["Legendary", "Epic"];
 
 const API = "https://a.klaviyo.com/api";
 const REVISION = "2024-10-15";
@@ -275,8 +318,8 @@ const packProps = (origin: string, p: { id: string; title: string }) => ({
   item_type: "pack",
   item_name: p.title,
   edition_name: p.title,
-  // The R05 template switches pack art on mystery | booster | gold | japanese | wildcard.
-  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
+  // The R05 template switches pack art on mystery | booster | gold | japanese | wildcard | chase | collector | bit.
+  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
   pack_id: p.id,
   item_url: `${origin}/packs/${p.id}`,
   item_image_url: null,
@@ -306,22 +349,48 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   const now = deps.now?.() ?? new Date();
   const since = new Date(now.getTime() - LOOKBACK_MS);
   const events: NewEvent[] = [];
+  const credited: { id: string; customerId: string; baseBits: number; bonusBits: number; cents: number; createdAt: Date; updatedAt: Date }[] = [];
 
   // Top-ups: started (R03/R04 trigger) and credited (their conversion filter).
   const topups = await db.siteTopup.findMany({ where: { createdAt: { gte: since }, kind: "CARDBITS" }, // gift card purchases aren't top-ups for the buyer
     select: { id: true, customerId: true, baseBits: true, bonusBits: true, cents: true, status: true, createdAt: true, updatedAt: true } });
+  const offers = await topupOffers(db, topups.filter((t) => t.status === "PENDING"), cfg.origin);
   for (const t of topups) {
-    const props = { cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id };
+    const props = { cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id,
+      ...(offers.get(t.id) ?? noOffer(cfg.origin)) };
     events.push({ dedupeKey: `topup-started:${t.id}`, customerId: t.customerId, metric: METRICS.topupStarted, properties: props, value: t.cents / 100, time: t.createdAt });
-    if (t.status !== "PENDING") events.push({ dedupeKey: `topup-credited:${t.id}`, customerId: t.customerId, metric: METRICS.toppedUp, properties: props, value: t.cents / 100, time: t.updatedAt });
+    if (t.status !== "PENDING") credited.push(t);
   }
+  // Credited top-ups carry the customer's top-up count (this one included) and Pack Pass status, so the
+  // Pack Pass invite flow can trigger on the 3rd top-up of a non-member.
+  if (credited.length) {
+    const ids = [...new Set(credited.map((t) => t.customerId))];
+    const [history, subs] = await Promise.all([
+      db.siteTopup.findMany({ where: { customerId: { in: ids }, kind: "CARDBITS", status: { not: "PENDING" } }, select: { id: true, customerId: true, createdAt: true } }),
+      db.siteSubscription.findMany({ where: { customerId: { in: ids }, status: { in: ["ACTIVE", "PAST_DUE"] }, OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] }, select: { customerId: true, tier: true } }),
+    ]);
+    const pass = new Map(subs.map((s) => [s.customerId, s.tier]));
+    for (const t of credited) {
+      const count = history.filter((h) => h.customerId === t.customerId && (h.createdAt < t.createdAt || (h.createdAt.getTime() === t.createdAt.getTime() && h.id <= t.id))).length;
+      const props = {
+        cardbits: t.baseBits + t.bonusBits, base_cardbits: t.baseBits, bonus_cardbits: t.bonusBits, amount_display: `$${(t.cents / 100).toFixed(2)}`, checkout_url: `${cfg.origin}/cardbits`, topup_id: t.id,
+        topup_count: count, pack_pass_active: pass.has(t.customerId), pack_pass_tier: pass.get(t.customerId) ?? null, pass_url: `${cfg.origin}/pass`,
+      };
+      events.push({ dedupeKey: `topup-credited:${t.id}`, customerId: t.customerId, metric: METRICS.toppedUp, properties: props, value: t.cents / 100, time: t.updatedAt });
+    }
+  }
+
+  // Pack Pass started (suppresses the Pack Pass invite).
+  const passStarts = await db.siteSubscription.findMany({ where: { status: "ACTIVE", createdAt: { gte: since } }, select: { id: true, customerId: true, tier: true, createdAt: true } });
+  for (const s of passStarts)
+    events.push({ dedupeKey: `pass-started:${s.id}`, customerId: s.customerId, metric: METRICS.passStarted, properties: { tier: s.tier, pass_url: `${cfg.origin}/pass` }, time: s.createdAt });
 
   // Pack openings (paid only).
   const openings = await db.siteOpening.findMany({ where: { createdAt: { gte: since }, demo: false }, select: { id: true, customerId: true, packId: true, priceBits: true, createdAt: true } });
   const packIds = new Set(openings.map((o) => o.packId));
 
   // Manual restocks going live (hourly automatic buyback restocks are skipped so nobody gets an email every hour).
-  const restocks = await db.siteRestock.findMany({ where: { status: "LIVE", auto: false, liveAt: { gte: since } }, select: { id: true, packId: true, version: true, liveAt: true } });
+  const restocks = await db.siteRestock.findMany({ where: { status: "LIVE", auto: false, liveAt: { gte: since }, OR: [{ note: null }, { note: { not: "Fresh Shuffle" } }] }, select: { id: true, packId: true, version: true, liveAt: true } });
   for (const r of restocks) packIds.add(r.packId);
 
   // Browse: signed-in page views of a pack or a single.
@@ -358,7 +427,8 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     if (props) events.push({ dedupeKey: `viewed:${customerId}:${kind}:${id}:${day(v.createdAt)}`, customerId, metric: METRICS.viewed, properties: props, time: v.createdAt });
   }
 
-  // R05: a manual restock went live → everyone who opened that pack before.
+  // R05: a manual restock went live → everyone who opened that pack before. A Fresh Shuffle (every few days, all
+  // packs) is not a restock email (Dec 7 2026).
   for (const r of restocks) {
     const p = packs.get(r.packId);
     if (!p?.active) continue;
@@ -384,6 +454,8 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     }
   }
 
+  events.push(...(await lowBalanceEvents(db, cfg, now, since)), ...(await hitWaitingEvents(db, cfg, now)));
+
   // Delivered shipments (trigger for the Trustpilot review email flow). Same event for every delivery.
   const delivered = await db.siteShipment.findMany({ where: { status: "DELIVERED", deliveredAt: { gte: since } }, select: { id: true, customerId: true, cardCount: true, deliveredAt: true } });
   const reviewUrl = trustpilotConfig(deps.env).reviewUrl;
@@ -391,6 +463,89 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     events.push({ dedupeKey: `delivered:${s.id}`, customerId: s.customerId, metric: METRICS.delivered, properties: { shipment_id: s.id, card_count: s.cardCount, review_url: reviewUrl, shipment_url: `${cfg.origin}/shipments/${s.id}` }, time: s.deliveredAt! });
 
   return insert(db, events);
+}
+
+/** Low balance: the last paid opening was 1h+ ago (so nobody is mid-session) and the wallet is now below the
+ *  cheapest pack on sale. Once per last opening; the Klaviyo flow limits how often anyone gets the email. */
+async function lowBalanceEvents(db: PrismaClient, cfg: Config, now: Date, since: Date): Promise<NewEvent[]> {
+  const settled = new Date(now.getTime() - 3600_000);
+  const recent = await db.siteOpening.findMany({
+    where: { createdAt: { gte: since }, demo: false, priceBits: { gt: 0 }, reversedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, customerId: true, createdAt: true },
+  });
+  const last = new Map<string, (typeof recent)[number]>();
+  for (const o of recent) if (!last.has(o.customerId)) last.set(o.customerId, o);
+  const due = [...last.values()].filter((o) => o.createdAt <= settled);
+  if (!due.length) return [];
+  const onSale = await db.sitePack.findMany({
+    where: { active: true, kind: "pack", priceBits: { gt: 0 }, OR: [{ limitedUntil: null }, { limitedUntil: { gt: now } }] },
+    orderBy: [{ priceBits: "asc" }, { sortOrder: "asc" }],
+    select: { id: true, title: true, priceBits: true },
+  });
+  const cheapest = onSale[0];
+  if (!cheapest) return [];
+  const ids = due.map((o) => o.customerId);
+  const [wallets, payers] = await Promise.all([
+    db.siteWallet.findMany({ where: { customerId: { in: ids } }, select: { customerId: true, balance: true } }),
+    db.siteTopup.findMany({ where: { customerId: { in: ids }, kind: "CARDBITS", status: { not: "PENDING" } }, distinct: ["customerId"], select: { customerId: true } }),
+  ]);
+  const balance = new Map(wallets.map((w) => [w.customerId, w.balance]));
+  const paid = new Set(payers.map((p) => p.customerId));
+  return due
+    .filter((o) => (balance.get(o.customerId) ?? 0) < cheapest.priceBits)
+    .map((o) => ({
+      dedupeKey: `low-balance:${o.customerId}:${o.id}`,
+      customerId: o.customerId,
+      metric: METRICS.lowBalance,
+      properties: {
+        balance: balance.get(o.customerId) ?? 0,
+        cheapest_pack_cardbits: cheapest.priceBits,
+        cheapest_pack_name: cheapest.title,
+        cheapest_pack_url: `${cfg.origin}/packs/${cheapest.id}`,
+        has_topped_up: paid.has(o.customerId),
+        topup_url: `${cfg.origin}/cardbits`,
+      },
+      time: now,
+    }));
+}
+
+/** Ship Your Hit: an Epic or Legendary pull still held in the Vault 24-72h after its opening. One event per
+ *  opening (its best card). No card values in the properties: values are never shown in emails. */
+async function hitWaitingEvents(db: PrismaClient, cfg: Config, now: Date): Promise<NewEvent[]> {
+  const openings = await db.siteOpening.findMany({
+    where: { createdAt: { gte: new Date(now.getTime() - 72 * 3600_000), lte: new Date(now.getTime() - 24 * 3600_000) }, demo: false, reversedAt: null },
+    select: { id: true, customerId: true },
+  });
+  if (!openings.length) return [];
+  const opener = new Map(openings.map((o) => [o.id, o.customerId]));
+  const copies = await db.siteCopy.findMany({
+    where: { openingId: { in: [...opener.keys()] }, status: "VAULTED", demo: false, pulledTier: { in: HIT_TIERS } },
+    select: { id: true, openingId: true, ownerId: true, pulledTier: true, retailBits: true, printingKey: true, condition: true, title: true, name: true, setName: true, number: true, finish: true, language: true, image: true },
+  });
+  // Still held by the person who pulled it (not traded away).
+  const mine = copies.filter((c) => c.openingId && c.ownerId && c.ownerId === opener.get(c.openingId));
+  const better = (a: (typeof mine)[number], b: (typeof mine)[number]) =>
+    HIT_TIERS.indexOf(a.pulledTier!) - HIT_TIERS.indexOf(b.pulledTier!) || (b.retailBits ?? 0) - (a.retailBits ?? 0);
+  const best = new Map<string, (typeof mine)[number]>();
+  for (const c of [...mine].sort(better)) if (!best.has(c.openingId!)) best.set(c.openingId!, c);
+  const held = new Map<string, number>();
+  for (const c of mine) held.set(c.ownerId!, (held.get(c.ownerId!) ?? 0) + 1);
+  return [...best.values()].map((c) => ({
+    dedupeKey: `hit-waiting:${c.openingId}`,
+    customerId: c.ownerId!,
+    metric: METRICS.hitWaiting,
+    properties: {
+      ...cardProps(cfg.origin, c),
+      item_type: "vault_card",
+      item_url: `${cfg.origin}/vault`,
+      tier: c.pulledTier,
+      hits_held: held.get(c.ownerId!) ?? 1,
+      vault_url: `${cfg.origin}/vault`,
+      ship_url: `${cfg.origin}/ship-together`,
+    },
+    time: now,
+  }));
 }
 
 /** Sends queued events (oldest first). 429/5xx retry with backoff; other 4xx are rejected. */

@@ -104,14 +104,14 @@ function fakeStripe() {
     const inv = `in_${++n}`;
     subs.set(subId, { id: subId, metadata: meta, status: "active", customer: s.customer, cancel_at_period_end: false, cancel_at: null, latest_invoice: inv });
     const tier = tierById(meta.tier)!;
-    invoices.set(inv, { id: inv, status: "paid", currency: "usd", amount_paid: cents ?? tier.cents, pi: `pi_${n}`, parent: { subscription_details: { subscription: subId } }, status_transitions: { paid_at: Math.floor(Date.now() / 1000) } });
+    invoices.set(inv, { id: inv, billing_reason: "subscription_create", status: "paid", currency: "usd", amount_paid: cents ?? tier.cents, pi: `pi_${n}`, parent: { subscription_details: { subscription: subId } }, status_transitions: { paid_at: Math.floor(Date.now() / 1000) } });
     Object.assign(s, { status: "complete", subscription: subId });
     return { subId, inv, pi: `pi_${n}` };
   };
   const renew = (subId: string, cents?: number) => {
     const inv = `in_${++n}`;
     const tier = tierById(subs.get(subId)!.metadata.tier)!;
-    invoices.set(inv, { id: inv, status: "paid", currency: "usd", amount_paid: cents ?? tier.cents, pi: `pi_${n}`, parent: { subscription_details: { subscription: subId } }, status_transitions: { paid_at: Math.floor(Date.now() / 1000) + 31 * 86400 } });
+    invoices.set(inv, { id: inv, billing_reason: "subscription_cycle", status: "paid", currency: "usd", amount_paid: cents ?? tier.cents, pi: `pi_${n}`, parent: { subscription_details: { subscription: subId } }, status_transitions: { paid_at: Math.floor(Date.now() / 1000) + 31 * 86400 } });
     subs.get(subId)!.latest_invoice = inv;
     return { inv, pi: `pi_${n}` };
   };
@@ -184,6 +184,27 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     const r = f.renew(subId);
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
     expect(await balanceOf(db, customerId)).toBe(10300);
+  });
+
+  it("only the first paid month goes to Meta, with its value and the consenting buyer's ad cookies", async () => {
+    const f = fakeStripe();
+    const link = await createStripePassCheckout(f.stripe as never, config, {
+      customer: { id: customerId, email: "p@stripepass.test" },
+      tier: tierById("plus")!,
+      successUrl: "https://cardbit.test/pass?joined=1",
+      cancelUrl: "https://cardbit.test/pass",
+      adMeta: { ad_ok: "1", ad_fbp: "fb.1.1733300000000.123456789", ad_ip: "1.2.3.4" },
+    });
+    const { subId, inv, pi } = f.complete(link.url!.split("/").pop()!);
+    const sent: { paymentId: string; cents: number; plan: string; metadata: Record<string, string | undefined> | null | undefined }[] = [];
+    const hooks = { adPurchase: async (p: (typeof sent)[number]) => (sent.push(p), "sent") };
+    expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: inv }), hooks as never)).toBe("credited");
+    expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: inv }), hooks as never)).toBe("replay");
+    const r = f.renew(subId);
+    expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }), hooks as never)).toBe("credited");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ paymentId: `stripe:${pi}`, cents: 2499, plan: "Plus" });
+    expect(sent[0].metadata).toMatchObject({ ad_ok: "1", ad_fbp: "fb.1.1733300000000.123456789", customerId });
   });
 
   it("rejects an invoice that doesn't match the plan price", async () => {

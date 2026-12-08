@@ -29,6 +29,7 @@
   const bufs = new Map(); // url -> Promise<AudioBuffer>
   const gainFor = v => .55 * Math.pow(v / 100, 1.7); // background level: a bit under the opening songs
   function ctx() {
+    if (ac && ac.state === 'closed') { ac = null; track = null; bufs.clear(); }
     if (!ac) {
       try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
       master = ac.createGain(); master.gain.value = Math.max(.0001, gainFor(P.vol)); master.connect(ac.destination);
@@ -99,7 +100,10 @@
   }
   setInterval(remember, 1000);
   addEventListener('pagehide', remember);
-  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { remember(); ac.suspend?.().catch(() => {}); } else if (P.on && !ducked) ac.resume().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { remember(); ac.suspend?.().catch(() => {}); } else if (P.on && !ducked) { ac.resume().catch(() => {}); armUnlock(); } });
+  // iPhone Safari leaves the audio "interrupted" after a lock, call or app switch and may refuse to resume until the
+  // next tap; armUnlock wakes it on that tap (Dec 6 2026).
+  addEventListener('pageshow', () => { if (ac && P.on && !ducked && ac.state !== 'running') { ac.resume().catch(() => {}); armUnlock(); } });
   addEventListener('cardbit:opening-music', e => {
     const playing = !!e.detail?.playing;
     if (playing === ducked) return;

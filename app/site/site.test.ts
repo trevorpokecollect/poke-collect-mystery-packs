@@ -6,7 +6,7 @@ vi.mock("./rewards/spin-rules.server", async (orig) => {
   const { DEFAULT_SPIN_TABLE } = await import("../lib/cardbit-spinner");
   return { ...real, siteSpinRulesHtml: async () => real.spinRulesHtml(DEFAULT_SPIN_TABLE, null) };
 });
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { loader as splat } from "../routes/$";
 import { loader as policies } from "../routes/policies";
 import { loader as rules } from "../routes/official-rules";
@@ -170,7 +170,33 @@ describe("link previews and reveal rewards", () => {
     expect(rewards).toContain("r.items[r.win] = prize;");
     expect(rewards).toContain("if (reduce || r.skipped) { r.phase = 'land';");
     expect(rewards).toContain("if (tier.result) showResult(resultPrize(tier.result), true);");
-    expect(rewardsPage({ name: "T", email: "t@example.com" })).toContain("cardbit-spin-fx.js");
+    // SITE_SPIN_V2=off keeps the previous scene available
+    const prev = process.env.SITE_SPIN_V2; process.env.SITE_SPIN_V2 = "off";
+    try { expect(rewardsPage({ name: "T", email: "t@example.com" })).toContain("cardbit-spin-fx.js"); } finally { if (prev === undefined) delete process.env.SITE_SPIN_V2; else process.env.SITE_SPIN_V2 = prev; }
+  });
+  it("Daily Spin v2 (Dec 7 2026): new reel + stage + sound kit, lands only on the stored result", () => {
+    const html = rewardsPage({ name: "T", email: "t@example.com" });
+    expect(html).toContain("/site/js/cardbit-site-spin.js?v=");
+    expect(html).toContain("/site/js/cardbit-site-stage.js?v=");
+    expect(html).not.toContain("cardbit-spin-fx.js");
+    expect(html.indexOf("cardbit-site-spin.js")).toBeLessThan(html.indexOf("cardbit-rewards.js"));
+    const spin = readFileSync(new URL("../../public/site/js/cardbit-site-spin.js", import.meta.url), "utf8");
+    expect(spin).toContain("window.CardbitSpin");
+    expect(spin).toContain("const prize = c.resultPrize(data.result);"); // the reel shows the server's stored result only
+    expect(spin).toContain("if (tier.result) { const p = c.resultPrize(tier.result); stage.showSaved(p);"); // View Spin: no new award
+    expect(spin).toContain("if (!tier || tier.result || spinning || c.busy()) return;");
+    expect(spin).toContain("reducedMotion()");
+    for (const n of ["tick", "air", "riser", "land", "win", "win-card"]) expect(existsSync(new URL(`../../public/site/audio/spin/${n}.mp3`, import.meta.url))).toBe(true);
+    const rewards = readFileSync(new URL("../../public/site/assets/cardbit-rewards.js", import.meta.url), "utf8");
+    expect(rewards).toContain("if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }");
+  });
+  it("Free Pack spinner (Dec 7 2026): Nebula sky, Daily Spin sound kit, hit on stop; server still picks the pack", () => {
+    const multi = readFileSync(new URL("../../public/site/js/cardbit-site-multi.js", import.meta.url), "utf8");
+    expect(multi).toContain("document.currentScript?.dataset?.spin");
+    expect(multi).toContain("window.CardbitStage.backdrop(g, now,");
+    expect(multi).toContain("d._audio?.riserEndIn(T / 1000)");
+    expect(multi).toContain("result = await window.CardbitStore.action(body)"); // the reel only lands on the server's pick
+    expect(multi).toContain("if (d._bgRaf) cancelAnimationFrame(d._bgRaf)");
   });
   it("round 5: Live Pulls title, streak copy, icon-save flash, live level badge, player card, photo fallback, launcher image", () => {
     const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");

@@ -30,13 +30,19 @@ export async function action({ request }: ActionFunctionArgs) {
     let message = "";
     if (input?.action === "email") {
       const r = await joinEmail(db, customer, input.consent, ctx);
-      message = r.credited ? r.credited + " Cardbits Added to Your Wallet." : "Email Preference Saved.";
+      message = r.credited ? r.credited + " Cardbits Added to Your Wallet." : "locked" in r && r.locked ? "You're In. Your " + r.locked + " Cardbits Unlock With Your First Top-Up." : "Email Preference Saved.";
     } else if (input?.action === "sms") {
       const r = await requestSms(db, customer, input.phone, input.consent, ctx);
-      message = r.credited ? r.credited + " Cardbits Added to Your Wallet. Our Text Line Opens Soon." : "Text Alerts Number Saved. Our Text Line Opens Soon.";
+      message = r.credited ? r.credited + " Cardbits Added to Your Wallet. Our Text Line Opens Soon." : "locked" in r && r.locked ? "Number Saved. Your " + r.locked + " Cardbits Unlock With Your First Top-Up." : "Text Alerts Number Saved. Our Text Line Opens Soon.";
     } else if (input?.action === "hide-pack") {
       // Free Welcome Pack banner X (Trevor, Dec 5 2026): stop the banner and the auto-opening spin on every device.
       await db.siteCustomer.update({ where: { id: customer.id }, data: { welcomeHiddenAt: new Date() } });
+      return json({ ok: true });
+    } else if (input?.action === "bot-check") {
+      // Spin window: Cloudflare's check gave no token (Dec 6 2026 support email). Log only, no customer details.
+      const raw = (input as { code?: unknown }).code;
+      const code = typeof raw === "string" ? raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 12) || "none" : "none";
+      console.warn(`[welcome-turnstile] no-token client=${code}`);
       return json({ ok: true });
     } else if (input?.action === "leave") {
       await leave(db, customer, input.channel);

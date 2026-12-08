@@ -58,6 +58,21 @@ describe.skipIf(!url)("promo codes", () => {
     await expect(q("PT-WIN", a, 5000, dec)).rejects.toThrow("first top-up only");
   });
 
+  it("repeat-buyer codes skip a first purchase (no stacking with the First Top-Up Bonus) and keep the flag on resave", async () => {
+    await savePromo(db, { code: "PT-BACK", kind: "PERCENT", value: 10, maxBonusBits: 1000, repeatOnly: true }, null);
+    await expect(q("PT-BACK", a)).rejects.toThrow("second top-up on");
+    await topup(a, { status: "PENDING" });
+    await topup(a, { status: "CREDITED", kind: "GIFT" });
+    await expect(q("PT-BACK", a)).rejects.toThrow("second top-up on");
+    await topup(a, { status: "CREDITED" });
+    expect(await q("PT-BACK", a)).toEqual({ code: "PT-BACK", bonusBits: 500 });
+    await savePromo(db, { code: "PT-BACK", kind: "PERCENT", value: 10, maxBonusBits: 1000, note: "resaved" }, null);
+    expect((await db.sitePromoCode.findUnique({ where: { code: "PT-BACK" } }))?.repeatOnly).toBe(true);
+    await savePromo(db, { code: "PT-BACK", kind: "PERCENT", value: 10, repeatOnly: false }, null);
+    expect(await q("PT-BACK", b)).toEqual({ code: "PT-BACK", bonusBits: 500 });
+    await expect(savePromo(db, { code: "PT-BOTH", kind: "FLAT", value: 5, repeatOnly: true, firstTopupOnly: true }, null)).rejects.toThrow("can't be both");
+  });
+
   it("allows one paid use per customer, and the total cap counts others' paid and fresh pending uses", async () => {
     await savePromo(db, { code: "PT-CAP", kind: "FLAT", value: 250, maxUses: 1 }, null);
     await topup(a, { promoCode: "PT-CAP", promoBits: 250, status: "PENDING" });

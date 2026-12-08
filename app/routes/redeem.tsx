@@ -3,6 +3,7 @@
 // 404 unless CARDBIT_SITE=on; before launch the waitlist gate applies like every other page.
 // Rules: app/site/promos/redeem-codes.server.ts. Gift card codes (GIFT-XXXX-XXXX-XXXX, Dec 2026) redeem here too:
 // app/site/promos/gift-cards.server.ts.
+import { unlocked } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { clientIp, currentCustomer } from "../site/core/auth.server";
@@ -125,6 +126,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!compactCode(code)) return htmlResponse(form(code, null, "Enter Your Code."), 400);
   try {
     if (isGiftCode(code)) return htmlResponse(giftDone(await redeemGiftCard(db, customer, code)));
+    if (!(await unlocked(db, customer))) return htmlResponse(form(code, null, "Bonus Codes Unlock With Your First Top-Up. Buy Cardbits, Then Enter Your Code Again. Gift Cards Work Any Time."), 403);
     const r = await redeemCode(db, customer, code);
     return htmlResponse(done(r));
   } catch (e) {

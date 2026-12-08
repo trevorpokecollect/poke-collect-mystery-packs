@@ -159,7 +159,7 @@
         spinTile({ id, name: n + ' Spin', minLevel: [1, 5, 10, 20, 30, 40][i], unlocked: false })).join('');
       return hero('Check In, Build A Streak And Spin For Free Prizes.') +
         '<div class="cb-lr-body"><h3 class="cb-lr-h">Daily Spins</h3><ul class="cb-lr-tiles is-preview">' + preview + '</ul>' +
-        '</div><div class="cb-lr-foot"><a class="cb-lr-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname + location.search) + '"><span>Sign Up for 500 Cardbits</span></a>' + rules + '</div>';
+        '</div><div class="cb-lr-foot"><a class="cb-lr-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname + location.search) + '"><span>Sign Up Free</span></a>' + rules + '</div>';
     }
     const pct = rw.nextLevelXp ? Math.min(100, Math.round((rw.levelXp / rw.nextLevelXp) * 100)) : 100;
     const rank = rw.rank && (rw.rank.name || rw.rank.title || rw.rank);
@@ -172,7 +172,9 @@
       '<div class="cb-lr-xp"><div class="cb-lr-xp-top"><span class="cb-lr-rank">' + esc(rank || 'Collector') + '</span>' +
       '<span class="cb-lr-xp-num">' + (rw.nextLevelXp ? num(rw.levelXp) + ' / ' + num(rw.nextLevelXp) + ' XP' : 'Max Level') + '</span></div>' +
       '<div class="cb-lr-bar" role="progressbar" aria-label="XP to next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i data-pct="' + pct + '"></i></div>' +
-      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To Level ' + esc(rw.level + 1) : 'Top Level Reached') + '</p></div></div>';
+      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To Level ' + esc(rw.level + 1) : 'Top Level Reached') + '</p>' +
+      // Next Unlock (Dec 6 2026): what the next unlocking level gives and how far away it is.
+      (rw.unlock && rw.unlock.level ? '<p class="cb-lr-unlock">Level ' + esc(rw.unlock.level) + ' Unlocks <b>' + esc(rw.unlock.name) + '</b> · ' + num(rw.unlock.xpAway) + ' XP Away</p>' : '') + '</div></div>';
     const stats = '<div class="cb-lr-stats">' +
       '<div class="cb-lr-stat cb-lr-streak' + (streak ? ' is-lit' : '') + '">' + FLAME +
       '<div><b>' + esc(streak) + (streak === 1 ? ' Day' : ' Days') + '</b><span>Streak</span><span class="cb-lr-pips" aria-hidden="true">' + pips + '</span></div></div>' +

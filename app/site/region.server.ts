@@ -88,12 +88,20 @@ export async function assertAllowedRegion(input: RegionInput, geo?: GeoLookup | 
     return { ipChecked: false, ipRegion: null };
   }
   if (!found || !found.country) return { ipChecked: false, ipRegion: null };
-  if (input.action === "topup" && found.anonymous)
-    throw new RegionBlocked(
-      "IP_ANONYMOUS",
-      "ip",
-      "It looks like you're using a VPN or proxy. Turn it off and try again, so we can confirm you're in a state where Cardbit is available.",
-    );
+  // Trevor, Dec 6 2026: phone carriers and home ISPs that ipinfo flags as anonymous (his own iPhone on a carrier network
+  // was refused) can top up, like the Welcome Pack spin. VPN servers, hosting and business networks are still refused,
+  // and the US + state checks below still apply. One log line per decision so false blocks can be measured.
+  if (input.action === "topup" && found.anonymous) {
+    if (!homeNetwork(found.network)) {
+      console.warn(`[topup-region] refused IP_ANONYMOUS country=${found.country} region=${found.region ?? "?"} net=${maskIp(ip)} isp="${found.network ?? "?"}"`);
+      throw new RegionBlocked(
+        "IP_ANONYMOUS",
+        "ip",
+        "It looks like you're using a VPN or proxy. Turn it off and try again, so we can confirm you're in a state where Cardbit is available.",
+      );
+    }
+    console.info(`[topup-region] allowed anonymous-flag on home network net=${maskIp(ip)} isp="${found.network ?? "?"}"`);
+  }
   if (norm(found.country) !== "US") throw new RegionBlocked("IP_NOT_US", "ip", customerMessage);
   const region = norm(found.region);
   if ((EXCLUDED_STATES as readonly string[]).includes(region))

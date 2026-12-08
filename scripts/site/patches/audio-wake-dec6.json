@@ -1,0 +1,14 @@
+{
+ "cardbit-rewards.js": [
+  [
+   "ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();",
+   "if (ac && ac.state === 'closed') ac = null; ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */"
+  ]
+ ],
+ "cardbit-flair.js": [
+  [
+   "      if (audio.state === 'suspended') audio.resume().catch(() => {});",
+   "      if (audio.state === 'closed') audio = null;\n      audio = audio || new Engine();\n      if (audio.state !== 'running') audio.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */"
+  ]
+ ]
+}

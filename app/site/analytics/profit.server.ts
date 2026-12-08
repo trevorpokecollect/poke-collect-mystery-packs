@@ -14,6 +14,7 @@
 // - Free Welcome Packs (an opening with priceBits 0 that is not a demo; Trevor 2026-12-05: "free packs don't affect the
 //   profit numbers for the packs, just the bottom line"): their openings and their cards' moves carry the source
 //   "welcome" instead of the pack id, so Card Broker counts them as a promo cost, not as that pack's pulls.
+// - Shipping: ids of moved copies that are on a shipment now (SHIP_LOCKED / SHIPPED), for the realistic profit.
 // - Unspent Cardbits: the ledger summed for non-staff customers at the start and end of the range.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { testCustomerIds } from "../core/test-accounts.server";
@@ -25,6 +26,7 @@ const REFUNDED_PASS = ["REFUNDED", "CHARGEBACK"];
 const SHIP_DONE = ["DRAFT", "CANCELED"];
 const HELD = ["VAULTED", "SHIP_LOCKED", "SHIPPED"];
 const STOCK = ["DRAFT", "FOR_SALE", "POOLED"];
+const SHIPPING = ["SHIP_LOCKED", "SHIPPED"];
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
 export type ProfitDay = {
@@ -171,8 +173,8 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
   const openingIds = [...new Set(events.map((e) => /^pack opening (\S+)/.exec(e.reason)?.[1]).filter((x): x is string => !!x))];
   const [copies, opens, packs] = await Promise.all([
     copyIds.length
-      ? db.$queryRaw<{ id: string; demo: boolean; retail: number | null }[]>`
-          SELECT c.id, c.demo, coalesce(c."retailBits", sp."retailBits") retail FROM "SiteCopy" c
+      ? db.$queryRaw<{ id: string; demo: boolean; status: string; retail: number | null }[]>`
+          SELECT c.id, c.demo, c.status, coalesce(c."retailBits", sp."retailBits") retail FROM "SiteCopy" c
           LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g')) WHERE c.id = ANY(${copyIds}::text[])`
       : Promise.resolve([]),
     openingIds.length ? db.siteOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, packId: true, priceBits: true, demo: true } }) : Promise.resolve([]),
@@ -188,6 +190,7 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
     tz,
   });
 
+  const moveIds = new Set(moves.map((m) => m.copyId));
   const byDay = new Map<string, ProfitDay>();
   const row = (k: string) => {
     let v = byDay.get(k);
@@ -219,6 +222,9 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
     packs: packs.map((p) => ({ id: p.id, title: p.title, kind: p.kind })),
     openings: openings.map((o) => ({ id: o.id, title: o.title ?? o.id, n: num(o.n), bits: num(o.bits) })),
     unspent: { startBits: num(l?.before), endBits: num(l?.after), nowBits: num(l?.now), holders: num(l?.holders) },
+    // Copies in the moves that are on a shipment NOW (locked or shipped). Card Broker's realistic profit charges these at
+    // full cost because they are leaving for good (Trevor 2026-12-06); other held copies are charged by their odds of shipping.
+    shipping: copies.filter((c) => SHIPPING.includes(c.status) && moveIds.has(c.id)).map((c) => c.id),
   };
 }
 export type ProfitFeed = Awaited<ReturnType<typeof profit>>;

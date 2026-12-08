@@ -45,7 +45,7 @@ async function stagedRestock(tx: Tx, packId: string) {
   return tx.siteRestock.create({ data: { packId } });
 }
 
-async function tierCounts(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[], rules: TierRule[]) {
+export async function tierCounts(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[], rules: TierRule[]) {
   const keys = [...new Set(copies.map((c) => priceKey(c.printingKey, c.condition)))];
   const prices = keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } } }) : [];
   const byKey = new Map(prices.map((p) => [p.printingKey, p]));
@@ -190,7 +190,7 @@ export function typeCounts(cards: Pick<SiteCopy, "language" | "era" | "setName">
   for (const c of cards) for (const t of typesOf(c)) out[t]++;
   return out;
 }
-const addType = (m: Mix, c: Pick<SiteCopy, "language" | "era" | "setName">) => {
+export const addType = (m: Mix, c: Pick<SiteCopy, "language" | "era" | "setName">) => {
   const out = { ...m };
   for (const t of typesOf(c)) out[t] = (out[t] ?? 0) + 1;
   return out;
@@ -402,6 +402,20 @@ export async function applyRestock(
     }
   }
   if (!added.length && !removed.length) return null;
+  return recordVersion(tx, pack, version, added, removed, restockId, meta);
+}
+
+/** Save pool version `version` for the pack as it stands now (after the moves): full id list, hash, re-ranked tiers, EV. */
+export async function recordVersion(
+  tx: Tx,
+  pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number },
+  version: number,
+  added: Pick<SiteCopy, "id" | "printingKey" | "condition" | "retailBits">[],
+  removed: string[],
+  restockId: string | null,
+  meta: { actor: string; note: string | null; auto: boolean },
+) {
+  const packId = pack.id;
   const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
   const ids = pool.map((c) => c.id).sort(cmp);
   // Auto tiers (Trevor, Nov 25): new cutoffs from the pool as published, saved with this version.
@@ -454,7 +468,7 @@ export async function retailOf(db: Db, copies: Pick<SiteCopy, "printingKey" | "c
   const byKey = new Map(prices.map((p) => [p.printingKey, p.retailBits]));
   return copies.map((c) => c.retailBits ?? byKey.get(priceKey(c.printingKey, c.condition)) ?? null);
 }
-async function retailSum(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[]) {
+export async function retailSum(db: Db, copies: Pick<SiteCopy, "printingKey" | "condition" | "retailBits">[]) {
   return (await retailOf(db, copies)).reduce<number>((a, v) => a + (v ?? 0), 0);
 }
 
@@ -512,9 +526,9 @@ export function tierCheck(value: number, st: PoolState) {
   return tierNeed(value, tierMix(st.pack.tierMix), floors, st.tiers ?? floors.map(() => 0), st.cards);
 }
 
-const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
+export const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
 
-async function poolStates(db: Db) {
+export async function poolStates(db: Db) {
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { not: null } },
@@ -611,7 +625,16 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
  */
 /** A pack holds room for hits when its cheapest top-tier card is at least this many times a card's share of the price. */
 const HIT_ROOM_RATIO = 8;
-export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c: C; v: number }[]) {
+export type TierFillOpts<C> = {
+  /** Stop a pack once its pool holds this many cards (Fresh Shuffle: keep each pool its old size). */
+  caps?: Map<string, number>;
+  /** True when the card sat in this pack before (Fresh Shuffle): such cards are picked only when no fresh card fits about as well. */
+  stale?: (c: C, packId: string) => boolean;
+  /** Copies per printing already planned per pack (key = printing); with it no pack gets more than MAX_COPIES_PER_POOL of one card. */
+  copies?: Map<string, Map<string, number>>;
+  keyOf?: (c: C) => string;
+};
+export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c: C; v: number }[], opts: TierFillOpts<C> = {}) {
   type Lane = {
     st: PoolState;
     floors: number[];
@@ -661,6 +684,12 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const lane = open.reduce((a, b) => (b.st.cards / Math.max(b.st.pack.cardsPerPack, 1) < a.st.cards / Math.max(a.st.pack.cardsPerPack, 1) ? b : a));
     const { st, mix } = lane;
     const p = st.pack;
+    const cap = opts.caps?.get(p.id);
+    if (cap != null && st.cards >= cap) {
+      lane.done = true;
+      continue;
+    }
+    const keyCounts = opts.copies && opts.keyOf ? (opts.copies.get(p.id) ?? opts.copies.set(p.id, new Map()).get(p.id)!) : null;
     const { aim } = evBand(p)!;
     const per = p.priceBits / Math.max(p.cardsPerPack, 1);
     const topTier = mix.length - 1;
@@ -684,12 +713,20 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
       // A hit goes in only once a whole one is due, when the room held for it covers it.
       if (!lane.noTop && t === topTier && st.cards > 0 && due < 1) continue;
       const want = t === topTier && !lane.noTop ? nextTop : lowWant;
+      // Fresh Shuffle: a card this pack already held counts as this much further from the wanted value.
+      const stalePenalty = opts.stale ? Math.max(per, Math.abs(want) * 0.35) : 0;
+      let pickScore = Infinity;
       for (const x of lane.bands[t]) {
         if (used[x.i]) continue;
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
         if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
         if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
-        if (!pick || Math.abs(x.v - want) < Math.abs(pick.v - want)) pick = { ...x, t };
+        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= MAX_COPIES_PER_POOL) continue;
+        const score = Math.abs(x.v - want) + (stalePenalty && opts.stale!(x.c, p.id) ? stalePenalty : 0);
+        if (score < pickScore) {
+          pick = { ...x, t };
+          pickScore = score;
+        }
       }
       if (pick) break;
       // A due hit that doesn't fit yet: the lower tiers keep aiming under target until it does, but give up after
@@ -706,6 +743,10 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
       continue;
     }
     used[pick.i] = 1;
+    if (keyCounts) {
+      const k = opts.keyOf!(pick.c);
+      keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
+    }
     st.cards++;
     st.retail += pick.v;
     st.tiers![pick.t]++;
@@ -905,7 +946,7 @@ const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "er
   condition: c.condition,
 });
 
-const AUTO_KEY = "cardbit-site:auto-restock";
+export const AUTO_KEY = "cardbit-site:auto-restock";
 
 // ---------- Build Mode (Trevor, Nov 28 2026) ----------
 // Pre-launch pool building: thousands of cards still to list, and EV-band routing left small packs (Gold,
@@ -924,6 +965,23 @@ export async function setBuildMode(db: Db, on: boolean, actor: string) {
   console.info(`[cardbit-site] build mode ${value} by ${actor}`);
   return { buildMode: on };
 }
+/**
+ * How often the automatic restock runs, in minutes (Trevor, Dec 6 2026: hourly couldn't keep EVs in line; staff were
+ * restocking and reshuffling by hand every few minutes). SITE_AUTO_RESTOCK_MIN, 5–60, default 10.
+ */
+export function autoRestockMinutes() {
+  const n = Number(process.env.SITE_AUTO_RESTOCK_MIN);
+  return Number.isFinite(n) && n >= 5 && n <= 60 ? Math.round(n) : 10;
+}
+/**
+ * Tier-shaped filling outside Build Mode (Dec 6 2026). Card-by-card routing deadlocked Booster: its Common tier was
+ * full, so cheap cards were refused, and a hit alone pushed EV over the ceiling, so hits went elsewhere; the pool
+ * starved with ~190 fitting cards listed. planTierFill adds cards in the pack's tier mix. SITE_TIER_FILL=off reverts.
+ */
+const tierFillOn = (build: boolean) => build || process.env.SITE_TIER_FILL !== "off";
+/** Automatic two-way rebalance after each run (Dec 6 2026). SITE_AUTO_REBALANCE=off turns it off. */
+const autoRebalanceOn = () => process.env.SITE_AUTO_REBALANCE !== "off";
+
 /** A newly listed card (Active or Draft) waits this long before the hourly auto-restock may pool it, so it has time on the market first. */
 export const DRAFT_HOLD_MIN = 120;
 
@@ -938,13 +996,13 @@ export const DRAFT_HOLD_MIN = 120;
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // Atomic claim: only one instance per hour gets a row back.
-  const since = new Date(now.getTime() - (opts.force ? 0 : 59 * 60_000));
+  const since = new Date(now.getTime() - (opts.force ? 0 : autoRestockMinutes() * 60_000 - 30_000));
   const claimed = await db.$queryRaw<{ key: string }[]>`
     INSERT INTO "AppValue" ("key", "value", "updatedAt") VALUES (${AUTO_KEY}, ${now.toISOString()}, ${now})
     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"
     WHERE "AppValue"."updatedAt" <= ${since}
     RETURNING "key"`;
-  const none = { routed: 0, held: 0, drafts: 0, listed: 0, borrowed: 0, versions: [] as { packId: string; version: number }[] };
+  const none = { routed: 0, held: 0, drafts: 0, listed: 0, borrowed: 0, versions: [] as { packId: string; version: number }[], rebalanced: [] as Awaited<ReturnType<typeof autoRebalance>> };
   if (!claimed.length) return { ran: false, ...none, retiered: 0 };
   const retiered = await dailyTiers(db, now);
   const draftPacks = await db.sitePack.count({ where: { autoDrafts: true, OR: [{ targetEvPct: { not: null } }, { kind: { not: "pack" } }] } });
@@ -984,13 +1042,28 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Highest value first, so scarce chase cards go where they're needed most.
   const order = waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   let held = 0;
-  // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   let todo = order;
+  // Tier fill (Dec 6 2026; Build Mode only before): Auto-Fill packs with a full set of tier floors take cards in their
+  // tier mix, the pack with the fewest packs left first. Remaining cards and other packs use card-by-card routing.
+  const tierPacks = new Set<string>();
+  if (tierFillOn(build)) {
+    const lanes = draftStates.filter((st) => !isPrizePool(st.pack) && routeFloors(st.pack));
+    const taken = new Set<string>();
+    for (const [packId, cards] of planTierFill(lanes, todo.filter((x) => x.v && x.v > 0).map((x) => ({ c: x.c, v: x.v! })))) {
+      plan.set(packId, [...(plan.get(packId) ?? []), ...cards]);
+      for (const c of cards) taken.add(c.id);
+    }
+    for (const st of lanes) tierPacks.add(st.pack.id);
+    todo = todo.filter((x) => !taken.has(x.c.id));
+  }
+  const allStates = [...states.values()].filter((st) => !tierPacks.has(st.pack.id));
+  const draftRoutable = draftStates.filter((st) => !tierPacks.has(st.pack.id));
+  // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   for (let pass = 0; pass < (build ? 25 : 1) && todo.length; pass++) {
     const next: typeof order = [];
     for (const x of todo) {
       const { c, v } = x;
-      const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? states.values() : draftStates, { build }) : null;
+      const st = v && v > 0 ? routeCard(v, c, c.autoRestock ? allStates : draftRoutable, { build }) : null;
       if (!st) {
         if (v && v > 0) next.push(x);
         continue;
@@ -1064,7 +1137,37 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
   const borrowed = await borrowForPrizes(db, prizeShort, versions);
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed };
+  const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, rebalanced };
+}
+
+/**
+ * Automatic Reshuffle (Trevor, Dec 6 2026: staff were reshuffling every few minutes to keep EVs in line). After each
+ * automatic run, every Auto-Fill pack whose live EV sits outside its band gets the staff Reshuffle (adds first,
+ * removals only when adding can't fix it; loop margin kept). Packs with cards staged by staff are left alone so a
+ * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
+ */
+async function autoRebalance(db: PrismaClient) {
+  const out: { packId: string; version?: number; evBefore: number; evAfter?: number | null; error?: string }[] = [];
+  const states = await poolStates(db);
+  for (const st of states.values()) {
+    const p = st.pack;
+    if (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards) continue;
+    const band = evBand(p);
+    const ev = evPct(st.retail, st.cards, p);
+    if (!band || ev == null || (ev >= band.lo && ev <= band.hi)) continue;
+    const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
+    if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
+    try {
+      const r = await reshufflePack(db, "auto-rebalance", p.id, true);
+      out.push({ packId: p.id, version: (r as { version?: number }).version, evBefore: ev, evAfter: (r as { evAfter?: number | null }).evAfter ?? null });
+    } catch (e) {
+      if (!(e instanceof RestockError)) console.error(`[cardbit-site] auto rebalance ${p.id} failed`, e);
+      out.push({ packId: p.id, evBefore: ev, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (out.length) console.info(`[auto-rebalance] ${JSON.stringify(out)}`);
+  return out;
 }
 
 /**
@@ -1088,7 +1191,7 @@ async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
  * Cards each prize pool (Daily Spins, Spark Shop) with Auto-Fill on needs to top up its Fill Rule ranges, oldest
  * listing first. Prize pools pick before packs (Dec 3 2026). Updates the pools' states in place.
  */
-async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: SiteCopy[], valueOf: Map<string, number>, short?: Map<string, PrizeShort[]>) {
+export async function planPrizeFill(db: Db, states: Map<string, PoolState>, waiting: SiteCopy[], valueOf: Map<string, number>, short?: Map<string, PrizeShort[]>) {
   const plan = new Map<string, SiteCopy[]>();
   const taken = new Set<string>();
   const prizePools = [...states.values()].filter((st) => isPrizePool(st.pack) && st.pack.autoDrafts && fillTargets(st.pack.fillTargets).length);
@@ -1306,7 +1409,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
   // only packs without a full set of floors go through the card-by-card routing below.
   let routePacks = packs;
-  if (build) {
+  if (tierFillOn(build)) {
     const tierPlan = planTierFill(packs, todo.map((c) => ({ c, v: valueOf.get(c.id)! })));
     for (const [packId, cards] of tierPlan) plan.set(packId, cards);
     const taken = new Set([...tierPlan.values()].flat().map((c) => c.id));
@@ -1533,13 +1636,19 @@ async function dailyTiers(db: PrismaClient, now: Date) {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
-/** In-process hourly clock (checks every 5 minutes; runAutoRestock itself enforces once an hour). */
+/** In-process clock (checks every minute; runAutoRestock itself enforces once per autoRestockMinutes()). */
 export function startAutoRestockClock(db: PrismaClient) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_AUTO_RESTOCK === "off") return;
   const tick = () => {
-    void runAutoRestock(db).catch(() => console.error("Cardbit auto restock will retry."));
+    // Scheduled Fresh Shuffle (Dec 7 2026), off unless staff switch it on, runs after this tick's restock so it never
+    // sees that restock's staged cards (which would make it skip every pack). Lazy import: rotation imports this module.
+    void runAutoRestock(db)
+      .catch(() => console.error("Cardbit auto restock will retry."))
+      .then(() => import("./rotation.server"))
+      .then((m) => m.maybeRotate(db))
+      .catch(() => console.error("Cardbit Fresh Shuffle will retry."));
   };
-  timer = setInterval(tick, 5 * 60_000);
+  timer = setInterval(tick, 60_000);
   timer.unref();
 }
 
@@ -1715,6 +1824,7 @@ export async function stagedRestocks(db: PrismaClient) {
         // Listed Drafts this pack's rules accept (what Auto-Fill From Drafts may pick from, before the EV band check).
         draftsFit: drafts.filter((c, i) => !c.autoRestock && !c.demo && (draftValues[i] ?? 0) > 0 && !ruleBreak(p, c, draftValues[i]) && (!prize || targets.some((t) => inRange(draftValues[i]!, t)))).length,
         draftHoldMin: DRAFT_HOLD_MIN,
+        autoRestockMin: autoRestockMinutes(),
       };
     }),
   );

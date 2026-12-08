@@ -245,6 +245,23 @@
     $('[data-rw-fill]').style.width = pct + '%';
     $('[data-rw-xp]').textContent = data.nextLevelXp ? fmt(data.levelXp) + ' / ' + fmt(data.nextLevelXp) + ' XP' : fmt(data.xp) + ' XP';
     $('[data-rw-next]').textContent = data.nextLevelXp ? /* SITE */ fmt(Math.max(0, data.nextLevelXp - data.levelXp)) + ' XP to Level ' + (data.level + 1) : 'Max Level';
+    /* SITE */ // Next Unlock (Dec 6 2026): a showcase of the next level reward in the level card (art, name, XP away).
+    { const main = root.querySelector('.cbr-hero-main'); let nu = root.querySelector('[data-rw-unlock]');
+      if (!nu && main) { nu = el('div', 'cbr-next'); nu.setAttribute('data-rw-unlock', ''); main.append(nu); }
+      const u = data.unlock;
+      if (nu) { nu.hidden = !(u && u.level); nu.textContent = '';
+        if (u && u.level) {
+          let src = u.kind === 'spin' ? spinArt[u.id] : u.kind === 'icon' ? iconUrls[u.id] : '';
+          const art = el('span', 'cbr-next-art is-' + u.kind);
+          if (!src) src = u.kind === 'saver' ? '/site/img/badges/streak-7.webp' : '/site/img/badges/level-10.webp';
+          art.append(img(src, 72, 72));
+          const away = Math.max(0, u.xpAway || 0), pct = Math.max(4, Math.min(100, Math.round(100 * (1 - away / Math.max(1, away + (data.levelXp || 0))))));
+          const copy = el('span', 'cbr-next-copy');
+          copy.append(el('span', 'cbr-next-k', 'Next Unlock'), el('b', 'cbr-next-n', u.name), el('span', 'cbr-next-m', 'Level ' + u.level + ' · ' + fmt(away) + ' XP Away'));
+          const bar = el('span', 'cbr-next-bar'); const fill = el('i'); fill.style.width = pct + '%'; bar.append(fill); copy.append(bar);
+          nu.setAttribute('aria-label', 'Next unlock: ' + u.name + ' at Level ' + u.level + ', ' + fmt(away) + ' XP away');
+          nu.append(art, copy);
+        } } }
     $('[data-rw-total]').textContent = fmt(data.xp);
     $('[data-rw-month]').textContent = fmt(data.monthXp);
     const spins = data.spins || START.spins.map((t) => ({ ...t, unlocked: data.level >= t.minLevel }));
@@ -393,7 +410,7 @@
   function chord(big) {
     if (!soundOn() || reduce) return;
     try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      if (ac && ac.state === 'closed') ac = null; ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); /* SITE: iPhone 'interrupted' audio after a lock or app switch (Dec 6 2026) */
       const ROOT = { basic: 523.25, bronze: 440, silver: 659.25, gold: 587.33, cobalt: 392, holo: 698.46 }[tier?.id] || 523.25;
       const notes = big ? [1, 1.25, 1.5, 2, 2.5] : [1, 1.25, 1.5];
       notes.forEach((m, i) => {
@@ -439,7 +456,12 @@
     if (!replay && window.CardbitFlair?.confetti) window.CardbitFlair.confetti(themeColor(tier?.id)[prize.kind === 'card' ? 1 : 0]);
     done.focus();
   }
+  /* SITE */ // Daily Spin v2 (Trevor, Dec 7 2026): when cardbit-site-spin.js loaded, it runs this window (new reel, stage and sound).
+  let spin2 = null;
+  const spin2Ctx = () => ({ root, $, fmt, call, render, friendly, pool, shuffle, resultPrize, prizeName, oddsList, spinArt, START,
+    state: () => state, busy: (b) => { if (b !== undefined) busy = b; return busy; } });
   function openSpin(id) {
+    /* SITE */ if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }
     tier = (state.spins || START.spins).find((t) => t.id === id);
     if (!tier) return;
     lastFocus = document.activeElement;

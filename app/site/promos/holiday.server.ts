@@ -34,6 +34,7 @@ import { lockDesk, post, sha } from "../../giveaway/entries.server";
 import { drawWinners, newSeed, snapshotHash } from "../../giveaway/draw";
 import { giveawayRegionOk, paidEntries } from "../../giveaway/rules";
 import { liveEvent } from "../engage/events.server";
+import { addNotice } from "../engage/notices.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -221,6 +222,38 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
     max: adventMax(s.level),
     card: { minBits: LEVELS[s.level].card.minBits, maxBits: LEVELS[s.level].card.maxBits },
   };
+}
+
+/** Plain words for a door's reward, for the bell ("75 Bonus Cardbits + 100 Sparks + 10 Mega Giveaway entries"). */
+export function doorRewardText(r: DoorReward) {
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (r.card) return "A real Pokémon card if you opened 10+ doors (otherwise 50 Bonus Cardbits)";
+  return [r.bits && `${n(r.bits)} Bonus Cardbits`, r.sparks && `${n(r.sparks)} Sparks`, r.xp && `${n(r.xp)} XP`, r.entries && `${n(r.entries)} Mega Giveaway entries`].filter(Boolean).join(" + ");
+}
+
+/**
+ * Daily "Door N Is Open" bell notice (Trevor, Dec 7 2026: "a site bell ... every day"). Called when a signed-in
+ * collector's bell loads. Adds one notice per door per collector (dedupeKey advent-door-N) only while the calendar is
+ * on and they haven't opened today's door yet; once they open it, the notice is marked read so the bell clears.
+ */
+export async function ensureAdventNotice(db: PrismaClient, customerId: string, now = new Date()) {
+  const s = await holidaySettings(db);
+  if (!s.advent) return null;
+  const { today: door } = openDoorsOn(cardbitDay(now));
+  if (door == null) return null;
+  const dedupeKey = `advent-door-${door}`;
+  const claimed = await db.siteAdventClaim.findUnique({ where: { event_customerId_door: { event: ADVENT_EVENT, customerId, door } }, select: { id: true } });
+  if (claimed) {
+    await db.siteNotice.updateMany({ where: { customerId, dedupeKey: `${customerId}:${dedupeKey}`, readAt: null }, data: { readAt: now } });
+    return null;
+  }
+  return addNotice(db, customerId, {
+    kind: "advent",
+    title: door === 25 ? "Door 25 Is Open: Merry Christmas!" : `Door ${door} Is Open`,
+    body: `Today's Holiday Advent Calendar gift: ${doorRewardText(doorReward(s.level, door))}. Open it before midnight CT.`,
+    href: "/holiday",
+    dedupeKey,
+  });
 }
 
 /** Advent card prize value already awarded (Official Rules E: total cap). */

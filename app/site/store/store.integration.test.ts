@@ -483,7 +483,7 @@ describe.skipIf(!url)("site store", () => {
       expect(r1.rewards).toEqual({ xp: 10, sparks: 16 });
       expect(r2.rewards).toEqual({ xp: 10, sparks: 16 });
       const state = await storeState(db, customer);
-      expect(state.account).toMatchObject({ sparks: 32, level: { xp: 20, level: 1 } });
+      expect(state.account).toMatchObject({ sparks: 32, level: { xp: 20, level: 2 } });
       await wipeDemo(db, "staff:test");
       const after = await storeState(db, customer);
       expect(after.account).toMatchObject({ sparks: 16, level: { xp: 10 } });

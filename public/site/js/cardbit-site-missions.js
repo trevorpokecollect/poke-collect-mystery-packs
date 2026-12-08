@@ -4,6 +4,23 @@
  */
 (function () {
   'use strict';
+  // Top-Up Lock (Trevor, Dec 6 2026): one-time missions and badges are still earned before the first top-up; claiming
+  // the reward waits for it (Daily and Weekly missions reset, so they stay claimable). The button says so and opens Buy Cardbits.
+  // The server says so in /api/missions (topupLocked), so the button is right even before the store state loads.
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  const isLocked = () => !!(data && data.topupLocked) || !!window.CardbitTopupLock?.locked();
+  const claimBtn = (id, label, extra) => isLocked()
+    ? '<button type="button" class="cb-primary cbms-claim cbms-claim-locked' + (extra || '') + '" data-cb-buy-cardbits aria-label="Top Up to Claim: Opens Buy Cardbits" title="Earned! This Reward Unlocks With Your First Top-Up">' + LOCK_SVG + '<span>Top Up to Claim</span></button>'
+    : '<button type="button" class="cb-primary cbms-claim' + (extra || '') + '" data-claim="' + esc(id) + '">' + label + '</button>';
+  const lockNote = () => isLocked()
+    ? '<div class="cbms-lock-note">' + LOCK_SVG + '<span><b>Earned Rewards Unlock With Your First Top-Up.</b> Missions, badges and your Pokédex keep counting now. Daily and Weekly missions can be claimed any time.</span><button type="button" class="cb-primary cbms-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
+    : '';
+  // Rewards and Pokédex pages don't load the Buy Cardbits window, so a Buy button there goes to /cardbits and opens it (cb_buy).
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-cb-buy-cardbits]');
+    if (!b || window.CardbitSiteAuth?.buy) return;
+    e.preventDefault(); location.assign('/cardbits?cb_buy=');
+  });
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -35,7 +52,7 @@
   function missionRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
     const action = m.state === 'ready'
-      ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
+      ? claimBtn(m.id, 'Claim', '')
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Earned</span>'
       : m.go ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.go.href) + '">' + esc(m.go.label) + '</a>'
       : m.href ? '<a class="cb-secondary cbms-claim cbms-go" href="' + esc(m.href) + '" target="_blank" rel="noopener" data-visit="' + esc(m.id) + '">' + (m.id === 'join-discord' ? 'Join' : 'Follow') + '<span class="cb-sr"> (Opens in a New Tab)</span></a>'
@@ -102,6 +119,7 @@
   function periodRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
     const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ');
+    // Daily and Weekly missions reset, so they stay claimable before a top-up (only one-time rewards wait).
     const action = m.state === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Done</span>' : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
     return '<li class="cbms-pitem is-' + m.state + '"><span class="cbms-pdot" aria-hidden="true"></span><div class="cbms-copy"><h4>' + esc(m.title) + '</h4><p>' + esc(m.detail) + '</p>' +
@@ -159,7 +177,7 @@
     }).join('') + '</div>';
     sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-missions">Missions &amp; Badges</h2><p class="cbr-muted">Missions Are Things You Do, Achievements Are Pokédex Goals, and Every One Earns a Badge for Your Collector Profile. They Never Change Spins, Giveaway Entries, the Leaderboard or Pack Odds.</p></div>' +
       '<div class="cbms-side"><p class="cbms-tally"><b>' + earned + '</b> of ' + ms.length + ' Badges</p>' + (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div></div>' +
-      tabs + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      tabs + lockNote() + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
       '<div class="cbms-panel" data-cat-panel="' + c.id + '">' + (c.id === 'badges' ? badgePanel() : missionPanel(c)) + '</div>';
   }
   const rank = m => (m.state === 'ready' ? 0 : m.state === 'open' ? 1 : 2);
@@ -171,7 +189,12 @@
     try {
       const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', id }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      if (!r.ok && j.code === 'topup_required') {
+        // Locked before the first top-up: show the locked buttons and open Buy Cardbits instead of a silent error.
+        if (data) data.topupLocked = true;
+        note = j.error || 'Mission and Badge Rewards Unlock With Your First Top-Up.';
+        (window.CardbitSiteAuth?.buy || (() => location.assign('/cardbits?cb_buy=')))();
+      } else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
       else {
         data = j;
         const res = j.result || {};
@@ -194,29 +217,306 @@
     rerender(note);
   }
 
+
+  const communityReady = () => { const g = data && data.goals; if (!g) return 0; return [g.current, g.previous].filter(Boolean).reduce((n, w) => n + (w.eligible ? w.goals.filter(x => x.reached && !x.claimed).length : 0), 0); };
+  // ---- /rewards: Collector Milestones (Trevor, Dec 6 2026) ----
+  // One-time rewards for lifetime paid on Cardbit (top-ups + Pack Pass, refunds don't count): Bonus Cardbits, a
+  // Top-Up Boost, Free Shipments and Collector Rings. Data: /api/missions .milestones (app/site/promos/milestones.server.ts).
+  const usd = c => '$' + (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  function msRow(m, act) {
+    // Medallion art (Dec 6 2026): public/site/img/rewards/milestones/<reward>-<metal>.webp, ChatGPT art finished by scripts/site/rewards-icons-webp.py.
+    const metal = m.cents < 10000 ? 'bronze' : m.cents < 25000 ? 'silver' : m.cents < 50000 ? 'gold' : 'holo';
+    const kind = m.ring ? (m.reward === 'bits' ? 'ring-bits' : 'ring') : m.reward;
+    const icon = '<img src="/site/img/rewards/milestones/' + esc(kind) + '-' + metal + '.webp?v=3" alt="" width="64" height="64" loading="lazy" decoding="async">';
+    return '<li class="cbml-step' + (act ? ' is-ready' : '') + '"><span class="cbml-icon">' + icon + '</span><div><b>' + esc(usd(m.cents)) + ' Paid</b><span>' + esc(m.title) + '</span></div>' +
+      (act ? '<button type="button" class="cb-primary cbml-claim" data-ms-claim="' + m.cents + '">Claim</button>' : '<span class="cbml-lock">Locked</span>') + '</li>';
+  }
+  function renderMilestones(el, note) {
+    const ms = data && data.milestones;
+    if (!ms) { el.hidden = true; return; }
+    el.hidden = false;
+    const next = ms.next;
+    const from = !next || next.cents <= 2500 ? 0 : next.cents - (next.cents <= 10000 ? 2500 : 5000); // the step before it
+    const pct = next ? Math.max(2, Math.min(100, Math.round(((ms.paidCents - from) / (next.cents - from)) * 100))) : 100;
+    const chips = [
+      ms.boostReady ? '<span class="cbml-chip">Top-Up Boost Ready: +' + ms.boostReady.pct + '% on Your Next Top-Up (Up to ' + fmt(ms.boostReady.maxBits) + ')</span>' : '',
+      ms.shipCredits ? '<span class="cbml-chip">' + ms.shipCredits + ' Free Shipment' + (ms.shipCredits > 1 ? 's' : '') + ' Waiting</span>' : '',
+    ].join('');
+    const ready = ms.ready.length ? '<h3>Ready to Claim</h3><ul class="cbml-list">' + ms.ready.map(m => msRow(m, true)).join('') + '</ul>' + (ms.ready.length > 1 ? '<button type="button" class="cb-primary cbml-all" data-ms-claim="all">Claim All (' + ms.ready.length + ')</button>' : '') : '';
+    const ahead = [next, ...(ms.upcoming || [])].filter(Boolean);
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-milestones">Collector Milestones</h2><p class="cbr-muted">One-Time Rewards for What You Pay on Cardbit (Top-Ups and ' + esc((window.cardbitPlan && window.cardbitPlan.name) || 'Pack Pass') + '). Each One Unlocks Once.</p></div>' +
+      '<div class="cbms-side"><p class="cbms-tally"><b>' + esc(usd(ms.paidCents)) + '</b> Paid So Far</p></div></div>' +
+      (next ? '<div class="cbml-next"><p><b>' + esc(usd(next.needCents)) + ' More</b> Unlocks ' + esc(next.title) + '</p><div class="cbms-bar" role="progressbar" aria-label="Progress to the ' + esc(usd(next.cents)) + ' milestone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
+        '<button type="button" class="cb-secondary cbml-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>' : '') +
+      (chips ? '<p class="cbml-chips">' + chips + '</p>' : '') + '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' + ready +
+      (ahead.length ? '<h3>Coming Up</h3><ul class="cbml-list">' + ahead.map(m => msRow(m, false)).join('') + '</ul>' : '') +
+      '<p class="cbr-muted cbml-fine">Free Play, Sell Back Cardbits and Gift Cards Don’t Count. A Refund or Chargeback Takes Back Bonus Cardbits From Milestones It Drops You Below. Top-Up Boost Adds 10% of the Cardbits You Buy, Up to 150 Bonus Cardbits. Free Shipments Never Expire. <a href="/policies#milestones">Details</a></p>';
+  }
+  async function claimMilestone(cents, rerender) {
+    if (busy) return;
+    busy = true;
+    let note = '';
+    try {
+      const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'milestone', ...(cents === 'all' ? {} : { cents: Number(cents) }) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      else {
+        data.milestones = j.milestones;
+        const got = (j.milestoneClaim && j.milestoneClaim.claimed) || [];
+        note = got.length ? 'Claimed: ' + got.map(m => m.title).join(', ') : 'Already Claimed.';
+        if (j.milestoneClaim && j.milestoneClaim.bits) document.querySelectorAll('[data-wallet-balance]').forEach(n => { n.textContent = fmt(j.milestoneClaim.balance); });
+        if (got.length) window.CardbitUnlocks?.celebrate({ kind: 'mission', title: got.length > 1 ? got.length + ' Collector Milestones' : 'Collector Milestone: ' + got[0].title, badge: null });
+        window.CardbitBell?.refresh?.();
+      }
+    } catch (e) { note = 'Something Went Wrong. Try Again.'; }
+    busy = false;
+    rerender(note);
+  }
+
+
+  // ---- /rewards: Community (Trevor, Dec 6 2026): Community Goals + Pull of the Week ----
+  // Data: /api/missions .goals (community-goals.server.ts) and .potw (pull-of-week.server.ts).
+  const dayLeft = iso => { const ms = new Date(iso).getTime() - Date.now(); const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24; return ms <= 0 ? 'Ended' : d ? d + 'd ' + h + 'h Left' : h + 'h Left'; };
+  // Phone redesign (Trevor, Dec 7 2026: "the community reward doesn't make sense"): a plain 3-step explainer, the
+  // viewer's own status (in or not yet), then one row per goal with its reward, progress and Claim, plus Claim All.
+  function goalsHtml(g, label, current) {
+    const top = g.goals[g.goals.length - 1].target;
+    const pct = Math.min(100, Math.round((g.opened / top) * 100));
+    const open = g.goals.filter(x => x.reached && g.eligible && !x.claimed);
+    const total = g.goals.reduce((n, x) => n + (x.sparks || 0), 0);
+    const rows = g.goals.map(x => {
+      const left = Math.max(0, x.target - g.opened);
+      const state = !x.reached ? '<span class="cbcg-togo">' + fmt(left) + ' To Go</span>' :
+        !g.eligible ? '<span class="cbcg-togo is-done">Reached</span>' :
+        x.claimed ? '<span class="cbcg-done">' + CHECK + 'Claimed</span>' :
+        '<button type="button" class="cb-primary cbcg-claim" data-goal="' + esc(g.week) + ':' + x.n + '">Claim</button>';
+      return '<li class="cbcg-goal' + (x.reached ? ' is-reached' : '') + (x.claimed ? ' is-claimed' : '') + '"><span class="cbcg-num" aria-hidden="true">' + x.n + '</span>' +
+        '<span class="cbcg-what"><b>+' + fmt(x.sparks) + ' Sparks</b><span>When the Community Opens ' + fmt(x.target) + ' Paid Packs</span>' +
+        '<span class="cbcg-mini" aria-hidden="true"><i style="width:' + Math.min(100, Math.round((g.opened / x.target) * 100)) + '%"></i></span></span>' + state + '</li>';
+    }).join('');
+    const you = g.eligible
+      ? '<p class="cbcg-you is-in">' + CHECK + '<span><b>You’re In.</b> You Opened ' + fmt(g.yours) + ' Paid Pack' + (g.yours === 1 ? '' : 's') + (current ? ' This Week' : ' Last Week') + ', So You Get Every Goal Reward Below.</span></p>'
+      : current ? '<p class="cbcg-you"><span><b>You’re Not In Yet.</b> Open 1 Paid Pack This Week to Get Every Goal Reward, Including Goals Already Reached.</span><a class="cb-primary cbcg-shop" href="/packs">Shop Packs</a></p>'
+      : '<p class="cbcg-you"><span>You Didn’t Open a Paid Pack Last Week, So These Rewards Aren’t Yours. Open One This Week to Join.</span></p>';
+    return '<div class="cbcg' + (current ? '' : ' is-prev') + '"><div class="cbcg-top"><p class="cbcg-k">' + esc(label) + '</p>' + (current ? '<span class="cbcg-time">' + CLOCK + esc(dayLeft(g.endsAt)) + '</span>' : '') + '</div>' +
+      '<p class="cbcg-n"><b>' + fmt(g.opened) + '</b> Paid Packs Opened by Everyone' + (g.opened >= top ? ' · All Goals Reached!' : '') + '</p>' +
+      '<div class="cbms-bar cbcg-bar" role="progressbar" aria-label="Community packs opened" aria-valuemin="0" aria-valuemax="' + top + '" aria-valuenow="' + Math.min(g.opened, top) + '"><span style="width:' + pct + '%"></span></div>' +
+      you + '<ol class="cbcg-goals">' + rows + '</ol>' +
+      (open.length > 1 ? '<button type="button" class="cb-primary cbcg-all" data-goal-all="' + esc(g.week) + '">Claim All · +' + fmt(open.reduce((n, x) => n + x.sparks, 0)) + ' Sparks</button>' : '') +
+      (current ? '<p class="cbr-muted cbcg-fine">Up to ' + fmt(total) + ' Sparks Each This Week. Unclaimed Rewards Stay Claimable Through Next Week.</p>' : '') + '</div>';
+  }
+  const GOALS_HOW = '<ol class="cbcg-how"><li><b>1</b><span>Every Paid Pack Anyone Opens This Week Counts Toward the Goals.</span></li>' +
+    '<li><b>2</b><span>Each Goal Reached Unlocks Sparks for Everyone Who Opened at Least 1 Paid Pack This Week.</span></li>' +
+    '<li><b>3</b><span>Claim Your Sparks Here. Goals Reset Every Monday.</span></li></ol>';
+  // Pull of the Week (redesign Dec 6 2026, Trevor: "needs a lot of improvement"): last week's winner in a spotlight,
+  // then the nominees as tier-lit cards with a live vote meter, a Leading tag and the viewer's own vote marked.
+  const POTW_BADGE = '/site/img/badges/potw-win.webp';
+  const CROWN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function potwHtml(p) {
+    if (!p) return '';
+    const total = p.nominees.reduce((n, x) => n + (x.votes || 0), 0);
+    const top = Math.max(0, ...p.nominees.map(x => x.votes || 0));
+    const tier = t => String(t || '').toLowerCase();
+    const card = n => {
+      const pct = total ? Math.round((n.votes / total) * 100) : 0;
+      const lead = top > 0 && n.votes === top;
+      const act = n.mine ? '<span class="cbpw-state is-mine">Your Pull</span>' : p.myVote === n.copyId ? '<span class="cbpw-state is-voted">' + CHECK + 'Your Vote</span>' :
+        '<button type="button" class="cbpw-vote" data-potw="' + esc(n.copyId) + '" aria-label="Vote for ' + esc(n.name) + ' pulled by ' + esc(n.owner) + '">Vote</button>';
+      return '<li class="cbpw-card t-' + esc(tier(n.tier)) + (p.myVote === n.copyId ? ' is-voted' : '') + (lead ? ' is-lead' : '') + '">' +
+        '<div class="cbpw-art">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" decoding="async" width="180" height="252">' : '<span class="cbpw-ph"></span>') +
+        '<span class="cbpw-tier">' + esc(n.tier) + '</span>' + (lead ? '<span class="cbpw-lead">' + CROWN + 'Leading</span>' : '') + '</div>' +
+        '<div class="cbpw-body"><b class="cbpw-name">' + esc(n.name) + '</b><span class="cbpw-set">' + esc(n.setName) + '</span><span class="cbpw-by">Pulled by <strong>' + esc(n.owner) + '</strong></span>' +
+        '<div class="cbpw-meter" aria-hidden="true"><i style="width:' + Math.max(pct, n.votes ? 4 : 0) + '%"></i></div><span class="cbpw-count">' + fmt(n.votes) + (n.votes === 1 ? ' Vote' : ' Votes') + (total ? ' · ' + pct + '%' : '') + '</span>' + act + '</div></li>';
+    };
+    const w = p.winner;
+    const hero = w ? '<div class="cbpw-hero t-' + esc(tier(w.tier)) + '"><div class="cbpw-hero-art">' + (w.image ? '<img src="' + esc(w.image) + '" alt="" loading="lazy" decoding="async" width="150" height="210">' : '') + '</div>' +
+      '<div class="cbpw-hero-copy"><span class="cbpw-hero-k"><img src="' + POTW_BADGE + '" alt="" width="34" height="34">Last Week’s Pull of the Week</span><b>' + esc(w.name) + '</b><span class="cbpw-set">' + esc(w.setName) + ' · ' + esc(w.tier) + '</span>' +
+      '<span class="cbpw-by">Pulled by <strong>' + esc(w.owner) + '</strong> · ' + fmt(w.votes) + (w.votes === 1 ? ' Vote' : ' Votes') + '</span>' +
+      '<span class="cbpw-hero-ring"><img src="/site/img/pass/rings/potw.svg" alt="" width="40" height="40">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : 'Wears the Pull of the Week Ring All Week') + '</span></div></div>' : '';
+    const head = '<div class="cbpw-head"><img src="' + POTW_BADGE + '" alt="" width="56" height="56"><div><b>Vote for Last Week’s Best Hit</b><span>Last Week’s Biggest Hits Worth 5,000+ Cardbits, One per Collector. The Winner Gets the Badge and Wears the Ring for a Week.</span></div>' +
+      '<span class="cbpw-clock">' + CLOCK + esc(dayLeft(p.closesAt)) + '</span></div>';
+    return '<div class="cbpw">' + hero + head +
+      (p.nominees.length ? '<ol class="cbpw-rail">' + p.nominees.map(card).join('') + '</ol><p class="cbr-muted cbpw-fine">One Vote per Collector. You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' :
+        '<p class="cbpw-empty">No Hits Worth 5,000+ Cardbits Last Week. Next Week’s Vote Starts Monday.</p>') + '</div>';
+  }
+  function renderCommunity(el, note) {
+    if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-community">Community</h2><p class="cbr-muted">A Vote on Last Week’s Best Hit, and Weekly Goals Everyone Works Toward Together.</p></div></div><p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      (data.potw ? '<h3 class="cbcg-h" id="potw" tabindex="-1">Pull of the Week</h3>' + potwHtml(data.potw) : '') +
+      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + GOALS_HOW + goalsHtml(data.goals.current, 'This Week', true) + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday', false) : '') : '');
+  }
+  async function communityAct(body, rerender) {
+    if (busy) return;
+    busy = true;
+    let note = '';
+    try {
+      const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && j.code === 'topup_required') { note = j.error || 'Voting Unlocks With Your First Top-Up.'; (window.CardbitSiteAuth?.buy || (() => location.assign('/cardbits?cb_buy=')))(); }
+      else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      else {
+        if (j.potw) { data.potw = j.potw; note = 'Vote Saved.'; }
+        if (j.goals) { data.goals = j.goals; note = j.goalClaim && j.goalClaim.sparks ? 'Community Goal Claimed · +' + fmt(j.goalClaim.sparks) + ' Sparks' : 'Already Claimed.';
+          if (j.goalClaim && j.goalClaim.sparks && !j.goalClaim.already) for (const n of document.querySelectorAll('[data-sparks-balance]')) { const v = (Number(String(n.textContent).replace(/[^0-9]/g, '')) || 0) + j.goalClaim.sparks; n.textContent = v.toLocaleString('en-US'); } }
+      }
+    } catch (e) { note = 'Something Went Wrong. Try Again.'; }
+    busy = false;
+    rerender(note);
+  }
+
   // ---- /rewards: Invite Friends (F6) ----
+  // Redesign (Trevor, Dec 7 2026: "this needs to look better too"): reward hero with the ChatGPT handshake badge,
+  // three steps, your numbers, the link with Copy / Share / Text / Email, and the Recruiter / Ambassador badges.
+  let invite = null;
+  const inviteBadge = id => (data && data.missions || []).find(m => m.id === id);
+  function renderInvite(sec, note) {
+    const v = invite;
+    const usd = '$' + fmt(v.minTopupBits / 100);
+    const steps = [
+      ['Share Your Link', 'Send it to a friend who’d love opening real packs.'],
+      ['They Join and Top Up', 'Your friend signs up with your link and makes a first top-up of ' + usd + ' or more.'],
+      ['You Both Get ' + fmt(v.bits), 'After the ' + v.holdDays + '-day hold clears, ' + fmt(v.bits) + ' Bonus Cardbits land in both balances.'],
+    ];
+    const badge = (id, label) => {
+      const m = inviteBadge(id);
+      if (!m) return '';
+      const st = m.state === 'claimed' ? '<span class="cbiv-bst is-done">✓ Earned</span>' : m.state === 'ready' ? '<span class="cbiv-bst is-ready">Ready to Claim</span>' : '<span class="cbiv-bst">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
+      return '<li class="cbiv-badge is-' + m.state + '">' + (m.art ? '<img src="' + esc(m.art) + '" alt="" width="56" height="56" loading="lazy" decoding="async">' : '') +
+        '<div><b>' + esc(m.badge || label) + '</b><span>' + esc(m.detail) + '</span><span class="cbiv-brw">' + [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ') + '</span></div>' + st + '</li>';
+    };
+    const badges = badge('referral-1', 'Recruiter') + badge('referral-5', 'Ambassador');
+    const msg = 'Open real Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
+    sec.innerHTML = '<div class="cbiv-hero"><img class="cbiv-art" src="/site/img/badges/referral-1.webp" alt="" width="104" height="104" decoding="async">' +
+      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits) + '</h2>' +
+      '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p></div></div>' +
+      '<div class="cbiv-link"><label for="cbms-link">Your Invite Link</label><div class="cbiv-field"><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
+      '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
+      '<div class="cbiv-share">' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') +
+      '<a class="cb-secondary" href="sms:?&amp;body=' + encodeURIComponent(msg) + '">Text</a>' +
+      '<a class="cb-secondary" href="mailto:?subject=' + encodeURIComponent('Open real Pokémon packs with me on Cardbit') + '&amp;body=' + encodeURIComponent(msg) + '">Email</a></div>' +
+      '<p role="status" class="cbms-status" data-invite-status>' + esc(note || '') + '</p></div>' +
+      '<div class="cbiv-stats" role="list">' +
+      '<div role="listitem"><b>' + fmt(v.joined ?? (v.paid + v.waiting)) + '</b><span>Friends Joined</span></div>' +
+      '<div role="listitem"><b>' + fmt(v.waiting) + '</b><span>In the Hold</span></div>' +
+      '<div role="listitem" class="is-paid"><b>' + fmt(v.paid * v.bits) + '</b><span>Cardbits Earned</span></div></div>' +
+      '<h3 class="cbiv-h">How It Works</h3><ol class="cbiv-steps">' + steps.map((x, i) => '<li><span class="cbiv-num" aria-hidden="true">' + (i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></li>').join('') + '</ol>' +
+      (badges ? '<h3 class="cbiv-h">Invite Badges</h3><ul class="cbiv-badges">' + badges + '</ul>' : '') +
+      (v.invitedBy ? '<p class="cbiv-by">You Joined With a Friend’s Link. ' + (v.invitedBy === 'PAID' ? 'Your ' + fmt(v.bits) + ' Bonus Cardbits Were Paid.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Your Bonus Pays After Your First ' + usd + '+ Top-Up Clears the Hold.') + '</p>' : '') +
+      '<p class="cbiv-fine">One bonus per friend. Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
+  }
   async function mountInvite(after) {
-    let v;
-    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; v = await r.json(); } catch (e) { return false; }
-    if (!v.on) return false;
+    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; invite = await r.json(); } catch (e) { return false; }
+    if (!invite.on) return false;
+    const v = invite;
     const sec = document.createElement('section');
-    sec.id = 'invite'; sec.className = 'cbr-card cbms cbms-invite'; sec.setAttribute('aria-labelledby', 'rw-invite');
-    sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-invite">Invite Friends, Get ' + fmt(v.bits) + ' Cardbits Each</h2>' +
-      '<p class="cbr-muted">When a friend signs up with your link and their first top-up of $' + (v.minTopupBits / 100) + ' or more clears our ' + v.holdDays + '-day hold, you both get ' + fmt(v.bits) + ' bonus Cardbits. One per friend. See <a href="/policies#referrals">Referral Terms</a>.</p></div>' +
-      '<p class="cbms-tally"><b>' + fmt(v.paid) + '</b> Paid · ' + fmt(v.waiting) + ' Waiting</p></div>' +
-      '<div class="cbms-invite-row"><label class="cb-sr" for="cbms-link">Your Invite Link</label><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
-      '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button>' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') + '</div>' +
-      '<p role="status" class="cbms-status" data-invite-status></p>';
+    sec.id = 'invite'; sec.className = 'cbr-card cbms cbms-invite cbiv'; sec.setAttribute('aria-labelledby', 'rw-invite');
+    renderInvite(sec, '');
     after.after(sec);
     sec.addEventListener('click', async e => {
       const st = sec.querySelector('[data-invite-status]');
       if (e.target.closest('[data-invite-copy]')) {
-        try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
+        try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; const b = e.target.closest('[data-invite-copy]'); b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = 'Copy Link'; }, 2000); } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
       } else if (e.target.closest('[data-invite-share]')) {
         try { await navigator.share({ title: 'Cardbit', text: 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:', url: v.link }); } catch (err) { /* closed */ }
       }
     });
+    sec.querySelector('#cbms-link')?.addEventListener('focus', ev => ev.target.select());
     return true;
+  }
+
+  // ---- /rewards: How to Earn XP ----
+  // Redesign (Trevor, Dec 7 2026: "needs updated with all of the ways to get XP and it needs to look better").
+  // Every number comes from the server: data.xpGuide (app/site/rewards/xp-guide.server.ts) for packs, check-in, share,
+  // Pack Pass, Daily Spin XP results, Double XP events and Advent doors; data.period / data.missions for missions.
+  // cardbit-rewards.js still fills [data-rw-earn] (kept, hidden) so its render never breaks.
+  const XP_ART = n => '/site/img/' + n + '.webp';
+  function xpRow(o) {
+    const st = o.state === 'claimed' ? '<span class="cbxp-st is-done">✓ Done</span>'
+      : o.state === 'ready' ? '<button type="button" class="cb-primary cbxp-btn" data-xp-go="missions">Claim</button>'
+      : o.go ? '<button type="button" class="cb-secondary cbxp-btn" ' + o.go + '>' + esc(o.goLabel) + '</button>'
+      : o.href ? '<a class="cb-secondary cbxp-btn" href="' + esc(o.href) + '">' + esc(o.goLabel) + '</a>'
+      : o.count ? '<span class="cbxp-st">' + esc(o.count) + '</span>' : '';
+    return '<li class="cbxp-row' + (o.state ? ' is-' + o.state : '') + '"><span class="cbxp-pill">' + esc(o.xp) + '</span><div class="cbxp-txt"><b>' + esc(o.title) + '</b><span>' + esc(o.detail) + '</span></div>' + st + '</li>';
+  }
+  function renderXp() {
+    const sec = document.querySelector('section[aria-labelledby="rw-earn"]');
+    if (!sec || !data) return;
+    const g = data.xpGuide;
+    if (!g) { sec.classList.remove('cbxp-on'); return; }
+    if (sec.contains(document.activeElement) && document.activeElement !== document.body && sec.querySelector('.cbxp')) return; // don't yank focus
+    let box = sec.querySelector('.cbxp');
+    if (!box) { box = document.createElement('div'); box.className = 'cbxp'; sec.append(box); sec.classList.add('cbxp-on'); }
+    const head = sec.querySelector('#rw-earn');
+    const per = g.packPer100;
+    const period = (data.period && data.period.missions) || [];
+    const daily = period.filter(m => m.period === 'daily' && m.xp);
+    const weekly = period.filter(m => m.period === 'weekly' && m.xp);
+    const checkBtn = document.querySelector('[data-rw-checkin]');
+    const checkedIn = !!(checkBtn && checkBtn.disabled);
+    const dailyFree = g.checkIn + daily.reduce((n, m) => n + m.xp, 0) + (g.share || 0);
+    const weeklyXp = weekly.reduce((n, m) => n + m.xp, 0);
+    const once = (data.missions || []).filter(m => m.xp && !m.limited);
+    const onceLeft = once.filter(m => m.state !== 'claimed');
+    const onceLeftXp = onceLeft.reduce((n, m) => n + m.xp, 0);
+    const cnt = (cat) => { const l = onceLeft.filter(m => m.cat === cat); return { n: l.length, xp: l.reduce((t, m) => t + m.xp, 0) }; };
+    const mis = cnt('Missions'), ach = cnt('Achievements');
+    const live = (g.events || []).find(e => e.live);
+    const mult = m => (m === 2 ? 'Double' : m === 3 ? 'Triple' : m + 'x') + ' XP';
+    const day = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+    const ex = [500, 1200, 3500].map(b => '<li><span>' + fmt(b) + ' <i>Cardbits</i></span><b>' + fmt(Math.round(b * per / 100) * (live ? live.multiplier : 1)) + ' XP</b></li>').join('');
+    const pass = g.pass ? '<div class="cbxp-pass"><img src="' + XP_ART('badges/pass-1') + '" alt="" width="40" height="40" loading="lazy" decoding="async"><p><b>' + esc(g.pass.name) + ' Boost:</b> ' +
+      g.pass.tiers.map(t => '+' + t.pct + '% ' + esc(t.name)).join(' · ') + ' on Pack XP.</p><a class="cbxp-link" href="' + esc(g.pass.path) + '">See ' + esc(g.pass.name) + '</a></div>' : '';
+    const dailyRows = [
+      // The check-in (level card) and the Check In daily mission are one habit, so they show as one row.
+      (() => { const cm = daily.find(m => m.id === 'daily-checkin'); const xp = g.checkIn + (cm ? cm.xp : 0);
+        const state = !checkedIn ? '' : cm && cm.state === 'ready' ? 'ready' : cm && cm.state !== 'claimed' ? '' : 'claimed';
+        return { xp: '+' + xp, title: 'Daily Check-In', detail: cm ? 'Check in on your level card (+' + g.checkIn + '), then claim the Check In mission (+' + cm.xp + '). Keeps your streak going.' : 'Tap Check In on your level card. Keeps your streak going too.', state, go: 'data-xp-checkin', goLabel: 'Check In' }; })(),
+      ...daily.filter(m => m.id !== 'daily-checkin').map(m => ({ xp: '+' + m.xp, title: m.title, detail: m.detail, state: m.state === 'open' ? '' : m.state, count: m.goal > 1 ? fmt(m.progress) + ' / ' + fmt(m.goal) : '', go: m.id === 'daily-spin' ? 'data-xp-go="spins"' : '', goLabel: m.id === 'daily-spin' ? 'Spin' : '', href: m.id === 'daily-pack' ? '/packs' : '' }))
+        .map(o => (o.href && !o.goLabel ? { ...o, goLabel: 'Open' } : o)),
+      g.share ? { xp: '+' + g.share, title: 'Share a Pull', detail: 'Share or save a pull picture from your pack results or My Vault. Once a day.' } : null,
+      g.spin ? { xp: g.spin.min === g.spin.max ? '+' + g.spin.max : g.spin.min + '–' + g.spin.max, title: 'Daily Spin XP Prizes', detail: 'Some Daily Spin results are XP. See What You Can Win on each spin.', go: 'data-xp-go="spins"', goLabel: 'Spins' } : null,
+    ].filter(Boolean);
+    const weeklyRows = weekly.map(m => ({ xp: '+' + m.xp, title: m.title, detail: m.detail, state: m.state === 'open' ? '' : m.state, count: fmt(m.progress) + ' / ' + fmt(m.goal) }));
+    const events = [];
+    for (const e of g.events || []) events.push({ xp: (e.multiplier === 2 ? '2x' : e.multiplier + 'x'), title: e.live ? mult(e.multiplier) + ' Is Live' : mult(e.multiplier) + ' · ' + day(e.startsAt), detail: 'Every paid pack earns ' + e.multiplier + 'x pack XP' + (e.live ? ' until ' + new Date(e.endsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT.' : ' all day (Central).'), href: e.live ? '/packs' : '', goLabel: e.live ? 'Open' : '' });
+    if (g.advent) {
+      events.push({ xp: '+' + g.advent.tueThu, title: 'Advent Calendar Doors', detail: 'Tuesday and Thursday doors give XP and Sparks through Dec 23.', href: '/holiday', goLabel: 'Open' });
+      if (g.advent.bonusDoor) events.push({ xp: '+' + g.advent.bonusDoor, title: 'Advent Bonus Door', detail: 'One extra door you can open on any one day through Dec ' + g.advent.bonusDoorUntil + '.', href: '/holiday', goLabel: 'Open' });
+    }
+    const block = (art, title, sub, rows) => '<section class="cbxp-blk"><div class="cbxp-bh"><img src="' + XP_ART(art) + '" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3>' + esc(title) + '</h3><p>' + esc(sub) + '</p></div></div><ul class="cbxp-rows">' + rows.map(xpRow).join('') + '</ul></section>';
+    box.innerHTML = '<div class="cbxp-hero"><img class="cbxp-hart" src="' + XP_ART('badges/level-10') + '" alt="" width="96" height="96" decoding="async"><div class="cbxp-hcopy" data-xp-head></div></div>' +
+      '<ul class="cbxp-stats"><li><b>' + fmt(dailyFree) + ' XP</b><span>Free Every Day</span></li><li><b>' + fmt(weeklyXp) + ' XP</b><span>Every Week</span></li><li><b>' + fmt(onceLeftXp) + ' XP</b><span>Left in Missions</span></li></ul>' +
+      (live ? '<p class="cbxp-live"><b>' + esc(mult(live.multiplier)) + ' Is Live</b> Paid packs earn ' + live.multiplier + 'x pack XP today.</p>' : '') +
+      '<section class="cbxp-feat"><div class="cbxp-fh"><img src="' + XP_ART('badges/packs-10') + '" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="cbxp-kick">Biggest Source</p><h3>Open Paid Packs</h3></div></div>' +
+      '<p class="cbxp-big"><b>' + per + ' XP</b> for Every 100 Cardbits You Spend on Packs</p><ul class="cbxp-ex" aria-label="Examples">' + ex + '</ul>' + pass +
+      '<a class="cb-primary cbxp-cta" href="/packs">Browse Packs</a></section>' +
+      '<div class="cbxp-cols">' + block('badges/streak-7', 'Every Day', 'Up to ' + fmt(dailyFree) + ' XP a Day Without Spending. Resets at Midnight Central.', dailyRows) +
+      block('badges/streak-30', 'Every Week', 'Weekly Missions Run Monday to Sunday Central.', weeklyRows) + '</div>' +
+      '<section class="cbxp-blk"><div class="cbxp-bh"><img src="' + XP_ART('rewards/cat-missions') + '" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3>One-Time Missions &amp; Badges</h3><p>Each Pays Its XP Once, With a Badge for Your Case.</p></div></div>' +
+      '<ul class="cbxp-tiles"><li><img src="' + XP_ART('rewards/cat-missions') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Missions</b><span>' + fmt(mis.n) + ' Left · ' + fmt(mis.xp) + ' XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="missions" data-xp-cat="missions">View</button></li>' +
+      '<li><img src="' + XP_ART('rewards/cat-achievements') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Pokédex Achievements</b><span>' + fmt(ach.n) + ' Left · ' + fmt(ach.xp) + ' XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="missions" data-xp-cat="achievements">View</button></li>' +
+      (invite && invite.on ? '<li><img src="' + XP_ART('badges/referral-1') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Invite Friends</b><span>Recruiter and Ambassador Badges Pay XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="invite">Invite</button></li>' : '') + '</ul></section>' +
+      (events.length ? block('badges/whatnot-bonus', 'Bonus Events', 'Limited-Time Ways to Earn Extra XP.', events) : '') +
+      '<p class="cbxp-fine">XP Has No Cash Value and Never Turns Into Cardbits. Free Spins, Free Openings and Demo Openings Don’t Earn Pack XP or Count Toward the Leaderboard. Cardbits From Sell Backs Earn XP When You Spend Them on Packs.</p>';
+    if (head) box.querySelector('[data-xp-head]').append(head);
+    const sub = document.createElement('p'); sub.textContent = 'Every Level Unlocks Something New: Bigger Daily Spins, Icons and Rings. Here’s Every Way to Earn It.';
+    box.querySelector('[data-xp-head]').append(sub);
+  }
+  function wireXp() {
+    const sec = document.querySelector('section[aria-labelledby="rw-earn"]');
+    if (!sec || sec.dataset.xpWired) return;
+    sec.dataset.xpWired = '1';
+    sec.addEventListener('click', e => {
+      const ci = e.target.closest('[data-xp-checkin]');
+      if (ci) { const b = document.querySelector('[data-rw-checkin]'); if (b && !b.disabled) { b.click(); setTimeout(() => { document.activeElement?.blur?.(); renderXp(); }, 1500); } return; }
+      const go = e.target.closest('[data-xp-go]');
+      if (!go) return;
+      if (go.dataset.xpCat) { cat = go.dataset.xpCat; try { localStorage.setItem('cbms-cat', cat); } catch (err) { /* private mode */ } const ms = document.getElementById('missions'); if (ms) renderRewards(ms, ''); }
+      showView(go.dataset.xpGo, { remember: true, scroll: 'section', focus: true });
+    });
   }
 
   // ---- /pokedex ----
@@ -238,7 +538,7 @@
   function caseSlot(m, label) {
     const st = m ? m.state : 'open';
     const sub = st === 'claimed' ? '<span class="bcase-sub">Earned</span>'
-      : st === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim Badge</button>'
+      : st === 'ready' ? claimBtn(m.id, 'Claim Badge', '')
       : '<span class="bcase-sub">' + fmt(m ? m.progress : 0) + ' / ' + fmt(m ? m.goal : 0) + '</span>';
     return '<li class="bcase-slot is-' + (st === 'claimed' ? 'earned' : st === 'ready' ? 'ready' : 'locked') + '"><span class="bcase-art">' +
       (m && m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : '') +
@@ -272,7 +572,7 @@
       '<ol class="dx-gens" aria-label="Registered by generation">' + gens + '</ol></section>';
 
     const caseHtml = '<section class="dx-sec" aria-labelledby="dx-case"><div class="dx-sec-head"><div><h2 id="dx-case">Badge Case</h2><p class="cbr-muted">Finish a collection or hit a milestone, then claim its badge. Badges show on your Collector Profile.</p></div>' +
-      (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' +
+      (profile ? '<a class="cbms-link" href="' + esc(profile) + '">View My Collector Profile</a>' : '') + '</div>' + lockNote() +
       '<div class="bcase"><div class="bcase-row"><h3>Themed Collections</h3><ul class="bcase-grid">' + d.collections.map(c => caseSlot(mission('collection-' + c.id), c.badge)).join('') + '</ul></div>' +
       '<div class="bcase-row"><h3>Pokédex Milestones</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Pokédex').map(m => caseSlot(m)).join('') + '</ul></div>' +
       '<div class="bcase-row"><h3>Pokédex Regions</h3><ul class="bcase-grid">' + data.missions.filter(m => m.group === 'Regions').map(m => caseSlot(m)).join('') + '</ul></div></div></section>';
@@ -289,7 +589,7 @@
           return '<li class="dx-slot' + (x.have ? ' is-have' : '') + '"><span class="dx-slot-pic">' + (x.have ? (scan(e) || '<span class="dx-check" aria-hidden="true">✓</span>') : '<span class="dx-qmark" aria-hidden="true">?</span>') + '</span>' +
             '<span class="dx-slot-no">No. ' + no(x.dex) + '</span><span class="dx-slot-name">' + esc(x.name) + (x.have ? '<span class="cb-sr"> (Registered)</span>' : '<span class="cb-sr"> (Not Registered)</span>') + '</span></li>';
         }).join('') + '</ul>' +
-        (state === 'ready' ? '<button type="button" class="cb-primary cbms-claim dx-col-claim" data-claim="' + esc(m.id) + '">Claim ' + esc(c.badge) + ' Badge</button>' : state === 'claimed' ? '<p class="dx-col-earned">✓ Badge Earned</p>' : '') + '</li>';
+        (state === 'ready' ? claimBtn(m.id, 'Claim ' + esc(c.badge) + ' Badge', ' dx-col-claim') : state === 'claimed' ? '<p class="dx-col-earned">✓ Badge Earned</p>' : '') + '</li>';
     }).join('');
 
     const q = (filter.q || '').trim().toLowerCase();
@@ -325,14 +625,18 @@
   // Invite Friends or How to Earn XP. The sections stay where cardbit-rewards.js and cardbit-site-pass.js
   // draw them; data-rw-view on [data-rw-content] picks which one shows (CSS in cardbit-site-missions.css).
   // Old links keep working: #missions/#achievements/#badges, #invite and ?tab=emote open their section.
+  // Phone redesign (Trevor, Dec 7 2026: "the buttons aren't clearly defined"): every section is a framed tile with
+  // its ChatGPT badge art, so the bar reads as buttons, not text. Icons reuse existing ChatGPT webp badges.
   const VIEWS = [
-    { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins' },
-    { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions' },
-    { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize' },
-    { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite' },
-    { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]' },
+    { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins', icon: 'badges/spins-10' },
+    { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions', icon: 'rewards/cat-missions' },
+    { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones', icon: 'rewards/milestones/ring-gold' },
+    { id: 'community', label: 'Community', sel: '#community', icon: 'badges/friends-5' },
+    { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize', icon: 'badges/icon' },
+    { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite', icon: 'badges/referral-1' },
+    { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]', icon: 'badges/level-10' },
   ];
-  const HASH_VIEW = { spins: 'spins', missions: 'missions', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', potw: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
   let viewRoot = null, viewBar = null;
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -344,16 +648,17 @@
   }
   function markSections() { for (const v of VIEWS) viewRoot.querySelector(v.sel)?.setAttribute('data-rw-sec', v.id); }
   function paintViews() {
+    try { renderXp(); } catch (e) { /* the guide never blocks the page */ }
     if (!viewBar) return;
     markSections();
     const left = Number((document.querySelector('[data-rw-left]')?.textContent || '').replace(/\D/g, '')) || 0;
     const ready = data ? CATS.slice(0, 2).reduce((n, c) => n + catCounts(c).ready, 0) : 0;
     const keep = document.activeElement && viewBar.contains(document.activeElement) ? document.activeElement.dataset.view : null;
     viewBar.innerHTML = VIEWS.filter(v => viewRoot.querySelector('[data-rw-sec="' + v.id + '"]')).map(v => {
-      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : 0;
+      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : v.id === 'community' ? communityReady() : 0;
       const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
       const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
-      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '>' + name + tag + '</button>';
+      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '><img class="cbrv-ic" src="/site/img/' + v.icon + '.webp" alt="" width="30" height="30" decoding="async"><span class="cbrv-name">' + name + '</span>' + tag + '</button>';
     }).join('');
     if (keep) viewBar.querySelector('[data-view="' + keep + '"]')?.focus({ preventScroll: true });
   }
@@ -444,8 +749,29 @@
     try { await load(); } catch (e) { sec.innerHTML = '<h2 id="rw-missions">Missions</h2><p class="cbr-muted">We Couldn’t Load Missions. Refresh to Try Again.</p>'; return; }
     cat = loadCat();
     const draw = note => { renderRewards(sec, note); paintViews(); };
+    // Collector Milestones: its own section after Missions (hidden when switched off).
+    let msSec = document.getElementById('milestones');
+    if (!msSec) { msSec = document.createElement('section'); msSec.id = 'milestones'; msSec.className = 'cbr-card cbms cbml'; msSec.setAttribute('aria-labelledby', 'rw-milestones'); sec.after(msSec); }
+    const drawMs = note => { renderMilestones(msSec, note); paintViews(); };
+    drawMs();
+    msSec.addEventListener('click', e => { const b = e.target.closest('[data-ms-claim]'); if (b) claimMilestone(b.dataset.msClaim, drawMs); });
+    let cmSec = document.getElementById('community');
+    if (!cmSec) { cmSec = document.createElement('section'); cmSec.id = 'community'; cmSec.className = 'cbr-card cbms cbcm'; cmSec.setAttribute('aria-labelledby', 'rw-community'); msSec.after(cmSec); }
+    const drawCm = note => { renderCommunity(cmSec, note); paintViews(); };
+    drawCm();
+    cmSec.addEventListener('click', e => {
+      const v = e.target.closest('[data-potw]'); if (v) { communityAct({ action: 'potw', id: v.dataset.potw }, drawCm); return; }
+      const all = e.target.closest('[data-goal-all]');
+      if (all) { (async () => { const w = data.goals && [data.goals.current, data.goals.previous].find(x => x && x.week === all.dataset.goalAll); if (!w) return; let got = 0;
+        for (const x of w.goals.filter(y => y.reached && !y.claimed)) { await communityAct({ action: 'goal', week: w.week, n: x.n }, () => {}); got += x.sparks; }
+        drawCm(got ? 'Community Goals Claimed · +' + fmt(got) + ' Sparks' : ''); })(); return; }
+      const g = e.target.closest('[data-goal]'); if (g) { const [week, n] = g.dataset.goal.split(':'); communityAct({ action: 'goal', week, n: Number(n) }, drawCm); }
+    });
     draw();
     paintViews();
+    // A link to #milestones or #community opens that tab (those sections are added after the tab bar is set up).
+    if (viewRoot && (wantedView() === 'milestones' || wantedView() === 'community')) showView(wantedView(), { scroll: 'section' });
+    wireXp();
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
     sec.addEventListener('click', e => {
       const mg = e.target.closest('[data-more-group]');
@@ -463,12 +789,64 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
+  // ---- Swipe rails (Trevor, Dec 7 2026: "make the user aware that you need to swipe to see more options") ----
+  // On phones the Customize rows (BitBots, Pack Pass characters, emotes, sleeves, reveal effects) and the Pull of the
+  // Week nominees scroll sideways. Each gets a "N · Swipe" cue on its heading, edge fades, an arrow button and page dots.
+  // Rows are re-drawn by cardbit-rewards.js / cardbit-site-pass.js, so a MutationObserver re-wraps new ones.
+  const RAIL_SEL = '[data-rw-icons], .cbp-chars, .cbp-emotes, .cbp-sleeves, .cbp-fxs, .cbpw-rail';
+  const ARROW = d => '<svg viewBox="0 0 24 24" width="' + (d ? 18 : 12) + '" height="' + (d ? 18 : 12) + '" aria-hidden="true"><path d="' + (d === 'l' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function railRefresh(w) {
+    const row = w.querySelector(':scope > ' + RAIL_SEL.split(', ').join(', :scope > '));
+    if (!row) return;
+    const over = row.scrollWidth > row.clientWidth + 4 && matchMedia('(max-width:760px)').matches;
+    w.classList.toggle('is-rail', over);
+    const x = row.scrollLeft, max = row.scrollWidth - row.clientWidth;
+    w.classList.toggle('at-start', x <= 4);
+    w.classList.toggle('at-end', x >= max - 4);
+    for (const el of w.querySelectorAll('.cbsw-fade, .cbsw-go, .cbsw-dots')) el.hidden = !over;
+    const pages = over ? Math.min(8, Math.ceil(row.scrollWidth / row.clientWidth)) : 0;
+    const dots = w.querySelector('.cbsw-dots');
+    if (dots.children.length !== pages) dots.innerHTML = '<i></i>'.repeat(pages);
+    const on = pages ? Math.round((x / Math.max(1, max)) * (pages - 1)) : -1;
+    [...dots.children].forEach((d, i) => d.classList.toggle('is-on', i === on));
+    const head = w.previousElementSibling && /^(LEGEND|H3|H4)$/.test(w.previousElementSibling.tagName) ? w.previousElementSibling : null;
+    if (head) {
+      let cue = head.querySelector('.cbsw-cue');
+      if (over && !cue) { cue = document.createElement('span'); cue.className = 'cbsw-cue'; head.append(cue); }
+      if (cue) { cue.hidden = !over; const n = String(row.children.length); if (cue.dataset.n !== n) { cue.dataset.n = n; cue.innerHTML = n + ' · Swipe ' + ARROW(); } }
+    }
+  }
+  function railify(row) {
+    if (row.parentElement && row.parentElement.classList.contains('cbsw')) return;
+    const w = document.createElement('div');
+    w.className = 'cbsw at-start';
+    row.before(w); w.append(row);
+    w.insertAdjacentHTML('beforeend', '<span class="cbsw-fade is-l" aria-hidden="true"></span><span class="cbsw-fade is-r" aria-hidden="true"></span>' +
+      '<button type="button" class="cbsw-go is-l" aria-label="Scroll Back">' + ARROW('l') + '</button><button type="button" class="cbsw-go is-r" aria-label="See More">' + ARROW('r') + '</button>');
+    const dots = document.createElement('div'); dots.className = 'cbsw-dots'; dots.setAttribute('aria-hidden', 'true'); w.append(dots);
+    let raf = 0;
+    row.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => railRefresh(w)); }, { passive: true });
+    for (const b of w.querySelectorAll('.cbsw-go')) b.addEventListener('click', () => row.scrollBy({ left: (b.classList.contains('is-l') ? -1 : 1) * row.clientWidth * 0.8, behavior: reduceMotion() ? 'auto' : 'smooth' }));
+    if (window.ResizeObserver) new ResizeObserver(() => railRefresh(w)).observe(row);
+    if (window.MutationObserver) new MutationObserver(() => railRefresh(w)).observe(row, { childList: true });
+    railRefresh(w);
+  }
+  function watchRails() {
+    const root = document.querySelector('[data-rw-content]') || document.querySelector('.cbr-page');
+    if (!root) return;
+    const scan = () => { for (const r of root.querySelectorAll(RAIL_SEL)) railify(r); for (const w of root.querySelectorAll('.cbsw')) railRefresh(w); };
+    let t = 0;
+    if (window.MutationObserver) new MutationObserver(() => { cancelAnimationFrame(t); t = requestAnimationFrame(scan); }).observe(root, { childList: true, subtree: true });
+    scan();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRails, { once: true });
+  else watchRails();
   // refresh (Dec 5 2026 bug check): the Rewards page calls this after a check-in or spin so a mission that just became
   // ready shows Claim without a page reload. It doesn't fire cardbit:missions-changed, so unlock toasts still play.
   const refresh = () => {
     const sec = document.getElementById('missions');
     if (!data || !sec) return Promise.resolve();
-    return load().then(() => { renderRewards(sec, ''); paintViews(); }).catch(() => {});
+    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); const cm = document.getElementById('community'); if (cm) renderCommunity(cm, ''); paintViews(); }).catch(() => {});
   };
   window.CardbitMissions = { reload: () => load(), refresh };
   // A Claim on an unlock toast: reload so the list shows it as earned.

@@ -229,3 +229,20 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
   html.cb-member:not(.cb-app) .cb-head .cb-account:has(.cbb-bell):not(:has(.cbr-nav))::after{content:"";flex:none;width:80px;height:38px;order:9}
   html.cb-member:not(.cb-app) .cb-head .cb-account{min-width:var(--cb-acc-w,0px);justify-content:flex-end}
 }
+
+/* Phone header logo room (Trevor, Dec 6 2026: "the cardbit logo gets very condensed on mobile for a new user").
+   Members' phone header held the wallet, the lock chip, Sparks and a worded Pass pill, so the logo fell back to the
+   small emblem. Now Pass is the coin alone, the lock chip is a badge on the wallet's corner (cardbit-site-unlocked.css),
+   and the logo takes the room that is left: the full cardbit lockup when it fits, the emblem on the tightest headers
+   (narrow phone + big balances). The logo column flexes, so nothing else moves. */
+@media (max-width:640px){
+  html.cb-app.cb-member .cb-account .cb-head-pass > span{display:none}
+  html.cb-app.cb-member .cb-account .cb-head-pass{padding-left:7px!important;padding-right:7px!important;gap:0!important}
+  html.cb-app.cb-member .cb-account:not(:has(.cb-head-pass))::after{width:38px}
+  html.cb-app.cb-member #cardbit-store .cb-head{grid-template-columns:minmax(0,1fr) auto;column-gap:10px}
+  html.cb-app.cb-member #cardbit-store .cb-head .cb-brand{justify-self:stretch;width:auto;min-width:30px;container:cbbrand/inline-size}
+}
+@container cbbrand (min-width:96px){
+  html.cb-app.cb-member #cardbit-store .cb-head .cb-lockup{width:min(100cqi,130px)}
+  html.cb-app.cb-member #cardbit-store .cb-head .cb-logo-exact{content:url("/site/fast/brand-lockup.webp");width:100%!important;height:100%!important;max-width:none}
+}

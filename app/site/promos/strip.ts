@@ -35,7 +35,7 @@ export const HOLIDAY_PATH = "/holiday";
 // public/site/img/promos/* are not in the theme asset manifest; ?v= is the file's sha256 prefix (checked in strip.test.ts).
 export const PROMO_ART = {
   gift: "/site/img/promos/gift.webp?v=560df0495e",
-  holiday: "/site/img/promos/holiday.svg?v=18bcc64b06",
+  holiday: "/site/img/holiday/v2/gift-pile.webp?v=46dee570e0", // ChatGPT art (Dec 7 2026, icon rule)
 };
 
 export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH): Promo[] {
@@ -47,11 +47,12 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
     list.push({
       kind: "welcome",
       kicker: "Welcome Rewards",
-      title: "500 Free Cardbits",
-      short: "500 Free Cardbits",
-      text: "Join email news or texts.",
+      // Signup Lock (Dec 6 2026): the Cardbits unlock with the first top-up, so the tile doesn't say "free".
+      title: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Bonus" : "500 Free Cardbits",
+      short: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Unlock 500 Bonus" : "500 Free Cardbits",
+      text: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Join email + texts. Unlocks on top-up." : "Join email news or texts.",
       href: "/welcome",
-      cta: "Claim Now",
+      cta: (env.SITE_SIGNUP_LOCK ?? "on").trim().toLowerCase() !== "off" ? "Join Now" : "Claim Now",
       art: WELCOME_ART,
     });
   if (env.SITE_GIFT_CARDS !== "off")

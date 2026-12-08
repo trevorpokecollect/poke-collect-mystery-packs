@@ -53,3 +53,9 @@ html.cb-app-immersive .cbb-tip { display:none; }
 .cbb-mi-n { min-width:20px; padding:1px 6px; border-radius:999px; background:#FFB65C; color:#17213B; font:800 12px/18px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-align:center; }
 .cbb-out { margin:0; }
 .cbb-panel .cbb-head { padding-top:12px; }
+
+/* Special offer pop-up (Sell Back Bonus, Dec 6 2026): same card as the home screen tip, on desktop too. */
+.cbb-offer { border-color:#4057F5; }
+.cbb-offer .cbb-btn { text-decoration:none; display:inline-flex; align-items:center; white-space:nowrap; }
+.cbb-offer-ic { font-size:24px; flex:none; }
+@media (min-width:721px) { .cbb-offer { left:auto; right:16px; bottom:16px; width:min(420px, calc(100vw - 32px)); } }

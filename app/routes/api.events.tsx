@@ -6,7 +6,7 @@ import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { memo } from "../site/core/memo.server";
 import { eventsView } from "../site/engage/events.server";
-import { holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
+import { doorReward, holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
 import { cardbitDay } from "../lib/cardbit-levels";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -23,7 +23,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     ]);
     // Holiday events (Dec 7-25): today's Advent door for the site bar when no deal is live.
     const door = hs.advent ? openDoorsOn(cardbitDay(at)).today : null;
-    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega } : null };
+    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega, entries: hs.mega ? doorReward(hs.level, door).entries ?? 0 : 0 } : null };
   });
   return json({ now: now.toISOString(), events, limited, holiday });
 }

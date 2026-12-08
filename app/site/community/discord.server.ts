@@ -17,6 +17,7 @@ import { levelForXp, rankFor } from "../../lib/cardbit-levels";
 import { activeTier, activeTiers } from "../play/subscriptions.server";
 import { siteOrigin } from "../core/auth.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
+import { adventDiscordConfigured, runAdventDiscord } from "./advent-discord.server";
 
 type Env = NodeJS.ProcessEnv;
 const API = "https://discord.com/api/v10";
@@ -410,7 +411,8 @@ export async function sendTestPost(fetcher: typeof fetch = fetch, env: Env = pro
 // ---- Clocks -------------------------------------------------------------------------------------
 let roleTimer: NodeJS.Timeout | null = null;
 let feedTimer: NodeJS.Timeout | null = null;
-let roleRunning = false, feedRunning = false;
+let adventTimer: NodeJS.Timeout | null = null;
+let roleRunning = false, feedRunning = false, adventRunning = false;
 
 export function startDiscordClocks(db: PrismaClient) {
   if (process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production") return;
@@ -436,5 +438,16 @@ export function startDiscordClocks(db: PrismaClient) {
     };
     feedTimer = setInterval(tick, 2 * 60_000);
     feedTimer.unref();
+  }
+  if (!adventTimer && adventDiscordConfigured()) {
+    const tick = () => {
+      if (adventRunning) return;
+      adventRunning = true;
+      void runAdventDiscord(db)
+        .catch((e) => console.error("[site-discord] advent post failed", (e as Error).message))
+        .finally(() => (adventRunning = false));
+    };
+    adventTimer = setInterval(tick, 5 * 60_000);
+    adventTimer.unref();
   }
 }

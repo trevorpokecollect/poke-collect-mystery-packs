@@ -1,5 +1,6 @@
 import { UNSAFE_decodeViaTurboStream as decode } from "react-router";
 import { site } from "./sources.server";
+import type { ConditionRow } from "./condition-market";
 
 type Printing = { key: string; product: number; game: string; finish: string };
 type Prices = [string, number][];
@@ -13,6 +14,8 @@ type CatalogCard = {
   set: { name: string } | null;
   // Present when the Site API key has market:read: the catalog's current TCG API market for this printing.
   market?: { market: string | null; fetchedAt: string | null } | null;
+  // With conditions=1 and market:read: tcgapi's TCGplayer listings per condition (English cards only).
+  conditions?: ConditionRow[] | null;
 };
 type ChartData = {
   card: { id: string; game: string; printing: string };
@@ -104,13 +107,34 @@ export async function japaneseSetMarkets(names: Set<string>) {
   return prices;
 }
 
+const conditionCache = new Map<string, { expires: number; data: Promise<ConditionRow[]> }>();
+/**
+ * Card Broker's per-condition TCGplayer listings for this printing (conditions=1; empty for Japanese cards or when
+ * Card Broker sends none). Asked only for played copies, once per printing an hour.
+ */
+export async function printingConditions(p: Printing): Promise<ConditionRow[]> {
+  const id = [p.product, p.game, p.finish].join("|");
+  const item = conditionCache.get(id);
+  if (item && item.expires > Date.now()) return item.data;
+  if (conditionCache.size >= 4096) conditionCache.delete(conditionCache.keys().next().value!);
+  const data = catalogCard(p, true).then((card) => (Array.isArray(card?.conditions) ? card.conditions : []));
+  conditionCache.set(id, { expires: Date.now() + 3600000, data });
+  try {
+    return await data;
+  } catch {
+    if (conditionCache.get(id)?.data === data) conditionCache.delete(id);
+    return [];
+  }
+}
+
 // The one Site API catalog row for this exact product, game and printing, or null when missing or ambiguous.
-async function catalogCard(p: Printing) {
+async function catalogCard(p: Printing, conditions = false) {
   const params = new URLSearchParams({
     game: p.game,
     tcgplayerId: String(p.product),
     limit: "200",
   });
+  if (conditions) params.set("conditions", "1");
   const catalog = await site<{ items: CatalogCard[]; nextCursor?: string }>(
     "cards",
     params,

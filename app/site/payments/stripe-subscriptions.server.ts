@@ -11,6 +11,7 @@
 // - Failed renewals mark the plan PAST_DUE (Stripe retries; perks keep a short grace, then stop).
 // - Customers manage cards, plan switches, receipts and cancellation on our own page, /pass/manage (stripe-billing.server.ts).
 // - A second plan paid in another tab is canceled and refunded automatically (one plan per account).
+import { createHash } from "node:crypto";
 import type Stripe from "stripe";
 import type { PrismaClient, SiteSubscription } from "@prisma/client";
 import { SITE_PAYMENT_METHODS, ensureStripeCustomer, siteStripe, siteStripeConfig, type CheckoutStart, type CheckoutUi, type SiteStripeConfig } from "./stripe-site.server";
@@ -27,6 +28,7 @@ import {
 } from "../play/subscriptions.server";
 import { PLAN } from "../play/plan-brand";
 import { finishCardUpdate } from "./stripe-billing.server";
+import { sendMetaPassPurchase } from "../marketing/meta-capi.server";
 export { ensureStripeCustomer };
 
 type Env = NodeJS.ProcessEnv;
@@ -93,7 +95,7 @@ export async function ensurePassPrice(stripe: PriceApi, tier: Tier, live: boolea
 export async function createStripePassCheckout(
   stripe: Pick<Stripe, "checkout" | "customers" | "prices" | "products">,
   config: SiteStripeConfig,
-  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic"; ui?: CheckoutUi },
+  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic"; ui?: CheckoutUi; adMeta?: Record<string, string> },
 ): Promise<CheckoutStart> {
   const ui = i.ui ?? "hosted";
   const price = await ensurePassPrice(stripe, i.tier, config.live);
@@ -120,12 +122,14 @@ export async function createStripePassCheckout(
           }),
       client_reference_id: i.customer.id,
       metadata: meta,
-      subscription_data: { metadata: meta, description: `${PLAN.name} ${i.tier.name}` },
+      // adMeta (consenting buyers only, see passAdMetadata) lets the first payment reach Meta as a Purchase with its value.
+      subscription_data: { metadata: { ...meta, ...(i.adMeta ?? {}) }, description: `${PLAN.name} ${i.tier.name}` },
       allowed_payment_method_types: SITE_PAYMENT_METHODS,
       payment_method_options: { card: { request_three_d_secure: i.threeDS ?? "automatic" } },
     },
     // One open checkout per customer + plan per 10 minutes (double clicks reuse it).
-    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${ui}:${Math.floor(Date.now() / 600_000)}` },
+    // The ad fields can change between clicks (consent, IP), and Stripe refuses a reused key with different parameters.
+    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${ui}:${Math.floor(Date.now() / 600_000)}${i.adMeta?.ad_ok ? `:${createHash("sha256").update(JSON.stringify(i.adMeta)).digest("hex").slice(0, 12)}` : ""}` },
   );
   if (ui === "elements") {
     if (!session.client_secret) throw new Error("Stripe returned no client secret.");
@@ -201,6 +205,8 @@ export async function cancelAtProcessor(s: SiteSubscription) {
 
 export type PassHooks = {
   onPaid?: (paymentId: string) => Promise<void>;
+  /** First payment of a plan → Meta Conversions API Purchase (consenting buyers only). Defaults to sendMetaPassPurchase. */
+  adPurchase?: typeof sendMetaPassPurchase;
   onCanceled?: (providerRef: string) => Promise<void>;
 };
 
@@ -305,6 +311,8 @@ export async function handleStripePassEvent(
       const paidAt = inv.status_transitions?.paid_at ? new Date(inv.status_transitions.paid_at * 1000) : undefined;
       const r = await creditSubscriptionPayment(db, { providerRef: subId, paymentId, cents: inv.amount_paid, currency: inv.currency, paidAt, tier: sub.metadata.tier });
       if (r === "credited") await hooks.onPaid?.(paymentId).catch((e) => console.error("[site] pass receipt failed", (e as Error).message));
+      if (r === "credited" && inv.billing_reason === "subscription_create" && sub.metadata.customerId)
+        await (hooks.adPurchase ?? sendMetaPassPurchase)({ paymentId, customerId: sub.metadata.customerId, cents: inv.amount_paid, plan: tierById(sub.metadata.tier)?.name ?? "Plan", metadata: sub.metadata }); // never throws
       return r;
     }
     case "invoice.payment_failed": {

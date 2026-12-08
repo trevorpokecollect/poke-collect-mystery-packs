@@ -5,6 +5,8 @@
 // While SITE_SUBSCRIPTIONS is off (or the processor isn't set up) the page shows "Coming Soon".
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
+import { unlocked } from "../site/promos/unlock.server";
+import { heldView } from "../site/promos/unlocked-window.server";
 import { TERMS_VERSION, clientIp, currentCustomer, siteOrigin } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { appNavTags, passTag } from "../site/shell.server";
@@ -20,10 +22,11 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate 
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { SOUNDTRACK, songReady, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
-import { SubscriptionError, TIERS, currentSubscription, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
+import { SubscriptionError, TIERS, currentSubscription, firstMonthBonus, firstMonthEligible, firstMonthPct, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
+import { passAdMetadata } from "../site/marketing/meta-capi.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const PATH = PLAN.path;
@@ -52,8 +55,31 @@ function sameOrigin(request: Request) {
 async function page(customerId: string | null, flash?: { ok?: string; error?: string }) {
   const v = await subscriptionView(db, customerId);
   const ready = subscriptionsReady();
-  const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note" role="status">${esc(flash.ok)}</p>` : "";
+  // What this member's first paid month would release (Trevor, Dec 6 2026: "Show the bonuses if they exist as well").
+  const me = customerId ? await db.siteCustomer.findUnique({ where: { id: customerId }, select: { id: true, email: true } }) : null;
+  const held = me && !(await unlocked(db, me)) ? await heldView(db, me).catch(() => null) : null;
+  const heldBits = held?.bits ?? 0, heldSparks = held?.rewards.sparks ?? 0, heldXp = held?.rewards.xp ?? 0;
   const live = v.current && ["PENDING", "ACTIVE", "PAST_DUE"].includes(v.current.status);
+  // First paid month +20% bonus (Dec 6 2026): shown to signed-out visitors and accounts with no Pack Pass payment yet.
+  const firstPct = firstMonthPct();
+  const showFirst = firstPct > 0 && !live && (!customerId || (await firstMonthEligible(db, customerId)));
+  const firstLine = showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
+  // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
+  // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
+  const amt = (icon: string, n: number, label: string) => `<span class="ftb-amt"><img src="${icon}" alt="" width="20" height="20">${fmt(n)} ${label}</span>`;
+  const firstTopupBanner = held
+    ? `<section class="ftb" id="pass-first-topup" aria-labelledby="ftb-h">
+         <span class="ftb-ic">${ICON.unlock}</span>
+         <div class="ftb-body">
+           <p class="ftb-kicker">Haven't Topped Up Yet?</p>
+           <h2 id="ftb-h">Joining Counts as Your First Top-Up</h2>
+           <p class="ftb-txt">Your first paid month unlocks chat, friend messages, trades, the Spark Shop, bonus codes and mission and badge rewards, and adds every Cardbit you're holding.</p>
+           <p class="ftb-bonus">${firstLine}</p>
+           ${heldBits || heldSparks || heldXp ? `<p class="ftb-held"><b>Waiting for You Now</b>${[heldBits && amt("/site/assets/cardbit-bits-card-emblem.png", heldBits, "Cardbits"), heldSparks && amt("/site/assets/cardbit-sparks.svg", heldSparks, "Sparks"), heldXp && `<span class="ftb-amt"><span class="ftb-xp">XP</span>${fmt(heldXp)} XP</span>`].filter(Boolean).join("")}</p>` : ""}
+         </div>
+       </section>`
+    : "";
+  const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note" role="status">${esc(flash.ok)}</p>` : "";
   const cards = TIERS.map((t) => {
     const mine = v.current?.tier === t.id && live;
     const cta = !ready && !mine
@@ -76,6 +102,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       <div class="bits"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="34" height="34">
         <div><b>${fmt(total)}</b><span>Cardbits every month</span></div></div>
       <p class="bits-split">${fmt(t.monthlyBits)} + <em>${fmt(t.bonusBits)} bonus</em></p>
+      ${showFirst ? `<p class="first-month">First month: <b>+${fmt(firstMonthBonus(t))} bonus Cardbits</b></p>` : ""}
       <ul class="perks">
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>
         <li>${ICON.spark}<span><b>+${t.sparksBonusPct}% Sparks</b> on every paid pack</span></li>
@@ -104,12 +131,13 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       : "";
   return simplePage(
     PLAN.name,
-    `<style>${PASS_CSS}</style>
+    `<style>${PASS_CSS}</style>${firstTopupBanner}
      <header class="hero">
        <div class="orbit" aria-hidden="true">${["latch-hype", "latch-holo-love", "latch-gold-legend", "zappix-hype", "blazebit-lol"].map((i, n) => `<img class="o o${n}" src="/site/img/pass/emotes/${i}.svg" alt="" width="64" height="64">`).join("")}</div>
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
+       ${showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
        <ul class="steps" aria-label="How it works">
          <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
@@ -120,7 +148,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
      <div class="plans">${cards}</div>
      ${soundtrackBox(ready && soundtrackReady(), !!v.perksTier && soundtrackReady(), !!customerId)}
      <p class="free">${ICON.gift}<span>Daily Spins, giveaway entries and the leaderboard stay <b>free for everyone</b>. A plan never adds spins, entries or points.</span></p>
-     <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. Plan charges count toward your Top-Up Limits.
+     <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. ${firstPct > 0 ? `First-month bonus: an account&rsquo;s first paid ${esc(PLAN.name)} month adds ${firstPct}% of that plan&rsquo;s monthly Cardbits as bonus Cardbits, once per account; it&rsquo;s taken back if that payment is refunded or charged back.` : ""} Plan charges count toward your Top-Up Limits.
      Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}${customerId && ready && !live ? PAY_IN_PAGE : ""}`,
     siteChromeHead() + appNavTags() + passTag(), // phones: the site's bottom tab bar, with Pack Pass lit
     { chrome: siteHeader("pass"), footer: siteFooter() }, // U9: the normal site header and footer
@@ -153,6 +181,7 @@ const svg = (d: string) => `<svg class="pi" viewBox="0 0 24 24" aria-hidden="tru
 const ICON = {
   xp: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/>'),
   spark: svg('<path d="M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7z" fill="currentColor"/><circle cx="19" cy="19" r="2" fill="currentColor"/>'),
+  unlock: svg('<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   star: svg('<path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="currentColor"/>'),
   chat: svg('<path d="M4 5h16v10H9l-5 4z" fill="currentColor"/>'),
   box: svg('<path d="M12 2 3 6.5v11L12 22l9-4.5v-11zM12 4.3l6.4 3.2L12 10.7 5.6 7.5zM5 9.1l6 3v7.6l-6-3zm8 10.6v-7.6l6-3v7.6z" fill="currentColor"/>'),
@@ -195,7 +224,7 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 .price{font:800 2.1rem/1.1 'Cardbit Outfit',system-ui,sans-serif;margin:2px 0 0}.price small{font-size:.9rem;color:var(--muted);margin-left:2px}
 .bits{display:flex;align-items:center;gap:10px;margin:16px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,var(--glow),transparent);border:1px solid #ffffff14}
 .bits img{flex:none}.bits b{display:block;font:800 1.55rem/1.1 'Cardbit Outfit',system-ui,sans-serif}.bits span{font-size:.85rem;color:var(--muted)}
-.bits-split{margin:4px 2px 10px;font-size:.85rem;color:var(--muted)}.bits-split em{font-style:normal;color:var(--c1);font-weight:700}
+.hero-first{display:inline-block;margin:10px auto 0}.first-month{margin:-4px 2px 10px;padding:6px 10px;border-radius:10px;background:#ffb65c14;border:1px solid #ffb65c55;color:#ffce95;font-size:.85rem}.first-month b{color:#ffb65c}.bits-split{margin:4px 2px 10px;font-size:.85rem;color:var(--muted)}.bits-split em{font-style:normal;color:var(--c1);font-weight:700}
 .perks{list-style:none;padding:0;margin:4px 0 14px;display:grid;gap:9px;flex:1}
 .perks li{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;line-height:1.35}
 .pi{width:20px;height:20px;flex:none;color:var(--c1);margin-top:1px}
@@ -204,7 +233,7 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 .btn.ghost{background:transparent;color:var(--accent);border:2px solid var(--accent)}
 .mine{margin:auto 0 0;text-align:center;font:800 1rem 'Cardbit Outfit',system-ui,sans-serif;color:var(--c1);padding:12px;border:2px dashed var(--c1);border-radius:10px}
 .is-mine{box-shadow:0 0 0 3px var(--glow),0 18px 50px -20px var(--glow)}
-.free{display:flex;gap:10px;align-items:center;justify-content:center;margin:22px auto 4px;max-width:640px;padding:10px 14px;border-radius:12px;background:#00e6e10f;border:1px solid #00e6e133;font-size:.92rem;text-align:left}.free .pi{color:var(--accent)}
+.ftb{display:flex;gap:16px;align-items:flex-start;max-width:860px;margin:18px auto 6px;padding:18px 20px;border-radius:18px;border:2px solid #FFB65C;background:radial-gradient(120% 160% at 0% 0%,#ffb65c2e,transparent 60%),linear-gradient(160deg,#241c12,#141a26);box-shadow:0 12px 40px #0008,0 0 30px #ffb65c22;text-align:left}.ftb-ic{flex:none;width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe6c2,#FFB65C 70%);color:#2a1a06}.ftb-ic svg{width:28px;height:28px}.ftb-body{min-width:0}.ftb-kicker{margin:0;color:#FFB65C;font:800 .75rem/1.2 var(--display,'Cardbit Outfit',system-ui);letter-spacing:.14em;text-transform:uppercase}.ftb h2{margin:2px 0 6px;font:800 1.45rem/1.15 var(--display,'Cardbit Outfit',system-ui);color:#fff}.ftb-txt{margin:0;color:#e3e9f2;font-size:.98rem}.ftb-bonus{margin:8px 0 0;color:#45e3ec;font-weight:800}.ftb-bonus:empty{display:none}.ftb-held{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}.ftb-held b{color:#ffce95;margin-right:2px}.ftb-amt{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#ffffff10;border:1px solid #ffb65c55;color:#fff;font:800 .95rem/1 var(--display,'Cardbit Outfit',system-ui)}.ftb-amt img{width:18px;height:18px;object-fit:contain}.ftb-xp{display:inline-grid;place-items:center;width:20px;height:18px;border-radius:5px;background:#4057F5;color:#fff;font-size:.62rem}@media (max-width:640px){.ftb{margin:12px 12px 4px;padding:16px;gap:12px}.ftb-ic{width:42px;height:42px}.ftb-ic svg{width:22px;height:22px}.ftb h2{font-size:1.2rem}}.free{display:flex;gap:10px;align-items:center;justify-content:center;margin:22px auto 4px;max-width:640px;padding:10px 14px;border-radius:12px;background:#00e6e10f;border:1px solid #00e6e133;font-size:.92rem;text-align:left}.free .pi{color:var(--accent)}
 .fine{margin-top:14px}
 .sound{max-width:760px;margin:26px auto 0;padding:18px;border-radius:16px;border:1px solid #00e6e133;background:linear-gradient(180deg,#00e6e10d,transparent)}
 .sound-top{display:flex;gap:12px;align-items:flex-start}.sound-top>.pi{width:30px;height:30px;color:var(--accent);margin-top:2px}
@@ -273,6 +302,7 @@ dialog.paydlg::backdrop{background:#050a0bcc}
       '<p class="err" data-pay-error role="alert" hidden></p>' +
       '<button type="button" class="btn" data-cbx-pay disabled>Pay ' + price + ' and Join</button>' +
       '<p class="renew">Renews Every Month at ' + price + ' Until You Cancel. Perks Last Through the Month You Paid For.</p>' +
+      '<p class="renew">Counts as Your First Top-Up if You Haven\u2019t Topped Up: Unlocks Everything and Adds Any Cardbits You Are Holding.</p>' +
       '<p class="secure">Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</p>');
     var button = dlg.querySelector('[data-cbx-pay]');
     window.CardbitPay.mount(dlg, p, {
@@ -303,7 +333,7 @@ dialog.paydlg::backdrop{background:#050a0bcc}
     if (native) return;
     e.preventDefault();
     // iPhone app (Dec 5 2026): pay in Safari's sheet so Apple Pay works; the app signs the sheet in and opens this page.
-    if (/\bCardbitApp\//.test(navigator.userAgent)) {
+    if (/\\bCardbitApp\\//.test(navigator.userAgent)) {
       try { window.webkit.messageHandlers.cardbit.postMessage({ type: 'pay', path: location.pathname + '#join' }); return; } catch (err) {}
     }
     if (busy || !window.CardbitPay) { if (!window.CardbitPay) { native = true; form.requestSubmit(e.submitter); } return; }
@@ -395,6 +425,7 @@ export async function action({ request }: ActionFunctionArgs) {
             cancelUrl: `${siteOrigin()}${PATH}`,
             threeDS: await threeDSecureFor(db, customer, tier.cents),
             ui: inPage ? "elements" : "hosted",
+            adMeta: passAdMetadata(request, ip),
           });
           if (start.clientSecret)
             return json({ embedded: { clientSecret: start.clientSecret, publishableKey: config.publishableKey, returnUrl: `${siteOrigin()}${PATH}?joined=1`, tier: tier.id, name: tier.name, cents: tier.cents } });

@@ -12,8 +12,21 @@ describe("Icon Rings", () => {
     expect(ringLock("prism", "pro")).toBeNull();
     expect(ringLock("nova", "pro")?.code).toBe("ultimate");
     expect(ringLock("nova", "ultimate")).toBeNull();
-    expect(RINGS.filter((r) => !ringLock(r.id, "plus")).length).toBe(11);
-    expect(RINGS.filter((r) => !ringLock(r.id, "ultimate")).length).toBe(16);
+    const none = new Set<string>();
+    expect(RINGS.filter((r) => !ringLock(r.id, "plus", none)).length).toBe(11);
+    expect(RINGS.filter((r) => !ringLock(r.id, "ultimate", none)).length).toBe(16);
+  });
+  it("Collector Rings need a claim to pick, then show everywhere; won rings last one week", () => {
+    expect(ringLock("collector-gold", null, new Set())?.code).toBe("collector");
+    expect(ringLock("collector-gold", null, new Set(["collector-gold"]))).toBeNull();
+    expect(shownRing("collector-gold", null)).toBe("collector-gold");
+    const now = new Date("2026-12-10T12:00:00Z");
+    expect(ringLock("lb-champion", null, new Set())?.code).toBe("won");
+    expect(ringLock("lb-champion", null, new Set(["lb-champion"]))).toBeNull();
+    expect(shownRing("lb-champion@2026-12-14T06:00:00.000Z", null, now)).toBe("lb-champion");
+    expect(shownRing("lb-champion@2026-12-07T06:00:00.000Z", null, now)).toBeNull();
+    expect(shownRing("lb-champion", null, now)).toBeNull(); // a won ring saved without its end never shows
+    expect(isRingChoice("cobalt@2026-12-14T06:00:00.000Z")).toBe(false);
   });
   it("member frames only for that plan; no ring is always allowed", () => {
     expect(ringLock("pro", "pro")).toBeNull();

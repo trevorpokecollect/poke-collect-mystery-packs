@@ -27,13 +27,15 @@
       case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
+      case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
       default: return '';
     }
   }
-  const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : ['/packs', 'Open Packs'];
+  const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : e.kind === 'sellback_bonus' ? ['/vault', 'Sell Back'] : ['/packs', 'Open Packs'];
 
   function banner() {
-    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now());
+    // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
+    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus');
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());
     const soon = evs.filter(e => Date.parse(e.startsAt) > now() && Date.parse(e.startsAt) - now() < 48 * 3600000);
     // A 12 Days deal that pairs with Double Sparks (Day 7, Day 10) shows its main deal, not the Sparks half.
@@ -47,15 +49,31 @@
     if (bar.previousElementSibling !== head) head.after(bar);
     const isLive = pick && live.includes(pick);
     let html;
+    // Holiday bar (Dec 7 2026 redesign, Trevor: "hard to read"): one clean line on a deep red/green ribbon with
+    // twinkling lights. Desktop: gift art · title · "Door 7 Is Open" · +10 Entries chip · button. Phones keep the
+    // door line and the button only, so it stays one thin row. Gift art is ChatGPT-made (icon rule, Dec 6 2026).
+    const gift = '<img class="cbe-gift" src="/site/img/holiday/v2/icon-gift.webp" alt="" width="34" height="34" decoding="async">';
     if (!isLive && hol) {
       // Holiday events (Dec 7-25): today's Advent door when no deal is live.
-      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">🎁</span><strong>Holiday Advent Calendar</strong><span>Door ' + Number(hol.door) + ' Is Open Today' + (hol.mega && hol.door < 25 ? ' · Mega Giveaway Entries Inside' : '') + '</span><a href="/holiday">Open Door ' + Number(hol.door) + '</a></div>';
+      const n = Number(hol.door), ent = Number(hol.entries) || 10;
+      html = '<div class="cb-wrap cbe-inner">' + gift + '<strong class="cbe-t">Holiday Advent Calendar</strong>' +
+        '<span class="cbe-door">Door ' + n + ' Is Open</span>' +
+        (hol.mega && n < 25 ? '<span class="cbe-ent" data-short="+' + ent + ' Entries">+' + ent + ' Mega Giveaway Entries</span>' : '') +
+        '<a class="cbe-go" href="/holiday#advent">Open<span class="cbe-x"> Door ' + n + '</span></a></div>';
+    } else if (pick.series) {
+      const [href, cta] = dealLink(pick);
+      html = '<div class="cb-wrap cbe-inner">' + gift + '<strong class="cbe-t">' + esc(pick.title) + '</strong>' +
+        '<span class="cbe-door">' + esc(what(pick)) + '</span>' +
+        '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
+        (isLive ? '<a class="cbe-go" href="' + href + '">' + cta + '</a>' : '') + '</div>';
     } else {
       const [href, cta] = dealLink(pick);
-      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">' + (pick.series ? '🎁' : '⚡') + '</span><strong>' + esc(pick.title) + '</strong><span>' + esc(what(pick)) + '</span>' +
+      html = '<div class="cb-wrap cbe-inner"><span class="cbe-bolt" aria-hidden="true">⚡</span><strong>' + esc(pick.title) + '</strong><span>' + esc(what(pick)) + '</span>' +
         '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
+    const cls = 'cbe-bar' + ((!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
+    if (bar.className !== cls) bar.className = cls;
     if (bar.innerHTML !== html) bar.innerHTML = html;
   }
 
@@ -114,7 +132,7 @@
     let added = 0, size = 0;
     for (const r of p.restocks || []) {
       if (!r || r.starting || !r.at || now() - Date.parse(r.at) > RESTOCK_WINDOW) continue;
-      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From)/i.test(String(r.note || ''))) continue;
+      if (/^(Reshuffle|Pool Reset|Lent To|Borrowed From|Fresh Shuffle)/i.test(String(r.note || ''))) continue;
       added += Number(r.added) || 0;
       size = Math.max(size, Number(r.poolSize) || 0);
     }

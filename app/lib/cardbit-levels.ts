@@ -17,20 +17,17 @@ export const XP_RULES = {
 export const MAX_LEVEL = 50;
 
 /**
- * Total XP needed to reach a level. Levels 1–30: 2 × (n³ + 9n² + 10n) with n = level - 1 (Level 2 is 40, Level 5 is
- * 496, Level 10 is 3,096, Level 30 is 64,496). Levels 31–50 are eased (Trevor, Nov 30 2026): each one takes 5,920 XP
- * (the Level 30 step) plus 50 more than the one before, so Level 40 is 126,446 and Level 50 is 193,396.
- * Doubled Nov 30 2026; existing XP was doubled once by migration 20261130180000_site_xp_double so nobody lost a level.
+ * Total XP needed to reach a level (Trevor, Dec 6 2026: "scale back all of the levels", card "About 5x lighter").
+ * Sell Back returns 90%, so each real dollar buys several dollars of pack openings: the old curve (Level 20 at 20,596 XP,
+ * Level 50 at 193,396) needed thousands of real dollars past Level 10. This table keeps the same shape about 5x lighter:
+ * Level 5 is 80 (Ember Spin), Level 10 is 420 (Frost Spin), Level 20 is 2,540, Level 30 is 8,480, Level 40 is 20,400 and
+ * Level 50 is 42,400. Every level needs less XP than before (nobody drops a level) and each step is at least as big as
+ * the one before it.
  */
-export const LEVEL_30_XP = 64_496;
+export const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400] as const;
 export function xpForLevel(level: number) {
   const l = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL);
-  if (l > 30) {
-    const k = l - 30;
-    return LEVEL_30_XP + 5920 * k + 25 * k * (k + 1);
-  }
-  const n = l - 1;
-  return 2 * (n * n * n + 9 * n * n + 10 * n);
+  return LEVEL_XP[l - 1];
 }
 
 export function levelForXp(xp: number) {
@@ -50,8 +47,11 @@ export function levelProgress(xp: number) {
     levelXp: safe - floor,
     nextLevelXp: next === null ? null : next - floor,
     toNext: next === null ? 0 : next - safe,
+    /** The next level that unlocks something, and what (Next Unlock bar, Dec 6 2026). Null at the top. */
+    unlock: withXpAway(nextUnlock(level), safe),
   };
 }
+const withXpAway = (u: ReturnType<typeof nextUnlock>, xp: number) => (u ? { ...u, xpAway: Math.max(0, xpForLevel(u.level) - xp) } : null);
 
 /** XP for one paid pack opening, from the Cardbits actually spent. */
 export function packXp(cardbitsSpent: number, packs = 1) {
@@ -230,4 +230,21 @@ export function previousDay(day: string) {
   const d = new Date(day + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Next Unlock (Trevor, Dec 6 2026: make rewards feel achievable): the first level above `level` that unlocks something,
+ * named by the best thing it unlocks (a Daily Spin first, then a BitBot icon, then a rank). Null once nothing is left.
+ */
+export function nextUnlock(level: number): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver"; id?: string } | null {
+  for (let l = Math.max(1, Math.floor(level)) + 1; l <= MAX_LEVEL; l++) {
+    const spin = SPINNER_TIERS.find((t) => t.minLevel === l);
+    if (spin) return { level: l, name: spin.name, kind: "spin", id: spin.id };
+    const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission);
+    if (icon) return { level: l, name: `${icon.name} Icon`, kind: "icon", id: icon.id };
+    const rank = RANKS.find((r) => r.minLevel === l);
+    if (rank) return { level: l, name: `${rank.name} Rank`, kind: "rank" };
+    if (STREAK_SAVER.level === l) return { level: l, name: "Streak Saver", kind: "saver" };
+  }
+  return null;
 }
