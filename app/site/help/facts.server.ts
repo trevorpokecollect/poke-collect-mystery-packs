@@ -80,6 +80,7 @@ export function siteFacts(plansOpen: boolean): string {
     "",
     "## Levels and XP (cardbit.com/rewards)",
     `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,
+    "- Rewards → Earn XP (cardbit.com/rewards#xp) lists every XP source with live amounts and progress; send people there.",
     "- XP has no cash value and never turns into Cardbits.",
     `- Levels go from 1 to ${MAX_LEVEL}. Total XP needed: ${levelSteps}.`,
     `- Every level got about 5x easier on Dec 6 2026 (Level 2 at 10 XP, Ember Spin at Level 5 = 80 XP, Frost Spin at Level 10 = 420 XP, Gold Rush Spin at Level 20 = 2,540, Dragon Spin at Level 30 = 8,480, Prism Spin at Level 40 = 20,400, Level 50 = 42,400; nobody lost a level). Pack results, pack pages and the Rewards level card show the next unlock ("Level 5 Unlocks Ember Spin · 45 XP Away").`,

@@ -651,6 +651,9 @@ PAGE_COPY['how-it-works.html'].push(...REACH_LEVELS['how-it-works.html']);
 // Collector Milestones (Trevor, Dec 6 2026): Policies + How It Works.
 const MILESTONES = JSON.parse(readFileSync(join(here, 'patches/milestones.json'), 'utf8'));
 for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(...MILESTONES[name]);
+// How to Earn XP redesign (Trevor, Dec 7 2026): How It Works lists every way to earn XP.
+const EARN_XP = JSON.parse(readFileSync(join(here, 'patches/earn-xp-dec7.json'), 'utf8'));
+PAGE_COPY['how-it-works.html'].push(...EARN_XP['how-it-works.html']);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
