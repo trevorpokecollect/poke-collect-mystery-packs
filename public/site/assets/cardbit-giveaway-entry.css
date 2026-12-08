@@ -45,6 +45,11 @@ html:has(.cbg-dialog[open]) { overflow: hidden; }
 .cbg-card-prize { padding: 6px 0 10px; }
 .cbg-card-prize strong { display: block; font: 760 clamp(24px,2.6vw,31px)/1.08 'Cardbit Inter',system-ui,sans-serif; letter-spacing: -.035em; color: #f6faf9; }
 .cbg-card-prize span { display: block; margin-top: 5px; color: var(--cbg-ice); font-size: 14px; font-weight: 600; }
+.cbg-card-prize .cbg-prize-worth { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; padding: 4px 11px 4px 6px; border-radius: 999px; background: rgba(0,230,225,.09); border: 1px solid rgba(0,230,225,.28); font: 800 14px/1.2 Outfit,'Cardbit Outfit',sans-serif; font-style: normal; color: #f6faf9; }
+.cbg-card-prize .cbg-prize-worth[hidden] { display: none; }
+.cbg-card-prize .cbg-prize-worth img { width: 18px; height: auto; display: block; }
+.cbg-card-prize .cbg-prize-worth span { display: inline; margin: 0; color: inherit; font: inherit; }
+.cbh-prize-worth { display: block; margin-top: 6px; font-size: .42em; letter-spacing: 0; opacity: .85; }
 .cbg-overline { color: var(--cbg-ice); font-size: 12px; font-weight: 720; letter-spacing: .035em; }
 .cbg-amount { line-height: 1; padding: 6px 0 10px; }
 .cbg-amount strong { display:block; font: 760 clamp(48px,5vw,69px)/.98 'Cardbit Inter',system-ui,sans-serif; letter-spacing: -.07em; }
@@ -131,6 +136,7 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
   .cbg-card-prize { padding:3px 0 5px; }
   .cbg-card-prize strong { font-size:19px; }
   .cbg-card-prize span { font-size:12px; }
+  .cbg-card-prize .cbg-prize-worth { margin-top:6px; font-size:12px; padding:3px 9px 3px 5px; }
   .cbg-overline { font-size:11px; }
   .cbg-amount { padding:3px 0 5px; }
   .cbg-amount strong { font-size:39px; }

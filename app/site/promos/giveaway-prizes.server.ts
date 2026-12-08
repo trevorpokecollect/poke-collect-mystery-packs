@@ -309,7 +309,7 @@ export async function roundPrize(db: Db, day: string): Promise<PublicPrize> {
   if (!r?.prizeKind) return { kind: "bits", title: bitsTitle(PRIZE), subtitle: null, image: null, bits: PRIZE };
   const p = r.prizeId ? await db.siteGiveawayPrize.findUnique({ where: { id: r.prizeId }, select: { subtitle: true } }) : null;
   return r.prizeKind === "card"
-    ? { kind: "card", title: r.prizeTitle ?? "Mystery Card", subtitle: p?.subtitle ?? null, image: r.prizeImage, bits: null }
+    ? { kind: "card", title: r.prizeTitle ?? "Mystery Card", subtitle: p?.subtitle ?? null, image: r.prizeImage, bits: r.prizeBits ?? null } // bits = the card's Cardbit value frozen when the round opened (Trevor, Dec 8 2026: show it)
     : { kind: "bits", title: r.prizeTitle ?? bitsTitle(r.prizeBits ?? PRIZE), subtitle: null, image: null, bits: r.prizeBits ?? PRIZE };
 }
 

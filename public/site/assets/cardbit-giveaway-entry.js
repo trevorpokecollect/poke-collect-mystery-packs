@@ -299,7 +299,11 @@
     const p = siteMode ? view?.prizeInfo : null, card = p?.kind === 'card';
     el('card-prize').hidden = !card; el('amount').hidden = card;
     el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
-    if (card) { el('prize-title').textContent = shortName(p.title); el('prize-sub').textContent = p.subtitle || ''; }
+    if (card) {
+      el('prize-title').textContent = shortName(p.title); el('prize-sub').textContent = p.subtitle || '';
+      const worth = el('prize-worth'); // card value in Cardbits (Trevor, Dec 8 2026)
+      if (worth) { worth.hidden = !(p.bits > 0); if (p.bits > 0) el('prize-worth-n').textContent = 'Worth ' + count(p.bits) + ' Cardbits'; }
+    }
     else if (p?.bits) el('prize').textContent = count(p.bits);
     stage.show(card ? p.image : p ? emblem : '', card);
     if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
@@ -338,8 +342,8 @@
     if (d && d.enabled === false) { bar.hidden = true; return; }
     bar.hidden = false;
     const p = d?.prizeInfo, card = p?.kind === 'card' && p.image;
-    barSet(bar, 'title', card ? (String(p.title || '').split(' - ')[0].trim() || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
-    barSet(bar, 'sub', card ? (p.subtitle || 'Enter Free Every Day') : 'Enter Free Every Day');
+    barSet(bar, 'title', card ? (shortName(p.title) || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
+    barSet(bar, 'sub', card ? ([p.bits > 0 ? 'Worth ' + count(p.bits) + ' Cardbits' : '', p.subtitle].filter(Boolean).join(' \u00b7 ') || 'Enter Free Every Day') : 'Enter Free Every Day');
     const img = bar.querySelector('[data-cbx-gw-img]');
     const want = card ? p.image : '';
     if (img && (img.dataset.want || '') !== want) {
@@ -624,6 +628,7 @@
     document.querySelectorAll('[data-giveaway-prize-head]').forEach(h => {
       if (h.dataset.prize === name) return;
       h.dataset.prize = name; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: name }));
+      if (bannerPrize.bits > 0) h.append(Object.assign(document.createElement('small'), { className: 'cbh-prize-worth', textContent: 'Worth ' + count(bannerPrize.bits) + ' Cardbits' }));
     });
     // The banner's center shows the prize card instead of the 10,000 Cardbits token (cardbit-hero-scenes.js reads this).
     if (bannerPrize.image && window.CardbitGiveawayPrize?.src !== bannerPrize.image) {
