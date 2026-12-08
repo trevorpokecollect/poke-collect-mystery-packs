@@ -82,27 +82,73 @@
     '.cbp-tray.is-locked img{filter:grayscale(.85) brightness(.55)}.cbp-tray.is-locked small{color:#FFB65C}',
     ':is(#cardbit-store,body) .cbp-panel button.cbp-buy{margin-top:2px;padding:6px 10px;border:0;border-radius:999px;background:#FFB65C;color:#2a1700;font:800 .72rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
     ':is(#cardbit-store,body) .cbp-panel button.cbp-buy:disabled{opacity:.6;cursor:wait}',
-    '.cbp-pv{display:flex;gap:16px;align-items:center;margin:4px 0 6px;padding:12px;border:1px solid #2b3d42;border-radius:14px;background:#081214}',
-    '.cbp-pv-stage{position:relative;flex:none;width:240px;height:260px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 55%,#12343a,#081214 70%);overflow:hidden}',
+    // My Opening Style (redesigned Dec 7 2026). Tab-only pieces: .cbp-only-fx (Reveal) and .cbp-only-sl (Sleeve).
+    '[data-rw-tab="sleeve"] .cbp-style .cbp-only-fx,[data-rw-tab="reveal"] .cbp-style .cbp-only-sl{display:none!important}',
+    '.cbp-st-head{display:grid;gap:4px;margin:0 0 14px}',
+    '.cbp-st-head h3{margin:0!important;font:800 1.25rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff}',
+    '.cbp-st-head p{margin:0;color:#c9d6d8;font-size:.92rem;line-height:1.4}.cbp-st-head .cbp-st-small{color:#8fa3a8;font-size:.8rem}',
+    '.cbp-st-lock{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(255,182,92,.45);border-radius:14px;background:linear-gradient(135deg,rgba(255,182,92,.16),rgba(255,182,92,.04))}',
+    '.cbp-st-lock>div{display:grid;gap:2px;min-width:0;flex:1}.cbp-st-lock b{font:800 .95rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#FFB65C}.cbp-st-lock span{color:#f3dcc0;font-size:.84rem;line-height:1.35}',
+    ':is(#cardbit-store,body) .cbp-st-lock a.cbp-st-join{flex:none;padding:10px 14px;border-radius:999px;background:#FFB65C;color:#2a1700;font:800 .85rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-decoration:none;white-space:nowrap}',
+    '.cbp-st-join:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '.cbp-pv{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px;align-items:center;margin:0 0 6px;padding:12px;border:1px solid #2b3d42;border-radius:16px;background:#081214}',
+    '.cbp-pv-stage{position:relative;height:310px;display:grid;place-items:center;padding-bottom:58px;border-radius:12px;background:radial-gradient(circle at 50% 42%,#14404a,#081214 72%);overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent}',
+    '.cbp-pv-stage:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
     '.cbp-pv-stage canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none}',
-    '.cbp-pv-card{position:relative;z-index:1;width:112px;aspect-ratio:600/837;border-radius:8px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.5)}',
-    '.cbp-pv-face{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;background:linear-gradient(160deg,#17213B,#0f3138 60%,#17213B);border:2px solid #2EE6F0;border-radius:8px}',
-    '.cbp-pv-face img{width:64px;height:64px;border-radius:50%}.cbp-pv-face b{font:800 .72rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#a5f5ed}',
+    '.cbp-pv-card{position:relative;z-index:1;width:128px;aspect-ratio:600/837;border-radius:9px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.55)}',
+    '.cbp-pv-face{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:8px;background:linear-gradient(160deg,#17213B,#0f3138 60%,#17213B);border:2px solid #2EE6F0;border-radius:9px}',
+    '.cbp-pv-face img{width:72px;height:72px;border-radius:50%}.cbp-pv-face b{font:800 .66rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#a5f5ed}',
     '.cbp-pv-sleeve{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 0)}',
     '.cbp-pv-line{position:absolute;left:-4px;right:-4px;top:0;height:3px;background:#2EE6F0;box-shadow:0 0 12px #2EE6F0;opacity:0}',
     '.cbp-pv-card.is-printing .cbp-pv-sleeve{transition:clip-path .7s linear;clip-path:inset(100% 0 0 0)}',
     '.cbp-pv-card.is-printing .cbp-pv-line{opacity:1;transition:top .7s linear;top:100%}',
     '.cbp-pv-card.is-shown .cbp-pv-line{opacity:0}.cbp-pv-card.is-shown .cbp-pv-sleeve{clip-path:inset(100% 0 0 0)}',
     '.cbp-pv-card.is-shown{animation:cbp-pop .35s ease-out}@keyframes cbp-pop{50%{transform:scale(1.06)}}',
-    '.cbp-pv-side{display:grid;gap:10px;min-width:0}',
-    '.cbp-pv-title{margin:0;font:800 1rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff}',
-    '.cbp-pv-rk{display:flex;flex-wrap:wrap;gap:6px}',
-    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button{padding:6px 10px;border:1px solid #2b3d42;border-radius:999px;background:#0b1719;color:#cfe0e2;font:700 .78rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
-    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button[aria-pressed="true"]{border-color:#2EE6F0;background:#0f3138;color:#fff}',
-    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-play{justify-self:start;padding:10px 16px;border:0;border-radius:10px;background:#2EE6F0;color:#06272b;font:800 .9rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
+    '.cbp-pv-badge{position:absolute;top:10px;left:10px;z-index:3;padding:4px 9px;border-radius:999px;font:800 .7rem/1.2 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;pointer-events:none}',
+    '.cbp-pv-badge.is-on{background:#2EE6F0;color:#06272b}.cbp-pv-badge.is-lock{background:#2a1e0e;color:#FFB65C;border:1px solid rgba(255,182,92,.5)}.cbp-pv-badge.is-try{background:rgba(255,255,255,.1);color:#e8f4f3}',
+    '.cbp-pv-tap{position:absolute;top:12px;right:12px;z-index:3;color:#8fa3a8;font:700 .7rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;pointer-events:none}',
+    '.cbp-pv-cap{position:absolute;left:0;right:0;bottom:0;z-index:3;display:grid;gap:1px;padding:22px 12px 12px;text-align:center;background:linear-gradient(rgba(4,10,12,0),rgba(4,10,12,.94) 45%);pointer-events:none}',
+    '.cbp-pv-kick{color:#8fe9ee;font:800 .62rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}',
+    '.cbp-pv-title{color:#fff;font:800 1.2rem/1.15 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.cbp-pv-sub{color:#b7c6c8;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.cbp-pv-side{display:grid;gap:12px;align-content:center;min-width:0}',
+    '.cbp-pv-steps{margin:0;padding:0 0 0 1.3em;display:grid;gap:4px;color:#c9d6d8;font-size:.86rem;line-height:1.35}.cbp-pv-steps li::marker{color:#2EE6F0;font-weight:800}',
+    '@media (hover:hover) and (pointer:fine){.cbp-pv-tap{display:none}}',
+    '.cbp-pv-label{margin:0 0 6px;color:#cfe0e2;font:800 .85rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif}',
+    '.cbp-pv-rk{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border:1px solid #2b3d42;border-radius:12px;background:#0b1719}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button{min-height:38px;padding:6px 4px;border:0;border-radius:9px;background:transparent;color:#b6c4c5;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button[aria-pressed="true"]{background:#173a40;color:#fff;box-shadow:0 0 0 1px #2EE6F0 inset}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button[data-rk="2"]{color:#7fa9ff}:is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button[data-rk="3"]{color:#c69bff}:is(#cardbit-store,body) .cbp-panel .cbp-pv-rk button[data-rk="4"]{color:#ffad5e}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-pv-play{justify-self:start;min-height:44px;padding:10px 20px;border:0;border-radius:12px;background:#2EE6F0;color:#06272b;font:800 .95rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}',
     '.cbp-pv-rk button:focus-visible,.cbp-pv-play:focus-visible{outline:2px solid #fff;outline-offset:2px}',
-    '.cbp-pv-fine{margin:0;color:#8796a0;font-size:.78rem}',
-    '@media (max-width:560px){.cbp-pv{flex-direction:column;align-items:stretch}.cbp-pv-stage{width:100%;height:250px}}',
+    '.cbp-style .cbp-msg{margin:0;min-height:1.3em;font-weight:700}.cbp-style .cbp-msg:empty{min-height:0}',
+    '.cbp-pv-fine{margin:0;color:#7f9096;font-size:.76rem}',
+    '.cbp-style h4.cbp-st-pick{margin:18px 0 8px;font:800 1rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff}',
+    // Effect tiles
+    '.cbp-style .cbp-fxs{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px}',
+    ':is(#cardbit-store,body) .cbp-panel button.cbp-fxt{position:relative;display:grid;justify-items:center;align-content:start;gap:3px;min-height:122px;padding:12px 6px 10px;border:1px solid #2b3d42;border-radius:14px;background:#0b1719;color:#e8f4f3;cursor:pointer;text-align:center;white-space:normal}',
+    '.cbp-fxt-art{position:relative;display:block;width:58px;height:58px;margin-bottom:4px}',
+    '.cbp-fxt-art i{position:absolute;inset:0;border-radius:50%;opacity:.95}.cbp-fxt-art i.is-none{background:none;border:2px dashed #3a5257}',
+    '.cbp-fxt-art img{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%;background:#0b1719}',
+    '.cbp-fxt-off{position:absolute;inset:0;display:grid;place-items:center;color:#a8b3c7;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif}',
+    '.cbp-fxt b{font:800 .82rem/1.15 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff}',
+    '.cbp-fxt small{font:600 .7rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#93a6aa}',
+    '.cbp-tag{margin-top:3px;padding:2px 7px;border-radius:999px;font:800 .6rem/1.3 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;font-style:normal}',
+    '.cbp-tag.is-on{background:#2EE6F0;color:#06272b}.cbp-tag.is-ult{background:#2a2108;color:#FFC94D;border:1px solid rgba(255,201,77,.45)}',
+    // Sleeve tiles
+    '.cbp-style .cbp-sleeves{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-style button.cbp-sleeve{position:relative;gap:6px;align-content:start;padding:12px 6px 10px}',
+    '.cbp-style .cbp-sleeve b{font:800 .82rem/1.15 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff}',
+    '.cbp-style .cbp-sleeve.is-ult b{color:#FFC94D}',
+    // Locked styles still preview, so they stay in full colour; the perk banner and stage badge say they're locked.
+    ':is(#cardbit-store,body) .cbp-panel .cbp-style button.is-locked{cursor:pointer;opacity:1}.cbp-style .is-locked img{filter:none!important}',
+    // Equipped = the tag; the outline marks what's playing in the preview.
+    ':is(#cardbit-store,body) .cbp-panel .cbp-style button:is(.cbp-fxt,.cbp-sleeve)[aria-pressed="true"]{border-color:#2b3d42;background:#0b1719;box-shadow:none}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-style button.is-pv{border-color:#2EE6F0;background:#0f2a2f;box-shadow:0 0 0 2px #2EE6F0 inset,0 0 18px rgba(46,230,240,.18)}',
+    ':is(#cardbit-store,body) .cbp-panel .cbp-style button:is(.cbp-fxt,.cbp-sleeve):hover:not(.is-pv){border-color:#3d5a60}',
+    '.cbp-fxt:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '@media (max-width:760px){#cardbit-store.cbr .cbp-style .cbp-fxs>.cbp-fxt,#cardbit-store.cbr .cbp-style .cbp-sleeves>.cbp-sleeve{width:100px;white-space:normal}}',
+    '@media (max-width:560px){.cbp-pv{grid-template-columns:1fr;gap:12px;padding:10px}.cbp-pv-stage{height:280px}.cbp-pv-steps{display:none}:is(#cardbit-store,body) .cbp-panel .cbp-pv-play{justify-self:stretch}.cbp-st-lock{flex-wrap:wrap}:is(#cardbit-store,body) .cbp-st-lock a.cbp-st-join{flex:1 1 100%;text-align:center}}',
     // Icon Ring tab (Dec 5 2026). Shown only on the Ring tab; the emote/style panel hides there.
     '[data-rw-tab]:not([data-rw-tab="ring"]) .cbp-rings{display:none}',
     '[data-rw-tab="ring"] .cbp-panel,[data-rw-tab="ring"] :is(.cbr-colors,.cbr-icons,[data-rw-icon-status]){display:none!important}',
@@ -393,58 +439,117 @@
 
   // My Opening Style: sleeve + reveal effect, with a live preview of both. Saves straight to /api/rewards
   // and redraws this part only. Locked choices still preview (preview only, nothing saved).
+  // Redesign (Trevor, Dec 7 2026: "This needs to look better and be easier to understand"): each tab gets its own
+  // heading and one-line explanation, a perk banner up top for non-members, a bigger stage that names what is
+  // playing right on it (and whether it's Equipped, a Preview or Pro Only), a labeled Card Rarity control, and
+  // picture tiles (BitBot face on a ring of the effect's colours, effect name, BitBot name) instead of text pills.
+  // The tile being previewed is outlined; the one saved on the account says Equipped.
   const ELEMENT = { card: 'Card Sparks', gold: 'Gold Coins', holo: 'Holo Prisms', fire: 'Flames', water: 'Splash', grass: 'Leaves', electric: 'Bolts', ice: 'Snowflakes', crystal: 'Crystal Shards', ghost: 'Ghost Wisps', wind: 'Gusts', dragon: 'Dragon Fire', earth: 'Rock Chips', sound: 'Music Notes', toxic: 'Slime Bubbles', bug: 'Pixel Bugs', fighting: 'Impact Stars', steel: 'Hex Bolts', night: 'Moons And Stars', psychic: 'Mind Rings', shadow: 'Shadow Flames', mythic: 'Mythic Stars' };
   const RARITIES = [['Common', 0], ['Rare', 2], ['Epic', 3], ['Legendary', 4]];
   // Still BitBot faces (characters are idle by default; Dec 1 2026).
   const STILL = (id) => '/site/img/pass/emotes/still/' + id + '-hype.svg';
-  const pv = { sleeve: undefined, reveal: undefined, rk: 2, player: null };
+  const pv = { sleeve: undefined, reveal: undefined, rk: 2, player: null, seen: false };
   function stylePanel(panel, st, icons, iconId) {
     let box = panel.querySelector('.cbp-style');
     if (!box) { box = document.createElement('div'); box.className = 'cbp-style'; }
     panel.append(box);
     const p = plan();
     const charOf = (id) => st.characters.find((c) => c.id === id) || null;
+    const fxName = (c) => (c ? ELEMENT[c.element] || c.name : 'No Effect');
+    const faceOf = (id) => icons[id] || STILL(id);
+    const ring = (c) => { const k = (c && c.colors && c.colors.length ? c.colors : ['#2EE6F0', '#2EE6F0', '#fff']); return 'conic-gradient(' + k[0] + ',' + (k[1] || k[0]) + ',' + (k[2] || k[0]) + ',' + k[0] + ')'; };
     // What the preview shows: the last thing picked or previewed, else what's saved.
     if (pv.sleeve === undefined) pv.sleeve = st.sleeve;
     if (pv.reveal === undefined) pv.reveal = st.reveal;
-    box.innerHTML = '<h3 style="margin-top:22px">My Opening Style</h3><p class="cbp-note">' + esc(st.unlocked
-      ? 'Your sleeve covers each card until it prints, and your reveal effect plays behind the card. Only in your own openings, and it never changes what you pull.'
-      : p.name + ' Pro and Ultimate Members Pick a Card Sleeve and Reveal Effect for Their Openings. Ultimate Adds the Gold Legendary Sleeve. Tap Any Style to Preview It.') + '</p>' +
-      '<div class="cbp-pv" aria-label="Opening Preview" role="group"><div class="cbp-pv-stage"><canvas aria-hidden="true"></canvas><div class="cbp-pv-card"><div class="cbp-pv-face"><img alt="" hidden><b>Preview</b></div><img class="cbp-pv-sleeve" alt="" hidden><i class="cbp-pv-line"></i></div></div>' +
-      '<div class="cbp-pv-side"><p class="cbp-pv-title"></p><div class="cbp-pv-rk" role="group" aria-label="Preview Rarity"></div>' +
-      '<button type="button" class="cbp-pv-play">Play Preview</button><p class="cbp-pv-fine">Preview Only. It Spends No Cardbits and Awards No Card.' + (reduce() ? ' Your Device Asks for Reduced Motion, So This Shows a Still and Your Openings Skip the Effect.' : '') + '</p></div></div>' +
-      '<h4>Card Sleeve</h4><div class="cbp-sleeves" role="group" aria-label="Card sleeve"></div>' +
-      '<h4>Reveal Effect</h4><div class="cbp-fxs" role="group" aria-label="Reveal effect"></div><p class="cbp-note cbp-msg" role="status" aria-live="polite"></p>';
+    const autoId = st.autoReveal;
+    const autoChar = autoId ? charOf(autoId) : null;
+    box.innerHTML =
+      '<div class="cbp-st-head">' +
+        '<h3 class="cbp-only-fx">Reveal Effect</h3><h3 class="cbp-only-sl">Card Sleeve</h3>' +
+        '<p class="cbp-only-fx">The Burst That Plays Around Each Card as It Flips in Your Openings. Rarer Cards Get Bigger Bursts.</p>' +
+        '<p class="cbp-only-sl">The Cover on Each Card Before It Prints in Your Openings.</p>' +
+        '<p class="cbp-st-small">Only You See It, and It Never Changes What You Pull.</p>' +
+      '</div>' +
+      (st.unlocked ? '' :
+        '<div class="cbp-st-lock"><div><b>' + esc(p.name) + ' Pro and Ultimate Perk</b><span>Try Every Style Here for Free. Join to Use One in Your Openings.<span class="cbp-only-sl"> Gold Legendary Is Ultimate Only.</span></span></div>' +
+        '<a class="cbp-st-join" href="' + esc(p.path) + '">See ' + esc(p.name) + '</a></div>') +
+      '<div class="cbp-pv" role="group" aria-label="Opening Preview">' +
+        '<div class="cbp-pv-stage" role="button" tabindex="0" aria-label="Replay Preview"><canvas aria-hidden="true"></canvas>' +
+          '<span class="cbp-pv-badge"></span>' +
+          '<div class="cbp-pv-card"><div class="cbp-pv-face"><img alt="" hidden><b>Sample Card</b></div><img class="cbp-pv-sleeve" alt="" hidden><i class="cbp-pv-line"></i></div>' +
+          '<div class="cbp-pv-cap"><small class="cbp-pv-kick">Now Previewing</small><b class="cbp-pv-title"></b><small class="cbp-pv-sub"></small></div>' +
+          '<span class="cbp-pv-tap" aria-hidden="true">Tap to Replay</span>' +
+        '</div>' +
+        '<div class="cbp-pv-side">' +
+          '<ol class="cbp-pv-steps">' +
+            '<li class="cbp-only-fx">Tap an Effect Below to Preview It.</li><li class="cbp-only-sl">Tap a Sleeve Below to Preview It.</li>' +
+            '<li class="cbp-only-fx">Switch the Rarity to See How Big It Gets.</li><li class="cbp-only-sl">Watch It Print Away to Show the Card.</li>' +
+            '<li>' + (st.unlocked ? 'Your Pick Saves Right Away.' : 'Join ' + esc(p.name) + ' Pro to Use It in Your Openings.') + '</li>' +
+          '</ol>' +
+          '<div class="cbp-pv-rkwrap cbp-only-fx"><p class="cbp-pv-label" id="cbp-rk-label">Card Rarity</p><div class="cbp-pv-rk" role="group" aria-labelledby="cbp-rk-label"></div></div>' +
+          '<button type="button" class="cbp-pv-play">Replay Preview</button>' +
+          '<p class="cbp-note cbp-msg" role="status" aria-live="polite"></p>' +
+          '<p class="cbp-pv-fine">Previews Are Free. They Spend No Cardbits and Award No Card.' + (reduce() ? ' Your Device Asks for Reduced Motion, So This Shows a Still and Your Openings Skip the Effect.' : '') + '</p>' +
+        '</div>' +
+      '</div>' +
+      '<h4 class="cbp-st-pick cbp-only-sl">Pick a Sleeve</h4><div class="cbp-sleeves cbp-only-sl" role="group" aria-label="Card Sleeve"></div>' +
+      '<h4 class="cbp-st-pick cbp-only-fx">Pick an Effect</h4><div class="cbp-fxs cbp-only-fx" role="group" aria-label="Reveal Effect"></div>';
     const msg = box.querySelector('.cbp-msg');
     const say = (text, kind) => { msg.textContent = text; msg.className = 'cbp-note cbp-msg' + (kind ? ' is-' + kind : ''); };
-    const lockText = (ult) => ult ? 'The Gold Legendary Sleeve Is for ' + p.name + ' Ultimate Members.' : 'Opening Styles Are for ' + p.name + ' Pro and Ultimate Members.';
+    const lockText = (ult) => ult ? 'Gold Legendary Is for ' + p.name + ' Ultimate Members.' : 'Opening Styles Are for ' + p.name + ' Pro and Ultimate Members.';
 
     // Preview
     const stage = box.querySelector('.cbp-pv-stage');
-    const autoId = st.autoReveal;
     const shownReveal = () => (pv.reveal === 'off' ? null : charOf(pv.reveal || autoId));
+    const sleeveOf = (id) => (id ? st.sleeves.find((s) => s.id === id) || null : null);
     function describe() {
-      const sl = pv.sleeve ? (st.sleeves.find((s) => s.id === pv.sleeve) || {}).name + ' Sleeve' : 'No Sleeve';
+      const tab = (panel.closest('[data-rw-icon-panel]') || {}).dataset;
+      const onSleeve = tab && tab.rwTab === 'sleeve';
       const c = shownReveal();
-      box.querySelector('.cbp-pv-title').textContent = sl + ' · ' + (c ? c.name + ' ' + (ELEMENT[c.element] || '') : 'No Reveal Effect');
+      const s = sleeveOf(pv.sleeve);
+      let title, sub, saved, locked;
+      if (onSleeve) {
+        title = s ? s.name + ' Sleeve' : 'No Sleeve';
+        sub = s ? (s.unlocked ? 'Covers the Card Until It Prints' : s.ultimate ? 'Ultimate Only' : 'Pro and Ultimate') : 'The Card Shows Right Away';
+        saved = st.unlocked && (pv.sleeve || null) === (st.sleeve || null);
+        locked = s ? !s.unlocked : !st.unlocked;
+      } else {
+        title = pv.reveal === null ? 'Match My Icon' : fxName(c);
+        sub = pv.reveal === 'off' ? 'Just the Card, No Burst' : c ? (pv.reveal === null ? c.name + ' · ' + fxName(c) : 'From ' + c.name) : 'Pick a BitBot Icon to Get One';
+        saved = st.unlocked && (pv.reveal === undefined ? null : pv.reveal) === st.reveal;
+        locked = !st.unlocked;
+      }
+      box.querySelector('.cbp-pv-title').textContent = title;
+      box.querySelector('.cbp-pv-sub').textContent = sub;
+      const badge = box.querySelector('.cbp-pv-badge');
+      badge.textContent = saved ? 'Equipped' : locked ? (onSleeve && s && s.ultimate ? 'Ultimate Only' : 'Pro and Ultimate') : 'Not Saved Yet';
+      badge.className = 'cbp-pv-badge ' + (saved ? 'is-on' : locked ? 'is-lock' : 'is-try');
+      // Outline the tile being previewed.
+      box.querySelectorAll('[data-style-key]').forEach((b) => {
+        const k = b.dataset.styleKey;
+        b.classList.toggle('is-pv', k === 'sleeve:' + (pv.sleeve || 'none') || k === 'fx:' + (pv.reveal === null ? 'auto' : pv.reveal));
+      });
     }
     const rkBox = box.querySelector('.cbp-pv-rk');
     for (const [name, rk] of RARITIES) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.setAttribute('aria-pressed', String(pv.rk === rk));
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dataset.rk = String(rk); b.setAttribute('aria-pressed', String(pv.rk === rk));
       b.addEventListener('click', () => { pv.rk = rk; rkBox.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); play(); });
       rkBox.append(b);
     }
     const current = (rest) => {
       const c = shownReveal();
-      const s = pv.sleeve && st.sleeves.find((x) => x.id === pv.sleeve);
-      return { rest, sleeve: s ? s.url : null, reveal: c ? { element: c.element, colors: c.colors || [] } : null, rk: pv.rk, face: icons[c ? c.id : 'latch'] || STILL(c ? c.id : 'latch') };
+      const s = sleeveOf(pv.sleeve);
+      return { rest, sleeve: s ? s.url : null, reveal: c ? { element: c.element, colors: c.colors || [] } : null, rk: pv.rk, face: faceOf(c ? c.id : 'latch') };
     };
     function play() {
+      pv.seen = true;
       describe();
       if (pv.player) pv.player.stop();
       pv.player = previewPlayer(stage, current(false));
     }
     box.querySelector('.cbp-pv-play').addEventListener('click', play);
+    stage.addEventListener('click', play);
+    stage.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } });
 
     async function save(body, okText) {
       say('Saving…', 'wait');
@@ -460,42 +565,64 @@
     }
     const opt = (key, label, inner, lock, pressed, cls) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = cls + (lock ? ' is-locked' : ''); b.dataset.styleKey = key;
-      if (lock) b.setAttribute('aria-disabled', 'true');
       b.setAttribute('aria-pressed', String(pressed)); b.innerHTML = inner;
-      b.setAttribute('aria-label', label + (lock ? ', Locked, Tap to Preview' : pressed ? ', Selected' : ''));
+      b.setAttribute('aria-label', label + (lock ? ', Locked, Tap to Preview' : pressed ? ', Equipped' : ''));
       return b;
     };
-    const pick = (b, lock, apply, body, okText) => b.addEventListener('click', () => {
+    const pick = (b, lock, apply, body, okText, previewText) => b.addEventListener('click', () => {
       apply(); play();
-      if (lock) { say('Preview Only. ' + lock, 'lock'); return; }
-      if (b.getAttribute('aria-pressed') === 'true') { say('Already Selected.', 'ok'); return; }
+      if (lock) { say('Previewing ' + previewText + '. ' + lock, 'lock'); return; }
+      if (b.getAttribute('aria-pressed') === 'true') { say(previewText + ' Is Already Equipped.', 'ok'); return; }
       save(body, okText);
     });
+    const tag = (on, text, cls) => (on ? '<em class="cbp-tag is-on">Equipped</em>' : text ? '<em class="cbp-tag ' + (cls || '') + '">' + esc(text) + '</em>' : '');
+
+    // Sleeves
     const sl = box.querySelector('.cbp-sleeves');
     const noLock = st.unlocked ? '' : lockText(false);
-    const none = opt('sleeve:none', 'Standard', '<span class="cbp-none">None</span><span>Standard</span><small>' + (st.unlocked ? '' : 'Pro and Ultimate') + '</small>', noLock, st.unlocked && !st.sleeve, 'cbp-sleeve');
-    pick(none, noLock, () => { pv.sleeve = null; }, { sleeve: null }, 'Saved. No Sleeve on Your Openings.'); sl.append(none);
+    const noneOn = st.unlocked && !st.sleeve;
+    const none = opt('sleeve:none', 'No Sleeve', '<span class="cbp-none">None</span><b>No Sleeve</b>' + tag(noneOn), noLock, noneOn, 'cbp-sleeve');
+    pick(none, noLock, () => { pv.sleeve = null; }, { sleeve: null }, 'Saved. No Sleeve on Your Openings.', 'No Sleeve'); sl.append(none);
     for (const s of st.sleeves) {
-      const lock = s.unlocked ? '' : lockText(s.ultimate && st.unlocked);
-      const tag = s.unlocked ? (st.sleeve === s.id ? 'Selected' : s.ultimate ? 'Ultimate' : '') : s.ultimate ? 'Ultimate Only' : 'Pro and Ultimate';
-      const b = opt('sleeve:' + s.id, s.name + ' sleeve', '<span class="cbp-sleeve-art"><img alt="" src="' + esc(s.url) + '" loading="lazy">' + (lock ? '<i class="cbp-lock">' + LOCK_SVG + '</i>' : '') + '</span><span>' + esc(s.name) + '</span><small>' + esc(tag) + '</small>', lock, st.sleeve === s.id, 'cbp-sleeve' + (s.ultimate ? ' is-ult' : ''));
-      pick(b, lock, () => { pv.sleeve = s.id; }, { sleeve: s.id }, 'Saved. Your Openings Use the ' + s.name + ' Sleeve.');
+      const lock = s.unlocked ? '' : lockText(s.ultimate);
+      const on = st.sleeve === s.id;
+      const b = opt('sleeve:' + s.id, s.name + ' Sleeve', '<span class="cbp-sleeve-art"><img alt="" src="' + esc(s.url) + '" loading="lazy"></span><b>' + esc(s.name) + '</b>' + tag(on, s.ultimate ? 'Ultimate' : '', 'is-ult'), lock, on, 'cbp-sleeve' + (s.ultimate ? ' is-ult' : ''));
+      pick(b, lock, () => { pv.sleeve = s.id; }, { sleeve: s.id }, 'Saved. Your Openings Use the ' + s.name + ' Sleeve.', 'the ' + s.name + ' Sleeve');
       sl.append(b);
     }
+
+    // Reveal effects
     const fx = box.querySelector('.cbp-fxs');
     const fxLock = st.unlocked ? '' : lockText(false);
-    const autoName = autoId && (charOf(autoId) || {}).name;
-    const auto = opt('fx:auto', 'Match My Icon', 'Match My Icon' + (autoName ? ' (' + esc(autoName) + ')' : ''), fxLock, st.unlocked && st.reveal === null, 'cbp-fx');
-    pick(auto, fxLock, () => { pv.reveal = null; }, { reveal: null }, 'Saved. Your Reveal Effect Matches Your Icon.'); fx.append(auto);
+    const tile = (key, label, art, name, who, on, cls) => opt(key, label, '<span class="cbp-fxt-art">' + art + '</span><b>' + esc(name) + '</b><small>' + esc(who) + '</small>' + tag(on), fxLock, on, 'cbp-fxt' + (cls ? ' ' + cls : ''));
+    const face = (c) => '<i style="background:' + ring(c) + '"></i><img alt="" src="' + esc(faceOf(c.id)) + '" loading="lazy">';
+    const autoOn = st.unlocked && st.reveal === null;
+    const auto = tile('fx:auto', 'Match My Icon' + (autoChar ? ', ' + autoChar.name + ' ' + fxName(autoChar) : ''), autoChar ? face(autoChar) : '<i class="is-none"></i>', 'Match My Icon', autoChar ? autoChar.name : 'Changes With Your Icon', autoOn, 'is-auto');
+    pick(auto, fxLock, () => { pv.reveal = null; }, { reveal: null }, 'Saved. Your Reveal Effect Matches Your Icon.', 'Match My Icon'); fx.append(auto);
     for (const c of st.characters) {
-      const b = opt('fx:' + c.id, c.name + ' ' + (ELEMENT[c.element] || ''), '<img alt="" src="' + esc((icons[c.id] || STILL(c.id))) + '" loading="lazy">' + esc(c.name) + ' · ' + esc(ELEMENT[c.element] || ''), fxLock, st.unlocked && st.reveal === c.id, 'cbp-fx');
-      pick(b, fxLock, () => { pv.reveal = c.id; }, { reveal: c.id }, 'Saved. Your Reveal Effect Is ' + c.name + ' ' + (ELEMENT[c.element] || '') + '.'); fx.append(b);
+      const on = st.unlocked && st.reveal === c.id;
+      const b = tile('fx:' + c.id, fxName(c) + ' From ' + c.name, face(c), fxName(c), c.name, on);
+      pick(b, fxLock, () => { pv.reveal = c.id; }, { reveal: c.id }, 'Saved. Your Reveal Effect Is ' + c.name + ' ' + fxName(c) + '.', c.name + ' ' + fxName(c)); fx.append(b);
     }
-    const off = opt('fx:off', 'Off', 'Off', fxLock, st.unlocked && st.reveal === 'off', 'cbp-fx');
-    pick(off, fxLock, () => { pv.reveal = 'off'; }, { reveal: 'off' }, 'Saved. Reveal Effect Off.'); fx.append(off);
+    const offOn = st.unlocked && st.reveal === 'off';
+    const off = tile('fx:off', 'No Effect', '<i class="is-none"></i><span class="cbp-fxt-off">Off</span>', 'No Effect', 'Just the Card', offOn, 'is-off');
+    pick(off, fxLock, () => { pv.reveal = 'off'; }, { reveal: 'off' }, 'Saved. Reveal Effect Off.', 'No Effect'); fx.append(off);
+
     describe();
     if (pv.player) pv.player.stop();
-    pv.player = previewPlayer(stage, current(true)); // resting state (sleeve on the card); Play Preview or a pick starts it
+    pv.player = previewPlayer(stage, current(true)); // resting state (sleeve on the card); Replay, a tap or a pick starts it
+    // Play once by itself the first time the stage comes into view (opening the Sleeve or Reveal tab), so members
+    // see what it does without hunting for a button. Tab switches also re-label the stage for that tab.
+    box.cbpPlay = play; box.cbpDescribe = describe;
+    if (window.IntersectionObserver && !box.cbpIo) {
+      box.cbpIo = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && !pv.seen && !reduce()) box.cbpPlay(); }, { threshold: 0.5 });
+    }
+    if (box.cbpIo) { box.cbpIo.disconnect(); box.cbpIo.observe(stage); }
+    const sec = panel.closest('[data-rw-icon-panel]');
+    if (sec && window.MutationObserver && !box.cbpMo) {
+      box.cbpMo = new MutationObserver(() => box.cbpDescribe());
+      box.cbpMo.observe(sec, { attributes: true, attributeFilter: ['data-rw-tab'] });
+    }
   }
 
   /* Pack Pass reveal effect engine, shared by the real opening (public/site/js/cardbit-site-decode.js) and the
@@ -627,7 +754,8 @@
     if (face && o.face) { face.src = o.face; face.hidden = false; }
     sleeve.hidden = !o.sleeve; if (o.sleeve) sleeve.src = o.sleeve;
     if (o.rest) return { stop() {} };
-    const L = { cx: W / 2, cy: H / 2, cw: card.offsetWidth, ch: card.offsetHeight, w: W, h: H }, fx = revealFx();
+    // The card sits above the stage caption, so centre the effect on the card itself, not the stage.
+    const L = { cx: card.offsetLeft + card.offsetWidth / 2, cy: card.offsetTop + card.offsetHeight / 2, cw: card.offsetWidth, ch: card.offsetHeight, w: W, h: H }, fx = revealFx();
     if (reduce()) {
       // Still frame: the card face up with the effect a little way in.
       card.classList.add('is-shown'); sleeve.hidden = true;
