@@ -34,7 +34,7 @@
   const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   // Where the lid meets the box in the product art (fraction of its height). The art is made to this line.
-  const LID_LINE = Number(document.currentScript?.dataset.lid || .46);
+  const LID_LINE = Number(document.currentScript?.dataset.lid || .49);
 
   /* ---------- particles (snow, sparks, confetti, glints) ---------- */
   function Fx() {
