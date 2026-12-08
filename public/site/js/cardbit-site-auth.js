@@ -284,7 +284,14 @@
   // is short for, and opts.then runs once the payment is credited, so the pack opens without a second click.
   let afterPaid = null, lastBuyOpts = {};
   // Smallest whole-dollar top-up that covers `need` Cardbits ($10 minimum), in Cardbits (= cents).
-  const coverFor = need => Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil((Number(need) || 0) / 100) * 100));
+  // First purchase (Trevor, Dec 8 2026: next-pack offer after the Welcome Pack, never under $10): the +20% First Top-Up
+  // Bonus counts toward the pack, so $10 (1,200 Cardbits with the bonus) covers a 1,200-Cardbit pack instead of $12.
+  const coverFor = need => {
+    const n = Number(need) || 0;
+    let c = Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(n / 100) * 100));
+    while (c - 100 >= TOPUP_MIN && (c - 100) + bonusFor(c - 100) + firstTopupBonus(c - 100) >= n) c -= 100;
+    return c;
+  };
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
   const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && (!f.endsAt || Date.parse(f.endsAt) > Date.now()) ? f : null; } catch { return null; } };
