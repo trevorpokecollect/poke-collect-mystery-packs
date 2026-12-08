@@ -576,6 +576,9 @@
 #cardbit-store .cbiv-field { display:flex; gap:8px; }
 #cardbit-store .cbiv-field input { flex:1 1 auto; min-width:0; min-height:46px; padding:8px 12px; border:1px solid #2f5358; border-radius:12px; background:#091214; color:#f6faf9; font:700 15px/1 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 #cardbit-store .cbiv-field input:focus-visible { outline:2px solid #00e6e1; outline-offset:1px; }
+#cardbit-store .cbiv-claim { margin-top:14px; border-color:rgba(255,182,92,.5); background:linear-gradient(180deg,rgba(255,182,92,.1),rgba(255,182,92,.03)); }
+#cardbit-store .cbiv-claim label { color:#ffb65c; }
+#cardbit-store .cbiv-claim input { text-transform:uppercase; letter-spacing:.08em; }
 #cardbit-store .cbiv-field .cb-primary { flex:none; min-height:46px; }
 #cardbit-store .cbiv-share { display:flex; gap:8px; flex-wrap:wrap; }
 #cardbit-store .cbiv-share > * { flex:1 1 0; min-height:42px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }

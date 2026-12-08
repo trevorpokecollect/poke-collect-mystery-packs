@@ -1894,6 +1894,8 @@
     try{
       if(base==='latch'&&window.CardbitLatchOpening&&Object.hasOwn(window.CardbitLatchEditions,id)){body='<div class="cb-wrap cb-page" data-latch-demo></div>';title=window.CardbitLatchEditions[id].name+' opening';}
       else if(base==='cardbits' && root.dataset.memberPath && !isDemoShopper()){body=bitsPage();title='My Cardbits';}
+      /* Unknown address (server answered 404): say so right away, no store load needed (nightly check, Dec 7 2026). */
+      else if(root.dataset.notFound==='1'){body='<div class="cb-wrap cb-page">'+empty('Page Not Found','We Couldn’t Find That Page. The Link May Be Mistyped or the Page May Have Moved.','Browse Packs','packs')+'</div>';title='Page Not Found';}
       else if(!state && !isMysteryRoute(path)){body='<div class="cb-wrap cb-page">'+(message?empty('Store Unavailable',message,'','','clock')+btn('retry','Try Again','cb-primary'):'<div class="cb-loading" role="status">'+icon('pack',30)+'Loading Packs…</div>')+'</div>';title='Cardbit';}
       else if(!base){body=home();title='Mystery Packs';}
       else if(base==='welcome' && (window.CardbitWelcome?.isSample || (site() && window.CardbitWelcome))){body=window.CardbitWelcome.page(state);title='Welcome Rewards';}

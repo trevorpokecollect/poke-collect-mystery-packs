@@ -414,3 +414,6 @@
 .cbd-nudge-time i{font-style:normal;font-weight:700}
 .cbd-nudge-sub{display:block;margin-top:2px;opacity:.85}
 @media (max-width:600px){.cbd-nudge-top b{font-size:12.5px}.cbd-nudge-sub{font-size:11px}}
+/* Share Your Hit on Epic/Legendary real pulls (Dec 7 2026) */
+:is(#cardbit-store,html) .cbd-btn.cbd-share-hit{border-color:#ffb65c;color:#ffd9a6;background:rgba(255,182,92,.12)}
+:is(#cardbit-store,html) .cbd-btn.cbd-share-hit:hover{background:rgba(255,182,92,.2)}

@@ -759,7 +759,13 @@
       // Phones: a short label so the extra buttons share one row (Trevor, Dec 5 2026: smaller info, bigger card).
       if (/^View These \d+ in My Vault$/.test(primary.textContent) && matchMedia('(max-width:600px)').matches) { primary.setAttribute('aria-label', primary.textContent); primary.textContent = 'View in My Vault'; }
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
-      if (options.onShare) { const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn'; sh.textContent = 'Share'; on(sh, 'click', () => options.onShare()); acts.append(sh); }
+      if (options.onShare) {
+        // Big pulls (Trevor, Dec 7 2026): an Epic or Legendary hit from a real pack gets a highlighted "Share Your Hit"
+        // (the share image and text carry the collector's invite link).
+        const hit = !sample && Math.max(0, ...cards.map(c => c.rank)) >= 3;
+        const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn' + (hit ? ' cbd-share-hit' : ''); sh.textContent = hit ? 'Share Your Hit' : 'Share';
+        on(sh, 'click', () => options.onShare()); acts.append(sh);
+      }
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn'; again.textContent = 'Watch Again';
       on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; if (skipAllBtn) skipAllBtn.hidden = false; stageInView(); start(); }); acts.append(again);
       if (seqMore) { const all = document.createElement('button'); all.type = 'button'; all.className = 'cbd-btn cbd-skipall'; all.textContent = 'Skip All'; all.setAttribute('aria-label', 'Skip the Rest and See All ' + Number(seq.total) + ' Packs'); on(all, 'click', () => seq.onSkipAll()); acts.insertBefore(all, primary.nextSibling); }

@@ -202,8 +202,9 @@ export async function postTipIfDue(db: Db, env: Env = process.env, now = Date.no
     });
     if (lastTip && now - lastTip.createdAt.getTime() < gapMs) return null;
     // Quiet room: don't stack tips on top of each other.
-    const newest = await tx.siteChatMessage.findFirst({ where: { room: "main", deletedAt: null }, orderBy: { createdAt: "desc" }, select: { customerId: true } });
-    if (!newest || isTipAuthor(newest.customerId)) return null;
+    // Latch's welcomes (badge "bot", Dec 7 2026) count as Latch talking too.
+    const newest = await tx.siteChatMessage.findFirst({ where: { room: "main", deletedAt: null }, orderBy: { createdAt: "desc" }, select: { customerId: true, badge: true } });
+    if (!newest || isTipAuthor(newest.customerId) || newest.badge === TIP_BADGE) return null;
     const tip = nextTip(lastTip ? lastTip.customerId.slice(TIP_PREFIX.length) : null, ctx);
     if (!tip) return null;
     await tx.siteChatMessage.create({

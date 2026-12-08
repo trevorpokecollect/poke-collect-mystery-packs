@@ -57,6 +57,11 @@ startFoundingBackfillClock(db);
 import { startChatTipsClock } from "./play/chat-tips.server";
 startChatTipsClock(db);
 
+// Latch welcomes new collectors (Trevor, Dec 7 2026): names picked since the last welcome are greeted together in the
+// Everyone room, at most every SITE_CHAT_WELCOME_MINUTES (default 2). SITE_CHAT_WELCOME=off disables it.
+import { startChatWelcomeClock } from "./play/chat-welcome.server";
+startChatWelcomeClock(db);
+
 // Cardbits Gift Cards (Trevor, Dec 4 2026): emails scheduled gift cards on their day and retries failed sends every
 // 5 minutes (SITE_GIFT_DELIVERY=off stops it). Paid-now cards are emailed right when the payment settles.
 import { startGiftCardClock } from "./promos/gift-cards.server";
