@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { newSeed } from "./draw";
+import { shareEntriesFor } from "./site-rates.server";
 import { drawWindow, giveawayRegionOk, isSocial, paidEntries, SOCIAL } from "./rules";
 
 export type Tx = Prisma.TransactionClient;
@@ -206,13 +207,14 @@ export async function enterOrBonus(
       }, store);
       return;
     }
-    if (body.intent === "share" && cfg.shareEntries) {
+    const share = shareEntriesFor(store, day, cfg.shareEntries);
+    if (body.intent === "share" && share) {
       await post(tx, {
         day,
         customerId,
         key: "share:" + day + ":" + customerId,
         kind: "share",
-        entries: cfg.shareEntries,
+        entries: share,
       }, store);
       return;
     }

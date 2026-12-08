@@ -10,13 +10,15 @@
 // own shop key, so the site runs its own daily drawing. Entering keeps the Shopify requirements:
 // signed in, subscribed to Cardbit email, and one Whatnot visit. Entries stay closed until staff
 // enable the site's CardbitGiveawayConfig row.
+import { siteRates } from "../../giveaway/site-rates.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
 import { settleFounding } from "../waitlist/waitlist.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { activeRound, lockDesk, post, sha } from "../../giveaway/entries.server";
 import { drawWinners, snapshotHash } from "../../giveaway/draw";
-import { drawWindow, giveawayRegionOk, giveawayTotals, paidEntries, PRIZE, rulesLink, STATES } from "../../giveaway/rules";
+import { drawWindow, giveawayRegionOk, giveawayTotals, paidEntries, rulesLink, STATES } from "../../giveaway/rules";
+import { assignRoundPrize, awardRoundPrize, recentWinners } from "./giveaway-prizes.server";
 
 export const SITE_GIVEAWAY_SHOP = "cardbit-site";
 export const WELCOME = { email: 200, sms: 300 } as const;
@@ -266,6 +268,10 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
         await lockDesk(tx, shop);
         const row = await tx.cardbitGiveawayRound.findUniqueOrThrow({ where: { shop_day: { shop, day: round.day } } });
         if (row.closedAt || row.closesAt > clock()) return false;
+        // Rotating prizes (Dec 8 2026): a round nobody opened the window for still gets its prize frozen before the draw.
+        await assignRoundPrize(tx, round.day);
+        // Official Rules B: one Daily Giveaway win per 30 days.
+        const cooldown = await recentWinners(tx, round.day);
         const events = await tx.cardbitGiveawayEvent.findMany({ where: { shop, day: round.day } });
         const ids = [...new Set(events.filter((e) => !e.voided && (e.kind === "daily" || e.kind === "mail-in")).map((e) => e.customerId))];
         const [people, marketing, customers] = await Promise.all([
@@ -278,7 +284,7 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
         const active = new Set(customers.filter((c) => !c.frozenAt && !c.closedAt && !promoIneligibleEmail(c.email)).map((c) => c.id));
         // Official Rules A3 + B2/B3: everyone must be active, not held and outside the excluded states. Online
         // entries also need the Whatnot visit and email news at the drawing; Mail-In entries need neither.
-        const allowed = people.filter((p) => active.has(p.customerId) && giveawayRegionOk(p.region));
+        const allowed = people.filter((p) => active.has(p.customerId) && giveawayRegionOk(p.region) && !cooldown.has(p.customerId));
         const online = new Set(allowed.filter((p) => p.whatnotAt && subscribed.has(p.customerId)).map((p) => p.customerId));
         const byId = new Map(allowed.map((p) => [p.customerId, p.code]));
         const merged = new Map<string, number>();
@@ -293,12 +299,8 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
         if (!Number.isSafeInteger(total) || total > 2147483647) throw Error("Entry count requires review.");
         const code = drawWinners(tickets, 1, row.seed)[0];
         const winnerId = eligible.find((p) => p.code === code)?.customerId ?? null;
-        if (winnerId)
-          await applyLedger(tx, {
-            customerId: winnerId, delta: PRIZE, kind: "REWARD",
-            idempotencyKey: "giveaway:" + round.day, ref: "giveaway:" + round.day,
-            note: "Daily Giveaway Prize " + round.day + " (" + sha(round.day + "|" + code).slice(0, 12) + ")",
-          });
+        // Cardbits prizes credit the wallet (same ledger key as before); a card moves into the winner's Vault.
+        await awardRoundPrize(tx, round.day, winnerId, sha(round.day + "|" + code).slice(0, 12));
         await tx.cardbitGiveawayRound.update({
           where: { shop_day: { shop, day: round.day } },
           data: {
@@ -315,17 +317,17 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
   return closed;
 }
 
-/** Daily Giveaway entries per 100 paid Cardbits (Trevor, Dec 6 2026: 5x the old 1). Site only; Poke-Collect keeps paidEntries. */
+/** Daily Giveaway entries per 100 paid Cardbits before the Dec 14 2026 drawing (Trevor, Dec 6 2026); 10 from then (siteRates). */
 export const SITE_ENTRIES_PER_100 = 5;
 
-/** Official Rules: 5 entries per 100 paid Cardbits (base top-up only, never the bonus). Inside the credit transaction. */
+/** Official Rules B2: 10 entries per 100 paid Cardbits (5 before the Dec 14 2026 drawing) (base top-up only, never the bonus). Inside the credit transaction. */
 export async function siteFundEntries(tx: Tx, customerId: string, topupId: string, paidBits: number) {
-  const entries = paidEntries(paidBits) * SITE_ENTRIES_PER_100;
-  if (!entries) return;
+  if (!paidEntries(paidBits)) return;
   const shop = SITE_GIVEAWAY_SHOP;
   await lockDesk(tx, shop);
   if (!(await tx.cardbitGiveawayConfig.findUnique({ where: { shop } }))?.enabled) return;
   const { day } = await activeRound(tx, new Date(), shop);
+  const entries = paidEntries(paidBits) * siteRates(day).paidPer100;
   await post(tx, { day, customerId, key: "fund:" + topupId, kind: "purchase", entries }, shop);
 }
 

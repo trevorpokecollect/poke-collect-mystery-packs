@@ -82,6 +82,8 @@ export type EmailData = {
   /** Welcome Pack cards still held while the account is idle: sold back automatically on `deadline` unless the member signs in. */
   /** images: same order as cards (the customer's own card pictures, shown big at the top). */
   welcome_expiring: { cards: string[]; deadline: string; days: number; images?: (string | null)[] };
+  /** Daily Giveaway win (Dec 8 2026 rotating prizes): a card in the Vault, or Cardbits credited. */
+  giveaway_won: { day: string; kind: "card" | "bits"; title: string; image?: string | null; bits?: number | null; substitute?: boolean };
   /** F6: referral reward paid (both sides). */
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
   /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
@@ -711,6 +713,36 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "Only free Welcome Pack cards are sold back this way. Cards from packs you paid for stay in your vault.",
         }),
         text: `${intro}\n\n${d.cards.map((t) => `- ${t}`).join("\n")}\n\nYour vault: ${base}/vault${tf}`,
+      };
+    }
+    case "giveaway_won": {
+      const d = data as EmailData["giveaway_won"];
+      const card = d.kind === "card" && !d.substitute;
+      const prize = card ? d.title : bits(d.bits ?? 0);
+      const intro = card
+        ? `You won the ${d.day} Daily Giveaway. ${d.title} is already in your Vault. Ship it home free, keep it there, or sell it back for Cardbits.`
+        : d.substitute
+          ? `You won the ${d.day} Daily Giveaway. The prize card couldn't be delivered, so under the Official Rules we added ${bits(d.bits ?? 0)} (its full value) to your balance.`
+          : `You won the ${d.day} Daily Giveaway. We added ${bits(d.bits ?? 0)} to your balance.`;
+      const preheader = `You won ${prize}.`;
+      return {
+        subject: `You Won The Daily Giveaway: ${prize}`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          ...(card && d.image
+            ? { showcase: [{ image: d.image, title: d.title, href: `${base}/vault` }] }
+            : { hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/vault`) }),
+          kicker: "Daily Giveaway Winner",
+          heading: `You Won ${prize}`,
+          intro: esc(intro),
+          body: card ? small("Giveaway prize cards ship free. Request shipping from My Vault; we pack and send within 48 hours.") : "",
+          cta: card ? { label: "Ship My Prize", href: `${base}/vault` } : { label: "Open A Pack", href: `${base}/packs` },
+          cta2: { label: "Today's Giveaway", href: `${base}/?giveaway=open` },
+          footnote: "No purchase necessary to enter or win. See the Official Rules at cardbit.com/official-rules.",
+        }),
+        text: `${intro}\n\n${card ? `Ship it free from My Vault: ${base}/vault\n` : ""}Official Rules: ${base}/official-rules${tf}`,
       };
     }
     case "referral_paid": {

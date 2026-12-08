@@ -223,6 +223,79 @@
       return u.origin === 'https://cardbit.com' && !u.username && !u.password && u.pathname !== '/' ? u.href : '';
     } catch { return ''; }
   }
+  /* SITE */ // Rotating Daily Giveaway prize (Dec 8 2026): today's prize floats in front of the Cardbit digital sky, the
+  // way Poke-Collect's giveaway shows it. The picture is cropped to the product (empty photo border trimmed) when the
+  // browser can read it; card art from another site is shown as it is. Paused while the window is closed or hidden;
+  // reduced motion draws one still frame.
+  const stage = (() => {
+    const host = el('stage'), sky = el('stage-sky'), pic = el('stage-img');
+    if (!host || !sky || !pic) return { show() {}, stop() {} };
+    const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const trims = new Map(); let raf = 0, src = '', T = 0, last = 0, W = 0, H = 0; const st = {};
+    const g = sky.getContext('2d');
+    function trim(url) {
+      if (trims.has(url)) return Promise.resolve(trims.get(url));
+      return new Promise(done => {
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => {
+          let out = null;
+          try {
+            const n = 96, c = document.createElement('canvas'); c.width = n; c.height = n; const x = c.getContext('2d', { willReadFrequently: true });
+            x.drawImage(im, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data;
+            const at = (i, j) => (j * n + i) * 4, bg = [0, 1, 2].map(k => d[k]), bgA = d[3];
+            const far = (o) => d[o + 3] > 24 && (bgA < 24 || Math.abs(d[o] - bg[0]) + Math.abs(d[o + 1] - bg[1]) + Math.abs(d[o + 2] - bg[2]) > 54);
+            let x0 = n, y0 = n, x1 = -1, y1 = -1;
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (far(at(i, j))) { if (i < x0) x0 = i; if (j < y0) y0 = j; if (i > x1) x1 = i; if (j > y1) y1 = j; }
+            if (x1 > x0 && y1 > y0 && (x1 - x0 + 1) * (y1 - y0 + 1) < n * n * .9) {
+              const sx = Math.floor(x0 / n * im.naturalWidth), sy = Math.floor(y0 / n * im.naturalHeight);
+              const sw = Math.ceil((x1 - x0 + 1) / n * im.naturalWidth), sh = Math.ceil((y1 - y0 + 1) / n * im.naturalHeight);
+              const big = document.createElement('canvas'); big.width = sw; big.height = sh; big.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+              out = big.toDataURL('image/webp', .92);
+            }
+          } catch { out = null; } // another site's picture: the canvas can't read it, so it shows uncropped
+          trims.set(url, out); done(out);
+        };
+        im.onerror = () => { trims.set(url, null); done(null); };
+        im.src = url;
+      });
+    }
+    function size() { const b = host.getBoundingClientRect(), r = Math.min(2, window.devicePixelRatio || 1); W = b.width; H = b.height; sky.width = Math.max(1, Math.round(W * r)); sky.height = Math.max(1, Math.round(H * r)); g.setTransform(r, 0, 0, r, 0, 0); }
+    function draw(now) {
+      if (!W) size(); if (!W) return;
+      const cx = W / 2, cy = H * .46; let ok = false;
+      const S = window.CardbitStage;
+      g.clearRect(0, 0, W, H);
+      if (S?.backdrop) { try { ok = S.backdrop(g, now, { Wd: W, Ht: H, cx, cy, platY: H * .86, color: '#45e3ec', energy: .38 + .14 * Math.sin(T * 1.1), floor: 'soft', res: 420, reduced: reduce(), state: st }); } catch { ok = false; } }
+      if (!ok) { const bg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .75); bg.addColorStop(0, 'rgba(69,227,236,.28)'); bg.addColorStop(.55, 'rgba(18,48,56,.9)'); bg.addColorStop(1, '#081316'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        g.strokeStyle = 'rgba(69,227,236,.12)'; g.lineWidth = 1; for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(cx + i * W * .04, H * .72); g.lineTo(cx + i * W * .16, H); g.stroke(); } }
+      const r = Math.min(W, H) * (.5 + .04 * Math.sin(T * 1.6)), gl = g.createRadialGradient(cx, cy, 0, cx, cy, r); gl.addColorStop(0, 'rgba(69,227,236,.30)'); gl.addColorStop(1, 'rgba(69,227,236,0)');
+      g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(cx - r, cy - r, r * 2, r * 2); g.restore();
+    }
+    function frame(now) { raf = 0; if (!dialog.open || document.hidden || host.hidden) return; const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; T += dt; draw(now); if (!reduce()) raf = requestAnimationFrame(frame); }
+    function run() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+    window.addEventListener('resize', () => { if (!host.hidden) { W = 0; run(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !host.hidden && dialog.open) run(); });
+    return {
+      show(url, card) {
+        host.hidden = !url; host.dataset.kind = card ? 'card' : 'bits';
+        if (!url) return;
+        if (url !== src) { src = url; pic.src = url; if (card) void trim(url).then(c => { if (c && src === url) pic.src = c; }); }
+        W = 0; if (dialog.open) run();
+      },
+      stop() { if (raf) cancelAnimationFrame(raf); raf = 0; },
+    };
+  })();
+  function renderPrize() {
+    if (!el('card-prize') || !el('amount')) return; // older dialog markup (Shopify theme copy)
+    const p = siteMode ? view?.prizeInfo : null, card = p?.kind === 'card';
+    el('card-prize').hidden = !card; el('amount').hidden = card;
+    el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
+    if (card) { el('prize-title').textContent = p.title || ''; el('prize-sub').textContent = p.subtitle || ''; }
+    else if (p?.bits) el('prize').textContent = count(p.bits);
+    stage.show(card ? p.image : p ? emblem : '', card);
+    if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
+  }
+  const emblem = '/site/assets/cardbit-bits-card-emblem.png';
   function render() {
     const promotion = onHome();
     document.documentElement.toggleAttribute('data-cardbit-daily-promotion', promotion);
@@ -240,6 +313,7 @@
     dialog.dataset.cbgStage = key === 'signin' ? '1' : key === 'email' ? '2' : already ? 'done' : '3'; // How to Enter strip (Dec 6 2026)
     el('preview').hidden = !sample; el('sample-note').hidden = !sample;
     el('prize').textContent = count(view?.prize || 10000);
+    renderPrize();
     el('total').textContent = valid && view.signedIn ? count(view.total) : '—';
     clock();
     el('intro').textContent = intros[key] || (already ? t.joined_note : view.whatnotDone ? t.daily_intro : t.first_visit);
@@ -266,7 +340,7 @@
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
       instagram:view?.claimed?.includes('instagram'), share:Boolean(view?.byKind?.share) };
-    const rates = { whatnot:100, facebook:50, instagram:50, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:5 }; // 5 entries per 100 paid Cardbits (Trevor, Dec 6 2026)
+    const rates = { whatnot:100, facebook:50, instagram:50, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:integer(view?.purchaseEntries) ? view.purchaseEntries : 5 }; // entries per 100 paid Cardbits: 10 from the Dec 14 2026 drawing (Trevor, Dec 8 2026), the server sends the period's rate
     cards.forEach(card => {
       const method = card.dataset.cbgMethod, completed = Boolean(done[method]);
       card.toggleAttribute('data-complete', completed);
@@ -286,7 +360,7 @@
     const list = winners.querySelector('ul'); list.replaceChildren();
     results.forEach(result => {
       const li = document.createElement('li');
-      li.textContent = result.day + ' · ' + (result.yours ? t.won : t.awarded);
+      li.textContent = result.day + ' · ' + (result.prize?.title ? result.prize.title + ' · ' : '') + (result.yours ? t.won : t.awarded);
       list.appendChild(li);
     });
   }
@@ -363,7 +437,7 @@
         extraButton.textContent = t.copy; extraButton.dataset.action = 'copy';
       } else if (!sample) detail = t.no_ref;
     } else if (kind === 'purchase') {
-      heading = t.purchase; detail = t.buy_info;
+      heading = t.purchase; { const n = integer(view?.purchaseEntries) ? view.purchaseEntries : 5; detail = t.buy_info.replace('{n}', count(n)).replace('{ex}', count(n * 10)); }
       extraLink.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/cardbits' : root + '?cb=cardbits'; extraLink.textContent = t.view_topups; extraLink.hidden = false;
     } else {
       heading = t.share_title; detail = sample ? t.share_sample : t.share_alt;
@@ -460,7 +534,7 @@
     timer = window.setInterval(tick,1000);
   }
   dialog.addEventListener('close', () => {
-    clearInterval(timer); render();
+    clearInterval(timer); stage.stop(); render();
     const button = opener?.isConnected && !opener.closest('[hidden]') ? opener : document.querySelector('[data-giveaway-open]');
     if (button && onHome()) button.focus({preventScroll:true});
   });
@@ -472,7 +546,23 @@
     dismissedDay = view?.day || drawDay(); writeSession(storageKey + ':dismiss',dismissedDay);
     render(); document.querySelector('#cardbit-store [data-giveaway-open]')?.focus({preventScroll:true});
   });
+  /* SITE */ // Home banner: name today's card prize (Cardbits days keep the banner's own count-up).
+  let bannerPrize = null, bannerAt = 0;
+  async function bannerHeads() {
+    const heads = document.querySelectorAll('[data-giveaway-prize-head]');
+    if (!siteMode || !heads.length) return;
+    if (Date.now() - bannerAt > 300000) {
+      bannerAt = Date.now();
+      try { const r = await fetch(endpoint + '?view=prompt', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); bannerPrize = r.ok ? (await r.json()).prizeInfo || null : null; } catch { bannerPrize = null; }
+    }
+    if (bannerPrize?.kind !== 'card' || !bannerPrize.title) return;
+    document.querySelectorAll('[data-giveaway-prize-head]').forEach(h => {
+      if (h.dataset.prize === bannerPrize.title) return;
+      h.dataset.prize = bannerPrize.title; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: bannerPrize.title }));
+    });
+  }
   function routeChanged() {
+    void bannerHeads();
     const home = onHome();
     if (!home && dialog.open) dialog.close();
     const requested = onlySample || new URLSearchParams(location.search).get('giveaway') === 'open';

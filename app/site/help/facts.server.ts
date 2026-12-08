@@ -1,6 +1,8 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { SITE_GIVEAWAY_SHOP, rotatingFrom, shareEntriesFor, siteRates } from "../../giveaway/site-rates.server";
+import { drawWindow } from "../../giveaway/rules";
 import { firstShipOn } from "../promos/first-ship.server";
 import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
@@ -185,6 +187,12 @@ export function siteFacts(plansOpen: boolean): string {
     `- When a Cardbit shipment arrives, the customer can send one photo showing cards from that shipment and get ${n(MAILDAY_BITS)} promotional Bonus Cardbits, once per shipment, for shipments delivered in the last ${MAILDAY_DAYS} days.`,
     "- How to send it: email the photo to Support@cardbit.com from the email on their Cardbit account (subject Mail Day Photo), or post it on Instagram or Facebook tagging @cardbitshop and message Cardbit their Cardbit username. Including the packing slip in the photo helps.",
     "- Staff match the photo to a delivered shipment by hand and add the Cardbits, usually within 2 business days. Latch can't see or speed up Mail Day rewards. Sending a photo lets Cardbit share it on its website and social media with the customer's username. The reward is for the photo only and never tied to a review. Bonus Cardbits have no cash value.",
+    "",
+    // Daily Giveaway (rotating prizes + entry rates, Trevor Dec 8 2026). Rates come from app/giveaway/site-rates.server.ts.
+    "## Daily Giveaway (Giveaway button / home banner; Official Rules Part B)",
+    `- One winner is drawn every day at 8 PM Central. From the ${rotatingFrom()} drawing the prize changes every day: usually a real card (it goes straight to the winner's My Vault and ships free, even with other cards in the same shipment), sometimes Cardbits; with nothing set it's 10,000 Cardbits. Upcoming prizes are listed in the Prize Schedule at cardbit.com/official-rules#prize-schedule. Never quote a card's dollar value outside the Official Rules.`,
+    `- Entries for today's drawing: 1 free daily entry (email news + text alerts on, Whatnot visit once), share once a day ${shareEntriesFor(SITE_GIVEAWAY_SHOP, drawWindow(new Date()).day, 100)}, Facebook 50 and Instagram 50 once per account, and buying Cardbits is the biggest way in: ${siteRates(drawWindow(new Date()).day).paidPer100} entries per 100 purchased Cardbits (bonus Cardbits, prizes and buybacks earn none). No purchase necessary: one mail-in postcard per Entry Period is worth ${siteRates(drawWindow(new Date()).day).mailIn} entries (Official Rules B3).`,
+    "- A winner can't win the Daily Giveaway again for 30 days. Winners get a bell notice and an email.",
     "",
     // Holiday events (Trevor, Dec 4 2026). Amounts come from app/site/promos/holiday.server.ts (Standard level).
     "## Holiday Event, Dec 7-25 2026 (cardbit.com/holiday; footer Rewards > Holiday Event)",

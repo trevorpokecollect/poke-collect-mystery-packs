@@ -730,8 +730,8 @@
         '<p>Join Whatnot With Poke-Collect\'s $25 Invite, Buy Anything From Poke-Collect\'s Whatnot Shop, Then Claim Your Bonus Here.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="'+esc(root.dataset.whatnotBonus)+'">Claim Your Bonus'+icon('arrow',17)+'</a></div>'+
         '<p class="cbh-fine">New Whatnot Buyers. One Per Account. 18+. Staff Confirm Each Order.</p></div>'}] : []),
-      {name:'Daily 10,000 Cardbits Giveaway', kind:'giveaway', html:
-        '<div class="cbh-copy"><p class="cbh-kicker">Daily Giveaway</p><h2>Win <span class="cbh-bits">'+(asset('brand-emblem.png') ? '<img src="'+esc(asset('brand-emblem.png'))+'" alt="" width="22" height="26">' : '')+'<span class="cbh-count" data-count-to="10000">10,000</span></span> Cardbits</h2>'+
+      {name:'Daily Giveaway', kind:'giveaway', html:
+        '<div class="cbh-copy"><p class="cbh-kicker">Daily Giveaway</p><h2 data-giveaway-prize-head>Win <span class="cbh-bits">'+(asset('brand-emblem.png') ? '<img src="'+esc(asset('brand-emblem.png'))+'" alt="" width="22" height="26">' : '')+'<span class="cbh-count" data-count-to="10000">10,000</span></span> Cardbits</h2>'+
         '<p class="cbh-clock">Next Draw In <b data-draw-clock>--:--:--</b></p><div class="cb-actions">'+giveawayButton+'</div>'+
         '<p class="cbh-fine">No Purchase Necessary. <a href="/official-rules">Official Rules</a>.</p></div>'},
       {name:'Levels and Rewards', kind:'levels', html:

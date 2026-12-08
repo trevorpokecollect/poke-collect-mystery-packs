@@ -265,6 +265,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     status: c.ownerId === customer.id ? (c.status === "VAULTED" ? "held" : c.status === "SHIP_LOCKED" ? "shipping" : c.status === "SHIPPED" ? "shipped" : "returned") : "returned",
     openingId: c.openingId,
     position: c.position,
+    giveawayPrize: c.acquiredVia === "giveaway", // Daily Giveaway prize: ships free (Dec 8 2026)
     shipRequestId: shipmentOf.get(c.id) ?? null,
     at: c.updatedAt.toISOString(),
     acquiredAt: c.updatedAt.toISOString(),

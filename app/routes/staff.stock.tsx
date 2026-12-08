@@ -14,7 +14,7 @@ import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
 import { SubscriptionError, compPasses, endCompPass, grantCompPass } from "../site/play/subscriptions.server";
 import { FAVICON_TAGS } from "../site/core/favicon";
 
-const STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED"];
+const STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"];
 const resolve = (r: Request) => currentStaffCandidate(prisma, r);
 const loc = (slot: number | null, pocket: number | null) => {
   if (slot == null) return "Unfiled";

@@ -61,11 +61,11 @@ export function policiesPage(): string {
 }
 
 /** `spinPrizes` is Official Rules C4 drawn from the live Daily Spin prize table (rewards/spin-rules.server.ts). */
-export function officialRulesPage(spinPrizes = ""): string | null {
+export function officialRulesPage(spinPrizes = "", giveaway: { effective: string; schedule: string } | null = null): string | null {
   if (!officialRules) return null;
   // Site header and footer around the Policies page's legal type, so the rules read like the approved legal pages.
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}
-<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${officialRules.replace("<!--spin-prizes-->", spinPrizes)}</div></main></div>
+<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${officialRules.replace("<!--spin-prizes-->", spinPrizes).replace("<!--PRIZE_SCHEDULE-->", giveaway?.schedule ?? "").replaceAll("[EFFECTIVE DATE]", giveaway?.effective ?? "the date posted on this page")}</div></main></div>
 ${siteFooter()}</div>${walletScript}`;
   return page("Official Rules", "Official Rules for Cardbit's Daily Giveaway, Daily Spinner and Weekly Leaderboard.", body, [...STYLES, "cardbit-policy-page.css"], "/official-rules");
 }

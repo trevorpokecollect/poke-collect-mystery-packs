@@ -31,7 +31,7 @@ export type Social = keyof typeof SOCIAL;
 export const isSocial = (name: unknown): name is Social =>
   typeof name === "string" && Object.hasOwn(SOCIAL, name);
 
-function dayOffset(day: string, offset: number) {
+export function dayOffset(day: string, offset: number) {
   const value = new Date(day + "T12:00:00Z");
   value.setUTCDate(value.getUTCDate() + offset);
   return value.toISOString().slice(0, 10);

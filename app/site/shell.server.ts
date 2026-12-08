@@ -15,6 +15,8 @@ import { topupMaxBits } from "./core/ledger.server";
 import manifest from "./assets-manifest.json";
 import { fastUrl } from "./fast-assets";
 import howItWorks from "./partials/how-it-works.html?raw";
+import { siteRates } from "../giveaway/site-rates.server";
+import { drawWindow } from "../giveaway/rules";
 import giveaway from "./partials/giveaway.html?raw";
 import siteStoreSource from "../../public/site/js/cardbit-site-store.js?raw";
 import siteCssSource from "../../public/site/css/cardbit-site.css?raw";
@@ -469,7 +471,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady())))}
+    ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady()))).replaceAll("{{GIVEAWAY_PAID_RATE}}", String(siteRates(drawWindow(new Date()).day).paidPer100))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;
