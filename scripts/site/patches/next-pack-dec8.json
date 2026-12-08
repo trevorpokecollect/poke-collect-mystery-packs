@@ -1,0 +1,12 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "  function nextOpening(p){\n    const live=known(state?.packs,p?.id);\n    if(!live||!(Number(live.remaining)>0))return {};\n    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id))};\n  }\n",
+   "  function nextOpening(p,o){\n    const live=known(state?.packs,p?.id);\n    const fb=firstBuyPack(p,o);\n    if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};\n    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id)),...(fb?{firstBuy:fb}:{})};\n  }\n  /* SITE: next-pack offer after the free Welcome Pack (Trevor, Dec 8 2026: \"sell the next pack right after the free one\",\n     no purchase under $10). Only for collectors who have never bought Cardbits. Suggests one in-stock pack that $10 plus\n     the +20% First Top-Up Bonus covers (1,000-1,200 Cardbits): the pack they just got if it fits, else the priciest that\n     fits. The button is the normal purchase review, which becomes Buy & Open when the balance is short. */\n  function firstBuyPack(p,o){\n    if(!site()||!o?.welcome)return null;\n    const acct=state?.account; if(!acct||acct.firstPack?.status!=='on_buy')return null;\n    const ok=x=>x&&Number(x.remaining)>0&&Number(x.priceBits)>=1000&&Number(x.priceBits)<=1200;\n    const same=known(state?.packs,p?.id);\n    const pick=ok(same)?same:(state?.packs||[]).filter(ok).sort((a,b)=>Number(b.priceBits)-Number(a.priceBits))[0];\n    if(!pick)return null;\n    return {id:pick.id,title:packTitle(pick),image:wrapper(pick),priceBits:Number(pick.priceBits),same:pick===same,onBuy:()=>review('open',pick.id)};\n  }\n"
+  ],
+  [
+   "/* SITE */ ...(site()?nextOpening(p):{})});",
+   "/* SITE */ ...(site()?nextOpening(p,o):{})});"
+  ]
+ ]
+}

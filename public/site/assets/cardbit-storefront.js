@@ -1970,7 +1970,7 @@
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
           onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
-          /* SITE */ ...(site()?nextOpening(p):{})});
+          /* SITE */ ...(site()?nextOpening(p,o):{})});
         destroyOpening=()=>active?.destroy?.();
         /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
@@ -1978,10 +1978,24 @@
   }
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
   // anything is spent); Another Demo Opening is free and awards nothing. Both are hidden once the edition sells out.
-  function nextOpening(p){
+  function nextOpening(p,o){
     const live=known(state?.packs,p?.id);
-    if(!live||!(Number(live.remaining)>0))return {};
-    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id))};
+    const fb=firstBuyPack(p,o);
+    if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};
+    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id)),...(fb?{firstBuy:fb}:{})};
+  }
+  /* SITE: next-pack offer after the free Welcome Pack (Trevor, Dec 8 2026: "sell the next pack right after the free one",
+     no purchase under $10). Only for collectors who have never bought Cardbits. Suggests one in-stock pack that $10 plus
+     the +20% First Top-Up Bonus covers (1,000-1,200 Cardbits): the pack they just got if it fits, else the priciest that
+     fits. The button is the normal purchase review, which becomes Buy & Open when the balance is short. */
+  function firstBuyPack(p,o){
+    if(!site()||!o?.welcome)return null;
+    const acct=state?.account; if(!acct||acct.firstPack?.status!=='on_buy')return null;
+    const ok=x=>x&&Number(x.remaining)>0&&Number(x.priceBits)>=1000&&Number(x.priceBits)<=1200;
+    const same=known(state?.packs,p?.id);
+    const pick=ok(same)?same:(state?.packs||[]).filter(ok).sort((a,b)=>Number(b.priceBits)-Number(a.priceBits))[0];
+    if(!pick)return null;
+    return {id:pick.id,title:packTitle(pick),image:wrapper(pick),priceBits:Number(pick.priceBits),same:pick===same,onBuy:()=>review('open',pick.id)};
   }
   // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back
   // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.
