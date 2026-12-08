@@ -375,10 +375,14 @@
   function renderInvite(sec, note) {
     const v = invite;
     const usd = '$' + fmt(v.minTopupBits / 100);
+    // Dec 7 2026 (Trevor): the friend gets +20% extra on a first top-up of $20+ (max 1,000), on top of the First
+    // Top-Up Bonus everyone gets, so "+40%"; the inviter gets 1,000 after the hold.
+    const fpct = Number(v.friendPct) || 0, total = fpct + (Number(v.firstTopupPct) || 0);
+    const friendGift = fpct ? '+' + total + '%' : fmt(v.bits);
     const steps = [
-      ['Share Your Link', 'Send it to a friend who’d love opening real packs.'],
-      ['They Join and Top Up', 'Your friend signs up with your link and makes a first top-up of ' + usd + ' or more.'],
-      ['You Both Get ' + fmt(v.bits), 'After the ' + v.holdDays + '-day hold clears, ' + fmt(v.bits) + ' Bonus Cardbits land in both balances.'],
+      ['Share Your Link', 'Send it to a friend, or tap Share on any pull. Your link is built into the share.'],
+      ['They Join and Top Up ' + usd + '+', fpct ? 'They sign up with your link and get +' + total + '% Bonus Cardbits on a first top-up of ' + usd + ' or more, right away.' : 'Your friend signs up with your link and makes a first top-up of ' + usd + ' or more.'],
+      ['You Get ' + fmt(v.bits), 'After the ' + v.holdDays + '-day hold clears, ' + fmt(v.bits) + ' Bonus Cardbits land in your balance.'],
     ];
     const badge = (id, label) => {
       const m = inviteBadge(id);
@@ -388,10 +392,18 @@
         '<div><b>' + esc(m.badge || label) + '</b><span>' + esc(m.detail) + '</span><span class="cbiv-brw">' + [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ') + '</span></div>' + st + '</li>';
     };
     const badges = badge('referral-1', 'Recruiter') + badge('referral-5', 'Ambassador');
-    const msg = 'Open real Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
+    const msg = fpct
+      ? 'Open real Pokémon card packs on Cardbit. Sign up with my link and get ' + friendGift + ' Bonus Cardbits on your first top-up of ' + usd + '+: ' + v.link
+      : 'Open real Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
+    let by = '';
+    if (v.invitedBy) {
+      if (v.invitedTerms === 1) by = v.invitedBy === 'PAID' ? 'Your Referral Bonus Was Paid.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Your Bonus Pays After Your First $10+ Top-Up Clears the Hold.';
+      else by = v.friendBonusBits > 0 ? 'Your Invite Bonus of ' + fmt(v.friendBonusBits) + ' Cardbits Came With Your First Top-Up.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Top Up ' + usd + ' or More to Get ' + friendGift + ' on Your First Top-Up.';
+    }
     sec.innerHTML = '<div class="cbiv-hero"><img class="cbiv-art" src="/site/img/badges/referral-1.webp" alt="" width="104" height="104" decoding="async">' +
-      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits) + '</h2>' +
-      '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p></div></div>' +
+      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">Give ' + friendGift + ', Get ' + fmt(v.bits) + '</h2>' +
+      (fpct ? '<p>Your friend gets <b>' + friendGift + ' Bonus Cardbits</b> on a first top-up of ' + usd + ' or more, and you get <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p>'
+        : '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p>') + '</div></div>' +
       '<div class="cbiv-link"><label for="cbms-link">Your Invite Link</label><div class="cbiv-field"><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
       '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
       '<div class="cbiv-share">' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') +
@@ -401,11 +413,11 @@
       '<div class="cbiv-stats" role="list">' +
       '<div role="listitem"><b>' + fmt(v.joined ?? (v.paid + v.waiting)) + '</b><span>Friends Joined</span></div>' +
       '<div role="listitem"><b>' + fmt(v.waiting) + '</b><span>In the Hold</span></div>' +
-      '<div role="listitem" class="is-paid"><b>' + fmt(v.paid * v.bits) + '</b><span>Cardbits Earned</span></div></div>' +
+      '<div role="listitem" class="is-paid"><b>' + fmt(v.earnedBits ?? v.paid * v.bits) + '</b><span>Cardbits Earned</span></div></div>' +
       '<h3 class="cbiv-h">How It Works</h3><ol class="cbiv-steps">' + steps.map((x, i) => '<li><span class="cbiv-num" aria-hidden="true">' + (i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></li>').join('') + '</ol>' +
       (badges ? '<h3 class="cbiv-h">Invite Badges</h3><ul class="cbiv-badges">' + badges + '</ul>' : '') +
-      (v.invitedBy ? '<p class="cbiv-by">You Joined With a Friend’s Link. ' + (v.invitedBy === 'PAID' ? 'Your ' + fmt(v.bits) + ' Bonus Cardbits Were Paid.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Your Bonus Pays After Your First ' + usd + '+ Top-Up Clears the Hold.') + '</p>' : '') +
-      '<p class="cbiv-fine">One bonus per friend. Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
+      (by ? '<p class="cbiv-by">You Joined With a Friend’s Link. ' + by + '</p>' : '') +
+      '<p class="cbiv-fine">One bonus per friend. ' + (fpct ? 'Your friend’s extra +' + fpct + '% is up to ' + fmt(v.friendCapBits) + ' Bonus Cardbits' + (total > fpct ? ', on top of the +' + (total - fpct) + '% First Top-Up Bonus every new buyer gets' : '') + '. ' : '') + 'Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
   }
   async function mountInvite(after) {
     try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; invite = await r.json(); } catch (e) { return false; }
@@ -420,7 +432,9 @@
       if (e.target.closest('[data-invite-copy]')) {
         try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; const b = e.target.closest('[data-invite-copy]'); b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = 'Copy Link'; }, 2000); } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
       } else if (e.target.closest('[data-invite-share]')) {
-        try { await navigator.share({ title: 'Cardbit', text: 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:', url: v.link }); } catch (err) { /* closed */ }
+        const fp = Number(v.friendPct) || 0, tot = fp + (Number(v.firstTopupPct) || 0);
+        const text = fp ? 'Open real Pokémon card packs on Cardbit. Sign up with my link and get +' + tot + '% Bonus Cardbits on your first top-up of $' + fmt(v.minTopupBits / 100) + '+:' : 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:';
+        try { await navigator.share({ title: 'Cardbit', text, url: v.link }); } catch (err) { /* closed */ }
       }
     });
     sec.querySelector('#cbms-link')?.addEventListener('focus', ev => ev.target.select());

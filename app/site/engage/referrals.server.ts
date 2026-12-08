@@ -11,14 +11,38 @@
 // - Dec 4 2026 (Trevor: resist multi-account abuse): no bonus when the friend and the inviter share a connection
 //   (sign-in or top-up IP), a checkout device or a payment card, and a refund on the friend's account cancels it
 //   like a chargeback (and takes both bonuses back after payout).
+// - Dec 7 2026 (Trevor, decision card "+40% total (extra 20%, max 1,000)"): pay for buyers, and make it feel big.
+//   Referrals claimed from now on (terms 2) need a first top-up of $20 (2,000 paid Cardbits) or more. The friend
+//   gets an extra +20% of that first top-up (up to 1,000 Bonus Cardbits) right away, inside the transaction that
+//   credits it, on top of the +20% First Top-Up Bonus everyone gets, so "+40% on your first top-up". The inviter
+//   gets 1,000 Bonus Cardbits after the hold. A refund or chargeback takes the friend's extra back with the top-up
+//   (clawReferralFriend) and voids or reverses the inviter's bonus. Referrals claimed before keep terms 1.
 import { randomInt } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { addNotice } from "./notices.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
+import { firstTopupConfig } from "../promos/first-topup.server";
 
-export const REFERRAL_BITS = 500;
-export const REFERRAL_MIN_TOPUP = 1000;
+type Db = PrismaClient | Prisma.TransactionClient;
+
+/** Terms 1 (Nov 30 2026): 500 each after a $10+ first top-up. Terms 2 (Dec 7 2026): see the header. */
+export const REFERRAL_TERMS = {
+  1: { inviterBits: 500, friendBits: 500, friendPct: 0, friendCapBits: 0, minTopupBits: 1000 },
+  2: { inviterBits: 1000, friendBits: 0, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000 },
+} as const;
+export const CURRENT_TERMS = 2 as const;
+const termsOf = (r: { terms?: number | null }) => REFERRAL_TERMS[r.terms === 1 ? 1 : 2];
+export const REFERRAL_BITS = REFERRAL_TERMS[CURRENT_TERMS].inviterBits;
+export const REFERRAL_MIN_TOPUP = REFERRAL_TERMS[CURRENT_TERMS].minTopupBits;
+export const REFERRAL_FRIEND_KEY = "referral-friend:";
+const usd = (bits: number) => `$${bits / 100}`;
+
+/** The invited friend's extra on a first top-up of `baseBits` paid Cardbits (terms 2): 20%, rounded down, max 1,000. */
+export function referralFriendAmount(baseBits: number, terms: { friendPct: number; friendCapBits: number; minTopupBits: number } = REFERRAL_TERMS[CURRENT_TERMS]) {
+  if (!Number.isSafeInteger(baseBits) || baseBits < terms.minTopupBits || terms.friendPct <= 0) return 0;
+  return Math.min(terms.friendCapBits, Math.floor((baseBits * terms.friendPct) / 100));
+}
 const CLAIM_DAYS = 7;
 const holdDays = (env = process.env) => Math.max(0, Number(env.REFERRAL_HOLD_DAYS ?? 14) || 14);
 const monthlyCap = (env = process.env) => Math.max(1, Number(env.REFERRAL_MONTHLY_CAP ?? 25) || 25);
@@ -71,22 +95,30 @@ export async function claimReferral(db: PrismaClient, customer: { id: string; cr
 /** The customer's invite link and their referrals (friends shown only as counts). */
 export async function referralView(db: PrismaClient, customerId: string, origin: string) {
   const code = await referralCode(db, customerId);
-  const [mine, invitedBy] = await Promise.all([
-    db.siteReferral.findMany({ where: { referrerId: customerId }, select: { status: true } }),
-    db.siteReferral.findUnique({ where: { refereeId: customerId }, select: { status: true } }),
+  const [mine, invitedBy, friendBonus] = await Promise.all([
+    db.siteReferral.findMany({ where: { referrerId: customerId }, select: { status: true, terms: true } }),
+    db.siteReferral.findUnique({ where: { refereeId: customerId }, select: { status: true, terms: true } }),
+    db.siteLedger.findUnique({ where: { idempotencyKey: REFERRAL_FRIEND_KEY + customerId }, select: { delta: true } }),
   ]);
   const count = (s: string[]) => mine.filter((r) => s.includes(r.status)).length;
+  const now = REFERRAL_TERMS[CURRENT_TERMS];
   return {
     on: referralsOn(),
     code,
     link: `${origin.replace(/\/$/, "")}/?ref=${code}`,
-    bits: REFERRAL_BITS,
-    minTopupBits: REFERRAL_MIN_TOPUP,
+    bits: now.inviterBits, // what the inviter gets per friend
+    friendPct: now.friendPct, // the friend's extra on their first top-up, on top of the First Top-Up Bonus
+    friendCapBits: now.friendCapBits,
+    firstTopupPct: firstTopupConfig().on ? firstTopupConfig().pct : 0, // the First Top-Up Bonus everyone gets (+20%)
+    minTopupBits: now.minTopupBits,
     holdDays: holdDays(),
     joined: count(["PENDING", "QUALIFIED", "PAID"]),
     waiting: count(["PENDING", "QUALIFIED"]),
     paid: count(["PAID"]),
+    earnedBits: mine.reduce((sum, r) => sum + (r.status === "PAID" ? termsOf(r).inviterBits : 0), 0),
     invitedBy: invitedBy ? invitedBy.status : null,
+    invitedTerms: invitedBy ? (invitedBy.terms === 1 ? 1 : 2) : null,
+    friendBonusBits: friendBonus && friendBonus.delta > 0 ? friendBonus.delta : 0,
   };
 }
 
@@ -94,7 +126,7 @@ const BAD_MONEY = ["REFUND", "CHARGEBACK"];
 const moneyBack = (db: PrismaClient, customerId: string) => db.siteLedger.count({ where: { customerId, kind: { in: BAD_MONEY } } });
 
 /** Why two accounts look like one person (shared IP, checkout device or card), or null. */
-export async function linkedAccounts(db: PrismaClient, a: string, b: string): Promise<string | null> {
+export async function linkedAccounts(db: Db, a: string, b: string): Promise<string | null> {
   const [sa, sb, ta, tb] = await Promise.all([
     db.siteSession.findMany({ where: { customerId: a, ip: { not: null } }, select: { ip: true } }),
     db.siteSession.findMany({ where: { customerId: b, ip: { not: null } }, select: { ip: true } }),
@@ -116,7 +148,7 @@ const monthStart = (at: Date) => {
 };
 
 /**
- * Move referrals along: PENDING -> QUALIFIED (first top-up of $10+), QUALIFIED -> PAID after the hold,
+ * Move referrals along: PENDING -> QUALIFIED (first top-up of $20+, $10+ on terms 1), QUALIFIED -> PAID after the hold,
  * VOID on chargeback/freeze, PAID -> REVERSED on a later chargeback. Safe to run repeatedly and concurrently.
  */
 export async function runReferrals(deps: EmailDeps, now = new Date()) {
@@ -127,8 +159,9 @@ export async function runReferrals(deps: EmailDeps, now = new Date()) {
   for (const r of await db.siteReferral.findMany({ where: { status: "PENDING" }, take: 500 })) {
     const first = await db.siteLedger.findFirst({ where: { customerId: r.refereeId, kind: "TOPUP" }, orderBy: { createdAt: "asc" } });
     if (!first) continue;
-    if (first.delta < REFERRAL_MIN_TOPUP) {
-      await db.siteReferral.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "VOID", voidReason: "first top-up under $10" } });
+    const min = termsOf(r).minTopupBits;
+    if (first.delta < min) {
+      await db.siteReferral.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "VOID", voidReason: `first top-up under ${usd(min)}` } });
       out.voided++;
       continue;
     }
@@ -153,20 +186,24 @@ export async function runReferrals(deps: EmailDeps, now = new Date()) {
     const paidThisMonth = await db.siteReferral.count({ where: { referrerId: r.referrerId, status: "PAID", paidAt: { gte: monthStart(now) } } });
     if (paidThisMonth >= monthlyCap(deps.env)) continue; // pays next month
 
+    const terms = termsOf(r);
+    // Terms 2: only the inviter is paid here; the friend's extra came with their first top-up.
+    const payees = ([[r.referrerId, "referrer", terms.inviterBits], [r.refereeId, "referee", terms.friendBits]] as const).filter(([, , bits]) => bits > 0);
     const paid = await db.$transaction(async (tx) => {
       const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "QUALIFIED" }, data: { status: "PAID", paidAt: now } });
       if (!n.count) return false;
-      for (const [who, role] of [[r.referrerId, "referrer"], [r.refereeId, "referee"]] as const) {
-        await applyLedger(tx, { customerId: who, delta: REFERRAL_BITS, kind: "BONUS", idempotencyKey: `referral:${r.id}:${role}`, ref: `referral:${r.id}`, note: role === "referrer" ? "Referral bonus: a friend you invited joined" : "Referral bonus: joined through a friend" });
-        await addNotice(tx, who, { kind: "referral", title: `Referral Bonus: ${REFERRAL_BITS} Cardbits`, body: role === "referrer" ? "A friend you invited made their first purchase." : "Thanks for joining through a friend.", href: "/rewards#invite", dedupeKey: `referral:${r.id}` });
+      for (const [who, role, bits] of payees) {
+        await applyLedger(tx, { customerId: who, delta: bits, kind: "BONUS", idempotencyKey: `referral:${r.id}:${role}`, ref: `referral:${r.id}`, note: role === "referrer" ? "Referral bonus: a friend you invited joined" : "Referral bonus: joined through a friend" });
+        await addNotice(tx, who, { kind: "referral", title: `Referral Bonus: ${bits.toLocaleString("en-US")} Cardbits`, body: role === "referrer" ? "A friend you invited made their first purchase." : "Thanks for joining through a friend.", href: "/rewards#invite", dedupeKey: `referral:${r.id}` });
       }
       return true;
     });
     if (!paid) continue;
     out.paid++;
-    for (const [who, friend] of [[r.referrerId, false], [r.refereeId, true]] as const) {
+    for (const [who, role, bits] of payees) {
+      const friend = role === "referee";
       const c = await db.siteCustomer.findUnique({ where: { id: who }, select: { email: true } });
-      if (c?.email) await sendEmail(deps, "referral_paid", c.email, { bits: REFERRAL_BITS, friend, balanceBits: await balanceOf(db, who) }, `referral:${r.id}:${friend ? "referee" : "referrer"}`).catch((e) => console.error("[referrals] email failed", e));
+      if (c?.email) await sendEmail(deps, "referral_paid", c.email, { bits, friend, balanceBits: await balanceOf(db, who) }, `referral:${r.id}:${role}`).catch((e) => console.error("[referrals] email failed", e));
     }
   }
 
@@ -176,8 +213,10 @@ export async function runReferrals(deps: EmailDeps, now = new Date()) {
     await db.$transaction(async (tx) => {
       const n = await tx.siteReferral.updateMany({ where: { id: r.id, status: "PAID" }, data: { status: "REVERSED", voidReason: "refund or chargeback after payout" } });
       if (!n.count) return;
-      for (const [who, role] of [[r.referrerId, "referrer"], [r.refereeId, "referee"]] as const) {
-        const take = Math.min(REFERRAL_BITS, await balanceOf(tx, who));
+      const terms = termsOf(r);
+      for (const [who, role, bits] of [[r.referrerId, "referrer", terms.inviterBits], [r.refereeId, "referee", terms.friendBits]] as const) {
+        if (bits <= 0) continue; // terms 2: the friend's extra is taken back with the refunded top-up (clawReferralFriend)
+        const take = Math.min(bits, await balanceOf(tx, who));
         if (take > 0) await applyLedger(tx, { customerId: who, delta: -take, kind: "ADJUST", idempotencyKey: `referral:${r.id}:${role}:reverse`, ref: `referral:${r.id}`, note: "Referral bonus reversed: refund or chargeback" });
       }
     });
@@ -194,4 +233,47 @@ export function startReferralClock(depsFn: () => EmailDeps) {
   setTimeout(tick, 60_000);
   timer = setInterval(tick, 60 * 60 * 1000);
   timer.unref?.();
+}
+
+/**
+ * Terms 2: the invited friend's extra +20% (up to 1,000) on their first paid top-up of $20+. Call inside the
+ * transaction that credits the top-up, after the TOPUP ledger row. Idempotent (keyed by customer), so a webhook
+ * retry or replay never pays twice. Not paid when the friend and inviter share a connection, device or card (the
+ * hourly run then voids the referral), or to a held or closed account. Returns bits paid.
+ */
+export async function awardReferralFriend(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId" | "baseBits" | "kind">, env: Record<string, string | undefined> = process.env) {
+  if (!referralsOn(env) || t.kind === "GIFT") return 0;
+  const r = await tx.siteReferral.findUnique({ where: { refereeId: t.customerId } });
+  if (!r || r.status !== "PENDING" || r.terms === 1) return 0;
+  const amount = referralFriendAmount(t.baseBits, termsOf(r));
+  if (amount <= 0) return 0;
+  // First purchase only: no other credited, refunded or charged-back top-up, and this is the only TOPUP ledger row.
+  const before = await tx.siteTopup.count({ where: { customerId: t.customerId, id: { not: t.id }, kind: { not: "GIFT" }, status: { not: "PENDING" } } });
+  if (before) return 0;
+  if ((await tx.siteLedger.count({ where: { customerId: t.customerId, kind: "TOPUP", delta: { gt: 0 } } })) > 1) return 0;
+  const [friend, inviter] = await Promise.all([
+    tx.siteCustomer.findUnique({ where: { id: t.customerId }, select: { frozenAt: true, closedAt: true } }),
+    tx.siteCustomer.findUnique({ where: { id: r.referrerId }, select: { closedAt: true } }),
+  ]);
+  if (!friend || friend.frozenAt || friend.closedAt || !inviter || inviter.closedAt) return 0;
+  if (await linkedAccounts(tx, r.referrerId, t.customerId)) return 0;
+  const { replay } = await applyLedger(tx, {
+    customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: REFERRAL_FRIEND_KEY + t.customerId, ref: t.id,
+    note: `Invited Friend Bonus (+${termsOf(r).friendPct}%)`,
+  });
+  if (replay) return 0;
+  await addNotice(tx, t.customerId, { kind: "referral", title: `Invited Friend Bonus: ${amount.toLocaleString("en-US")} Cardbits`, body: "Thanks for joining through a friend. Your extra +20% was added with your first top-up.", href: "/rewards#invite", dedupeKey: `referral-friend:${r.id}` });
+  return amount;
+}
+
+/** Refund or chargeback of the top-up that earned the friend's extra: take it back (as far as the balance allows). */
+export async function clawReferralFriend(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId">, kind: "REFUND" | "CHARGEBACK") {
+  const paid = await tx.siteLedger.findUnique({ where: { idempotencyKey: REFERRAL_FRIEND_KEY + t.customerId } });
+  if (!paid || paid.ref !== t.id || paid.delta <= 0) return 0;
+  const key = `referral-friend-claw:${paid.id}`;
+  if (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } })) return 0;
+  const take = Math.min(paid.delta, await balanceOf(tx, t.customerId));
+  if (take <= 0) return 0;
+  await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: "Invited Friend Bonus Removed (Payment Reversed)" });
+  return take;
 }

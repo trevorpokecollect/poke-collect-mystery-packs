@@ -1,0 +1,18 @@
+{
+ "how-it-works.html": [
+  [
+   "<p id=\"first-topup\"><strong>First Top-Up Bonus.</strong> Haven’t bought Cardbits yet? Your first Cardbits purchase gets +20% bonus Cardbits, with no cap (so $10 gets you 1,200 and $100 gets you 12,000). One time, once per person.</p>\n",
+   "<p id=\"first-topup\"><strong>First Top-Up Bonus.</strong> Haven’t bought Cardbits yet? Your first Cardbits purchase gets +20% bonus Cardbits, with no cap (so $10 gets you 1,200 and $100 gets you 12,000). One time, once per person.</p>\n      <p id=\"invite-friends\"><strong>Invite Friends.</strong> Share your invite link from <a href=\"/rewards#invite\">Rewards</a> (it’s also built into every Share This Pull image). A friend who signs up with it gets <strong>+40% bonus Cardbits on a first top-up of $20 or more</strong>: the +20% First Top-Up Bonus plus an extra +20% from your invite (the extra is up to 1,000 Cardbits), added with that top-up. You get <strong>1,000 bonus Cardbits</strong> once their top-up clears a 14-day hold. <a href=\"/policies#referrals\">Referral Terms</a></p>\n"
+  ],
+  [
+   "make a story-sized image of your hit (no values on it). ",
+   "make a story-sized image of your hit (no values on it). When you’re signed in, your invite link is on the image and in the share text, and Epic and Legendary hits get a highlighted <strong>Share Your Hit</strong> button. "
+  ]
+ ],
+ "policies.html": [
+  [
+   "<p class=\"cbp-fine\" id=\"referrals\"><strong>Referral Terms.</strong> Share your invite link from the Rewards page. When a new customer signs up with it and their first top-up of $10 or more has cleared a 14-day hold, you each get 500 bonus Cardbits. One referral per new customer; the link must be used within 7 days of signing up and before their first top-up. You can’t refer yourself or a second account. Up to 25 referral bonuses per month. A refund or chargeback, or a held or closed account, cancels the bonus, and a refund or chargeback after payment takes both bonuses back. No bonus is paid when the two accounts share an internet connection, a checkout device or a payment card, since that looks like one person with two accounts. Bonus Cardbits have no cash value and are kept separate from purchased Cardbits.</p>",
+   "<p class=\"cbp-fine\" id=\"referrals\"><strong>Referral Terms.</strong> Share your invite link from the Rewards page or a Share This Pull image. When a new customer signs up with it and makes a first Cardbits purchase of $20 or more, they get an extra 20% of that purchase in bonus Cardbits (rounded down, up to 1,000), on top of the First Top-Up Bonus, added with that purchase. You get 1,000 bonus Cardbits once their purchase has cleared a 14-day hold. A first purchase under $20 doesn’t qualify. One referral per new customer; the link must be used within 7 days of signing up and before their first purchase. You can’t refer yourself or a second account. Up to 25 referral bonuses per month. A refund or chargeback, or a held or closed account, cancels the bonus: a refund or chargeback of the friend’s first purchase takes their extra back, and one after you’ve been paid takes your bonus back too. No bonus is paid when the two accounts share an internet connection, a checkout device or a payment card, since that looks like one person with two accounts. Referrals made before December 8, 2026 keep the earlier terms (500 bonus Cardbits each after a first purchase of $10 or more cleared the hold). Bonus Cardbits have no cash value and are kept separate from purchased Cardbits.</p>"
+  ]
+ ]
+}

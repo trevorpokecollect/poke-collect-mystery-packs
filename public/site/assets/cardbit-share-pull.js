@@ -21,7 +21,7 @@
   const tierOf = c => TIER[String(c.tier||'').toLowerCase()] || null;
   const rankOf = c => { const k=String(c.tier||'').toLowerCase(); return k==='master'?4:RANK.indexOf(k); };
   const FONT = "'Cardbit Outfit','Outfit',system-ui,sans-serif", BODY = "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif";
-  function poster({edition, cards, faces, wrap, logo, latch, index}) {
+  function poster({edition, cards, faces, wrap, logo, latch, index, ref}) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     if (!g) throw Error('Image Export Is Unavailable in This Browser.');
@@ -75,8 +75,10 @@
       cards.slice(0,n).forEach((c,i)=>{const x=x0+i*(slot+gap);card(faces[i],c,x,y,slot,h,false);if(i===index){g.fillStyle=accent;g.fillRect(x+slot*.25,y+h+12,slot*.5,6);}});
     }
     // Footer call to action.
-    g.fillStyle='rgba(63,214,232,.14)';frame(270,1790,540,74,37);g.fill();g.strokeStyle='#3fd6e8';g.lineWidth=2;frame(270,1790,540,74,37);g.stroke();
-    type('Open Yours at cardbit.com',540,1839,34,800,'#e9fdff',500,FONT,'center');
+    /* SITE Dec 7 2026 (Trevor): a signed-in collector's invite link is built into the image. */
+    const pw=ref?800:540,px=(W-pw)/2;
+    g.fillStyle='rgba(63,214,232,.14)';frame(px,1790,pw,74,37);g.fill();g.strokeStyle='#3fd6e8';g.lineWidth=2;frame(px,1790,pw,74,37);g.stroke();
+    type(ref?'Join at cardbit.com/?ref='+ref.code:'Open Yours at cardbit.com',540,1839,34,800,'#e9fdff',pw-60,FONT,'center');
     type('Hosted by Poke-Collect',540,1898,22,600,'#8fa4ab',600,BODY,'center');
     return canvas;
   }
@@ -88,17 +90,17 @@
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
       cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
-      '</fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button></div></div></div>');
+      '</fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Invite Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
-    let index=best,token=0,file=null,pictures=null;
+    let index=best,token=0,file=null,pictures=null,ref=null;
     const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo(ctx.asset('brand-lockup.webp')),photo(ctx.asset('cardbit-latch-cheer.webp'))]);
     async function draw() {
       const id=++token;file=null;save.disabled=true;send.hidden=true;stage.setAttribute('aria-busy','true');
       try{
         const [faces,wrap,logo,latch]=await pictures;
         if(!dialog.isConnected || id!==token)return;
-        const canvas=poster({edition,cards,faces,wrap,logo,latch,index});
+        const canvas=poster({edition,cards,faces,wrap,logo,latch,index,ref});
         canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Share Image Featuring '+cards[index].name+' with '+cards.length+' pulls');stage.replaceChildren(canvas);
         const blob=await new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG Export Failed.')),'image/png'));
         if(!dialog.isConnected || id!==token)return;
@@ -134,8 +136,25 @@
       }catch{rewardOpen=true;}
     }
     save.onclick=()=>{if(!file)return;claimReward();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
-    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull'});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
+    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull',...(ref?{text:inviteText()}:{})});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
+    /* SITE Dec 7 2026 (Trevor: put a share button on every big pull with the referral link built in): signed-in
+       collectors get their invite link on the image, in the share text and behind Copy Invite Link. */
+    const copyBtn=dialog.querySelector('[data-copy-invite]'),inviteNote=dialog.querySelector('[data-share-invite]');
+    const inviteText=()=>{const c=cards[index],p=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0);
+      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'Get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+ with my link: ':'Open real packs with my link: ')+ref.link;};
+    if(signedIn())referral().then(v=>{
+      if(!v||!dialog.isConnected)return;ref=v;copyBtn.hidden=false;
+      const p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
+      inviteNote.textContent='Your Invite Link Is in the Image'+(navigator.share?' and the Share Text':'')+'. '+(v.friendPct?'Friends Get +'+p+'% on a First Top-Up of $'+fmt(v.minTopupBits/100)+'+, and You Get '+fmt(v.bits)+' Cardbits.':'');
+      inviteNote.hidden=false;draw();
+    });
+    copyBtn.onclick=async()=>{if(!ref)return;try{await navigator.clipboard.writeText(inviteText());inviteNote.textContent='Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.textContent=ref.link;}};
     pictures=fetchPictures();draw();
+  }
+  let referralAsk=null;
+  function referral(){
+    referralAsk=referralAsk||fetch('/api/referral',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).then(v=>v&&v.on&&v.code?v:null).catch(()=>null);
+    return referralAsk.then(v=>{if(!v)referralAsk=null;return v;});
   }
   root.CardbitSharePull=Object.freeze({open});
 })(window);

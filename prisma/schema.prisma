@@ -1704,6 +1704,7 @@ model SiteReferral {
   qualifiedAt DateTime?
   paidAt      DateTime?
   voidReason  String?
+  terms       Int       @default(2) // 1 = Nov 30 rules (500 + 500, $10+); 2 = Dec 7 rules (1,000 inviter, friend +20% extra up to 1,000, $20+)
   createdAt   DateTime  @default(now())
   @@index([referrerId, createdAt])
   @@index([status])
