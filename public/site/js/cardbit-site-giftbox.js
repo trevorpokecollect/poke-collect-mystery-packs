@@ -3,12 +3,13 @@
    Wraps window.CardbitOpening.mount. For a pack with style "box" it plays a short cinematic on the same GPU nebula
    stage and glass floor as the pack opening (window.CardbitStage), then hands the SAME stored cards to the normal
    reveal player:
-     1. Arrival  - snow falls, the box product art drops onto the glass platform with a squash and a floor shockwave.
-     2. Charge   - tap the box (or wait): three jolts. Each one sends a ribbon glint across it, leaks light from under the
-                   lid and raises the stage energy. The light warms from gold to the best item's tier color on the
-                   third jolt, so a Legendary box feels different before it opens.
-     3. Burst    - flash, the box surges toward the camera and dissolves into its own light, a pillar of tier-colored
-                   light shoots up, gold confetti and snow burst out and the camera shakes; then the reveal takes over.
+     1. Arrival  - snow falls, the CLOSED box (its own art, not the product image; Trevor Dec 7) drops onto the glass
+                   platform with a squash and a floor shockwave.
+     2. Charge   - tap the box (or wait): three jolts. Each one makes the lid hop with light spilling out, sends a
+                   ribbon glint across the box and raises the stage energy; the light warms toward the best item's tier.
+     3. Pop      - the lid blasts off spinning, confetti and sparks burst out, god rays in the tier color.
+     4. Rise     - the item climbs out of the box in a pillar of light, shaped by type (a card back, a card back in a
+                   slab case, or a glowing sealed box; never the item itself), then a flash hands over to the reveal.
    It only ever plays the stored result it was given and never asks the server for anything, so Skip, replay and
    refresh can't change or add an award. Skip jumps straight to the reveal. Reduced motion: no cinematic.
    Every other pack plays exactly as before. */
@@ -33,8 +34,6 @@
   const mix = (a, b, t) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(lerp(v, B[i], t)).toString(16).padStart(2, '0')).join(''); };
   const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-  // Where the lid meets the box in the product art (fraction of its height). The art is made to this line.
-  const LID_LINE = Number(document.currentScript?.dataset.lid || .49);
 
   /* ---------- particles (snow, sparks, confetti, glints) ---------- */
   function Fx() {
@@ -77,26 +76,48 @@
       },
     };
   }
-
-  /* ---------- the box itself: the product art, or a drawn box until art loads ---------- */
+  /* ---------- the box pieces: a closed box, its lid and its open base, drawn to the same angle and scale ---------- */
+  // Pixel geometry of the art (public/site/img/holiday/mystery-box): the closed box is 482x528; the base shares its
+  // bottom edge, the lid shares its top edge. Bump the -vN in the file names when the art changes (cache).
+  const ART = { closed: [482, 528], lid: [485, 231], base: [478, 431] };
+  const artDir = (() => { try { return new URL('../img/holiday/mystery-box/', document.currentScript?.src || location.href).pathname; } catch { return '/site/img/holiday/mystery-box/'; } })();
+  function loadPieces() {
+    const out = { ready: 0, failed: false };
+    for (const k of Object.keys(ART)) {
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => { out[k] = im; out.ready++; };
+      im.onerror = () => { out.failed = true; out.ready++; };
+      im.src = artDir + 'box-' + k + '-v1.webp';
+    }
+    return out;
+  }
   function drawnBox(w, h) {
-    // Stand-in used only if the product picture can't load: lid + body, gold ribbon and bow.
+    // Stand-in used only if the box art can't load: lid + body, gold ribbon and bow.
     const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
-    const g = c.getContext('2d'), lidY = h * LID_LINE, bw = w * .78, bx = (w - bw) / 2;
+    const g = c.getContext('2d'), lidY = h * .42, bw = w * .9, bx = (w - bw) / 2;
     const body = g.createLinearGradient(0, lidY, w, h); body.addColorStop(0, '#e8394c'); body.addColorStop(1, '#8e1424');
-    g.fillStyle = body; g.beginPath(); g.roundRect(bx, lidY, bw, h * .44, 10); g.fill();
-    const lid = g.createLinearGradient(0, lidY - h * .1, w, lidY); lid.addColorStop(0, '#ff5a6a'); lid.addColorStop(1, '#b81d30');
-    g.fillStyle = lid; g.beginPath(); g.roundRect(bx - w * .04, lidY - h * .1, bw + w * .08, h * .11, 10); g.fill();
-    const rib = g.createLinearGradient(w / 2 - 14, 0, w / 2 + 14, 0); rib.addColorStop(0, '#e6b650'); rib.addColorStop(.5, '#fff1c4'); rib.addColorStop(1, '#e6b650');
-    g.fillStyle = rib; g.fillRect(w / 2 - w * .055, lidY - h * .1, w * .11, h * .54);
-    g.strokeStyle = GOLD; g.lineWidth = w * .045; g.lineCap = 'round';
-    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * w * .12, lidY - h * .14, w * .12, h * .045, s * -.35, 0, TAU); g.stroke(); }
+    g.fillStyle = body; g.beginPath(); g.roundRect(bx, lidY, bw, h - lidY, 8); g.fill();
+    const lid = g.createLinearGradient(0, lidY - h * .12, w, lidY); lid.addColorStop(0, '#ff5a6a'); lid.addColorStop(1, '#b81d30');
+    g.fillStyle = lid; g.beginPath(); g.roundRect(0, lidY - h * .12, w, h * .14, 8); g.fill();
+    g.fillStyle = GOLD; g.fillRect(w / 2 - w * .06, lidY - h * .12, w * .12, h);
+    g.strokeStyle = GOLD; g.lineWidth = w * .05; g.lineCap = 'round';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * w * .14, lidY - h * .2, w * .14, h * .06, s * -.35, 0, TAU); g.stroke(); }
     return c;
   }
 
+  // What rises out of the box: a glowing silhouette shaped like the item type (it never shows the item itself,
+  // so the reveal stays the reveal).
+  function itemShape(g, kind, w, h) {
+    g.beginPath();
+    if (kind === 'sealed') { g.roundRect(-w * .62, -h * .42, w * 1.24, h * .84, w * .06); return; }
+    if (kind === 'slab') { g.roundRect(-w * .5, -h * .58, w, h * 1.16, w * .08); return; }
+    g.roundRect(-w * .5, -h * .5, w, h, w * .07);
+  }
+
   function cinematic(host, options, done) {
-    const glowTo = tierColor(bestTier(options.cards));
-    const rank = TIERS.indexOf(bestTier(options.cards));
+    const best = bestTier(options.cards), glowTo = tierColor(best), rank = TIERS.indexOf(best);
+    const lead = (options.cards || []).find(c => c?.tier === best) || options.cards?.[0] || {};
+    const kind = lead.kind === 'slab' || lead.kind === 'sealed' ? lead.kind : 'card';
     const wrap = document.createElement('div');
     wrap.className = 'cb-gbx';
     wrap.setAttribute('role', 'button');
@@ -108,13 +129,9 @@
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
-    const fx = Fx(), st = {};
-    let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false;
-    let art = null, artReady = false, glintCv = null;
-    const img = new Image(); img.decoding = 'async';
-    img.onload = () => { art = img; artReady = true; };
-    img.onerror = () => { artReady = true; };
-    if (options.edition?.image) img.src = options.edition.image; else artReady = true;
+    const fx = Fx(), st = {}, A = loadPieces();
+    const back = new Image(); back.decoding = 'async'; back.src = artDir.replace(/img\/holiday\/mystery-box\/$/, 'fast/card-back-en.webp');
+    let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, stand = null;
     function size() {
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
@@ -124,119 +141,176 @@
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
     fx.snow(W, H, Math.round(W * H / 9000));
 
-    // state machine
-    const S = { phase: 'arrive', t: 0, hits: 0, jolt: 0, glint: -1, energy: 0, burst: 0, shake: 0, flash: 0, lidT: -1, warm: 0, next: 1.15 };
-    const box = () => { const bh = Math.min(H * .74, W * 1.15), aspect = art ? art.naturalWidth / art.naturalHeight : .62; return { w: bh * aspect, h: bh }; };
-    const platY = () => H * .86;
-    let stand = null;
+    // Phases: arrive -> charge (3 jolts, the lid hops and light spills out) -> pop (lid blasts off) -> rise (the item
+    // climbs out of the box in a column of light) -> flash into the reveal.
+    const S = { phase: 'arrive', t: 0, hits: 0, jolt: 0, hop: 0, energy: 0, burst: 0, shake: 0, flash: 0, warm: 0, next: 1, popT: -1, glint: -1 };
+    const platY = () => H * .84;
+    const scale = () => Math.min(H * .5, W * .62) / ART.closed[1]; // px per art pixel
+    const ready = () => A.ready >= 3;
+    const pieces = () => !A.failed && A.closed && A.lid && A.base;
+    // lid flight
+    const L = { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, s: 1 };
 
     function hit() {
       if (S.phase !== 'charge' || S.jolt > .35) return;
-      S.hits++; S.jolt = 1; S.glint = 0; S.shake = .5 + S.hits * .25;
-      S.warm = clamp(S.hits / 3); S.next = S.t + .5;
-      const b = box(), cx = W / 2, top = platY() - b.h, lid = top + b.h * LID_LINE;
+      S.hits++; S.jolt = 1; S.hop = 1; S.glint = 0; S.shake = .45 + S.hits * .25;
+      S.warm = clamp(S.hits / 3); S.next = S.t + .55;
+      const k = scale(), cx = W / 2, seam = platY() - ART.base[1] * k;
       const col = mix(GOLD, glowTo, S.warm);
-      fx.burst(cx, lid, 14 + S.hits * 10, [col, GOLD, '#ffffff'], 3 + S.hits * 1.5, { gy: .02 });
-      fx.ring(cx, platY(), rgba(col, .9), b.w * (.7 + S.hits * .25), .6);
+      fx.burst(cx, seam, 12 + S.hits * 10, [col, GOLD, '#ffffff'], 3 + S.hits * 1.4, { gy: .03 });
+      fx.ring(cx, platY(), rgba(col, .9), ART.closed[0] * k * (.8 + S.hits * .25), .6);
       hint.textContent = S.hits >= 3 ? '' : S.hits === 2 ? 'One More!' : 'Again!';
-      if (S.hits >= 3) { S.phase = 'burst'; S.t = 0; }
+      if (S.hits >= 3) { S.phase = 'pop'; S.t = 0; }
       try { navigator.vibrate?.(S.hits >= 3 ? [20, 40, 60] : 15); } catch {}
     }
 
     function frame(now) {
       raf = 0; if (over) return;
       const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; T += dt; S.t += dt;
-      const cx = W / 2, py = platY(), b = box();
+      const k = scale(), cx = W / 2, py = platY();
+      const cw = ART.closed[0] * k, ch = ART.closed[1] * k, top = py - ch;
+      const bw = ART.base[0] * k, bh = ART.base[1] * k, seam = py - bh;
+      const lw = ART.lid[0] * k, lh = ART.lid[1] * k;
+
       // phase logic
-      if (S.phase === 'arrive' && artReady && S.t > .95) { S.phase = 'charge'; S.t = 0; S.next = .85; fx.ring(cx, py, rgba(CYAN, .9), b.w * 1.1, .8, 5); fx.burst(cx, py, 26, ['#ffffff', CYAN], 4, { gy: -.02 }); S.shake = .5; }
+      if (S.phase === 'arrive' && ready() && S.t > .95) { S.phase = 'charge'; S.t = 0; S.next = .9; fx.ring(cx, py, rgba(CYAN, .9), cw * 1.2, .8, 5); fx.burst(cx, py, 26, ['#ffffff', CYAN], 4, { gy: -.02 }); S.shake = .5; }
       if (S.phase === 'charge' && S.t > S.next) hit(); // opens by itself if nobody taps
-      if (S.phase === 'burst' && S.lidT < 0 && S.t > .32) {
-        S.lidT = 0; S.flash = 1; S.shake = 1.4; S.burst = 1;
-        const top = py - b.h, lid = top + b.h * LID_LINE;
-        fx.burst(cx, lid, 90 + rank * 30, [glowTo, GOLD, '#ffffff', CYAN], 9 + rank * 1.5, { gy: .06 });
-        fx.confetti(cx, lid, 70 + rank * 25, [GOLD, '#ffffff', RED, glowTo, '#3ee0a5'], 13);
-        fx.ring(cx, py, rgba(glowTo, 1), Math.max(W, H) * .9, 1.1, 7);
-        fx.ring(cx, py, rgba(GOLD, .9), Math.max(W, H) * .55, .8, 4);
+      if (S.phase === 'pop' && S.popT < 0 && S.t > .28) {
+        // the lid blasts off: up, spinning, toward the camera
+        S.popT = 0; S.flash = .7; S.shake = 1.3; S.burst = 1;
+        Object.assign(L, { x: 0, y: 0, r: 0, vx: (Math.random() < .5 ? -1 : 1) * (2.2 + Math.random()), vy: -15 - rank, vr: (Math.random() < .5 ? -1 : 1) * (.09 + Math.random() * .05), s: 1 });
+        fx.burst(cx, seam, 80 + rank * 30, [glowTo, GOLD, '#ffffff', CYAN], 9 + rank * 1.5, { gy: .06 });
+        fx.confetti(cx, seam, 60 + rank * 25, [GOLD, '#ffffff', RED, glowTo, '#3ee0a5'], 12);
+        fx.ring(cx, py, rgba(glowTo, 1), Math.max(W, H) * .8, 1, 7);
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
-      if (S.phase === 'burst' && S.lidT >= 0) { S.lidT += dt; if (S.lidT > 1.15) return finish(); }
-      S.jolt = Math.max(0, S.jolt - dt * 3.2); S.shake = Math.max(0, S.shake - dt * 2.2); S.flash = Math.max(0, S.flash - dt * 1.6); S.burst = Math.max(0, S.burst - dt * .9);
+      if (S.popT >= 0) {
+        S.popT += dt;
+        const f = Math.min(3, dt * 60);
+        L.x += L.vx * f; L.y += L.vy * f; L.vy += .16 * f; L.r += L.vr * f; L.s += dt * .7;
+        if (S.phase === 'pop' && S.popT > .35) { S.phase = 'rise'; S.t = 0; }
+      }
+      if (S.phase === 'rise' && S.t > 1.25 && !S.flash) { S.flash = 1; S.phase = 'out'; S.t = 0; fx.burst(cx, seam - bh * .9, 70, ['#ffffff', glowTo, GOLD], 11, { gy: .02 }); }
+      if (S.phase === 'out' && S.t > .4) return finish();
+      S.jolt = Math.max(0, S.jolt - dt * 3); S.hop = Math.max(0, S.hop - dt * 2.1); S.shake = Math.max(0, S.shake - dt * 2.2);
+      S.flash = Math.max(0, S.flash - dt * (S.phase === 'out' ? .9 : 1.8)); S.burst = Math.max(0, S.burst - dt * .8);
       if (S.glint >= 0) { S.glint += dt * 1.9; if (S.glint > 1) S.glint = -1; }
-      const targetE = S.phase === 'arrive' ? .2 : S.phase === 'charge' ? .3 + S.hits * .2 : 1;
+      const targetE = S.phase === 'arrive' ? .2 : S.phase === 'charge' ? .3 + S.hits * .18 : 1;
       S.energy = lerp(S.energy, targetE, 1 - Math.pow(.02, dt));
-      const col = mix(mix(RED, GOLD, .35), glowTo, S.warm);
+      const open = S.phase === 'rise' || S.phase === 'out' || S.popT >= 0;
+      const col = open ? glowTo : mix(mix(RED, GOLD, .4), glowTo, S.warm * .7);
 
       // camera shake
       const sk = S.shake * S.shake * 9, ox = (Math.random() - .5) * sk, oy = (Math.random() - .5) * sk;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       g.save(); g.translate(ox, oy);
-      // background: the pack opening's GPU nebula + glass floor, tinted to the box's light
       let sky = false;
-      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx, cy: py - b.h * .55, platY: py, ratio: .2, color: col, energy: S.energy, burst: S.burst, reduced: false, state: st, res: window.CardbitStage.lite ? 640 : 1000 }); } catch { sky = false; } }
-      if (!sky) { const bg = g.createRadialGradient(cx, py - b.h * .5, 10, cx, py - b.h * .5, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
+      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx, cy: py - ch * .55, platY: py, ratio: .2, color: col, energy: S.energy, burst: S.burst, reduced: false, state: st, res: window.CardbitStage.lite ? 640 : 1000 }); } catch { sky = false; } }
+      if (!sky) { const bg = g.createRadialGradient(cx, py - ch * .5, 10, cx, py - ch * .5, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
 
-      // god rays behind the box (warm, then tier colored; stronger for better tiers)
-      const rayA = S.phase === 'arrive' ? .25 * clamp(S.t / .9) : S.phase === 'charge' ? .3 + S.hits * .18 : 1 - clamp((S.lidT - .6) / .5);
+      // god rays once the box is open (or faintly while it charges)
+      const rayA = open ? (S.phase === 'out' ? 1 - S.t / .4 : 1) : S.phase === 'charge' ? S.hits * .12 : 0;
       if (rayA > 0) {
-        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(cx, py - b.h * LID_LINE * .9); g.rotate(T * .12);
+        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(cx, seam - bh * .2); g.rotate(T * .15);
         const n = 14 + rank * 2, R = Math.max(W, H);
-        for (let i = 0; i < n; i++) { g.rotate(TAU / n); const gr = g.createLinearGradient(0, 0, R, 0); gr.addColorStop(0, rgba(col, .32 * rayA)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * .05); g.lineTo(R, R * .05); g.closePath(); g.fill(); }
+        for (let i = 0; i < n; i++) { g.rotate(TAU / n); const gr = g.createLinearGradient(0, 0, R, 0); gr.addColorStop(0, rgba(col, .3 * rayA)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * .05); g.lineTo(R, R * .05); g.closePath(); g.fill(); }
         g.restore();
       }
 
-      // the box: drop with squash, jolts, then the lid half flies off and the base sinks away
+      // drop + squash + jolt tilt
       const arriveK = S.phase === 'arrive' ? clamp(S.t / .7) : 1;
-      const dropY = S.phase === 'arrive' ? lerp(-H * .9, 0, easeIn(arriveK)) : 0;
-      const land = S.phase === 'arrive' ? (arriveK >= 1 ? clamp((S.t - .7) / .25) : 0) : 1;
-      const squash = S.phase === 'arrive' && arriveK >= 1 ? Math.sin(land * Math.PI) * .12 : S.jolt * .06;
-      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 9) * S.jolt * .09 * (S.hits % 2 ? 1 : -1) : 0;
-      const breathe = S.phase === 'charge' ? Math.sin(T * 3) * .006 + S.hits * .004 * Math.sin(T * 40) : 0;
-      const bw = b.w, bh = b.h, x0 = cx - bw / 2, y0 = py - bh + dropY;
-      const src = art || (stand ||= drawnBox(bw, bh));
-      const sw = art ? art.naturalWidth : src.width, sh = art ? art.naturalHeight : src.height;
+      const dropY = S.phase === 'arrive' ? lerp(-H, 0, easeIn(arriveK)) : 0;
+      const land = S.phase === 'arrive' && arriveK >= 1 ? clamp((S.t - .7) / .25) : 0;
+      const squash = S.phase === 'arrive' ? Math.sin(land * Math.PI) * .12 : S.jolt * .07 - (S.phase === 'pop' && S.popT < 0 ? clamp(S.t / .28) * .1 : 0);
+      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .1 * (S.hits % 2 ? 1 : -1) : 0;
+      const rumble = S.phase === 'pop' && S.popT < 0 ? (Math.random() - .5) * 6 : S.phase === 'charge' ? Math.sin(T * 45) * S.hits * .5 : 0;
+
       // contact shadow
-      g.save(); g.globalAlpha = .55 * (S.lidT >= 0 ? 1 - clamp(S.lidT / .5) : clamp(1 - Math.abs(dropY) / H)); const sh0 = g.createRadialGradient(cx, py, 2, cx, py, bw * .6); sh0.addColorStop(0, 'rgba(0,0,0,.8)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(cx, py, bw * .6, bw * .12, 0, 0, TAU); g.fill(); g.restore();
-      const lidK = S.lidT >= 0 ? clamp(S.lidT / .9) : 0;
-      // On the burst the box surges toward the camera, over-exposes in the item's light and dissolves into it.
-      const surge = lidK ? 1 + easeOut(lidK) * .28 : 1, fade = 1 - clamp((lidK - .3) / .45);
-      g.save(); g.translate(cx, py + dropY); g.rotate(tilt); g.scale((1 + squash + breathe) * surge, (1 - squash + breathe) * surge); g.translate(-cx, -(py + dropY));
-      g.globalAlpha = fade;
-      g.drawImage(src, 0, 0, sw, sh, x0, y0, bw, bh);
-      if (lidK > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = fade * clamp(lidK * 3) * .8; g.drawImage(src, 0, 0, sw, sh, x0, y0, bw, bh); g.globalCompositeOperation = 'source-over'; }
-      g.globalAlpha = 1;
-      // light pouring out of the open gap (grows with each jolt)
-      const seamY = y0 + bh * LID_LINE, leak = S.phase === 'charge' ? S.hits * .33 + S.jolt * .25 + .15 + Math.sin(T * 4) * .05 : S.lidT >= 0 ? 1.4 : .1;
-      if (leak > 0) {
+      g.save(); g.globalAlpha = .55 * clamp(1 - Math.abs(dropY) / H); const sh0 = g.createRadialGradient(cx, py, 2, cx, py, cw * .62); sh0.addColorStop(0, 'rgba(0,0,0,.85)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(cx, py, cw * .62, cw * .12, 0, 0, TAU); g.fill(); g.restore();
+
+      g.save(); g.translate(cx + rumble, py + dropY); g.rotate(tilt); g.scale(1 + squash, 1 - squash); g.translate(-cx, -py);
+      const hopY = S.phase === 'charge' ? -Math.sin(S.hop * Math.PI) * lh * (.22 + S.hits * .08) : 0;
+      const usePieces = pieces() && (open || hopY < -1);
+      if (usePieces) {
+        // light column from inside the box (behind the item, in front of the back wall)
+        g.drawImage(A.base, cx - bw / 2, seam, bw, bh);
+        const glowK = open ? 1 : clamp(-hopY / (lh * .25));
         g.save(); g.globalCompositeOperation = 'lighter';
-        const lg = g.createRadialGradient(cx, seamY, 2, cx, seamY, bw * (.4 + leak * .6)); lg.addColorStop(0, rgba('#ffffff', .85 * clamp(leak))); lg.addColorStop(.25, rgba(col, .65 * clamp(leak))); lg.addColorStop(1, rgba(col, 0));
-        g.fillStyle = lg; g.fillRect(cx - bw * 1.5, seamY - bw * 1.2, bw * 3, bw * 2.4); g.restore();
-      }
-      // ribbon glint sweep across the art
-      if (S.glint >= 0 && lidK === 0) {
-        // the glint only lights the box itself: masked by the art on a small offscreen canvas
-        const gc = glintCv || (glintCv = document.createElement('canvas')), gw = Math.ceil(bw), gh = Math.ceil(bh);
-        if (gc.width !== gw || gc.height !== gh) { gc.width = gw; gc.height = gh; }
-        const q = gc.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, gw, gh); q.drawImage(src, 0, 0, sw, sh, 0, 0, gw, gh);
-        q.globalCompositeOperation = 'source-in';
-        const gx = lerp(-bw * .6, bw * 1.4, S.glint), gg = q.createLinearGradient(gx - bw * .25, 0, gx + bw * .25, bh * .3);
-        gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(.5, 'rgba(255,246,214,.7)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
-        q.fillStyle = gg; q.fillRect(0, 0, gw, gh);
-        g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(gc, x0, y0, bw, bh); g.restore();
+        const lg = g.createRadialGradient(cx, seam + bh * .05, 2, cx, seam + bh * .05, bw * (.45 + glowK * .5)); lg.addColorStop(0, rgba('#ffffff', .9 * glowK)); lg.addColorStop(.3, rgba(col, .7 * glowK)); lg.addColorStop(1, rgba(col, 0));
+        g.fillStyle = lg; g.fillRect(cx - bw * 1.2, seam - bw, bw * 2.4, bw * 1.6); g.restore();
+        if (!open) g.drawImage(A.lid, cx - lw / 2, top + hopY, lw, lh);
+      } else {
+        const src = pieces() ? A.closed : (stand ||= drawnBox(cw, ch));
+        g.drawImage(src, cx - cw / 2, top, cw, ch);
+        // light leaking through the seam while it charges
+        if (S.phase === 'charge' && S.hits) {
+          g.save(); g.globalCompositeOperation = 'lighter'; const a = clamp(S.hits * .25 + Math.sin(T * 5) * .05);
+          const lg = g.createRadialGradient(cx, top + lh * .95, 2, cx, top + lh * .95, cw * .7); lg.addColorStop(0, rgba('#ffffff', .5 * a)); lg.addColorStop(.3, rgba(col, .45 * a)); lg.addColorStop(1, rgba(col, 0));
+          g.fillStyle = lg; g.fillRect(cx - cw, top, cw * 2, lh * 2); g.restore();
+        }
+        // ribbon glint, masked by the art
+        if (S.glint >= 0 && pieces()) {
+          const gc = st.glint || (st.glint = document.createElement('canvas')), gw = Math.ceil(cw), gh = Math.ceil(ch);
+          if (gc.width !== gw || gc.height !== gh) { gc.width = gw; gc.height = gh; }
+          const q = gc.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, gw, gh); q.drawImage(A.closed, 0, 0, gw, gh);
+          q.globalCompositeOperation = 'source-in';
+          const gx = lerp(-cw * .6, cw * 1.4, S.glint), gg = q.createLinearGradient(gx - cw * .25, 0, gx + cw * .25, ch * .3);
+          gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(.5, 'rgba(255,246,214,.75)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+          q.fillStyle = gg; q.fillRect(0, 0, gw, gh);
+          g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(gc, cx - cw / 2, top); g.restore();
+        }
       }
       g.restore();
-      // pillar of light when it bursts
-      if (S.lidT >= 0) {
-        const pk = clamp(S.lidT / .25), pa = 1 - clamp((S.lidT - .55) / .55), pw = bw * (.25 + pk * .45 + rank * .05);
+
+      // the item rising out of the box in a column of light
+      if (S.phase === 'rise' || S.phase === 'out') {
+        const rk = S.phase === 'out' ? 1 : easeOut(clamp(S.t / 1.1));
+        const iw = bw * (kind === 'sealed' ? .5 : .4) * (1 + rk * .2), ih = iw * 1.4;
+        const iy = seam + bh * .25 - rk * (bh * .25 + ih * .62);
+        const spin = Math.cos((1 - rk) * TAU * 1.5);
+        // pillar
+        const pw = bw * (.3 + rk * .25 + rank * .04);
         g.save(); g.globalCompositeOperation = 'lighter';
-        const pg = g.createLinearGradient(cx - pw, 0, cx + pw, 0); pg.addColorStop(0, rgba(glowTo, 0)); pg.addColorStop(.35, rgba(glowTo, .55 * pa)); pg.addColorStop(.5, rgba('#ffffff', .95 * pa)); pg.addColorStop(.65, rgba(glowTo, .55 * pa)); pg.addColorStop(1, rgba(glowTo, 0));
-        g.fillStyle = pg; g.fillRect(cx - pw, -20, pw * 2, seamY + 20); g.restore();
+        const pg = g.createLinearGradient(cx - pw, 0, cx + pw, 0); pg.addColorStop(0, rgba(glowTo, 0)); pg.addColorStop(.35, rgba(glowTo, .4)); pg.addColorStop(.5, rgba('#ffffff', .6)); pg.addColorStop(.65, rgba(glowTo, .4)); pg.addColorStop(1, rgba(glowTo, 0));
+        g.fillStyle = pg; g.fillRect(cx - pw, -20, pw * 2, seam + bh * .1 + 20); g.restore();
+        // the item: a card back (alone, or inside a slab case) or a glowing sealed box, clipped so it starts inside
+        g.save();
+        g.beginPath(); g.rect(0, -H, W, seam + bh * .1 + H); g.clip();
+        g.translate(cx, iy); g.scale(Math.max(.08, Math.abs(spin)), 1);
+        g.shadowColor = glowTo; g.shadowBlur = 45;
+        if (kind === 'sealed') {
+          const ig = g.createLinearGradient(0, -ih / 2, 0, ih / 2); ig.addColorStop(0, mix(glowTo, '#ffffff', .55)); ig.addColorStop(1, mix(glowTo, '#2a1640', .35));
+          g.fillStyle = ig; itemShape(g, kind, iw, ih); g.fill(); g.shadowBlur = 0;
+          g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke();
+          g.fillStyle = rgba('#ffffff', .35); g.fillRect(-iw * .62, -ih * .08, iw * 1.24, ih * .16);
+        } else {
+          const cwid = kind === 'slab' ? iw * .8 : iw, chei = cwid * 1.4, cy0 = kind === 'slab' ? ih * .08 : 0;
+          if (kind === 'slab') {
+            g.fillStyle = rgba('#dff6ff', .28); itemShape(g, 'slab', iw, ih); g.fill(); g.shadowBlur = 0;
+            g.lineWidth = 3; g.strokeStyle = rgba('#ffffff', .95); g.stroke();
+            g.fillStyle = mix(glowTo, '#ffffff', .25); g.beginPath(); g.roundRect(-iw * .42, -ih * .54, iw * .84, ih * .17, 6); g.fill();
+          }
+          g.save(); g.beginPath(); g.roundRect(-cwid / 2, cy0 - chei / 2, cwid, chei, cwid * .06); g.clip();
+          if (back.complete && back.naturalWidth) g.drawImage(back, -cwid / 2, cy0 - chei / 2, cwid, chei);
+          else { g.fillStyle = '#2b4fd8'; g.fillRect(-cwid / 2, cy0 - chei / 2, cwid, chei); }
+          // inner shine sweep
+          g.globalCompositeOperation = 'lighter'; const sx = lerp(-cwid, cwid, (T * .9) % 1.4), sg = g.createLinearGradient(sx - cwid * .3, 0, sx + cwid * .3, chei * .2);
+          sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, rgba('#ffffff', .45)); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(-cwid / 2, cy0 - chei / 2, cwid, chei);
+          g.restore();
+          g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = rgba(mix('#ffffff', glowTo, .3), .95); g.beginPath(); g.roundRect(-cwid / 2, cy0 - chei / 2, cwid, chei, cwid * .06); g.stroke();
+        }
+        g.restore();
+        if (Math.random() < .6) fx.burst(cx + (Math.random() - .5) * pw, seam, 2, [glowTo, '#ffffff', GOLD], 3, { gy: -.12, drag: .97 });
+      }
+
+      // the flying lid (in front of everything)
+      if (S.popT >= 0 && pieces() && S.popT < .95) {
+        g.save(); g.translate(cx + L.x, top + lh / 2 + L.y); g.rotate(L.r); g.scale(L.s, L.s);
+        g.globalAlpha = 1 - clamp((S.popT - .55) / .4); g.drawImage(A.lid, -lw / 2, -lh / 2, lw, lh); g.restore();
       }
       fx.step(dt, W, H); fx.draw(g, !!sky);
       g.restore();
-      // flash
-      if (S.flash > 0) { g.save(); g.globalAlpha = S.flash * S.flash; g.fillStyle = mix('#ffffff', glowTo, .25); g.fillRect(0, 0, W, H); g.restore(); }
-      // fade out into the reveal
-      if (S.lidT > .8) { g.save(); g.globalAlpha = clamp((S.lidT - .8) / .35) * .85; g.fillStyle = '#0b1416'; g.fillRect(0, 0, W, H); g.restore(); }
+      if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', glowTo, .2); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }
     function finish() { if (over) return; over = true; cancelAnimationFrame(raf); ro?.disconnect(); wrap.remove(); done(); }
