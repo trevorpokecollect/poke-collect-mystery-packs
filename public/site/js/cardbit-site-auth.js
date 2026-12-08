@@ -962,6 +962,38 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     bar.dataset.sig = sig; bar.innerHTML = html;
     root.prepend(bar);
   }
+  // ---------- Pack Pass invite bar for repeat buyers (Trevor, Dec 7 2026) ----------
+  // "Push Pack Pass to anyone who has bought twice, lead with the +20% first month." The server sends
+  // state.account.passInvite only for accounts with 2+ paid top-ups, no Pack Pass, and the first-month bonus
+  // still available. Never shown with the First Top-Up bar or on /pass. The X hides it for 7 days.
+  const PASSBAR_HIDE = 'cardbit:pass-invite-hidden-until';
+  const passBarHidden = () => { try { return Number(localStorage.getItem(PASSBAR_HIDE)) > Date.now(); } catch { return false; } };
+  function passBar() {
+    const root = document.getElementById('cardbit-store');
+    if (!root) return;
+    const inv = liveAccount()?.passInvite, old = root.querySelector('[data-cbx-passbar]');
+    const onPass = /^\/pass(\/|$)/.test(location.pathname);
+    if (!inv || firstTopup() || signedIn() === false || onPass || passBarHidden() || root.querySelector('[data-cbx-topbar]')) {
+      if (old) { old.remove(); document.documentElement.classList.remove('cbx-has-topbar'); }
+      return;
+    }
+    const pct = Number(inv.pct) || 0, plus = Number(inv.bonus?.plus) || 0;
+    const html = '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Pack Pass: +' + pct + '% Bonus Cardbits on Your First Month</b>' + (plus ? ', +' + num(plus) + ' on Plus' : '') + '</span>' +
+      '<span class="cbx-topbar-short"><b>Pack Pass: +' + pct + '% First Month</b></span></p>' +
+      '<a class="cbx-topbar-buy" href="/pass?from=invite-bar">See Plans</a>' +
+      '<button type="button" class="cbx-topbar-x" data-cbx-passbar-x aria-label="Hide for a Week">×</button>';
+    document.documentElement.classList.add('cbx-has-topbar');
+    if (old) { if (old.innerHTML !== html) old.innerHTML = html; if (root.firstElementChild !== old) root.prepend(old); return; }
+    const bar = document.createElement('div');
+    bar.className = 'cbx-topbar cbx-passbar'; bar.setAttribute('data-cbx-passbar', ''); bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Pack Pass Offer');
+    bar.innerHTML = html;
+    root.prepend(bar);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('[data-cbx-passbar-x]')) return;
+    try { localStorage.setItem(PASSBAR_HIDE, String(Date.now() + 7 * 86_400_000)); } catch {}
+    passBar();
+  });
   // Rewards page: one note above Check-In and the Daily Spins while the account is locked (the server refuses both).
   function rewardsLockNote() {
     const grid = document.querySelector('[data-rw-spins]');
@@ -974,7 +1006,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Those Rewards Are Ready to Claim After You Top Up. Daily and Weekly Missions Can Be Claimed Any Time.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button>';
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
-  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); passBar(); rewardsLockNote(); }));
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
   document.addEventListener('click', e => {
     if (!e.target.closest?.('[data-cbx-topbar-x]')) return;

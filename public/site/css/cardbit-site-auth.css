@@ -283,3 +283,7 @@ html.cbx-lock{overflow:hidden}
 .cbx-lock-note .cbx-lock-buy{display:inline-block!important;border:0!important;border-radius:999px!important;padding:7px 14px!important;background:#FFB65C!important;color:#17213B!important;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif)!important;cursor:pointer}
 #cardbit-store .cbs-express-wait{display:flex;align-items:center;justify-content:center;gap:10px;min-height:112px;margin:0;border-radius:12px;background:#0d1416;border:1px dashed #2b383c;color:var(--cb-muted,#b6c4c5);font-size:14px}
 #cardbit-store .cbs-express-wait[hidden]{display:none}
+/* Pack Pass invite bar for repeat buyers (Dec 7 2026): same slim bar, cobalt instead of apricot. */
+#cardbit-store .cbx-passbar{background:linear-gradient(90deg,#16204a,#26338f 50%,#16204a);border-bottom-color:rgba(64,87,245,.6)}
+#cardbit-store .cbx-passbar a.cbx-topbar-buy{text-decoration:none;display:inline-block}
+#cardbit-store .cbx-passbar a.cbx-topbar-buy:focus-visible{outline:2px solid #fff;outline-offset:2px}
