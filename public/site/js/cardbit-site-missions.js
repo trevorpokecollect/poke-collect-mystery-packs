@@ -335,18 +335,18 @@
       '<div class="cbpw-hero-copy"><span class="cbpw-hero-k"><img src="' + POTW_BADGE + '" alt="" width="34" height="34">Last Week’s Pull of the Week</span><b>' + esc(w.name) + '</b><span class="cbpw-set">' + esc(w.setName) + ' · ' + esc(w.tier) + '</span>' +
       '<span class="cbpw-by">Pulled by <strong>' + esc(w.owner) + '</strong> · ' + fmt(w.votes) + (w.votes === 1 ? ' Vote' : ' Votes') + '</span>' +
       '<span class="cbpw-hero-ring"><img src="/site/img/pass/rings/potw.svg" alt="" width="40" height="40">' + (w.you ? 'That’s Yours! Wear the Pull of the Week Ring This Week in Customize → Ring.' : 'Wears the Pull of the Week Ring All Week') + '</span></div></div>' : '';
-    const head = '<div class="cbpw-head"><img src="' + POTW_BADGE + '" alt="" width="56" height="56"><div><b>Vote for Last Week’s Best Hit</b><span>The Top Epic and Legendary Pulls, One per Collector. The Winner Gets the Badge and Wears the Ring for a Week.</span></div>' +
+    const head = '<div class="cbpw-head"><img src="' + POTW_BADGE + '" alt="" width="56" height="56"><div><b>Vote for Last Week’s Best Hit</b><span>Last Week’s Biggest Hits Worth 5,000+ Cardbits, One per Collector. The Winner Gets the Badge and Wears the Ring for a Week.</span></div>' +
       '<span class="cbpw-clock">' + CLOCK + esc(dayLeft(p.closesAt)) + '</span></div>';
     return '<div class="cbpw">' + hero + head +
       (p.nominees.length ? '<ol class="cbpw-rail">' + p.nominees.map(card).join('') + '</ol><p class="cbr-muted cbpw-fine">One Vote per Collector. You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' :
-        '<p class="cbpw-empty">No Epic or Legendary Hits Last Week Yet. Next Week’s Vote Starts Monday.</p>') + '</div>';
+        '<p class="cbpw-empty">No Hits Worth 5,000+ Cardbits Last Week. Next Week’s Vote Starts Monday.</p>') + '</div>';
   }
   function renderCommunity(el, note) {
     if (!data || (!data.goals && !data.potw)) { el.hidden = true; return; }
     el.hidden = false;
-    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-community">Community</h2><p class="cbr-muted">Weekly Goals Everyone Works Toward Together, and a Vote on the Best Hit.</p></div></div><p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
-      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + GOALS_HOW + goalsHtml(data.goals.current, 'This Week', true) + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday', false) : '') : '') +
-      (data.potw ? '<h3 class="cbcg-h">Pull of the Week</h3>' + potwHtml(data.potw) : '');
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-community">Community</h2><p class="cbr-muted">A Vote on Last Week’s Best Hit, and Weekly Goals Everyone Works Toward Together.</p></div></div><p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      (data.potw ? '<h3 class="cbcg-h" id="potw" tabindex="-1">Pull of the Week</h3>' + potwHtml(data.potw) : '') +
+      (data.goals ? '<h3 class="cbcg-h">Community Goals</h3>' + GOALS_HOW + goalsHtml(data.goals.current, 'This Week', true) + (data.goals.previous ? goalsHtml(data.goals.previous, 'Last Week · Claim Before Sunday', false) : '') : '');
   }
   async function communityAct(body, rerender) {
     if (busy) return;
@@ -509,7 +509,7 @@
     { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite', icon: 'badges/referral-1' },
     { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]', icon: 'badges/level-10' },
   ];
-  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', potw: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
   let viewRoot = null, viewBar = null;
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };

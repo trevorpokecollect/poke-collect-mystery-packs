@@ -159,12 +159,24 @@
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
   }
-  // Pull of the Week (Dec 6 2026): last week's winning hit, posted in Everyone at the start of the week it's shown.
+  // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
+  // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
+  function potwLeft(iso) {
+    const ms = Date.parse(iso) - Date.now();
+    if (!(ms > 0)) return '';
+    const d = Math.floor(ms / 86400e3), h = Math.floor((ms % 86400e3) / 3600e3);
+    return d ? d + 'd ' + h + 'h Left' : h ? h + 'h Left' : 'Closing Soon';
+  }
   function potwHtml(p) {
-    const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
-    return '<li class="cb-chat-pull cb-chat-potw"><div><p class="cb-chat-pull-k"><img src="/site/img/badges/potw-win.webp" alt="" width="18" height="18">Pull of the Week</p>' +
-      '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.setName || '') + '</p>' +
-      '<p class="cb-chat-pull-t">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</p><a class="cb-chat-potw-go" href="/rewards#community">Vote This Week</a></div>' + (img ? '<span class="cb-chat-potw-card">' + img + '</span>' : '') + '</li>';
+    const o = p.open;
+    const pics = p.name ? (p.image ? [p.image] : []) : o ? o.images : [];
+    const art = pics.length ? '<span class="cb-chat-potw-cards">' + pics.slice(0, 3).map(src => '<img src="' + esc(src) + '" alt="" width="34" height="48" loading="lazy">').join('') + '</span>' : '';
+    const line = p.name
+      ? '<b class="cb-chat-potw-n">' + esc(p.name) + '</b><span class="cb-chat-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span>'
+      : '<b class="cb-chat-potw-n">Vote for Last Week’s Best Hit</b><span class="cb-chat-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote' + (potwLeft(o.closesAt) ? ' · ' + esc(potwLeft(o.closesAt)) : '') + '</span>';
+    return '<a class="cb-chat-potw" href="/rewards#potw" aria-label="Pull of the Week: ' + esc(p.name ? p.name + ' pulled by ' + p.owner + '. Vote this week.' : 'vote for last week’s best hit.') + '">' + art +
+      '<span class="cb-chat-potw-copy"><span class="cb-chat-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="16" height="16">Pull of the Week</span>' + line + '</span>' +
+      (o ? '<span class="cb-chat-potw-go">Vote</span>' : '') + '</a>';
   }
   // Big pulls carry the collector's own reaction (from their results screen) and everyone's reactions.
   function pullReactHtml(p) {
@@ -178,10 +190,9 @@
   function feedHtml() {
     const msgs = data.messages.filter(m => !hidden.includes(m.name));
     let items = msgs.map(m => ({ at: m.createdAt, html: messageHtml(m) }));
-    if (room === 'main' && showPulls && (pulls.length || potw)) {
+    if (room === 'main' && showPulls && pulls.length) {
       const since = data.messages.length ? data.messages[0].createdAt : new Date(Date.now() - 3600e3).toISOString();
       items = items.concat(pulls.filter(p => BIG[p.tier] && p.at >= since).map(p => ({ at: p.at, html: pullHtml(p) })));
-      if (potw) items.push({ at: potw.at, html: potwHtml(potw) });
       items.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     }
     return items.length ? items.map(x => x.html).join('') : '<li class="cb-chat-empty">No messages yet. Say hi!</li>';
@@ -334,7 +345,7 @@
           '<button type="submit" class="cb-chat-send">Send</button></form>' +
           (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '') +
           (menu === 'emotes' ? emotesPop() : '');
-      body = '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
+      body = (room === 'main' && potw && (potw.name || potw.open) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
@@ -410,7 +421,7 @@
   }
 
   async function loadPulls() {
-    if (!open || room !== 'main' || !showPulls || Date.now() - pullsAt < 30_000) return;
+    if (!open || room !== 'main' || Date.now() - pullsAt < 30_000) return; // also feeds the pinned Pull of the Week card
     pullsAt = Date.now();
     try {
       const r = await fetch('/api/recent?limit=24&potw=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
