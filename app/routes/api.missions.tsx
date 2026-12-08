@@ -15,6 +15,7 @@ import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
 import { PotwError, potwView, votePotw } from "../site/engage/pull-of-week.server";
 import { GoalError, claimCommunityGoal, communityGoalsView } from "../site/engage/community-goals.server";
+import { xpGuide } from "../site/rewards/xp-guide.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -32,7 +33,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
   return json({ ...(await missionsView(db, customer.id)), milestones: await milestoneView(db, customer.id).catch(() => null),
     // Community tab (Dec 6 2026): Community Goals + Pull of the Week.
-    goals: await communityGoalsView(db, customer.id).catch(() => null), potw: await potwView(db, customer.id).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
+    goals: await communityGoalsView(db, customer.id).catch(() => null), potw: await potwView(db, customer.id).catch(() => null),
+    // xpGuide: every way to earn XP for the How to Earn XP section (Dec 7 2026), app/site/rewards/xp-guide.server.ts.
+    xpGuide: await xpGuide(db).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {

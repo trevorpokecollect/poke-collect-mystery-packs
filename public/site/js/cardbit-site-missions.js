@@ -368,28 +368,155 @@
   }
 
   // ---- /rewards: Invite Friends (F6) ----
+  // Redesign (Trevor, Dec 7 2026: "this needs to look better too"): reward hero with the ChatGPT handshake badge,
+  // three steps, your numbers, the link with Copy / Share / Text / Email, and the Recruiter / Ambassador badges.
+  let invite = null;
+  const inviteBadge = id => (data && data.missions || []).find(m => m.id === id);
+  function renderInvite(sec, note) {
+    const v = invite;
+    const usd = '$' + fmt(v.minTopupBits / 100);
+    const steps = [
+      ['Share Your Link', 'Send it to a friend who’d love opening real packs.'],
+      ['They Join and Top Up', 'Your friend signs up with your link and makes a first top-up of ' + usd + ' or more.'],
+      ['You Both Get ' + fmt(v.bits), 'After the ' + v.holdDays + '-day hold clears, ' + fmt(v.bits) + ' Bonus Cardbits land in both balances.'],
+    ];
+    const badge = (id, label) => {
+      const m = inviteBadge(id);
+      if (!m) return '';
+      const st = m.state === 'claimed' ? '<span class="cbiv-bst is-done">✓ Earned</span>' : m.state === 'ready' ? '<span class="cbiv-bst is-ready">Ready to Claim</span>' : '<span class="cbiv-bst">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
+      return '<li class="cbiv-badge is-' + m.state + '">' + (m.art ? '<img src="' + esc(m.art) + '" alt="" width="56" height="56" loading="lazy" decoding="async">' : '') +
+        '<div><b>' + esc(m.badge || label) + '</b><span>' + esc(m.detail) + '</span><span class="cbiv-brw">' + [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ') + '</span></div>' + st + '</li>';
+    };
+    const badges = badge('referral-1', 'Recruiter') + badge('referral-5', 'Ambassador');
+    const msg = 'Open real Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
+    sec.innerHTML = '<div class="cbiv-hero"><img class="cbiv-art" src="/site/img/badges/referral-1.webp" alt="" width="104" height="104" decoding="async">' +
+      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits) + '</h2>' +
+      '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p></div></div>' +
+      '<div class="cbiv-link"><label for="cbms-link">Your Invite Link</label><div class="cbiv-field"><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
+      '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
+      '<div class="cbiv-share">' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') +
+      '<a class="cb-secondary" href="sms:?&amp;body=' + encodeURIComponent(msg) + '">Text</a>' +
+      '<a class="cb-secondary" href="mailto:?subject=' + encodeURIComponent('Open real Pokémon packs with me on Cardbit') + '&amp;body=' + encodeURIComponent(msg) + '">Email</a></div>' +
+      '<p role="status" class="cbms-status" data-invite-status>' + esc(note || '') + '</p></div>' +
+      '<div class="cbiv-stats" role="list">' +
+      '<div role="listitem"><b>' + fmt(v.joined ?? (v.paid + v.waiting)) + '</b><span>Friends Joined</span></div>' +
+      '<div role="listitem"><b>' + fmt(v.waiting) + '</b><span>In the Hold</span></div>' +
+      '<div role="listitem" class="is-paid"><b>' + fmt(v.paid * v.bits) + '</b><span>Cardbits Earned</span></div></div>' +
+      '<h3 class="cbiv-h">How It Works</h3><ol class="cbiv-steps">' + steps.map((x, i) => '<li><span class="cbiv-num" aria-hidden="true">' + (i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></li>').join('') + '</ol>' +
+      (badges ? '<h3 class="cbiv-h">Invite Badges</h3><ul class="cbiv-badges">' + badges + '</ul>' : '') +
+      (v.invitedBy ? '<p class="cbiv-by">You Joined With a Friend’s Link. ' + (v.invitedBy === 'PAID' ? 'Your ' + fmt(v.bits) + ' Bonus Cardbits Were Paid.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Your Bonus Pays After Your First ' + usd + '+ Top-Up Clears the Hold.') + '</p>' : '') +
+      '<p class="cbiv-fine">One bonus per friend. Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
+  }
   async function mountInvite(after) {
-    let v;
-    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; v = await r.json(); } catch (e) { return false; }
-    if (!v.on) return false;
+    try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; invite = await r.json(); } catch (e) { return false; }
+    if (!invite.on) return false;
+    const v = invite;
     const sec = document.createElement('section');
-    sec.id = 'invite'; sec.className = 'cbr-card cbms cbms-invite'; sec.setAttribute('aria-labelledby', 'rw-invite');
-    sec.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-invite">Invite Friends, Get ' + fmt(v.bits) + ' Cardbits Each</h2>' +
-      '<p class="cbr-muted">When a friend signs up with your link and their first top-up of $' + (v.minTopupBits / 100) + ' or more clears our ' + v.holdDays + '-day hold, you both get ' + fmt(v.bits) + ' bonus Cardbits. One per friend. See <a href="/policies#referrals">Referral Terms</a>.</p></div>' +
-      '<p class="cbms-tally"><b>' + fmt(v.paid) + '</b> Paid · ' + fmt(v.waiting) + ' Waiting</p></div>' +
-      '<div class="cbms-invite-row"><label class="cb-sr" for="cbms-link">Your Invite Link</label><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
-      '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button>' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') + '</div>' +
-      '<p role="status" class="cbms-status" data-invite-status></p>';
+    sec.id = 'invite'; sec.className = 'cbr-card cbms cbms-invite cbiv'; sec.setAttribute('aria-labelledby', 'rw-invite');
+    renderInvite(sec, '');
     after.after(sec);
     sec.addEventListener('click', async e => {
       const st = sec.querySelector('[data-invite-status]');
       if (e.target.closest('[data-invite-copy]')) {
-        try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
+        try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; const b = e.target.closest('[data-invite-copy]'); b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = 'Copy Link'; }, 2000); } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
       } else if (e.target.closest('[data-invite-share]')) {
         try { await navigator.share({ title: 'Cardbit', text: 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:', url: v.link }); } catch (err) { /* closed */ }
       }
     });
+    sec.querySelector('#cbms-link')?.addEventListener('focus', ev => ev.target.select());
     return true;
+  }
+
+  // ---- /rewards: How to Earn XP ----
+  // Redesign (Trevor, Dec 7 2026: "needs updated with all of the ways to get XP and it needs to look better").
+  // Every number comes from the server: data.xpGuide (app/site/rewards/xp-guide.server.ts) for packs, check-in, share,
+  // Pack Pass, Daily Spin XP results, Double XP events and Advent doors; data.period / data.missions for missions.
+  // cardbit-rewards.js still fills [data-rw-earn] (kept, hidden) so its render never breaks.
+  const XP_ART = n => '/site/img/' + n + '.webp';
+  function xpRow(o) {
+    const st = o.state === 'claimed' ? '<span class="cbxp-st is-done">✓ Done</span>'
+      : o.state === 'ready' ? '<button type="button" class="cb-primary cbxp-btn" data-xp-go="missions">Claim</button>'
+      : o.go ? '<button type="button" class="cb-secondary cbxp-btn" ' + o.go + '>' + esc(o.goLabel) + '</button>'
+      : o.href ? '<a class="cb-secondary cbxp-btn" href="' + esc(o.href) + '">' + esc(o.goLabel) + '</a>'
+      : o.count ? '<span class="cbxp-st">' + esc(o.count) + '</span>' : '';
+    return '<li class="cbxp-row' + (o.state ? ' is-' + o.state : '') + '"><span class="cbxp-pill">' + esc(o.xp) + '</span><div class="cbxp-txt"><b>' + esc(o.title) + '</b><span>' + esc(o.detail) + '</span></div>' + st + '</li>';
+  }
+  function renderXp() {
+    const sec = document.querySelector('section[aria-labelledby="rw-earn"]');
+    if (!sec || !data) return;
+    const g = data.xpGuide;
+    if (!g) { sec.classList.remove('cbxp-on'); return; }
+    if (sec.contains(document.activeElement) && document.activeElement !== document.body && sec.querySelector('.cbxp')) return; // don't yank focus
+    let box = sec.querySelector('.cbxp');
+    if (!box) { box = document.createElement('div'); box.className = 'cbxp'; sec.append(box); sec.classList.add('cbxp-on'); }
+    const head = sec.querySelector('#rw-earn');
+    const per = g.packPer100;
+    const period = (data.period && data.period.missions) || [];
+    const daily = period.filter(m => m.period === 'daily' && m.xp);
+    const weekly = period.filter(m => m.period === 'weekly' && m.xp);
+    const checkBtn = document.querySelector('[data-rw-checkin]');
+    const checkedIn = !!(checkBtn && checkBtn.disabled);
+    const dailyFree = g.checkIn + daily.reduce((n, m) => n + m.xp, 0) + (g.share || 0);
+    const weeklyXp = weekly.reduce((n, m) => n + m.xp, 0);
+    const once = (data.missions || []).filter(m => m.xp && !m.limited);
+    const onceLeft = once.filter(m => m.state !== 'claimed');
+    const onceLeftXp = onceLeft.reduce((n, m) => n + m.xp, 0);
+    const cnt = (cat) => { const l = onceLeft.filter(m => m.cat === cat); return { n: l.length, xp: l.reduce((t, m) => t + m.xp, 0) }; };
+    const mis = cnt('Missions'), ach = cnt('Achievements');
+    const live = (g.events || []).find(e => e.live);
+    const mult = m => (m === 2 ? 'Double' : m === 3 ? 'Triple' : m + 'x') + ' XP';
+    const day = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+    const ex = [500, 1200, 3500].map(b => '<li><span>' + fmt(b) + ' <i>Cardbits</i></span><b>' + fmt(Math.round(b * per / 100) * (live ? live.multiplier : 1)) + ' XP</b></li>').join('');
+    const pass = g.pass ? '<div class="cbxp-pass"><img src="' + XP_ART('badges/pass-1') + '" alt="" width="40" height="40" loading="lazy" decoding="async"><p><b>' + esc(g.pass.name) + ' Boost:</b> ' +
+      g.pass.tiers.map(t => '+' + t.pct + '% ' + esc(t.name)).join(' · ') + ' on Pack XP.</p><a class="cbxp-link" href="' + esc(g.pass.path) + '">See ' + esc(g.pass.name) + '</a></div>' : '';
+    const dailyRows = [
+      // The check-in (level card) and the Check In daily mission are one habit, so they show as one row.
+      (() => { const cm = daily.find(m => m.id === 'daily-checkin'); const xp = g.checkIn + (cm ? cm.xp : 0);
+        const state = !checkedIn ? '' : cm && cm.state === 'ready' ? 'ready' : cm && cm.state !== 'claimed' ? '' : 'claimed';
+        return { xp: '+' + xp, title: 'Daily Check-In', detail: cm ? 'Check in on your level card (+' + g.checkIn + '), then claim the Check In mission (+' + cm.xp + '). Keeps your streak going.' : 'Tap Check In on your level card. Keeps your streak going too.', state, go: 'data-xp-checkin', goLabel: 'Check In' }; })(),
+      ...daily.filter(m => m.id !== 'daily-checkin').map(m => ({ xp: '+' + m.xp, title: m.title, detail: m.detail, state: m.state === 'open' ? '' : m.state, count: m.goal > 1 ? fmt(m.progress) + ' / ' + fmt(m.goal) : '', go: m.id === 'daily-spin' ? 'data-xp-go="spins"' : '', goLabel: m.id === 'daily-spin' ? 'Spin' : '', href: m.id === 'daily-pack' ? '/packs' : '' }))
+        .map(o => (o.href && !o.goLabel ? { ...o, goLabel: 'Open' } : o)),
+      g.share ? { xp: '+' + g.share, title: 'Share a Pull', detail: 'Share or save a pull picture from your pack results or My Vault. Once a day.' } : null,
+      g.spin ? { xp: g.spin.min === g.spin.max ? '+' + g.spin.max : g.spin.min + '–' + g.spin.max, title: 'Daily Spin XP Prizes', detail: 'Some Daily Spin results are XP. See What You Can Win on each spin.', go: 'data-xp-go="spins"', goLabel: 'Spins' } : null,
+    ].filter(Boolean);
+    const weeklyRows = weekly.map(m => ({ xp: '+' + m.xp, title: m.title, detail: m.detail, state: m.state === 'open' ? '' : m.state, count: fmt(m.progress) + ' / ' + fmt(m.goal) }));
+    const events = [];
+    for (const e of g.events || []) events.push({ xp: (e.multiplier === 2 ? '2x' : e.multiplier + 'x'), title: e.live ? mult(e.multiplier) + ' Is Live' : mult(e.multiplier) + ' · ' + day(e.startsAt), detail: 'Every paid pack earns ' + e.multiplier + 'x pack XP' + (e.live ? ' until ' + new Date(e.endsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT.' : ' all day (Central).'), href: e.live ? '/packs' : '', goLabel: e.live ? 'Open' : '' });
+    if (g.advent) {
+      events.push({ xp: '+' + g.advent.tueThu, title: 'Advent Calendar Doors', detail: 'Tuesday and Thursday doors give XP and Sparks through Dec 23.', href: '/holiday', goLabel: 'Open' });
+      if (g.advent.bonusDoor) events.push({ xp: '+' + g.advent.bonusDoor, title: 'Advent Bonus Door', detail: 'One extra door you can open on any one day through Dec ' + g.advent.bonusDoorUntil + '.', href: '/holiday', goLabel: 'Open' });
+    }
+    const block = (art, title, sub, rows) => '<section class="cbxp-blk"><div class="cbxp-bh"><img src="' + XP_ART(art) + '" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3>' + esc(title) + '</h3><p>' + esc(sub) + '</p></div></div><ul class="cbxp-rows">' + rows.map(xpRow).join('') + '</ul></section>';
+    box.innerHTML = '<div class="cbxp-hero"><img class="cbxp-hart" src="' + XP_ART('badges/level-10') + '" alt="" width="96" height="96" decoding="async"><div class="cbxp-hcopy" data-xp-head></div></div>' +
+      '<ul class="cbxp-stats"><li><b>' + fmt(dailyFree) + ' XP</b><span>Free Every Day</span></li><li><b>' + fmt(weeklyXp) + ' XP</b><span>Every Week</span></li><li><b>' + fmt(onceLeftXp) + ' XP</b><span>Left in Missions</span></li></ul>' +
+      (live ? '<p class="cbxp-live"><b>' + esc(mult(live.multiplier)) + ' Is Live</b> Paid packs earn ' + live.multiplier + 'x pack XP today.</p>' : '') +
+      '<section class="cbxp-feat"><div class="cbxp-fh"><img src="' + XP_ART('badges/packs-10') + '" alt="" width="64" height="64" loading="lazy" decoding="async"><div><p class="cbxp-kick">Biggest Source</p><h3>Open Paid Packs</h3></div></div>' +
+      '<p class="cbxp-big"><b>' + per + ' XP</b> for Every 100 Cardbits You Spend on Packs</p><ul class="cbxp-ex" aria-label="Examples">' + ex + '</ul>' + pass +
+      '<a class="cb-primary cbxp-cta" href="/packs">Browse Packs</a></section>' +
+      '<div class="cbxp-cols">' + block('badges/streak-7', 'Every Day', 'Up to ' + fmt(dailyFree) + ' XP a Day Without Spending. Resets at Midnight Central.', dailyRows) +
+      block('badges/streak-30', 'Every Week', 'Weekly Missions Run Monday to Sunday Central.', weeklyRows) + '</div>' +
+      '<section class="cbxp-blk"><div class="cbxp-bh"><img src="' + XP_ART('rewards/cat-missions') + '" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3>One-Time Missions &amp; Badges</h3><p>Each Pays Its XP Once, With a Badge for Your Case.</p></div></div>' +
+      '<ul class="cbxp-tiles"><li><img src="' + XP_ART('rewards/cat-missions') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Missions</b><span>' + fmt(mis.n) + ' Left · ' + fmt(mis.xp) + ' XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="missions" data-xp-cat="missions">View</button></li>' +
+      '<li><img src="' + XP_ART('rewards/cat-achievements') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Pokédex Achievements</b><span>' + fmt(ach.n) + ' Left · ' + fmt(ach.xp) + ' XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="missions" data-xp-cat="achievements">View</button></li>' +
+      (invite && invite.on ? '<li><img src="' + XP_ART('badges/referral-1') + '" alt="" width="52" height="52" loading="lazy" decoding="async"><b>Invite Friends</b><span>Recruiter and Ambassador Badges Pay XP</span><button type="button" class="cb-secondary cbxp-btn" data-xp-go="invite">Invite</button></li>' : '') + '</ul></section>' +
+      (events.length ? block('badges/whatnot-bonus', 'Bonus Events', 'Limited-Time Ways to Earn Extra XP.', events) : '') +
+      '<p class="cbxp-fine">XP Has No Cash Value and Never Turns Into Cardbits. Free Spins, Free Openings and Demo Openings Don’t Earn Pack XP or Count Toward the Leaderboard. Cardbits From Sell Backs Earn XP When You Spend Them on Packs.</p>';
+    if (head) box.querySelector('[data-xp-head]').append(head);
+    const sub = document.createElement('p'); sub.textContent = 'Every Level Unlocks Something New: Bigger Daily Spins, Icons and Rings. Here’s Every Way to Earn It.';
+    box.querySelector('[data-xp-head]').append(sub);
+  }
+  function wireXp() {
+    const sec = document.querySelector('section[aria-labelledby="rw-earn"]');
+    if (!sec || sec.dataset.xpWired) return;
+    sec.dataset.xpWired = '1';
+    sec.addEventListener('click', e => {
+      const ci = e.target.closest('[data-xp-checkin]');
+      if (ci) { const b = document.querySelector('[data-rw-checkin]'); if (b && !b.disabled) { b.click(); setTimeout(() => { document.activeElement?.blur?.(); renderXp(); }, 1500); } return; }
+      const go = e.target.closest('[data-xp-go]');
+      if (!go) return;
+      if (go.dataset.xpCat) { cat = go.dataset.xpCat; try { localStorage.setItem('cbms-cat', cat); } catch (err) { /* private mode */ } const ms = document.getElementById('missions'); if (ms) renderRewards(ms, ''); }
+      showView(go.dataset.xpGo, { remember: true, scroll: 'section', focus: true });
+    });
   }
 
   // ---- /pokedex ----
@@ -521,6 +648,7 @@
   }
   function markSections() { for (const v of VIEWS) viewRoot.querySelector(v.sel)?.setAttribute('data-rw-sec', v.id); }
   function paintViews() {
+    try { renderXp(); } catch (e) { /* the guide never blocks the page */ }
     if (!viewBar) return;
     markSections();
     const left = Number((document.querySelector('[data-rw-left]')?.textContent || '').replace(/\D/g, '')) || 0;
@@ -643,6 +771,7 @@
     paintViews();
     // A link to #milestones or #community opens that tab (those sections are added after the tab bar is set up).
     if (viewRoot && (wantedView() === 'milestones' || wantedView() === 'community')) showView(wantedView(), { scroll: 'section' });
+    wireXp();
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
     sec.addEventListener('click', e => {
       const mg = e.target.closest('[data-more-group]');

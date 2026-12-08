@@ -1,0 +1,8 @@
+{
+ "how-it-works.html": [
+  [
+   "        <li><b>+5 XP</b><span>for checking in each day</span></li>\n      </ul>",
+   "        <li><b>+5 XP</b><span>for checking in each day</span></li>\n        <li><b>+5 to +50 XP</b><span>for each Daily and Weekly Mission you claim, like checking in, spinning, opening a paid pack or cheering a hit</span></li>\n        <li><b>+10 XP</b><span>the first time each day you share a pull</span></li>\n        <li><b>One-Time XP</b><span>for every Mission, Achievement and Badge you earn, including inviting friends</span></li>\n        <li><b>Bonus XP</b><span>from Daily Spin XP prizes, Advent Calendar doors and Double XP days</span></li>\n      </ul>\n      <p><!--plan:start-->{{PLAN_NAME}} members also get bonus pack XP: +15% with Plus, +25% with Pro and +50% with Ultimate. <!--plan:end-->The <strong>Earn XP</strong> tab on Rewards lists every way to earn XP, with today's and this week's progress. XP has no cash value.</p>"
+  ]
+ ]
+}
