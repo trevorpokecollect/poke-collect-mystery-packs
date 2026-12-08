@@ -64,6 +64,10 @@
   const hexA = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a)})`; };
   const safeUrl = v => { try { const u = new URL(String(v || ''), location.href); return /^(https?|blob):$/.test(u.protocol) || /^data:image\//.test(String(v)) ? u.href : ''; } catch { return ''; } };
   const GLY = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@';
+  // Graded slabs (Slab Pack, Dec 8 2026): a slab holder is narrower than a card (about 0.6 wide per 1 tall).
+  const SLAB_AR = .6;
+  const isSlab = c => c && c.kind === 'slab';
+  const slabLabel = c => [c.name, [c.grader, c.grade].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 
   /* ---------- Sound: one shared graph, made live (no audio files) ---------- */
   // Openings play with sound unless the customer turned it off (Trevor, Nov 25 2026). Audio still waits for their tap.
@@ -387,7 +391,7 @@
       g.restore();
     }
     function drawRaster() {
-      const r = W.raster; if (!r) return; const x = L.cx - L.cw / 2, y = L.cy - L.ch / 2, w = L.cw, h = L.ch, ly = y + h * r.line;
+      const r = W.raster; if (!r) return; const w = W.slab ? L.ch * SLAB_AR : L.cw, x = L.cx - w / 2, y = L.cy - L.ch / 2, h = L.ch, ly = y + h * r.line;
       g.save(); rrect(x, y, w, h, w * .046); g.clip();
       g.fillStyle = 'rgba(69,227,236,.05)'; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(69,227,236,.16)'; g.lineWidth = 1;
       for (let i = 1; i < 10; i++) { g.beginPath(); g.moveTo(x + w * i / 10, y); g.lineTo(x + w * i / 10, y + h); g.stroke(); }
@@ -420,7 +424,7 @@
     /* ---------- Pack Pass reveal effect in the member's BitBot's element (engine: CardbitPass.revealFx in
        public/site/js/cardbit-site-pass.js, shared with the My Opening Style preview). Bolder from Nov 30:
        flash, shockwaves, aura and a stream off the card that grow with rarity. Off under reduced motion. ---------- */
-    const fxL = () => ({ cx: L.cx, cy: L.cy, cw: L.cw, ch: L.ch, w: Wd, h: Ht });
+    const fxL = () => ({ cx: L.cx, cy: L.cy, cw: W.slab ? L.ch * SLAB_AR : L.cw, ch: L.ch, w: Wd, h: Ht });
     function revealBurst(rk) {
       const rv = style.reveal; if (!rv || S.reduced || !window.CardbitPass || !CardbitPass.revealFx) return;
       if (!W.fx) W.fx = CardbitPass.revealFx();
@@ -523,7 +527,7 @@
     const center = node => { const s = stage.getBoundingClientRect(), r = node.getBoundingClientRect(); return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, w: r.width, h: r.height }; };
     function scramble(node, text, ms = 420) { if (S.reduced) { node.textContent = text; return; } const t0 = performance.now(); const f = now => { if (S.destroyed) return; const k = clamp((now - t0) / ms), n = Math.floor(k * text.length); let s = text.slice(0, n); for (let i = n; i < text.length; i++) s += text[i] === ' ' ? ' ' : GLY[Math.floor(Math.random() * GLY.length)]; node.textContent = s; if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
     const readout = t => scramble(ro, t, 300);
-    function place(n) { n.style.left = (L.cx - L.cw / 2) + 'px'; n.style.top = (L.cy - L.ch / 2) + 'px'; n.style.width = L.cw + 'px'; n.style.height = L.ch + 'px'; }
+    function place(n) { const w = n.classList.contains('is-slab') ? L.ch * SLAB_AR : L.cw; n.style.left = (L.cx - w / 2) + 'px'; n.style.top = (L.cy - L.ch / 2) + 'px'; n.style.width = w + 'px'; n.style.height = L.ch + 'px'; if (w !== L.cw) { n.style.setProperty('--sw', w + 'px'); n.style.setProperty('--sh', L.ch + 'px'); n.style.setProperty('--sd', Math.max(4, L.ch * .056) + 'px'); } }
 
     /* ---------- phases ---------- */
     async function bay(ctx) {
@@ -632,14 +636,42 @@
       });
     }
     function cardNode(c, flash) {
-      const n = document.createElement('div');
-      n.className = 'cbd-card r' + c.rank; n.style.setProperty('--tc', tc(c.tier || 'Common'));
-      n.innerHTML = '<div class="cbd-face">' + (c.image ? '<img alt="' + esc(c.name) + '" src="' + esc(c.image) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '<i class="cbd-sheen"></i></div>' + (flash ? '<div class="cbd-flash"></div>' : '') +
+      const n = document.createElement('div'), slab = isSlab(c);
+      n.className = 'cbd-card r' + c.rank + (slab ? ' is-slab' : ''); n.style.setProperty('--tc', tc(c.tier || 'Common'));
+      n.innerHTML = (slab ? slabFace(c) : '<div class="cbd-face">' + (c.image ? '<img alt="' + esc(c.name) + '" src="' + esc(c.image) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '<i class="cbd-sheen"></i></div>') + (flash ? '<div class="cbd-flash"></div>' : '') +
         '<div class="cbd-tag"><span class="cbd-tagrow"><span class="cbd-pill"></span>' + (bitsOf(c) ? bitsChip('cbd-bits') : '') + '</span><b></b></div>';
-      place(n); stage.append(n); return n;
+      place(n); stage.append(n); if (slab) slabSpin(n); return n;
+    }
+    // Slab Pack (Trevor, Dec 8 2026): a pulled graded slab spins in 3D. With a rendered 360° turntable (the Blender
+    // video from the slab render queue) the video plays, masked into the stage; until one exists, or if it can't play,
+    // a live 3D slab built from the slab's own front and back photos spins instead. Both first whip around
+    // (1.5 turns, slowing down) and then keep turning slowly like a turntable. Reduce Motion shows the front, still.
+    // Looks only: the slab, its tier and its value are the stored result passed in.
+    function slabFace(c) {
+      const front = safeUrl(c.photos?.[0]) || c.image, back = safeUrl(c.photos?.[1]) || front;
+      const vid = safeUrl(c.spin?.video), poster = safeUrl(c.spin?.poster);
+      const side = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
+      return '<div class="cbd-face cbd-slab">' +
+        (vid && !S.reduced ? '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (poster ? ' poster="' + esc(poster) + '"' : '') + ' src="' + esc(vid) + '"></video>' : '') +
+        '<div class="cbd-slab3d">' + side('cbd-slab-front', front, slabLabel(c)) + side('cbd-slab-back', back, '') +
+        '<i class="cbd-slab-edge"></i><i class="cbd-slab-edge cbd-slab-edge-r"></i><i class="cbd-slab-edge cbd-slab-edge-t"></i><i class="cbd-slab-edge cbd-slab-edge-b"></i><i class="cbd-sheen"></i></div></div>';
+    }
+    function slabSpin(n) {
+      if (S.reduced) { n.classList.add('slab-still'); return; }
+      const v = n.querySelector('.cbd-slab-vid');
+      if (!v) return;
+      // The video whips round too: it starts fast and slows to normal speed over about 1.8 s.
+      on(v, 'playing', () => {
+        n.classList.add('vid-on');
+        try { v.playbackRate = 6; } catch {}
+        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected) return; const k = clamp((now - t0) / 1800); try { v.playbackRate = lerp(6, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
+        requestAnimationFrame(f);
+      }, { once: true });
+      on(v, 'error', () => { n.classList.remove('vid-on'); v.remove(); }, { once: true });
+      const p = v.play(); if (p && p.catch) p.catch(() => { n.classList.remove('vid-on'); v.remove(); });
     }
     async function print(ctx, c) {
-      const rk = c.rank, col = tc(c.tier || 'Common'); readout('PRINTING');
+      const rk = c.rank, col = tc(c.tier || 'Common'); readout('PRINTING'); W.slab = isSlab(c);
       W.raster = { im: upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
       const lineFx = setInterval(() => { if (!S.reduced && W.raster) sparks(L.cx - L.cw / 2 + Math.random() * L.cw, L.cy - L.ch / 2 + L.ch * R.line, col, 2, .5, .02); }, 40);
       try {
@@ -647,7 +679,7 @@
         else await ctx.tween(R, 'line', 1, dur, k => k);
       } finally { clearInterval(lineFx); }
       const n = cardNode(c, true); W.raster = null;
-      scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), c.name || 'Card', 520);
+      scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
       revealBurst(rk); sfx.stinger(rk); sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
       if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? 'LEGENDARY PULL' : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner'; banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');

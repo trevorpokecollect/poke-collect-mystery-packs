@@ -141,7 +141,9 @@ export function welcomeWeights(values: number[], target: number): number[] {
 export async function welcomeCandidates(db: Db) {
   const packs = await db.sitePack.findMany({ where: { active: true, priceBits: { gt: 0 } } });
   // The Holiday Mystery Box (style "box", Dec 6 2026) is never a free Welcome Pack: it can hold slabs and sealed.
-  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box");
+  // Neither is any pack that holds slabs or sealed product, such as the Slab Pack (Dec 8 2026).
+  const rawOnly = (p: { itemKinds?: unknown }) => !Array.isArray(p.itemKinds) || p.itemKinds.every((k) => k === "card");
+  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p));
   if (!live.length) return [];
   // Pools are small, so read each pooled copy; a copy without its own retail falls back to the printing's SitePrice.
   const copies = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: live.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });

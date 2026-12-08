@@ -69,6 +69,7 @@ async function pricesFor(db: PrismaClient | Tx, keys: string[]): Promise<Prices>
 export { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { cardImage } from "../core/card-image";
+import { slabKey, slabSpins } from "../slabs/renders.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
 function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
@@ -244,6 +245,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     openingRewards(db, customer.id, openingIds),
   ]);
   const prices = await pricesFor(db, [...owned, ...openingCopies].map(pk));
+  // Slab Pack reveal (Dec 8 2026): slabs with a finished 360° turntable video play it; the rest spin live from photos.
+  const spins = await slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>());
   const sellPromo = await sellBackPromo(db).catch(() => null);
   const openingPrices = prices;
   const packRules = new Map(allPacks.map((p) => [p.id, tierRules(p.tierRules)]));
@@ -260,6 +263,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   };
   const copyView = (c: SiteCopy, p: Prices) => ({
     ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c)), p.get(pk(c))?.retailBits),
+    ...(c.kind === "slab" && spins.has(slabKey(c.grader, c.certNumber)) ? { spin: spins.get(slabKey(c.grader, c.certNumber)) } : {}),
     physicalCopyId: singleKey(c),
     cardId: singleKey(c),
     status: c.ownerId === customer.id ? (c.status === "VAULTED" ? "held" : c.status === "SHIP_LOCKED" ? "shipping" : c.status === "SHIPPED" ? "shipped" : "returned") : "returned",

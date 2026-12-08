@@ -13,7 +13,9 @@
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
     bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },
     /* SITE: Holiday Mystery Box (Trevor, Dec 6 2026): one slab, sealed product or single per box. */
-    'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' }
+    'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' },
+    /* SITE: Slab Pack (Trevor, Dec 8 2026): one graded slab per pack; the reveal spins the slab in 3D. */
+    slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -39,7 +41,8 @@
     chase:['pokemon','modern','vintage','english','japanese'],
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
-    'holiday-box':['pokemon','modern','vintage','english','japanese']
+    'holiday-box':['pokemon','modern','vintage','english','japanese'],
+    slab:['pokemon','modern','vintage','english','japanese']
   };
   function categoryTags(id, compact=false) {
     const keys = packCategories[poolKey(id)] || ['pokemon'];
@@ -1504,6 +1507,8 @@
     const odds = fixtureOdds(pack);
     /* SITE (Trevor, Dec 6 2026): a Mystery Box (style "box") says Box and Item instead of Pack and Card. */
     const isBox = site() && pack.style === 'box';
+    /* SITE: Slab Pack (Dec 8 2026): a pack that only holds graded slabs counts slabs, not cards. */
+    const slabOnly = site() && !isBox && Array.isArray(pack.itemKinds) && pack.itemKinds.length === 1 && pack.itemKinds[0] === 'slab';
     const checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
@@ -1511,12 +1516,12 @@
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : 'card') +
+    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : slabOnly ? 'slab' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

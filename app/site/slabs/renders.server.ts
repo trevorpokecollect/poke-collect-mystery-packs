@@ -131,6 +131,30 @@ export async function slabMedia(db: Db, grader: string, cert: string) {
   return r ? mediaUrls(r) : null;
 }
 
+/** Key for a slab's render: grader + cert, normalized the same way the queue stores them. */
+export const slabKey = (grader: string | null | undefined, cert: string | null | undefined) =>
+  `${String(grader ?? "").trim().toUpperCase()}|${String(cert ?? "").trim().replace(/\s+/g, "")}`;
+
+/**
+ * 360° turntable videos for many slabs at once (Slab Pack reveal, Dec 8 2026): only slabs whose video has landed.
+ * Keyed by slabKey(grader, cert). Slabs without a finished render are simply missing, so the reveal falls back to the
+ * live 3D spin from the slab's photos.
+ */
+export async function slabSpins(db: Db, slabs: readonly { grader: string | null; certNumber: string | null }[]) {
+  const out = new Map<string, { video: string; poster: string | null }>();
+  const want = slabs.filter((s) => s.grader && s.certNumber);
+  if (!want.length) return out;
+  const rows = await db.siteSlabRender.findMany({
+    where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null } },
+    select: { id: true, grader: true, cert: true, version: true, videoSize: true },
+  });
+  for (const r of rows) {
+    const u = mediaUrls(r);
+    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, poster: u.poster });
+  }
+  return out;
+}
+
 // ---- worker side -----------------------------------------------------------------------------------------------
 
 export function normWorker(v: unknown) {
