@@ -27,7 +27,7 @@ html:has(.cbg-dialog[open]) { overflow: hidden; }
 .cbg-layout { display: grid; grid-template-columns: minmax(244px,.54fr) minmax(0,1fr); }
 .cbg-prize { position: relative; min-width: 0; display: flex; flex-direction: column; background: linear-gradient(155deg,#193235 5%,#122326 50%,#101c1f 100%); border-right: 1px solid var(--cbg-line); }
 .cbg-art { height: 196px; overflow: hidden; position: relative; }
-.cbg-art img { display:block; width: 100%; height:100%; object-fit: cover; object-position: 52% 40%; }
+.cbg-art > img { display:block; width: 100%; height:100%; object-fit: cover; object-position: 52% 40%; }
 .cbg-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 66%,#172b2e); }
 .cbg-prize-copy { padding: 13px 25px 20px; }
 /* Rotating Daily Giveaway prize (Dec 8 2026): today's prize floats with a soft Latch cyan glow in front of the Cardbit
@@ -124,7 +124,7 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
   .cbg-layout { display:block; }
   .cbg-prize { display:grid; grid-template-columns:minmax(0,1fr) 40%; border-right:0; border-bottom:1px solid var(--cbg-line); }
   .cbg-art { grid-area:1 / 2; height:auto; min-height:110px; }
-  .cbg-art img { position:absolute; inset:0; object-position:55% 50%; }
+  .cbg-art > img { position:absolute; inset:0; object-position:55% 50%; }
   .cbg-art::after { background:linear-gradient(90deg,#172b2e 0%,transparent 19%); }
   .cbg-prize-copy { grid-area:1 / 1; padding:13px 4px 11px 16px; }
   .cbg-art:has(.cbg-stage:not([hidden])) { height:auto; min-height:150px; }

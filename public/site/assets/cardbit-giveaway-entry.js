@@ -344,9 +344,11 @@
     cards.forEach(card => {
       const method = card.dataset.cbgMethod, completed = Boolean(done[method]);
       card.toggleAttribute('data-complete', completed);
-      const hint = ['facebook','instagram'].includes(method) ? t.social_hint : t[method + '_hint'];
+      let hint = ['facebook','instagram'].includes(method) ? t.social_hint : t[method + '_hint'];
+      if (method === 'purchase') hint = hint.replace('{n}', count(rates.purchase));
       card.querySelector('[data-cbg-hint]').textContent = completed ? t.complete : rates[method] === 0 ? t.off : hint;
-      card.querySelector('[data-cbg-rate]').textContent = '+' + count(rates[method]);
+      // Buy Cardbits shows the $10 minimum top-up's entries (Trevor, Dec 8 2026: "+100", with "10 entries per $1" as the note)
+      card.querySelector('[data-cbg-rate]').textContent = '+' + count(method === 'purchase' ? rates.purchase * 10 : rates[method]);
       if (!['facebook','instagram'].includes(method))
         card.setAttribute('aria-expanded', String((method === 'whatnot' && eligibleForm) || activeExtra === method));
     });
@@ -437,7 +439,7 @@
         extraButton.textContent = t.copy; extraButton.dataset.action = 'copy';
       } else if (!sample) detail = t.no_ref;
     } else if (kind === 'purchase') {
-      heading = t.purchase; { const n = integer(view?.purchaseEntries) ? view.purchaseEntries : 5; detail = t.buy_info.replace('{n}', count(n)).replace('{ex}', count(n * 10)); }
+      heading = t.purchase; { const n = integer(view?.purchaseEntries) ? view.purchaseEntries : 5; detail = t.buy_info.replace('{n}', count(n)).replace('{ex}', count(n * 10)).replace('{big}', count(n * 100)); }
       extraLink.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/cardbits' : root + '?cb=cardbits'; extraLink.textContent = t.view_topups; extraLink.hidden = false;
     } else {
       heading = t.share_title; detail = sample ? t.share_sample : t.share_alt;
