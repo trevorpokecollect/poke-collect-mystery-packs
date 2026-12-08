@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { assertAllowedRegion, RegionBlocked, stateCode } from "./region.server";
 import { cardsUntilFree, parcelFor, processBy, shippingFee } from "./shipping/policy";
 import { DEFAULT_SERVICES, parseAddress, pickRate, ShippingError, statusFromTracking } from "./shipping/service.server";
@@ -130,10 +132,29 @@ describe("email templates", () => {
       const r = renderEmail(kind, samples[kind] as never, { CARDBIT_SITE_URL: "https://site.test" });
       expect(r.subject.length).toBeGreaterThan(5);
       expect(r.html).toContain("cardbit");
-      expect(r.html).toContain("Hosted by Poke-Collect.");
+      // Trevor: no Poke-Collect branding in Cardbit emails.
+      expect(r.html).not.toContain("Hosted by Poke-Collect");
+      expect(r.text).not.toContain("Hosted by Poke-Collect");
       expect(r.text).toContain("support@cardbit.com");
       expect(r.html).not.toMatch(/\$\d+\.\d\d.*retail/i);
       expect(r.html).not.toContain("<ex>");
+    });
+  }
+  // Gmail on iPhone dark mode turns colored live text pink and hides labels on live buttons (Dec 8 2026 sign-in code
+  // screenshot). Colored words and every button must be pictures; live text stays white or gray.
+  for (const kind of Object.keys(samples) as EmailKind[]) {
+    it(`${kind} is safe in Gmail dark mode`, () => {
+      const variants = [samples[kind] as never];
+      if (kind === "signin_code") variants.push({ code: "482913", minutes: 10, email: "a@example.com" } as never);
+      for (const v of variants) {
+        const html = renderEmail(kind, v, { CARDBIT_SITE_URL: "https://site.test" }).html;
+        expect(html).not.toMatch(/(?<![-\w])color:\s*#(00e6e1|ffb65c|062022)/i);
+        expect(html).not.toContain('class="btn');
+        expect(html).not.toMatch(/src="\//);
+        for (const [, file] of html.matchAll(/assets\/email\/(cb-[a-z0-9-]+\.png)/g)) {
+          expect(existsSync(join(process.cwd(), "public/site/assets/email", file)), file).toBe(true);
+        }
+      }
     });
   }
   it("escapes card titles and uses Cardbits wording", () => {

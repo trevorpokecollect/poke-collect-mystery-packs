@@ -48,8 +48,16 @@
 
   /* ---------------------------------------------------------------- sound ---------------------------------------- */
   const SOUNDS = ['tick', 'air', 'riser', 'land', 'win', 'win-card'];
+  /* Spin loudness (Trevor, Dec 8 2026: "spin sounds are pretty loud"): output cut to .38 of the Dec 7 level (about 8 dB quieter)
+     and it follows the opening Volume slider saved on this device (cardbit.volume.v1, 0-100, same curve as the opening). */
+  const SPIN_BASE_GAIN = .38;
+  function spinGain() {
+    let v = 100;
+    try { const raw = localStorage.getItem('cardbit.volume.v1'), n = Number(raw); if (raw !== null && raw !== '' && Number.isFinite(n)) v = Math.max(0, Math.min(100, n)); } catch {}
+    return Math.max(.0001, SPIN_BASE_GAIN * Math.pow(v / 100, 1.7));
+  }
   function makeAudio(isOn) {
-    let ac = null, master = null, loading = null; const bufs = {};
+    let ac = null, master = null, out = null, loading = null; const bufs = {};
     let air = null, riser = null, lastTick = 0;
     function ctx() {
       if (ac && ac.state === 'closed') { ac = null; loading = null; for (const k in bufs) delete bufs[k]; }
@@ -60,14 +68,15 @@
           master = ac.createGain(); master.gain.value = .85;
           const comp = ac.createDynamicsCompressor();
           comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .25;
-          master.connect(comp).connect(ac.destination);
+          out = ac.createGain(); out.gain.value = spinGain(); // after the compressor, so the cut is the full amount
+          master.connect(comp).connect(out).connect(ac.destination);
         } catch { ac = null; }
       }
       return ac;
     }
     /* iPhone Safari / the Cardbit app leave the context "interrupted" after a lock, call or app switch (Dec 6 2026):
        resume any state that isn't running, on every spin tap. */
-    function wake() { const c = ctx(); if (c && c.state !== 'running') c.resume().catch(() => {}); }
+    function wake() { const c = ctx(); if (c && out) out.gain.value = spinGain(); if (c && c.state !== 'running') c.resume().catch(() => {}); }
     function load() {
       const c = ctx(); if (!c) return Promise.resolve();
       if (!loading) loading = Promise.all(SOUNDS.map(n => fetch(AUDIO_BASE + n + '.mp3?v=' + VERSION)

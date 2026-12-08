@@ -1,0 +1,118 @@
+{
+  "Sign In To Cardbit": {
+    "slug": "sign-in-to-cardbit",
+    "w": 192,
+    "h": 48
+  },
+  "Open A Pack": {
+    "slug": "open-a-pack",
+    "w": 154,
+    "h": 48
+  },
+  "Open My Pack": {
+    "slug": "open-my-pack",
+    "w": 166,
+    "h": 48
+  },
+  "Open My Packs": {
+    "slug": "open-my-packs",
+    "w": 174,
+    "h": 48
+  },
+  "Open Another Pack": {
+    "slug": "open-another-pack",
+    "w": 208,
+    "h": 48
+  },
+  "Browse The Card Shop": {
+    "slug": "browse-the-card-shop",
+    "w": 230,
+    "h": 48
+  },
+  "Browse Pack Editions": {
+    "slug": "browse-pack-editions",
+    "w": 222,
+    "h": 48
+  },
+  "Go To My Vault": {
+    "slug": "go-to-my-vault",
+    "w": 170,
+    "h": 48
+  },
+  "Spend Cardbits": {
+    "slug": "spend-cardbits",
+    "w": 176,
+    "h": 48
+  },
+  "View Shipment": {
+    "slug": "view-shipment",
+    "w": 172,
+    "h": 48
+  },
+  "Track Package": {
+    "slug": "track-package",
+    "w": 170,
+    "h": 48
+  },
+  "See Tracking": {
+    "slug": "see-tracking",
+    "w": 154,
+    "h": 48
+  },
+  "Manage My Plan": {
+    "slug": "manage-my-plan",
+    "w": 184,
+    "h": 48
+  },
+  "See Plans": {
+    "slug": "see-plans",
+    "w": 150,
+    "h": 48
+  },
+  "See The Card": {
+    "slug": "see-the-card",
+    "w": 158,
+    "h": 48
+  },
+  "See My Want List": {
+    "slug": "see-my-want-list",
+    "w": 188,
+    "h": 48
+  },
+  "Ship My Prize": {
+    "slug": "ship-my-prize",
+    "w": 158,
+    "h": 48
+  },
+  "Today's Giveaway": {
+    "slug": "todays-giveaway",
+    "w": 196,
+    "h": 48
+  },
+  "Invite More Friends": {
+    "slug": "invite-more-friends",
+    "w": 206,
+    "h": 48
+  },
+  "Redeem Gift Card": {
+    "slug": "redeem-gift-card",
+    "w": 196,
+    "h": 48
+  },
+  "See How It Works": {
+    "slug": "see-how-it-works",
+    "w": 190,
+    "h": 48
+  },
+  "My Gift Cards": {
+    "slug": "my-gift-cards",
+    "w": 162,
+    "h": 48
+  },
+  "Visit Cardbit": {
+    "slug": "visit-cardbit",
+    "w": 108,
+    "h": 32,
+    "pill": true
+  }
+}

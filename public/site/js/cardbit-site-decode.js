@@ -334,7 +334,7 @@
     function resize() { const r = stage.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); Wd = r.width; Ht = r.height; cv.width = Math.round(Wd * dpr); cv.height = Math.round(Ht * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); layout(); const card = stage.querySelector('.cbd-card'); if (card) place(card); }
     const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     function drawBg(t) {
-      if (gpuBg) { if (SX.background(g, t, { Wd, Ht, L, W, S, packColor })) return; gpuBg = false; }
+      if (gpuBg) { if (SX.background(g, t, { Wd, Ht, L, W, S, packColor, layer: cv })) return; gpuBg = false; }
       g.fillStyle = '#040b0d'; g.fillRect(0, 0, Wd, Ht);
       const rg = g.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, Math.max(Wd, Ht) * .7); rg.addColorStop(0, hexA(packColor, .14 + W.platform * .08)); rg.addColorStop(.45, 'rgba(8,30,36,.5)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, Wd, Ht);
       const hz = L.floor; g.save(); g.beginPath(); g.rect(0, hz, Wd, Ht - hz); g.clip();
@@ -435,7 +435,7 @@
       if (!gpuFx) return;
       const R0 = W.ring, now = performance.now(), segs = [];
       for (let k = 0; k < 5; k++) { let c = '#15323a', gl = 0; if (R0.final) { c = R0.final; gl = 1; } else if (k < R0.locked) { c = tc(TIERS[k]); gl = 1; } else if (k === R0.flicker && Math.floor(now / 70) % 2) { c = tc(TIERS[k]); gl = .5; } segs.push({ c, g: gl }); } // same segment colours as drawRing
-      if (!SX.effects(g, now, { Wd, Ht, L, W, S, segs })) gpuFx = false;
+      if (!SX.effects(g, now, { Wd, Ht, L, W, S, segs, layer: cv })) gpuFx = false;
     }
     let visible = true, running = false;
     function frame(now) {
