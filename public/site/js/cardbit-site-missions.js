@@ -417,6 +417,9 @@
       '<h3 class="cbiv-h">How It Works</h3><ol class="cbiv-steps">' + steps.map((x, i) => '<li><span class="cbiv-num" aria-hidden="true">' + (i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></li>').join('') + '</ol>' +
       (badges ? '<h3 class="cbiv-h">Invite Badges</h3><ul class="cbiv-badges">' + badges + '</ul>' : '') +
       (by ? '<p class="cbiv-by">You Joined With a Friend’s Link. ' + by + '</p>' : '') +
+      (v.canClaim ? '<form class="cbiv-link cbiv-claim" data-invite-claim novalidate><label for="cbiv-code">Got a Friend’s Invite Code?</label>' +
+        '<div class="cbiv-field"><input id="cbiv-code" name="code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter Code"><button type="submit" class="cb-secondary">Apply Code</button></div>' +
+        '<p class="cbms-status" data-claim-status role="status">' + (fpct ? 'Get ' + friendGift + ' Bonus Cardbits on Your First Top-Up of ' + usd + ' or More.' : '') + '</p></form>' : '') +
       '<p class="cbiv-fine">One bonus per friend. ' + (fpct ? 'Your friend’s extra +' + fpct + '% is up to ' + fmt(v.friendCapBits) + ' Bonus Cardbits' + (total > fpct ? ', on top of the +' + (total - fpct) + '% First Top-Up Bonus every new buyer gets' : '') + '. ' : '') + 'Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
   }
   async function mountInvite(after) {
@@ -436,6 +439,24 @@
         const text = fp ? 'Open real Pokémon card packs on Cardbit. Sign up with my link and get +' + tot + '% Bonus Cardbits on your first top-up of $' + fmt(v.minTopupBits / 100) + '+:' : 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:';
         try { await navigator.share({ title: 'Cardbit', text, url: v.link }); } catch (err) { /* closed */ }
       }
+    });
+    sec.addEventListener('submit', async e => {
+      const form = e.target.closest('[data-invite-claim]');
+      if (!form) return;
+      e.preventDefault();
+      const st = form.querySelector('[data-claim-status]'), btn = form.querySelector('button');
+      const code = String(form.querySelector('input').value || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{5,10}$/.test(code)) { st.textContent = 'Enter the Code Exactly as Your Friend Shared It.'; return; }
+      btn.disabled = true; st.textContent = 'Checking…';
+      try {
+        const r = await fetch('/api/referral', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', code }) });
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) { st.textContent = out.error || 'That Code Didn’t Work. Try Again.'; btn.disabled = false; return; }
+        try { localStorage.removeItem('cbRef'); } catch (err) { /* private mode */ }
+        const again = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (again.ok) invite = await again.json();
+        renderInvite(sec, 'Code Applied. Your Bonus Comes With Your First Top-Up of $' + fmt(invite.minTopupBits / 100) + ' or More.');
+      } catch (err) { st.textContent = 'Couldn’t Reach Cardbit. Try Again.'; btn.disabled = false; }
     });
     sec.querySelector('#cbms-link')?.addEventListener('focus', ev => ev.target.select());
     return true;

@@ -283,3 +283,9 @@ html.cbx-lock{overflow:hidden}
 .cbx-lock-note .cbx-lock-buy{display:inline-block!important;border:0!important;border-radius:999px!important;padding:7px 14px!important;background:#FFB65C!important;color:#17213B!important;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif)!important;cursor:pointer}
 #cardbit-store .cbs-express-wait{display:flex;align-items:center;justify-content:center;gap:10px;min-height:112px;margin:0;border-radius:12px;background:#0d1416;border:1px dashed #2b383c;color:var(--cb-muted,#b6c4c5);font-size:14px}
 #cardbit-store .cbs-express-wait[hidden]{display:none}
+/* Invite code on sign-in (Dec 7 2026) */
+#cardbit-store .cbx-invite{margin:12px 0 0;padding:10px 12px;border:1px solid rgba(255,182,92,.35);border-radius:12px;background:rgba(255,182,92,.06)}
+#cardbit-store .cbx-invite summary{cursor:pointer;font-weight:800;color:#ffb65c;list-style-position:inside}
+#cardbit-store .cbx-invite[open] summary{margin-bottom:8px}
+#cardbit-store .cbx-invite input{text-transform:uppercase;letter-spacing:.08em}
+#cardbit-store .cbx-invite .cbx-fine{margin:6px 0 0}

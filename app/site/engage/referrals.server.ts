@@ -95,10 +95,12 @@ export async function claimReferral(db: PrismaClient, customer: { id: string; cr
 /** The customer's invite link and their referrals (friends shown only as counts). */
 export async function referralView(db: PrismaClient, customerId: string, origin: string) {
   const code = await referralCode(db, customerId);
-  const [mine, invitedBy, friendBonus] = await Promise.all([
+  const [mine, invitedBy, friendBonus, me, bought] = await Promise.all([
     db.siteReferral.findMany({ where: { referrerId: customerId }, select: { status: true, terms: true } }),
     db.siteReferral.findUnique({ where: { refereeId: customerId }, select: { status: true, terms: true } }),
     db.siteLedger.findUnique({ where: { idempotencyKey: REFERRAL_FRIEND_KEY + customerId }, select: { delta: true } }),
+    db.siteCustomer.findUnique({ where: { id: customerId }, select: { createdAt: true } }),
+    db.siteLedger.count({ where: { customerId, kind: "TOPUP" } }),
   ]);
   const count = (s: string[]) => mine.filter((r) => s.includes(r.status)).length;
   const now = REFERRAL_TERMS[CURRENT_TERMS];
@@ -119,6 +121,8 @@ export async function referralView(db: PrismaClient, customerId: string, origin:
     invitedBy: invitedBy ? invitedBy.status : null,
     invitedTerms: invitedBy ? (invitedBy.terms === 1 ? 1 : 2) : null,
     friendBonusBits: friendBonus && friendBonus.delta > 0 ? friendBonus.delta : 0,
+    // A new account (first 7 days, before its first purchase) that hasn't used a friend's code can still enter one.
+    canClaim: !invitedBy && !bought && !!me && Date.now() - me.createdAt.getTime() <= CLAIM_DAYS * DAY,
   };
 }
 

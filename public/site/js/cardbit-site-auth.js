@@ -142,9 +142,27 @@
       (buttons ? '<div class="cbx-providers">' + buttons + '</div><div class="cbx-or"><span>or</span></div>' : '') +
       '<form class="cbx-form" data-cbx-form="send" novalidate><label for="cbx-email">Email</label>' +
       '<input id="cbx-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required value="' + esc(signInState.email) + '"' + (buttons ? '' : ' data-cbx-focus') + '>' +
-      errorLine + '<button type="submit" class="cb-primary cbx-wide">Email Me a Sign-In Code</button></form>',
+      errorLine + '<button type="submit" class="cb-primary cbx-wide">Email Me a Sign-In Code</button></form>' + inviteBox(),
       'cbx-signin');
+    wireInviteBox();
     if (error) setError(error);
+  }
+  // Invite codes (Dec 7 2026): a friend's code typed here is kept like a ?ref= link and claimed once signed in.
+  function inviteBox() {
+    const saved = local.get('cbRef');
+    const code = saved && saved.code && Date.now() - Number(saved.at || 0) < 30 * 864e5 ? String(saved.code) : '';
+    return '<details class="cbx-invite"' + (code ? ' open' : '') + '><summary>Have an Invite Code?</summary>' +
+      '<label for="cbx-invite">Friend’s Invite Code</label><input id="cbx-invite" data-cbx-invite maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(code) + '">' +
+      '<p class="cbx-fine" data-cbx-invite-note>New Accounts Only. Your Bonus Comes With Your First Top-Up of $20 or More.</p></details>';
+  }
+  function wireInviteBox() {
+    const box = dlg?.querySelector('[data-cbx-invite]'), note = dlg?.querySelector('[data-cbx-invite-note]');
+    if (!box) return;
+    box.addEventListener('input', () => {
+      const code = box.value.trim().toUpperCase();
+      if (/^[A-Z0-9]{5,10}$/.test(code)) { local.set('cbRef', { code, at: Date.now() }); if (note) note.textContent = 'Code Saved. It’s Added When You Sign In.'; }
+      else if (!code) { try { localStorage.removeItem('cbRef'); } catch {} }
+    });
   }
   function ageTicked() {
     const box = dlg?.querySelector('[data-cbx-age]');
