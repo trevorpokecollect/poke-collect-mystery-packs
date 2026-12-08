@@ -1,3 +1,4 @@
+import { siteRates } from "../../giveaway/site-rates.server";
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -139,14 +140,14 @@ describe.skipIf(!url)("site promos", () => {
     }
   });
 
-  it("adds 5 entries per 100 paid Cardbits only while entries are open, and voids them on refund", async () => {
+  it("adds the period's entries per 100 paid Cardbits only while entries are open, and voids them on refund", async () => {
     await db.$transaction((tx) => siteFundEntries(tx, a.id, "t-closed", 1000));
     expect(await db.cardbitGiveawayEvent.count({ where: { shop } })).toBe(0);
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
     await db.$transaction((tx) => siteFundEntries(tx, a.id, "t1", 1050));
     await db.$transaction((tx) => siteFundEntries(tx, a.id, "t1", 1050));
     const e = await db.cardbitGiveawayEvent.findUniqueOrThrow({ where: { shop_key: { shop, key: "fund:t1" } } });
-    expect(e).toMatchObject({ kind: "purchase", entries: 50, voided: false });
+    expect(e).toMatchObject({ kind: "purchase", entries: 10 * siteRates(e.day).paidPer100, voided: false });
     await db.$transaction((tx) => voidSiteFundEntries(tx, "t1"));
     expect((await db.cardbitGiveawayEvent.findUniqueOrThrow({ where: { id: e.id } })).voided).toBe(true);
   });

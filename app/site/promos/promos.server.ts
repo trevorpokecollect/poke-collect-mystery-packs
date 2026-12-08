@@ -317,10 +317,10 @@ export async function settleDueSiteRounds(db: PrismaClient, clock = () => new Da
   return closed;
 }
 
-/** Daily Giveaway entries per 100 paid Cardbits before the Dec 14 2026 drawing (Trevor, Dec 6 2026); 10 from then (siteRates). */
+/** Daily Giveaway entries per 100 paid Cardbits before the Dec 9 2026 drawing (Trevor, Dec 6 2026); 10 from then (siteRates). */
 export const SITE_ENTRIES_PER_100 = 5;
 
-/** Official Rules B2: 10 entries per 100 paid Cardbits (5 before the Dec 14 2026 drawing) (base top-up only, never the bonus). Inside the credit transaction. */
+/** Official Rules B2: 10 entries per 100 paid Cardbits (5 before the Dec 9 2026 drawing) (base top-up only, never the bonus). Inside the credit transaction. */
 export async function siteFundEntries(tx: Tx, customerId: string, topupId: string, paidBits: number) {
   if (!paidEntries(paidBits)) return;
   const shop = SITE_GIVEAWAY_SHOP;

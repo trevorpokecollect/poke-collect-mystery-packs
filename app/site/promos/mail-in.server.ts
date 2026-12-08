@@ -3,7 +3,7 @@
 // server looks up the Cardbit account from the email written on the card, never from the browser.
 //
 // - Daily Giveaway: one postcard per person per Entry Period, worth DAILY_MAIL_IN_ENTRIES (250, Trevor Dec 6 2026:
-//   more than the most a person can earn free online in one period). From the Dec 14 2026 drawing: 100, same as a 1,000 Cardbits top-up.
+//   more than the most a person can earn free online in one period). From the Dec 9 2026 drawing: 100, same as a 1,000 Cardbits top-up.
 //   Mail-in entries need no email subscription and no Whatnot visit.
 // - Weekly Leaderboard: 1,000 points per postcard, up to 7 per person per Week.
 // - Daily Spinner: one spin on each unlocked tier not yet spun that day (or the next day if all are used),
@@ -23,7 +23,7 @@ import { siteRates } from "../../giveaway/site-rates.server";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
 /** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
 export const DAILY_MAIL_IN_ENTRIES = 250;
-/** From the Dec 14 2026 drawing a postcard is worth 100 entries (Trevor, Dec 8 2026); see siteRates. */
+/** From the Dec 9 2026 drawing a postcard is worth 100 entries (Trevor, Dec 8 2026); see siteRates. */
 
 
 const ADVENT_MAIL_IN_LAST_RECEIVED = "2026-12-23";
