@@ -18,6 +18,8 @@ export type OrderRow = {
   demo: boolean;
   detail: string | null;
   image: string | null;
+  name?: string | null; // customer name, or the ship-to name on ship requests (Card Broker order cards, Dec 8 2026)
+  images?: string[]; // up to 4 card pictures (ship requests)
 };
 
 export type OrdersQuery = { type?: string; q?: string; before?: string; limit?: number; demo?: "only" | "hide"; status?: string };
@@ -90,7 +92,7 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
     want("SINGLE") || want("BUYBACK")
       ? db.siteLedger.findMany({ where: { ...who, ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
       : [],
-    want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at, ...statusWhere("SHIPPING", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at, ...statusWhere("SHIPPING", query.status, types, now) }, orderBy: { createdAt: "desc" }, take, include: { items: { select: { image: true }, take: 4 } } }) : [],
     want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at, ...statusWhere("TOPUP", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
     want("PASS")
       ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at, ...statusWhere("PASS", query.status, types, now) }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
@@ -146,6 +148,8 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
         cents: s.feeCents || null,
         status: s.status,
         demo: false,
+        name: s.toName,
+        images: s.items.map((i) => i.image).filter((x): x is string => !!x),
         detail: [city(s.toAddress), s.carrier && s.trackingNumber ? `${s.carrier} ${s.trackingNumber}` : null].filter(Boolean).join(" · ") || null,
         image: null,
       });
@@ -183,8 +187,11 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
       });
   rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1));
   const page = rows.slice(0, limit);
-  const emails = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(page.map((r) => r.customerId))] } }, select: { id: true, email: true } })).map((c) => [c.id, c.email]));
-  for (const r of page) r.email = emails.get(r.customerId) ?? null;
+  const people = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(page.map((r) => r.customerId))] } }, select: { id: true, email: true, name: true } })).map((c) => [c.id, c]));
+  for (const r of page) {
+    r.email = people.get(r.customerId)?.email ?? null;
+    if (r.name == null) r.name = people.get(r.customerId)?.name ?? null;
+  }
   const next = rows.length > limit ? page[page.length - 1].createdAt : null;
   const only = types.length === 1 ? types[0] : null;
   const filters = only ? STATUS_FILTERS[only] : undefined;
