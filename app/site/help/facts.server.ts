@@ -28,6 +28,7 @@ import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
 import { MAX_COPIES_PER_POOL } from "../core/restock.server";
 import { MAX_ATTEMPTS, WHATNOT_BONUS_BITS, whatnotBonusOn } from "../promos/whatnot-bonus.server";
+import { MAILDAY_BITS, MAILDAY_DAYS } from "../promos/mailday";
 const HL = LEVELS.standard;
 
 const STATE_LABEL: Record<string, string> = { HI: "Hawaii", ID: "Idaho", NV: "Nevada", UT: "Utah", WA: "Washington" };
@@ -180,6 +181,11 @@ export function siteFacts(plansOpen: boolean): string {
           "",
         ]
       : []),
+    "## Mail Day Reward (cardbit.com/mailday; printed on the card in every shipment)",
+    `- When a Cardbit shipment arrives, the customer can send one photo showing cards from that shipment and get ${n(MAILDAY_BITS)} promotional Bonus Cardbits, once per shipment, for shipments delivered in the last ${MAILDAY_DAYS} days.`,
+    "- How to send it: email the photo to Support@cardbit.com from the email on their Cardbit account (subject Mail Day Photo), or post it on Instagram or Facebook tagging @cardbitshop and message Cardbit their Cardbit username. Including the packing slip in the photo helps.",
+    "- Staff match the photo to a delivered shipment by hand and add the Cardbits, usually within 2 business days. Latch can't see or speed up Mail Day rewards. Sending a photo lets Cardbit share it on its website and social media with the customer's username. The reward is for the photo only and never tied to a review. Bonus Cardbits have no cash value.",
+    "",
     // Holiday events (Trevor, Dec 4 2026). Amounts come from app/site/promos/holiday.server.ts (Standard level).
     "## Holiday Event, Dec 7-25 2026 (cardbit.com/holiday; footer Rewards > Holiday Event)",
     `- Holiday Advent Calendar: signed in, open one door a day Dec 7-25 (doors open 12:00 AM and lock 11:59 PM Central). Each door's reward is fixed and shown on the door: Mon/Wed/Fri ${n(HL.weekdayBits)} Bonus Cardbits; Tue/Thu ${n(HL.tueThu.sparks)} Sparks + ${n(HL.tueThu.xp)} XP; Sat/Sun Big Doors ${n(HL.weekend.bits)} Bonus Cardbits + ${n(HL.weekend.sparks)} Sparks; Dec 24 ${n(HL.eve.bits)} Bonus Cardbits. Plus one Bonus Door that can be opened on any one day Dec 7-13 (it is an extra door, not a make-up for Dec 1-6; the calendar starts Dec 7): ${n(HL.catchUp.sparks)} Sparks + ${n(HL.catchUp.xp)} XP. A door not opened on its day locks for good; staff can't reopen it.`,
