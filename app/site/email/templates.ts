@@ -24,6 +24,7 @@ const BRAND = {
 };
 import { PLAN } from "../play/plan-brand";
 import { trustpilotConfig } from "../engage/review-ask.server";
+import BUTTON_ART from "./button-art.json";
 
 export type EmailCard = { title: string; image?: string | null; offerBits?: number | null };
 export type EmailAddress = { name: string; street1: string; street2?: string; city: string; state: string; zip: string };
@@ -153,23 +154,36 @@ const SOCIAL = {
 const ADDRESS = "181 Hughes Road, Suite 5, Madison, AL 35758";
 const img = (base: string, file: string) => `${base}/site/assets/email/${file}`;
 /** Accent a phrase inside a heading (cyan, like the Klaviyo emails). */
-const accent = (t: string) => `<span style="color:${BRAND.cobalt}">${esc(t)}</span>`;
+// Dec 8 2026: live headings stay plain white. Gmail on iPhone dark mode turned cyan live text pink (sign-in code
+// screenshot), so accent no longer colors anything. Colored words only appear inside baked pictures.
+const accent = (t: string) => esc(t);
+
+/** Baked button art from design/site-email/make-buttons.py: primary = solid cyan, secondary = outlined. */
+const ART = BUTTON_ART as Record<string, { slug: string; w: number; h: number }>;
+export const hasButtonArt = (label: string) => !!ART[label];
+function withArt(c: Cta | undefined, solid: boolean): Cta | undefined {
+  if (!c || c.img) return c;
+  const a = ART[c.label];
+  return a ? { ...c, img: { file: `cb-${solid ? "b" : "o"}-${a.slug}.png`, w: a.w, h: a.h } } : c;
+}
 
 const imgBtn = (base: string, c: Cta) =>
-  `<a href="${esc(c.href)}" style="text-decoration:none"><img src="${img(base, c.img!.file)}" width="${c.img!.w}" height="${c.img!.h}" alt="${esc(c.label)}" style="width:${c.img!.w >= 400 ? "100%" : `${c.img!.w}px`};max-width:${c.img!.w}px;height:auto;border-radius:14px;color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:16px"></a>`;
+  `<a href="${esc(c.href)}" style="text-decoration:none"><img src="${img(base, c.img!.file)}" width="${c.img!.w}" height="${c.img!.h}" alt="${esc(c.label)}" style="width:${c.img!.w >= 400 ? "100%" : `${c.img!.w}px`};max-width:${c.img!.w}px;height:auto;border-radius:14px;color:${BRAND.navy};font-family:${H};font-weight:800;font-size:16px"></a>`;
 
-function buttons(primary?: Cta, secondary?: Cta, pad = "18px 32px 28px", base = "") {
+function buttons(primaryIn?: Cta, secondaryIn?: Cta, pad = "18px 32px 28px", base = "") {
+  const primary = withArt(primaryIn, true);
+  const secondary = withArt(secondaryIn, false);
   if (!primary && !secondary) return "";
   if ((primary?.img || !primary) && (secondary?.img || !secondary)) {
     const cells = [primary, secondary].filter((c): c is Cta => !!c).map((c) => `<td class="stack" style="padding:0 10px 10px 0">${imgBtn(base, c)}</td>`).join("");
     return `<tr><td class="pad" style="padding:${pad}"><table role="presentation" cellpadding="0" cellspacing="0" width="${primary?.img && primary.img.w >= 400 ? "100%" : ""}"><tr>${cells}</tr></table></td></tr>`;
   }
   const p = primary
-    ? `<td class="btn btn-p stack" bgcolor="${BRAND.cobalt}" style="border-radius:14px;background:${BRAND.cobalt}"><a href="${esc(primary.href)}" style="display:inline-block;padding:15px 24px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.onAccent};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
+    ? `<td class="btn btn-p stack" style="border-radius:14px;border:2px solid ${BRAND.navy}"><a href="${esc(primary.href)}" style="display:inline-block;padding:14px 23px;font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none;border-radius:14px">${g(esc(primary.label))}</a></td>`
     : "";
   const gap = primary && secondary ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : "";
   const s = secondary
-    ? `<td class="btn stack" style="border-radius:14px;border:1px solid ${BRAND.cobalt}"><a href="${esc(secondary.href)}" style="display:inline-block;padding:14px 22px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.cobalt};text-decoration:none;border-radius:14px">${g(esc(secondary.label))}</a></td>`
+    ? `<td class="btn stack" style="border-radius:14px;border:1px solid ${BRAND.line}"><a href="${esc(secondary.href)}" style="display:inline-block;padding:14px 22px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy};text-decoration:none;border-radius:14px">${g(esc(secondary.label))}</a></td>`
     : "";
   return `<tr><td class="pad" style="padding:${pad}"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${p}${gap}${s}</tr></table></td></tr>`;
 }
@@ -195,10 +209,10 @@ function footer(base: string, footnote?: string, noPromo = false) {
   return `<tr><td class="pad" align="center" style="padding:30px 28px 0">
 <div style="font-family:${H};font-weight:800;font-size:15px;color:${FOOT};margin-bottom:12px">Find Cardbit Online</div>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram-badge.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook-badge.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord-badge.png", "Discord")}</tr></table>
-${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">${g(`New To Whatnot? <b style="font-family:${H};color:${BRAND.apricot}">Get $25 Credit on Whatnot</b>`)}</a></td></tr></table>
+${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">${g(`New To Whatnot? <b style="font-family:${H};color:${BRAND.navy}">Get $25 Credit on Whatnot</b>`)}</a></td></tr></table>
 <p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${FOOT}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
 <p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
-<p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${FOOT}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Hosted by Poke-Collect.<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${FOOT}">support@cardbit.com</a>.</p>
+<p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${FOOT}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${FOOT}">support@cardbit.com</a>.</p>
 </td></tr>`;
 }
 
@@ -258,7 +272,7 @@ function layout(o: Layout) {
       : "";
   const top = o.hero || o.showcase?.length;
   const kicker = o.kicker
-    ? `<tr><td class="pad" style="padding:${top ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
+    ? `<tr><td class="pad" style="padding:${top ? "28px" : "30px"} 32px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${BRAND.kicker};color:${BRAND.navy};font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px">${esc(o.kicker)}</span></td></tr>`
     : "";
   const topPad = o.kicker ? "0" : "30px";
   return gmailSafe(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
@@ -267,7 +281,7 @@ function layout(o: Layout) {
 html,body{margin:0!important;padding:0!important;background:${BRAND.bg}}
 table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt}
 img{border:0;outline:none;display:block;height:auto}
-a{color:${BRAND.cobalt}}
+a{color:${BRAND.navy}}
 u + .body .gs{background:#000;mix-blend-mode:screen}
 u + .body .gd{background:#000;mix-blend-mode:difference}
 @media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
@@ -278,7 +292,7 @@ u + .body .gd{background:#000;mix-blend-mode:difference}
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-badge.png")}" width="164" height="44" alt="cardbit" style="width:164px;height:44px"></a></td>
-<td align="right"><a href="${esc(base)}/" style="display:inline-block;padding:7px 14px;border:1px solid ${BRAND.line};border-radius:999px;background:${BRAND.chip};color:${BRAND.cobalt};font-family:${H};font-weight:800;font-size:13px;text-decoration:none">${g("Visit Cardbit")}</a></td>
+<td align="right"><a href="${esc(base)}/" style="text-decoration:none"><img src="${img(base, "cb-pill-visit-cardbit.png")}" width="${ART["Visit Cardbit"].w}" height="${ART["Visit Cardbit"].h}" alt="Visit Cardbit" style="width:${ART["Visit Cardbit"].w}px;height:${ART["Visit Cardbit"].h}px;color:${BRAND.navy};font-family:${H};font-weight:800;font-size:13px"></a></td>
 </tr></table></td></tr>
 <tr><td style="background:${BRAND.panel};border:1px solid ${BRAND.line};border-radius:22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${hero}${kicker}
@@ -288,13 +302,13 @@ ${o.body ? `<tr><td class="pad" style="padding:16px 32px 0;font-family:${B};font
 ${o.review ? reviewBlock(base, o.review) : ""}
 ${buttons(o.cta, o.cta2, undefined, base) || `<tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>`}
 </table></td></tr>
-${(o.panels ?? []).map(panel).join("")}
+${(o.panels ?? []).map((p) => panel({ base, ...p })).join("")}
 ${footer(base, o.footnote, o.noPromo)}
 </table></td></tr></table></body></html>`);
 }
 
 const row = (left: string, right: string, strong = false) =>
-  `<tr><td style="padding:11px 12px 11px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:14px;color:${BRAND.label}">${left}</td><td align="right" style="padding:11px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? H : B};font-weight:${strong ? 800 : 400};font-size:${strong ? 17 : 15}px;color:${strong ? BRAND.cobalt : BRAND.navy}">${right}</td></tr>`;
+  `<tr><td style="padding:11px 12px 11px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:14px;color:${BRAND.label}">${left}</td><td align="right" style="padding:11px 0;border-bottom:1px solid ${BRAND.line};font-family:${strong ? H : B};font-weight:${strong ? 800 : 400};font-size:${strong ? 17 : 15}px;color:${BRAND.navy}">${right}</td></tr>`;
 const table = (rows: string) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows}</table>`;
 /** A highlighted tile (two side by side on desktop, stacked on phones), like the Klaviyo bonus tiles. */
@@ -302,7 +316,7 @@ const tiles = (items: { big: string; title: string; text: string; color?: string
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${items
     .map(
       (t, i) =>
-        `${i ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : ""}<td class="stack" valign="top" style="width:50%;background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:16px;padding:16px 18px"><div style="font-family:${H};font-weight:800;font-size:24px;line-height:28px;color:${t.color ?? BRAND.cobalt}">${t.big}</div><div style="margin-top:4px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy}">${t.title}</div><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:19px;color:${BRAND.label}">${t.text}</div></td>`,
+        `${i ? `<td class="stack-gap" style="width:10px;font-size:0">&nbsp;</td>` : ""}<td class="stack" valign="top" style="width:50%;background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:16px;padding:16px 18px"><div style="font-family:${H};font-weight:800;font-size:24px;line-height:28px;color:${BRAND.navy}">${t.big}</div><div style="margin-top:4px;font-family:${H};font-weight:800;font-size:15px;color:${BRAND.navy}">${t.title}</div><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:19px;color:${BRAND.label}">${t.text}</div></td>`,
     )
     .join("")}</tr></table>`;
 const list = (items: string[], max = 40) => {
@@ -321,7 +335,7 @@ const addressText = (a: EmailAddress) =>
 const carrierName = (c: string) =>
   ({ usps: "USPS", ups: "UPS", fedex: "FedEx", dhl_express: "DHL Express" })[c.toLowerCase()] ?? c.toUpperCase();
 const textFooter = (base: string) =>
-  `\n\n—\nMy Vault: ${base}/vault · How It Works: ${base}/help · Policies: ${base}/policies\nInstagram & Facebook: @cardbitshop · Discord: ${SOCIAL.discord}\nCardbit LLC · ${ADDRESS} · Hosted by Poke-Collect.\nQuestions? Reply or write to support@cardbit.com.`;
+  `\n\n—\nMy Vault: ${base}/vault · How It Works: ${base}/help · Policies: ${base}/policies\nInstagram & Facebook: @cardbitshop · Discord: ${SOCIAL.discord}\nCardbit LLC · ${ADDRESS}\nQuestions? Reply or write to support@cardbit.com.`;
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
     timeZone: "America/Chicago",
@@ -369,7 +383,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           intro: link
             ? `Tap the button to sign in, or enter this code. It expires in ${d.minutes} minutes.`
             : `Enter this code to sign in to Cardbit. It expires in ${d.minutes} minutes.`,
-          body: `<div style="font-family:${H};font-weight:800;font-size:42px;letter-spacing:12px;color:${BRAND.cobalt};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:20px 0 20px 12px;text-align:center">${esc(d.code)}</div>`,
+          body: `<div style="font-family:${H};font-weight:800;font-size:42px;letter-spacing:12px;color:${BRAND.navy};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:20px 0 20px 12px;text-align:center">${esc(d.code)}</div>`,
           cta: link ? { label: "Sign In To Cardbit", href: link } : undefined,
           footnote: "Didn't ask for this? You can ignore it. Nobody can sign in without the code, and Cardbit will never ask you for it.",
         }),
@@ -442,7 +456,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const cards = d.cards
         .map(
           (c) =>
-            `<tr>${c.image && !pics.length ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></td>` : ""}<td valign="middle" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:${BRAND.navy}">${esc(c.title)}${c.offerBits ? `<br><span style="font-family:${B};font-weight:400;font-size:13px;color:${BRAND.label}">Sell Back offer today: <b style="color:${BRAND.cobalt}">${esc(bits(c.offerBits))}</b></span>` : ""}</td></tr>`,
+            `<tr>${c.image && !pics.length ? `<td width="76" valign="top" style="padding:12px 14px 12px 0;border-bottom:1px solid ${BRAND.line}"><img src="${esc(c.image)}" width="64" alt="" style="width:64px;border-radius:5px"></td>` : ""}<td valign="middle" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:${BRAND.navy}">${esc(c.title)}${c.offerBits ? `<br><span style="font-family:${B};font-weight:400;font-size:13px;color:${BRAND.label}">Sell Back offer today: <b style="color:${BRAND.navy}">${esc(bits(c.offerBits))}</b></span>` : ""}</td></tr>`,
         )
         .join("");
       return {
@@ -508,7 +522,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           intro: `Your cards have left your vault and are reserved for this shipment. We'll ship by <strong style="color:${BRAND.navy}">${esc(fmtDate(d.processBy))}</strong>. You'll get tracking as soon as the label prints.`,
           body: tiles([
             { big: String(n), title: n === 1 ? "Card" : "Cards", text: "Sleeved and top-loaded" },
-            { big: d.feeKind === "FREE" ? "Free" : esc(fee), title: "Shipping", text: d.feeKind === "FREE" ? "Free shipping" : "Paid when you requested it", color: BRAND.apricot },
+            { big: d.feeKind === "FREE" ? "Free" : esc(fee), title: "Shipping", text: d.feeKind === "FREE" ? "Free shipping" : "Paid when you requested it",  },
           ]),
           cta: { label: "View Shipment", href: view },
           panels: [
@@ -567,13 +581,13 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             cta: "Write A Review",
             href: review,
           },
-          cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl, img: { file: "cb-obtn-tracking.png", w: 172, h: 48 } } : undefined,
+          cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
           panels: [
             {
               title: "Ready For Your Next Rip?",
               sub: "Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.",
               body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="Ready For Your Next Rip? Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back." style="width:100%;max-width:536px;border-radius:16px"></a>`,
-              cta: { label: "Open A Pack", href: `${base}/packs`, img: { file: "cb-obtn-open-pack.png", w: 172, h: 48 } },
+              cta: { label: "Open A Pack", href: `${base}/packs` },
               base,
               bakedTitle: true,
             },
@@ -606,7 +620,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           body:
             tiles([
               { big: esc(bits(total)), title: "Added This Month", text: d.bonusBits ? `Includes +${esc(bits(d.bonusBits))} bonus` : "Ready to spend" },
-              { big: esc(renews.replace(/, \d{4}$/, "")), title: "Next Renewal", text: esc(usd(d.paidCents)), color: BRAND.apricot },
+              { big: esc(renews.replace(/, \d{4}$/, "")), title: "Next Renewal", text: esc(usd(d.paidCents)),  },
             ]) +
             `<div style="height:14px"></div>` +
             table(
@@ -708,8 +722,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             white(`Sign in or open a pack by <b>${esc(d.deadline)}</b> to keep ${n === 1 ? "it" : "them"}. After ${d.days} days with no activity, Welcome Pack cards are sold back automatically and the Cardbits go to your balance.`) +
             `<div style="height:8px;font-size:0;line-height:0">&nbsp;</div>` +
             table(cardRows + more),
-          cta: { label: "Go To My Vault", href: `${base}/vault`, img: { file: "cb-btn-vault.png", w: 172, h: 48 } },
-          cta2: { label: "Open A Pack", href: `${base}/packs`, img: { file: "cb-obtn-open-pack.png", w: 172, h: 48 } },
+          cta: { label: "Go To My Vault", href: `${base}/vault` },
+          cta2: { label: "Open A Pack", href: `${base}/packs` },
           footnote: "Only free Welcome Pack cards are sold back this way. Cards from packs you paid for stay in your vault.",
         }),
         text: `${intro}\n\n${d.cards.map((t) => `- ${t}`).join("\n")}\n\nYour vault: ${base}/vault${tf}`,
@@ -778,7 +792,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const preheader = `${d.fromName} sent you ${bits(d.bits)} to open packs on Cardbit.`;
       const redeem = `${base}/redeem?code=${encodeURIComponent(d.code)}`;
       const note = d.message
-        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.apricot}">${esc(d.fromName)}</div></div>`
+        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
         : "";
       return {
         subject: `${d.fromName} Sent You a Cardbits Gift Card`,
@@ -794,7 +808,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           body:
             note +
             `<div style="font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px;color:${BRAND.label};margin-bottom:6px">Your Gift Card Code</div>` +
-            `<div style="font-family:${H};font-weight:800;font-size:28px;letter-spacing:4px;color:${BRAND.cobalt};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:18px 0;text-align:center">${esc(d.code)}</div>` +
+            `<div style="font-family:${H};font-weight:800;font-size:28px;letter-spacing:4px;color:${BRAND.navy};background:${BRAND.ivory};border:1px solid ${BRAND.line};border-radius:16px;padding:18px 0;text-align:center">${esc(d.code)}</div>` +
             small(`Worth ${esc(bits(d.bits))} (100 Cardbits = $1). Tap Redeem, sign in or create a free account, and the Cardbits land in your balance. The code never expires. Keep it private: anyone with the code can redeem it.`),
           cta: { label: "Redeem Gift Card", href: redeem },
           cta2: { label: "See How It Works", href: `${base}/help` },
