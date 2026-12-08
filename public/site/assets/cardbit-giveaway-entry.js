@@ -290,7 +290,11 @@
     const p = siteMode ? view?.prizeInfo : null, card = p?.kind === 'card';
     el('card-prize').hidden = !card; el('amount').hidden = card;
     el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
-    if (card) { el('prize-title').textContent = p.title || ''; el('prize-sub').textContent = p.subtitle || ''; }
+    if (card) {
+      el('prize-title').textContent = p.title || ''; el('prize-sub').textContent = p.subtitle || '';
+      const worth = el('prize-worth'); // card value in Cardbits (Trevor, Dec 8 2026)
+      if (worth) { worth.hidden = !(p.bits > 0); if (p.bits > 0) el('prize-worth-n').textContent = 'Worth ' + count(p.bits) + ' Cardbits'; }
+    }
     else if (p?.bits) el('prize').textContent = count(p.bits);
     stage.show(card ? p.image : p ? emblem : '', card);
     if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
@@ -561,6 +565,7 @@
     document.querySelectorAll('[data-giveaway-prize-head]').forEach(h => {
       if (h.dataset.prize === bannerPrize.title) return;
       h.dataset.prize = bannerPrize.title; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: bannerPrize.title }));
+      if (bannerPrize.bits > 0) h.append(Object.assign(document.createElement('small'), { className: 'cbh-prize-worth', textContent: 'Worth ' + count(bannerPrize.bits) + ' Cardbits' }));
     });
   }
   function routeChanged() {
