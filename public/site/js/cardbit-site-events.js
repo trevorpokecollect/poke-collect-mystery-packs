@@ -139,10 +139,38 @@
     if (added >= 10 && added >= size * 0.1) return { cls: 'is-new', text: 'Just Restocked', html: '<span class="cbe-x">Just</span>Restocked' };
     return null;
   }
+  // New Chases (Trevor, Dec 7 2026): for 24 hours after a published "Fresh Shuffle" version that brought at least one
+  // card new to the pack into its Epic or Legendary tier, the pack art shows a small "New Chases" notification badge
+  // (dot icon made in ChatGPT). Truthful from Restock History: addedTiers counts the tiers of the cards that came in.
+  const NEW_CHASES_WINDOW = 86400000;
+  function newChases(p) {
+    for (const r of p.restocks || []) {
+      if (!r || !r.at || now() - Date.parse(r.at) > NEW_CHASES_WINDOW || !/^Fresh Shuffle/i.test(String(r.note || ''))) continue;
+      const t = r.addedTiers || {};
+      if ((Number(t.Epic) || 0) + (Number(t.Legendary) || 0) > 0) return true;
+    }
+    return false;
+  }
+  function chaseBadges(p) {
+    const on = newChases(p);
+    for (const box of document.querySelectorAll('[data-edition-info="' + CSS.escape(p.id) + '"]')) {
+      const art = box.closest('.cb-pack-tile')?.querySelector('.cb-pack-art');
+      if (!art) continue;
+      let b = art.querySelector('.cbs-newchases');
+      if (!on) { b?.remove(); continue; }
+      if (!b) {
+        b = document.createElement('span');
+        b.className = 'cbs-newchases';
+        b.innerHTML = '<img alt="" width="16" height="16" src="/site/img/promos/new-chases.png">New Chases';
+        art.append(b);
+      }
+    }
+  }
   function stockChips() {
     const list = window.CardbitPackStock;
     if (!Array.isArray(list)) return;
     for (const p of list) {
+      chaseBadges(p);
       const label = stockLabel(p);
       const html = label ? (label.html || esc(label.text)) : '';
       for (const box of document.querySelectorAll('[data-edition-info="' + CSS.escape(p.id) + '"] .cb-edition-name')) {

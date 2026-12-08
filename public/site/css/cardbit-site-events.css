@@ -90,3 +90,11 @@
   .cbe-hol .cbe-time { margin-left:auto; font-size:12px; }
 }
 @media (max-width:360px) { .cbe-hol .cbe-ent { display:none; } .cbe-hol .cbe-go { margin-left:auto; } }
+
+/* New Chases badge on pack art (Dec 7 2026): 24h after a Fresh Shuffle brings new Epic/Legendary cards into a pack */
+.cb-pack-art { position:relative; }
+.cbs-newchases { position:absolute; top:10px; right:10px; z-index:3; display:inline-flex; align-items:center; gap:6px; padding:4px 10px 4px 6px; border-radius:999px; background:rgba(8,22,26,.82); border:1px solid rgba(95,227,242,.55); color:#e9fbfd; font:800 12px/1 'Outfit',system-ui,sans-serif; letter-spacing:.01em; pointer-events:none; white-space:nowrap; }
+.cbs-newchases img { width:16px; height:16px; display:block; }
+@media (prefers-reduced-motion:no-preference) { .cbs-newchases img { animation:cbs-ncpulse 2.4s ease-in-out infinite; } }
+@keyframes cbs-ncpulse { 0%,100% { opacity:.75; transform:scale(.92); } 50% { opacity:1; transform:scale(1.06); } }
+@media (max-width:640px) { .cbs-newchases { top:6px; right:6px; padding:3px 8px 3px 4px; font-size:10.5px; gap:4px; } .cbs-newchases img { width:13px; height:13px; } }
