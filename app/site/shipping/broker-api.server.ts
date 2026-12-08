@@ -19,7 +19,7 @@ import {
   type ShippingDeps,
 } from "./service.server";
 import type { Address, Rate } from "./shippo.server";
-import { packingSlipHtml } from "./packing-slip";
+import { packingSlipHtml, slipCards } from "./packing-slip";
 import { CopyLockError, FeePaymentError } from "./types";
 import {
   deletePackage,
@@ -225,7 +225,7 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
       case "slip": {
         const s = await deps.db.siteShipment.findUnique({ where: { id: need() }, include: { items: true } });
         if (!s) throw new BrokerShipError("Shipment not found.", 404);
-        return { html: packingSlipHtml(s) };
+        return { html: packingSlipHtml(s, new Date(), await slipCards(deps.db, s)) };
       }
       default:
         throw new BrokerShipError("Unknown intent.");

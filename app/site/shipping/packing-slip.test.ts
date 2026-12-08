@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packingSlipHtml, slipLocation, slipOrderNumber, splitTitle } from "./packing-slip";
+import { packingSlipHtml, qrSvg, slipDetail, slipLocation, slipOrderNumber, splitTitle } from "./packing-slip";
 
 const base = {
   id: "cmiv8x2k10000abcd9f3k7q2p", customerId: "c", status: "LABEL_PURCHASED", toName: "Jordan <Rivera>", toEmail: null,
@@ -34,15 +34,31 @@ describe("packing slip", () => {
   it("lists cards in pick order, escapes customer text and shows the real fee", () => {
     const html = packingSlipHtml(base, new Date("2026-12-07T16:00:00Z"));
     expect(html).toContain("Packing Slip");
-    expect(html).toContain("Hosted by Poke-Collect.");
-    expect(html.match(/Hosted by Poke-Collect/g)).toHaveLength(1);
+    expect(html).not.toContain("Poke-Collect");
     expect(html.indexOf("Charizard ex")).toBeLessThan(html.indexOf("Pikachu"));
     expect(html).toContain("Jordan &lt;Rivera&gt;");
     expect(html).not.toContain("<Rivera>");
     expect(html).toContain("600 Cardbits");
-    expect(html).toContain("USPS Ground Advantage");
-    expect(html).toContain("data:image/png;base64,"); // logo inlined (blob page has no cardbit.com origin)
+    expect(html).toContain('aria-label="cardbit"'); // vector logo inlined (blob page has no cardbit.com origin)
     expect(packingSlipHtml({ ...base, feeKind: "FREE" }, new Date())).toContain(">Free<");
     expect(packingSlipHtml({ ...base, feeKind: "USD", feeCents: 600 }, new Date())).toContain("$6.00");
+  });
+
+  it("prints 4x6 thermal: pure black, no photos, QR to the shipment", () => {
+    const html = packingSlipHtml(base, new Date("2026-12-07T16:00:00Z"));
+    expect(html).toContain("size:4in 6in");
+    expect(html).not.toContain("https://x/y.jpg"); // no card photos on thermal
+    expect(html).not.toMatch(/#(?!000\b|fff\b|d9dce1)[0-9a-fA-F]{3,6}\b/); // only black/white (screen preview backdrop aside)
+    expect(html).toContain('aria-label="QR code"');
+    expect(qrSvg("https://cardbit.com/shipments/abc")).toMatch(/^<svg[^>]+crispEdges/);
+  });
+
+  it("shows set, number, finish and condition from the shipped copy", () => {
+    const cards = new Map([["c1", { name: "Charizard ex", setName: "SV: Obsidian Flames", number: "199/197", finish: "Holofoil", language: "English", condition: "Lightly Played" }]]);
+    const html = packingSlipHtml(base, new Date(), cards);
+    expect(html).toContain("SV: Obsidian Flames · #199/197 · Holofoil · Lightly Played");
+    expect(slipDetail({ name: "Pikachu", setName: "SV2a", number: "025/165", finish: "Normal", language: "Japanese", condition: "Near Mint" })).toBe("SV2a · #025/165 · Japanese · Near Mint");
+    expect(slipDetail({ name: "Mew", setName: "151", number: "205", finish: "Holofoil", language: "English", condition: "", kind: "slab", grader: "PSA", grade: "10" })).toBe("151 · #205 · Holofoil · PSA 10");
+    expect(html).toContain("Pikachu"); // copy missing → title fallback
   });
 });
