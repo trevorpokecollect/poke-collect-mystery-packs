@@ -50,12 +50,15 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
   const link = !ready
     ? `<p class="fine">Discord linking opens soon.</p>`
     : !s.linked || s.needsRelink
-      ? `${s.needsRelink ? `<p class="err" role="alert">Discord disconnected this link. Link again to keep your rank role.</p>` : ""}
+      ? `${s.needsRelink ? `<p class="err" role="alert">Discord disconnected this link. Link again to keep your Discord roles.</p>` : ""}
          <a class="btn" href="${LINK_PATH}">Link Discord</a>`
-      : `<form method="post"><button class="btn" name="op" value="refresh">Update My Rank Role</button></form>`;
+      : `<form method="post"><button class="btn" name="op" value="refresh">Update My Roles</button></form>`;
 
-  const how = `<h2>Claim Your Rank Role</h2>
-    <p class="fine">1. Join the <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Cardbit Discord</a>. 2. Link Discord here. 3. In Discord, open the server menu, choose <b>Linked Roles</b>, then pick Cardbit. Your role (Rookie, Collector, Curator, Archivist, Vaultkeeper, Legend or Mythic) follows your level and updates about once an hour.</p>`;
+  const how = `<h2>Claim Your Discord Roles</h2>
+    <ol class="fine steps"><li>Join the <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Cardbit Discord</a>.</li>
+    <li>Link Discord here.</li>
+    <li>In the Cardbit Discord, open the server menu (tap the server name), choose <b>Linked Roles</b>, then pick <b>Cardbit</b>.</li></ol>
+    <p class="fine"><b>Level role:</b> Rookie, Collector, Curator, Archivist, Vaultkeeper, Legend or Mythic, following your level.<br><b>Pack Pass role:</b> the teal Pack Pass role comes with any active <a href="/pass">Pack Pass</a> plan (Plus, Pro or Ultimate) and drops off when the plan ends.<br>Roles update about once an hour. Just leveled up or joined Pack Pass? Tap <b>Update My Roles</b>.</p>`;
 
   const feed =
     s.linked && pullsFeedConfigured()
@@ -66,13 +69,13 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
 
   const unlinkForm = s.linked
     ? `<form method="post"><button class="link" name="op" value="unlink">Unlink Discord</button></form>
-       <p class="fine">Unlinking removes your rank role, stops the pulls feed and deletes the link from Cardbit.</p>`
+       <p class="fine">Unlinking removes your level and Pack Pass roles, stops the pulls feed and deletes the link from Cardbit.</p>`
     : "";
 
   return simplePage(
     "Discord",
-    `<style>h2{font:800 1.1rem 'Cardbit Outfit',system-ui,sans-serif;margin:22px 0 4px}.fine{text-align:left}.btn.ghost{background:#26363a;color:var(--ink)}</style>
-     <h1>Discord</h1><p class="sub">Show off your Cardbit rank and your best pulls.</p>${msg}
+    `<style>h2{font:800 1.1rem 'Cardbit Outfit',system-ui,sans-serif;margin:22px 0 4px}.fine{text-align:left}.btn.ghost{background:#26363a;color:var(--ink)}.steps{padding-left:20px;margin:4px 0}.steps li{margin:3px 0}</style>
+     <h1>Discord</h1><p class="sub">Show off your Cardbit rank, your Pack Pass and your best pulls.</p>${msg}
      ${status}${level}${link}${how}${feed}${unlinkForm}
      <p class="fine" style="margin-top:22px">We store your Discord user ID and name so we can update your role. We never see your Discord email or messages. See our <a href="/policies">Privacy Policy</a>. <a href="/account">Back to My Account</a></p>`,
     "",
@@ -83,7 +86,7 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
 const flashFrom = (url: URL) => {
   const error = url.searchParams.get("error");
   if (error) return { error: error.slice(0, 200) };
-  if (url.searchParams.get("linked")) return { ok: "Discord linked. Claim your rank role from Linked Roles in the Cardbit Discord." };
+  if (url.searchParams.get("linked")) return { ok: "Discord linked. Now open the Cardbit Discord server menu, choose Linked Roles, then pick Cardbit to claim your roles." };
   return undefined;
 };
 
@@ -103,7 +106,7 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     if (op === "refresh") {
       const level = await pushLevel(db, customer.id);
-      return htmlResponse(await page(customer.id, level === null ? { error: "Discord disconnected this link. Link again to keep your rank role." } : { ok: "Rank role updated." }));
+      return htmlResponse(await page(customer.id, level === null ? { error: "Discord disconnected this link. Link again to keep your Discord roles." } : { ok: "Roles updated. Discord can take a minute to show the change." }));
     }
     if (op === "feed_on" || op === "feed_off") {
       if (op === "feed_on" && !pullsFeedConfigured()) throw new DiscordLinkError("The pulls feed isn't open yet.");
