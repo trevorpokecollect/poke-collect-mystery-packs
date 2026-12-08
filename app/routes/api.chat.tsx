@@ -20,6 +20,7 @@ import { onlineIn } from "../site/play/chat.server";
 import { socialOn } from "../site/engage/social/flags";
 import { whoIsHere } from "../site/engage/social/presence.server";
 import { unreadDirect } from "../site/engage/social/friends.server";
+import { votedThisWeek } from "../site/engage/pull-of-week.server";
 
 const off = () => !siteOn() || !chatOn();
 
@@ -35,9 +36,12 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     : { on: false };
   // Emote picker (Dec 1 2026): the viewer's BitBot and which emotes they've unlocked.
   const emotes = access.canRead && customer ? await emoteView(db, customer.id).catch(() => null) : null;
+  // Pull of the Week (Dec 7 2026): the pinned vote card goes away once the viewer has voted this week.
+  const potwVoted = r === "main" && access.canRead && customer ? await votedThisWeek(db, customer.id).catch(() => null) : null;
   return {
     room: r,
     emotes,
+    potwVoted,
     online: access.canRead ? await onlineCounts(db) : null,
     here,
     social,

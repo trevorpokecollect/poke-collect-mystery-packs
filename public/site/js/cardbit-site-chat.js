@@ -161,6 +161,14 @@
   }
   // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
   // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
+  // Hide hides it until next week's card (per browser); it also goes away once the viewer has voted this week.
+  const potwKey = p => (p.open ? 'v' + p.open.week : 'w' + p.week);
+  function potwShown(p) {
+    if (!p || !(p.name || p.open)) return false;
+    if (store.get('potw-hide', '') === potwKey(p)) return false;
+    if (p.open && data && data.potwVoted === p.open.week) return false;
+    return true;
+  }
   function potwLeft(iso) {
     const ms = Date.parse(iso) - Date.now();
     if (!(ms > 0)) return '';
@@ -173,10 +181,11 @@
     const art = pics.length ? '<span class="cb-chat-potw-cards">' + pics.slice(0, 3).map(src => '<img src="' + esc(src) + '" alt="" width="34" height="48" loading="lazy">').join('') + '</span>' : '';
     const line = p.name
       ? '<b class="cb-chat-potw-n">' + esc(p.name) + '</b><span class="cb-chat-potw-s">Pulled by <b>' + esc(p.owner) + '</b> · ' + esc(String(p.votes)) + (p.votes === 1 ? ' Vote' : ' Votes') + '</span>'
-      : '<b class="cb-chat-potw-n">Vote for Last Week’s Best Hit</b><span class="cb-chat-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote' + (potwLeft(o.closesAt) ? ' · ' + esc(potwLeft(o.closesAt)) : '') + '</span>';
-    return '<a class="cb-chat-potw" href="/rewards#potw" aria-label="Pull of the Week: ' + esc(p.name ? p.name + ' pulled by ' + p.owner + '. Vote this week.' : 'vote for last week’s best hit.') + '">' + art +
+      : '<b class="cb-chat-potw-n">Vote for the Best Hit</b><span class="cb-chat-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote' + (potwLeft(o.closesAt) ? ' · ' + esc(potwLeft(o.closesAt)) : '') + '</span>';
+    return '<div class="cb-chat-potw"><a class="cb-chat-potw-link" href="/rewards#potw" aria-label="Pull of the Week: ' + esc(p.name ? p.name + ' pulled by ' + p.owner + '. Vote this week.' : 'vote for last week’s best hit.') + '">' + art +
       '<span class="cb-chat-potw-copy"><span class="cb-chat-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="16" height="16">Pull of the Week</span>' + line + '</span>' +
-      (o ? '<span class="cb-chat-potw-go">Vote</span>' : '') + '</a>';
+      (o ? '<span class="cb-chat-potw-go">Vote</span>' : '') + '</a>' +
+      '<button type="button" class="cb-chat-potw-hide" data-chat-potw-hide aria-label="Hide Pull of the Week Until Next Week">Hide</button></div>';
   }
   // Big pulls carry the collector's own reaction (from their results screen) and everyone's reactions.
   function pullReactHtml(p) {
@@ -345,7 +354,7 @@
           '<button type="submit" class="cb-chat-send">Send</button></form>' +
           (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '') +
           (menu === 'emotes' ? emotesPop() : '');
-      body = (room === 'main' && potw && (potw.name || potw.open) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
+      body = (room === 'main' && potwShown(potw) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
@@ -598,6 +607,7 @@
       // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
       if (t === root && open) return setOpen(false, false);
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
+      if (t.closest('[data-chat-potw-hide]')) { if (potw) store.set('potw-hide', potwKey(potw)); paint(); return; }
       // Giveaway tip: open the giveaway panel right here when this page has it (else the link goes home and opens it).
       if (t.closest('[data-chat-tip-giveaway]')) {
         const gw = document.querySelector('.cbg-shortcut [data-giveaway-open]');

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { priceKey } from "../core/stock.server";
-import { POTW_SLATE, potwShoutout, potwView, votePotw } from "./pull-of-week.server";
+import { POTW_SLATE, potwShoutout, potwView, votePotw, votedThisWeek } from "./pull-of-week.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -48,7 +48,9 @@ describe.skipIf(!url)("pull of the week", () => {
 
     // A later price drop below 5,000 doesn't drop a nominee (or its votes); a reversal does.
     await db.siteCopy.update({ where: { id: b.copy.id }, data: { retailBits: 100 } });
+    expect(await votedThisWeek(db, "z", NOW)).toBeNull();
     await votePotw(db, "z", b.copy.id, NOW);
+    expect(await votedThisWeek(db, "z", NOW)).toBe("2026-11-30");
     expect((await potwView(db, null, NOW)).nominees.map((x) => x.name)).toEqual(["Charizard", "Umbreon"]);
     await db.siteOpening.update({ where: { id: a2.opening.id }, data: { reversedAt: NOW } });
     expect((await potwView(db, null, NOW)).nominees.map((x) => x.name)).toEqual(["Umbreon"]);
