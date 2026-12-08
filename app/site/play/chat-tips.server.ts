@@ -51,7 +51,7 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "giveaway",
-    body: "The Daily Giveaway draws a winner every day at 8 PM Central. Grab your free entry for today, then earn bonus entries. No purchase necessary; the Official Rules explain eligibility.",
+    body: "The Daily Giveaway draws a winner every day at 8 PM Central, and the prize changes every day. Grab your free entry, then earn more: buying Cardbits is the biggest way in. No purchase necessary; see the Official Rules.",
     cta: "Enter Free Today",
     link: "/?giveaway=open",
     on: (c) => c.giveawayOn,

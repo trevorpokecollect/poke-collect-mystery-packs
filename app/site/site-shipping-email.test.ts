@@ -104,6 +104,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   topup_receipt: { orderId: "ord_1", paidCents: 10000, bits: 10000, bonusBits: 500, balanceBits: 12500, paymentLabel: "Visa •4242" },
   pack_receipt: { orderId: "ord_2", lines: [{ name: "Booster Pack", quantity: 2, bits: 2598 }], totalBits: 2598, balanceBits: 9902 },
   pack_opened: { packName: "Gold Pack", cards: [{ title: "Charizard <ex> 199/165", offerBits: 4800 }, { title: "Pikachu 173" }] },
+  giveaway_won: { day: "2026-12-14", kind: "card", title: "Umbreon VMAX 215/203", image: "https://example.com/u.jpg", bits: 9000 },
   buyback_confirmation: { cards: [{ title: "Slowking 14", bits: 1200 }], totalBits: 1200, balanceBits: 2400 },
   shipment_created: {
     shipmentId: "shp_1",

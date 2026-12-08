@@ -186,6 +186,9 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     throw new ShippingError("A card was picked twice.", "DUPLICATE_COPY");
   const valueBits = await shipmentValueBits(db, input.customerId, copyIds);
   let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
+  // Daily Giveaway prize cards ship free (Official Rules B, Dec 8 2026), whatever else is in the box. Checked before
+  // the other free-shipping perks so none of them is used up.
+  if (fee.kind !== "FREE" && (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } }))) fee = { kind: "FREE", bits: 0, cents: 0 };
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
   // 12 Days of Cardbit "Free Shipping Day": every ship request ships free, and no Pack Pass free shipment is used.
   if (fee.kind !== "FREE" && (await liveEvent(db, "free_shipping", deps.now?.() ?? new Date(), { fresh: true }))) fee = { kind: "FREE", bits: 0, cents: 0 };

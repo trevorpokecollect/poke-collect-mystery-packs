@@ -708,6 +708,13 @@ model CardbitGiveawayRound {
   snapshotHash String?
   notifiedAt DateTime?
   winnerIds Json? // multi-winner drawings (Christmas Eve Mega Giveaway): [{customerId, code, place, prize}]
+  // Rotating Daily Giveaway prize (Trevor, Dec 8 2026), frozen when the cardbit.com round's prize is picked.
+  prizeId    String? // SiteGiveawayPrize.id (null = the flat 10,000 Cardbits fallback)
+  prizeKind  String? // "card" | "bits"; null = picked before rotating prizes (10,000 Cardbits)
+  prizeTitle String?
+  prizeImage String?
+  prizeBits  Int? // ARV in Cardbits (card: Cardbit price when picked; bits: the amount credited)
+  prizeCopyId String? // card prizes: the SiteCopy held for this drawing
   @@id([shop, day])
   @@index([shop, closedAt, closesAt])
 }
@@ -1479,7 +1486,7 @@ model SiteCopy {
   pocket      Int?
   lookKey     String
   faceKey     String
-  status      String   @default("DRAFT") // DRAFT | FOR_SALE | POOLED | VAULTED | SHIP_LOCKED | SHIPPED | REMOVED
+  status      String   @default("DRAFT") // DRAFT | FOR_SALE | POOLED | VAULTED | SHIP_LOCKED | SHIPPED | REMOVED | PRIZE
   retailBits  Int?
   ownerId     String?
   poolSlotId  String?  @unique
@@ -2439,3 +2446,29 @@ model SiteSharedValue {
   updatedAt DateTime  @updatedAt
 }
 
+
+// Rotating Daily Giveaway prizes on cardbit.com (Trevor, Dec 8 2026). Staff add cards from Card Broker (Giveaways ->
+// Prizes); each card copy is held with status PRIZE so no pack, the Card Shop or Auto-Fill can take it. Each drawing
+// takes the prize pinned to its day, else the next Up Next prize by position, else 10,000 Cardbits. The winner's copy
+// goes straight into their Vault (acquiredVia "giveaway") and ships free.
+model SiteGiveawayPrize {
+  id         String   @id @default(cuid())
+  kind       String   @default("card") // "card" | "bits"
+  copyId     String?  @unique // card prizes
+  bits       Int? // bits prizes: Cardbits credited
+  title      String
+  subtitle   String? // set, number, condition
+  image      String? // the copy's picture (or the uploaded photo's URL once uploaded)
+  photo      Bytes? // optional staff photo (slabs, sealed, a nicer shot)
+  photoType  String?
+  photoV     Int      @default(0) // bumps with every upload so public URLs can be cached
+  theme      String? // staff label for the calendar, e.g. "Charizard Day"
+  pinnedDay  String? // YYYY-MM-DD drawing day (Central) this prize is pinned to
+  position   Int      @default(0)
+  usedDay    String?  @unique // drawing day that took it; null = still Up Next
+  removedAt  DateTime?
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@index([usedDay, removedAt, pinnedDay, position])
+}

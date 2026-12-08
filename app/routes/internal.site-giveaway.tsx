@@ -5,12 +5,18 @@
 // POST {action:"giveaway-close"}                          → settles due drawings, then desk
 // POST {action:"giveaway-export", day, cursor?, asOf?}    → one page of that day's entry events
 // POST {action:"giveaway-mail-in", ref, receivedOn, postmarkedOn?, promo, account, region, adult, reject?} → desk
+// Rotating prizes (Dec 8 2026), each replies with the Prizes desk:
+// POST {action:"prize-desk"} | {action:"prize-add", copyIds, theme?, pinnedDay?} | {action:"prize-bits", bits?, pinnedDay?, theme?}
+//      {action:"prize-update", id, pinnedDay?, theme?} | {action:"prize-update", order:[ids]} | {action:"prize-remove", id}
+//      {action:"prize-photo", id, data(base64), type} | {action:"prize-photo", id, clear:true}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { entryExport, manage, ownerView } from "../giveaway/service.server";
-import { SITE_GIVEAWAY_SHOP as shop, settleDueSiteRounds } from "../site/promos/promos.server";
+import { SITE_GIVEAWAY_SHOP as shop } from "../site/promos/promos.server";
 import { logMailIn, mailInLog, MailInError } from "../site/promos/mail-in.server";
+import { addBitsPrize, addPrizeCopies, ensureSitePrize, prizeDesk, PrizeError, removePrize, setPrizePhoto, updatePrize } from "../site/promos/giveaway-prizes.server";
+import { settleAndNotify } from "../site/promos/giveaway-notify.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -24,7 +30,8 @@ async function desk(input: Record<string, unknown>) {
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !cardBrokerAuthorized(request)) return Response.json({ error: "Unavailable." }, { status: 403 });
   const raw = await request.text();
-  if (raw.length > 40_000) return Response.json({ error: "Too large." }, { status: 413 });
+  // Prize photos ride in the body as base64 (3 MB file ≈ 4 MB of text); everything else stays small.
+  if (raw.length > 4_300_000 || (raw.length > 40_000 && !raw.includes('"prize-photo"'))) return Response.json({ error: "Too large." }, { status: 413 });
   let b: Record<string, unknown>;
   try {
     b = JSON.parse(raw);
@@ -41,8 +48,26 @@ export async function action({ request }: ActionFunctionArgs) {
         await manage(db, actor, b, shop);
         return Response.json(await desk(b), { headers });
       case "giveaway-close":
-        await settleDueSiteRounds(db);
+        await settleAndNotify(db);
         return Response.json(await desk(b), { headers });
+      case "prize-desk":
+        await ensureSitePrize(db);
+        return Response.json(await prizeDesk(db), { headers });
+      case "prize-add":
+        await addPrizeCopies(db, actor, b);
+        return Response.json(await prizeDesk(db), { headers });
+      case "prize-bits":
+        await addBitsPrize(db, actor, b);
+        return Response.json(await prizeDesk(db), { headers });
+      case "prize-update":
+        await updatePrize(db, actor, b);
+        return Response.json(await prizeDesk(db), { headers });
+      case "prize-remove":
+        await removePrize(db, actor, b);
+        return Response.json(await prizeDesk(db), { headers });
+      case "prize-photo":
+        await setPrizePhoto(db, b);
+        return Response.json(await prizeDesk(db), { headers });
       case "giveaway-export":
         return Response.json(await entryExport(db, b, shop), { headers });
       case "giveaway-mail-in":
@@ -52,7 +77,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return Response.json({ error: "Unknown action." }, { status: 400, headers });
     }
   } catch (e) {
-    if (e instanceof MailInError || (e instanceof Error && SAFE.test(e.message)))
+    if (e instanceof MailInError || e instanceof PrizeError || (e instanceof Error && SAFE.test(e.message)))
       return Response.json({ error: e.message }, { status: 409, headers });
     throw e;
   }

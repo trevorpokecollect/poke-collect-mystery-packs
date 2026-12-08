@@ -6,9 +6,12 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { enterOrBonus } from "../giveaway/entries.server";
 import { customerView, promptView } from "../giveaway/service.server";
-import { SITE_GIVEAWAY_SHOP as shop, giveawayHeld, giveawaySignedUp, settleDueSiteRounds } from "../site/promos/promos.server";
+import { SITE_GIVEAWAY_SHOP as shop, giveawayHeld, giveawaySignedUp } from "../site/promos/promos.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { throttle } from "../site/core/memo.server";
+import { drawWindow } from "../giveaway/rules";
+import { ensureSitePrize, prizeTitles, roundPrize } from "../site/promos/giveaway-prizes.server";
+import { settleAndNotify } from "../site/promos/giveaway-notify.server";
 
 const SAFE = /^(Enter today|Choose an|Your entry|Visit Whatnot|Confirm you|The daily|Email subscription)/;
 
@@ -21,12 +24,15 @@ async function handle(request: Request, mutate: boolean) {
   if (mutate && !sameOriginJson(request)) return json({ error: "Use the giveaway page to enter." }, 415);
   try {
     // Lazy close; never blocks the window. At most every 30 s per copy of the site (the giveaway clock job also settles).
-    if (!mutate) await throttle("giveaway/settle", 30_000, () => settleDueSiteRounds(db)).catch(() => 0);
+    if (!mutate) await throttle("giveaway/settle", 30_000, () => settleAndNotify(db)).catch(() => 0);
+    // Rotating prizes (Dec 8 2026): freeze the open drawing's prize the first time anyone looks.
+    await throttle("giveaway/prize", 15_000, () => ensureSitePrize(db)).catch(() => null);
+    const prize = await roundPrize(db, drawWindow(new Date()).day).catch(() => null);
     const held = customer ? await giveawayHeld(db, customer) : false;
     const prompt = new URL(request.url).searchParams.get("view") === "prompt";
     if (prompt && !mutate) {
       const view = await promptView(db, id, shop);
-      return json("held" in view ? { ...view, held: view.held || held } : view);
+      return json("held" in view ? { ...view, held: view.held || held, prizeInfo: prize } : { ...view, prizeInfo: prize });
     }
     const opted = id ? await giveawaySignedUp(db, id) : false; // email news + text alerts (Dec 6 2026)
     if (mutate) {
@@ -41,7 +47,9 @@ async function handle(request: Request, mutate: boolean) {
       if (prompt) return json(receipt);
     }
     const view = await customerView(db, id, opted, shop);
-    return json({ ...view, held: view.held || held });
+    const titles = await prizeTitles(db, view.winners.map((w) => w.day));
+    const winners = view.winners.map((w) => ({ ...w, prize: titles.get(w.day) ?? null }));
+    return json({ ...view, winners, held: view.held || held, prizeInfo: prize });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     return json({ error: SAFE.test(msg) ? msg : "Giveaway details are unavailable. Try again." }, 409);

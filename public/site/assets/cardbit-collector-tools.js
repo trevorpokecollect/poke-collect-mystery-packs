@@ -427,10 +427,13 @@
     const holidayShip = () => passShip()?.tier === 'holiday';
     const usd = c => '$' + (Math.ceil(Number(c) || 0) / 100).toFixed(2).replace(/\.00$/, '');
     const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
-    const fee = (n, v) => freeShip(n, v) || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
+    // Daily Giveaway prize cards ship free with anything else in the box (Dec 8 2026; server re-checks).
+    const prizeShip = () => (get().binder || []).some(c => c.giveawayPrize && selected.has(c.id));
+    const fee = (n, v) => freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
       const free = n > 0 && freeShip(n, v);
+      if (!free && n > 0 && prizeShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Giveaway Prizes Ship Free</p></div>';
       if (!free && firstReady() && !holidayShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Free First Shipment Unlocked: You’ve Spent $25 With Cardbit</p></div>';
       if (!free && passShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+esc(passShipNote())+'</p></div>';
       const bar = (key, label, now, goal, text) => {
@@ -464,7 +467,7 @@
     }
     function siteSummary() {
       const n = selected.size, v = valueOfIds([...selected]), cost = fee(n, v), balance = get().account?.bits ?? 0;
-      const line = !n ? '—' : cost ? bits(cost) : (!freeShip(n, v) && holidayShip() ? 'Free Shipping Day' : !freeShip(n, v) && firstReady() ? 'Free First Shipment' : passShip() && !freeShip(n, v) ? 'Free With Pack Pass' : 'Free Shipping');
+      const line = !n ? '—' : cost ? bits(cost) : (!freeShip(n, v) && prizeShip() ? 'Free: Giveaway Prize' : !freeShip(n, v) && holidayShip() ? 'Free Shipping Day' : !freeShip(n, v) && firstReady() ? 'Free First Shipment' : passShip() && !freeShip(n, v) ? 'Free With Pack Pass' : 'Free Shipping');
       const short = n && cost > balance;
       return '<p class="ct-price"><span aria-live="polite">'+n+' Selected</span><strong>'+line+'</strong></p>'+
         freeBars(n, v)+

@@ -30,6 +30,21 @@ html:has(.cbg-dialog[open]) { overflow: hidden; }
 .cbg-art img { display:block; width: 100%; height:100%; object-fit: cover; object-position: 52% 40%; }
 .cbg-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 66%,#172b2e); }
 .cbg-prize-copy { padding: 13px 25px 20px; }
+/* Rotating Daily Giveaway prize (Dec 8 2026): today's prize floats with a soft Latch cyan glow in front of the Cardbit
+   digital sky (CardbitStage), cropped to the product. Reduced motion holds it still. */
+.cbg-stage { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: #081316; }
+.cbg-stage-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cbg-stage-float { position: absolute; inset: 9% 0 12%; display: flex; align-items: center; justify-content: center; animation: cbg-float 5s ease-in-out infinite; will-change: transform; }
+.cbg-stage-img { display: block; width: auto !important; height: auto !important; max-width: 78%; max-height: 100%; object-fit: contain; border-radius: 4.5%; filter: drop-shadow(0 0 14px rgba(69,227,236,.7)) drop-shadow(0 12px 22px rgba(0,0,0,.6)); animation: cbg-glow 3.2s ease-in-out infinite; }
+.cbg-stage[data-kind="bits"] .cbg-stage-img { max-width: 34%; border-radius: 0; }
+.cbg-art:has(.cbg-stage:not([hidden]))::after { z-index: 2; pointer-events: none; }
+@keyframes cbg-float { 0%, 100% { transform: translateY(3%) rotate(-1.2deg); } 50% { transform: translateY(-3%) rotate(1.2deg); } }
+@keyframes cbg-glow { 0%, 100% { filter: drop-shadow(0 0 10px rgba(69,227,236,.5)) drop-shadow(0 12px 22px rgba(0,0,0,.6)); } 50% { filter: drop-shadow(0 0 22px rgba(120,240,246,.9)) drop-shadow(0 14px 26px rgba(0,0,0,.62)); } }
+@media (prefers-reduced-motion: reduce) { .cbg-stage-float, .cbg-stage-img { animation: none; } }
+.cbg-art:has(.cbg-stage:not([hidden])) { height: 236px; }
+.cbg-card-prize { padding: 6px 0 10px; }
+.cbg-card-prize strong { display: block; font: 760 clamp(24px,2.6vw,31px)/1.08 'Cardbit Inter',system-ui,sans-serif; letter-spacing: -.035em; color: #f6faf9; }
+.cbg-card-prize span { display: block; margin-top: 5px; color: var(--cbg-ice); font-size: 14px; font-weight: 600; }
 .cbg-overline { color: var(--cbg-ice); font-size: 12px; font-weight: 720; letter-spacing: .035em; }
 .cbg-amount { line-height: 1; padding: 6px 0 10px; }
 .cbg-amount strong { display:block; font: 760 clamp(48px,5vw,69px)/.98 'Cardbit Inter',system-ui,sans-serif; letter-spacing: -.07em; }
@@ -112,6 +127,10 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
   .cbg-art img { position:absolute; inset:0; object-position:55% 50%; }
   .cbg-art::after { background:linear-gradient(90deg,#172b2e 0%,transparent 19%); }
   .cbg-prize-copy { grid-area:1 / 1; padding:13px 4px 11px 16px; }
+  .cbg-art:has(.cbg-stage:not([hidden])) { height:auto; min-height:150px; }
+  .cbg-card-prize { padding:3px 0 5px; }
+  .cbg-card-prize strong { font-size:19px; }
+  .cbg-card-prize span { font-size:12px; }
   .cbg-overline { font-size:11px; }
   .cbg-amount { padding:3px 0 5px; }
   .cbg-amount strong { font-size:39px; }
@@ -222,3 +241,6 @@ a.cbg-method { text-decoration:none; }
 .cbg-optin .cbg-optional { font-size: 12px; font-weight: 600; color: var(--cbg-dim); margin-left: 4px; }
 .cbg-optin .cbg-reward { display: inline-block; margin-left: 6px; padding: 2px 8px; font-family: var(--cb-display, inherit); font-weight: 800; font-size: 12px; color: #0d2422; background: #6fe6d2; border-radius: 999px; vertical-align: 1px; }
 .cbg-optin .cbg-reward[hidden] { display: none; }
+/* Trevor, Dec 8 2026: buying Cardbits is the biggest way in, so it leads the bonus list with a cyan edge. */
+.cbg-method.cbg-purchase { order:-1; border-color:rgba(69,227,236,.6)!important; background:linear-gradient(135deg,rgba(69,227,236,.16),#172225 62%)!important; }
+.cbg-method.cbg-purchase [data-cbg-rate] { color:#45e3ec; }

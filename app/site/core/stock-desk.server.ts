@@ -5,7 +5,7 @@ import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey
 import { RestockError, applyRestock, ensureBaseline, lockPack, stageRestock } from "./restock.server";
 import { cardImage } from "./card-image";
 
-export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED"] as const;
+export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"] as const; // PRIZE = held for a Daily Giveaway
 
 export class DeskError extends Error {}
 
