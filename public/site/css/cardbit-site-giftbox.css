@@ -11,3 +11,5 @@
 .cb-gbx-skip { position: absolute; top: 14px; right: 14px; z-index: 3; padding: 7px 15px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
   background: rgba(4,12,15,.6); color: #fff; font: 800 13px "Cardbit Outfit", "Outfit", system-ui, sans-serif; cursor: pointer; }
 .cb-gbx-skip:focus-visible { outline: 2px solid #45e3ec; outline-offset: 2px; }
+/* Booster Mystery Box (Dec 8 2026): Cardbit cyan kicker instead of holiday gold. */
+.cb-gbx--cool .cb-gbx-kicker { border-color: rgba(69,227,236,.5); color: #45e3ec; }

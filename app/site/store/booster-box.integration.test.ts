@@ -1,0 +1,83 @@
+// Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box, 4,000 Cardbits.
+// Only single booster packs (sealed type) can join its pool; a box never holds two of the same product.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { postLedger } from "../core/ledger.server";
+import { receiveSiteIntake } from "../core/stock.server";
+import { allowedKinds, boosterOnly, isBoosterPackType, kindOk, ruleBreak } from "../core/restock.server";
+import { confirmAge } from "../../lib/cardbit-age.server";
+import { storeAction, storeState } from "./store.server";
+
+describe("booster-only pools", () => {
+  const pack = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null };
+  const sealed = (sealedType: string) => ({ kind: "sealed", sealedType, language: "English", era: "Modern", setName: "Set" });
+  it("takes single booster packs only", () => {
+    expect(allowedKinds(pack)).toEqual(["sealed"]);
+    expect(boosterOnly(pack)).toBe(true);
+    for (const t of ["Booster Pack", "Sleeved Booster Pack", "booster pack", "Booster", "Pack"]) expect(isBoosterPackType(t)).toBe(true);
+    for (const t of ["Booster Box", "Booster Bundle", "Elite Trainer Box", "Booster Display Box", "3 Pack Blister", "Booster Pack Case", "Tin", null, ""])
+      expect(isBoosterPackType(t)).toBe(false);
+    expect(kindOk(pack, sealed("Booster Pack"))).toBe(true);
+    expect(kindOk(pack, sealed("Elite Trainer Box"))).toBe(false);
+    expect(kindOk(pack, { kind: "card" })).toBe(false);
+    expect(kindOk(pack, { kind: "slab" })).toBe(false);
+    expect(ruleBreak(pack, sealed("Booster Box"), 500)).toMatch(/single booster packs only/);
+    expect(ruleBreak(pack, sealed("Booster Pack"), 500)).toBeNull();
+    // a pack that lists "sealed" keeps taking every sealed type (Holiday Mystery Box)
+    expect(kindOk({ itemKinds: ["slab", "sealed", "card"] }, sealed("Elite Trainer Box"))).toBe(true);
+  });
+});
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const booster = (i: number, name: string, qty = 1) => ({
+  eventKey: `bb:${i}`, quantity: qty, title: `${name} Booster Pack`, game: "pokemon", setName: name, number: "Sealed",
+  name: `${name} Booster Pack`, finish: "Sealed", language: "English", condition: "Sealed", tcgplayerId: 7000 + i,
+  kind: "sealed", sealedType: "Booster Pack", weightOz: 1, priceBits: 600 + i * 50, buybackBits: 540,
+});
+
+describe.skipIf(!url)("Booster Mystery Box", () => {
+  let customer: Awaited<ReturnType<typeof db.siteCustomer.create>>;
+  beforeAll(() => {
+    execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+  });
+  beforeEach(async () => {
+    for (const t of ["siteRequest", "siteOpeningFair", "siteFairSeed", "sitePlayEvent", "siteOpening", "sitePrice", "siteCopyEvent", "siteRestock", "siteCopy", "siteIntakeReceipt", "siteLedger", "siteWallet"] as const)
+      await (db[t] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
+    await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
+    await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@bbox.test" } } });
+    customer = await db.siteCustomer.create({ data: { email: "c@bbox.test" } });
+    await postLedger(db, { customerId: customer.id, delta: 20000, kind: "ADJUST", idempotencyKey: `seed:${customer.id}` });
+    await confirmAge(db, "cardbit-site", customer.id, "signup");
+  });
+  afterAll(async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { active: false } });
+    await db.$disconnect();
+  });
+
+  it("is seeded inactive: 4,000 Cardbits, 5 per box, booster packs only, box style", async () => {
+    const p = await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } });
+    expect(p).toMatchObject({ title: "Booster Mystery Box", priceBits: 4000, cardsPerPack: 5, style: "box", active: false, targetEvPct: null });
+    expect(p.itemKinds).toEqual(["booster"]);
+  });
+
+  it("opens five different sealed booster packs per box and sells out when five different aren't left", async () => {
+    // 6 products, one of them 4 deep: 9 packs, but only boxes of 5 different products can be filled.
+    for (const [i, n] of ["Surging Sparks", "Prismatic Evolutions", "Stellar Crown", "Twilight Masquerade", "Paldean Fates", "Obsidian Flames"].entries())
+      await receiveSiteIntake(db, booster(i, n, i === 0 ? 4 : 1));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "booster-box" } });
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { active: true } });
+    let pack = (await storeState(db, customer)).packs.find((p) => p.id === "booster-box")!;
+    expect(pack).toMatchObject({ style: "box", boosterOnly: true, cardsPerPack: 5, remaining: 1 });
+    const o = await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "booster-box" });
+    const got = await db.siteCopy.findMany({ where: { openingId: String(o.openingId) } });
+    expect(got).toHaveLength(5);
+    expect(new Set(got.map((c) => c.printingKey)).size).toBe(5);
+    expect(got.every((c) => c.kind === "sealed" && c.status === "VAULTED" && c.ownerId === customer.id)).toBe(true);
+    pack = (await storeState(db, customer)).packs.find((p) => p.id === "booster-box")!;
+    expect(pack.remaining).toBe(0);
+    await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "booster-box" })).rejects.toMatchObject({ code: "sold_out" });
+  });
+});

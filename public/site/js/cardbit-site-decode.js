@@ -637,7 +637,7 @@
     }
     function cardNode(c, flash) {
       const n = document.createElement('div'), slab = isSlab(c);
-      n.className = 'cbd-card r' + c.rank + (slab ? ' is-slab' : ''); n.style.setProperty('--tc', tc(c.tier || 'Common'));
+      n.className = 'cbd-card r' + c.rank + (slab ? ' is-slab' : c.kind === 'sealed' ? ' is-sealed' : ''); n.style.setProperty('--tc', tc(c.tier || 'Common'));
       n.innerHTML = (slab ? slabFace(c) : '<div class="cbd-face">' + (c.image ? '<img alt="' + esc(c.name) + '" src="' + esc(c.image) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '<i class="cbd-sheen"></i></div>') + (flash ? '<div class="cbd-flash"></div>' : '') +
         '<div class="cbd-tag"><span class="cbd-tagrow"><span class="cbd-pill"></span>' + (bitsOf(c) ? bitsChip('cbd-bits') : '') + '</span><b></b></div>';
       place(n); stage.append(n); if (slab) slabSpin(n); return n;
@@ -728,7 +728,7 @@
       stage.append(box); void box.offsetWidth; box.classList.add('on');
       const pulls = box.querySelector('.cbd-pulls');
       cards.forEach((c, i) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull'; b.style.setProperty('--tc', tc(c.tier || 'Common'));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
         b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
         b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));

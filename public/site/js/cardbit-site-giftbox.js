@@ -12,7 +12,10 @@
                    slab case, or a glowing sealed box; never the item itself), then a flash hands over to the reveal.
    It only ever plays the stored result it was given and never asks the server for anything, so Skip, replay and
    refresh can't change or add an award. Skip jumps straight to the reveal. Reduced motion: no cinematic.
-   Every other pack plays exactly as before. */
+   Every other pack plays exactly as before.
+   Booster Mystery Box (Trevor, Dec 8 2026): the same cinematic with its own box art (img/booster-box), Cardbit cyan
+   light instead of holiday red and gold, rising bit motes instead of snow, and FIVE booster-pack silhouettes fanning
+   up out of the box (one per stored item, each glowing its tier color) before the normal 5-item reveal. */
 (() => {
   'use strict';
   const base = window.CardbitOpening;
@@ -41,6 +44,7 @@
     const add = o => { if (P.length < 420) P.push(Object.assign({ k: 'spark', x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, s: 3, c: '#fff', gy: 0, drag: .96, r: 0, vr: 0 }, o)); };
     return {
       P,
+      motes(W, H, n, cols) { for (let i = 0; i < n; i++) add({ k: 'snow', mote: true, x: Math.random() * W, y: Math.random() * H, vx: 0, vy: -(.25 + Math.random() * .6), s: .8 + Math.random() * 1.8, max: 99, drag: 1, c: cols[i % cols.length], ph: Math.random() * TAU }); },
       snow(W, H, n) { for (let i = 0; i < n; i++) add({ k: 'snow', x: Math.random() * W, y: -10 - Math.random() * H, vx: (Math.random() - .5) * .3, vy: .5 + Math.random() * 1.1, s: 1 + Math.random() * 2.6, max: 99, drag: 1, c: '#ffffff', ph: Math.random() * TAU }); },
       burst(x, y, n, cols, spd, o = {}) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = spd * (.25 + Math.random() * .75); add(Object.assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: .6 + Math.random() * .7, s: 1.5 + Math.random() * 3, c: cols[i % cols.length], drag: .93, gy: .05 }, o)); } },
       confetti(x, y, n, cols, spd) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = spd * (.35 + Math.random() * .85); add({ k: 'conf', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 1.6 + Math.random() * 1.2, s: 4 + Math.random() * 5, c: cols[i % cols.length], drag: .975, gy: .16, r: Math.random() * TAU, vr: (Math.random() - .5) * .4 }); } },
@@ -49,7 +53,7 @@
         const f = Math.min(3, dt * 60);
         for (let i = P.length - 1; i >= 0; i--) {
           const p = P[i]; p.life += dt;
-          if (p.k === 'snow') { p.ph += dt * 1.4; p.x += (p.vx + Math.sin(p.ph) * .35) * f; p.y += p.vy * f; if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; } continue; }
+          if (p.k === 'snow') { p.ph += dt * 1.4; p.x += (p.vx + Math.sin(p.ph) * .35) * f; p.y += p.vy * f; if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; } else if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; } continue; }
           if (p.life >= p.max) { P.splice(i, 1); continue; }
           if (p.k === 'ring') continue;
           p.x += p.vx * f; p.y += p.vy * f; p.vx *= Math.pow(p.drag, f); p.vy = p.vy * Math.pow(p.drag, f) + p.gy * f; p.r += p.vr * f;
@@ -70,7 +74,7 @@
           g.globalAlpha = a;
           if (SG) { const gs = p.s * (p.k === 'snow' ? 3 : 5); g.drawImage(SG(p.c), p.x - gs / 2, p.y - gs / 2, gs, gs); }
           if (p.k !== 'snow') { g.strokeStyle = p.c; g.lineWidth = p.s * .6; g.beginPath(); g.moveTo(p.x - p.vx * 2, p.y - p.vy * 2); g.lineTo(p.x, p.y); g.stroke(); }
-          else { g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(p.x, p.y, p.s * .6, 0, TAU); g.fill(); }
+          else { g.fillStyle = p.mote ? rgba(p.c, .5 + .4 * Math.sin(p.ph * 2) ** 2) : 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(p.x, p.y, p.s * .6, 0, TAU); g.fill(); }
         }
         g.restore();
       },
@@ -79,27 +83,34 @@
   /* ---------- the box pieces: a closed box, its lid and its open base, drawn to the same angle and scale ---------- */
   // Pixel geometry of the art (public/site/img/holiday/mystery-box): the closed box is 482x528; the base shares its
   // bottom edge, the lid shares its top edge. Bump the -vN in the file names when the art changes (cache).
-  const ART = { closed: [482, 528], lid: [485, 231], base: [478, 431] };
-  const artDir = (() => { try { return new URL('../img/holiday/mystery-box/', document.currentScript?.src || location.href).pathname; } catch { return '/site/img/holiday/mystery-box/'; } })();
-  function loadPieces() {
+  const siteRoot = (() => { try { return new URL('../', document.currentScript?.src || location.href).pathname; } catch { return '/site/'; } })();
+  // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
+  const THEMES = {
+    'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
+    'booster-box': { dir: 'img/booster-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+  };
+  const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
+  let ART = THEMES['holiday-box'].art;
+  function loadPieces(theme) {
     const out = { ready: 0, failed: false };
-    for (const k of Object.keys(ART)) {
+    for (const k of Object.keys(theme.art)) {
       const im = new Image(); im.decoding = 'async';
       im.onload = () => { out[k] = im; out.ready++; };
       im.onerror = () => { out.failed = true; out.ready++; };
-      im.src = artDir + 'box-' + k + '-v1.webp';
+      im.src = siteRoot + theme.dir + 'box-' + k + '-v' + theme.v + '.webp';
     }
     return out;
   }
-  function drawnBox(w, h) {
-    // Stand-in used only if the box art can't load: lid + body, gold ribbon and bow.
+  function drawnBox(w, h, theme) {
+    // Stand-in used only if the box art can't load: lid + body, ribbon and bow in the box's colors.
     const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
-    const g = c.getContext('2d'), lidY = h * .42, bw = w * .9, bx = (w - bw) / 2;
-    const body = g.createLinearGradient(0, lidY, w, h); body.addColorStop(0, '#e8394c'); body.addColorStop(1, '#8e1424');
+    const g = c.getContext('2d'), lidY = h * .42, bw = w * .9, bx = (w - bw) / 2, holiday = theme.air === 'snow';
+    const body = g.createLinearGradient(0, lidY, w, h); body.addColorStop(0, holiday ? '#e8394c' : '#12333a'); body.addColorStop(1, holiday ? '#8e1424' : '#071416');
     g.fillStyle = body; g.beginPath(); g.roundRect(bx, lidY, bw, h - lidY, 8); g.fill();
-    const lid = g.createLinearGradient(0, lidY - h * .12, w, lidY); lid.addColorStop(0, '#ff5a6a'); lid.addColorStop(1, '#b81d30');
+    const lid = g.createLinearGradient(0, lidY - h * .12, w, lidY); lid.addColorStop(0, holiday ? '#ff5a6a' : '#1d4a52'); lid.addColorStop(1, holiday ? '#b81d30' : '#0c2226');
     g.fillStyle = lid; g.beginPath(); g.roundRect(0, lidY - h * .12, w, h * .14, 8); g.fill();
-    g.fillStyle = GOLD; g.fillRect(w / 2 - w * .06, lidY - h * .12, w * .12, h);
+    g.fillStyle = theme.b; g.fillRect(w / 2 - w * .06, lidY - h * .12, w * .12, h);
+    if (!holiday) return c;
     g.strokeStyle = GOLD; g.lineWidth = w * .05; g.lineCap = 'round';
     for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * w * .14, lidY - h * .2, w * .14, h * .06, s * -.35, 0, TAU); g.stroke(); }
     return c;
@@ -109,28 +120,41 @@
   // so the reveal stays the reveal).
   function itemShape(g, kind, w, h) {
     g.beginPath();
+    if (kind === 'booster') {
+      // a booster pack: tall foil with crimped (zig-zag) top and bottom seals
+      const x0 = -w / 2, x1 = w / 2, y0 = -h / 2, y1 = h / 2, n = 9, d = h * .025;
+      g.moveTo(x0, y0 + d);
+      for (let i = 1; i <= n; i++) g.lineTo(x0 + (w * i) / n, y0 + (i % 2 ? 0 : d));
+      g.lineTo(x1, y1 - d);
+      for (let i = n - 1; i >= 0; i--) g.lineTo(x0 + (w * i) / n, y1 - ((n - i) % 2 ? 0 : d));
+      g.closePath(); return;
+    }
     if (kind === 'sealed') { g.roundRect(-w * .62, -h * .42, w * 1.24, h * .84, w * .06); return; }
     if (kind === 'slab') { g.roundRect(-w * .5, -h * .58, w, h * 1.16, w * .08); return; }
     g.roundRect(-w * .5, -h * .5, w, h, w * .07);
   }
 
   function cinematic(host, options, done) {
+    const theme = themeFor(options); ART = theme.art;
     const best = bestTier(options.cards), glowTo = tierColor(best), rank = TIERS.indexOf(best);
     const lead = (options.cards || []).find(c => c?.tier === best) || options.cards?.[0] || {};
     const kind = lead.kind === 'slab' || lead.kind === 'sealed' ? lead.kind : 'card';
+    // Several items (Booster Mystery Box): each rises as a booster-pack silhouette in its own tier glow.
+    const many = (options.cards || []).length > 1 ? options.cards.slice(0, 8) : null;
+    const RED = theme.a, GOLD = theme.b;
     const wrap = document.createElement('div');
-    wrap.className = 'cb-gbx';
+    wrap.className = 'cb-gbx' + (theme.air === 'snow' ? '' : ' cb-gbx--cool');
     wrap.setAttribute('role', 'button');
     wrap.setAttribute('tabindex', '0');
     wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to shake it open.');
     wrap.innerHTML = '<canvas class="cb-gbx-cv" aria-hidden="true"></canvas>' +
-      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || 'Holiday Mystery Box') + '</p>' +
+      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' +
       '<p class="cb-gbx-hint" aria-live="polite">Tap The Box To Open It</p>' +
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
-    const fx = Fx(), st = {}, A = loadPieces();
-    const back = new Image(); back.decoding = 'async'; back.src = artDir.replace(/img\/holiday\/mystery-box\/$/, 'fast/card-back-en.webp');
+    const fx = Fx(), st = {}, A = loadPieces(theme);
+    const back = new Image(); back.decoding = 'async'; back.src = siteRoot + 'fast/card-back-en.webp';
     let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, stand = null;
     function size() {
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
@@ -139,7 +163,7 @@
     }
     size();
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
-    fx.snow(W, H, Math.round(W * H / 9000));
+    if (theme.air === 'snow') fx.snow(W, H, Math.round(W * H / 9000)); else fx.motes(W, H, Math.round(W * H / 14000), [CYAN, '#9af7ff', '#ffffff']);
 
     // Phases: arrive -> charge (3 jolts, the lid hops and light spills out) -> pop (lid blasts off) -> rise (the item
     // climbs out of the box in a column of light) -> flash into the reveal.
@@ -180,7 +204,7 @@
         S.popT = 0; S.flash = .7; S.shake = 1.3; S.burst = 1;
         Object.assign(L, { x: 0, y: 0, r: 0, vx: (Math.random() < .5 ? -1 : 1) * (2.2 + Math.random()), vy: -15 - rank, vr: (Math.random() < .5 ? -1 : 1) * (.09 + Math.random() * .05), s: 1 });
         fx.burst(cx, seam, 80 + rank * 30, [glowTo, GOLD, '#ffffff', CYAN], 9 + rank * 1.5, { gy: .06 });
-        fx.confetti(cx, seam, 60 + rank * 25, [GOLD, '#ffffff', RED, glowTo, '#3ee0a5'], 12);
+        fx.confetti(cx, seam, 60 + rank * 25, [...theme.conf, glowTo], 12);
         fx.ring(cx, py, rgba(glowTo, 1), Math.max(W, H) * .8, 1, 7);
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
@@ -190,7 +214,7 @@
         L.x += L.vx * f; L.y += L.vy * f; L.vy += .16 * f; L.r += L.vr * f; L.s += dt * .7;
         if (S.phase === 'pop' && S.popT > .35) { S.phase = 'rise'; S.t = 0; }
       }
-      if (S.phase === 'rise' && S.t > 1.25 && !S.flash) { S.flash = 1; S.phase = 'out'; S.t = 0; fx.burst(cx, seam - bh * .9, 70, ['#ffffff', glowTo, GOLD], 11, { gy: .02 }); }
+      if (S.phase === 'rise' && S.t > (many ? 1.7 : 1.25) && !S.flash) { S.flash = 1; S.phase = 'out'; S.t = 0; fx.burst(cx, seam - bh * .9, 70, ['#ffffff', glowTo, GOLD], 11, { gy: .02 }); }
       if (S.phase === 'out' && S.t > .4) return finish();
       S.jolt = Math.max(0, S.jolt - dt * 3); S.hop = Math.max(0, S.hop - dt * 2.1); S.shake = Math.max(0, S.shake - dt * 2.2);
       S.flash = Math.max(0, S.flash - dt * (S.phase === 'out' ? .9 : 1.8)); S.burst = Math.max(0, S.burst - dt * .8);
@@ -240,7 +264,7 @@
         g.fillStyle = lg; g.fillRect(cx - bw * 1.2, seam - bw, bw * 2.4, bw * 1.6); g.restore();
         if (!open) g.drawImage(A.lid, cx - lw / 2, top + hopY, lw, lh);
       } else {
-        const src = pieces() ? A.closed : (stand ||= drawnBox(cw, ch));
+        const src = pieces() ? A.closed : (stand ||= drawnBox(cw, ch, theme));
         g.drawImage(src, cx - cw / 2, top, cw, ch);
         // light leaking through the seam while it charges
         if (S.phase === 'charge' && S.hits) {
@@ -255,15 +279,43 @@
           const q = gc.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, gw, gh); q.drawImage(A.closed, 0, 0, gw, gh);
           q.globalCompositeOperation = 'source-in';
           const gx = lerp(-cw * .6, cw * 1.4, S.glint), gg = q.createLinearGradient(gx - cw * .25, 0, gx + cw * .25, ch * .3);
-          gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(.5, 'rgba(255,246,214,.75)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+          gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(.5, theme.air === 'snow' ? 'rgba(255,246,214,.75)' : 'rgba(214,252,255,.75)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
           q.fillStyle = gg; q.fillRect(0, 0, gw, gh);
           g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(gc, cx - cw / 2, top); g.restore();
         }
       }
       g.restore();
 
+      // several items: booster-pack silhouettes fan up out of the box, one after another, each in its tier glow
+      if (many && (S.phase === 'rise' || S.phase === 'out')) {
+        const n = many.length, pw = bw * (.45 + rank * .04);
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const pg = g.createLinearGradient(cx - pw, 0, cx + pw, 0); pg.addColorStop(0, rgba(glowTo, 0)); pg.addColorStop(.35, rgba(glowTo, .35)); pg.addColorStop(.5, rgba('#ffffff', .5)); pg.addColorStop(.65, rgba(glowTo, .35)); pg.addColorStop(1, rgba(glowTo, 0));
+        g.fillStyle = pg; g.fillRect(cx - pw, -20, pw * 2, seam + bh * .1 + 20); g.restore();
+        const iw = Math.min(bw * .26, W / (n + 1.2)), ih = iw * 1.62, spread = Math.min(bw * .34, W * .8 / Math.max(1, n - 1));
+        g.save(); g.beginPath(); g.rect(0, -H, W, seam + bh * .1 + H); g.clip();
+        // draw outside-in so the middle pack sits in front
+        const order = many.map((_, i) => i).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2));
+        for (const i of order) {
+          const c = many[i], tc = tierColor(c?.tier), off = i - (n - 1) / 2;
+          const rk = S.phase === 'out' ? 1 : easeOut(clamp((S.t - Math.abs(off) * .12) / 1.05));
+          if (rk <= 0) continue;
+          const x = cx + off * spread * rk, y = seam + bh * .25 - rk * (bh * .3 + ih * .55) + Math.abs(off) * ih * .09 * rk;
+          g.save(); g.translate(x, y); g.rotate(off * .16 * rk); g.scale(Math.max(.1, Math.abs(Math.cos((1 - rk) * TAU))), 1);
+          g.shadowColor = tc; g.shadowBlur = 30 + TIERS.indexOf(c?.tier) * 8;
+          const ig = g.createLinearGradient(0, -ih / 2, 0, ih / 2); ig.addColorStop(0, mix(tc, '#ffffff', .55)); ig.addColorStop(1, mix(tc, '#0b2a30', .4));
+          g.fillStyle = ig; itemShape(g, 'booster', iw, ih); g.fill(); g.shadowBlur = 0;
+          g.lineWidth = 2.5; g.strokeStyle = rgba('#ffffff', .9); g.stroke();
+          // foil sheen band + crimp lines
+          g.fillStyle = rgba('#ffffff', .28); g.fillRect(-iw / 2, -ih * .06, iw, ih * .12);
+          g.strokeStyle = rgba('#ffffff', .5); g.lineWidth = 1; g.beginPath(); g.moveTo(-iw / 2, -ih * .4); g.lineTo(iw / 2, -ih * .4); g.moveTo(-iw / 2, ih * .4); g.lineTo(iw / 2, ih * .4); g.stroke();
+          g.restore();
+        }
+        g.restore();
+        if (Math.random() < .6) fx.burst(cx + (Math.random() - .5) * pw, seam, 2, [glowTo, '#ffffff', GOLD], 3, { gy: -.12, drag: .97 });
+      }
       // the item rising out of the box in a column of light
-      if (S.phase === 'rise' || S.phase === 'out') {
+      if (!many && (S.phase === 'rise' || S.phase === 'out')) {
         const rk = S.phase === 'out' ? 1 : easeOut(clamp(S.t / 1.1));
         const iw = bw * (kind === 'sealed' ? .5 : .4) * (1 + rk * .2), ih = iw * 1.4;
         const iy = seam + bh * .25 - rk * (bh * .25 + ih * .62);

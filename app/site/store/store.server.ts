@@ -19,7 +19,7 @@ import { forget, memo } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { allowedConditions, allowedKinds, currentPoolVersion, packEnded, restockHistory } from "../core/restock.server";
+import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, packEnded, restockHistory } from "../core/restock.server";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -162,6 +162,8 @@ async function loadShopCatalog(db: PrismaClient) {
       // chance the item is a slab, sealed product or single (sums the same copy odds the draw uses).
       style: p.style,
       itemKinds: allowedKinds(p),
+      // Booster Mystery Box (Dec 8 2026): every item is one sealed booster pack.
+      boosterOnly: boosterOnly(p),
       kindChance: odds ? kindChance(pool.map((c) => c.kind), odds.copy) : {},
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),

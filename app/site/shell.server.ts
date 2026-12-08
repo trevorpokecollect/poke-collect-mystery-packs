@@ -279,7 +279,7 @@ function portfolioLateTag(): string {
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
-export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit", "holiday-box", "slab"] as const;
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit", "holiday-box", "slab", "booster-box"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */

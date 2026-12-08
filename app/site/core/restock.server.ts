@@ -97,12 +97,24 @@ export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown
 // A vault copy is a raw card, a graded slab or a sealed product. Every pack and prize pool takes raw cards only unless
 // its SitePack.itemKinds lists more (the Holiday Mystery Box takes all three), so slabs and sealed never reach a card pack.
 export const ITEM_KIND_NAMES: Record<string, string> = { card: "Singles", slab: "Slabs", sealed: "Sealed" };
+// Booster Mystery Box (Trevor, Dec 8 2026): itemKinds "booster" = sealed product, but only single booster packs
+// (sealedType "Booster Pack", "Sleeved Booster Pack", ...), never booster boxes, bundles, ETBs or blisters.
 export function allowedKinds(pack: { itemKinds?: unknown }): string[] {
-  const raw = Array.isArray(pack.itemKinds) ? pack.itemKinds.filter((x): x is string => x === "card" || x === "slab" || x === "sealed") : [];
+  const raw = Array.isArray(pack.itemKinds)
+    ? pack.itemKinds.map((x) => (x === "booster" ? "sealed" : x)).filter((x): x is string => x === "card" || x === "slab" || x === "sealed")
+    : [];
   return raw.length ? [...new Set(raw)] : ["card"];
 }
+/** True when the pack's sealed items must be single booster packs (itemKinds lists "booster" and not "sealed"). */
+export function boosterOnly(pack: { itemKinds?: unknown }): boolean {
+  return Array.isArray(pack.itemKinds) && pack.itemKinds.includes("booster") && !pack.itemKinds.includes("sealed");
+}
+/** A sealed type that is one booster pack (not a box, display, bundle, case, tin, blister or collection). */
+export const isBoosterPackType = (t: string | null | undefined) =>
+  /\bbooster\s*pack\b|^\s*(sleeved\s+)?booster\s*$|^\s*pack\s*$/i.test(t ?? "") && !/\b(box|display|bundle|case|tin|blister|collection|elite|etb|lot)\b/i.test(t ?? "");
 export const copyKind = (c: { kind?: string | null }) => (c.kind === "slab" || c.kind === "sealed" ? c.kind : "card");
-export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null }) => allowedKinds(pack).includes(copyKind(c));
+export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null; sealedType?: string | null }) =>
+  allowedKinds(pack).includes(copyKind(c)) && (copyKind(c) !== "sealed" || !boosterOnly(pack) || isBoosterPackType(c.sealedType));
 
 // ---------- Prize pools (Trevor, Nov 26 2026) ----------
 // Daily Spin pools (kind "spin", id "spin-<tier>") and the Spark Shop (kind "sparks") use every pack-pool tool,
@@ -125,7 +137,7 @@ const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
 /** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
-export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null };
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; sealedType?: string | null };
 
 // ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
 // "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
@@ -165,7 +177,10 @@ export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date
 
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
-  if (!kindOk(pack, c)) return copyKind(c) === "card" ? "This pool takes slabs or sealed only." : `This pool doesn't take ${copyKind(c) === "slab" ? "graded slabs" : "sealed product"}.`;
+  if (!kindOk(pack, c))
+    return copyKind(c) === "sealed" && boosterOnly(pack) && allowedKinds(pack).includes("sealed")
+      ? "This pool takes single booster packs only (sealed type Booster Pack)."
+      : copyKind(c) === "card" ? "This pool takes slabs or sealed only." : `This pool doesn't take ${copyKind(c) === "slab" ? "graded slabs" : "sealed product"}.`;
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
   if (!conditionOk(pack, c)) return `Not an eligible condition for this pack (${conditionsText(pack)}).`;
   if ((pack.minValueBits != null || pack.maxValueBits != null) && (value == null || value <= 0)) return "No price yet, so it can't be checked against this pack's value range.";

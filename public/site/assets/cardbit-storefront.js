@@ -15,7 +15,9 @@
     /* SITE: Holiday Mystery Box (Trevor, Dec 6 2026): one slab, sealed product or single per box. */
     'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' },
     /* SITE: Slab Pack (Trevor, Dec 8 2026): one graded slab per pack; the reveal spins the slab in 3D. */
-    slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' }
+    slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' },
+    /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
+    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Real Sealed Booster Packs.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -42,7 +44,8 @@
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
-    slab:['pokemon','modern','vintage','english','japanese']
+    slab:['pokemon','modern','vintage','english','japanese'],
+    'booster-box':['pokemon','modern','vintage','english','japanese']
   };
   function categoryTags(id, compact=false) {
     const keys = packCategories[poolKey(id)] || ['pokemon'];
@@ -1010,8 +1013,8 @@
     if (model.message || !model.tiers?.length) return '<p class="cb-odds-note">' +
       esc(model.message || 'Tiers Are Unavailable for This Pool.') + '</p>';
     const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg'};
-    const label = /* SITE */ model.perCard ? 'Tier Odds for Each of the '+model.cards+' Cards in a Pack' : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
-    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">Odds for Each Card'+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of Packs</strong>' : '')+'</p>' : '';
+    const label = /* SITE */ model.perCard ? (model.box ? 'Tier Odds for Each of the '+model.cards+' Booster Packs in a Box' : 'Tier Odds for Each of the '+model.cards+' Cards in a Pack') : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
+    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
     return '<nav class="cb-odds-scroll" aria-label="'+esc(label)+'"><div class="cb-odds-grid">' +
       model.tiers.slice().sort((a,b) => compareTiers(a.name,b.name)).map(({name,odds}) => {
         const short = Object.hasOwn(shortNames,name) ? shortNames[name] : '';
@@ -1449,7 +1452,7 @@
     for (const [name, x] of Object.entries(chance)) names.set(tierName({tier:name}) || 'Unassigned', x);
     const assigned = [...names.keys()].some(name => name !== 'Unassigned');
     const tiers = assigned ? [...names].map(([name, x]) => ({name, odds:chanceText(x)})) : [];
-    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false};
+    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box */ box:!!pack.boosterOnly};
   }
   function fixtureOdds(pack) {
     if (/* SITE */ pack.drawModel === 'distinct-printings') return distinctOdds(pack);
@@ -1485,6 +1488,8 @@
      from the same count the draw uses (kindChance from the server). */
   const KIND_LABEL = {slab:'Graded Slab', sealed:'Sealed Product', card:'Single Card'};
   function kindOdds(pack) {
+    /* SITE: Booster Mystery Box (Dec 8 2026): every item is a sealed booster pack, so there's no kind split to show. */
+    if (pack.boosterOnly) return '';
     const chance = pack.kindChance || {};
     const rows = ['slab','sealed','card'].filter(k => (pack.itemKinds || []).includes(k) || chance[k] > 0)
       .map(k => '<li><span>' + KIND_LABEL[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
@@ -1516,7 +1521,7 @@
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : slabOnly ? 'slab' : 'card') +
+    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
@@ -1533,7 +1538,7 @@
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div>' + (/* SITE */ site() && !walkthrough ? topChaseSpot(pack, inStock) : '') + '<section class="cb-pool"><div class="cb-section-head"><div>' +
       '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
-      poolNote + tiles + fullList + (/* SITE */ site() ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
+      poolNote + tiles + fullList + (/* SITE: sealed boosters have no card condition */ site() && !pack.boosterOnly ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card
      still in the pool, its Cardbits and its multiplier of the pack price ("6.2x Pack Value"). Not on multi-card packs

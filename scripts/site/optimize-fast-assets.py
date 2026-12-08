@@ -26,7 +26,7 @@ def webp(src, name, width, q=80):
 
 # Pack wrappers: shown at most ~290 CSS px wide on shelves, so 480 px covers 2x screens (source is 842 px).
 # The storefront also uses pack-<id>.webp for shelf tiles and the pack page portrait (srcset with the full file).
-for p in ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit", "holiday-box", "slab"]:
+for p in ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit", "holiday-box", "slab", "booster-box"]:
     webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}.webp", 480, 80)
     # Dimmed, blurred side packs in the hero are drawn at most ~290 CSS px under a blur, so 300 px is plenty.
     webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}-side.webp", 300, 72)
