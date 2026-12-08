@@ -59,6 +59,25 @@ export const bitsTitle = (bits: number) => fmtBits(bits);
  * Hold listed copies as Daily Giveaway prizes. Each copy must be unowned and for sale or a draft (not in a pack, a
  * staged restock or a vault). Moves are guarded, so a copy someone just bought or a pack just took is refused.
  */
+/** Listed cards staff can turn into prizes (for sale or Draft, not in a pack, vault or staged restock), newest first. */
+export async function prizeCandidates(db: PrismaClient, input: { q?: unknown }) {
+  const q = cleanText(input.q, 80);
+  const words = (q ?? "").split(/\s+/).filter(Boolean).slice(0, 5);
+  const copies = await db.siteCopy.findMany({
+    where: {
+      status: { in: ["FOR_SALE", "DRAFT"] }, ownerId: null, packId: null, restockId: null, demo: false,
+      AND: words.map((w) => ({ OR: [{ title: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { contains: w } }] })),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 40,
+  });
+  const values = await copyValues(db, copies);
+  return copies.map((c, i) => ({
+    id: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: cardImage(c), status: c.status, slot: c.slot, valueBits: values[i],
+    eligible: values[i] != null && values[i]! > 0 && values[i]! <= MAX_PRIZE_BITS,
+  }));
+}
+
 export async function addPrizeCopies(db: PrismaClient, actor: string, input: { copyIds?: unknown; theme?: unknown; pinnedDay?: unknown }) {
   const ids = Array.isArray(input.copyIds) ? [...new Set(input.copyIds.filter((x): x is string => typeof x === "string" && x.length < 64))] : [];
   if (!ids.length || ids.length > 100) throw new PrizeError("Choose 1 to 100 listed cards to add as prizes.", 400);

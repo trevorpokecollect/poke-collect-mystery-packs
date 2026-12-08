@@ -11,6 +11,7 @@ import {
   addBitsPrize, addPrizeCopies, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
 } from "./giveaway-prizes.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
+import { action as giveawayRoute } from "../../routes/internal.site-giveaway";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -157,5 +158,33 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     const ev = await db.cardbitGiveawayEvent.findMany({ where: { shop, day: round.day } });
     expect(ev.find((e) => e.kind === "purchase")?.entries).toBe(100);
     expect(ev.find((e) => e.kind === "mail-in")?.entries).toBe(100);
+  });
+  it("serves the Card Broker Prizes tab: search, add, photo, reorder", async () => {
+    const secret = "s".repeat(40);
+    vi.stubEnv("CARDBIT_SITE", "on");
+    vi.stubEnv("CARDBIT_SITE_INTAKE_SECRET", secret);
+    const post = async (body: Record<string, unknown>) => {
+      const r = (await giveawayRoute({
+        request: new Request("http://x/internal/site-giveaway", {
+          method: "POST",
+          headers: { "x-cardbit-shop": "hhuuev-81.myshopify.com", authorization: "Bearer " + secret, "content-type": "application/json", "x-cardbit-actor": "staff@test" },
+          body: JSON.stringify(body),
+        }),
+      } as never)) as Response;
+      return { status: r.status, json: (await r.json()) as Record<string, any> };
+    };
+    const c = await copy(4200, { title: "Pikachu Illustrator Test" }), c2 = await copy(3000);
+    const found = await post({ action: "giveaway-prize-candidates", q: "illustrator" });
+    expect(found.json.candidates.map((x: { id: string }) => x.id)).toEqual([c.id]);
+    let desk = await post({ action: "giveaway-prize-add", copyIds: [c.id, c2.id], theme: "Feature Day" });
+    expect(desk.json.upNext.map((p: { title: string }) => p.title)).toEqual([c.title, c2.title]);
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c50000000049454e44ae426082", "hex");
+    desk = await post({ action: "giveaway-prize-photo", id: desk.json.upNext[0].id, data: png.toString("base64"), type: "image/png" });
+    expect(desk.json.upNext[0].hasPhoto).toBe(true);
+    desk = await post({ action: "giveaway-prize-update", order: [desk.json.upNext[1].id, desk.json.upNext[0].id] });
+    expect(desk.json.upNext[0].title).toBe(c2.title);
+    expect((await post({ action: "giveaway-prize-add", copyIds: [c.id] })).status).toBe(409);
+    desk = await post({ action: "giveaway-prize-desk" });
+    expect(desk.json.calendar[0]).toMatchObject({ source: "drawing", title: c2.title });
   });
 });
