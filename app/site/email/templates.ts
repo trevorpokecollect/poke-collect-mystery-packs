@@ -719,11 +719,13 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const d = data as EmailData["giveaway_won"];
       const card = d.kind === "card" && !d.substitute;
       const prize = card ? d.title : bits(d.bits ?? 0);
+      const when = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric" }).format(new Date(d.day + "T12:00:00Z"));
+      const img = d.image ? (d.image.startsWith("/") ? base + d.image : d.image) : null; // uploaded prize photos are site paths
       const intro = card
-        ? `You won the ${d.day} Daily Giveaway. ${d.title} is already in your Vault. Ship it home free, keep it there, or sell it back for Cardbits.`
+        ? `You won the ${when} Daily Giveaway. ${d.title} is already in your Vault. Ship it home free, keep it there, or sell it back for Cardbits.`
         : d.substitute
-          ? `You won the ${d.day} Daily Giveaway. The prize card couldn't be delivered, so under the Official Rules we added ${bits(d.bits ?? 0)} (its full value) to your balance.`
-          : `You won the ${d.day} Daily Giveaway. We added ${bits(d.bits ?? 0)} to your balance.`;
+          ? `You won the ${when} Daily Giveaway. The prize card couldn't be delivered, so under the Official Rules we added ${bits(d.bits ?? 0)} (its full value) to your balance.`
+          : `You won the ${when} Daily Giveaway. We added ${bits(d.bits ?? 0)} to your balance.`;
       const preheader = `You won ${prize}.`;
       return {
         subject: `You Won The Daily Giveaway: ${prize}`,
@@ -731,8 +733,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          ...(card && d.image
-            ? { showcase: [{ image: d.image, title: d.title, href: `${base}/vault` }] }
+          ...(card && img
+            ? { showcase: [{ image: img, title: d.title, href: `${base}/vault` }] }
             : { hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/vault`) }),
           kicker: "Daily Giveaway Winner",
           heading: `You Won ${prize}`,
