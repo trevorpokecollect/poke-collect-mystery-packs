@@ -92,3 +92,36 @@ describe("tier-aware routing", () => {
     expect(ev).toBeGreaterThan(93);
   });
 });
+
+// Low packs first (Trevor, Dec 8 2026): one customer ripped 19 Boosters and sold the cards back; Booster's Common tier
+// counted as full, so the sold-back commons went to Bit and Booster dropped to ~27 packs.
+describe("low packs first", () => {
+  const mix5 = [200, 300, 500];
+  it("lets a low pack's Common tier run about 6% of the pool over its share", () => {
+    const mix = mixWith(mix5);
+    const f = [0, 200, 300, 500, 1000];
+    // 140 cards, Common share 50% = 70.5 of 141; holding 78 is 7.5 over.
+    expect(tierNeed(150, mix, f, [78, 35, 15, 9, 3], 140).full).toBe(true);
+    expect(tierNeed(150, mix, f, [78, 35, 15, 9, 3], 140, true).full).toBe(false);
+    expect(tierNeed(150, mix, f, [80, 35, 15, 9, 3], 140, true).full).toBe(true); // 9.5 over > 8.5 slack
+    expect(tierNeed(250, mix, f, [70, 40, 15, 9, 3], 140, true).full).toBe(true); // only Common gets the extra room
+  });
+
+  it("routeCard sends a card that fits two packs to the one with fewer packs left", () => {
+    const booster = st(pack("booster", 1200, mix5, 1000, { cardsPerPack: 5 }));
+    const bit = st(pack("bit", 250, mix5, 1000));
+    // Same per-card price (240 vs 250) and both right at target, so EV alone barely separates them.
+    Object.assign(booster, { cards: 135, retail: 135 * 235, tiers: [68, 34, 20, 10, 3] }); // 27 packs: low
+    Object.assign(bit, { cards: 150, retail: 150 * 245, tiers: [75, 38, 22, 12, 3] }); // 150 packs
+    expect(routeCard(150, en, [bit, booster])?.pack.id).toBe("booster");
+  });
+
+  it("planTierFill still refills a low pack whose Common tier sits over its share", () => {
+    const booster = st(pack("booster", 1200, mix5, 1000, { cardsPerPack: 5, minValueBits: 100, maxValueBits: 3000 }));
+    // 27 packs, Common 56% against a 50% share: a full tier under the old 1-card slack.
+    Object.assign(booster, { cards: 135, retail: 135 * 233, tiers: [76, 30, 17, 9, 3] });
+    const commons = Array.from({ length: 6 }, (_, i) => ({ c: { ...en, id: `c${i}` }, v: 150 }));
+    const plan = planTierFill([booster], commons);
+    expect(plan.get("booster")?.length ?? 0).toBeGreaterThan(0);
+  });
+});

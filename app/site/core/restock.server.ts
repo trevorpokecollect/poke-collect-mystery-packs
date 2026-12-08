@@ -13,7 +13,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
-import { autoTierRules, DEFAULT_MIX, floorLadder, floorTier, TIER_SLACK, tierFor, tierMix, tierNeed, tierRules, type TierRule } from "../store/tiers";
+import { autoTierRules, DEFAULT_MIX, floorLadder, floorTier, LOW_PACKS, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -519,11 +519,15 @@ function countTier(st: PoolState, value: number, sign: 1 | -1 = 1) {
   const t = floorTier(value, floors);
   st.tiers[t] = Math.max(0, (st.tiers[t] ?? 0) + sign);
 }
+/** Packs left in a pool (cards / cards per pack). */
+export const packsLeft = (st: { cards: number; pack: { cardsPerPack: number } }) => st.cards / Math.max(st.pack.cardsPerPack, 1);
+/** Low packs first (Dec 8 2026): under LOW_PACKS packs left, a pool gets first claim on cards that fit it. */
+export const isLowPack = (st: { cards: number; pack: { cardsPerPack: number } }) => packsLeft(st) < LOW_PACKS;
 /** Tier check for one card in one pack: null = the pack has no floors (no tier check). */
 export function tierCheck(value: number, st: PoolState) {
   const floors = routeFloors(st.pack);
   if (!floors) return null;
-  return tierNeed(value, tierMix(st.pack.tierMix), floors, st.tiers ?? floors.map(() => 0), st.cards);
+  return tierNeed(value, tierMix(st.pack.tierMix), floors, st.tiers ?? floors.map(() => 0), st.cards, isLowPack(st));
 }
 
 export const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
@@ -582,7 +586,9 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
       continue;
     }
     if (!inBand && !(gapAfter < gapBefore)) continue; // would push the pool (further) out of band
-    const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 + need * 5 - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
+    // Low packs first (Dec 8 2026): a pool under LOW_PACKS packs left outranks fuller pools the card also fits.
+    const low = Math.max(0, LOW_PACKS - packsLeft(st)) * 3;
+    const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 + need * 5 + low - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
     if (!best || score > best.score) best = { st, score };
   }
   return best?.st ?? null;
@@ -709,7 +715,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const order = mix.map((_, t) => t).sort((a, b) => (mix[b].pct / 100) * (st.cards + 1) - st.tiers![b] - ((mix[a].pct / 100) * (st.cards + 1) - st.tiers![a]));
     let pick: { c: C; v: number; i: number; t: number } | null = null;
     for (const t of order) {
-      if ((mix[t].pct / 100) * (st.cards + 1) - st.tiers![t] < -TIER_SLACK) continue;
+      if ((mix[t].pct / 100) * (st.cards + 1) - st.tiers![t] < -tierSlack(t, st.cards, isLowPack(st))) continue;
       // A hit goes in only once a whole one is due, when the room held for it covers it.
       if (!lane.noTop && t === topTier && st.cards > 0 && due < 1) continue;
       const want = t === topTier && !lane.noTop ? nextTop : lowWant;

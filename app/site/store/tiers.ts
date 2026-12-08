@@ -110,9 +110,20 @@ export function floorTier(value: number, floors: readonly number[]): number {
 }
 /** A tier may run this many cards over its share before it counts as full (lets an empty pool get started). */
 export const TIER_SLACK = 1;
+/**
+ * Low packs first (Trevor, Dec 8 2026): a pack with fewer than this many packs left is "low". A low pack's bottom
+ * tier (Common) may run LOW_COMMON_SLACK_PCT of the pool over its share, so sold-back and new commons refill it
+ * instead of being turned away to another pack (one rip-and-sell-back drained Booster into Bit).
+ */
+export const LOW_PACKS = 40;
+export const LOW_COMMON_SLACK_PCT = 6;
+/** How many cards tier `t` may run over its share before it counts as full. */
+export function tierSlack(t: number, cards: number, low = false) {
+  return low && t === 0 ? Math.max(TIER_SLACK, ((cards + 1) * LOW_COMMON_SLACK_PCT) / 100) : TIER_SLACK;
+}
 /** The tier's share of the pool once this card joins, minus the cards it already has (negative = over), and whether it's full. */
-export function tierNeed(value: number, mix: TierMix, floors: readonly number[], counts: readonly number[], cards: number) {
+export function tierNeed(value: number, mix: TierMix, floors: readonly number[], counts: readonly number[], cards: number, low = false) {
   const t = floorTier(value, floors);
   const need = (mix[t].pct / 100) * (cards + 1) - (counts[t] ?? 0);
-  return { tier: t, name: mix[t].name, need, full: need < -TIER_SLACK };
+  return { tier: t, name: mix[t].name, need, full: need < -tierSlack(t, cards, low) };
 }
