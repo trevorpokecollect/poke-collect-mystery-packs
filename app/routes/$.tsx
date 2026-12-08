@@ -47,7 +47,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   if (path === "links") return linksResponse(); // Instagram bio links: open to everyone, even in coming-soon mode
   { const gated = gatePage(request); if (gated) return gated; }
   const title = PAGES[base];
-  if (!title) return htmlResponse(storefrontShell({ title: "Page Unavailable · cardbit" }), 404);
+  if (!title) return htmlResponse(storefrontShell({ title: "Page Not Found · cardbit", data: { "data-not-found": "1" } }), 404);
   void request;
   return htmlResponse(storefrontShell({ title: `${title} · cardbit`, share: shareFor(path, `${title} · cardbit`), indexPath: isPublicPath(path) ? "/" + path : undefined }));
 };
