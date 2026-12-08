@@ -21,7 +21,7 @@
   const tierOf = c => TIER[String(c.tier||'').toLowerCase()] || null;
   const rankOf = c => { const k=String(c.tier||'').toLowerCase(); return k==='master'?4:RANK.indexOf(k); };
   const FONT = "'Cardbit Outfit','Outfit',system-ui,sans-serif", BODY = "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif";
-  function poster({edition, cards, faces, wrap, logo, latch, index, ref}) {
+  function poster({edition, cards, faces, wrap, logo, latch, emblem, index, ref, mode}) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     if (!g) throw Error('Image Export Is Unavailable in This Browser.');
@@ -50,63 +50,76 @@
       type(c.name,x+w*.08,y+h*.51,large?48:16,800,'#f6f8fa',w*.84);
       type(c.number||'',x+w*.08,y+h*.57,large?26:13,600,'#a7ced2',w*.84,BODY);
     }
-    /* SITE Dec 7 2026 (Trevor: "put the referral info on the share poster … Use Code XXXX for Your Bonus"):
-       the hit up top, and for a signed-in collector a big bonus panel with their invite code at the bottom. */
-    // Sky: deep teal-navy with a nebula tinted to the tier.
-    const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#071114');bg.addColorStop(.55,'#0a1820');bg.addColorStop(1,'#050b0d');g.fillStyle=bg;g.fillRect(0,0,W,H);
-    const neb=(x,y,r,c,a)=>{const n=g.createRadialGradient(x,y,0,x,y,r);n.addColorStop(0,c);n.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=a;g.fillStyle=n;g.fillRect(0,0,W,H);g.globalAlpha=1;};
-    neb(540,640,700,accent,.34);neb(160,300,480,'#3fd6e8',.14);neb(930,1560,620,ref?'#ffb65c':'#4057f5',ref?.12:.18);
-    for(let i=0;i<140;i++){const x=(i*733%W),y=(i*1291%H),s=(i%7===0)?2.4:1.2;g.fillStyle='rgba(255,255,255,'+(.15+(i%5)*.08)+')';g.fillRect(x,y,s,s);}
+    /* SITE Dec 7 2026 (Trevor): two looks, both clearly cardbit. "With My Bonus Code" adds a big panel with the
+       collector's invite code ("Use Code XXXX" for the friend bonus); "Just My Pull" has no offer on it. */
+    const NAVY='#0c142b',COBALT='#4057f5',APRICOT='#ffb65c',IVORY='#faf8f3';
     const spaced=(px)=>{try{g.letterSpacing=px+'px';}catch{}};
-    // Header: logo left, tier pill right.
-    if(logo)image(logo,60,64,270,86);else type('cardbit',60,128,72,800,'#effcfc',300);
-    if(t){g.font='800 30px '+FONT;spaced(2);const label=t[0].toUpperCase()+' PULL',pw=g.measureText(label).width+56;g.fillStyle=accent;frame(W-60-pw,74,pw,58,29);g.fill();type(label,W-60-pw/2,114,30,800,'#081014',pw,FONT,'center');spaced(0);}
-    spaced(3);type(edition.toUpperCase(),540,218,30,800,'#9eeef6',900,FONT,'center');spaced(0);
-    // The card, with a tier glow.
-    const cw=ref?520:640,ch=Math.round(cw*1.396),cx=(W-cw)/2,cy=250;
-    g.save();g.shadowColor=accent;g.shadowBlur=100;g.fillStyle='rgba(0,0,0,.01)';frame(cx,cy,cw,ch,28);g.fill();g.restore();
-    g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=40;g.shadowOffsetY=24;card(faces[index],face,cx,cy,cw,ch,true);g.restore();
-    if(latch){g.save();g.translate(cx+cw-30,cy+ch-40);g.rotate(.08);image(latch,-20,-170,210,240);g.restore();}
-    // Name line.
-    let y=cy+ch+82;
-    type(face.name,540,y,62,800,'#ffffff',940,FONT,'center');
-    type([face.set,face.number,face.condition].filter(Boolean).join('  ·  '),540,y+50,30,600,'#bcd2d6',940,BODY,'center');
-    y+=86;
-    // The rest of the pull, small.
+    const promo=!!ref&&mode!=='plain';
+    // Sky: navy with a cobalt glow up top and the tier's colour behind the card.
+    const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0a1124');bg.addColorStop(.5,'#111b38');bg.addColorStop(1,'#080d1d');g.fillStyle=bg;g.fillRect(0,0,W,H);
+    const neb=(x,y,r,c,a)=>{const n=g.createRadialGradient(x,y,0,x,y,r);n.addColorStop(0,c);n.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=a;g.fillStyle=n;g.fillRect(0,0,W,H);g.globalAlpha=1;};
+    neb(540,120,620,COBALT,.42);neb(540,720,640,accent,.30);neb(140,1500,520,COBALT,.18);if(promo)neb(940,1640,560,APRICOT,.14);
+    for(let i=0;i<150;i++){const x=(i*733%W),y=(i*1291%H),s=(i%7===0)?2.4:1.2;g.fillStyle='rgba(255,255,255,'+(.12+(i%5)*.07)+')';g.fillRect(x,y,s,s);}
+    // Frame: a cobalt border inset from the edge, with apricot corner marks.
+    g.lineWidth=3;g.strokeStyle='rgba(64,87,245,.75)';frame(26,26,W-52,H-52,44);g.stroke();
+    g.strokeStyle=APRICOT;g.lineWidth=6;g.lineCap='round';
+    for(const [x,y,dx,dy] of [[26,110,0,-1],[110,26,-1,0],[W-26,110,0,-1],[W-110,26,1,0],[26,H-110,0,1],[110,H-26,-1,0],[W-26,H-110,0,1],[W-110,H-26,1,0]]){g.beginPath();g.moveTo(x,y);g.lineTo(x+dx*40,y+dy*40);g.stroke();}
+    g.lineCap='butt';
+    // Header: the cardbit lockup, then the tier pill and the pack name.
+    if(logo)image(logo,(W-470)/2,78,470,94);else type('cardbit',540,150,84,800,'#ffffff',470,FONT,'center');
+    let y=214;
+    if(t){g.font='800 28px '+FONT;spaced(3);const label=t[0].toUpperCase()+' PULL',pw=g.measureText(label).width+60;g.fillStyle=accent;frame((W-pw)/2,y,pw,54,27);g.fill();type(label,540,y+38,28,800,'#0a1124',pw,FONT,'center');spaced(0);y+=54;}
+    type(/\bpack$/i.test(edition)?edition:edition+' Pack',540,y+52,36,800,IVORY,900,FONT,'center');
+    // The card, the pack it came from tilted behind it, and Latch.
+    const cw=promo?500:600,ch=Math.round(cw*1.396),cx=(W-cw)/2,cy=y+86;
+    if(wrap){g.save();g.globalAlpha=.9;g.translate(cx-30,cy+ch*.55);g.rotate(-.2);image(wrap,-150,-260,250,500);g.restore();}
+    g.save();g.shadowColor=accent;g.shadowBlur=110;g.fillStyle='rgba(0,0,0,.01)';frame(cx,cy,cw,ch,28);g.fill();g.restore();
+    g.save();g.shadowColor='rgba(0,0,0,.65)';g.shadowBlur=44;g.shadowOffsetY=26;card(faces[index],face,cx,cy,cw,ch,true);g.restore();
+    if(latch){g.save();g.translate(cx+cw-24,cy+ch-30);g.rotate(.08);image(latch,-20,-170,200,232);g.restore();}
+    y=cy+ch+78;
+    type(face.name,540,y,60,800,'#ffffff',920,FONT,'center');
+    type([face.set,face.number,face.condition].filter(Boolean).join('  ·  '),540,y+48,30,600,'#c3cce4',920,BODY,'center');
+    y+=82;
     if(cards.length>1){
-      const gap=14,n=Math.min(cards.length,6),slot=ref?92:120,h=slot*1.4,total=n*slot+(n-1)*gap,x0=(W-total)/2;
+      const gap=14,n=Math.min(cards.length,6),slot=promo?84:104,h=slot*1.4,total=n*slot+(n-1)*gap,x0=(W-total)/2;
       cards.slice(0,n).forEach((c,i)=>{const x=x0+i*(slot+gap);card(faces[i],c,x,y,slot,h,false);if(i===index){g.fillStyle=accent;g.fillRect(x+slot*.25,y+h+10,slot*.5,5);}});
-      y+=h+30;
+      y+=h+28;
     }
-    if(ref){
-      // Bonus panel: "+40%  Bonus Cardbits / On Your First Top-Up of $20+", then USE CODE XXXX.
+    if(promo){
+      // Bonus panel: "+40%  Bonus Cardbits / on Your First Top-Up of $20 or More", then USE CODE XXXX.
       const pct=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0), min='$'+Math.round((Number(ref.minTopupBits)||2000)/100);
-      const py=Math.max(y+6,H-80-520),ph=H-80-py,px=56,pw=W-112;
-      g.save();g.shadowColor='rgba(255,182,92,.55)';g.shadowBlur=60;
-      const pg=g.createLinearGradient(0,py,0,py+ph);pg.addColorStop(0,'#1d2a45');pg.addColorStop(1,'#111a2e');g.fillStyle=pg;frame(px,py,pw,ph,40);g.fill();g.restore();
-      g.lineWidth=4;g.strokeStyle='#ffb65c';frame(px,py,pw,ph,40);g.stroke();
-      const top=py+40;
-      spaced(3);type('NEW HERE? GET A BONUS',540,top+28,28,800,'#ffb65c',pw-80,FONT,'center');spaced(0);
+      const py=Math.max(y+4,H-90-500),ph=H-90-py,px=70,pw=W-140;
+      g.save();g.shadowColor='rgba(255,182,92,.5)';g.shadowBlur=56;
+      const pg=g.createLinearGradient(0,py,0,py+ph);pg.addColorStop(0,'#1c2a5c');pg.addColorStop(1,NAVY);g.fillStyle=pg;frame(px,py,pw,ph,38);g.fill();g.restore();
+      g.lineWidth=4;g.strokeStyle=APRICOT;frame(px,py,pw,ph,38);g.stroke();
+      const top=py+34;
+      spaced(3);type('NEW TO CARDBIT? GET A BONUS',540,top+26,26,800,APRICOT,pw-80,FONT,'center');spaced(0);
       if(pct>0){
-        g.font='800 168px '+FONT;const big='+'+pct+'%',bw=Math.min(g.measureText(big).width,420),gx=px+64;
-        type(big,gx,top+200,168,800,'#ffb65c',420);
-        const tx=gx+bw+36,tw=px+pw-56-tx;
-        type('Bonus Cardbits',tx,top+122,50,800,'#ffffff',tw);
-        type('on Your First Top-Up',tx,top+170,34,600,'#d9e2f2',tw,BODY);
-        type('of '+min+' or More',tx,top+212,34,600,'#d9e2f2',tw,BODY);
-      }else type('Bonus Cardbits When You Join',540,top+150,58,800,'#ffffff',pw-80,FONT,'center');
-      // Code ticket.
-      const ky=top+250,kh=128,kx=px+48,kw=pw-96;
-      g.fillStyle='rgba(255,182,92,.12)';frame(kx,ky,kw,kh,24);g.fill();
-      g.save();g.setLineDash([16,12]);g.lineWidth=3;g.strokeStyle='#ffb65c';frame(kx,ky,kw,kh,24);g.stroke();g.restore();
-      spaced(2);type('USE CODE',kx+40,ky+kh/2+12,34,800,'#ffb65c',220);spaced(8);
-      type(String(ref.code),kx+kw-40,ky+kh/2+30,84,800,'#ffffff',kw-320,FONT,'right');spaced(0);
-      type('at cardbit.com  ·  New Accounts',540,ky+kh+56,32,700,'#e9eef8',pw-80,BODY,'center');
+        g.font='800 156px '+FONT;const big='+'+pct+'%',bw=Math.min(g.measureText(big).width,400),gx=px+56;
+        type(big,gx,top+184,156,800,APRICOT,400);
+        const tx=gx+bw+32,tw=px+pw-48-tx;
+        type('Bonus Cardbits',tx,top+112,48,800,'#ffffff',tw);
+        type('on Your First Top-Up',tx,top+156,32,600,'#d9e0f2',tw,BODY);
+        type('of '+min+' or More',tx,top+196,32,600,'#d9e0f2',tw,BODY);
+      }else type('Bonus Cardbits When You Join',540,top+140,56,800,'#ffffff',pw-80,FONT,'center');
+      const ky=top+228,kh=120,kx=px+44,kw=pw-88;
+      g.fillStyle='rgba(255,182,92,.12)';frame(kx,ky,kw,kh,22);g.fill();
+      g.save();g.setLineDash([16,12]);g.lineWidth=3;g.strokeStyle=APRICOT;frame(kx,ky,kw,kh,22);g.stroke();g.restore();
+      spaced(2);type('USE CODE',kx+36,ky+kh/2+12,32,800,APRICOT,210);spaced(8);
+      type(String(ref.code),kx+kw-36,ky+kh/2+28,80,800,'#ffffff',kw-300,FONT,'right');spaced(0);
+      type('at cardbit.com  ·  New Accounts',540,ky+kh+52,30,700,'#e6ebf7',pw-80,BODY,'center');
     }else{
-      g.fillStyle='rgba(63,214,232,.14)';frame(270,H-170,540,74,37);g.fill();g.strokeStyle='#3fd6e8';g.lineWidth=2;frame(270,H-170,540,74,37);g.stroke();
-      type('Open Yours at cardbit.com',540,H-121,34,800,'#e9fdff',500,FONT,'center');
+      // Brand bar: emblem, "Open Real Pokémon Packs", cardbit.com.
+      const by=Math.max(y+10,H-90-190),bh=H-90-by,bx=70,bw=W-140;
+      const bgb=g.createLinearGradient(bx,0,bx+bw,0);bgb.addColorStop(0,'rgba(64,87,245,.32)');bgb.addColorStop(1,'rgba(64,87,245,.12)');g.fillStyle=bgb;frame(bx,by,bw,bh,36);g.fill();
+      g.lineWidth=3;g.strokeStyle='rgba(64,87,245,.9)';frame(bx,by,bw,bh,36);g.stroke();
+      const es=Math.min(bh-48,118);
+      if(emblem)image(emblem,bx+40,by+(bh-es)/2,es*.85,es);
+      const tx=bx+40+es*.85+34,tw=bx+bw-40-tx;
+      type('Open Real Pokémon Packs',tx,by+bh/2-6,44,800,'#ffffff',tw);
+      type('cardbit.com',tx,by+bh/2+44,40,800,APRICOT,tw);
     }
-    type('Hosted by Poke-Collect',540,H-30,22,600,'#8fa4ab',600,BODY,'center');
+    type('Hosted by Poke-Collect',540,H-46,22,600,'#8e9abb',600,BODY,'center');
     return canvas;
   }
   function open(ctx, edition, input, wrapper) {
@@ -117,17 +130,17 @@
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
       cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
-      '</fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Invite Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
+      '</fieldset><fieldset class="cb-picks" data-share-style hidden><legend>Image Style</legend><label><input type="radio" name="share-style" value="code" checked><span>With My Bonus Code</span></label><label><input type="radio" name="share-style" value="plain"><span>Just My Pull</span></label></fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Invite Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
-    let index=best,token=0,file=null,pictures=null,ref=null;
-    const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo(ctx.asset('brand-lockup.webp')),photo(ctx.asset('cardbit-latch-cheer.webp'))]);
+    let index=best,token=0,file=null,pictures=null,ref=null,mode='code';
+    const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo('/site/assets/cardbit-brand-lockup.webp').then(im=>im||photo(ctx.asset('brand-lockup.webp'))),photo(ctx.asset('cardbit-latch-cheer.webp')),photo(ctx.asset('brand-emblem.png'))]);
     async function draw() {
       const id=++token;file=null;save.disabled=true;send.hidden=true;stage.setAttribute('aria-busy','true');
       try{
-        const [faces,wrap,logo,latch]=await pictures;
+        const [faces,wrap,logo,latch,emblem]=await pictures;
         if(!dialog.isConnected || id!==token)return;
-        const canvas=poster({edition,cards,faces,wrap,logo,latch,index,ref});
+        const canvas=poster({edition,cards,faces,wrap,logo,latch,emblem,index,ref,mode});
         canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Share Image Featuring '+cards[index].name+' with '+cards.length+' pulls');stage.replaceChildren(canvas);
         const blob=await new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG Export Failed.')),'image/png'));
         if(!dialog.isConnected || id!==token)return;
@@ -140,7 +153,7 @@
       }catch{if(id===token)note.textContent='The Image Could Not Be Prepared. Close and Reopen to Try Again.';}
       finally{if(id===token)stage.setAttribute('aria-busy','false');}
     }
-    dialog.addEventListener('change',e=>{if(e.target.name==='share-card'){index=Number(e.target.value);draw();}});
+    dialog.addEventListener('change',e=>{if(e.target.name==='share-card'){index=Number(e.target.value);draw();}else if(e.target.name==='share-style'){mode=e.target.value==='plain'?'plain':'code';syncInvite();draw();}});
     /* SITE daily share reward (Trevor, Dec 4 2026): click-only, once per Central day, XP + Sparks, never Cardbits. */
     const signedIn=()=>!!root.CardbitSiteSession?.signedIn;
     const reward=dialog.querySelector('[data-share-reward]');
@@ -163,17 +176,20 @@
       }catch{rewardOpen=true;}
     }
     save.onclick=()=>{if(!file)return;claimReward();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
-    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull',...(ref?{text:inviteText()}:{})});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
+    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull',...(ref&&mode!=='plain'?{text:inviteText()}:{text:'I just pulled '+cards[index].name+' on Cardbit! cardbit.com'})});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
     /* SITE Dec 7 2026 (Trevor: put a share button on every big pull with the referral link built in): signed-in
        collectors get their invite link on the image, in the share text and behind Copy Invite Link. */
     const copyBtn=dialog.querySelector('[data-copy-invite]'),inviteNote=dialog.querySelector('[data-share-invite]');
     const inviteText=()=>{const c=cards[index],p=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0);
       return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'Use code '+ref.code+' for +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'Use code '+ref.code+' when you join: ')+ref.link;};
+    function syncInvite(){
+      if(!ref)return;const plain=mode==='plain',v=ref,p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
+      copyBtn.hidden=plain;
+      inviteNote.textContent=plain?'No Offer on This One. Switch to With My Bonus Code to Earn '+fmt(v.bits)+' Cardbits per Friend Who Buys.':'Your Code '+v.code+' Is on the Image. Friends Get +'+p+'% on a First Top-Up of $'+fmt(v.minTopupBits/100)+'+, and You Get '+fmt(v.bits)+' Cardbits for Each One.';
+    }
     if(signedIn())referral().then(v=>{
-      if(!v||!dialog.isConnected)return;ref=v;copyBtn.hidden=false;
-      const p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
-      inviteNote.textContent='Your Invite Code '+v.code+' Is on the Image'+(navigator.share?' and Your Link Is in the Share Text':'')+'. '+(v.friendPct?'Friends Get +'+p+'% on a First Top-Up of $'+fmt(v.minTopupBits/100)+'+, and You Get '+fmt(v.bits)+' Cardbits.':'');
-      inviteNote.hidden=false;draw();
+      if(!v||!dialog.isConnected)return;ref=v;
+      dialog.querySelector('[data-share-style]').hidden=false;inviteNote.hidden=false;syncInvite();draw();
     });
     copyBtn.onclick=async()=>{if(!ref)return;try{await navigator.clipboard.writeText(inviteText());inviteNote.textContent='Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.textContent=ref.link;}};
     pictures=fetchPictures();draw();

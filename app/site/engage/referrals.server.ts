@@ -15,7 +15,7 @@
 //   Referrals claimed from now on (terms 2) need a first top-up of $20 (2,000 paid Cardbits) or more. The friend
 //   gets an extra +20% of that first top-up (up to 1,000 Bonus Cardbits) right away, inside the transaction that
 //   credits it, on top of the +20% First Top-Up Bonus everyone gets, so "+40% on your first top-up". The inviter
-//   gets 1,000 Bonus Cardbits after the hold. A refund or chargeback takes the friend's extra back with the top-up
+//   gets a flat 500 Bonus Cardbits after the hold. A refund or chargeback takes the friend's extra back with the top-up
 //   (clawReferralFriend) and voids or reverses the inviter's bonus. Referrals claimed before keep terms 1.
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
@@ -26,10 +26,11 @@ import { firstTopupConfig } from "../promos/first-topup.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-/** Terms 1 (Nov 30 2026): 500 each after a $10+ first top-up. Terms 2 (Dec 7 2026): see the header. */
+/** Terms 1 (Nov 30 2026): 500 each after a $10+ first top-up. Terms 2 (Dec 7 2026): see the header (inviter a flat 500,
+ *  Trevor 7:44 PM CT: "just flat cardbits per referral like 500"). */
 export const REFERRAL_TERMS = {
   1: { inviterBits: 500, friendBits: 500, friendPct: 0, friendCapBits: 0, minTopupBits: 1000 },
-  2: { inviterBits: 1000, friendBits: 0, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000 },
+  2: { inviterBits: 500, friendBits: 0, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000 },
 } as const;
 export const CURRENT_TERMS = 2 as const;
 const termsOf = (r: { terms?: number | null }) => REFERRAL_TERMS[r.terms === 1 ? 1 : 2];

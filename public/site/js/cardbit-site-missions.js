@@ -401,8 +401,8 @@
       else by = v.friendBonusBits > 0 ? 'Your Invite Bonus of ' + fmt(v.friendBonusBits) + ' Cardbits Came With Your First Top-Up.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Top Up ' + usd + ' or More to Get ' + friendGift + ' on Your First Top-Up.';
     }
     sec.innerHTML = '<div class="cbiv-hero"><img class="cbiv-art" src="/site/img/badges/referral-1.webp" alt="" width="104" height="104" decoding="async">' +
-      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">Give ' + friendGift + ', Get ' + fmt(v.bits) + '</h2>' +
-      (fpct ? '<p>Your friend gets <b>' + friendGift + ' Bonus Cardbits</b> on a first top-up of ' + usd + ' or more, and you get <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p>'
+      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">' + (fpct ? 'Get ' + fmt(v.bits) + ' Cardbits for Every Friend Who Buys' : 'Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits)) + '</h2>' +
+      (fpct ? '<p>You get <b>' + fmt(v.bits) + ' Bonus Cardbits</b> per friend. They get <b>' + friendGift + '</b> on a first top-up of ' + usd + ' or more.</p>'
         : '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p>') + '</div></div>' +
       '<div class="cbiv-link"><label for="cbms-link">Your Invite Link</label><div class="cbiv-field"><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
       '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
@@ -420,7 +420,7 @@
       (v.canClaim ? '<form class="cbiv-link cbiv-claim" data-invite-claim novalidate><label for="cbiv-code">Got a Friend’s Invite Code?</label>' +
         '<div class="cbiv-field"><input id="cbiv-code" name="code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter Code"><button type="submit" class="cb-secondary">Apply Code</button></div>' +
         '<p class="cbms-status" data-claim-status role="status">' + (fpct ? 'Get ' + friendGift + ' Bonus Cardbits on Your First Top-Up of ' + usd + ' or More.' : '') + '</p></form>' : '') +
-      '<p class="cbiv-fine">One bonus per friend. ' + (fpct ? 'Your friend’s extra +' + fpct + '% is up to ' + fmt(v.friendCapBits) + ' Bonus Cardbits' + (total > fpct ? ', on top of the +' + (total - fpct) + '% First Top-Up Bonus every new buyer gets' : '') + '. ' : '') + 'Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
+      '<p class="cbiv-fine">' + fmt(v.bits) + ' Bonus Cardbits per friend whose first top-up of ' + usd + '+ clears the ' + v.holdDays + '-day hold. ' + (fpct && total > fpct ? 'Your friend’s +' + total + '% is the +' + (total - fpct) + '% First Top-Up Bonus plus an extra +' + fpct + '% from you (up to ' + fmt(v.friendCapBits) + ' Bonus Cardbits). ' : fpct ? 'Your friend’s +' + fpct + '% is up to ' + fmt(v.friendCapBits) + ' Bonus Cardbits. ' : '') + 'Bonus Cardbits have no cash value. Accounts that share a device, payment card or internet connection don’t qualify. <a href="/policies#referrals">Referral Terms</a></p>';
   }
   async function mountInvite(after) {
     try { const r = await fetch('/api/referral', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (!r.ok) return false; invite = await r.json(); } catch (e) { return false; }

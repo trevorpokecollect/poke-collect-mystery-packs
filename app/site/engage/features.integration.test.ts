@@ -253,18 +253,18 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await claimReferral(db, me, code)).toMatchObject({ already: false });
     expect(await claimReferral(db, me, code)).toMatchObject({ already: true });
     expect((await db.siteReferral.findFirstOrThrow()).terms).toBe(2);
-    // Dec 7 terms: first top-up $20 -> qualified, then the inviter gets 1,000 after 14 days, once (the friend's extra
-    // comes with the top-up itself, so nothing for the friend here)
+    // Dec 7 terms: first top-up $20 -> qualified, then the inviter gets 500 after 14 days, once (the friend's extra
+    // comes with the top-up itself, so nothing for the friend here); the inviter gets a flat 500
     await postLedger(db, { customerId: me.id, delta: 2000, kind: "TOPUP", idempotencyKey: `tu:${me.id}` });
     await runReferrals(deps);
     expect((await db.siteReferral.findFirstOrThrow()).status).toBe("QUALIFIED");
     const later = new Date(Date.now() + 15 * 86_400_000);
     await Promise.all([runReferrals(deps, later), runReferrals(deps, later)]);
     expect((await db.siteReferral.findFirstOrThrow()).status).toBe("PAID");
-    expect(await balanceOf(db, inviter.id)).toBe(1000);
+    expect(await balanceOf(db, inviter.id)).toBe(500);
     expect(await balanceOf(db, me.id)).toBe(5000 + 2000);
     expect(await db.siteLedger.count({ where: { kind: "BONUS", ref: { startsWith: "referral:" } } })).toBe(1);
-    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ bits: 1000, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000, paid: 1, earnedBits: 1000 });
+    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ bits: 500, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000, paid: 1, earnedBits: 500 });
     // chargeback after payout takes the inviter's bonus back (as far as the balance allows)
     await postLedger(db, { customerId: me.id, delta: -2000, kind: "CHARGEBACK", idempotencyKey: `cb:${me.id}` });
     await runReferrals(deps, later);
@@ -316,7 +316,7 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await status(sameDevice.id)).toMatchObject({ status: "VOID", voidReason: "same device as inviter" });
     expect(await status(refunded.id)).toMatchObject({ status: "VOID" });
     expect(await status(clean.id)).toMatchObject({ status: "PAID" });
-    expect(await balanceOf(db, inviter.id)).toBe(1000);
+    expect(await balanceOf(db, inviter.id)).toBe(500);
     // a refund after payout takes both bonuses back
     await postLedger(db, { customerId: clean.id, delta: -1000, kind: "REFUND", idempotencyKey: `rf:${clean.id}` });
     await runReferrals(deps, later);
