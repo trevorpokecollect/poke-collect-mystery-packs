@@ -29,8 +29,7 @@ export function shareFor(path: string, title: string): Share {
     return {
       title: key === "holiday-box" ? `${pack.name} · cardbit` : `${pack.name} Edition Pack · cardbit`,
       description: `${pack.line}. Open it online on Cardbit, then keep it in your vault, ship it or sell it back.`,
-      // The box's banner is made from its wrapper art once Trevor approves it (scripts/site/share-banners.mjs).
-      image: key === "holiday-box" ? HOME_SHARE.image : `cardbit-share-${key}.png`,
+      image: `cardbit-share-${key}.png`,
       path: "/" + path,
     };
   return { ...HOME_SHARE, title, description: SHARE[base] ?? HOME_SHARE.description, path: "/" + path };

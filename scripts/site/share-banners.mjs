@@ -59,7 +59,13 @@ async function shot(name, html) {
   await tab.screenshot({ path: join(out, name), type: 'png' });
   console.log('wrote', name);
 }
-await shot('cardbit-share.png', page({ glow: '#00e6e1', title: 'Digital Packs.<br><span>Real Pokémon Cards.</span>', sub: 'Open Packs Online. Every Pull Is a Real Card You Can Vault, Ship or Sell Back.', stage: fan() }));
-for (const p of PACKS)
+// ONLY=holiday-box node scripts/site/share-banners.mjs -> just that banner.
+const only = process.env.ONLY;
+const want = (id) => !only || only === id;
+if (want('home')) await shot('cardbit-share.png', page({ glow: '#00e6e1', title: 'Digital Packs.<br><span>Real Pokémon Cards.</span>', sub: 'Open Packs Online. Every Pull Is a Real Card You Can Vault, Ship or Sell Back.', stage: fan() }));
+for (const p of PACKS.filter(p => want(p.id)))
   await shot(`cardbit-share-${p.id}.png`, page({ glow: p.glow, title: `${p.name}<br><span>Edition Pack</span>`, sub: `${p.line}. Open It Online, Then Vault, Ship or Sell Back Your Pull.`, stage: `<img class="hero" src="${data(p.art)}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
+// Holiday Mystery Box (Dec 2026): the box product art alone (Trevor took Latch off the box art, Dec 7).
+if (want('holiday-box'))
+  await shot('cardbit-share-holiday-box.png', page({ glow: '#ff5a5f', title: 'Holiday<br><span>Mystery Box</span>', sub: 'One Graded Slab, Sealed Product or Single per Box. Open It Online, Then Vault, Ship or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-holiday-box.webp')}" alt="" style="width:340px;right:140px;top:40px">` }));
 await browser.close();
