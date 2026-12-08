@@ -1510,7 +1510,7 @@
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
-      lowStock ? '<div class="cb-fact-low"><small>Packs Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
+      lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
     const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? 'item' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
@@ -1542,7 +1542,7 @@
     return link(printingRoute(top), '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
       '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase</span><span class="cb-topchase-name">' + esc(displayName(top)) + '</span></span>' +
       '<span class="cb-topchase-value">' + money(value) + '</span>' +
-      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x Pack Value</span>' : ''),
+      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x ' + (pack.style === 'box' ? 'Box' : 'Pack') + ' Value</span>' : ''),
       'cb-topchase', 'aria-label="' + esc('Top Chase: ' + displayName(top) + ', ' + number(value) + ' Cardbits' + (mult >= 1 ? ', ' + mult.toFixed(1) + 'x the pack price' : '')) + '"');
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.

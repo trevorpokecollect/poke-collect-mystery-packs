@@ -102,7 +102,7 @@
         if (h1) {
           let b = h1.parentElement.querySelector('.cbe-limited-chip');
           if (!b) { b = document.createElement('p'); b.className = 'cbe-limited-chip'; h1.after(b); }
-          const t = '⏳ ' + esc(p.label) + ' Edition · Available for ' + left(p.until) + ' More';
+          const t = '⏳ ' + esc(p.label) + (/\bEdition$/i.test(p.label) ? '' : ' Edition') + ' · Available for ' + left(p.until) + ' More';
           if (b.innerHTML !== t) b.innerHTML = t;
         }
       }

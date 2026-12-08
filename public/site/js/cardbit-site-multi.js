@@ -78,7 +78,8 @@
     if (buy && !/Check Previous Request/i.test(buy.textContent)) {
       // Buy & Open (Dec 5 2026): signed in and short on Cardbits -> the button names the dollars it takes.
       const cover = bal != null && total > bal && total >= DIRECT_BUY_MIN && window.CardbitSiteAuth?.coverFor ? window.CardbitSiteAuth.coverFor(total - bal) : 0;
-      const label = (n > 1 ? 'Buy ' + n + ' Packs' : cover ? 'Buy & Open' : 'Buy Pack') + (cover ? ' · $' + fmt(cover / 100) : '');
+      const unit = pack && pack.style === 'box' ? 'Box' : 'Pack';
+      const label = (n > 1 ? 'Buy ' + n + (unit === 'Box' ? ' Boxes' : ' Packs') : cover ? 'Buy & Open' : 'Buy ' + unit) + (cover ? ' · $' + fmt(cover / 100) : '');
       const txt = [...buy.childNodes].find(x => x.nodeType === 3);
       if (txt) txt.nodeValue = label; else buy.prepend(document.createTextNode(label));
       buy.setAttribute('aria-label', cover ? label.replace(' · ', ' for ') : label + ' for ' + fmt(total) + ' Cardbits');
