@@ -23,6 +23,7 @@ import { applyLedger, balanceOf } from "../core/ledger.server";
 import { addNotice } from "./notices.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
 import { firstTopupConfig } from "../promos/first-topup.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -234,7 +235,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 /** Hourly in production. SITE_REFERRALS=off turns referrals off entirely. */
 export function startReferralClock(depsFn: () => EmailDeps) {
   if (timer || process.env.NODE_ENV !== "production" || !referralsOn()) return;
-  const tick = () => runReferrals(depsFn()).catch((e) => console.error("[referrals] run failed", e));
+  const tick = () => { const d = depsFn(); return onceAcrossCopies(d.db, "referrals", 60 * 60_000, () => runReferrals(d)).catch((e) => console.error("[referrals] run failed", e)); };
   setTimeout(tick, 60_000);
   timer = setInterval(tick, 60 * 60 * 1000);
   timer.unref?.();

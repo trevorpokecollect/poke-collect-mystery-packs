@@ -18,6 +18,7 @@ import { activeTier, activeTiers } from "../play/subscriptions.server";
 import { siteOrigin } from "../core/auth.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { adventDiscordConfigured, runAdventDiscord } from "./advent-discord.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Env = NodeJS.ProcessEnv;
 const API = "https://discord.com/api/v10";
@@ -421,7 +422,7 @@ export function startDiscordClocks(db: PrismaClient) {
     const tick = () => {
       if (roleRunning) return;
       roleRunning = true;
-      void syncLevels(db)
+      void onceAcrossCopies(db, "discord-roles", 60 * 60_000, () => syncLevels(db))
         .catch((e) => console.error("[site-discord] level sync failed", (e as Error).message))
         .finally(() => (roleRunning = false));
     };
@@ -432,7 +433,7 @@ export function startDiscordClocks(db: PrismaClient) {
     const tick = () => {
       if (feedRunning) return;
       feedRunning = true;
-      void runPullsFeed(db)
+      void onceAcrossCopies(db, "discord-pulls", 2 * 60_000, () => runPullsFeed(db))
         .catch((e) => console.error("[site-discord] pulls feed failed", (e as Error).message))
         .finally(() => (feedRunning = false));
     };
@@ -443,7 +444,7 @@ export function startDiscordClocks(db: PrismaClient) {
     const tick = () => {
       if (adventRunning) return;
       adventRunning = true;
-      void runAdventDiscord(db)
+      void onceAcrossCopies(db, "discord-advent", 5 * 60_000, () => runAdventDiscord(db))
         .catch((e) => console.error("[site-discord] advent post failed", (e as Error).message))
         .finally(() => (adventRunning = false));
     };

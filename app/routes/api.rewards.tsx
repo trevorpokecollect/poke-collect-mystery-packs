@@ -31,9 +31,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   { const gated = gateApi(request); if (gated) return gated; }
   if (!siteLevelsOn()) return json({ enabled: false });
   const customer = await currentCustomer(db, request);
-  const leaderboard = siteLeaderboardOn() ? await siteWeeklyStandings(db, customer?.id) : null;
-  if (!customer) return json({ enabled: true, signedIn: false, leaderboard });
-  return json({ signedIn: true, ...(await viewWithClub(customer.id)), initials: memberInitials(customer), leaderboard });
+  const board = siteLeaderboardOn() ? siteWeeklyStandings(db, customer?.id) : Promise.resolve(null);
+  if (!customer) return json({ enabled: true, signedIn: false, leaderboard: await board });
+  const [view, leaderboard] = await Promise.all([viewWithClub(customer.id), board]);
+  return json({ signedIn: true, ...view, initials: memberInitials(customer), leaderboard });
 }
 
 /** Letters for the header/tab-bar badge when the member hasn't picked a BitBot (same rule as the Rewards page avatar).
@@ -52,23 +53,30 @@ async function ownedRings(customerId: string) {
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
 async function viewWithClub(customerId: string) {
-  const [view, tier] = await Promise.all([rewardsView(db, SITE_SHOP, customerId), activeTier(db, customerId)]);
+  // Speed pass (Dec 8 2026): everything below only needs the customer id, so it runs as one round of queries instead of
+  // seven in a row (this endpoint took ~1.1 s for signed-in members and every page asks for it).
+  const [view, tier, saved, hats, earned, owned, tree, emotes] = await Promise.all([
+    rewardsView(db, SITE_SHOP, customerId),
+    activeTier(db, customerId),
+    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { sleeveId: true, revealFx: true, ringId: true } }),
+    // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
+    hatHolders(db, [customerId]),
+    hatEarners(db, [customerId]),
+    ownedRings(customerId), // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
+    // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
+    treeView(db, customerId),
+    emoteView(db, customerId),
+  ]);
   // Perks ended (or dropped below Ultimate): fall back to the regular version of the same character if it's unlocked.
   const shown = shownIcon(view.avatar.iconId, tier?.id, (base) => view.icons.some((i) => i.id === base && i.unlocked));
   if (shown !== view.avatar.iconId) {
     await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, data: { iconId: shown } });
     view.avatar.iconId = shown;
   }
-  const saved = await db.cardbitProfile.findUnique({
-    where: { shop_customerId: { shop: SITE_SHOP, customerId } },
-    select: { sleeveId: true, revealFx: true, ringId: true },
-  });
   // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
   // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
   const spinStreak = view.features.spinner && view.sparks ? await spinStreakView(db, SITE_SHOP, customerId) : null;
-  // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
   // Customize (Dec 2026): earned looks go on automatically; looks lists what the member can switch off or back on.
-  const [hats, earned] = await Promise.all([hatHolders(db, [customerId]), hatEarners(db, [customerId])]);
   const hat = hats.has(customerId);
   const looks = {
     hat: earned.has(customerId) ? { on: hat } : null, // only once earned
@@ -76,11 +84,8 @@ async function viewWithClub(customerId: string) {
   };
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
-  const owned = await ownedRings(customerId); // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
   const rings = ringPicker(saved?.ringId, tier?.id, owned);
-  // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
-  const tree = await treeView(db, customerId);
-  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes: await emoteView(db, customerId), style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes, style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {

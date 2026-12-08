@@ -1,7 +1,12 @@
 // GET /api/store/state: catalog + the signed-in customer's wallet, vault, openings and history.
+// GET /api/store/state?lite=1: only the header numbers (Cardbits balance, Sparks, signed in or not). Pages that just show the
+// header (Rewards, Leaderboard, How It Works, Policies...) used to download the whole ~1.4 MB state for one number
+// (Dec 8 2026 speed pass).
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
+import { balanceOf } from "../site/core/ledger.server";
+import { siteProgress } from "../site/rewards/rewards.server";
 import { storeState } from "../site/store/store.server";
 import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
@@ -10,5 +15,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   const customer = await currentCustomer(db, request);
+  if (new URL(request.url).searchParams.get("lite") === "1") {
+    if (!customer) return json({ site: true, lite: true, account: null });
+    const [bits, progress] = await Promise.all([balanceOf(db, customer.id), siteProgress(db, customer.id)]);
+    return json({ site: true, lite: true, account: { id: customer.id, bits, sparks: progress.sparks, level: progress.level } });
+  }
   return json(await storeState(db, customer));
 }

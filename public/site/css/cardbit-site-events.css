@@ -91,3 +91,7 @@
   .cbe-hol .cbe-time { margin-left:auto; font-size:12px; }
 }
 @media (max-width:360px) { .cbe-hol .cbe-ent { display:none; } .cbe-hol .cbe-go { margin-left:auto; } }
+
+/* Speed + layout pass (Dec 8 2026): space for the bar from the first frame (html.cbe-reserve comes from the early script
+   when the last page showed a bar), so the page doesn't jump when the bar is drawn under the header. */
+html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display: block; height: var(--cbe-h, 44px); }

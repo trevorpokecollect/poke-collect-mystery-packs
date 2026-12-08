@@ -12,6 +12,7 @@
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { signupLockOn, usPhone, welcomeOn } from "../promos/promos.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -281,10 +282,11 @@ let foundingTimer: ReturnType<typeof setInterval> | null = null;
 /** Production only: 2 minutes after boot, then every 10 minutes. SITE_FOUNDING_BACKFILL=off disables it. */
 export function startFoundingBackfillClock(db: PrismaClient) {
   if (foundingTimer || process.env.NODE_ENV !== "production" || process.env.SITE_FOUNDING_BACKFILL === "off") return;
-  const tick = () => {
-    backfillFounding(db).catch((e) => console.error("[founding] backfill run failed", e));
-    backfillFoundingStarter(db).catch((e) => console.error("[founding] starter backfill run failed", e));
-  };
+  const tick = () =>
+    void onceAcrossCopies(db, "founding-backfill", 10 * 60_000, async () => {
+      await backfillFounding(db).catch((e) => console.error("[founding] backfill run failed", e));
+      await backfillFoundingStarter(db).catch((e) => console.error("[founding] starter backfill run failed", e));
+    }).catch(() => {});
   setTimeout(tick, 2 * 60_000).unref?.();
   foundingTimer = setInterval(tick, 10 * 60_000);
   foundingTimer.unref?.();

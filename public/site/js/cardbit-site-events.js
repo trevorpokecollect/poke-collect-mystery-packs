@@ -42,7 +42,8 @@
     const pick = live.find(e => e.kind !== 'double_sparks') || live[0] || soon[0];
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
-    if ((!pick && !hol) || /^\/(open|holiday)(\/|$)/.test(location.pathname)) { bar?.remove(); return; }
+    const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
+    if ((!pick && !hol) || skip) { bar?.remove(); if (!skip) reserve(0); return; }
     const head = document.querySelector('#cardbit-store .cb-header, .cb-header');
     if (!head) return;
     if (!bar) { bar = document.createElement('div'); bar.className = 'cbe-bar' + (slide ? ' is-new' : ''); bar.setAttribute('role', 'status'); slide = false; }
@@ -75,6 +76,20 @@
     const cls = 'cbe-bar' + ((!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
     if (bar.className !== cls) bar.className = cls;
     if (bar.innerHTML !== html) bar.innerHTML = html;
+    reserve(bar.offsetHeight);
+  }
+  // Speed + layout pass (Dec 8 2026): this script runs after the page first draws, so the bar pushed every page down
+  // ~44px a moment after it appeared (the 10-minute cache only helped right after the last visit). The page's early
+  // script (APP_EARLY in shell.server.ts) now reserves the bar's height under the header from the first frame when the
+  // last page on this layout showed a bar; this keeps that note current. "cbEbar" = { p: phone height, d: wider }.
+  function reserve(h) {
+    try {
+      const k = matchMedia('(max-width: 640px)').matches ? 'p' : 'd', saved = JSON.parse(localStorage.getItem('cbEbar') || '{}');
+      if (saved[k] !== h) { saved[k] = h; localStorage.setItem('cbEbar', JSON.stringify(saved)); }
+    } catch (e) { /* private mode */ }
+    const root = document.documentElement;
+    if (h) root.style.setProperty('--cbe-h', h + 'px');
+    else root.classList.remove('cbe-reserve');
   }
 
   function badges() {

@@ -7,6 +7,7 @@ import type { EmailDeps } from "../email/outbox.server";
 import { sendEmail } from "../email/outbox.server";
 import { siteUrl } from "../brand/html";
 import { addNotice } from "./notices.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 const norm = (t: unknown) =>
   String(t ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’‘]/g, "'").trim().replace(/\s+/g, " ");
@@ -121,7 +122,7 @@ let timer: NodeJS.Timeout | null = null;
 /** Every 10 minutes in production. SITE_WANT_ALERTS=off disables it. */
 export function startWantAlertClock(deps: () => EmailDeps) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_WANT_ALERTS === "off") return;
-  timer = setInterval(() => void checkWantAlerts(deps()).catch(() => console.error("Cardbit want alerts will retry.")), 10 * 60_000);
+  timer = setInterval(() => { const d = deps(); void onceAcrossCopies(d.db, "want-alerts", 10 * 60_000, () => checkWantAlerts(d)).catch(() => console.error("Cardbit want alerts will retry.")); }, 10 * 60_000);
   timer.unref();
 }
 

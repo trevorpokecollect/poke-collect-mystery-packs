@@ -224,30 +224,38 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     passBonusView(db, customer.id),
     firstShipFree(db, customer.id).catch(() => null), // Free First Shipment after $25 spent (Dec 6 2026)
   ]);
-  const [firstPack, guaranteeOf, welcomeIds, firstTopup] = await Promise.all([firstPackStatus(db, customer.id), firstPackByOpening(db, customer.id), welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]), firstTopupOffer(db, customer.id)]);
-  // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
-  const signupLocked = firstTopup ? await signupLockedBits(db, customer).catch(() => 0) : 0;
-  // Pack Pass invite (Dec 7 2026): repeat buyers (2+ paid top-ups) with no Pass see the +20% first-month offer.
-  const passInv = firstTopup ? null : await passInvite(db, customer.id).catch(() => null);
-  // Top-Up Lock (Dec 6 2026): features that wait for the first top-up, and Sell Back Cardbits waiting for it.
-  const isUnlocked = await unlocked(db, customer);
-  const sellLocked = await lockedBits(db, customer.id);
+  // Speed pass (Dec 8 2026): the second round (offers, locks, the openings' cards) used to be eight more queries one
+  // after another; they only need round one, so they run together now.
+  const openingIds = openings.map((o) => o.id);
+  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip] = await Promise.all([
+    firstPackStatus(db, customer.id),
+    firstPackByOpening(db, customer.id),
+    welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]),
+    firstTopupOffer(db, customer.id),
+    // Top-Up Lock (Dec 6 2026): features that wait for the first top-up, and Sell Back Cardbits waiting for it.
+    unlocked(db, customer),
+    lockedBits(db, customer.id),
+    welcomePackOn() ? welcomeNeeds(db, customer.id) : Promise.resolve({ email: false, sms: false }),
+    // Copies from pack openings may have been sold back since; keep the opening record intact.
+    openingIds.length ? db.siteCopy.findMany({ where: { openingId: { in: openingIds } }, orderBy: { position: "asc" } }) : Promise.resolve([] as SiteCopy[]),
+    openingRewards(db, customer.id, openingIds),
+    sellBackPromo(db).catch(() => null),
+    liveEvent(db, "free_shipping"),
+  ]);
+  const [signupLocked, passInv, prices, spins] = await Promise.all([
+    // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
+    firstTopup ? signupLockedBits(db, customer).catch(() => 0) : Promise.resolve(0),
+    // Pack Pass invite (Dec 7 2026): repeat buyers (2+ paid top-ups) with no Pass see the +20% first-month offer.
+    firstTopup ? Promise.resolve(null) : passInvite(db, customer.id).catch(() => null),
+    pricesFor(db, [...owned, ...openingCopies].map(pk)),
+    // Slab Pack reveal (Dec 8 2026): slabs with a finished 360° turntable video play it; the rest spin live from photos.
+    slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>()),
+  ]);
   const welcomeSet = new Set(welcomeIds);
-  const welcomeNeed = welcomePackOn() ? await welcomeNeeds(db, customer.id) : { email: false, sms: false };
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
   const shipmentOf = new Map<string, string>();
   for (const s of shipments) if (s.status !== "CANCELED") for (const i of s.items) shipmentOf.set(i.copyId, s.id);
   const sealed = new Set(openings.filter((o) => o.sealed).map((o) => o.id));
-  // Copies from pack openings may have been sold back since; keep the opening record intact.
-  const openingIds = openings.map((o) => o.id);
-  const [openingCopies, earned] = await Promise.all([
-    openingIds.length ? db.siteCopy.findMany({ where: { openingId: { in: openingIds } }, orderBy: { position: "asc" } }) : Promise.resolve([] as SiteCopy[]),
-    openingRewards(db, customer.id, openingIds),
-  ]);
-  const prices = await pricesFor(db, [...owned, ...openingCopies].map(pk));
-  // Slab Pack reveal (Dec 8 2026): slabs with a finished 360° turntable video play it; the rest spin live from photos.
-  const spins = await slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>());
-  const sellPromo = await sellBackPromo(db).catch(() => null);
   const openingPrices = prices;
   const packRules = new Map(allPacks.map((p) => [p.id, tierRules(p.tierRules)]));
   const openingPack = new Map(openings.map((o) => [o.id, o.packId]));
@@ -277,7 +285,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: (await liveEvent(db, "free_shipping")) ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),

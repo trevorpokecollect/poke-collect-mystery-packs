@@ -19,6 +19,7 @@ import type { Prisma, PrismaClient, SiteGiftCard, SiteTopup } from "@prisma/clie
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { reclaimVaultCards, returnReclaimedValue } from "../payments/reclaim.server";
 import { ALPHABET, compactCode } from "./redeem-codes.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -444,7 +445,7 @@ let giftTimer: ReturnType<typeof setInterval> | null = null;
  *  before sending, so every app copy can run this. SITE_GIFT_DELIVERY=off stops it. */
 export function startGiftCardClock(db: PrismaClient, send: () => GiftMailer) {
   if (giftTimer || process.env.NODE_ENV !== "production" || process.env.SITE_GIFT_DELIVERY === "off") return;
-  const tick = () => deliverDueGiftCards(db, send()).catch((e) => console.error("[gift-cards] delivery failed", e));
+  const tick = () => onceAcrossCopies(db, "gift-cards", 5 * 60_000, () => deliverDueGiftCards(db, send())).catch((e) => console.error("[gift-cards] delivery failed", e));
   setTimeout(tick, 45_000);
   giftTimer = setInterval(tick, 5 * 60_000);
   giftTimer.unref?.();

@@ -14,6 +14,7 @@
 // - SITE_CHAT_WELCOME=off stops it. Production only, and only while chat is on.
 import type { PrismaClient } from "@prisma/client";
 import { TIP_BADGE, TIP_ICON, TIP_NAME } from "./chat-tips.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -82,7 +83,7 @@ export function startChatWelcomeClock(db: Db) {
   const tick = () => {
     if (running) return;
     running = true;
-    void postWelcomeIfDue(db)
+    void onceAcrossCopies(db, "chat-welcome", 60_000, () => postWelcomeIfDue(db))
       .then((names) => names && console.log(`[chat-welcome] greeted ${names.length}`))
       .catch((e) => console.error("[chat-welcome] check failed", (e as Error).message))
       .finally(() => (running = false));

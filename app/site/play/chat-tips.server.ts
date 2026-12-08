@@ -17,6 +17,7 @@ import { SITE_SHOP, siteLeaderboardOn, siteSparksOn } from "../rewards/rewards.s
 import { socialOn } from "../engage/social/flags";
 import { passReady } from "../payments/stripe-subscriptions.server";
 import { PLAN } from "./plan-brand";
+import { onceAcrossCopies } from "../core/lease.server";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -222,7 +223,7 @@ export function startChatTipsClock(db: Db) {
   const tick = () => {
     if (running) return;
     running = true;
-    void postTipIfDue(db)
+    void onceAcrossCopies(db, "chat-tips", 5 * 60_000, () => postTipIfDue(db))
       .then((id) => id && console.log(`[chat-tips] posted ${id}`))
       .catch((e) => console.error("[chat-tips] tip check failed", (e as Error).message))
       .finally(() => (running = false));

@@ -27,28 +27,34 @@ const off = () => !siteOn() || !chatOn();
 async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room: unknown) {
   const r = isRoom(room) ? room : "main";
   const access = await chatAccess(db, customer);
-  const messages = await listMessages(db, access, r, customer?.id);
-  if (access.canRead && customer) void markSeen(db, customer.id, r);
-  // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
-  const here = access.canRead && customer ? await whoIsHere(db, await onlineIn(db, r), customer.id).catch(() => null) : null;
-  const social = access.canRead && customer && socialOn()
-    ? { on: true, username: (await db.siteCustomer.findUnique({ where: { id: customer.id }, select: { username: true } }))?.username ?? null, dmUnread: await unreadDirect(db, customer.id) }
-    : { on: false };
-  // Emote picker (Dec 1 2026): the viewer's BitBot and which emotes they've unlocked.
-  const emotes = access.canRead && customer ? await emoteView(db, customer.id).catch(() => null) : null;
-  // Pull of the Week (Dec 7 2026): the pinned vote card goes away once the viewer has voted this week.
-  const potwVoted = r === "main" && access.canRead && customer ? await votedThisWeek(db, customer.id).catch(() => null) : null;
+  const member = access.canRead && customer ? customer : null;
+  // Speed pass (Dec 8 2026): chat polls every few seconds while open, and these reads only need the access check, so
+  // they run together instead of one after another (the poll took ~750 ms).
+  const [messages, here, social, emotes, potwVoted, online, topupLocked] = await Promise.all([
+    listMessages(db, access, r, customer?.id),
+    // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
+    member ? onlineIn(db, r).then((ids) => whoIsHere(db, ids, member.id)).catch(() => null) : Promise.resolve(null),
+    member && socialOn()
+      ? Promise.all([db.siteCustomer.findUnique({ where: { id: member.id }, select: { username: true } }), unreadDirect(db, member.id)]).then(([u, dmUnread]) => ({ on: true, username: u?.username ?? null, dmUnread }))
+      : Promise.resolve({ on: false }),
+    // Emote picker (Dec 1 2026): the viewer's BitBot and which emotes they've unlocked.
+    member ? emoteView(db, member.id).catch(() => null) : Promise.resolve(null),
+    // Pull of the Week (Dec 7 2026): the pinned vote card goes away once the viewer has voted this week.
+    r === "main" && member ? votedThisWeek(db, member.id).catch(() => null) : Promise.resolve(null),
+    access.canRead ? onlineCounts(db) : Promise.resolve(null),
+    // Top-Up Lock (Dec 6 2026): chat knows by itself, so pages without the store state still show the lock note first.
+    access.canRead && customer ? unlocked(db, customer).then((u) => !u) : Promise.resolve(false),
+  ]);
+  if (member) void markSeen(db, member.id, r);
   return {
     room: r,
     emotes,
     potwVoted,
-    online: access.canRead ? await onlineCounts(db) : null,
+    online,
     here,
     social,
     access: access.canRead
-      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined,
-          // Top-Up Lock (Dec 6 2026): chat knows by itself, so pages without the store state still show the lock note first.
-          topupLocked: customer ? !(await unlocked(db, customer)) : false }
+      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined, topupLocked }
       : access,
     messages,
   };

@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
+import { onceAcrossCopies } from "../core/lease.server";
 
 // Abandoned top-up offer (Trevor Dec 6 2026): each "Started Cardbits Top-Up" says which bonus that person can
 // actually earn, so the email shows only that one. First purchase: the +20% First Top-Up Bonus (when on) and the
@@ -715,7 +716,9 @@ export function startKlaviyoClock(db: PrismaClient) {
   const tick = () => {
     if (running) return;
     running = true;
-    void runKlaviyoSync({ db })
+    // One copy per 5-minute cycle (Dec 8 2026): each run rebuilds 48 hours of events, so 15 processes doing it was the
+    // biggest CPU cost on app-site. The other copies skip the cycle.
+    void onceAcrossCopies(db, "klaviyo-sync", 5 * 60_000, () => runKlaviyoSync({ db }))
       .catch((e) => console.error("[site-klaviyo] sync failed", (e as Error).message))
       .finally(() => {
         running = false;
