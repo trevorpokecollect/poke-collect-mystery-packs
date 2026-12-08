@@ -78,7 +78,7 @@
     g.save();g.shadowColor=accent;g.shadowBlur=110;g.fillStyle='rgba(0,0,0,.01)';frame(cx,cy,cw,ch,28);g.fill();g.restore();
     g.save();g.shadowColor='rgba(0,0,0,.65)';g.shadowBlur=44;g.shadowOffsetY=26;card(faces[index],face,cx,cy,cw,ch,true);g.restore();
     // Latch, upright beside the card: cheering the hit on the plain poster, presenting it on the bonus one.
-    if(latch){const lw=promo?230:250,lh=Math.round(lw*latch.height/latch.width),lx=promo?cx+cw-40:cx+cw-56,ly=cy+ch-lh+(promo?34:30);
+    if(latch){const lw=promo?280:250,lh=Math.round(lw*latch.height/latch.width),lx=promo?cx+cw-96:cx+cw-60,ly=cy+ch-lh+(promo?34:30);
       g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=30;g.shadowOffsetY=14;g.drawImage(latch,lx,ly,lw,lh);g.restore();}
     y=cy+ch+78;
     type(face.name,540,y,60,800,TEXT,920,FONT,'center');
