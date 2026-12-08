@@ -63,6 +63,8 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .hd-ico{width:1.35em;height:1.35em;vertical-align:-.3em;flex:none;object-fit:contain}
 img.hd-cb{object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
 .hd-how img.hd-cb{transform:rotate(-8deg)}
+/* Glow rays reach past narrow phone screens (393px iPhone scrolled sideways 31px, nightly check Dec 7 2026): clip sideways only. */
+.hd{overflow-x:clip}
 .hd{--red:#e2394a;--red2:#a3172a;--pine:#1fa36a;--gold:#ffd27a;--gold2:#f0a637;--ink:#f6faf9;--mut:#c3d0d2;--card:#111b1d;--line:#26383b;color:var(--ink)}
 .hd p{line-height:1.5}
 
