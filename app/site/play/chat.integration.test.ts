@@ -40,6 +40,32 @@ describe.skipIf(!url)("chat online counts (shared across app-site copies)", () =
     expect(await onlineSet(db, ["on-1", "on-2"], t + 61_000)).toEqual(new Set());
     await db.sitePresence.deleteMany({ where: { customerId: { startsWith: "on-" } } });
   });
+
+  it("counts every signed-in visitor on the site (page beacon, last 5 minutes), not only chat readers", async () => {
+    const clean = async () => {
+      await db.sitePresence.deleteMany({ where: { customerId: { startsWith: "sv-" } } });
+      await db.siteVisit.deleteMany({ where: { customerId: { startsWith: "sv-" } } });
+    };
+    await clean();
+    resetPresenceCache();
+    const t = Date.now();
+    const visit = (customerId: string | null, ago: number) =>
+      db.siteVisit.create({ data: { visitorId: "v-" + Math.random(), customerId, landingPath: "/", exitPath: "/", source: "direct", device: "desktop", lastSeenAt: new Date(t - ago) } });
+    await visit("sv-browsing", 2 * 60_000); // on the site, chat closed
+    await visit("sv-gone", 6 * 60_000); // left more than 5 minutes ago
+    await visit(null, 10_000); // signed out: not counted
+    await markSeen(db, "sv-reader", "main", t); // chat reader with no page beacon yet
+    await visit("sv-reader", 30_000); // and also a visit: counted once
+    resetPresenceCache();
+    const ids = await onlineIn(db, "main", t, 10_000);
+    expect(ids).toContain("sv-browsing");
+    expect(ids).toContain("sv-reader");
+    expect(ids).not.toContain("sv-gone");
+    expect(ids.filter((x) => x === "sv-reader")).toHaveLength(1);
+    expect(await onlineIn(db, "club", t, 10_000)).not.toContain("sv-browsing");
+    expect([...(await onlineSet(db, ["sv-browsing", "sv-gone"], t))]).toEqual(["sv-browsing"]);
+    await clean();
+  });
 });
 
 describe.skipIf(!url)("live chat", () => {

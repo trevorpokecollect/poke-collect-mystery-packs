@@ -235,8 +235,10 @@
     const n = data && data.online ? (room === 'club' ? data.online.club : data.online.main) : 0;
     const list = h && h.shown.length
       ? '<ul class="cb-chat-here">' + h.shown.map(p => '<li><a href="' + esc(p.profile) + '">' + face(p, 30) + '<span><b>' + esc(p.name) + (p.you ? ' <small>(You)</small>' : '') + '</b><small>Level ' + esc(p.level) + '</small></span></a></li>').join('') + '</ul>'
-      : '<p class="cb-chat-muted">Just you right now. Say hi!</p>';
-    const more = h && h.more ? '<p class="cb-chat-muted">+' + h.more.toLocaleString('en-US') + ' more with private profiles</p>' : '';
+      : (n || 0) > 1 ? '' : '<p class="cb-chat-muted">Just you right now. Say hi!</p>';
+    // Dec 7 2026: Online counts every signed-in collector on the site; the faces are public profiles (up to 24).
+    const extra = Math.max(h ? h.more : 0, (n || 0) - (h ? h.shown.length : 0));
+    const more = extra > 0 ? '<p class="cb-chat-muted">+' + extra.toLocaleString('en-US') + ' more collectors online</p>' : '';
     return '<div class="cb-chat-pop cb-chat-sheet" role="dialog" aria-label="Who\u2019s here"><header><h3><span class="cb-chat-live"></span>' + (n || 0).toLocaleString('en-US') + ' Online Now</h3><button type="button" data-chat-menu="" aria-label="Close">×</button></header>' +
       list + more + (socialOn() ? '<p><a class="cb-chat-link" href="/friends">Find Friends</a></p>' : '') + '</div>';
   }

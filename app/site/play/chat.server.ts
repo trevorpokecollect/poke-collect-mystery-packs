@@ -16,7 +16,7 @@ import type { PrismaClient } from "@prisma/client";
 import { AVATAR_COLORS, defaultColor, levelForXp, withIdle } from "../../lib/cardbit-levels";
 import { ageConfirmed } from "../../lib/cardbit-age.server";
 import { PlayPaused, assertNotPaused } from "./limits.server";
-import { activeTier } from "./subscriptions.server";
+import { activeTier, activeTiers } from "./subscriptions.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { staffEmails } from "../shipping/staff.server";
 import { PLAN } from "./plan-brand";
@@ -46,7 +46,12 @@ export const chatOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_CHAT ==
 // Who's here: readers seen polling in the last minute, per room. Shared through SitePresence so every
 // app-site copy counts the same people (Dec 4 2026; it was one process's memory). Each copy writes a reader's
 // row at most every 15 s (or on a room change) and reads the counts at most every 5 s.
+// Dec 7 2026 (Trevor): "Online" counts EVERY signed-in visitor on the site, not only chat readers: chat readers
+// (SitePresence, last minute) plus signed-in visits seen by the page beacon in the last 5 minutes (SiteVisit, the
+// same window as Card Broker's Live view). The Pass room counts the Pack Pass members among them, plus anyone
+// reading the Pass room (staff).
 const ONLINE_MS = 60_000;
+export const SITE_ONLINE_MS = 5 * 60_000;
 const WRITE_MS = 15_000;
 const READ_MS = 5_000;
 const wrote = new Map<string, { room: Room; at: number }>();
@@ -61,28 +66,66 @@ export function markSeen(db: Db, customerId: string, room: Room, now = Date.now(
     .then(() => undefined)
     .catch(() => { wrote.delete(customerId); });
 }
-/** Which of these customers were seen in the last minute (friends list "Online" dots). */
+const signedInVisits = (db: Db, now: number, customerIds?: string[]) =>
+  db.siteVisit
+    .findMany({
+      where: { customerId: customerIds ? { in: customerIds } : { not: null }, lastSeenAt: { gt: new Date(now - SITE_ONLINE_MS) } },
+      orderBy: { lastSeenAt: "desc" },
+      select: { customerId: true, lastSeenAt: true },
+      take: 10_000,
+    })
+    .catch(() => [] as { customerId: string | null; lastSeenAt: Date }[]);
+/** Which of these customers are on the site now (friends list "Online" dots). */
 export async function onlineSet(db: Db, customerIds: string[], now = Date.now()) {
   if (!customerIds.length) return new Set<string>();
-  const rows = await db.sitePresence
-    .findMany({ where: { customerId: { in: customerIds }, seenAt: { gt: new Date(now - ONLINE_MS) } }, select: { customerId: true } })
-    .catch(() => [] as { customerId: string }[]);
-  return new Set(rows.map((r) => r.customerId));
+  const [rows, visits] = await Promise.all([
+    db.sitePresence
+      .findMany({ where: { customerId: { in: customerIds }, seenAt: { gt: new Date(now - ONLINE_MS) } }, select: { customerId: true } })
+      .catch(() => [] as { customerId: string }[]),
+    signedInVisits(db, now, customerIds),
+  ]);
+  return new Set([...rows.map((r) => r.customerId), ...visits.map((v) => v.customerId!).filter(Boolean)]);
 }
-let recent: { at: number; rows: { customerId: string; room: string }[] } | null = null;
-let recentLoad: Promise<{ customerId: string; room: string }[]> | null = null;
+type Here = { customerId: string; room: string };
+let recent: { at: number; rows: Here[] } | null = null;
+let recentLoad: Promise<Here[]> | null = null;
+async function loadPresence(db: Db, now: number): Promise<Here[]> {
+  const [chat, visits] = await Promise.all([
+    db.sitePresence
+      .findMany({ where: { seenAt: { gt: new Date(now - ONLINE_MS) } }, orderBy: { seenAt: "desc" }, select: { customerId: true, room: true, seenAt: true }, take: 5_000 }),
+    signedInVisits(db, now),
+  ]);
+  // Newest first, one row per customer; a chat reader keeps the room they're reading.
+  const seen = new Map<string, { room: string; at: number }>();
+  for (const r of chat) seen.set(r.customerId, { room: r.room, at: r.seenAt.getTime() });
+  for (const v of visits) {
+    if (!v.customerId) continue;
+    const had = seen.get(v.customerId);
+    if (!had) seen.set(v.customerId, { room: "", at: v.lastSeenAt.getTime() });
+    else if (v.lastSeenAt.getTime() > had.at) had.at = v.lastSeenAt.getTime();
+  }
+  const ids = [...seen.keys()];
+  const members = await activeTiers(db, ids, new Date(now)).catch(() => new Map());
+  return ids
+    .map((id) => {
+      const s = seen.get(id)!;
+      return { customerId: id, room: s.room === "club" || members.has(id) ? "club" : "main", at: s.at };
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 5_000)
+    .map(({ customerId, room }) => ({ customerId, room }));
+}
 async function recentPresence(db: Db, now: number) {
   if (recent && now - recent.at < READ_MS) return recent.rows;
   if (!recentLoad) {
-    recentLoad = db.sitePresence
-      .findMany({ where: { seenAt: { gt: new Date(now - ONLINE_MS) } }, orderBy: { seenAt: "desc" }, select: { customerId: true, room: true }, take: 5_000 })
+    recentLoad = loadPresence(db, now)
       .then((rows) => { recent = { at: now, rows }; return rows; })
       .catch(() => recent?.rows ?? [])
       .finally(() => { recentLoad = null; });
   }
   return recentLoad;
 }
-/** Customers seen in a room in the last minute, newest first ("Who's Here" in the chat header). */
+/** Signed-in collectors on the site now, newest first ("Who's Here" in the chat header). Pass room: members only. */
 export async function onlineIn(db: Db, room: Room, now = Date.now(), limit = 60) {
   const rows = await recentPresence(db, now);
   return rows.filter((r) => room === "main" || r.room === room).slice(0, limit).map((r) => r.customerId);
