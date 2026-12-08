@@ -117,6 +117,14 @@ export const TIER_SLACK = 1;
  */
 export const LOW_PACKS = 40;
 export const LOW_COMMON_SLACK_PCT = 6;
+/**
+ * Busiest packs first (Trevor, Dec 8 2026: "cards are just not going into Bit ... prioritize that one since it's being
+ * opened the most"). Packs left alone ignores demand: Bit sat at ~51 packs while ~43 were opened an hour, so it never
+ * counted as low. A pack whose stock covers fewer than LOW_HOURS hours of recent openings is also low.
+ */
+export const LOW_HOURS = 4;
+/** Openings are counted over this window to get each pack's opens per hour. */
+export const DEMAND_WINDOW_HOURS = 6;
 /** How many cards tier `t` may run over its share before it counts as full. */
 export function tierSlack(t: number, cards: number, low = false) {
   return low && t === 0 ? Math.max(TIER_SLACK, ((cards + 1) * LOW_COMMON_SLACK_PCT) / 100) : TIER_SLACK;

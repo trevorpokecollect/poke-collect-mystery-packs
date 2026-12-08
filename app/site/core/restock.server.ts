@@ -13,7 +13,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
-import { autoTierRules, DEFAULT_MIX, floorLadder, floorTier, LOW_PACKS, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
+import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -505,6 +505,8 @@ export type PoolState = {
   mix?: Mix;
   /** Cards per mix tier by the pack's tier floors (tier-aware routing); absent when the pack has no full set of floors. */
   tiers?: number[];
+  /** Paid + free openings per hour over the last DEMAND_WINDOW_HOURS (busiest packs first); absent = unknown. */
+  opensPerHour?: number;
 };
 
 /** The pack's tier floors for routing (see floorLadder), or null when it lacks a floor for some tier. */
@@ -521,8 +523,19 @@ function countTier(st: PoolState, value: number, sign: 1 | -1 = 1) {
 }
 /** Packs left in a pool (cards / cards per pack). */
 export const packsLeft = (st: { cards: number; pack: { cardsPerPack: number } }) => st.cards / Math.max(st.pack.cardsPerPack, 1);
-/** Low packs first (Dec 8 2026): under LOW_PACKS packs left, a pool gets first claim on cards that fit it. */
-export const isLowPack = (st: { cards: number; pack: { cardsPerPack: number } }) => packsLeft(st) < LOW_PACKS;
+type StockState = { cards: number; pack: { cardsPerPack: number }; opensPerHour?: number };
+/** Hours until the pool runs out at its recent opening rate (Infinity when nobody has opened it lately). */
+export const stockHours = (st: StockState) => (st.opensPerHour && st.opensPerHour > 0 ? packsLeft(st) / st.opensPerHour : Infinity);
+/**
+ * Low packs first (Dec 8 2026): under LOW_PACKS packs left, or under LOW_HOURS hours of stock at the recent opening
+ * rate (busiest packs first, Dec 8 2026), a pool gets first claim on cards that fit it.
+ */
+export const isLowPack = (st: StockState) => packsLeft(st) < LOW_PACKS || stockHours(st) < LOW_HOURS;
+/** How urgently a pool needs cards, 0 (fine) to 1 (empty): the worse of the packs-left and hours-left shortfalls. */
+export const lowUrgency = (st: StockState) =>
+  Math.max(0, (LOW_PACKS - packsLeft(st)) / LOW_PACKS, Number.isFinite(stockHours(st)) ? (LOW_HOURS - stockHours(st)) / LOW_HOURS : 0);
+/** Lane order for tier fill: the pool that runs out soonest goes first (packs left breaks ties for idle pools). */
+const runOutKey = (st: StockState) => (Number.isFinite(stockHours(st)) ? stockHours(st) : 1e6 + packsLeft(st));
 /** Tier check for one card in one pack: null = the pack has no floors (no tier check). */
 export function tierCheck(value: number, st: PoolState) {
   const floors = routeFloors(st.pack);
@@ -532,6 +545,13 @@ export function tierCheck(value: number, st: PoolState) {
 
 export const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
 
+/** Openings per hour per pack over the last DEMAND_WINDOW_HOURS (reversed ones left out; staff demo gifts too). */
+export async function openingsPerHour(db: Db, now = new Date()) {
+  const since = new Date(now.getTime() - DEMAND_WINDOW_HOURS * 3_600_000);
+  const rows = await db.siteOpening.groupBy({ by: ["packId"], where: { createdAt: { gte: since }, demo: false, reversedAt: null }, _count: { _all: true } });
+  return new Map(rows.map((r) => [r.packId, r._count._all / DEMAND_WINDOW_HOURS]));
+}
+
 export async function poolStates(db: Db) {
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
@@ -539,8 +559,10 @@ export async function poolStates(db: Db) {
     select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
   });
   const values = await retailOf(db, pooled);
+  const opens = await openingsPerHour(db);
   const states = new Map<string, PoolState>();
-  for (const p of packs) states.set(p.id, { pack: p, cards: 0, retail: 0, top: 0, topTier: topTierOf(tierRules(p.tierRules)), mix: typeCounts([]) });
+  for (const p of packs)
+    states.set(p.id, { pack: p, cards: 0, retail: 0, top: 0, topTier: topTierOf(tierRules(p.tierRules)), mix: typeCounts([]), opensPerHour: opens.get(p.id) ?? 0 });
   pooled.forEach((c, i) => {
     const st = states.get(c.packId!);
     if (!st) return;
@@ -586,8 +608,9 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
       continue;
     }
     if (!inBand && !(gapAfter < gapBefore)) continue; // would push the pool (further) out of band
-    // Low packs first (Dec 8 2026): a pool under LOW_PACKS packs left outranks fuller pools the card also fits.
-    const low = Math.max(0, LOW_PACKS - packsLeft(st)) * 3;
+    // Low packs first (Dec 8 2026): a pool under LOW_PACKS packs left, or under LOW_HOURS hours of stock at its
+    // opening rate, outranks fuller pools the card also fits; the sooner it runs out, the stronger the claim.
+    const low = lowUrgency(st) * LOW_PACKS * 3;
     const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 + need * 5 + low - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
     if (!best || score > best.score) best = { st, score };
   }
@@ -687,7 +710,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
   for (let guard = 0; guard < cards.length + lanes.length; guard++) {
     const open = lanes.filter((l) => !l.done);
     if (!open.length) break;
-    const lane = open.reduce((a, b) => (b.st.cards / Math.max(b.st.pack.cardsPerPack, 1) < a.st.cards / Math.max(a.st.pack.cardsPerPack, 1) ? b : a));
+    const lane = open.reduce((a, b) => (runOutKey(b.st) < runOutKey(a.st) ? b : a));
     const { st, mix } = lane;
     const p = st.pack;
     const cap = opts.caps?.get(p.id);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EV_CEILING, ceilingFor, evPct, planTierFill, routeCard, routeRefusal, tierCheck, type PoolState } from "./restock.server";
+import { EV_CEILING, ceilingFor, evPct, isLowPack, planTierFill, routeCard, routeRefusal, stockHours, tierCheck, type PoolState } from "./restock.server";
 import { floorLadder, floorTier, tierNeed, DEFAULT_MIX } from "../store/tiers";
 
 // Tier-aware filling (Trevor, Dec 3 2026): a rebuild must leave every pack near its 50/25/15/8/2 tier mix.
@@ -123,5 +123,49 @@ describe("low packs first", () => {
     const commons = Array.from({ length: 6 }, (_, i) => ({ c: { ...en, id: `c${i}` }, v: 150 }));
     const plan = planTierFill([booster], commons);
     expect(plan.get("booster")?.length ?? 0).toBeGreaterThan(0);
+  });
+});
+
+// Busiest packs first (Trevor, Dec 8 2026): Bit sat at ~51 packs while ~43 an hour were opened. By packs left it never
+// counted as low, so its Common tier stayed "full" and Wildcard/Booster took the cheap cards it needed.
+describe("busiest packs first", () => {
+  const mix5 = [200, 300, 500];
+  it("calls a pack low when its stock covers under 4 hours of openings", () => {
+    const bit = st(pack("bit", 250, mix5, 1000));
+    Object.assign(bit, { cards: 51 });
+    expect(isLowPack(bit)).toBe(false); // no demand known: packs left only
+    bit.opensPerHour = 43;
+    expect(stockHours(bit)).toBeCloseTo(51 / 43);
+    expect(isLowPack(bit)).toBe(true);
+    bit.opensPerHour = 5;
+    expect(isLowPack(bit)).toBe(false); // ~10 hours of stock
+  });
+
+  it("lets a busy pack's Common tier take commons it would otherwise call full", () => {
+    const bit = st(pack("bit", 250, mix5, 1000));
+    // 51 cards, Common share 50% = 26 of 52; holding 29 is 3 over (full under the 1-card slack).
+    Object.assign(bit, { cards: 51, retail: 51 * 245, tiers: [29, 12, 6, 3, 1] });
+    expect(tierCheck(150, bit)?.full).toBe(true);
+    bit.opensPerHour = 43;
+    expect(tierCheck(150, bit)?.full).toBe(false);
+  });
+
+  it("routeCard sends a card two packs want to the one that runs out sooner, not the one with fewer packs", () => {
+    const wildcard = st(pack("wildcard", 250, mix5, 1000));
+    const bit = st(pack("bit", 250, mix5, 1000));
+    Object.assign(wildcard, { cards: 45, retail: 45 * 245, tiers: [22, 11, 7, 4, 1], opensPerHour: 2 }); // 22 h
+    Object.assign(bit, { cards: 51, retail: 51 * 245, tiers: [25, 13, 8, 4, 1], opensPerHour: 43 }); // ~1.2 h
+    expect(routeCard(150, en, [wildcard, bit])?.pack.id).toBe("bit");
+  });
+
+  it("planTierFill serves the pack that runs out soonest first", () => {
+    const opts = { minValueBits: 100, maxValueBits: 3000 };
+    const wildcard = st(pack("wildcard", 250, mix5, 1000, opts));
+    const bit = st(pack("bit", 250, mix5, 1000, opts));
+    Object.assign(wildcard, { cards: 45, retail: 45 * 245, tiers: [23, 11, 7, 3, 1], opensPerHour: 2 });
+    Object.assign(bit, { cards: 51, retail: 51 * 245, tiers: [26, 13, 8, 3, 1], opensPerHour: 43 });
+    const plan = planTierFill([wildcard, bit], [{ c: { ...en, id: "only" }, v: 150 }]);
+    expect(plan.get("bit")?.length).toBe(1);
+    expect(plan.get("wildcard")?.length ?? 0).toBe(0);
   });
 });
