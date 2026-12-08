@@ -129,7 +129,7 @@
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
-    return '<li tabindex="-1" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
+    return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
       '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
       (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') + tipCta(m) +
       (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
@@ -154,7 +154,7 @@
   }
   function pullHtml(p) {
     const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
-    return '<li class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + esc(p.tier) + ' Pull!</p>' +
+    return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + esc(p.tier) + ' Pull!</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + '</p>' +
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
@@ -374,24 +374,62 @@
     if (near) unseenBelow = 0;
     if (jump) { jump.hidden = near; if (near) jump.innerHTML = svg(I.down, 14) + 'Latest'; }
   }
+  // Update the rail in place instead of rebuilding it, so polling never steals focus (which re-opened the
+  // phone keyboard), never restarts emotes, and never moves what someone is reading. Messages and pulls are
+  // matched by data-k so a new message (or the oldest one dropping off) only adds/removes that one row.
+  function morphNode(a, b) {
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a.isEqualNode(b)) return;
+    if (a.tagName === 'IMG' && a.dataset.cbemKey && a.dataset.cbemKey === b.dataset.cbemKey) return; // still playing
+    for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of Array.from(b.attributes)) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    if (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') morphKids(a, b);
+  }
+  function morphKids(from, to) {
+    const keyed = new Map();
+    for (const c of from.children) if (c.dataset.k) keyed.set(c.dataset.k, c);
+    let cur = from.firstChild;
+    for (const n of Array.from(to.childNodes)) {
+      const k = n.nodeType === 1 ? n.dataset.k : '';
+      let match = null;
+      if (k) match = keyed.get(k) || null;
+      else if (cur && cur.nodeType === n.nodeType && !(cur.nodeType === 1 && cur.dataset.k) && (cur.nodeType !== 1 || (cur.tagName === n.tagName && cur.id === n.id))) match = cur;
+      if (match) {
+        if (k) keyed.delete(k);
+        if (match === cur) cur = cur.nextSibling; else from.insertBefore(match, cur);
+        morphNode(match, n);
+      } else from.insertBefore(n, cur);
+    }
+    while (cur) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+  }
   function paint() {
     const rail = document.querySelector('.cb-chat-rail');
     if (!rail || !open) return;
-    // Keep what people are typing (message, username, DM, search) across repaints from polling.
+    // Keep what people are typing (message, username, DM, search) if a field does get swapped out.
     const drafts = {}; rail.querySelectorAll('input[id]').forEach((el) => { if (el.type !== 'checkbox' && el.type !== 'radio') drafts[el.id] = el.value; });
     const act = document.activeElement && rail.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null;
-    const caret = act && typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null;
     const list = rail.querySelector('.cb-chat-list');
     const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    // Scrolled up reading: remember the first row in view and where it sits, then put it back after the update.
+    let anchor = null, anchorY = 0;
+    if (list && !atBottom) {
+      const lt = list.getBoundingClientRect().top;
+      for (const li of list.children) { const r = li.getBoundingClientRect(); if (li.dataset.k && r.bottom > lt) { anchor = li; anchorY = r.top; break; } }
+    }
     const top = list ? list.scrollTop : 0;
-    const liveImgs = {}; rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { if ((playing.get(n.dataset.cbemKey) || 0) > Date.now()) liveImgs[n.dataset.cbemKey] = n; });
-    rail.innerHTML = railHtml();
-    rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { const o = liveImgs[n.dataset.cbemKey]; if (o) n.replaceWith(o); else if (!n.cbeT && EM()) EM().play(n, Math.max(400, playing.get(n.dataset.cbemKey) - Date.now())); });
+    const tpl = document.createElement('div');
+    tpl.innerHTML = railHtml();
+    morphKids(rail, tpl);
     for (const id in drafts) { const el = rail.querySelector('#' + CSS.escape(id)); if (el && drafts[id] && !el.value) el.value = drafts[id]; }
-    if (act) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el) { el.focus(); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) {} } }
+    rail.querySelectorAll('img[data-cbem-key]').forEach((n) => { if (!n.cbeT && EM() && (playing.get(n.dataset.cbemKey) || 0) > Date.now()) EM().play(n, Math.max(400, playing.get(n.dataset.cbemKey) - Date.now())); });
+    // Only refocus if the field was really swapped out (room/view change); re-focusing the same field reopens phone keyboards.
+    if (act && !act.isConnected) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el && document.activeElement !== el) el.focus({ preventScroll: true }); }
     const nl = rail.querySelector('.cb-chat-list');
     if (nl) {
-      if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; } else nl.scrollTop = top;
+      if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; }
+      else { const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = false; }
+      if (!atBottom && anchor && anchor.isConnected && nl.contains(anchor)) nl.scrollTop += anchor.getBoundingClientRect().top - anchorY;
+      else if (!atBottom && nl !== list) nl.scrollTop = top;
       nl.addEventListener('scroll', onScroll, { passive: true });
     }
   }
@@ -550,7 +588,7 @@
     if (open) {
       unread = 0; stopPeek = false; lastId = null;
       paint(); load();
-      if (focus) setTimeout(() => { const x = root.querySelector('#cb-chat-input') || root.querySelector('.cb-chat-x'); if (x) x.focus(); }, 30);
+      if (focus) setTimeout(() => { const touch = matchMedia('(pointer: coarse)').matches; const x = (!touch && root.querySelector('#cb-chat-input')) || root.querySelector('.cb-chat-x'); if (x) x.focus({ preventScroll: true }); }, 30);
     } else { replyTo = null; if (focus) btn.focus(); }
     badge();
     poll();
