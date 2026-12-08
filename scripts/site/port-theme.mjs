@@ -370,6 +370,9 @@ for (const name of Object.keys(SPIN_V2_DEC7)) (PATCHES[name] ||= []).push(...SPI
 // Rewards page Next Unlock line under the XP bar (Dec 6 2026, reach-levels).
 const NEXT_UNLOCK = JSON.parse(readFileSync(join(here, 'patches/next-unlock.json'), 'utf8'));
 for (const name of Object.keys(NEXT_UNLOCK)) (PATCHES[name] ||= []).push(...NEXT_UNLOCK[name]);
+// Next-pack offer after the free Welcome Pack (Trevor, Dec 8 2026): results screen suggests one pack $10 + first bonus covers.
+const NEXT_PACK_DEC8 = JSON.parse(readFileSync(join(here, 'patches/next-pack-dec8.json'), 'utf8'));
+for (const name of Object.keys(NEXT_PACK_DEC8)) (PATCHES[name] ||= []).push(...NEXT_PACK_DEC8[name]);
 
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.

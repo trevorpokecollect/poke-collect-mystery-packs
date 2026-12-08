@@ -828,6 +828,34 @@
           buyBtn.setAttribute('aria-label', 'Buy Cardbits. Plus ' + Number(ft.pct) + ' Percent Bonus Cardbits on Your First Top-Up.');
         } else nudge.innerHTML = '<b>First Pack Guarantee</b> ' + guarantee;
       }
+      // Next pack after the free Welcome Pack (Trevor, Dec 8 2026): one clear offer instead of the general Buy Cardbits
+      // nudge. Shows the suggested pack, its first-purchase price ($10 minimum, the +20% bonus counted) and one button
+      // that runs the normal purchase review (Buy & Open when short). Nothing is charged until the shopper pays there.
+      let offer = null;
+      const fb = !sample && options.firstBuy;
+      if (fb && window.CardbitSiteAuth?.buy) {
+        const ft = acct?.firstTopup, ftLive = ft && (!ft.endsAt || Date.parse(ft.endsAt) > Date.now());
+        const pct = ftLive ? Number(ft.pct) || 0 : 0;
+        const haveBits = Number.isFinite(bal) ? bal : 0;
+        const short = Math.max(0, fb.priceBits - haveBits);
+        let dollars = 10;
+        if (short > 0) { while ((dollars * 100) + Math.floor(dollars * 100 * pct / 100) < short && dollars < 2000) dollars++; }
+        offer = document.createElement('div'); offer.className = 'cbd-offer';
+        offer.innerHTML = '<img class="cbd-offer-pack" alt="" src="' + esc(fb.image) + '">' +
+          '<div class="cbd-offer-copy"><span class="cbd-offer-k">' + (fb.same ? 'Loved It? Open Another' : 'Your Next Pack') + '</span>' +
+          '<b class="cbd-offer-t">' + esc(fb.title) + '</b>' +
+          '<span class="cbd-offer-s">' + (short > 0 ? (pct ? '$' + dollars + ' Gets You ' + fmtBits(dollars * 100 + Math.floor(dollars * 100 * pct / 100)) + ' Cardbits With Your +' + pct + '% First Purchase Bonus. ' : '') : '') +
+          'Covered by the First Pack Guarantee.</span></div>';
+        const ob = document.createElement('button'); ob.type = 'button'; ob.className = 'cbd-btn cbd-primary cbd-offer-btn';
+        ob.innerHTML = short > 0 ? 'Buy &amp; Open <span class="cbd-price">$' + dollars + '</span>' : 'Open It <span class="cbd-price">' + fmtBits(fb.priceBits) + '</span>';
+        ob.setAttribute('aria-label', (short > 0 ? 'Buy and Open ' + fb.title + ' for $' + dollars : 'Open ' + fb.title + ' for ' + fmtBits(fb.priceBits) + ' Cardbits'));
+        on(ob, 'click', () => fb.onBuy());
+        offer.append(ob);
+        nudge = null;
+        buyBtn = null; // the offer is the buy step; no second Buy Cardbits button
+        if (paidBtn && fb.same) paidBtn = null; // same pack: the offer already opens it
+        else if (paidBtn) paidBtn.classList.remove('cbd-primary');
+      }
       if (sample) { if (demoBtn) extra.push(demoBtn); if (paidBtn) extra.push(paidBtn); }
       else if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); if (demoBtn) extra.push(demoBtn); }
       else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
@@ -837,8 +865,10 @@
         const row = document.createElement('div'); row.className = 'cbd-acts cbd-acts-next'; row.append(...extra);
         acts.before(row);
         if (nudge) row.before(nudge);
-        extra[0].focus({ preventScroll: true });
-      } else primary.focus({ preventScroll: true });
+        if (offer) { row.before(offer); offer.querySelector('button').focus({ preventScroll: true }); }
+        else extra[0].focus({ preventScroll: true });
+      } else if (offer) { primary.classList.remove('cbd-primary'); acts.before(offer); offer.querySelector('button').focus({ preventScroll: true }); }
+      else primary.focus({ preventScroll: true });
       // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
       try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); }
       fitSummary(box);
@@ -853,7 +883,7 @@
       rew.before(dock);
       [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew, box.querySelector(':scope > .cbem-bar')].forEach(n => n && dock.append(n));
       const rows = box.querySelectorAll(':scope > .cbd-acts');
-      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); }
+      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); const of = box.querySelector(':scope > .cbd-offer'); if (of) bar.prepend(of); }
       const pulls = box.querySelector('.cbd-pulls');
       const fits = w => {
         box.style.setProperty('--cbd-cw', w + 'px');
