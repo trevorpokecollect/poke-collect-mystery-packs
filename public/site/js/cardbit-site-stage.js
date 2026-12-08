@@ -258,6 +258,28 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (!(st.age < every - 1)) { const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0); st.age = 0; } else st.age++;
     g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, Wd, Ht);
   }
+  /* Phone layers (Dec 8 2026, Trevor: "the banner animations and pack animations are still a bit laggy on mobile").
+     Lite mode still copied each GPU canvas into the page's 2D canvas (sky every 2nd frame, reveal effects every frame),
+     and on Safari each copy waits for the GPU. Now, in lite mode, a caller that passes its 2D canvas as o.layer gets the
+     GPU canvas shown directly behind it (sky) or on top of it in additive blend (reveal effects), so nothing is copied.
+     Skipped sky frames simply keep the last picture on screen. Desktop and Android Chrome keep the copy path. ?fx=full
+     turns lite (and these layers) off. */
+  const PLUS = (() => { try { return CSS.supports('mix-blend-mode', 'plus-lighter'); } catch (e) { return false; } })();
+  const layerStyle = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
+  // The shared sky canvas can only sit in one place; if another canvas drew with it in the last 1/4 s, use the copy path.
+  function layerOk(P, host) { const now = performance.now(); if (P.host && P.host !== host && P.host.isConnected && now - (P.at || 0) < 250) return false; P.host = host; P.at = now; return true; }
+  function mountLayer(cv, host, above) {
+    const par = host.parentNode; if (!par) return false;
+    if (cv.parentNode !== par || (above ? cv.previousSibling !== host : cv.nextSibling !== host)) {
+      if (!cv.dataset.layer) { cv.dataset.layer = '1'; cv.setAttribute('aria-hidden', 'true'); cv.style.cssText = layerStyle + (above ? 'mix-blend-mode:plus-lighter;' : ''); }
+      // A plain (unpositioned) 2D canvas would paint under the absolutely placed layer: lift it.
+      if (!above && getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      par.insertBefore(cv, above ? host.nextSibling : host);
+    }
+    return true;
+  }
+  const unmount = cv => { if (cv.dataset.layer && cv.parentNode) cv.remove(); };
+  const clear2d = g => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); };
   /* Quality governor: if frames keep running slow (under ~25 fps), render both layers at lower resolution.
      Dec 4 2026 fix (Trevor: the opening suddenly looked lower quality): the old governor only ever stepped DOWN, to as low
      as 41%, and kept that for the whole visit, so one busy moment (song loading, animated icons, a toast) left every later
@@ -306,7 +328,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   const mixc = (a, b2, k) => a.map((v, i) => v + (b2[i] - v) * k);
   const nearWhite = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx - mn < .25 ? mixc(c, [.42, .5, .72], .65) : c; }; // near-white (Common) would wash the nebula out: cool silver-blue instead
   /* Draws the nebula + floor into g. st carries smoothing between frames (mood, energy, burst, time); hzY/platY are canvas y. */
-  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560, soft = 0, crisp = false) {
+  function nebula(g, t, Wd, Ht, cx, cy, hzY, platY, target, energy, burst, reduced, st, res = 560, soft = 0, crisp = false, layer = null) {
     const mk = () => program(HEAD + FRAG.nebula, ['uRes', 'uTime', 'uC', 'uMood', 'uE', 'uB', 'uFloor', 'uPlat', 'uSoft'], { premultipliedAlpha: false, antialias: false, powerPreference: 'low-power' });
     // st.own: a second, small canvas on the same page (home Latest Hit tile) gets its own program, so the banner's
     // shared canvas isn't resized back and forth every frame.
@@ -322,7 +344,15 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, 20 + st.time); gl.uniform2f(U.uC, cx / Wd, 1 - cy / Ht);
     gl.uniform3f(U.uMood, st.mood[0], st.mood[1], st.mood[2]); gl.uniform1f(U.uE, st.energy); gl.uniform1f(U.uB, reduced ? 0 : burst);
     gl.uniform1f(U.uFloor, hzY == null ? -1 : 1 - hzY / Ht); gl.uniform1f(U.uPlat, platY == null ? -9 : 1 - platY / Ht); gl.uniform1f(U.uSoft, soft); // null: sky only, no floor or label scrim
-    const every = 2, reuse = /* lite: sky every 2nd frame (banners were every 3rd, ~10 fps on phones; Dec 5 2026) */ LITE && st.cache && st.cache.width === w && st.cache.height === h && st.age < every - 1;
+    const every = 2;
+    if (layer && LITE && layerOk(P, layer) && mountLayer(P.cv, layer, false)) {
+      // Phone layer: the sky shows straight from the GPU canvas behind the 2D canvas, which must stay see-through here.
+      if (st.lw !== w || st.lh !== h || P.drawn !== st || !(st.age < every - 1)) { gl.drawArrays(gl.TRIANGLES, 0, 3); st.age = 0; st.lw = w; st.lh = h; P.drawn = st; } else st.age++;
+      clear2d(g);
+      return true;
+    }
+    unmount(P.cv);
+    const reuse = /* lite: sky every 2nd frame (banners were every 3rd, ~10 fps on phones; Dec 5 2026) */ LITE && st.cache && st.cache.width === w && st.cache.height === h && st.age < every - 1;
     if (!reuse) gl.drawArrays(gl.TRIANGLES, 0, 3); // lite reuse frame: the clock still advances, only the GPU pass is skipped
     cached(g, st, P.cv, Wd, Ht, every);
     return true;
@@ -335,7 +365,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     // Floor camera: the platform stands ON the floor. The horizon sits .2 of the height above it, so the platform's
     // .2 ellipse is true perspective; platform() and the floor rings use the same camera (L.hzY, L.platY, L.k).
     const platY = L.cy + L.ph * .53, hzY = Math.max(Ht * .3, platY - Ht * .2); L.hzY = hzY; L.platY = platY; L.k = .32;
-    return nebula(g, t, Wd, Ht, L.cx, L.cy, hzY, platY, rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor)), Math.max(W.platform, W.beams, W.core.a * .6), bs.burst, S.reduced, bs, 1000, 0, true);
+    return nebula(g, t, Wd, Ht, L.cx, L.cy, hzY, platY, rgb(W.ring.final || (W.core.a > 0 ? W.core.color : o.packColor)), Math.max(W.platform, W.beams, W.core.a * .6), bs.burst, S.reduced, bs, 1000, 0, true, o.layer || null);
   }
   /* Same nebula + floor for other canvases (home page banners). o: {Wd, Ht, cx, cy, platY, ratio, color, energy, burst, reduced, state}.
      ratio is the platform ellipse's height/width, so the floor's perspective matches what the caller draws on it. */
@@ -344,7 +374,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     // floor:false = nebula sky only. floor:'soft' = home banners (Trevor Dec 1): a quiet glass floor under the scene so
     // nothing floats, faint grid near the characters only, no packets, pulse rings or label scrim. res 1600 = crisp sky.
     const sky = o.floor === false, hzY = sky ? null : Math.max(o.Ht * .12, o.platY - o.Ht * (o.ratio || .2));
-    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, sky ? null : o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st, o.res || 560, o.floor === 'soft' ? 1 : 0);
+    return nebula(g, t, o.Wd, o.Ht, o.cx, o.cy, hzY, sky ? null : o.platY, rgb(o.color || '#4057f5'), o.energy || 0, o.burst || 0, !!o.reduced, st, o.res || 560, o.floor === 'soft' ? 1 : 0, false, o.layer || null);
   }
 
 
@@ -370,7 +400,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   function effects(g, t, o) {
     const { Wd, Ht, L, W, S, segs } = o;
     const live = W.core.a > 0 || W.ring.a > 0 || W.beams > 0 || W.waves.length || (W.scanOn && W.scan < 1) || W.raster;
-    if (!live) return true; // nothing to draw: skip the GPU pass entirely
+    const lay = !!(o.layer && LITE && PLUS);
+    if (!live) { if (fx && fx.ok && fx.cv.dataset.layer && fx.dirty) { fx.gl.clearColor(0, 0, 0, 1); fx.gl.clear(fx.gl.COLOR_BUFFER_BIT); fx.dirty = false; } return true; } // nothing to draw: skip the GPU pass entirely (a shown layer is wiped to black, which adds nothing)
     if (fx === undefined) fx = program(FX_FRAG, FX_U, { premultipliedAlpha: true, antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!fx || !fx.ok) return false;
     const { gl, U, cv } = fx;
@@ -386,6 +417,10 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     const r = W.raster; if (r && r.line < 1) { const x = L.cx - L.cw / 2, y = L.cy - L.ch / 2; gl.uniform4f(U.uRast, 1, y + L.ch * r.line, 0, 0); gl.uniform4f(U.uRastR, x, y, L.cw, L.ch); gl.uniform3fv(U.uRastCol, rgb(r.color)); } else gl.uniform4f(U.uRast, 0, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (W.ring.a > 0) { const lw = Math.max(6, R * .085); g.save(); g.globalAlpha = W.ring.a * Math.max(0, 1 - W.ring.shatter * 5) * .8; g.strokeStyle = 'rgba(2,9,13,.85)'; g.lineWidth = lw * 3.4; g.beginPath(); g.arc(L.cx, L.cy, R, 0, Math.PI * 2); g.stroke(); g.restore(); } // dark track under the ring: tier colours stay readable on a bright nebula
+    // Phone layer: the effects canvas (opaque, black = nothing) sits on top of the 2D canvas in additive blend, the same
+    // result as the 'lighter' copy below without copying it.
+    if (lay && mountLayer(cv, o.layer, true)) { fx.dirty = true; return true; }
+    unmount(cv);
     g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, Wd, Ht); g.restore();
     return true;
   }

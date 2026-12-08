@@ -322,3 +322,13 @@ dialog.cbws.has-bg { background:#05080a; }
 .cbws-stage.is-hit { animation:cbwsHit .42s cubic-bezier(.2,.8,.3,1); }
 @keyframes cbwsHit { 0% { transform:translate(0,0) } 15% { transform:translate(-5px,3px) } 30% { transform:translate(5px,-3px) } 50% { transform:translate(-3px,2px) } 70% { transform:translate(2px,-1px) } 100% { transform:none } }
 @media (prefers-reduced-motion:reduce) { .cbws-stage.is-hit { animation:none; } }
+/* Trevor, Dec 8 2026 (phone): "the X on the free spin pack is slightly off the screen" and the page stayed zoomed in after
+   the win. On a full-screen phone window the X sat under the notch / status bar (the site uses viewport-fit=cover), so
+   the window now keeps clear of the phone's safe areas. Quick double taps (Spin, then again while it spins) zoomed the
+   page on iPhone; touch-action:manipulation turns double-tap zoom off inside the window (pinch zoom still works). */
+dialog.cbws { touch-action:manipulation; max-width:100%; }
+@media (max-width:700px) {
+  dialog.cbws { width:100%; padding-top:calc(18px + env(safe-area-inset-top,0px)); padding-bottom:calc(14px + env(safe-area-inset-bottom,0px)); padding-left:calc(14px + env(safe-area-inset-left,0px)); padding-right:calc(14px + env(safe-area-inset-right,0px)); }
+  .cbws-x { top:calc(8px + env(safe-area-inset-top,0px)); right:calc(8px + env(safe-area-inset-right,0px)); }
+  .cbws-kicker { padding:0 44px; }
+}

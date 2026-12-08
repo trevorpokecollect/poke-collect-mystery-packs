@@ -441,6 +441,16 @@
   const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
 
+  // Trevor, Dec 8 2026: after winning the free pack his phone stayed zoomed in and he had to pinch out to re-centre the
+  // site. If the page is zoomed when the window lands or closes, snap it back: iPhone Safari resets to 1x when the
+  // viewport tag briefly caps the zoom, then the cap comes off again so pinch zoom still works.
+  function unzoom() {
+    const vv = window.visualViewport; if (!vv || !(vv.scale > 1.01)) return;
+    const m = document.querySelector('meta[name=viewport]'); if (!m) return;
+    const was = m.getAttribute('content') || 'width=device-width, initial-scale=1, viewport-fit=cover';
+    m.setAttribute('content', was.replace(/,?\s*maximum-scale=[^,]*/i, '') + ', maximum-scale=1');
+    setTimeout(() => { m.setAttribute('content', was); }, 300);
+  }
   function closeSpin(go) {
     if (!spinDlg || spinDlg.dataset.busy === '1') return;
     const d = spinDlg; spinDlg = null;
@@ -452,6 +462,7 @@
     if (d.open) d.close();
     d.remove();
     document.documentElement.classList.remove('cbws-lock');
+    unzoom();
     if (go) window.CardbitStoreContext?.go?.(go);
     else if (d._dirty) window.CardbitStoreContext?.refresh?.();
     else window.CardbitStoreContext?.render?.();
@@ -778,6 +789,7 @@
       d.querySelector('[data-cbws-got]').innerHTML = 'You Got A <b>' + esc(name) + '</b>!';
       btn.textContent = 'Open It'; btn.disabled = false; btn.dataset.cbws = 'open'; btn.focus({ preventScroll: true });
       d.querySelector('.cbws-x').setAttribute('aria-label', 'Open It');
+      unzoom();
     };
     if (still) { d._pos = N * 2 + k; placeReel(d); land(); return; }
     // Phase 2: a long, smooth slow-down from the current speed onto the picked pack (ease-out cubic starts at the

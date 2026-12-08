@@ -1018,7 +1018,7 @@
       const inner = slide.querySelector('.cbh-inner')?.getBoundingClientRect(); const colL = inner?.width ? inner.left - rect.left : 0, colR = inner?.width ? inner.right - rect.left : W;
       const ctx = { first, resized, rect, colL, colR, gpu: false };
       // GPU nebula sky like the pack opening, calm and near full resolution, over a quiet glass floor so nothing floats (Trevor, Dec 1: floor back, subtler). Falls back to the 2D look.
-      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
+      if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, layer: canvas, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
       try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
       first = false; resized = false;
     }
