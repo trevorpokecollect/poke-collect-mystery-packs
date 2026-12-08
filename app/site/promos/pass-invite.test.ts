@@ -11,10 +11,13 @@ const fake = (o: { topups: number; sub?: object | null; payments?: number }) => 
 describe("Pack Pass invite for repeat buyers", () => {
   it("offers the first-month bonus after 2 paid top-ups", async () => {
     const inv = await passInvite(fake({ topups: 2 }), "c1", env);
-    expect(inv).toEqual({ pct: 20, topups: 2, bonus: { plus: 500, pro: 1000, ultimate: 4000 } });
+    expect(inv).toEqual({ pct: 20, topups: 2, need: 2, bonus: { plus: 500, pro: 1000, ultimate: 4000 } });
   });
-  it("skips one-time buyers", async () => {
-    expect(await passInvite(fake({ topups: 1 }), "c1", env)).toBeNull();
+  it("sends one-time buyers the offer for their Cardbits Added screen only (topups 1 of 2)", async () => {
+    expect(await passInvite(fake({ topups: 1 }), "c1", env)).toMatchObject({ topups: 1, need: 2 });
+  });
+  it("skips accounts with no paid top-up", async () => {
+    expect(await passInvite(fake({ topups: 0 }), "c1", env)).toBeNull();
   });
   it("skips live members", async () => {
     const sub = { tier: "plus", status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 86_400_000) };

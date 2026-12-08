@@ -283,7 +283,13 @@ html.cbx-lock{overflow:hidden}
 .cbx-lock-note .cbx-lock-buy{display:inline-block!important;border:0!important;border-radius:999px!important;padding:7px 14px!important;background:#FFB65C!important;color:#17213B!important;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif)!important;cursor:pointer}
 #cardbit-store .cbs-express-wait{display:flex;align-items:center;justify-content:center;gap:10px;min-height:112px;margin:0;border-radius:12px;background:#0d1416;border:1px dashed #2b383c;color:var(--cb-muted,#b6c4c5);font-size:14px}
 #cardbit-store .cbs-express-wait[hidden]{display:none}
-/* Pack Pass invite bar for repeat buyers (Dec 7 2026): same slim bar, cobalt instead of apricot. */
-#cardbit-store .cbx-passbar{background:linear-gradient(90deg,#16204a,#26338f 50%,#16204a);border-bottom-color:rgba(64,87,245,.6)}
-#cardbit-store .cbx-passbar a.cbx-topbar-buy{text-decoration:none;display:inline-block}
-#cardbit-store .cbx-passbar a.cbx-topbar-buy:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* Pack Pass invite for repeat buyers (Dec 7 2026): one quiet line in the Buy window, one card on Cardbits Added. */
+#cardbit-store .cbx-passline{margin:10px 0 0;font-size:13px;line-height:1.4;color:#b9c7cb;text-align:center}
+#cardbit-store .cbx-passline a{color:var(--cb-accent,#00e6e1);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+#cardbit-store .cbx-passcard{display:grid;gap:4px;margin:14px 0 4px;padding:14px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--cb-accent,#00e6e1) 35%,transparent);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 6%,transparent);color:#e8f1f2;text-decoration:none;text-align:left}
+#cardbit-store .cbx-passcard:hover,#cardbit-store .cbx-passcard:focus-visible{border-color:var(--cb-accent,#00e6e1);background:color-mix(in srgb,var(--cb-accent,#00e6e1) 10%,transparent)}
+#cardbit-store .cbx-passcard:focus-visible{outline:2px solid var(--cb-accent,#00e6e1);outline-offset:2px}
+#cardbit-store .cbx-passcard-k{font:800 11px/1 var(--cb-display,'Cardbit Outfit',sans-serif);letter-spacing:.08em;text-transform:uppercase;color:#FFB65C}
+#cardbit-store .cbx-passcard b{font:800 16px/1.25 var(--cb-display,'Cardbit Outfit',sans-serif)}
+#cardbit-store .cbx-passcard-t{font-size:13px;line-height:1.4;color:#b9c7cb}
+#cardbit-store .cbx-passcard-cta{justify-self:start;margin-top:6px;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-accent,#00e6e1)}

@@ -278,6 +278,14 @@
   const unlockNow = () => { const a = liveAcct(); if (!a?.topupLock && !a?.firstTopup) return { signup: 0, sell: 0 };
     const f = a.firstTopup; return { signup: Math.max(0, Number(f?.signupBits) || 0), sell: Math.max(0, Number(f ? f.sellBackBits : a.topupLock?.sellBackBits) || 0) }; };
   const liveAcct = () => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } };
+  // Pack Pass invite for repeat buyers (Trevor, Dec 7 2026: no site-wide bar; show it where they top up).
+  // state.account.passInvite comes only for accounts with no Pack Pass ever paid; `after` = the Cardbits Added screen,
+  // where the top-up that just landed counts toward `need`.
+  const passInvite = (after = false) => { try { const v = window.CardbitStoreContext?.state?.()?.account?.passInvite; return v && (Number(v.topups) + (after ? 1 : 0)) >= Number(v.need || 2) ? v : null; } catch { return null; } };
+  const passLine = () => { const v = passInvite(); return v ? '<p class="cbx-passline">Top Up Often? <a href="/pass?from=buy-window">Pack Pass</a> Adds Cardbits Every Month, With +' + Number(v.pct) + '% on Your First Month.</p>' : ''; };
+  const passCard = () => { const v = passInvite(true); if (!v) return ''; const b = v.bonus || {};
+    return '<a class="cbx-passcard" href="/pass?from=topup-done"><span class="cbx-passcard-k">Pack Pass</span><b>Get Cardbits Every Month, +' + Number(v.pct) + '% on Month 1</b>' +
+      '<span class="cbx-passcard-t">Plus +' + num(b.plus || 0) + ' · Pro +' + num(b.pro || 0) + ' · Ultimate +' + num(b.ultimate || 0) + ' Bonus Cardbits on Your First Month. Cancel Any Time.</span><span class="cbx-passcard-cta">See Plans</span></a>'; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
@@ -322,7 +330,7 @@
       '<p class="cbs-opens" data-cbs-opens></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
 firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
-      '<div class="cbs-promo" data-cbs-promo></div>' +
+      '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
       '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
       '<button type="button" class="cbs-other-chip" data-cbx="keypad" aria-expanded="false">Other</button></div>' +
@@ -639,7 +647,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       if (window.CardbitUnlocked?.takeOver?.()) { close(); return; }
       open('Cardbits Added',
         head('All Set', num(last.bits) + ' Cardbits Added', 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
-        '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' +
+        '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' + passCard() +
         '<p class="cbx-fine">A Receipt Is on Its Way to Your Email. <a href="/cardbits">Balance History</a></p>', 'cbx-buy cbx-done');
       return;
     }
@@ -716,7 +724,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '<div><label for="cbx-zip">Billing ZIP</label><input id="cbx-zip" name="zip" inputmode="numeric" autocomplete="billing postal-code" pattern="[0-9]{5}" maxlength="5" required value="' + esc(billing.zip || '') + '"></div></div>' +
       '<div><label for="cbx-promo">Promo Code <small>(Optional)</small></label><input id="cbx-promo" name="promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(savedPromo()) + '"></div>' +
       errorLine + '<button type="submit" class="cb-primary cbx-wide">' + LOCK + '<span>' + (pack ? 'Continue to Payment' : 'Continue to Payment') + '</span></button></form>' +
-      '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a> · <a href="/gift-cards">Give a Gift Card</a></p>',
+      (pack ? '' : passLine()) + '<p class="cbx-fine">$1 Buys 100 Cardbits. Pay Securely by Card. Cardbits Purchases Are Final Sale. Not Available in HI, ID, NV, UT or WA. <a href="/cardbits">Balance History</a> · <a href="/gift-cards">Give a Gift Card</a></p>',
       'cbx-buy');
     updateTotal();
   }
@@ -962,38 +970,6 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     bar.dataset.sig = sig; bar.innerHTML = html;
     root.prepend(bar);
   }
-  // ---------- Pack Pass invite bar for repeat buyers (Trevor, Dec 7 2026) ----------
-  // "Push Pack Pass to anyone who has bought twice, lead with the +20% first month." The server sends
-  // state.account.passInvite only for accounts with 2+ paid top-ups, no Pack Pass, and the first-month bonus
-  // still available. Never shown with the First Top-Up bar or on /pass. The X hides it for 7 days.
-  const PASSBAR_HIDE = 'cardbit:pass-invite-hidden-until';
-  const passBarHidden = () => { try { return Number(localStorage.getItem(PASSBAR_HIDE)) > Date.now(); } catch { return false; } };
-  function passBar() {
-    const root = document.getElementById('cardbit-store');
-    if (!root) return;
-    const inv = liveAccount()?.passInvite, old = root.querySelector('[data-cbx-passbar]');
-    const onPass = /^\/pass(\/|$)/.test(location.pathname);
-    if (!inv || firstTopup() || signedIn() === false || onPass || passBarHidden() || root.querySelector('[data-cbx-topbar]')) {
-      if (old) { old.remove(); document.documentElement.classList.remove('cbx-has-topbar'); }
-      return;
-    }
-    const pct = Number(inv.pct) || 0, plus = Number(inv.bonus?.plus) || 0;
-    const html = '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Pack Pass: +' + pct + '% Bonus Cardbits on Your First Month</b>' + (plus ? ', +' + num(plus) + ' on Plus' : '') + '</span>' +
-      '<span class="cbx-topbar-short"><b>Pack Pass: +' + pct + '% First Month</b></span></p>' +
-      '<a class="cbx-topbar-buy" href="/pass?from=invite-bar">See Plans</a>' +
-      '<button type="button" class="cbx-topbar-x" data-cbx-passbar-x aria-label="Hide for a Week">×</button>';
-    document.documentElement.classList.add('cbx-has-topbar');
-    if (old) { if (old.innerHTML !== html) old.innerHTML = html; if (root.firstElementChild !== old) root.prepend(old); return; }
-    const bar = document.createElement('div');
-    bar.className = 'cbx-topbar cbx-passbar'; bar.setAttribute('data-cbx-passbar', ''); bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Pack Pass Offer');
-    bar.innerHTML = html;
-    root.prepend(bar);
-  }
-  document.addEventListener('click', e => {
-    if (!e.target.closest?.('[data-cbx-passbar-x]')) return;
-    try { localStorage.setItem(PASSBAR_HIDE, String(Date.now() + 7 * 86_400_000)); } catch {}
-    passBar();
-  });
   // Rewards page: one note above Check-In and the Daily Spins while the account is locked (the server refuses both).
   function rewardsLockNote() {
     const grid = document.querySelector('[data-rw-spins]');
@@ -1006,7 +982,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Those Rewards Are Ready to Claim After You Top Up. Daily and Weekly Missions Can Be Claimed Any Time.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button>';
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
-  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); passBar(); rewardsLockNote(); }));
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
   document.addEventListener('click', e => {
     if (!e.target.closest?.('[data-cbx-topbar-x]')) return;
