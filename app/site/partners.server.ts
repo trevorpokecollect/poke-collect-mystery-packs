@@ -1,14 +1,14 @@
 /**
- * cardbit.com/partners (Trevor, Dec 4 2026): Cardbit's partners page. Poke-Collect (our host and sister store: shop +
- * buylist) and Whatnot (Poke-Collect's $25 invite credit, Poke-Collect's own live shows and the sellers Poke-Collect
- * trusts). The Whatnot half follows Poke-Collect's own page (poke-collect.com/pages/trusted-sellers). Cardbit itself
+ * cardbit.com/partners (Trevor, Dec 4 2026): Cardbit's partners page. Poke-Collect (our sister store: its sealed
+ * shelf first, then shop + buylist) and Whatnot (Poke-Collect's $25 invite credit, Poke-Collect's Whatnot Marketplace
+ * and the streamers Poke-Collect trusts). Dec 8 2026 (Trevor): "promote the sealed products more"; Poke-Collect no longer
+ * streams on Whatnot, so no copy mentions Poke-Collect live shows (it's still an affiliate with a Buy It Now marketplace). The Whatnot half follows Poke-Collect's own page (poke-collect.com/pages/trusted-sellers). Cardbit itself
  * does not stream or sell on Whatnot, so every Whatnot line is framed as Poke-Collect's.
  *
  * Read-only toward Poke-Collect: plain outbound links only. Seller pictures load from Whatnot's own image host (not
  * Poke-Collect's), with initials when one fails. Seller stats are a snapshot of Poke-Collect's page on Dec 4 2026.
  */
 import { STYLES, assetUrl } from "./shell.server";
-import { fastUrl } from "./fast-assets";
 import { page, siteFooter, siteHeader, walletScript } from "./pages.server";
 import { PC_EMBLEM } from "./waitlist/links.server";
 import { WHATNOT_BONUS_BITS, whatnotBonusOn } from "./promos/whatnot-bonus.server";
@@ -16,7 +16,18 @@ import { WHATNOT_BONUS_BITS, whatnotBonusOn } from "./promos/whatnot-bonus.serve
 /** Poke-Collect's Whatnot invite link (same one as the site footer's "Get $25 Credit" button). */
 export const WHATNOT_INVITE = "https://whatnot.com/invite/pokecollectcards";
 const PC_UTM = "utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=partners";
-const PC_SHOP = `https://poke-collect.com/?${PC_UTM}`;
+const pcUrl = (path: string) => `https://poke-collect.com${path}?${PC_UTM}`;
+const PC_SHOP = pcUrl("/");
+const PC_SEALED = pcUrl("/collections/pokemon-sealed-products");
+/** Poke-Collect's sealed collections (its Sealed menu, checked Dec 8 2026). */
+const SHELF: [title: string, sub: string, path: string][] = [
+  ["Booster Boxes", "Rip a Full Box at Home", "/collections/booster-boxes"],
+  ["Booster Packs", "Loose Packs From Current Sets", "/collections/booster-packs"],
+  ["Collections", "Elite Trainer Boxes, Tins and Boxed Sets", "/collections/collections"],
+  ["Japanese Sealed", "Japanese Boxes and Packs", "/collections/japanese-sealed-product"],
+  ["Pre-Orders", "Lock In the Next Set Before It Sells Out", "/collections/pokemon-pre-order"],
+  ["New Arrivals", "The Newest Sealed, Just Landed", "/collections/new-arrivals"],
+];
 const PC_BUYLIST = `https://poke-collect.com/apps/buylist?${PC_UTM}`;
 const NEW_TAB = ' target="_blank" rel="noopener"';
 
@@ -59,7 +70,7 @@ const CSS = `
 #cardbit-store .cbpt p{margin:0}
 .cbpt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #cardbit-store .cbpt-hero{display:grid;grid-template-columns:auto 1fr;gap:clamp(18px,3vw,40px);align-items:center;margin-bottom:clamp(28px,4vw,44px)}
-#cardbit-store .cbpt-hero img{width:clamp(110px,16vw,190px);height:auto;filter:drop-shadow(0 18px 30px rgba(0,230,225,.28))}
+#cardbit-store .cbpt-hero img{width:clamp(130px,18vw,220px);height:auto;filter:drop-shadow(0 18px 30px rgba(0,230,225,.28))}
 #cardbit-store .cbpt-hero h1{font-size:clamp(32px,4.6vw,54px);line-height:1.02;margin:10px 0 12px;text-wrap:balance}
 #cardbit-store .cbpt-hero h1 em{font-style:normal;color:var(--cy)}
 #cardbit-store .cbpt-lede{font-size:clamp(15px,1.3vw,18px);line-height:1.5;color:#c8d4d5;max-width:60ch}
@@ -97,6 +108,16 @@ const CSS = `
 #cardbit-store .cbpt-pc .cbpt-go{flex:none;color:var(--pc);transition:transform .15s ease}
 #cardbit-store .cbpt-pc .is-red .cbpt-go{color:#fff}
 #cardbit-store .cbpt-pc a:hover .cbpt-go{transform:translateX(3px)}
+/* Sealed shelf (Dec 8 2026): Poke-Collect's sealed collections as tiles. */
+#cardbit-store .cbpt-shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;list-style:none;margin:0 0 14px;padding:0}
+#cardbit-store .cbpt-shelf a{height:100%;display:flex;align-items:center;gap:12px;padding:16px 18px;border-radius:16px;text-decoration:none;color:#fff;background:#12161d;border:1px solid var(--line);transition:transform .15s ease,border-color .15s ease,background .15s ease}
+#cardbit-store .cbpt-shelf a:hover{background:#171c24;border-color:rgba(226,47,57,.6)}
+#cardbit-store .cbpt-shelf a:active{transform:scale(.985)}
+#cardbit-store .cbpt-shelf .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#cardbit-store .cbpt-shelf .t{font:800 18px/1.15 var(--cb-display,'Cardbit Outfit',sans-serif)}
+#cardbit-store .cbpt-shelf .s{font-size:14px;line-height:1.35;color:#a6afba}
+#cardbit-store .cbpt-shelf .cbpt-go{flex:none;color:var(--pc);transition:transform .15s ease}
+#cardbit-store .cbpt-shelf a:hover .cbpt-go{transform:translateX(3px)}
 #cardbit-store .cbpt-hosted{margin-top:14px!important;font-size:14px;color:#8fa2a5}
 /* Whatnot */
 #cardbit-store .cbpt-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
@@ -145,13 +166,14 @@ const CSS = `
 @media (max-width:640px){#cardbit-store .cbpt-bonus{grid-template-columns:1fr;text-align:center}#cardbit-store .cbpt-bonus .cbpt-btn{width:100%}}
 @media (max-width:860px){
   #cardbit-store .cbpt-sellers,#cardbit-store .cbpt-steps{grid-template-columns:1fr}
+  #cardbit-store .cbpt-shelf{grid-template-columns:1fr 1fr}
 }
 @media (max-width:640px){
   #cardbit-store .cbpt-hero{grid-template-columns:1fr;text-align:center;justify-items:center}
-  #cardbit-store .cbpt-hero img{width:120px}
+  #cardbit-store .cbpt-hero img{width:150px}
   #cardbit-store .cbpt-jump,#cardbit-store .cbpt-cta{justify-content:center}
   #cardbit-store .cbpt-jump .cbpt-btn,#cardbit-store .cbpt-cta .cbpt-btn{flex:1 1 100%}
-  #cardbit-store .cbpt-pc{grid-template-columns:1fr}
+  #cardbit-store .cbpt-pc,#cardbit-store .cbpt-shelf{grid-template-columns:1fr}
   #cardbit-store .cbpt-pcwn{grid-template-columns:auto 1fr}
   #cardbit-store .cbpt-pcwn .cbpt-btn{grid-column:1/-1;width:100%}
   #cardbit-store .cbpt-final .cbpt-btn{width:100%}
@@ -166,33 +188,36 @@ export function partnersPage(): string {
   const bonus = whatnotBonusOn()
     ? `<div class="cbpt-bonus" id="whatnot-bonus"><p class="amt">+${WHATNOT_BONUS_BITS.toLocaleString("en-US")}<small>Bonus Cardbits</small></p><div><h3>Whatnot Welcome Bonus</h3><p>Use your $25 credit on any purchase from Poke-Collect's Whatnot Shop, then send us your Whatnot username and order number. We'll add ${WHATNOT_BONUS_BITS.toLocaleString("en-US")} Bonus Cardbits to your Cardbit account.</p></div><a class="cbpt-btn cbpt-btn--ap" href="/whatnot-bonus">Claim Your Bonus</a></div>`
     : "";
+  const OPENS = sr("opens poke-collect.com in a new tab");
+  const shelf = SHELF.map(([t, s, path]) => `<li><a href="${pcUrl(path)}"${NEW_TAB}><span class="tx"><span class="t">${t}</span><span class="s">${s}${OPENS}</span></span>${go}</a></li>`).join("");
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader("partners")}
 <style>${CSS}</style>
 <main id="cbp-main" class="cbpt" tabindex="-1">
   <section class="cbpt-hero" aria-labelledby="cbpt-h1">
-    <img src="${fastUrl("latch-cheer.webp")}" alt="" width="190" height="201">
+    <img src="${assetUrl("cardbit-latch-share-cheer.webp")}" alt="" width="220" height="215">
     <div>
       <p class="cbpt-kick">Cardbit Partners</p>
       <h1 id="cbpt-h1">More Ways to <em>Collect</em></h1>
-      <p class="cbpt-lede">Cardbit is hosted by Poke-Collect, our sister store in Madison, Alabama. Shop its singles and sealed, sell the cards you already own, or catch Poke-Collect's live Whatnot shows with $25 to spend.</p>
-      <div class="cbpt-jump"><a class="cbpt-btn cbpt-btn--pc" href="#poke-collect">Shop and Sell at Poke-Collect</a><a class="cbpt-btn cbpt-btn--ap" href="#whatnot">${gift}Get $25 on Whatnot</a></div>
+      <p class="cbpt-lede">Love ripping packs? Poke-Collect, our sister store in Madison, Alabama, keeps its shelves stocked with sealed Pokémon: booster boxes, Elite Trainer Boxes, Japanese sealed and pre-orders for the next set. Grab a box to open at home, sell the cards you already own, or get $25 to spend on Whatnot.</p>
+      <div class="cbpt-jump"><a class="cbpt-btn cbpt-btn--pc" href="${PC_SEALED}"${NEW_TAB}>Shop Sealed at Poke-Collect${OPENS}</a><a class="cbpt-btn cbpt-btn--ap" href="#whatnot">${gift}Get $25 on Whatnot</a></div>
     </div>
   </section>
 
   <section class="cbpt-sec" id="poke-collect" aria-labelledby="cbpt-pc-h">
-    <header><p class="cbpt-kick cbpt-kick--pc">Our Sister Store</p><h2 id="cbpt-pc-h">Poke-Collect</h2>
-      <p>The Madison, Alabama card shop behind Cardbit. Buy singles and sealed product, or sell your cards to Poke-Collect's buylist for cash or store credit.</p></header>
+    <header><p class="cbpt-kick cbpt-kick--pc">Our Sister Store</p><h2 id="cbpt-pc-h">Sealed Pokémon From Poke-Collect</h2>
+      <p>Poke-Collect is the Madison, Alabama card shop behind Cardbit, with new releases, Japanese sealed and pre-orders shipped straight to your door. Pick a shelf to start.</p></header>
+    <ul class="cbpt-shelf">${shelf}</ul>
     <ul class="cbpt-pc">
-      <li><a href="${PC_SHOP}"${NEW_TAB}><span class="ic">${PC_EMBLEM}</span><span class="tx"><span class="t">Shop Poke-Collect</span><span class="s">Singles, Sealed, Japanese and Plush${sr("opens poke-collect.com in a new tab")}</span></span>${go}</a></li>
-      <li><a class="is-red" href="${PC_BUYLIST}"${NEW_TAB}><span class="ic">${PC_EMBLEM}</span><span class="tx"><span class="t">Sell Your Cards</span><span class="s">Poke-Collect Buylist. Cash or Credit${sr("opens poke-collect.com in a new tab")}</span></span>${go}</a></li>
+      <li><a href="${PC_SHOP}"${NEW_TAB}><span class="ic">${PC_EMBLEM}</span><span class="tx"><span class="t">Shop Poke-Collect</span><span class="s">Singles, Graded Cards, Plush and Supplies${OPENS}</span></span>${go}</a></li>
+      <li><a class="is-red" href="${PC_BUYLIST}"${NEW_TAB}><span class="ic">${PC_EMBLEM}</span><span class="tx"><span class="t">Sell Your Cards</span><span class="s">Poke-Collect Buylist. Cash or Credit${OPENS}</span></span>${go}</a></li>
     </ul>
-    <p class="cbpt-hosted">Cardbit is Hosted by Poke-Collect. New to Cardbit? <a class="cb-textlink" href="/help">See How It Works</a></p>
+    <p class="cbpt-hosted">New to Cardbit? <a class="cb-textlink" href="/help">See How It Works</a></p>
   </section>
 
   <section class="cbpt-sec" id="whatnot" aria-labelledby="cbpt-wn-h">
     <header><p class="cbpt-kick cbpt-kick--wn">${wn}Whatnot Trusted Sellers</p>
       <h2 id="cbpt-wn-h">Spend Your <em>$25 Whatnot Credit</em> With Sellers Poke-Collect Trusts</h2>
-      <p>New to Whatnot? Sign up with Poke-Collect's link and get $25 to spend on live shows and Buy It Now deals. Then catch Poke-Collect's own live shows, or shop the hand-picked sellers below.</p>
+      <p>New to Whatnot? Sign up with Poke-Collect's link and get $25 to spend. Use it on Poke-Collect's Whatnot Marketplace, or in live shows from the hand-picked streamers below.</p>
       <div class="cbpt-cta"><a class="cbpt-btn cbpt-btn--ap" href="${WHATNOT_INVITE}"${NEW_TAB}>${gift}Claim Your $25 Credit${sr("opens whatnot.com in a new tab")}</a><a class="cbpt-btn" href="#trusted-sellers">See Trusted Sellers</a></div>
       <p class="cbpt-fine">For new Whatnot buyers. Credit is added after you sign up with the link.</p>
     </header>
@@ -203,9 +228,9 @@ export function partnersPage(): string {
     </ol>
 ${bonus}
 
-    <h3 class="cbpt-sub">Watch Poke-Collect Live on Whatnot</h3>
-    <p class="cbpt-subp">Sealed Pokémon and card supplies from Poke-Collect's Madison, Alabama store. Cardbit itself doesn't stream on Whatnot.</p>
-    <a class="cbpt-pcwn" href="https://www.whatnot.com/user/${pc.handle}"${NEW_TAB}>${avatar(pc)}<div><h3>${pc.name}</h3><p class="cbpt-handle">@${pc.handle}</p>${stats(pc)}</div><span class="cbpt-btn cbpt-btn--pc">Visit Poke-Collect's Shop ${ext}</span>${tags(pc.tags)}${sr("opens whatnot.com in a new tab")}</a>
+    <h3 class="cbpt-sub">Shop Poke-Collect's Whatnot Marketplace</h3>
+    <p class="cbpt-subp">Sealed Pokémon and card supplies from Poke-Collect's Madison, Alabama store, ready to Buy It Now on Whatnot.</p>
+    <a class="cbpt-pcwn" href="https://www.whatnot.com/user/${pc.handle}"${NEW_TAB}>${avatar(pc)}<div><h3>${pc.name}</h3><p class="cbpt-handle">@${pc.handle}</p>${stats(pc)}</div><span class="cbpt-btn cbpt-btn--pc">Shop the Marketplace ${ext}</span>${tags(pc.tags)}${sr("opens whatnot.com in a new tab")}</a>
 
     <h3 class="cbpt-sub" id="trusted-sellers">Poke-Collect's Trusted Sellers</h3>
     <p class="cbpt-subp">Independent Whatnot shops Poke-Collect personally trusts for fair breaks, fast shipping and real product.</p>
@@ -220,9 +245,9 @@ ${bonus}
     </ul></div>
 
     <div class="cbpt-final"><h2>Ready to Grab Your $25?</h2><a class="cbpt-btn cbpt-btn--ap" href="${WHATNOT_INVITE}"${NEW_TAB}>${gift}Claim Your $25 Credit${sr("opens whatnot.com in a new tab")}</a></div>
-    <p class="cbpt-disc">Cardbit and Poke-Collect are not affiliated with or endorsed by Whatnot. Cardbit doesn't sell or stream on Whatnot; the shows above are run by Poke-Collect and independent sellers. Poke-Collect may receive Whatnot credit when you sign up with its link. Credit amount and terms are set by Whatnot and can change. Seller ratings and sales counts were last checked December 4, 2026.</p>
+    <p class="cbpt-disc">Cardbit and Poke-Collect are not affiliated with or endorsed by Whatnot. Cardbit doesn't sell or stream on Whatnot; live shows are run by the independent sellers above, and Poke-Collect sells on Whatnot through Buy It Now listings. Poke-Collect may receive Whatnot credit when you sign up with its link. Credit amount and terms are set by Whatnot and can change. Seller ratings and sales counts were last checked December 4, 2026.</p>
   </section>
 </main>
 ${siteFooter()}</div>${walletScript}`;
-  return page("Partners", "Cardbit's partners: shop and sell at Poke-Collect, our sister store, and get $25 to spend on Poke-Collect's live Whatnot shows.", body, STYLES, "/partners");
+  return page("Partners", "Shop sealed Pokémon at Poke-Collect, Cardbit's sister store: booster boxes, Elite Trainer Boxes, Japanese sealed and pre-orders. Plus $25 to spend on Whatnot.", body, STYLES, "/partners");
 }

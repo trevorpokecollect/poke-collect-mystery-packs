@@ -21,6 +21,14 @@ describe("Partners page (Dec 4 2026)", () => {
     expect(html).not.toMatch(/Cardbit on Whatnot|Cardbit's Whatnot/);
     expect(html).not.toContain("poke-collect.com/cdn");
   });
+  it("leads with Poke-Collect's sealed shelf and never mentions Poke-Collect live shows (Dec 8 2026)", () => {
+    expect(html).toContain("https://poke-collect.com/collections/pokemon-sealed-products?utm_source=cardbit");
+    for (const path of ["booster-boxes", "booster-packs", "collections", "japanese-sealed-product", "pokemon-pre-order", "new-arrivals"])
+      expect(html).toContain(`https://poke-collect.com/collections/${path}?utm_source=cardbit`);
+    expect(html).toContain("Poke-Collect's Whatnot Marketplace");
+    expect(html).not.toMatch(/Poke-Collect's (own )?live|Watch Poke-Collect Live|catch Poke-Collect/i);
+    expect(html).toContain("cardbit-latch-share-cheer.webp");
+  });
   it("is in the desktop header, the footer, the phone account menu and the sitemap", () => {
     expect(siteHeader()).toContain('href="/partners"');
     expect(siteHeader("partners")).toContain('href="/partners" aria-current="page"');
