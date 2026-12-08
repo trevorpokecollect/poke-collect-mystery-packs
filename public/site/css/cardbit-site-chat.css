@@ -91,9 +91,9 @@ html.cb-chat-open .cb-chat-btn{display:none}
 /* Pull of the Week pinned above Everyone (Dec 7 2026) */
 .cb-chat-potw{flex:none;position:relative;display:flex;align-items:stretch;margin:8px 0 6px;border-radius:12px;border:1px solid #ffb65c88;background:radial-gradient(130% 160% at 100% 40%,#4a3413 0%,#231b10 45%,#111c1f 85%);box-shadow:inset 0 1px 0 #ffd79a22,0 6px 16px #0006;color:#f4f7f7;text-decoration:none}
 .cb-chat-potw:hover,.cb-chat-potw:focus-within{border-color:#ffb65c}
-.cb-chat-potw-link{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 6px 8px 10px;color:inherit;text-decoration:none;border-radius:12px 0 0 12px}
+.cb-chat-potw-link{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 10px 8px;color:inherit;text-decoration:none;border-radius:12px}
 .cb-chat-potw-link:focus-visible,.cb-chat-potw-hide:focus-visible{outline:2px solid #2EE6F0;outline-offset:-2px}
-.cb-chat-potw-hide{flex:none;align-self:flex-start;margin:4px 4px 0 0;padding:3px 6px;border:0;border-radius:6px;background:none;font:700 .68rem "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb0b3;cursor:pointer}
+.cb-chat-potw-hide{position:absolute;top:3px;right:4px;padding:2px 6px;border:0;border-radius:6px;background:none;font:700 .66rem "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb0b3;cursor:pointer}
 .cb-chat-potw-hide:hover{color:#f4f7f7;background:#ffffff14}
 .cb-chat-potw-cards{flex:none;display:flex}
 .cb-chat-potw-cards img{display:block;width:30px;height:42px;object-fit:cover;border-radius:3px;border:1px solid #ffd79a;box-shadow:0 3px 8px #0009}
@@ -101,12 +101,12 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-potw-cards img:nth-child(1){transform:rotate(-6deg)}
 .cb-chat-potw-cards img:nth-child(3){transform:rotate(6deg)}
 .cb-chat-potw-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.cb-chat-potw-k{display:flex;align-items:center;gap:5px;font:800 .68rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#ffb65c}
+.cb-chat-potw-k{display:flex;white-space:nowrap;align-items:center;gap:5px;font:800 .68rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#ffb65c}
 .cb-chat-potw-k img{width:16px;height:16px;flex:none;object-fit:contain;filter:drop-shadow(0 0 5px #ffb65c88)}
 .cb-chat-potw-n{font:800 .86rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb-chat-potw-s{font-size:.74rem;color:#b9c6c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb-chat-potw-s b{color:#f4f7f7}
-.cb-chat-potw-go{flex:none;padding:6px 12px;border-radius:9px;background:#16262a;border:1px solid #2EE6F055;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#7fe6f2}
+.cb-chat-potw-go{flex:none;margin-top:12px;padding:6px 12px;border-radius:9px;background:#16262a;border:1px solid #2EE6F055;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#7fe6f2}
 .cb-chat-potw-link:hover .cb-chat-potw-go{border-color:#2EE6F0}
 .cb-chat-list{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:8px 0;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2a3b40 transparent}
 .cb-chat-msg{position:relative;padding:8px 10px;border-radius:12px;background:var(--ch-card);border:1px solid #1d2c30}
