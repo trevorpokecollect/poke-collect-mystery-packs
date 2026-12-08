@@ -186,6 +186,9 @@ describe("link previews and reveal rewards", () => {
     expect(spin).toContain("if (tier.result) { const p = c.resultPrize(tier.result); stage.showSaved(p);"); // View Spin: no new award
     expect(spin).toContain("if (!tier || tier.result || spinning || c.busy()) return;");
     expect(spin).toContain("reducedMotion()");
+    expect(spin).toContain("const SPIN_BASE_GAIN = .38;"); // Dec 8 2026: spin sounds about 8 dB quieter
+    expect(spin).toContain("master.connect(comp).connect(out).connect(ac.destination);"); // cut applied after the compressor
+    expect(spin).toContain("localStorage.getItem('cardbit.volume.v1')"); // follows the opening Volume slider
     for (const n of ["tick", "air", "riser", "land", "win", "win-card"]) expect(existsSync(new URL(`../../public/site/audio/spin/${n}.mp3`, import.meta.url))).toBe(true);
     const rewards = readFileSync(new URL("../../public/site/assets/cardbit-rewards.js", import.meta.url), "utf8");
     expect(rewards).toContain("if (window.CardbitSpin?.modal) { spin2 = spin2 || window.CardbitSpin.modal(spin2Ctx()); spin2.open(id); return; }");
