@@ -171,6 +171,13 @@ export async function votePotw(db: PrismaClient, voterId: string, copyId: string
   return potwView(db, voterId, at);
 }
 
+/** The open vote's week key if this collector has already voted in it (chat hides its pinned card), else null. */
+export async function votedThisWeek(db: PrismaClient, customerId: string, at = new Date()): Promise<string | null> {
+  const key = pullWeek(at, 1).key;
+  const v = await db.sitePlayEvent.findFirst({ where: { customerId, kind: POTW_VOTE, detail: { path: ["week"], equals: key } }, select: { id: true } });
+  return v ? key : null;
+}
+
 /** When the Pull of the Week Ring ends for this collector, if they won the vote that closed most recently. */
 export async function potwRingFor(db: PrismaClient, customerId: string, at = new Date()): Promise<Date | null> {
   const w = await winnerOf(db, pullWeek(at, 2), at);
