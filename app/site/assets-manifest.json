@@ -150,7 +150,7 @@
  "cardbit-sfx-card.wav": "90cd0dffe2",
  "cardbit-sfx-foil.wav": "b1653fc2c7",
  "cardbit-sfx-settle.wav": "ed27bd515b",
- "cardbit-share-pull.js": "7ad24a530a",
+ "cardbit-share-pull.js": "f355344312",
  "cardbit-showroom.webp": "7f16c565a1",
  "cardbit-sparks.svg": "4441358165",
  "cardbit-spin-basic-happy.svg": "f780721fc9",
@@ -200,5 +200,7 @@
  "cardbit-icon-noctix.svg": "223f08b55c",
  "cardbit-icon-mindloop.svg": "56ead0b053",
  "cardbit-icon-latch-shadow.webp": "21d639dd64",
- "cardbit-icon-latch-mythic.webp": "399f645fe7"
+ "cardbit-icon-latch-mythic.webp": "399f645fe7",
+ "cardbit-latch-share-cheer.webp": "d5a7ea5bc3",
+ "cardbit-latch-share-present.webp": "9119b4840b"
 }

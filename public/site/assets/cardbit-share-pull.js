@@ -20,7 +20,9 @@
   const RANK = ['common','uncommon','rare','epic','legendary'];
   const tierOf = c => TIER[String(c.tier||'').toLowerCase()] || null;
   const rankOf = c => { const k=String(c.tier||'').toLowerCase(); return k==='master'?4:RANK.indexOf(k); };
-  const FONT = "'Cardbit Outfit','Outfit',system-ui,sans-serif", BODY = "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif";
+  /* SITE Dec 7 2026: the site's own fonts (Trevor: match the site's theme, fonts and text colours). */
+  const FONT = "'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif", BODY = "'Cardbit Atkinson','Cardbit Atkinson Fallback',system-ui,sans-serif";
+  const fontsReady = () => Promise.race([Promise.all(["800 40px 'Cardbit Outfit'","700 30px 'Cardbit Atkinson'","400 30px 'Cardbit Atkinson'"].map(f => document.fonts?.load?.(f) || null)).catch(() => null), new Promise(r => setTimeout(r, 2500))]);
   function poster({edition, cards, faces, wrap, logo, latch, emblem, index, ref, mode}) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
@@ -52,33 +54,35 @@
     }
     /* SITE Dec 7 2026 (Trevor): two looks, both clearly cardbit. "With My Bonus Code" adds a big panel with the
        collector's invite code ("Use Code XXXX" for the friend bonus); "Just My Pull" has no offer on it. */
-    const NAVY='#0c142b',COBALT='#4057f5',APRICOT='#ffb65c',IVORY='#faf8f3';
+    const BG='#101619',PANEL='#161e21',LINE='#344145',CYAN='#00e6e1',TEXT='#f6faf9',MUTED='#b6c4c5',INK='#092022'; // site theme (--cb-*)
     const spaced=(px)=>{try{g.letterSpacing=px+'px';}catch{}};
     const promo=!!ref&&mode!=='plain';
     // Sky: navy with a cobalt glow up top and the tier's colour behind the card.
-    const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0a1124');bg.addColorStop(.5,'#111b38');bg.addColorStop(1,'#080d1d');g.fillStyle=bg;g.fillRect(0,0,W,H);
+    const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0d1316');bg.addColorStop(.5,BG);bg.addColorStop(1,'#0a0f11');g.fillStyle=bg;g.fillRect(0,0,W,H);
     const neb=(x,y,r,c,a)=>{const n=g.createRadialGradient(x,y,0,x,y,r);n.addColorStop(0,c);n.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=a;g.fillStyle=n;g.fillRect(0,0,W,H);g.globalAlpha=1;};
-    neb(540,120,620,COBALT,.42);neb(540,720,640,accent,.30);neb(140,1500,520,COBALT,.18);if(promo)neb(940,1640,560,APRICOT,.14);
+    neb(540,90,600,CYAN,.16);neb(540,720,640,accent,.26);neb(120,1500,520,CYAN,.08);if(promo)neb(940,1660,560,CYAN,.10);
     for(let i=0;i<150;i++){const x=(i*733%W),y=(i*1291%H),s=(i%7===0)?2.4:1.2;g.fillStyle='rgba(255,255,255,'+(.12+(i%5)*.07)+')';g.fillRect(x,y,s,s);}
-    // Frame: a cobalt border inset from the edge, with apricot corner marks.
-    g.lineWidth=3;g.strokeStyle='rgba(64,87,245,.75)';frame(26,26,W-52,H-52,44);g.stroke();
-    g.strokeStyle=APRICOT;g.lineWidth=6;g.lineCap='round';
+    // Frame: the site's border colour inset from the edge, with cyan corner marks.
+    g.lineWidth=3;g.strokeStyle=LINE;frame(26,26,W-52,H-52,44);g.stroke();
+    g.strokeStyle=CYAN;g.lineWidth=6;g.lineCap='round';
     for(const [x,y,dx,dy] of [[26,110,0,-1],[110,26,-1,0],[W-26,110,0,-1],[W-110,26,1,0],[26,H-110,0,1],[110,H-26,-1,0],[W-26,H-110,0,1],[W-110,H-26,1,0]]){g.beginPath();g.moveTo(x,y);g.lineTo(x+dx*40,y+dy*40);g.stroke();}
     g.lineCap='butt';
     // Header: the cardbit lockup, then the tier pill and the pack name.
     if(logo)image(logo,(W-470)/2,78,470,94);else type('cardbit',540,150,84,800,'#ffffff',470,FONT,'center');
     let y=214;
-    if(t){g.font='800 28px '+FONT;spaced(3);const label=t[0].toUpperCase()+' PULL',pw=g.measureText(label).width+60;g.fillStyle=accent;frame((W-pw)/2,y,pw,54,27);g.fill();type(label,540,y+38,28,800,'#0a1124',pw,FONT,'center');spaced(0);y+=54;}
-    type(/\bpack$/i.test(edition)?edition:edition+' Pack',540,y+52,36,800,IVORY,900,FONT,'center');
+    if(t){g.font='800 28px '+FONT;spaced(3);const label=t[0].toUpperCase()+' PULL',pw=g.measureText(label).width+60;g.fillStyle=accent;frame((W-pw)/2,y,pw,54,27);g.fill();type(label,540,y+38,28,800,INK,pw,FONT,'center');spaced(0);y+=54;}
+    type(/\bpack$/i.test(edition)?edition:edition+' Pack',540,y+52,36,800,TEXT,900,FONT,'center');
     // The card, the pack it came from tilted behind it, and Latch.
     const cw=promo?500:600,ch=Math.round(cw*1.396),cx=(W-cw)/2,cy=y+86;
     if(wrap){g.save();g.globalAlpha=.9;g.translate(cx-30,cy+ch*.55);g.rotate(-.2);image(wrap,-150,-260,250,500);g.restore();}
     g.save();g.shadowColor=accent;g.shadowBlur=110;g.fillStyle='rgba(0,0,0,.01)';frame(cx,cy,cw,ch,28);g.fill();g.restore();
     g.save();g.shadowColor='rgba(0,0,0,.65)';g.shadowBlur=44;g.shadowOffsetY=26;card(faces[index],face,cx,cy,cw,ch,true);g.restore();
-    if(latch){g.save();g.translate(cx+cw-24,cy+ch-30);g.rotate(.08);image(latch,-20,-170,200,232);g.restore();}
+    // Latch, upright beside the card: cheering the hit on the plain poster, presenting it on the bonus one.
+    if(latch){const lw=promo?230:250,lh=Math.round(lw*latch.height/latch.width),lx=promo?cx+cw-40:cx+cw-56,ly=cy+ch-lh+(promo?34:30);
+      g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=30;g.shadowOffsetY=14;g.drawImage(latch,lx,ly,lw,lh);g.restore();}
     y=cy+ch+78;
-    type(face.name,540,y,60,800,'#ffffff',920,FONT,'center');
-    type([face.set,face.number,face.condition].filter(Boolean).join('  ·  '),540,y+48,30,600,'#c3cce4',920,BODY,'center');
+    type(face.name,540,y,60,800,TEXT,920,FONT,'center');
+    type([face.set,face.number,face.condition].filter(Boolean).join('  ·  '),540,y+48,30,700,MUTED,920,BODY,'center');
     y+=82;
     if(cards.length>1){
       const gap=14,n=Math.min(cards.length,6),slot=promo?84:104,h=slot*1.4,total=n*slot+(n-1)*gap,x0=(W-total)/2;
@@ -88,38 +92,37 @@
     if(promo){
       // Bonus panel: "+40%  Bonus Cardbits / on Your First Top-Up of $20 or More", then USE CODE XXXX.
       const pct=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0), min='$'+Math.round((Number(ref.minTopupBits)||2000)/100);
-      const py=Math.max(y+4,H-90-500),ph=H-90-py,px=70,pw=W-140;
-      g.save();g.shadowColor='rgba(255,182,92,.5)';g.shadowBlur=56;
-      const pg=g.createLinearGradient(0,py,0,py+ph);pg.addColorStop(0,'#1c2a5c');pg.addColorStop(1,NAVY);g.fillStyle=pg;frame(px,py,pw,ph,38);g.fill();g.restore();
-      g.lineWidth=4;g.strokeStyle=APRICOT;frame(px,py,pw,ph,38);g.stroke();
+      const py=Math.max(y+4,H-70-510),ph=H-70-py,px=70,pw=W-140;
+      g.save();g.shadowColor='rgba(0,230,225,.35)';g.shadowBlur=56;
+      const pg=g.createLinearGradient(0,py,0,py+ph);pg.addColorStop(0,'#1a2629');pg.addColorStop(1,PANEL);g.fillStyle=pg;frame(px,py,pw,ph,38);g.fill();g.restore();
+      g.lineWidth=4;g.strokeStyle=CYAN;frame(px,py,pw,ph,38);g.stroke();
       const top=py+34;
-      spaced(3);type('NEW TO CARDBIT? GET A BONUS',540,top+26,26,800,APRICOT,pw-80,FONT,'center');spaced(0);
+      spaced(3);type('NEW TO CARDBIT? GET A BONUS',540,top+26,26,800,CYAN,pw-80,FONT,'center');spaced(0);
       if(pct>0){
         g.font='800 156px '+FONT;const big='+'+pct+'%',bw=Math.min(g.measureText(big).width,400),gx=px+56;
-        type(big,gx,top+184,156,800,APRICOT,400);
+        type(big,gx,top+184,156,800,CYAN,400);
         const tx=gx+bw+32,tw=px+pw-48-tx;
-        type('Bonus Cardbits',tx,top+112,48,800,'#ffffff',tw);
-        type('on Your First Top-Up',tx,top+156,32,600,'#d9e0f2',tw,BODY);
-        type('of '+min+' or More',tx,top+196,32,600,'#d9e0f2',tw,BODY);
-      }else type('Bonus Cardbits When You Join',540,top+140,56,800,'#ffffff',pw-80,FONT,'center');
+        type('Bonus Cardbits',tx,top+112,48,800,TEXT,tw);
+        type('on Your First Top-Up',tx,top+156,32,700,MUTED,tw,BODY);
+        type('of '+min+' or More',tx,top+196,32,700,MUTED,tw,BODY);
+      }else type('Bonus Cardbits When You Join',540,top+140,56,800,TEXT,pw-80,FONT,'center');
       const ky=top+228,kh=120,kx=px+44,kw=pw-88;
-      g.fillStyle='rgba(255,182,92,.12)';frame(kx,ky,kw,kh,22);g.fill();
-      g.save();g.setLineDash([16,12]);g.lineWidth=3;g.strokeStyle=APRICOT;frame(kx,ky,kw,kh,22);g.stroke();g.restore();
-      spaced(2);type('USE CODE',kx+36,ky+kh/2+12,32,800,APRICOT,210);spaced(8);
-      type(String(ref.code),kx+kw-36,ky+kh/2+28,80,800,'#ffffff',kw-300,FONT,'right');spaced(0);
-      type('at cardbit.com  ·  New Accounts',540,ky+kh+52,30,700,'#e6ebf7',pw-80,BODY,'center');
+      g.fillStyle='rgba(0,230,225,.08)';frame(kx,ky,kw,kh,22);g.fill();
+      g.save();g.setLineDash([16,12]);g.lineWidth=3;g.strokeStyle=CYAN;frame(kx,ky,kw,kh,22);g.stroke();g.restore();
+      spaced(2);type('USE CODE',kx+36,ky+kh/2+12,32,800,CYAN,210);spaced(8);
+      type(String(ref.code),kx+kw-36,ky+kh/2+28,80,800,TEXT,kw-300,FONT,'right');spaced(0);
+      type('at cardbit.com  ·  New Accounts',540,ky+kh+52,30,700,MUTED,pw-80,BODY,'center');
     }else{
       // Brand bar: emblem, "Open Real Pokémon Packs", cardbit.com.
-      const by=Math.max(y+10,H-90-190),bh=H-90-by,bx=70,bw=W-140;
-      const bgb=g.createLinearGradient(bx,0,bx+bw,0);bgb.addColorStop(0,'rgba(64,87,245,.32)');bgb.addColorStop(1,'rgba(64,87,245,.12)');g.fillStyle=bgb;frame(bx,by,bw,bh,36);g.fill();
-      g.lineWidth=3;g.strokeStyle='rgba(64,87,245,.9)';frame(bx,by,bw,bh,36);g.stroke();
+      const by=Math.max(y+10,H-70-190),bh=H-70-by,bx=70,bw=W-140;
+      g.fillStyle=PANEL;frame(bx,by,bw,bh,36);g.fill();
+      g.lineWidth=3;g.strokeStyle=LINE;frame(bx,by,bw,bh,36);g.stroke();
       const es=Math.min(bh-48,118);
       if(emblem)image(emblem,bx+40,by+(bh-es)/2,es*.85,es);
       const tx=bx+40+es*.85+34,tw=bx+bw-40-tx;
-      type('Open Real Pokémon Packs',tx,by+bh/2-6,44,800,'#ffffff',tw);
-      type('cardbit.com',tx,by+bh/2+44,40,800,APRICOT,tw);
+      type('Open Real Pokémon Packs',tx,by+bh/2-6,44,800,TEXT,tw);
+      type('cardbit.com',tx,by+bh/2+44,40,800,CYAN,tw);
     }
-    type('Hosted by Poke-Collect',540,H-46,22,600,'#8e9abb',600,BODY,'center');
     return canvas;
   }
   function open(ctx, edition, input, wrapper) {
@@ -134,11 +137,11 @@
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
     let index=best,token=0,file=null,pictures=null,ref=null,mode='code';
-    const fetchPictures=()=>Promise.all([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo('/site/assets/cardbit-brand-lockup.webp').then(im=>im||photo(ctx.asset('brand-lockup.webp'))),photo(ctx.asset('cardbit-latch-cheer.webp')),photo(ctx.asset('brand-emblem.png'))]);
+    const fetchPictures=()=>Promise.all([fontsReady()].concat([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo('/site/assets/cardbit-brand-lockup.webp').then(im=>im||photo(ctx.asset('brand-lockup.webp'))),photo(ctx.asset('cardbit-latch-share-present.webp')),photo(ctx.asset('brand-emblem.png')),photo(ctx.asset('cardbit-latch-share-cheer.webp'))])).then(r=>r.slice(1));
     async function draw() {
       const id=++token;file=null;save.disabled=true;send.hidden=true;stage.setAttribute('aria-busy','true');
       try{
-        const [faces,wrap,logo,latch,emblem]=await pictures;
+        const [faces,wrap,logo,present,emblem,cheer]=await pictures,latch=mode==='plain'?(cheer||present):(present||cheer);
         if(!dialog.isConnected || id!==token)return;
         const canvas=poster({edition,cards,faces,wrap,logo,latch,emblem,index,ref,mode});
         canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Share Image Featuring '+cards[index].name+' with '+cards.length+' pulls');stage.replaceChildren(canvas);
