@@ -1615,6 +1615,9 @@ model SitePack {
   itemKinds    Json?
   style        String   @default("pack") // "pack" | "box": a box shows the gift-box art and opening
   eras         Json? // ["Modern","Vintage"] eligible eras; null = any
+  // Pack tags (Trevor, Dec 9 2026): chips under the pack title, picked in Card Broker Pool Rules (keys in
+  // app/site/core/pack-tags.ts: graders, card types, sealed product types ...). null = the pack's default chips.
+  packTags     Json?
   conditions   Json? // ["Near Mint", ...] conditions the pool takes; null = any (Nov 29 2026: Gold + Wildcard take played cards)
   // Pool rules (Trevor, Nov 25): value range, mix caps and auto-scaling tiers.
   minValueBits Int? // cards below this Poke-Collect retail can't join the pool

@@ -14,6 +14,12 @@
 #cardbit-store .cb-cat-english { border-color:#235a66; background:#10272d; color:#7fe3ef; }
 #cardbit-store .cb-cat-japanese { border-color:#6a2a38; background:#2d1218; color:#ff8fa3; }
 #cardbit-store .cb-cat-code { background:transparent; border:1.5px solid currentColor; }
+/* Pack tags (Dec 9 2026): graders, card types and sealed product types are text-only chips. */
+#cardbit-store .cb-cat-text { padding-left:10px; }
+#cardbit-store .cb-cats-compact .cb-cat-text { padding-left:8px; }
+#cardbit-store .cb-cat-grader { border-color:#4a5866; background:#161d24; color:#e3ebf2; letter-spacing:.04em; }
+#cardbit-store .cb-cat-type { border-color:#4b3a7a; background:#1b1530; color:#c9b2ff; }
+#cardbit-store .cb-cat-sealed { border-color:#1f5f58; background:#0f2624; color:#7ff0d8; }
 
 /* Vault history toggle: keep the two buttons apart */
 #cardbit-store .cbp .cbp-ranges { gap:4px; flex-wrap:wrap; }

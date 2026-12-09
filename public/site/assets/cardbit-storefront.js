@@ -32,7 +32,31 @@
     modern:{label:'Modern',path:'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.4 2.4m6.6 6.6 2.4 2.4m0-11.4-2.4 2.4m-6.6 6.6-2.4 2.4'},
     vintage:{label:'Vintage',path:'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'},
     english:{label:'English',code:'EN'},
-    japanese:{label:'Japanese',code:'JP'}
+    japanese:{label:'Japanese',code:'JP'},
+    // Pack tags (Trevor, Dec 9 2026): staff pick these per pack in Card Broker Pool Rules (pack.tags). Graders show their
+    // name as a text badge; card types and sealed product types are text-only chips. Same keys/order as pack-tags.ts.
+    psa:{label:'PSA',group:'grader'},
+    cgc:{label:'CGC',group:'grader'},
+    bgs:{label:'BGS',group:'grader'},
+    tag:{label:'TAG',group:'grader'},
+    sgc:{label:'SGC',group:'grader'},
+    ace:{label:'ACE',group:'grader'},
+    holo:{label:'Holo',group:'type'},
+    'reverse-holo':{label:'Reverse Holo',group:'type'},
+    'full-art':{label:'Full Art',group:'type'},
+    'alt-art':{label:'Alt Art',group:'type'},
+    'illustration-rare':{label:'Illustration Rare',group:'type'},
+    'special-illustration-rare':{label:'Special Illustration Rare',group:'type'},
+    'secret-rare':{label:'Secret Rare',group:'type'},
+    'first-edition':{label:'1st Edition',group:'type'},
+    promo:{label:'Promo',group:'type'},
+    'booster-packs':{label:'Booster Packs',group:'sealed'},
+    'booster-boxes':{label:'Booster Boxes',group:'sealed'},
+    'elite-trainer-boxes':{label:'Elite Trainer Boxes',group:'sealed'},
+    'booster-bundles':{label:'Booster Bundles',group:'sealed'},
+    'collection-boxes':{label:'Collection Boxes',group:'sealed'},
+    tins:{label:'Tins',group:'sealed'},
+    'blister-packs':{label:'Blister Packs',group:'sealed'}
   };
   const packCategories = {
     cobalt:['pokemon','modern','vintage','english'],
@@ -44,16 +68,19 @@
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
-    slab:['pokemon','modern','vintage','english','japanese'],
-    'booster-box':['pokemon','modern','vintage','english','japanese']
+    slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
+    'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese']
   };
+  // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
-    const keys = packCategories[poolKey(id)] || ['pokemon'];
-    return '<ul class="cb-cats'+(compact?' cb-cats-compact':'')+'" aria-label="Card Types">'+keys.map(key => {
+    const pack = (state?.packs || []).find(p => p.id === id);
+    const picked = Array.isArray(pack?.tags) ? pack.tags.filter(key => categoryDefs[key]) : [];
+    const keys = picked.length ? picked : (packCategories[poolKey(id)] || ['pokemon']);
+    return '<ul class="cb-cats'+(compact?' cb-cats-compact':'')+'" aria-label="Pack Tags">'+keys.map(key => {
       const c = categoryDefs[key];
-      const mark = c.code ? '<span class="cb-cat-code" aria-hidden="true">'+c.code+'</span>' :
-        '<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+c.path+'"/></svg>';
-      return '<li class="cb-cat cb-cat-'+key+'">'+mark+'<span>'+c.label+'</span></li>';
+      const mark = c.path ? '<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+c.path+'"/></svg>' :
+        c.code ? '<span class="cb-cat-code" aria-hidden="true">'+c.code+'</span>' : '';
+      return '<li class="cb-cat cb-cat-'+key+(c.group?' cb-cat-'+c.group:'')+(mark?'':' cb-cat-text')+'">'+mark+'<span>'+esc(c.label)+'</span></li>';
     }).join('')+'</ul>';
   }
   function editionRoute(route, publicLink) {

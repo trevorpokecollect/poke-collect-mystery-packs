@@ -14,6 +14,7 @@ const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
+import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -1987,6 +1988,9 @@ export async function stagedRestocks(db: PrismaClient) {
         cardsPerPack: p.cardsPerPack,
         priceBits: p.priceBits,
         ev: { targetPct: p.targetEvPct, bandPct: p.evBandPct, minTopPer100: p.minTopPer100, languages: p.languages, eras: p.eras, conditions: allowedConditions(p), needsRestock, autoDrafts: p.autoDrafts },
+        // Pack tags (Dec 9 2026): saved chips (null = default) and every choice, grouped, for the Pool Rules picker.
+        packTags: packTags(p.packTags),
+        packTagOptions: PACK_TAGS,
         // Buyback-loop margin: 100 − buyback share × EV; at least LOOP_MARGIN_MIN, target up to LOOP_MARGIN_TARGET_MAX.
         loop: prize
           ? null
@@ -2088,6 +2092,14 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
   if ("autoDrafts" in b) data.autoDrafts = b.autoDrafts === true;
   if ("languages" in b) data.languages = names(b.languages, ["English", "Japanese"], "Languages") ?? Prisma_DbNull;
   if ("eras" in b) data.eras = names(b.eras, ["Modern", "Vintage"], "Eras") ?? Prisma_DbNull;
+  // Pack tags (Trevor, Dec 9 2026): display chips only; they never change which cards a pool takes.
+  if ("packTags" in b) {
+    try {
+      data.packTags = parsePackTags(b.packTags) ?? Prisma_DbNull;
+    } catch (e) {
+      throw new RestockError((e as Error).message);
+    }
+  }
   // Allowed conditions (Trevor, Nov 29 2026): none or all five ticked = any condition.
   if ("conditions" in b) {
     const picked = names(b.conditions, [...CONDITIONS], "Conditions");
