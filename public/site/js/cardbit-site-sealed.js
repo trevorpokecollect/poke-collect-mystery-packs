@@ -157,8 +157,8 @@
     fxLoad().then(([boxSrc, ...packs]) => {
       const fx = document.createElement('span');
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
-      fx.innerHTML = '<i class="cb-boxfx-glow"></i><i class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></i>' +
-        FX_PACKS.map(([slot, x, y]) => '<i class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';transform-origin:' + x + '% ' + y + '%;background-image:url(' + packs[slot] + ')"></i>').join('');
+      fx.innerHTML = '<i class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></i><i class="cb-boxfx-light"></i>' +
+        FX_PACKS.map(([slot]) => '<i class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';background-image:url(' + packs[slot] + ')"></i>').join('');
       const fit = () => { // the picture's drawn area (object-fit: contain) inside the wrapper
         const W = img.clientWidth, H = img.clientHeight, k = Math.min(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
         Object.assign(fx.style, { left: img.offsetLeft + (W - w) / 2 + 'px', top: img.offsetTop + (H - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
@@ -173,17 +173,20 @@
   new MutationObserver(fxScan).observe(document.documentElement, { childList: true, subtree: true });
   fxScan();
   const fxCss = document.createElement('style');
+  // v2 (Trevor, Dec 9 2026: the fan and the glow column read badly): the packs slide straight up together out of the box,
+  // the box lifts a touch and light spills from its opening. No glow column behind the box.
+  const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within)';
   fxCss.textContent =
     '#cardbit-store .cb-shelf-wrapper.has-boxfx{position:relative}' +
     '#cardbit-store .cb-shelf-wrapper.has-boxfx>img{opacity:0}' +
     '.cb-boxfx{position:absolute;pointer-events:none;z-index:1}' +
-    '.cb-boxfx>i{position:absolute;inset:0;background:center/contain no-repeat;transition:transform .45s cubic-bezier(.2,.9,.25,1.15),filter .35s ease,opacity .35s ease}' +
-    '.cb-boxfx-glow{inset:30% 6% 8%!important;border-radius:22%;background:radial-gradient(closest-side,rgba(69,227,236,.55),transparent)!important;opacity:0;filter:blur(18px)}' +
-    '.cb-boxfx-pack{transition-delay:calc((2 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
-    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-pack{transform:translate(calc(var(--s) * 4%),-8%) rotate(calc(var(--s) * 8deg))}' +
-    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-box{transform:translateY(1.5%) scale(1.02);filter:brightness(1.12) drop-shadow(0 0 14px rgba(69,227,236,.55))}' +
-    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-glow{opacity:1}' +
-    '@media (prefers-reduced-motion:reduce){.cb-boxfx>i{transition:filter .2s,opacity .2s}:is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) :is(.cb-boxfx-pack,.cb-boxfx-box){transform:none}}';
+    '.cb-boxfx>i{position:absolute;inset:0;background:center/contain no-repeat;transition:transform .5s cubic-bezier(.2,.8,.2,1),filter .4s ease,opacity .4s ease}' +
+    '.cb-boxfx-light{inset:10% 8% 46% 8%!important;background:radial-gradient(ellipse 46% 62% at 50% 100%,rgba(160,248,255,.42),rgba(69,227,236,.12) 55%,transparent 75%)!important;opacity:0}' +
+    '.cb-boxfx-pack{transition-delay:calc((2 - max(var(--s),calc(var(--s) * -1))) * 25ms)!important}' +
+    on + ' .cb-boxfx-pack{transform:translateY(-7%)}' +
+    on + ' .cb-boxfx-box{transform:translateY(-1%);filter:brightness(1.1)}' +
+    on + ' .cb-boxfx-light{opacity:1}' +
+    '@media (prefers-reduced-motion:reduce){.cb-boxfx>i{transition:opacity .2s,filter .2s}' + on + ' :is(.cb-boxfx-pack,.cb-boxfx-box){transform:none}}';
   (document.head || document.documentElement).append(fxCss);
 
   window.CardbitSealed = Object.freeze({ frame, isTall });
