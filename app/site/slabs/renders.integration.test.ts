@@ -35,8 +35,8 @@ describe("file checks", () => {
     expect(parseRange("bytes=0-1,5-6", 100)).toBeNull();
   });
   it("only exposes a video URL once a render exists", () => {
-    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null, webm: null, still: null, stillBack: null });
-    expect(mediaUrls({ id: "abc", version: 3, videoSize: 10, posterBackSize: 5 })).toMatchObject({ still: "/media/slab/abc/v3/still.png", stillBack: "/media/slab/abc/v3/still-back.png" });
+    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null, webm: null, alpha: null, still: null, stillBack: null });
+    expect(mediaUrls({ id: "abc", version: 3, videoSize: 10, posterBackSize: 5, alphaSize: 9 })).toMatchObject({ alpha: "/media/slab/abc/v3/turntable-alpha.mp4", still: "/media/slab/abc/v3/still.png", stillBack: "/media/slab/abc/v3/still-back.png" });
     expect(mediaUrls({ id: "abc", version: 3, videoSize: 10 }).video).toBe("/media/slab/abc/v3/turntable.mp4");
   });
 });

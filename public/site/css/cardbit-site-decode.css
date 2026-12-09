@@ -433,6 +433,8 @@
 /* The turntable video (square, slab about two thirds of its height, centred a little above the middle) is masked into the stage. */
 .cbd-slab-vid{position:absolute;left:50%;top:-19.3%;height:152%;aspect-ratio:1;translate:-50% 0;object-fit:cover;opacity:0;transition:opacity .45s;pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 48%,#000 58%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 48%,#000 58%,transparent 100%)}
 .cbd-card.vid-on .cbd-slab-vid{opacity:1}
+video.cbd-slab-vid.is-src{opacity:0!important}
+.cbd-slab-vid.is-alpha-cv{object-fit:fill}
 .cbd-card.vid-on .cbd-slab3d{opacity:0}
 .cbd-card.slab-still .cbd-slab3d{animation:none}
 .cbd-card.slab-front .cbd-slab3d{animation:none;transform:none}

@@ -669,10 +669,13 @@
     function slabFace(c) {
       const front = safeUrl(c.photos?.[0]) || c.image, back = safeUrl(c.photos?.[1]) || front;
       // Free-floating (Dec 8 2026): the transparent WebM where the browser plays VP9 alpha (not Safari), else the MP4.
-      const vid = (alphaVideo() && safeUrl(c.spin?.webm)) || safeUrl(c.spin?.video), poster = safeUrl(c.spin?.poster);
+      // Dec 8 2026 later: the stacked-alpha MP4 drawn through WebGL (cardbit-site-alphavid.js) is transparent in every
+      // browser incl. iPhone and lighter to decode; the WebM / dark MP4 are the fallbacks.
+      const alpha = window.CardbitAlphaVideo?.ok() ? safeUrl(c.spin?.alpha) : '';
+      const vid = alpha || (alphaVideo() && safeUrl(c.spin?.webm)) || safeUrl(c.spin?.video), poster = alpha ? '' : safeUrl(c.spin?.poster);
       const side = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
       return '<div class="cbd-face cbd-slab">' +
-        (vid && !S.reduced ? '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (poster ? ' poster="' + esc(poster) + '"' : '') + ' src="' + esc(vid) + '"></video>' : '') +
+        (vid && !S.reduced ? '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (alpha ? ' data-alpha' : '') + (poster ? ' poster="' + esc(poster) + '"' : '') + ' src="' + esc(vid) + '"></video>' : '') +
         '<div class="cbd-slab3d">' + side('cbd-slab-front', front, slabLabel(c)) + side('cbd-slab-back', back, '') +
         '<i class="cbd-slab-edge"></i><i class="cbd-slab-edge cbd-slab-edge-r"></i><i class="cbd-slab-edge cbd-slab-edge-t"></i><i class="cbd-slab-edge cbd-slab-edge-b"></i><i class="cbd-sheen"></i></div></div>';
     }
@@ -683,7 +686,7 @@
     }
     function slabSpin(n) {
       if (S.reduced) { n.classList.add('slab-still'); return; }
-      const v = n.querySelector('.cbd-slab-vid');
+      const v = n.querySelector('video.cbd-slab-vid');
       // Hover (Trevor, Dec 8 2026): the slab quickly turns back to its front and holds there until the pointer leaves.
       let held = false;
       on(n, 'pointerenter', () => { held = true; if (v && n.classList.contains('vid-on')) spinToFront(v, () => held); else n.classList.add('slab-front'); });
@@ -695,8 +698,9 @@
       // The video whips round too: it starts fast and slows to normal speed over about 1.8 s.
       on(v, 'playing', () => {
         if (held) return;
-        try { v.playbackRate = 6; } catch {}
-        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1800); try { v.playbackRate = lerp(6, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
+        // 3x, not 6x: faster playback made the decoder drop frames (stutter, Trevor Dec 8 2026)
+        try { v.playbackRate = 3; } catch {}
+        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1600); try { v.playbackRate = lerp(3, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
       }, { once: true });
       on(v, 'error', fail, { once: true });
@@ -707,7 +711,7 @@
       const d = v.duration;
       if (!isFinite(d) || d <= 0) return;
       v.loop = false;
-      try { v.playbackRate = clamp((d - v.currentTime) / .45, 1, 16); } catch {}
+      try { v.playbackRate = clamp((d - v.currentTime) / .6, 1, 5); } catch {}
       const p = v.play(); if (p && p.catch) p.catch(() => {});
       const f = () => {
         if (S.destroyed || !v.isConnected || !still()) return;

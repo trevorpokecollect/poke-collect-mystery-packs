@@ -701,11 +701,20 @@
   function cardViewer(card, extraControl='', spin=false) {
     /* SITE: a rendered slab's 360° turntable plays on the Vault copy page (Trevor, Dec 8 2026); other pages show the
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
-    const ua=navigator.userAgent, alpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
-    const vid=spin && card.kind==='slab' && card.spin && ((alpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
+    /* SITE (Dec 8 2026 later): Vault page = 360° / Front / Back switch; the slab fills the picture area; the turntable
+       is the stacked-alpha MP4 drawn transparent through WebGL (cardbit-site-alphavid.js), WebM / dark MP4 as fallbacks. */
+    const ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
+    const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? safeImage(card.spin.alpha) : '';
+    const vid=spin && card.kind==='slab' && card.spin && (stacked || (webmAlpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
     if (vid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const poster=safeImage(card.spin.poster);
-      return '<div class="cb-card-view cb-slab-spin" data-slab-spin><video muted playsinline loop autoplay preload="auto" aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video><div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+      const poster=stacked?'':safeImage(card.spin.poster), front=safeImage(card.image), back=safeImage(card.backImageUrl);
+      const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
+      return '<div class="cb-card-view cb-slab-spin" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
+        '<div class="cb-slab-pane is-spin"><video muted playsinline loop autoplay preload="auto"'+(stacked?' data-alpha':'')+' aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video></div>'+
+        (front?'<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>':'')+
+        (back?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
+        '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+(front?tab('front','Front',false):'')+(back?tab('back','Back',false):'')+'</div>'+
+        '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
     }
     const design=window.CardbitMedia?.backFor(card);
     const reverse=design && (design.url ? safeImage(design.url) : asset(design.file));
@@ -719,16 +728,16 @@
   /* SITE: hover a turning slab and it spins quickly forward to its front, then holds until the pointer leaves. */
   document.addEventListener('pointerover', e => {
     const box=e.target.closest?.('[data-slab-spin]'); const v=box?.querySelector('video');
-    if (!v || box.contains(e.relatedTarget) || !isFinite(v.duration) || v.duration<=0) return;
+    if (!v || box.dataset.view!=='spin' || box.contains(e.relatedTarget) || !isFinite(v.duration) || v.duration<=0) return;
     box.dataset.held='1'; v.loop=false;
-    try { v.playbackRate=Math.max(1,Math.min(16,(v.duration-v.currentTime)/.45)); } catch {}
+    try { v.playbackRate=Math.max(1,Math.min(5,(v.duration-v.currentTime)/.6)); } catch {}
     v.play()?.catch?.(()=>{});
     const f=()=>{ if (!v.isConnected || box.dataset.held!=='1') return; if (v.ended || v.currentTime>=v.duration-.05) { v.pause(); try { v.currentTime=0; } catch {} return; } requestAnimationFrame(f); };
     requestAnimationFrame(f);
   });
   document.addEventListener('pointerout', e => {
     const box=e.target.closest?.('[data-slab-spin]'); const v=box?.querySelector('video');
-    if (!v || box.contains(e.relatedTarget)) return;
+    if (!v || box.dataset.view!=='spin' || box.contains(e.relatedTarget)) return;
     delete box.dataset.held; v.loop=true; try { v.playbackRate=1; } catch {} v.play()?.catch?.(()=>{});
   });
   function flipCopy(control) {
@@ -2119,6 +2128,10 @@
       case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}
       /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}
       case 'flip-copy':flipCopy(el);break;
+      /* SITE */ case 'slab-view':{const box=el.closest('[data-slab-spin]');if(!box)break;const view=el.dataset.view;box.dataset.view=view;
+        box.querySelectorAll('.cb-slab-pane').forEach(p=>{p.hidden=!p.classList.contains('is-'+view);});
+        box.querySelectorAll('.cb-slab-tab').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
+        const v=box.querySelector('video');if(v){if(view==='spin'){v.loop=true;try{v.playbackRate=1;}catch{}v.play()?.catch?.(()=>{});}else v.pause();}break;}
       /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
       case 'review':review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;

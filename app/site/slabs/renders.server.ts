@@ -63,12 +63,14 @@ const SUMMARY = {
 
 type SummaryRow = { id: string; status: string; version: number; videoSize: number | null } & Record<string, unknown>;
 
-export function mediaUrls(r: { id: string; version: number; videoSize: number | null; posterBackSize?: number | null; webmSize?: number | null }) {
+export function mediaUrls(r: { id: string; version: number; videoSize: number | null; posterBackSize?: number | null; webmSize?: number | null; alphaSize?: number | null }) {
   const base = `/media/slab/${r.id}/v${r.version}`;
   return {
     photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null,
     posterBack: r.videoSize && r.posterBackSize ? `${base}/poster-back.jpg` : null, video: r.videoSize ? `${base}/turntable.mp4` : null,
     webm: r.videoSize && r.webmSize ? `${base}/turntable.webm` : null,
+    // stacked-alpha MP4 (colour top half, alpha bottom half), drawn transparent through WebGL in every browser
+    alpha: r.videoSize && r.alphaSize ? `${base}/turntable-alpha.mp4` : null,
     // tight stills: the slab cropped to its own outline, for cards, Card Details and the reveal print (Dec 8 2026)
     still: r.videoSize ? `${base}/still.png` : null,
     stillBack: r.videoSize && r.posterBackSize ? `${base}/still-back.png` : null,
@@ -154,17 +156,19 @@ export const slabKey = (grader: string | null | undefined, cert: string | null |
  * Keyed by slabKey(grader, cert). Slabs without a finished render are simply missing, so the reveal falls back to the
  * live 3D spin from the slab's photos.
  */
+export type SlabSpin = { video: string; webm: string | null; alpha: string | null; poster: string | null };
+
 export async function slabSpins(db: Db, slabs: readonly { grader: string | null; certNumber: string | null }[]) {
-  const out = new Map<string, { video: string; webm: string | null; poster: string | null }>();
+  const out = new Map<string, SlabSpin>();
   const want = slabs.filter((s) => s.grader && s.certNumber);
   if (!want.length) return out;
   const rows = await db.siteSlabRender.findMany({
     where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null } },
-    select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true },
+    select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true, alphaSize: true },
   });
   for (const r of rows) {
     const u = mediaUrls(r);
-    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, webm: u.webm, poster: u.poster });
+    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, webm: u.webm, alpha: u.alpha, poster: u.poster });
   }
   return out;
 }
@@ -230,13 +234,15 @@ export async function jobPhoto(db: Db, id: unknown, side: unknown, workerIn: unk
   return side === "back" ? { data: rec.back!, type: rec.backType! } : { data: rec.front!, type: rec.frontType! };
 }
 
-export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; back?: Uint8Array | null; webm?: Uint8Array | null; renderMs?: unknown }) {
+export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; back?: Uint8Array | null; webm?: Uint8Array | null; alpha?: Uint8Array | null; renderMs?: unknown }) {
   const worker = normWorker(workerIn);
   const job = await ownJob(db, id, worker);
   if (!isMp4(files.video) || files.video.length > MAX_VIDEO_BYTES) throw new SlabRenderError("The video isn't a valid MP4 under 40 MB.");
   if (!sniffImage(files.poster) || files.poster.length > MAX_POSTER_BYTES) throw new SlabRenderError("The poster isn't a JPEG, PNG or WebP under 4 MB.");
   const webm = files.webm && files.webm.length ? files.webm : null;
   if (webm && (!isWebm(webm) || webm.length > MAX_VIDEO_BYTES)) throw new SlabRenderError("The WebM isn't valid or is over 40 MB.");
+  const alpha = files.alpha && files.alpha.length ? files.alpha : null;
+  if (alpha && (!isMp4(alpha) || alpha.length > MAX_VIDEO_BYTES)) throw new SlabRenderError("The alpha video isn't a valid MP4 under 40 MB.");
   const back = files.back && files.back.length ? files.back : null;
   if (back && (!sniffImage(back) || back.length > MAX_POSTER_BYTES)) throw new SlabRenderError("The back still isn't a JPEG, PNG or WebP under 4 MB.");
   const renderMs = Number.isFinite(Number(files.renderMs)) ? Math.max(0, Math.min(2_000_000_000, Math.round(Number(files.renderMs)))) : null;
@@ -246,6 +252,7 @@ export async function completeJob(db: Db, id: unknown, workerIn: unknown, files:
       status: "DONE", video: Buffer.from(files.video), poster: Buffer.from(files.poster), videoSize: files.video.length, renderMs,
       posterBack: back ? Buffer.from(back) : null, posterBackSize: back ? back.length : null,
       videoWebm: webm ? Buffer.from(webm) : null, webmSize: webm ? webm.length : null,
+      videoAlpha: alpha ? Buffer.from(alpha) : null, alphaSize: alpha ? alpha.length : null,
       error: null, doneAt: new Date(), heartbeatAt: new Date(),
       // a fresh version whenever a video replaces an earlier one, so cached URLs never show the old render
       ...(job.videoSize ? { version: { increment: 1 } } : {}),
@@ -276,6 +283,7 @@ export const FILES = {
   "poster.jpg": { column: "poster", type: null }, // JPEG, or PNG/WebP with transparency: type from the bytes
   "poster-back.jpg": { column: "posterBack", type: null },
   "turntable.webm": { column: "videoWebm", type: "video/webm" },
+  "turntable-alpha.mp4": { column: "videoAlpha", type: "video/mp4" },
   "front.jpg": { column: "front", type: null },
   "back.jpg": { column: "back", type: null },
   "still.png": { column: "poster", type: null, trim: true },
@@ -337,22 +345,24 @@ async function fetchPhoto(url: string, fetcher: typeof fetch) {
  * Queues listed slabs that have no render yet, and marks slab copies whose video is done as ready for packs.
  * A slab without a back photo uses its front for both sides (the worker shows the card back from the scan).
  */
-const BACK_STILL = "auto:float";
+// Bumped with each worker output change so finished renders go round once more: "auto:alpha" = stacked-alpha MP4,
+// soft lighting and the aligned card back (Dec 8 2026; earlier "auto:float", "auto:back-still").
+const BACK_STILL = "auto:alpha";
 
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
   const slabs = await db.siteCopy.findMany({
     where: { kind: "slab", status: { notIn: ["REMOVED", "SHIPPED"] }, grader: { not: null }, certNumber: { not: null } },
-    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true, renderFront: true, renderBack: true, renderVideo: true, renderWebm: true, language: true, era: true, setName: true },
+    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true, renderFront: true, renderBack: true, renderVideo: true, renderWebm: true, renderAlpha: true, language: true, era: true, setName: true },
   });
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
     where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
-    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, requestedBy: true },
+    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true },
   });
   // Renders finished before the worker made the free-floating version (transparent stills + WebM, back still) go round
   // once more for it; the old video keeps showing meanwhile.
-  const backless = renders.filter((r) => r.status === "DONE" && r.videoSize && (!r.posterBackSize || !r.webmSize) && r.requestedBy !== BACK_STILL);
+  const backless = renders.filter((r) => r.status === "DONE" && r.videoSize && (!r.posterBackSize || !r.alphaSize) && r.requestedBy !== BACK_STILL);
   if (backless.length) {
     await db.siteSlabRender.updateMany({
       where: { id: { in: backless.map((r) => r.id) }, status: "DONE" },
@@ -370,8 +380,8 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
       if (!s.videoReadyAt) readyIds.push(s.id);
       const u = mediaUrls(r);
       // renderFront/renderBack are the tight stills (the slab cropped to its outline); the square poster stays the video's
-      if (s.renderFront !== u.still || s.renderBack !== u.stillBack || s.renderVideo !== u.video || s.renderWebm !== u.webm) {
-        await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.still, renderBack: u.stillBack, renderVideo: u.video, renderWebm: u.webm } });
+      if (s.renderFront !== u.still || s.renderBack !== u.stillBack || s.renderVideo !== u.video || s.renderWebm !== u.webm || s.renderAlpha !== u.alpha) {
+        await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.still, renderBack: u.stillBack, renderVideo: u.video, renderWebm: u.webm, renderAlpha: u.alpha } });
       }
       continue;
     }

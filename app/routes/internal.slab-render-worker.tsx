@@ -4,7 +4,7 @@
 // POST {op:"claim", worker, info?}                    → {job: {id, grader, cert, title, version, attempts} | null}
 // POST {op:"heartbeat", id, worker}                    → {ok}
 // POST {op:"fail", id, worker, error}                  → {ok}
-// POST ?op=complete&id=&worker=&renderMs=  multipart: video (mp4), poster (jpg), optional back (jpg/png/webp), optional webm → {ok}
+// POST ?op=complete&id=&worker=&renderMs=  multipart: video (mp4), poster (jpg), optional back (jpg/png/webp), optional webm, optional alpha (stacked-alpha mp4) → {ok}
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { workerAuthorized } from "../site/slabs/worker-auth.server";
@@ -41,6 +41,7 @@ export async function action({ request }: ActionFunctionArgs) {
       const poster = form.get("poster");
       const back = form.get("back"); // optional back-view still (worker 2026-12-08+)
       const webm = form.get("webm"); // optional transparent VP9 WebM (worker 2026-12-09+)
+      const alpha = form.get("alpha"); // optional stacked-alpha MP4 (worker 2026-12-09e+)
       if (!(video instanceof Blob) || !(poster instanceof Blob)) return Response.json({ error: "Send video and poster." }, { status: 422 });
       return Response.json(
         await completeJob(db, u.searchParams.get("id"), u.searchParams.get("worker"), {
@@ -48,6 +49,7 @@ export async function action({ request }: ActionFunctionArgs) {
           poster: new Uint8Array(await poster.arrayBuffer()),
           back: back instanceof Blob ? new Uint8Array(await back.arrayBuffer()) : null,
           webm: webm instanceof Blob ? new Uint8Array(await webm.arrayBuffer()) : null,
+          alpha: alpha instanceof Blob ? new Uint8Array(await alpha.arrayBuffer()) : null,
           renderMs: u.searchParams.get("renderMs"),
         }),
         { headers: noStore },

@@ -460,6 +460,16 @@
   #cardbit-store [data-cb-tilting] .cb-scan-face::after { opacity: .15; }
 }
 
-/* SITE: slab turntable on the Vault copy page (Dec 8 2026). The square render, slab about two thirds of its height. */
-.cb-card-view.cb-slab-spin{display:flex;flex-direction:column;align-items:center;gap:14px}
-.cb-card-view.cb-slab-spin video{width:min(100%,520px);aspect-ratio:1;object-fit:cover;background:transparent;display:block}
+/* SITE: slab on the Vault copy page (Dec 8 2026): 360° / Front / Back switch. The turntable frame is square with the
+   slab about 60% of its height, a little above center, so it is scaled up to make the slab fill the picture area. */
+#cardbit-store .cb-card-view.cb-slab-spin{display:flex;flex-direction:column;align-items:stretch;gap:12px;height:100%;padding:8px 8px 12px}
+#cardbit-store .cb-slab-panes{position:relative;flex:1;min-height:0}
+#cardbit-store .cb-slab-pane{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
+#cardbit-store .cb-slab-pane[hidden]{display:none}
+#cardbit-store .cb-slab-pane.is-spin>*{position:absolute;left:50%;top:50%;height:100%;width:auto;aspect-ratio:1;max-width:none;object-fit:cover;background:transparent;display:block;transform:translate(-50%,-46%) scale(1.3)}
+#cardbit-store .cb-slab-pane.is-spin video.is-src{opacity:0;pointer-events:none}
+#cardbit-store .cb-slab-pane img{max-height:88%;max-width:88%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 10px 22px #030710a6)}
+#cardbit-store .cb-slab-tabs{display:flex;justify-content:center;gap:4px;margin:0 auto;padding:4px;border:1px solid var(--cb-border);border-radius:999px;background:#0b1215cc}
+#cardbit-store .cb-slab-tab{min-width:72px;padding:7px 14px;border:0;border-radius:999px;background:none;color:var(--cb-muted);font:inherit;font-weight:800;cursor:pointer}
+#cardbit-store .cb-slab-tab[aria-pressed="true"]{background:var(--cb-accent);color:#041014}
+#cardbit-store .cb-slab-tab:focus-visible{outline:3px solid var(--cb-accent);outline-offset:2px}
