@@ -140,52 +140,64 @@
     .observe(document.documentElement, { attributes: true, attributeFilter: ['src'], subtree: true });
 
   // Booster Mystery Box hover (Trevor, Dec 9 2026: "some sort of effect on hover for the mystery box"). On a shelf tile the box
-  // picture is redrawn as layers (the box and each of its 5 packs, same framing as the picture); on hover the packs rise out of
-  // the box and fan out while the box glows brighter. Reduced Motion: glow only. The picture stays until every layer has loaded.
-  const FX_DIR = '/site/img/booster-box/hover/', FX_V = 'v2';
-  // v3 art (Dec 9 2026): packs fanned from a pivot inside the box, each with its rarity glow. Draw order back to front by slot
-  // (0 = far left); FX_PIVOT = the fan's pivot as % of the 842x1520 frame (scripts/site/box3d/product-compose-fan.py meta.json).
-  const FX_PACKS = [[0], [4], [1], [3], [2]], FX_PIVOT = '50.28% 62.96%';
+  // picture is redrawn as layers (the box and each of its packs, same framing as the picture); on hover the packs rise out of
+  // the box and fan out. Reduced Motion: still. The picture stays until every layer has loaded.
+  const FX_DIR = '/site/img/booster-box/hover/', FX_V = 'v3';
+  // v3 art (Dec 9 2026): six packs fanned from a pivot inside the box, one per rarity (Common far left .. Mythic), each with its
+  // rarity glow. Draw order back to front by slot (0 = far left); FX_PIVOT = the fan's pivot as % of the 842x1520 frame
+  // (scripts/site/box3d/product-compose-fan.py meta.json). --s = slot offset from the fan's middle.
+  const FX_N = 6, FX_PACKS = [0, 5, 1, 4, 2, 3], FX_PIVOT = '49.87% 62.16%';
   const fxDone = new WeakSet();
   let fxFiles = null;
-  const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', 0, 1, 2, 3, 4].map(n => new Promise((ok, no) => {
+  const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', ...FX_PACKS.map((_, i) => i)].map(n => new Promise((ok, no) => {
     const im = new Image(); im.onload = () => ok(im.src); im.onerror = no; im.src = FX_DIR + (n === 'box' ? 'box' : 'pack-' + n) + '-' + FX_V + '.webp';
   }))));
+  // Shelf tile (.cb-shelf-wrapper) and the pack page picture (.cb-pack-portrait inside .cb-detail-stage; Trevor, Dec 9 2026:
+  // "on the product page the hover animation needs to work there too").
+  const fxHost = img => img.closest('.cb-shelf-wrapper') || (img.classList.contains('cb-pack-portrait') && img.closest('.cb-detail-stage'));
   function boxFx(img) {
-    const wrap = img.closest('.cb-shelf-wrapper');
-    if (!wrap || fxDone.has(wrap) || !/booster-box(-side)?\.webp/.test(img.currentSrc || img.src)) return;
-    fxDone.add(wrap);
+    const host = fxHost(img);
+    if (!host || fxDone.has(host) || !/booster-box(-side)?\.webp/.test(img.currentSrc || img.src)) return;
+    fxDone.add(host);
     fxLoad().then(([boxSrc, ...packs]) => {
       const fx = document.createElement('span');
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
       fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' +
-        FX_PACKS.map(([slot]) => '<b class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('');
-      const fit = () => { // the picture's drawn area (object-fit: contain) inside the wrapper
-        const W = img.clientWidth, H = img.clientHeight, k = Math.min(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
-        Object.assign(fx.style, { left: img.offsetLeft + (W - w) / 2 + 'px', top: img.offsetTop + (H - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
+        FX_PACKS.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - (FX_N - 1) / 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('');
+      const fit = () => { // the picture's full 842x1520 frame as drawn (contain, or cover when the box picture is cropped to fill)
+        const r = img.getBoundingClientRect(), h0 = host.getBoundingClientRect(), W = img.offsetWidth, H = img.offsetHeight;
+        if (!W || !H) return;
+        const sx = r.width / W || 1, cs = getComputedStyle(img), cover = cs.objectFit === 'cover';
+        const k = (cover ? Math.max : Math.min)(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
+        const [px, py] = cs.objectPosition.split(' ').map(v => v.endsWith('%') ? parseFloat(v) / 100 : 0.5);
+        const left = (r.left - h0.left) / sx + (W - w) * px, top = (r.top - h0.top) / sx + (H - h) * py;
+        Object.assign(fx.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
       };
-      wrap.append(fx); fit();
+      host.append(fx); fit();
       if (window.ResizeObserver) new ResizeObserver(fit).observe(img);
-      wrap.classList.add('has-boxfx');
+      host.classList.add('has-boxfx');
     }).catch(() => {});
   }
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) boxFx(e.target); }, true);
-  const fxScan = () => document.querySelectorAll('.cb-shelf-wrapper img').forEach(im => { if (im.complete && im.naturalWidth) boxFx(im); });
+  const fxScan = () => document.querySelectorAll('.cb-shelf-wrapper img, img.cb-pack-portrait').forEach(im => { if (im.complete && im.naturalWidth) boxFx(im); });
   new MutationObserver(fxScan).observe(document.documentElement, { childList: true, subtree: true });
   fxScan();
   const fxCss = document.createElement('style');
   // Layers are <b>, not <i>: the storefront's '.cb-shelf-wrapper i' shine (a clipped rectangle with a light sweep on hover)
   // matched <i> layers and read as a rectangle flash (Trevor, Dec 9 2026).
-  // v3 (Trevor, Dec 9 2026: no light, "more of a fan", rarity glow per pack): on hover the fan opens wider around its pivot
-  // and lifts out of the box. Motion only: no light, flash or brightness change (Trevor, Dec 9 2:23 PM).
-  const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within)';
+  // On hover the fan opens wider around its pivot and lifts out of the box. Motion only: no light, flash or brightness change
+  // (Trevor, Dec 9 2:23 PM).
+  const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within,.cb-detail-stage:hover)';
   fxCss.textContent =
-    '#cardbit-store .cb-shelf-wrapper.has-boxfx{position:relative}' +
-    '#cardbit-store .cb-shelf-wrapper.has-boxfx>img{opacity:0}' +
+    '#cardbit-store :is(.cb-shelf-wrapper,.cb-detail-stage).has-boxfx{position:relative}' +
+    '#cardbit-store .cb-shelf-wrapper.has-boxfx>img,#cardbit-store .cb-detail-stage.has-boxfx>img.cb-pack-portrait{opacity:0}' +
     '.cb-boxfx{position:absolute;pointer-events:none;z-index:1}' +
+    '.cb-detail-stage>.cb-boxfx{filter:drop-shadow(8px 13px 9px #02040b99)}' +
     '.cb-boxfx>b{position:absolute;inset:0;display:block;background:center/contain no-repeat;transition:transform .55s cubic-bezier(.2,.8,.2,1)}' +
-    '.cb-boxfx-pack{transform-origin:' + FX_PIVOT + ';transition-delay:calc((2 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
-    on + ' .cb-boxfx-pack{transform:translateY(-4.5%) rotate(calc(var(--s) * 6deg))}' +
+    '.cb-boxfx-pack{transform-origin:' + FX_PIVOT + ';transition-delay:calc((2.5 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
+    on + ' .cb-boxfx-pack{transform:translateY(-4.5%) rotate(calc(var(--s) * 5deg))}' +
+    // the shelf niche clips its edges, so the fan opens a little less there
+    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within) .cb-shelf-wrapper .cb-boxfx-pack{transform:translateY(-4%) rotate(calc(var(--s) * 3deg))}' +
     '@media (prefers-reduced-motion:reduce){.cb-boxfx>b{transition:none}' + on + ' .cb-boxfx-pack{transform:none}}';
   (document.head || document.documentElement).append(fxCss);
 

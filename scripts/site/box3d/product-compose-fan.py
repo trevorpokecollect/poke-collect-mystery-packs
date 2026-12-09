@@ -1,4 +1,5 @@
-# Booster Mystery Box product art v3 (Dec 9 2026, Trevor): packs fanned out of the box, each with a rarity glow. No light shaft.
+# Booster Mystery Box product art v4 (Dec 9 2026, Trevor): six packs fanned out of the box, one per rarity (Common..Mythic), each
+# with its rarity glow. Cutouts pk-abyss/pk-gen come from TCGplayer shots (Abyss Eye 695111, Generations 187238).
 # Inputs: /tmp/prod/b-straight.png (box), /tmp/hh/img/pk-*.png (pack cutouts). Out: /tmp/bx/out/{product,box,pack-0..4}.png + meta.json
 from PIL import Image, ImageFilter
 import json, os, math
@@ -11,8 +12,8 @@ box=Image.new('RGBA',(W,H),(0,0,0,0)); box.alpha_composite(allb,(dx,0))
 bbb=box.split()[3].point(lambda v:255 if v>30 else 0).getbbox()
 rim=bbb[1]+60; PH=980
 # slot 0..4 left->right; tier colors = decode reveal palette
-fan=[('dre','#62e987',-30),('mde','#538fff',-15),('lor','#ff9b3c',0),('dri','#b47aff',15),('jp30','#62e987',30)]
-draw_order=[0,4,1,3,2]
+fan=[('abyss','#f4f7ff',-34),('dre','#62e987',-21),('mde','#538fff',-7.5),('gen','#ff2bd6',6.5),('lor','#ff9b3c',20),('dri','#b47aff',33)]
+draw_order=[0,5,1,4,2,3]
 piv=(W/2, rim+640)   # fan pivot, inside the box
 R=piv[1]-rim+PH*0.62  # distance pivot -> pack center
 def hexrgb(h): return tuple(int(h[i:i+2],16) for i in (1,3,5))
@@ -26,7 +27,7 @@ for slot,(n,col,ang) in enumerate(fan):
     rimc=Image.new('RGBA',tile.size,tuple(min(255,x+60) for x in c)+(0,)); rimc.putalpha(m.filter(ImageFilter.MaxFilter(7))); tile=Image.alpha_composite(tile,rimc)
     tile.alpha_composite(im,(pad,pad))
     rot=tile.rotate(-ang,resample=Image.BICUBIC,expand=True)
-    a=math.radians(ang); cx=piv[0]+R*math.sin(a); cy=piv[1]-R*math.cos(a)+(abs(ang)*1.2 if ang else 0)
+    a=math.radians(ang); cx=piv[0]+R*math.sin(a); cy=piv[1]-R*math.cos(a)+abs(ang)*1.2
     L=Image.new('RGBA',(W,H),(0,0,0,0))
     sh=Image.new('RGBA',(W,H),(0,0,0,0)); s=Image.new('RGBA',rot.size,(0,0,0,0)); s.putalpha(rot.split()[3].point(lambda v:int(v*.45)))
     sh.alpha_composite(s,(round(cx-rot.width/2)+16,round(cy-rot.height/2)+26)); L=Image.alpha_composite(L,sh.filter(ImageFilter.GaussianBlur(20)))
@@ -49,7 +50,7 @@ def frame(img):
     c=img.crop(bb).resize((round(cw*k),round(ch*k)),Image.LANCZOS); f=Image.new('RGBA',(FW,FH),(0,0,0,0)); f.alpha_composite(c,(ox,oy)); return f
 os.makedirs('/tmp/bx/out',exist_ok=True)
 frame(full).save('/tmp/bx/out/product.png'); frame(base).save('/tmp/bx/out/box.png')
-for s in range(5): frame(layers[s]).save(f'/tmp/bx/out/pack-{s}.png')
+for s in range(6): frame(layers[s]).save(f'/tmp/bx/out/pack-{s}.png')
 pv=[round(((piv[0]-bb[0])*k+ox)/FW*100,2), round(((piv[1]-bb[1])*k+oy)/FH*100,2)]
 json.dump({'pivot':pv,'order':draw_order,'angles':[f[2] for f in fan]},open('/tmp/bx/out/meta.json','w'))
 bg=Image.new('RGBA',(FW,FH),(10,20,24,255)); Image.alpha_composite(bg,frame(full)).convert('RGB').resize((421,760)).save('/tmp/bx/out/product-dark.jpg',quality=90)
