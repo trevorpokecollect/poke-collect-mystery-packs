@@ -983,4 +983,4 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
    filter lists only scroll when they are really long (the full set list), and the Policies jump links wrap on wide
    screens instead of hiding chips in a sideways scroller. */
 #cardbit-store .cf-options{max-height:480px}
-@media (min-width:900px){.cbp-jump-row{flex-wrap:wrap;overflow:visible}}
+@media (min-width:900px){.cbp-jump-row,#cardbit-store .hiw-jump-row{flex-wrap:wrap;overflow:visible}}
