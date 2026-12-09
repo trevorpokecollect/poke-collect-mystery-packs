@@ -42,6 +42,7 @@ export async function action({ request }: ActionFunctionArgs) {
       const back = form.get("back"); // optional back-view still (worker 2026-12-08+)
       const webm = form.get("webm"); // optional transparent VP9 WebM (worker 2026-12-09+)
       const alpha = form.get("alpha"); // optional stacked-alpha MP4 (worker 2026-12-09e+)
+      const quality = form.get("quality"); // optional render check JSON (worker 2026-12-09g+)
       if (!(video instanceof Blob) || !(poster instanceof Blob)) return Response.json({ error: "Send video and poster." }, { status: 422 });
       return Response.json(
         await completeJob(db, u.searchParams.get("id"), u.searchParams.get("worker"), {
@@ -51,6 +52,7 @@ export async function action({ request }: ActionFunctionArgs) {
           webm: webm instanceof Blob ? new Uint8Array(await webm.arrayBuffer()) : null,
           alpha: alpha instanceof Blob ? new Uint8Array(await alpha.arrayBuffer()) : null,
           renderMs: u.searchParams.get("renderMs"),
+          quality: typeof quality === "string" ? quality : quality && typeof quality === "object" && "text" in quality ? await (quality as Blob).text() : null,
         }),
         { headers: noStore },
       );

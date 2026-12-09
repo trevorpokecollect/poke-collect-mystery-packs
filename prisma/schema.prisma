@@ -2400,6 +2400,13 @@ model SiteSlabRender {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   doneAt      DateTime?
+  // Render check (Trevor, Dec 9 2026: check renders before slabs go live; automatic check chosen): the worker measures
+  // the photos (blur, card/label found, label ink) and sends its findings. A render with issues (checkOk false) keeps
+  // its slab out of packs until staff approve it (approvedAt) or redo it. Null = an older worker that didn't check.
+  checkOk     Boolean?
+  checkIssues Json?
+  approvedAt  DateTime?
+  approvedBy  String?
   @@unique([grader, cert])
   @@index([status, createdAt])
 }

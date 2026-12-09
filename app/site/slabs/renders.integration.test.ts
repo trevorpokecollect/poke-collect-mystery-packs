@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
-  queueRender, renderStatuses, requeueRender, slabMedia, sniffImage, syncSlabRenders,
+  queueRender, readCheck, renderStatuses, requeueRender, reviewRender, slabMedia, slabSpins, sniffImage, syncSlabRenders,
 } from "./renders.server";
 import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
@@ -41,6 +41,15 @@ describe("file checks", () => {
   });
 });
 
+describe("render check (Dec 9 2026)", () => {
+  it("reads the worker's quality.json", () => {
+    expect(readCheck(JSON.stringify({ ok: true, issues: [] }))).toEqual({ checkOk: true, checkIssues: [] });
+    expect(readCheck({ issues: ["Card photo looks blurry", 5] })).toEqual({ checkOk: false, checkIssues: ["Card photo looks blurry"] });
+    expect(readCheck(undefined)).toEqual({ checkOk: null, checkIssues: null }); // older workers send none
+    expect(readCheck("not json")).toEqual({ checkOk: null, checkIssues: null });
+  });
+});
+
 describe.skipIf(!url)("slab render queue", () => {
   beforeAll(() => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
@@ -69,6 +78,49 @@ describe.skipIf(!url)("slab render queue", () => {
     expect((await renderStatuses(db, [{ grader: "PSA", cert: "555" }])).statuses[0]).toMatchObject({ state: "done" });
     await db.siteSlabRender.update({ where: { id: r.id }, data: { status: "QUEUED" } });
     expect((await renderStatuses(db, [{ grader: "PSA", cert: "555" }])).statuses[0]).toMatchObject({ state: "queued", redo: true });
+  });
+
+  it("holds a render its check flagged until staff Approve or Redo (Dec 9 2026)", async () => {
+    const copy = await db.siteCopy.create({ data: {
+      receiptKey: "check-render:" + Date.now(), printingKey: "pk", lookKey: "lk", faceKey: "fk", title: "Stufful TAG 9", game: "pokemon", setName: "Sun & Moon",
+      number: "1", name: "Stufful", finish: "Holofoil", language: "English", condition: "TAG 9", kind: "slab", grader: "TAG",
+      certNumber: "K4026625", photos: ["https://scans.example/front.jpg"], status: "DRAFT",
+    } });
+    try {
+      const r = await queueRender(db, { grader: "tag", cert: "K4026625", title: "Stufful", front: b64(JPEG), back: b64(PNG) }, null);
+      await claimJob(db, "cloud-gpu");
+      await completeJob(db, r.id, "cloud-gpu", { video: MP4, poster: JPEG, back: PNG, alpha: MP4, quality: JSON.stringify({ ok: false, issues: ["Card photo looks blurry"] }) });
+      const fetcher = (async () => new Response(JPEG)) as unknown as typeof fetch;
+      expect(await syncSlabRenders(db, { fetcher })).toMatchObject({ ready: 0 });
+      let c = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      expect([c.videoReadyAt, c.renderVideo]).toEqual([null, null]);
+      expect((await slabSpins(db, [{ grader: "TAG", certNumber: "K4026625" }])).size).toBe(0);
+      expect((await renderStatuses(db, [{ grader: "TAG", cert: "K4026625" }])).statuses[0]).toMatchObject({ state: "check", issues: ["Card photo looks blurry"] });
+
+      // Redo sends it round again; a clean render goes straight in
+      await reviewRender(db, { grader: "TAG", cert: "K4026625", action: "redo" }, "staff");
+      expect((await renderStatuses(db, [{ grader: "TAG", cert: "K4026625" }])).statuses[0]).toMatchObject({ state: "queued" });
+      await claimJob(db, "cloud-gpu");
+      await completeJob(db, r.id, "cloud-gpu", { video: MP4, poster: JPEG, back: PNG, alpha: MP4, quality: JSON.stringify({ ok: true, issues: [] }) });
+      expect(await syncSlabRenders(db, { fetcher })).toMatchObject({ ready: 1 });
+      c = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      expect(c.renderVideo).toBe(`/media/slab/${r.id}/v2/turntable.mp4`);
+
+      // a flagged re-render of a live slab hides the render; Approve brings it back
+      await requeueRender(db, r.id, null);
+      await claimJob(db, "cloud-gpu");
+      await completeJob(db, r.id, "cloud-gpu", { video: MP4, poster: JPEG, back: PNG, alpha: MP4, quality: { ok: false, issues: ["TAG label looks blank"] } });
+      await syncSlabRenders(db, { fetcher });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).renderVideo).toBeNull();
+      await expect(reviewRender(db, { grader: "TAG", cert: "K4026625", action: "nope" }, "staff")).rejects.toThrow(/Approve or Redo/);
+      await reviewRender(db, { grader: "TAG", cert: "K4026625", action: "approve" }, "staff@example.com");
+      await syncSlabRenders(db, { fetcher });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).renderVideo).toBe(`/media/slab/${r.id}/v3/turntable.mp4`);
+      expect((await slabSpins(db, [{ grader: "TAG", certNumber: "K4026625" }])).size).toBe(1);
+      expect((await renderStatuses(db, [{ grader: "TAG", cert: "K4026625" }])).statuses[0]).toMatchObject({ state: "done", issues: null });
+    } finally {
+      await db.siteCopy.delete({ where: { id: copy.id } });
+    }
   });
 
   it("rejects bad input", async () => {
