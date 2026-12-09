@@ -454,12 +454,17 @@
     };
     let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, B = null, failed = false;
     const lite = !!window.CardbitStage?.lite;
+    // iPhone/Safari (lite): the 3D canvas is shown as its own layer instead of being copied into the 2D canvas every
+    // frame. Safari's copy of the see-through glow left coloured speckles around the packs (Trevor, Dec 9 2026). The
+    // tier names and the white flash then go on a third canvas on top.
+    let top = null, tg = null;
     const platY = () => H * .8;
     const place = () => ({ x: W / 2, y: platY(), size: Math.min(H * .42, W * .5) });
     function size() {
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (top) { top.width = cv.width; top.height = cv.height; }
       B?.setSize(W, H, dpr, place()); // full sharpness on phones too: the packs are the point of the scene (Dec 9 2026)
     }
     size();
@@ -475,7 +480,13 @@
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
     loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
       if (over || failed) { b.dispose(); return; }
-      clearTimeout(giveUp); B = b; size();
+      clearTimeout(giveUp); B = b;
+      if (lite) {
+        B.canvas.className = 'cb-gbx-cv'; B.canvas.setAttribute('aria-hidden', 'true'); B.canvas.style.pointerEvents = 'none'; cv.after(B.canvas);
+        top = document.createElement('canvas'); top.className = 'cb-gbx-cv'; top.setAttribute('aria-hidden', 'true'); top.style.pointerEvents = 'none';
+        B.canvas.after(top); tg = top.getContext('2d');
+      }
+      size();
       B.setPacks(items.map(c => ({ img: null, color: tierColor(c?.tier) })));
       items.forEach((c, i) => {
         let u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return;
@@ -597,7 +608,8 @@
         try {
           B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: mix(CYAN, glowTo, .3), reveal: S.reveal, time: T });
           if (B.reflection) g.drawImage(B.reflection, 0, 0, W, H);
-          g.drawImage(B.canvas, 0, 0, W, H);
+          if (top) B.canvas.style.transform = sk ? `translate(${ox.toFixed(1)}px,${oy.toFixed(1)}px)` : '';
+          else g.drawImage(B.canvas, 0, 0, W, H);
         } catch (e) { console.error(e); B = null; failed = false; return fallback(); }
         // light flooding out of the seams
         if (S.crack > .02 && S.burst < 1) {
@@ -612,13 +624,15 @@
         if (S.burst > 0 && S.burst < .45 && Math.random() < .6) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 4, [CYAN, '#ffffff'], 8, { gy: 0, drag: .95 }); }
       }
       fx.step(dt, W, H); fx.draw(g, !!sky);
-      if (B?.packInfo) tierLabels(B.packInfo());
       g.restore();
-      if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
+      const og = tg || g; // labels + flash sit on top of the packs
+      if (tg) { tg.setTransform(dpr, 0, 0, dpr, 0, 0); tg.clearRect(0, 0, W, H); }
+      if (B?.packInfo) { og.save(); og.translate(ox, oy); tierLabels(og, B.packInfo()); og.restore(); }
+      if (S.flash > 0) { const g = og; g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }
     // the tier name under each pack, in its tier colour on a dark pill (Trevor, Dec 9 2026: not clear which tier they are)
-    function tierLabels(info) {
+    function tierLabels(g, info) {
       const fs = Math.round(clamp(Math.min(W, H) * .034, 11, 17));
       g.save(); g.font = '800 ' + fs + 'px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       info.forEach((p, i) => {

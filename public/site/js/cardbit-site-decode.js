@@ -114,6 +114,17 @@
     if (ac.state === 'closed') { ac = null; return; }
     if (ac.state !== 'running') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
   }
+  // Fresh sound for every opening (Trevor, Dec 9 2026: on iPhone the music played on the first opening and then went
+  // quiet for every opening after it, again). iPhone Safari can leave a long-lived AudioContext "running" but silent
+  // after the page plays or pauses other media, an interruption or a long idle, and no resume() brings it back. Each
+  // opening that plays a song now closes the old context (when no song is playing) and builds a new one on its first
+  // sound. Decoded songs (AudioBuffers) are kept and reused by the new context.
+  let liveMusic = 0;
+  function renewAudio() {
+    if (!ac || liveMusic > 0) return;
+    const old = ac; ac = null; master = verb = null;
+    try { const p = old.close(); if (p && p.catch) p.catch(() => {}); } catch {}
+  }
   const wakeOnTap = () => { if (ac && ac.state === 'closed') ac = null; else wake(); };
   for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wakeOnTap, { capture: true, passive: true });
   addEventListener('pageshow', wakeOnTap);
@@ -143,7 +154,8 @@
     function startTrack(c) {
       let src = null, t0 = 0, stopped = false;
       const bus = c.createGain(); bus.gain.setValueAtTime(.0001, c.currentTime); bus.connect(master);
-      const me = music = { stop() { stopped = true; const t = c.currentTime; if (src) musicPos = (musicPos + t - t0) % src.buffer.duration; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .5); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch {} }, 700); } };
+      liveMusic++;
+      const me = music = { stop() { if (!stopped) liveMusic = Math.max(0, liveMusic - 1); stopped = true; const t = c.currentTime; if (src) musicPos = (musicPos + t - t0) % src.buffer.duration; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .5); setTimeout(() => { try { src?.stop(); bus.disconnect(); } catch {} }, 700); } };
       // A load that never finishes (stalled phone connection) counts as failed after 20 seconds, so the built-in tune
       // plays and the song is tried again later instead of that song staying silent for the rest of the visit.
       (musicBufs.get(MUSIC_URL) || keepMusic(MUSIC_URL, Promise.race([
@@ -157,7 +169,7 @@
           t0 = c.currentTime; src.start(t0, musicPos % buf.duration);
           bus.gain.exponentialRampToValueAtTime(.32, t0 + 1);
         })
-        .catch(() => { keepMusic(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { music = null; startSynth(c); } });
+        .catch(() => { keepMusic(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { stopped = true; liveMusic = Math.max(0, liveMusic - 1); music = null; startSynth(c); } });
     }
     function startSynth(c) {
       const bus = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
@@ -177,8 +189,8 @@
           step++; next += STEP;
         }
       };
-      tick(); const iv = setInterval(tick, 25);
-      music = { stop() { clearInterval(iv); const t = c.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .6); setTimeout(() => { try { bus.disconnect(); } catch {} }, 900); } };
+      tick(); const iv = setInterval(tick, 25); let synthOn = true; liveMusic++;
+      music = { stop() { if (synthOn) { synthOn = false; liveMusic = Math.max(0, liveMusic - 1); } clearInterval(iv); const t = c.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(.0001, bus.gain.value), t); bus.gain.exponentialRampToValueAtTime(.0001, t + .6); setTimeout(() => { try { bus.disconnect(); } catch {} }, 900); } };
     }
     return {
       // Site game music (cardbit-site-music.js) steps aside while the opening's own song plays (Dec 4 2026).
@@ -257,6 +269,7 @@
     // Mystery Boxes (style "box"): the box cinematic already did the opening, so the reveal starts without the
     // hold-to-open step. The Booster Mystery Box (Dec 8 2026) counts PACKS, other boxes ITEMS, packs CARDS.
     const boxed = edition.style === 'box';
+    if (!boxed) { renewAudio(); audio(soundPref()); } // a box already got fresh sound when its cinematic started (CardbitOpeningMusic); built now, inside the tap, so iPhone lets it play
     const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
     const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
@@ -1024,6 +1037,7 @@
   window.CardbitOpeningMusic = Object.freeze({
     start() {
       let stopped = false;
+      renewAudio();
       const sfx = makeSfx(() => soundPref() && !stopped, pickMusic());
       if (soundPref()) { audio(true); sfx.musicOn(); }
       return { sfx, stop() { if (stopped) return; sfx.musicOff(); stopped = true; } };
