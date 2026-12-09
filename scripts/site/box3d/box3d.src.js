@@ -140,6 +140,26 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
     cube.add(holder);
   }
   const core = new Mesh(new BoxGeometry(W * .97, H * .97, W * .97), coreMat); core.position.y = H / 2; cube.add(core);
+  // the digital grid: glowing lines along every tile seam. They light up as the box charges, and on the break the
+  // grid flies outward and fades while the tiles dissolve in a wave (Trevor 2026-12-08: "I like the way that the box
+  // explodes with the digital lines")
+  const gridMat = new MeshBasicMaterial({ color: new Color('#c8fbff'), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
+  const gridGlow = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
+  const grid = new Group(); grid.position.y = H / 2; cube.add(grid);
+  {
+    const strip = (len, wd) => new PlaneGeometry(len, wd);
+    for (const f of faces) {
+      const nrm = new Vector3(...f.n), holder = new Group(); holder.lookAt(nrm); holder.position.copy(nrm).multiplyScalar(W / 2 + .003);
+      for (let i = 1; i < N; i++) {
+        const o = -W / 2 + ts * i;
+        for (const [mm, wd] of [[gridMat, .006], [gridGlow, .026]]) {
+          const a = new Mesh(strip(W, wd), mm); a.position.set(0, o, 0); holder.add(a);
+          const b = new Mesh(strip(wd, W), mm); b.position.set(o, 0, 0); holder.add(b);
+        }
+      }
+      grid.add(holder);
+    }
+  }
   { const r = .0055, w = W + .004, h = H + .004, d = W + .004;
     const add = (len, axis, x, y, z) => {
       for (const [mm, rr] of [[edgeMat, r], [haloMat, r * 2.6], [halo2, r * 5.5]]) {
@@ -155,15 +175,22 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
   function pose(crack = 0, burst = 0) {
     const gap = 1 - crack * .12;
     for (const t of tiles) {
-      const b = Math.max(0, Math.min(1, (burst - t.seed * .18) / .82));
-      const out = b * b * (2.2 + t.seed * 1.6);
-      t.m.position.set(t.home.x * (1 + b * .9), t.home.y * (1 + b * .9), crack * .006 * Math.sin(t.seed * 40) + out);
-      t.m.rotation.set(b * (t.seed - .5) * 7, b * (t.seed * 1.3 - .4) * 7, b * (t.seed - .3) * 4);
-      t.m.scale.setScalar(Math.max(.001, gap * (1 - b * b)));
+      // a wave from the middle of each face outward: each tile lifts off a hair and shrinks into a point of light
+      const d = Math.hypot(t.u, t.v) * .9 + t.seed * .12;
+      const b = Math.max(0, Math.min(1, (burst * 1.5 - d) / .4));
+      t.m.position.set(t.home.x * (1 + b * .12), t.home.y * (1 + b * .12), crack * .004 * Math.sin(t.seed * 40) + b * .1);
+      t.m.rotation.set(0, 0, 0);
+      t.m.scale.setScalar(Math.max(.001, gap * (1 - b)));
     }
-    edgeMat.opacity = 1 - Math.min(1, burst * 3);
-    edgeGroup.visible = burst < .34;
-    core.visible = burst < .2; core.scale.setScalar(1 + burst * 2);
+    const gb = Math.min(1, burst * 1.25);
+    grid.scale.setScalar(1 + gb * gb * .9);
+    gridMat.opacity = Math.min(1, crack * 1.2) * .9 * Math.pow(1 - gb, 1.4);
+    gridGlow.opacity = Math.min(1, crack * 1.2) * .35 * Math.pow(1 - gb, 1.4);
+    grid.visible = gridMat.opacity > .003;
+    edgeMat.opacity = 1 - Math.min(1, burst * 1.6);
+    edgeGroup.scale.setScalar(1 + gb * gb * .9); edgeGroup.position.y = -(H / 2) * gb * gb * .9;
+    edgeGroup.visible = burst < .62;
+    core.visible = burst < .6; core.scale.setScalar(1 + burst * .4);
   }
   pose(0, 0);
   return { cube, tiles, core, coreMat, edgeMat, haloMat, halo2, pose };
@@ -270,7 +297,7 @@ async function create(opts = {}) {
     box.pose(s.crack || 0, s.burst || 0);
     col.set(s.color || CY);
     box.coreMat.color.set('#ffffff').lerp(col, .35 * (1 - (s.crack || 0)));
-    box.coreMat.opacity = 1;
+    box.coreMat.opacity = 1 - Math.min(1, (s.burst || 0) * 1.7);
     box.haloMat.opacity = .16 + (s.energy || 0) * .3; box.halo2.opacity = .05 + (s.energy || 0) * .14;
     box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
     glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
