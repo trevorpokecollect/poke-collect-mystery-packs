@@ -15,3 +15,5 @@ INSERT INTO "SitePack" (
   '[{"name":"Common","pct":50},{"name":"Uncommon","pct":25,"min":600},{"name":"Rare","pct":15,"min":900},{"name":"Epic","pct":8,"min":1500},{"name":"Legendary","pct":2}]'::jsonb,
   3000,false,CURRENT_TIMESTAMP
 ) ON CONFLICT ("id") DO NOTHING;
+-- Staff Test (Trevor Dec 8 2026 "we'll need to test this in staff mode"): test accounts can see and open it while inactive.
+UPDATE "SitePack" SET "staffTest" = true WHERE "id" = 'booster-box' AND "active" = false;
