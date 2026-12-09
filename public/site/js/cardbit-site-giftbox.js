@@ -28,7 +28,7 @@
   const tierColor = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
   const bestTier = cards => (cards || []).reduce((b, c) => TIERS.indexOf(c?.tier) > TIERS.indexOf(b) ? c.tier : b, 'Common');
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isBox = o => o?.edition?.style === 'box' && !o.sample;
+  const isBox = o => o?.edition?.style === 'box'; // Demo Opening too (Trevor, Dec 8 2026: the demo showed the card animation)
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeOut = k => 1 - Math.pow(1 - k, 3);

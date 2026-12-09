@@ -1,19 +1,20 @@
 from PIL import Image, ImageFilter, ImageDraw
-allb=Image.open('/tmp/prod/b-all.png').convert('RGBA')
+allb0=Image.open('/tmp/prod/b-straight.png').convert('RGBA')
+allb=Image.new('RGBA',(allb0.width+800,allb0.height+800),(0,0,0,0)); allb.alpha_composite(allb0,(400,400))
 W,H=allb.size
 # centre the box in the frame
 bb=allb.split()[3].point(lambda v:255 if v>30 else 0).getbbox()
 dx=W//2-(bb[0]+bb[2])//2
 box=Image.new('RGBA',(W,H),(0,0,0,0)); box.alpha_composite(allb,(dx,0))
-rim=1490
-PH=800
+rim=1650
+PH=1000
 order=[('jp30',-PH-230),('mde',-PH-230),('lor',-PH-300),('dre',-PH-300),('dri',-PH-345)]
 xs={'jp30':0,'lor':1,'dri':2,'dre':3,'mde':4}
 ims={}
 for n,_ in order:
     im=Image.open(f'/tmp/hh/img/pk-{n}.png').convert('RGBA'); ims[n]=im.resize((round(im.width*PH/im.height),PH),Image.LANCZOS)
 pw=max(i.width for i in ims.values())
-step=pw*0.56
+step=pw*0.46
 cx0=W/2
 packs=Image.new('RGBA',(W,H),(0,0,0,0))
 for n,top in order:
@@ -37,6 +38,10 @@ for n,top in order:
 L,R=W//2-560,W//2+560
 shaft=Image.new('L',(W,H),0); ImageDraw.Draw(shaft).polygon([(L+60,rim-10),(R-60,rim-10),(R+150,rim-PH-300),(L-150,rim-PH-300)],fill=110)
 shaft=shaft.filter(ImageFilter.GaussianBlur(80))
+top=rim-PH-200; grad=Image.new('L',(1,H),0)
+for yy in range(H): grad.putpixel((0,yy), max(0,min(255,int(255*(yy-top)/(rim-top)))) if yy<rim else 255)
+from PIL import ImageChops
+shaft=ImageChops.multiply(shaft,grad.resize((W,H)))
 sl=Image.new('RGBA',(W,H),(150,245,255,0)); sl.putalpha(shaft)
 out=Image.alpha_composite(box,sl); out=Image.alpha_composite(out,packs)
 a=out.split()[3]
@@ -45,9 +50,14 @@ def glow(rad,op,col=(69,227,236)):
 fin=Image.new('RGBA',(W,H),(0,0,0,0))
 for l in (glow(70,.5),glow(22,.55)): fin=Image.alpha_composite(fin,l)
 fin=Image.alpha_composite(fin,out)
-bb=fin.split()[3].point(lambda v:255 if v>40 else 0).getbbox()
-shift=H//2-(bb[1]+bb[3])//2
-f2=Image.new('RGBA',(W,H),(0,0,0,0)); f2.alpha_composite(fin,(0,shift))
-f2=f2.resize((842,1520),Image.LANCZOS); f2.save('/tmp/prod/product-v2.png')
-bg=Image.new('RGBA',f2.size,(6,16,19,255)); Image.alpha_composite(bg,f2).convert('RGB').save('/tmp/prod/product-v2-dark.jpg',quality=92)
-print(bb)
+bb=fin.split()[3].point(lambda v:255 if v>200 else 0).getbbox()
+pad=80
+bb=(max(0,bb[0]-pad),max(0,bb[1]-pad),min(W,bb[2]+pad),min(H,bb[3]+pad))
+crop=fin.crop(bb)
+FW,FH=842,1520
+k=min(FW*.96/crop.width, FH*.94/crop.height)
+crop=crop.resize((round(crop.width*k),round(crop.height*k)),Image.LANCZOS)
+f2=Image.new('RGBA',(FW,FH),(0,0,0,0)); f2.alpha_composite(crop,((FW-crop.width)//2,(FH-crop.height)//2))
+f2.save('/tmp/prod/product-v6.png')
+bg=Image.new('RGBA',f2.size,(6,16,19,255)); Image.alpha_composite(bg,f2).convert('RGB').save('/tmp/prod/product-v6-dark.jpg',quality=92)
+print(bb, k, crop.size)

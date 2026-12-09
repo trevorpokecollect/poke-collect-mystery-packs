@@ -253,7 +253,7 @@
     const packSrc = safeUrl(edition.image);
     // Mystery Boxes (style "box"): the box cinematic already did the opening, so the reveal starts without the
     // hold-to-open step. The Booster Mystery Box (Dec 8 2026) counts PACKS, other boxes ITEMS, packs CARDS.
-    const boxed = edition.style === 'box' && !sample;
+    const boxed = edition.style === 'box';
     const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
     const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
@@ -553,7 +553,7 @@
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
-      readout(sample ? 'DEMO PACK IN BAY' : boxed ? 'BOX OPENED' : 'PACK IN BAY');
+      readout(boxed ? (sample ? 'DEMO BOX OPENED' : 'BOX OPENED') : sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
       if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cbd-hold';

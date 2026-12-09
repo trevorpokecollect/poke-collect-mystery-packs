@@ -13,68 +13,91 @@
   const FILL = .94;          // the pack's height inside the frame
   const done = new WeakSet();
   const cache = new Map();   // original src -> Promise<blob URL | ''>
-  const CARD = '.cb-scan-face,.cb-mini-scan,.cb-card-image,.cbd-face,.cbd-slot,.cbd-pull,.cbx-hit,.cbx-spot,.cb-chat-pull,[data-card-image],.cc-vault-grid a,.cb-card-tile,.cb-feed-card';
   const TCG = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//;
-  const readable = src => TCG.test(src) ? '/api/card-image?u=' + encodeURIComponent(src) : src;
-  const isTall = (w, h) => w > 0 && h > 0 && w / h < TALL;
+  // the biggest TCGplayer rendition (listings often carry fit-in/400x400; packs need the 1000px picture to stay sharp)
+  const big = src => src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/');
+  const readable = src => TCG.test(src) ? '/api/card-image?u=' + encodeURIComponent(big(src)) : src;
+  // a picture that might hold a pack (some pack shots have wide white margins, ~.72); frame() decides from the trimmed pack
+  const isTall = (w, h) => w > 0 && h > 0 && w / h < .8;
 
-  // Clear the near-white background that touches the picture's edge (flood fill), then trim and frame the pack.
-  function frame(im) {
+  // Trim the pack to its own straight edges (Dec 9 2026: the old edge flood fill also ate white artwork that touched the
+  // background, like White Flare's Reshiram). Columns and rows that are mostly pack mark the body; the crimped top and bottom
+  // and a thin inset are cut, corners rounded, and an enclosed hang hole near the top center is made clear. Nothing inside
+  // the pack is ever keyed out. mode 'trim' = the pack alone (static product view); otherwise centered in a card frame.
+  function frame(im, mode) {
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
     if (!isTall(w, h)) return null;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
-    const id = g.getImageData(0, 0, w, h), d = id.data, seen = new Uint8Array(w * h), stack = [];
-    const white = i => d[i * 4] > 232 && d[i * 4 + 1] > 232 && d[i * 4 + 2] > 232;
-    for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
-    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
-    while (stack.length) {
-      const i = stack.pop();
-      if (seen[i] || !white(i)) continue;
-      seen[i] = 1; d[i * 4 + 3] = 0;
-      const x = i % w;
-      if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1);
-      if (i >= w) stack.push(i - w); if (i < w * (h - 1)) stack.push(i + w);
-    }
-    // soften the cut: pixels next to a cleared one get half alpha
-    for (let i = 0; i < w * h; i++) if (!seen[i] && ((i % w && seen[i - 1]) || (i % w < w - 1 && seen[i + 1]) || seen[i - w] || seen[i + w])) d[i * 4 + 3] = 150;
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (x1 < x0 || (x1 - x0) * (y1 - y0) < w * h * .25) return null; // nothing sensible left: keep the original
-    g.putImageData(id, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data;
+    const ink = i => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) < 236;
+    const colF = new Float32Array(w), rowF = new Float32Array(h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink(y * w + x)) { colF[x]++; rowF[y]++; }
+    let x0 = 0, x1 = w - 1, y0 = 0, y1 = h - 1;
+    while (x0 < w && colF[x0] / h < .55) x0++;
+    while (x1 > x0 && colF[x1] / h < .55) x1--;
+    while (y0 < h && rowF[y0] / w < .5) y0++;
+    while (y1 > y0 && rowF[y1] / w < .5) y1--;
+    if (x1 - x0 < w * .3 || y1 - y0 < h * .4) return null; // not a clean pack shot: keep the original
+    if ((x1 - x0) / (y1 - y0) >= TALL) return null; // card-shaped: a card scan, never touched
+    const ix = Math.round((x1 - x0) * .012), iy = Math.round((y1 - y0) * .006);
+    x0 += ix; x1 -= ix; y0 += iy; y1 -= iy;
     const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
-    const H = Math.min(1200, Math.round(ph / FILL)), W = Math.round(H * CARD_AR);
+    // the pack, cut out of the original
+    const pk = document.createElement('canvas'); pk.width = pw; pk.height = ph;
+    const pg = pk.getContext('2d', { willReadFrequently: true }); pg.drawImage(c, x0, y0, pw, ph, 0, 0, pw, ph);
+    // hang hole: a white blob near the top center that doesn't reach the band's edge
+    const bw = Math.round(pw * .3), bh = Math.round(ph * .14), bx = Math.round((pw - bw) / 2);
+    const band = pg.getImageData(bx, 0, bw, bh), b = band.data, seen = new Uint8Array(bw * bh);
+    const wh = i => b[i * 4] > 225 && b[i * 4 + 1] > 225 && b[i * 4 + 2] > 225;
+    for (let s0 = 0; s0 < bw * bh; s0++) {
+      if (seen[s0] || !wh(s0)) continue;
+      const blob = [], st = [s0]; let edge = false; seen[s0] = 1;
+      while (st.length) {
+        const i = st.pop(); blob.push(i); const x = i % bw, y = (i / bw) | 0;
+        if (x === 0 || x === bw - 1 || y === bh - 1) edge = true;
+        for (const j of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, y > 0 ? i - bw : -1, y < bh - 1 ? i + bw : -1]) if (j >= 0 && !seen[j] && wh(j)) { seen[j] = 1; st.push(j); }
+      }
+      const area = blob.length;
+      if (!edge && area > bw * bh * .01 && area < bw * bh * .35) for (const i of blob) b[i * 4 + 3] = 0;
+    }
+    pg.putImageData(band, bx, 0);
+    const H = mode === 'trim' ? Math.min(1400, ph) : Math.min(1200, Math.round(ph / FILL));
+    const W = mode === 'trim' ? Math.round(H * pw / ph) : Math.round(H * CARD_AR);
+    const k = mode === 'trim' ? H / ph : Math.min((H * FILL) / ph, (W * .96) / pw), dw = pw * k, dh = ph * k;
     const out = document.createElement('canvas'); out.width = W; out.height = H;
-    const k = Math.min((H * FILL) / ph, (W * .96) / pw), dw = pw * k, dh = ph * k;
     const o = out.getContext('2d'); o.imageSmoothingQuality = 'high';
-    o.drawImage(c, x0, y0, pw, ph, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    const ox = (W - dw) / 2, oy = (H - dh) / 2, r = dw * .025;
+    o.save(); o.beginPath(); o.roundRect ? o.roundRect(ox, oy, dw, dh, r) : o.rect(ox, oy, dw, dh); o.clip();
+    o.drawImage(pk, 0, 0, pw, ph, ox, oy, dw, dh); o.restore();
     return out;
   }
 
-  function framedUrl(src) {
-    if (!cache.has(src)) cache.set(src, new Promise(res => {
+  function framedUrl(src, mode) {
+    const key = (mode || 'card') + '|' + src;
+    if (!cache.has(key)) cache.set(key, new Promise(res => {
       const im = new Image();
       im.crossOrigin = 'anonymous'; im.decoding = 'async';
       im.onload = () => {
         try {
-          const c = frame(im);
+          const c = frame(im, mode);
           if (!c) return res('');
-          c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .92);
+          c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .95);
         } catch { res(''); } // host without CORS
       };
       im.onerror = () => res('');
       im.src = readable(src);
     }));
-    return cache.get(src);
+    return cache.get(key);
   }
 
   async function fix(img) {
     if (done.has(img) || img.dataset.cbSealed) return;
-    if (!isTall(img.naturalWidth, img.naturalHeight) || !img.closest(CARD)) return;
+    if (!isTall(img.naturalWidth, img.naturalHeight)) return; // any tall TCGplayer product picture (Top Chases, pools, Vault, opening, chat)
     const src = img.currentSrc || img.src;
     if (!TCG.test(src) && !/\/api\/card-image\?/.test(src)) return; // only product pictures, never site art
     done.add(img);
-    const url = await framedUrl(src);
+    const url = await framedUrl(src, img.closest('.cb-sealed-view') ? 'trim' : 'card');
     if (!img.isConnected || !url) return;
     img.dataset.cbSealed = 'framed';
     img.removeAttribute('srcset');

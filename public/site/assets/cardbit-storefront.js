@@ -716,6 +716,12 @@
         '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+(front?tab('front','Front',false):'')+(back?tab('back','Back',false):'')+'</div>'+
         '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
     }
+    /* SITE: sealed product (Trevor, Dec 8 2026: "a new product card that is better suited for a booster pack, static and
+       better quality"): the product picture alone, trimmed to its own edges, big and still. No card frame, tilt or Show Back. */
+    if (card.kind==='sealed') {
+      const src=artURL(card);
+      return '<div class="cb-card-view cb-sealed-view" data-sealed-view><div class="cb-sealed-stage">'+(src?'<img class="cb-sealed-product" alt="'+esc(cardName(card))+'" src="'+esc(src)+'" decoding="async" fetchpriority="high">':'')+'</div><div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+    }
     const design=window.CardbitMedia?.backFor(card);
     const reverse=design && (design.url ? safeImage(design.url) : asset(design.file));
     const front = frontScan(card, true);
