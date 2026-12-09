@@ -348,6 +348,10 @@ async function fetchPhoto(url: string, fetcher: typeof fetch) {
 // Bumped with each worker output change so finished renders go round once more: "auto:alpha" = stacked-alpha MP4,
 // soft lighting and the aligned card back (Dec 8 2026; earlier "auto:float", "auto:back-still").
 const BACK_STILL = "auto:alpha";
+// "Clear" look (Trevor, Dec 9 2026: the card looked ON the slab, not IN it): clear front plastic, sliding sheen and a
+// recess shadow round the card. Renders finished before the PC worker switched to it go round once more.
+const LOOK = "auto:clear";
+const LOOK_SINCE = new Date("2026-12-09T07:00:00Z");
 
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
@@ -358,15 +362,16 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
     where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
-    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true },
+    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true, doneAt: true },
   });
   // Renders finished before the worker made the free-floating version (transparent stills + WebM, back still) go round
   // once more for it; the old video keeps showing meanwhile.
-  const backless = renders.filter((r) => r.status === "DONE" && r.videoSize && (!r.posterBackSize || !r.alphaSize) && r.requestedBy !== BACK_STILL);
-  if (backless.length) {
+  const backless = renders.filter((r) => r.status === "DONE" && r.videoSize && (!r.posterBackSize || !r.alphaSize) && r.requestedBy !== BACK_STILL && r.requestedBy !== LOOK);
+  const oldLook = renders.filter((r) => r.status === "DONE" && r.videoSize && !backless.includes(r) && r.requestedBy !== LOOK && (!r.doneAt || r.doneAt < LOOK_SINCE));
+  if (backless.length || oldLook.length) {
     await db.siteSlabRender.updateMany({
-      where: { id: { in: backless.map((r) => r.id) }, status: "DONE" },
-      data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: BACK_STILL },
+      where: { id: { in: [...backless, ...oldLook].map((r) => r.id) }, status: "DONE" },
+      data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: LOOK },
     });
   }
   const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
