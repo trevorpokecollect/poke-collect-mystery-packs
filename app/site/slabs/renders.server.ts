@@ -2,7 +2,7 @@
 // worker on Trevor's PC claims jobs, renders Cardbit's own 360° turntable in Blender and uploads the video and a
 // poster. Nothing here depends on the PC being on: jobs simply wait in the queue and pages show the front photo
 // until a video exists. Public files are served from /media/slab/<id>/v<version>/<file> (see media route).
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { eraOf } from "../core/restock.server";
 import { trimStillCached } from "./trim.server";
 
@@ -139,17 +139,39 @@ export async function renderStatuses(db: Db, certs: unknown) {
   if (!list.length) return { statuses: [] };
   const rows = await db.siteSlabRender.findMany({
     where: { OR: list.map((c) => ({ grader: c.grader, cert: c.cert })) },
-    select: { grader: true, cert: true, status: true, videoSize: true, doneAt: true, error: true },
+    select: { grader: true, cert: true, status: true, videoSize: true, doneAt: true, error: true, checkOk: true, checkIssues: true, approvedAt: true, version: true, id: true },
   });
   const by = new Map(rows.map((r) => [slabKey(r.grader, r.cert), r]));
   return {
     statuses: list.map((c) => {
       const r = by.get(slabKey(c.grader, c.cert));
-      if (!r) return { ...c, state: "none", redo: false, doneAt: null, error: null };
-      const state = r.status === "DONE" ? "done" : r.status === "RENDERING" ? "rendering" : r.status === "FAILED" ? "failed" : "queued";
-      return { ...c, state, redo: state !== "done" && !!r.videoSize, doneAt: r.doneAt?.toISOString() ?? null, error: state === "failed" ? r.error ?? null : null };
+      if (!r) return { ...c, state: "none", redo: false, doneAt: null, error: null, issues: null, still: null };
+      const held = r.status === "DONE" && r.checkOk === false && !r.approvedAt;
+      const state = held ? "check" : r.status === "DONE" ? "done" : r.status === "RENDERING" ? "rendering" : r.status === "FAILED" ? "failed" : "queued";
+      // "check": the render's automatic check found issues; the slab stays out of packs until Approve or Redo
+      return {
+        ...c, state, redo: r.status !== "DONE" && !!r.videoSize, doneAt: r.doneAt?.toISOString() ?? null, error: state === "failed" ? r.error ?? null : null,
+        issues: held && Array.isArray(r.checkIssues) ? (r.checkIssues as string[]) : null,
+        still: r.videoSize ? `/media/slab/${r.id}/v${r.version}/still.png` : null,
+      };
     }),
   };
+}
+
+/** Staff Approve (render check): the slab may enter packs with this render. Redo: render it again (new check). */
+export async function reviewRender(db: Db, input: Record<string, unknown>, actor: string | null) {
+  const grader = String(input.grader ?? "").trim().toUpperCase(), cert = String(input.cert ?? "").trim().replace(/\s+/g, "");
+  const action = input.action === "approve" ? "approve" : input.action === "redo" ? "redo" : null;
+  if (!grader || !cert || !action) throw new SlabRenderError("Choose a slab and Approve or Redo.");
+  const r = await db.siteSlabRender.findUnique({ where: { grader_cert: { grader, cert } }, select: { id: true, status: true } });
+  if (!r) throw new SlabRenderError("No render for that slab yet.");
+  if (action === "approve") {
+    if (r.status !== "DONE") throw new SlabRenderError("That render isn't finished yet.");
+    await db.siteSlabRender.update({ where: { id: r.id }, data: { approvedAt: new Date(), approvedBy: actor?.slice(0, 200) ?? null } });
+    return { ok: true, state: "done" };
+  }
+  await requeueRender(db, r.id, actor);
+  return { ok: true, state: "queued" };
 }
 
 export async function listRenders(db: Db, input: Record<string, unknown> = {}) {
@@ -191,7 +213,9 @@ export async function slabSpins(db: Db, slabs: readonly { grader: string | null;
   const want = slabs.filter((s) => s.grader && s.certNumber);
   if (!want.length) return out;
   const rows = await db.siteSlabRender.findMany({
-    where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null } },
+    where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null },
+      // a flagged render waits for staff before anyone sees it spin
+      AND: [{ OR: [{ checkOk: null }, { checkOk: true }, { approvedAt: { not: null } }] }] },
     select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true, alphaSize: true },
   });
   for (const r of rows) {
@@ -262,7 +286,24 @@ export async function jobPhoto(db: Db, id: unknown, side: unknown, workerIn: unk
   return side === "back" ? { data: rec.back!, type: rec.backType! } : { data: rec.front!, type: rec.frontType! };
 }
 
-export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; back?: Uint8Array | null; webm?: Uint8Array | null; alpha?: Uint8Array | null; renderMs?: unknown }) {
+/** The worker's render check (quality.json): {ok, issues: string[]} → what's stored. Unreadable = not checked. Pure. */
+export function readCheck(raw: unknown): { checkOk: boolean | null; checkIssues: string[] | null } {
+  let q: unknown = raw;
+  if (typeof raw === "string") {
+    if (raw.length > 20_000) return { checkOk: null, checkIssues: null };
+    try { q = JSON.parse(raw); } catch { return { checkOk: null, checkIssues: null }; }
+  }
+  if (!q || typeof q !== "object" || !Array.isArray((q as { issues?: unknown }).issues)) return { checkOk: null, checkIssues: null };
+  const issues = ((q as { issues: unknown[] }).issues).filter((x): x is string => typeof x === "string").slice(0, 6).map((x) => x.slice(0, 160));
+  return { checkOk: issues.length === 0, checkIssues: issues };
+}
+
+function checkData(raw: unknown) {
+  const c = readCheck(raw);
+  return { checkOk: c.checkOk, checkIssues: c.checkIssues ?? Prisma.DbNull };
+}
+
+export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; back?: Uint8Array | null; webm?: Uint8Array | null; alpha?: Uint8Array | null; renderMs?: unknown; quality?: unknown }) {
   const worker = normWorker(workerIn);
   const job = await ownJob(db, id, worker);
   if (!isMp4(files.video) || files.video.length > MAX_VIDEO_BYTES) throw new SlabRenderError("The video isn't a valid MP4 under 40 MB.");
@@ -282,6 +323,8 @@ export async function completeJob(db: Db, id: unknown, workerIn: unknown, files:
       videoWebm: webm ? Buffer.from(webm) : null, webmSize: webm ? webm.length : null,
       videoAlpha: alpha ? Buffer.from(alpha) : null, alphaSize: alpha ? alpha.length : null,
       error: null, doneAt: new Date(), heartbeatAt: new Date(),
+      // each new render is checked afresh: an approval was for the render staff looked at
+      ...checkData(files.quality), approvedAt: null, approvedBy: null,
       // a fresh version whenever a video replaces an earlier one, so cached URLs never show the old render
       ...(job.videoSize ? { version: { increment: 1 } } : {}),
     },
@@ -390,7 +433,7 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
     where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
-    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true, doneAt: true },
+    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true, doneAt: true, checkOk: true, approvedAt: true },
   });
   // Renders finished before the worker made the free-floating version (transparent stills + WebM, back still) go round
   // once more for it; the old video keeps showing meanwhile.
@@ -410,8 +453,11 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     const k = slabKey(s.grader!, s.certNumber!);
     const r = byKey.get(k);
     if (r?.videoSize) {
-      if (!s.videoReadyAt) readyIds.push(s.id);
-      const u = mediaUrls(r);
+      // a render whose check found issues waits for staff (Approve / Redo) before the slab can enter packs
+      const held = r.checkOk === false && !r.approvedAt;
+      if (!s.videoReadyAt && !held) readyIds.push(s.id);
+      // a flagged render is never shown: the copy falls back to its photos until staff Approve (or the Redo lands)
+      const u = held ? { still: null, stillBack: null, video: null, webm: null, alpha: null } : mediaUrls(r);
       // renderFront/renderBack are the tight stills (the slab cropped to its outline); the square poster stays the video's
       if (s.renderFront !== u.still || s.renderBack !== u.stillBack || s.renderVideo !== u.video || s.renderWebm !== u.webm || s.renderAlpha !== u.alpha) {
         await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.still, renderBack: u.stillBack, renderVideo: u.video, renderWebm: u.webm, renderAlpha: u.alpha } });
