@@ -1,5 +1,5 @@
 // Card Broker "Inventory" tab ↔ site stock. Server-to-server only (pairing secret).
-// GET  ?status=&q=&cursor=&limit=  or POST {status?, q?, slot?, after?, limit?} (no intent) → listStock()
+// GET  ?status=&q=&kind=&cursor=&limit=  or POST {status?, q?, kind? (card|slab|sealed), slot?, after?, limit?} (no intent) → listStock()
 // POST {intent:"price", printingKey, condition, priceBits|null, buybackBits|null}
 //      {intent:"pool", copyIds, packId} | {intent:"unpool", copyIds}   (pools fill from DRAFT and FOR_SALE; unpool → FOR_SALE)
 //      {intent:"activate", copyIds} (DRAFT → FOR_SALE) | {intent:"draft", copyIds} (FOR_SALE → DRAFT)
@@ -51,6 +51,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const data = await listStock(db, {
     status: u.searchParams.get("status") || undefined,
     q: u.searchParams.get("q") || undefined,
+    kind: u.searchParams.get("kind") || undefined,
     cursor: u.searchParams.get("cursor") || undefined,
     limit: Number(u.searchParams.get("limit")) || undefined,
   });
@@ -74,6 +75,7 @@ export async function action({ request }: ActionFunctionArgs) {
       await listStock(db, {
         status: typeof b.status === "string" ? b.status : undefined,
         q: typeof b.q === "string" ? b.q : undefined,
+        kind: typeof b.kind === "string" ? b.kind : undefined,
         cursor: typeof b.after === "string" ? b.after : typeof b.cursor === "string" ? b.cursor : undefined,
         limit: Number.isInteger(limit) ? Math.min(limit, 100) : 50,
         slot: Number.isInteger(b.slot) ? (b.slot as number) : undefined,
