@@ -5,6 +5,7 @@
 //      {intent:"activate", copyIds} (DRAFT → FOR_SALE) | {intent:"draft", copyIds} (FOR_SALE → DRAFT)
 //      {intent:"pack", packId, priceBits, cardsPerPack, active}
 //      Restocks (pools change only when published): "pool"/"unpool" STAGE copies for the pack's next restock;
+//      {intent:"sealed-products", q?} → sealed inventory, one row per product (drafts, staged, pooled per pack, sold + copy ids)
 //      {intent:"restocks"} → staged restock + odds now/after + history per pack
 //      {intent:"restock-unstage", copyIds} | {intent:"restock-publish", packId, note?} (goes live now, new pool version)
 //      {intent:"pack-ev", packId, targetEvPct|null, evBandPct, minTopPer100|null, languages?, eras?,
@@ -37,7 +38,7 @@ import { listingGuide } from "../site/core/listing-guide.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
-import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
+import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
@@ -100,6 +101,9 @@ export async function action({ request }: ActionFunctionArgs) {
         const p = await savePack(db, String(b.packId || ""), b.priceBits, b.cardsPerPack, b.active === true);
         return Response.json({ ok: true, pack: { id: p.id, priceBits: p.priceBits, cardsPerPack: p.cardsPerPack, active: p.active } });
       }
+      // Sealed inventory, one row per product with copy ids (Trevor, Dec 9 2026).
+      case "sealed-products":
+        return Response.json({ ok: true, ...(await listSealedProducts(db, { q: typeof b.q === "string" ? b.q : "" })) }, { headers: { "Cache-Control": "no-store" } });
       case "restocks":
         return Response.json(
           { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db) },

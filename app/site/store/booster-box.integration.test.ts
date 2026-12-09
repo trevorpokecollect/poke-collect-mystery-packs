@@ -9,6 +9,7 @@ import { receiveSiteIntake } from "../core/stock.server";
 import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, isBoosterPackType, kindOk, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
+import { listSealedProducts } from "../core/stock-desk.server";
 
 describe("booster-only pools", () => {
   const pack = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null };
@@ -102,6 +103,22 @@ describe.skipIf(!url)("Booster Mystery Box", () => {
     const r = await stageRestock(db, "staff:a", "booster-box", ids, "add");
     expect(r.blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
     expect(r.staged).toBe(8);
+  });
+
+  it("lists sealed inventory as one row per product with drafts, staged and pooled counts", async () => {
+    await receiveSiteIntake(db, booster(0, "Surging Sparks", 8));
+    await receiveSiteIntake(db, booster(1, "Stellar Crown", 2));
+    let v = await listSealedProducts(db);
+    expect(v.packs.map((p) => p.id)).toContain("booster-box");
+    const ss = () => v.products.find((p) => p.title === "Surging Sparks Booster Pack")!;
+    expect(ss().draftIds).toHaveLength(8);
+    expect(ss().total).toBe(8);
+    await stageRestock(db, "staff:a", "booster-box", ss().draftIds.slice(0, 3), "add");
+    v = await listSealedProducts(db, { q: "surging" });
+    expect(v.products).toHaveLength(1);
+    expect(ss().draftIds).toHaveLength(5);
+    expect(ss().stagedIn["booster-box"]).toHaveLength(3);
+    expect(ss().retailBits).toBe(600);
   });
 
   it("never shows sealed or slabs as Card Shop singles, even if one is marked Active", async () => {

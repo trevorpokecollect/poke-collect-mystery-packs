@@ -514,3 +514,54 @@ export async function setUnlimitedImages(db: PrismaClient, raw: unknown) {
   }
   return { updated };
 }
+
+/**
+ * Sealed inventory, one row per product (Trevor, Dec 9 2026: "the inventory treats the listing as multiple listings ...
+ * Load More loads 1 or 2 rows and splits the quantity. We need a better way to manage sealed inventory"). Every unsold
+ * sealed copy of a product (printing + condition) is counted in one row: Drafts free to stage, staged per pack (adding or
+ * removing), in each pack's pool, and sold (vaulted, locked for shipping, shipped). Returns the copy ids staff act on
+ * (free Drafts, pooled-and-unstaged per pack, staged per pack) so Card Broker can stage any number without paging.
+ */
+export async function listSealedProducts(db: PrismaClient, query: { q?: string } = {}) {
+  const q = (query.q || "").trim().slice(0, 100);
+  const copies = await db.siteCopy.findMany({
+    where: {
+      kind: "sealed",
+      status: { not: "REMOVED" },
+      demo: false,
+      ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { setName: { contains: q, mode: "insensitive" } }] } : {}),
+    },
+    select: { id: true, printingKey: true, tcgplayerId: true, condition: true, title: true, setName: true, language: true, image: true, sealedType: true, status: true, ownerId: true, packId: true, restockId: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 20000,
+  });
+  const restockIds = [...new Set(copies.map((c) => c.restockId).filter((x): x is string => !!x))];
+  const restocks = new Map((restockIds.length ? await db.siteRestock.findMany({ where: { id: { in: restockIds } }, select: { id: true, packId: true } }) : []).map((r) => [r.id, r.packId]));
+  type Row = {
+    key: string; printingKey: string; tcgplayerId: number | null; condition: string; title: string; setName: string; language: string; image: string | null; sealedType: string | null;
+    draftIds: string[]; pooled: Record<string, string[]>; stagedIn: Record<string, string[]>; stagedOut: Record<string, string[]>; sold: number; total: number; lastListed: string;
+  };
+  const rows = new Map<string, Row>();
+  for (const c of copies) {
+    const key = priceKey(c.printingKey, c.condition);
+    let r = rows.get(key);
+    if (!r) {
+      r = { key, printingKey: c.printingKey, tcgplayerId: c.tcgplayerId, condition: c.condition, title: c.title, setName: c.setName, language: c.language, image: c.image, sealedType: c.sealedType, draftIds: [], pooled: {}, stagedIn: {}, stagedOut: {}, sold: 0, total: 0, lastListed: c.createdAt.toISOString() };
+      rows.set(key, r);
+    }
+    r.total++;
+    const staging = c.restockId ? restocks.get(c.restockId) : null;
+    if (c.ownerId || ["VAULTED", "SHIP_LOCKED", "SHIPPED", "PRIZE"].includes(c.status)) r.sold++;
+    else if (c.status === "POOLED" && c.packId) (staging ? (r.stagedOut[c.packId] ??= []) : (r.pooled[c.packId] ??= [])).push(c.id);
+    else if (staging) (r.stagedIn[staging] ??= []).push(c.id);
+    else r.draftIds.push(c.id);
+  }
+  const prices = new Map((await db.sitePrice.findMany({ where: { printingKey: { in: [...rows.keys()] } } })).map((p) => [p.printingKey, p]));
+  const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, title: true, itemKinds: true, active: true, staffTest: true } });
+  return {
+    packs: packs.filter((p) => Array.isArray(p.itemKinds) && (p.itemKinds as string[]).some((k) => k === "sealed" || k === "booster")).map((p) => ({ id: p.id, title: p.title, active: p.active, staffTest: p.staffTest })),
+    products: [...rows.values()]
+      .map((r) => ({ ...r, image: cardImage({ image: r.image }) ?? r.image, retailBits: prices.get(r.key)?.retailBits ?? null, buybackBits: prices.get(r.key)?.buybackBits ?? null }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  };
+}
