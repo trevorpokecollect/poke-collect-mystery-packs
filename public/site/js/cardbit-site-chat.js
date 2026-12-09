@@ -11,6 +11,9 @@
  * Emotes (Dec 1 2026): an Emotes button by the composer sends your BitBot reacting (it plays once, then rests);
  * React on any message or big pull adds one emote reaction (tap your pill again to remove it). Locked emotes say how
  * to unlock them. Server rules: same access, mute and pace limits as messages.
+ * Staff announcements (Dec 9 2026): staff post them from Card Broker's Chat tab. The live one is pinned at the top of
+ * its room (Hide hides that one in this browser), shows in the feed with an Announcement tag, and appears once as a
+ * note by the closed Chat button (Open Chat or ×; a newer announcement shows again).
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
  * the tab is visible. The server enforces every rule (18+, breaks, links, rate limits, mutes, Pass room).
  */
@@ -95,6 +98,7 @@
   const EMOJI = ['🔥', '😍', '😂', '🙌', '👏', '💎', '⚡', '🎉', '😭', '👀', '🤞', '❤️'];
 
   function avatar(m) {
+    if (m.announce) return '<img class="cb-chat-av cb-chat-av-brand" alt="" width="32" height="32" src="/site/fast/brand-emblem.webp">';
     const url = m.iconId && icons()[m.iconId];
     const style = ' style="background:' + esc(m.bg) + ';color:' + esc(m.fg) + '"';
     const face = url
@@ -113,7 +117,8 @@
     return '<a class="cb-chat-tip-cta" href="' + esc(t.link) + '"' + (t.link === '/?giveaway=open' ? ' data-chat-tip-giveaway' : '') + '>' + esc(t.cta || 'Learn More') + '</a>';
   }
   function messageHtml(m) {
-    const badge = m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
+    const badge = m.announce ? '<span class="cb-chat-badge cb-chat-badge-announce">Announcement</span>'
+      : m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
     const level = m.level ? '<span class="cb-chat-lv" title="Level ' + esc(m.level) + '">' + esc(m.level) + '</span>' : '';
     const quote = m.reply
       ? '<p class="cb-chat-quote">' + svg(I.reply, 12) + (m.reply.removed ? '<i>Message removed</i>' : '<b>' + esc(m.reply.name) + '</b> ' + esc(m.reply.body)) + '</p>'
@@ -129,7 +134,7 @@
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
-    return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
+    return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.announce ? ' is-announce' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
       '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
       (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') + tipCta(m) +
       (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
@@ -162,6 +167,35 @@
   // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
   // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
   // Hide hides it until next week's card (per browser); it also goes away once the viewer has voted this week.
+  // Staff announcement pinned above the room (Dec 9 2026). Hide = this announcement only, this browser.
+  const annLink = a => (a && a.link && /^\/(?![\/\\])/.test(a.link) ? a.link : '');
+  const annShown = a => !!(a && a.id && store.get('ann-hide', '') !== a.id);
+  function annCta(a, cls) {
+    const l = annLink(a);
+    return l ? '<a class="' + cls + '" href="' + esc(l) + '">' + esc(a.linkLabel || 'Take a Look') + '</a>' : '';
+  }
+  function annHtml(a) {
+    return '<section class="cb-chat-ann" data-k="ann:' + esc(a.id) + '" aria-label="Staff Announcement">' +
+      '<img class="cb-chat-ann-logo" src="/site/fast/brand-emblem.webp" alt="" width="28" height="28">' +
+      '<div class="cb-chat-ann-copy"><p class="cb-chat-ann-k">Staff Announcement</p><p class="cb-chat-ann-t">' + esc(a.body) + '</p>' + annCta(a, 'cb-chat-ann-cta') + '</div>' +
+      '<button type="button" class="cb-chat-ann-hide" data-chat-ann-hide aria-label="Hide This Announcement">Hide</button></section>';
+  }
+  // The note by the closed Chat button: once per announcement (Everyone room), for collectors who can read chat.
+  function peek() {
+    const box = document.querySelector('.cb-chat-peek');
+    if (!box) return;
+    const a = !open && data && data.room === 'main' && data.access && data.access.canRead ? data.announcement : null;
+    const show = !!(a && a.id && store.get('ann-seen', '') !== a.id && store.get('ann-hide', '') !== a.id);
+    if (!show) { if (!box.hidden) { box.hidden = true; box.innerHTML = ''; } return; }
+    if (box.dataset.id === a.id && !box.hidden) return;
+    box.dataset.id = a.id;
+    box.innerHTML = '<img class="cb-chat-ann-logo" src="/site/fast/brand-emblem.webp" alt="" width="28" height="28">' +
+      '<div class="cb-chat-ann-copy"><p class="cb-chat-ann-k">Staff Announcement</p><p class="cb-chat-ann-t">' + esc(a.body) + '</p>' +
+      '<div class="cb-chat-peek-acts"><button type="button" class="cb-chat-peek-open" data-chat-peek-open>Open Chat</button>' + annCta(a, 'cb-chat-peek-link') + '</div></div>' +
+      '<button type="button" class="cb-chat-peek-x" data-chat-peek-x aria-label="Dismiss Announcement">×</button>';
+    box.hidden = false;
+  }
+  const annSeen = () => { const a = data && data.announcement; if (a && a.id) store.set('ann-seen', a.id); };
   const potwKey = p => (p.open ? 'v' + p.open.week : 'w' + p.week);
   function potwShown(p) {
     if (!p || !(p.name || p.open)) return false;
@@ -356,7 +390,9 @@
           '<button type="submit" class="cb-chat-send">Send</button></form>' +
           (menu === 'emoji' ? '<div class="cb-chat-pop cb-chat-emoji">' + EMOJI.map(e => '<button type="button" data-chat-emoji="' + e + '">' + e + '</button>').join('') + '</div>' : '') +
           (menu === 'emotes' ? emotesPop() : '');
-      body = (room === 'main' && potwShown(potw) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
+      const ann = data.room === room && annShown(data.announcement) ? data.announcement : null;
+      if (ann) store.set('ann-seen', ann.id);
+      body = (ann ? annHtml(ann) : '') + (room === 'main' && potwShown(potw) ? potwHtml(potw) : '') + '<ol class="cb-chat-list" aria-live="polite">' + feedHtml() + '</ol>' +
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
@@ -447,6 +483,7 @@
     const on = document.querySelector('.cb-chat-btn-online');
     const n = data && data.online && data.online.main;
     if (on) on.innerHTML = typeof n === 'number' && n > 0 ? count(n) : '';
+    peek();
   }
 
   // Unread (toggle badge, Everyone room) and "N New" (rail, when scrolled up) bookkeeping.
@@ -621,6 +658,7 @@
     root.innerHTML = '<button type="button" class="cb-chat-btn" aria-expanded="false" aria-controls="cb-chat-rail" aria-label="Open chat" title="Chat">' + svg(I.chat, 20) +
       '<span class="cb-chat-btn-label">Chat</span><span class="cb-chat-btn-online"></span>' + svg(I.chev, 18) +
       '<span class="cb-chat-unread" hidden></span></button>' +
+      '<div class="cb-chat-peek" role="status" hidden></div>' +
       '<aside class="cb-chat-rail" id="cb-chat-rail" aria-labelledby="cb-chat-title" hidden></aside>';
     document.body.append(root);
     place();
@@ -629,6 +667,8 @@
     setTimeout(place, 600);
     root.querySelector('.cb-chat-btn').addEventListener('click', () => setOpen(!open, true));
     document.addEventListener('keydown', e => {
+      // The announcement note by the closed button: Escape dismisses it when focus is on it.
+      if (e.key === 'Escape' && !open && !e.defaultPrevented && e.target && e.target.closest && e.target.closest('.cb-chat-peek')) { annSeen(); peek(); root.querySelector('.cb-chat-btn').focus(); return; }
       if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
       // Escape belongs to whatever is on top: a modal, a spin, the bell or account menu, Ask Latch. Only close the
       // chat when focus is in the chat (or nowhere) and nothing else is open (Dec 1 2026 chat-open audit).
@@ -647,6 +687,10 @@
       // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
       if (t === root && open) return setOpen(false, false);
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
+      if (t.closest('[data-chat-ann-hide]')) { const a = data && data.announcement; if (a) { store.set('ann-hide', a.id); store.set('ann-seen', a.id); } paint(); const x = root.querySelector('.cb-chat-x'); if (x) x.focus({ preventScroll: true }); return; }
+      if (t.closest('[data-chat-peek-open]')) { annSeen(); room = 'main'; store.set('room', room); dmWith = null; dm = null; return setOpen(true, true); }
+      if (t.closest('[data-chat-peek-x]')) { annSeen(); peek(); return root.querySelector('.cb-chat-btn').focus(); }
+      if (t.closest('.cb-chat-peek-link')) annSeen();
       if (t.closest('[data-chat-potw-hide]')) { if (potw) store.set('potw-hide', potwKey(potw)); paint(); return; }
       // Giveaway tip: open the giveaway panel right here when this page has it (else the link goes home and opens it).
       if (t.closest('[data-chat-tip-giveaway]')) {

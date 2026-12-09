@@ -1,6 +1,6 @@
 // GET/POST /api/chat: Cardbit site live chat (see app/site/play/chat.server.ts). 404 unless
 // CARDBIT_SITE=on and SITE_CHAT=on.
-//   GET ?room=main|club            -> { access, messages }
+//   GET ?room=main|club            -> { access, messages, announcement }
 //   POST {action:"send", room, body, replyTo?}   (replyTo = a message id in the same room)
 //   POST {action:"delete", id}               (staff)
 //   POST {action:"mute", id, hours}          (staff; mutes the message's author)
@@ -21,6 +21,7 @@ import { socialOn } from "../site/engage/social/flags";
 import { whoIsHere } from "../site/engage/social/presence.server";
 import { unreadDirect } from "../site/engage/social/friends.server";
 import { votedThisWeek } from "../site/engage/pull-of-week.server";
+import { liveAnnouncement } from "../site/play/chat-announce.server";
 
 const off = () => !siteOn() || !chatOn();
 
@@ -30,7 +31,8 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   const member = access.canRead && customer ? customer : null;
   // Speed pass (Dec 8 2026): chat polls every few seconds while open, and these reads only need the access check, so
   // they run together instead of one after another (the poll took ~750 ms).
-  const [messages, here, social, emotes, potwVoted, online, topupLocked] = await Promise.all([
+  const roomOk = access.canRead && (r === "main" || access.club);
+  const [messages, here, social, emotes, potwVoted, online, topupLocked, announcement] = await Promise.all([
     listMessages(db, access, r, customer?.id),
     // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
     member ? onlineIn(db, r).then((ids) => whoIsHere(db, ids, member.id)).catch(() => null) : Promise.resolve(null),
@@ -44,12 +46,15 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     access.canRead ? onlineCounts(db) : Promise.resolve(null),
     // Top-Up Lock (Dec 6 2026): chat knows by itself, so pages without the store state still show the lock note first.
     access.canRead && customer ? unlocked(db, customer).then((u) => !u) : Promise.resolve(false),
+    // Staff announcement pinned in this room (Dec 9 2026). The closed Chat button reads the Everyone room's.
+    roomOk ? liveAnnouncement(db, r).catch(() => null) : Promise.resolve(null),
   ]);
   if (member) void markSeen(db, member.id, r);
   return {
     room: r,
     emotes,
     potwVoted,
+    announcement,
     online,
     here,
     social,

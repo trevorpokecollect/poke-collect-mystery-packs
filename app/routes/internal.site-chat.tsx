@@ -8,10 +8,13 @@
 // POST {op:"resolve", flagIds:[...], decision:"dismiss"|"remove"|"mute"|"ban", hours?}
 // POST {op:"ban", id | customerId}             (unban = op "unmute")
 // POST {op:"check", body}                      → {filter, ai}  (try a message; nothing is posted or recorded)
+// POST {op:"announce", body, rooms:"main"|"club"|"both", hours, linkLabel?, link?} → {id, endsAt}  (pinned staff announcement)
+// POST {op:"announcements"} → {hours, announcements}      POST {op:"end_announcement", id}
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { ChatError } from "../site/play/chat.server";
+import { endAnnouncement, listAnnouncements, postAnnouncement } from "../site/play/chat-announce.server";
 import { chatDeskBan, chatDeskCheck, chatDeskFlags, chatDeskList, chatDeskMute, chatDeskMutes, chatDeskPost, chatDeskRemove, chatDeskResolve, chatDeskRestore, chatDeskUnmute } from "../site/play/chat-desk.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
@@ -53,6 +56,12 @@ export async function action({ request }: ActionFunctionArgs) {
         ? await chatDeskBan(db, { id: b.id, customerId: b.customerId }, actor)
         : b.op === "check"
         ? await chatDeskCheck(b.body)
+        : b.op === "announce"
+        ? await postAnnouncement(db, { body: b.body, rooms: b.rooms, hours: b.hours, linkLabel: b.linkLabel, link: b.link }, actor)
+        : b.op === "announcements"
+        ? await listAnnouncements(db)
+        : b.op === "end_announcement"
+        ? await endAnnouncement(db, b.id, actor)
         : null;
     if (!r) return Response.json({ error: "Unknown op." }, { status: 422, headers });
     return Response.json(r, { headers });

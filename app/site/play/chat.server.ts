@@ -235,8 +235,9 @@ export async function listMessages(db: Db, access: Access, room: Room, viewerId?
     const reactions = groupReactions(reactRows.filter((x) => x.messageId === r.id && !blocked.has(x.customerId)), viewerId);
     // Cardbit Tips (Dec 4 2026): Latch's feature tips carry a Learn More button to the feature.
     const tip = tipLink(customerId);
+    // Staff announcements (Dec 9 2026, chat-announce.server.ts) post into the feed as "staff:announce:<id>".
     const ring = shownRing(rings.get(customerId), r.badge === "staff" ? null : r.badge);
-    return { ...r, ring, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...scarfField(hats, customerId), ...(tip ? { tip } : {}) };
+    return { ...r, ring, emote: emoteOut, reactions, reply, bg: c.bg, fg: c.fg, createdAt: r.createdAt.toISOString(), canModerate: staff, mine: !!viewerId && customerId === viewerId, profile, ...scarfField(hats, customerId), ...(tip ? { tip } : {}), ...(customerId.startsWith("staff:announce:") ? { announce: true } : {}) };
   });
 }
 
