@@ -41,14 +41,18 @@
     gl.clearColor(0, 0, 0, 0);
     v.classList.add('is-src');
     v.after(cv);
-    let lastT = -1, shown = false;
+    let lastT = -1, shown = false, texW = 0, texH = 0;
     const draw = () => {
       if (v.readyState < 2 || !v.videoWidth) return;
       const w = v.videoWidth, h = v.videoHeight >> 1;
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); lastT = -1; }
       if (v.currentTime === lastT && v.paused) return;
       lastT = v.currentTime;
-      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); } catch { return; }
+      // first frame allocates the texture; later frames reuse it (no re-allocation per frame: smoother on phones)
+      try {
+        if (texW !== v.videoWidth || texH !== v.videoHeight) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); texW = v.videoWidth; texH = v.videoHeight; }
+        else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, v);
+      } catch { texW = 0; return; }
       gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // first real frame on screen: the parent gets "is-alpha-live" so a poster still under the canvas can fade out
       // (Trevor Dec 9 2026: the slab vanished on the reveal until the video had loaded)
