@@ -786,11 +786,11 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
 }
 /* Daily Giveaway bar: same frame as the promo bar, taller, with the prize floating out of a cyan glow. */
 #cardbit-store .cbx-gw[hidden]{display:none}
-#cardbit-store .cbx-gw-in{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) auto auto;align-items:center;gap:18px;width:100%;min-height:96px;padding:0 16px 0 0;border:1px solid #23393d;border-radius:14px;background:linear-gradient(100deg,#00e6e124,transparent 58%),#0e181b;color:#fff;cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease}
+#cardbit-store .cbx-gw-in{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:124px minmax(0,1fr) auto auto;align-items:center;gap:16px;width:100%;min-height:96px;padding:0 16px 0 0;border:1px solid #23393d;border-radius:14px;background:linear-gradient(100deg,#00e6e124,transparent 58%),#0e181b;color:#fff;cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease}
 #cardbit-store .cbx-gw-in:hover{border-color:#3fd6e8;box-shadow:0 6px 22px #0008,0 0 0 1px #3fd6e833}
 #cardbit-store .cbx-gw-in:focus-visible{outline:2px solid #7fe7f2;outline-offset:2px}
 #cardbit-store .cbx-gw-stage{position:relative;align-self:stretch;min-height:96px;border-radius:13px 0 0 13px}
-#cardbit-store .cbx-gw-stage::before{content:"";position:absolute;inset:0;border-radius:inherit;overflow:hidden;background:radial-gradient(60% 70% at 50% 52%,#45e3ec55,#12303800 70%),repeating-linear-gradient(90deg,#45e3ec10 0 1px,transparent 1px 16px),linear-gradient(180deg,#0b1c20,#081316);-webkit-mask:linear-gradient(90deg,#000 70%,transparent);mask:linear-gradient(90deg,#000 70%,transparent);animation:cbx-gw-sky 3.2s ease-in-out infinite}
+#cardbit-store .cbx-gw-stage::before{content:"";position:absolute;inset:0;border-radius:inherit;overflow:hidden;background:radial-gradient(58% 68% at 50% 50%,#45e3ec80,#12303800 72%),repeating-linear-gradient(90deg,#45e3ec10 0 1px,transparent 1px 16px),linear-gradient(180deg,#0b1c20,#081316);-webkit-mask:linear-gradient(90deg,#000 70%,transparent);mask:linear-gradient(90deg,#000 70%,transparent);animation:cbx-gw-sky 3.2s ease-in-out infinite}
 #cardbit-store .cbx-gw-stage::after{content:"";position:absolute;left:18%;right:18%;bottom:9px;height:8px;border-radius:50%;background:radial-gradient(closest-side,#45e3ec66,transparent);animation:cbx-gw-sky 3.2s ease-in-out infinite}
 #cardbit-store .cbx-gw-float{position:absolute;inset:-16px 0 8px;display:flex;align-items:center;justify-content:center;animation:cbx-gw-float 5s ease-in-out infinite;will-change:transform}
 #cardbit-store .cbx-gw-float img{display:block;max-width:86%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:5%;filter:drop-shadow(0 0 12px #45e3ecb3) drop-shadow(0 10px 16px #0009);animation:cbx-gw-glow 3.2s ease-in-out infinite}
@@ -811,7 +811,7 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
 #cardbit-store .cbx-gw-in:hover .cbx-gw-go{box-shadow:0 0 26px #00e6e188;transform:translateY(-1px)}
 #cardbit-store .cbx-gw[data-entered] .cbx-gw-go{background:transparent;color:#7fe7f2;box-shadow:inset 0 0 0 1.5px #00e6e1}
 @media (max-width:1100px){
-  #cardbit-store .cbx-gw-in{grid-template-columns:120px minmax(0,1fr) auto auto;gap:14px}
+  #cardbit-store .cbx-gw-in{grid-template-columns:110px minmax(0,1fr) auto auto;gap:14px}
   #cardbit-store .cbx-gw-stat{min-width:0;padding:7px 11px}
   #cardbit-store .cbx-gw-stat b{font-size:18px}
 }

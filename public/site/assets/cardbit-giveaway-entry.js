@@ -330,7 +330,7 @@
     if (d && d.enabled === false) { bar.hidden = true; return; }
     bar.hidden = false;
     const p = d?.prizeInfo, card = p?.kind === 'card' && p.image;
-    barSet(bar, 'title', card ? (p.title || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
+    barSet(bar, 'title', card ? (String(p.title || '').split(' - ')[0].trim() || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
     barSet(bar, 'sub', card ? (p.subtitle || 'Enter Free Every Day') : 'Enter Free Every Day');
     const img = bar.querySelector('[data-cbx-gw-img]');
     const want = card ? p.image : '';
