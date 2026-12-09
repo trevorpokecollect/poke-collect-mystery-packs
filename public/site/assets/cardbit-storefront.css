@@ -467,6 +467,7 @@
 #cardbit-store .cb-slab-pane{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
 #cardbit-store .cb-slab-pane[hidden]{display:none}
 #cardbit-store .cb-slab-pane.is-spin>*{position:absolute;left:50%;top:50%;height:100%;width:auto;aspect-ratio:1;max-width:none;object-fit:cover;background:transparent;display:block;transform:translate(-50%,-46%) scale(1.3)}
+#cardbit-store .cb-slab-pane.is-spin>:is(video[data-alpha],.is-alpha-cv){transform:translate(-50%,var(--slab-vault-y,-48%)) scale(var(--slab-vault-s,1.08))}
 #cardbit-store .cb-slab-pane.is-spin video.is-src{opacity:0;pointer-events:none}
 #cardbit-store .cb-slab-pane img{max-height:88%;max-width:88%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 10px 22px #030710a6)}
 #cardbit-store .cb-slab-tabs{display:flex;justify-content:center;gap:4px;margin:0 auto;padding:4px;border:1px solid var(--cb-border);border-radius:999px;background:#0b1215cc}
