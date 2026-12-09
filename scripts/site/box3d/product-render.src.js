@@ -130,7 +130,7 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024, o
     if (openTop && f.n[1] === 1) continue;
     const m = mat(f.map), nrm = new Vector3(...f.n);
     // orientation: a plane facing +z, rotated to the face normal
-    const holder = new Group(); holder.lookAt(nrm); holder.position.copy(nrm).multiplyScalar(W / 2); holder.position.y += H / 2;
+    const holder = new Group(); holder.lookAt(nrm); holder.position.copy(nrm).multiplyScalar(W / 2); holder.position.y += H / 2; holder.userData.face = f.n;
     for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
       const geo = new PlaneGeometry(ts, ts), uv = geo.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, (ix + uv.getX(k)) / N, (iy + uv.getY(k)) / N);
@@ -397,6 +397,16 @@ async function product(opts) {
   cam.position.set(opts.camX ?? 1.25, opts.camY ?? 2.1, opts.camZ ?? 4.9); cam.lookAt(0, opts.lookY ?? .75, 0);
   if (opts.zoom) { cam.zoom = opts.zoom; cam.updateProjectionMatrix(); }
   box.pose(0, 0); box.core.visible = false;
+  if (opts.layer === 'front') {
+    // only what sits in front of the packs: the front and right walls and the edges along them
+    scene.traverse(m => {
+      if (!m.isMesh) return;
+      const f = m.parent?.userData?.face;
+      if (f) { m.visible = (f[2] === 1 || f[0] === 1); return; }
+      if (m.userData.edge) { const p = m.position; m.visible = p.z > .3 || p.x > .3; return; }
+      m.visible = false;
+    });
+  }
   renderer.render(scene, cam);
   return renderer.domElement.toDataURL('image/png');
 }
