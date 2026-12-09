@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
-  queueRender, requeueRender, slabMedia, sniffImage, syncSlabRenders,
+  queueRender, renderStatuses, requeueRender, slabMedia, sniffImage, syncSlabRenders,
 } from "./renders.server";
 import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
@@ -57,6 +57,19 @@ describe.skipIf(!url)("slab render queue", () => {
 
   const queue = (cert = "12345678", extra: Record<string, unknown> = {}) =>
     queueRender(db, { grader: "psa", cert, title: "Test Slab", front: b64(JPEG), back: b64(PNG), ...extra }, "cardbroker:staff@example.com");
+
+  it("reports render state per listed slab for Card Broker (Dec 9 2026)", async () => {
+    const r = await queue("555");
+    const before = await renderStatuses(db, [{ grader: "psa", cert: "555" }, { grader: "CGC", cert: "9 9" }, {}]);
+    expect(before.statuses).toEqual([
+      expect.objectContaining({ grader: "PSA", cert: "555", state: "queued", redo: false }),
+      expect.objectContaining({ grader: "CGC", cert: "99", state: "none" }),
+    ]);
+    await db.siteSlabRender.update({ where: { id: r.id }, data: { status: "DONE", videoSize: 10, doneAt: new Date() } });
+    expect((await renderStatuses(db, [{ grader: "PSA", cert: "555" }])).statuses[0]).toMatchObject({ state: "done" });
+    await db.siteSlabRender.update({ where: { id: r.id }, data: { status: "QUEUED" } });
+    expect((await renderStatuses(db, [{ grader: "PSA", cert: "555" }])).statuses[0]).toMatchObject({ state: "queued", redo: true });
+  });
 
   it("rejects bad input", async () => {
     await expect(queueRender(db, { grader: "XYZ", cert: "1", front: b64(JPEG), back: b64(JPEG) }, null)).rejects.toThrow(/grader/);

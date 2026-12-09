@@ -124,6 +124,34 @@ export async function workerStatus(db: Db, now = new Date()) {
   return workers.map((w) => ({ id: w.id, lastSeen: w.lastSeen, online: now.getTime() - w.lastSeen.getTime() < ONLINE_MS, info: w.info }));
 }
 
+/**
+ * Render state for listed slabs (Trevor, Dec 9 2026: "an indicator as to whether or not the render is done" under the
+ * listed slabs in Card Broker). certs: [{ grader, cert }] (at most 200). state: done | rendering | queued (a newer
+ * render may be on its way while the done video keeps showing: redo true) | failed | none (not queued yet; listed slabs
+ * are queued within a few minutes).
+ */
+export async function renderStatuses(db: Db, certs: unknown) {
+  const list = (Array.isArray(certs) ? certs : []).slice(0, 200).flatMap((c) => {
+    const o = c && typeof c === "object" ? (c as Record<string, unknown>) : {};
+    const grader = String(o.grader ?? "").trim().toUpperCase(), cert = String(o.cert ?? "").trim().replace(/\s+/g, "");
+    return grader && cert ? [{ grader, cert }] : [];
+  });
+  if (!list.length) return { statuses: [] };
+  const rows = await db.siteSlabRender.findMany({
+    where: { OR: list.map((c) => ({ grader: c.grader, cert: c.cert })) },
+    select: { grader: true, cert: true, status: true, videoSize: true, doneAt: true, error: true },
+  });
+  const by = new Map(rows.map((r) => [slabKey(r.grader, r.cert), r]));
+  return {
+    statuses: list.map((c) => {
+      const r = by.get(slabKey(c.grader, c.cert));
+      if (!r) return { ...c, state: "none", redo: false, doneAt: null, error: null };
+      const state = r.status === "DONE" ? "done" : r.status === "RENDERING" ? "rendering" : r.status === "FAILED" ? "failed" : "queued";
+      return { ...c, state, redo: state !== "done" && !!r.videoSize, doneAt: r.doneAt?.toISOString() ?? null, error: state === "failed" ? r.error ?? null : null };
+    }),
+  };
+}
+
 export async function listRenders(db: Db, input: Record<string, unknown> = {}) {
   const status = typeof input.status === "string" && ["QUEUED", "RENDERING", "DONE", "FAILED"].includes(input.status) ? input.status : undefined;
   const q = typeof input.q === "string" ? input.q.trim().slice(0, 60) : "";
