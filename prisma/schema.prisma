@@ -1509,6 +1509,14 @@ model SiteCopy {
   sealedType  String? // sealed: Booster Box | Elite Trainer Box | Booster Pack | Collection Box | Tin | ...
   weightOz    Float? // shipping weight of this one item when it differs from a sleeved card (slabs, sealed)
   photos      Json? // ["https://…front", "https://…back"] photos of this exact item (stock image stays in `image`)
+  // Slab 360° video (Trevor, Dec 8 2026): set when this slab's turntable render is done. Until then a slab waits out of
+  // packs (ruleBreak). Cards and sealed ignore it.
+  videoReadyAt DateTime?
+  // The finished render's public URLs (/media/slab/...), copied here by syncSlabRenders so every page shows the render
+  // (front/back stills; the turntable plays on the opening and the Vault copy page). Null until rendered.
+  renderFront String?
+  renderBack  String?
+  renderVideo String?
   acquiredVia String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1591,6 +1599,9 @@ model SitePack {
   priceBits    Int
   cardsPerPack Int      @default(1)
   active       Boolean  @default(false)
+  // Staff Test (Dec 8 2026): while switched off (active false), a true here shows the pack to test accounts only
+  // (staff + company emails) so they can open it for real in private. Their openings never reach public feeds.
+  staffTest    Boolean  @default(false)
   sortOrder    Int      @default(0)
   tierRules    Json? // [{name, min}] in Cardbits of card value, lowest first; null = default ladder
   // EV (internal only, Trevor Nov 25): pool's Poke-Collect retail ÷ (packs left × pack price), in %.
@@ -2338,6 +2349,9 @@ model SiteSlabRender {
   frontType   String
   back        Bytes
   backType    String
+  // No back photo (Trevor, Dec 8 2026): the worker builds the slab back from the standard card back for the card's
+  // language and era ("en" | "ja-modern" | "ja-old"); `back` then holds a copy of the front. Null = a real back photo.
+  backKind    String?
   status      String    @default("QUEUED") // QUEUED | RENDERING | DONE | FAILED
   attempts    Int       @default(0)
   claimedBy   String?
@@ -2346,6 +2360,9 @@ model SiteSlabRender {
   error       String?
   video       Bytes?
   poster      Bytes?
+  // Back view still from the same render (Trevor, Dec 8 2026): pages show the render's front and back, not the scans.
+  posterBack     Bytes?
+  posterBackSize Int?
   videoSize   Int?
   renderMs    Int?
   version     Int       @default(1) // bumps on every re-render so public URLs can be cached forever

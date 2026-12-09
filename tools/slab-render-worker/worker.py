@@ -106,10 +106,13 @@ def download_photo(job_id, side, folder):
     return path
 
 
-def upload(job_id, video_path, poster_path, render_ms):
+def upload(job_id, video_path, poster_path, render_ms, back_path=None):
     boundary = "----cardbit" + uuid.uuid4().hex
     parts = []
-    for field, path, ctype in (("video", video_path, "video/mp4"), ("poster", poster_path, "image/jpeg")):
+    files = [("video", video_path, "video/mp4"), ("poster", poster_path, "image/jpeg")]
+    if back_path and os.path.exists(back_path):  # back-view still (site shows render front + back, Dec 8 2026)
+        files.append(("back", back_path, "image/jpeg"))
+    for field, path, ctype in files:
         with open(path, "rb") as f:
             content = f.read()
         parts.append(
@@ -222,7 +225,7 @@ def render(job):
         except Exception as e:  # the video still plays without it, just starts a moment later
             log.warning("faststart skipped: %s", e)
         ms = (time.time() - started) * 1000
-        upload(job["id"], video, poster, ms)
+        upload(job["id"], video, poster, ms, os.path.join(out, "poster_back.jpg"))
         log.info("done %s in %.0fs (%.1f MB)", job["id"], ms / 1000, os.path.getsize(video) / 1048576)
     finally:
         stop.set()

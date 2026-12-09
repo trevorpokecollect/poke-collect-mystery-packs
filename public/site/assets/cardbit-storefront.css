@@ -459,3 +459,7 @@
   }
   #cardbit-store [data-cb-tilting] .cb-scan-face::after { opacity: .15; }
 }
+
+/* SITE: slab turntable on the Vault copy page (Dec 8 2026). The square render, slab about two thirds of its height. */
+.cb-card-view.cb-slab-spin{display:flex;flex-direction:column;align-items:center;gap:14px}
+.cb-card-view.cb-slab-spin video{width:min(100%,520px);aspect-ratio:1;object-fit:cover;border-radius:18px;background:#05090b;display:block}

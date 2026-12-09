@@ -15,6 +15,7 @@
 .cbs-stockchip { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:6px; padding:4px 9px; border-radius:99px; font:800 12px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.01em; }
 .cbs-stockchip::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
 .cbs-stockchip.is-low { background:rgba(255,182,92,.14); border:1px solid rgba(255,182,92,.55); color:#FFB65C; }
+.cbs-stockchip.is-staff { background:rgba(255,92,138,.14); border:1px solid rgba(255,92,138,.6); color:#ff8fb0; }
 .cbs-stockchip.is-new { background:rgba(63,214,232,.12); border:1px solid rgba(63,214,232,.5); color:#5fe3f2; }
 .cb-edition-name:has(.cbs-stockchip) { flex-wrap:wrap; }
 .cb-edition-name .cbs-stockchip { display:flex; flex:0 0 100%; max-width:max-content; white-space:nowrap; }

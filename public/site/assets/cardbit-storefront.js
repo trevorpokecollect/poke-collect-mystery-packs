@@ -698,7 +698,14 @@
     try { sessionStorage.setItem('cardbit:card-from', JSON.stringify({route:a.dataset.cbRoute, from:a.dataset.cardFrom, label:a.dataset.cardFromLabel || ''})); } catch {}
   }
   document.addEventListener('click', rememberCardOrigin, true);
-  function cardViewer(card, extraControl='') {
+  function cardViewer(card, extraControl='', spin=false) {
+    /* SITE: a rendered slab's 360° turntable plays on the Vault copy page (Trevor, Dec 8 2026); other pages show the
+       render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
+    const vid=spin && card.kind==='slab' && card.spin && safeImage(card.spin.video);
+    if (vid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const poster=safeImage(card.spin.poster);
+      return '<div class="cb-card-view cb-slab-spin" data-slab-spin><video muted playsinline loop autoplay preload="auto" aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video><div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+    }
     const design=window.CardbitMedia?.backFor(card);
     const reverse=design && (design.url ? safeImage(design.url) : asset(design.file));
     const front = frontScan(card, true);
@@ -708,6 +715,21 @@
       '<div class="cb-inspect-front">'+front+'</div><div class="cb-inspect-back" aria-hidden="true">'+scanMarkup(reverse,design.label,true,'',card.kind)+'</div>'+
       '</div></div><div class="cb-scan-actions">'+btn('flip-copy','Show Back','cb-ghost','aria-pressed="false"')+tools+'</div></div>';
   }
+  /* SITE: hover a turning slab and it spins quickly forward to its front, then holds until the pointer leaves. */
+  document.addEventListener('pointerover', e => {
+    const box=e.target.closest?.('[data-slab-spin]'); const v=box?.querySelector('video');
+    if (!v || box.contains(e.relatedTarget) || !isFinite(v.duration) || v.duration<=0) return;
+    box.dataset.held='1'; v.loop=false;
+    try { v.playbackRate=Math.max(1,Math.min(16,(v.duration-v.currentTime)/.45)); } catch {}
+    v.play()?.catch?.(()=>{});
+    const f=()=>{ if (!v.isConnected || box.dataset.held!=='1') return; if (v.ended || v.currentTime>=v.duration-.05) { v.pause(); try { v.currentTime=0; } catch {} return; } requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+  document.addEventListener('pointerout', e => {
+    const box=e.target.closest?.('[data-slab-spin]'); const v=box?.querySelector('video');
+    if (!v || box.contains(e.relatedTarget)) return;
+    delete box.dataset.held; v.loop=true; try { v.playbackRate=1; } catch {} v.play()?.catch?.(()=>{});
+  });
   function flipCopy(control) {
     const viewer=control.closest('[data-card-view]');
     const back=viewer.classList.toggle('cb-show-back');
@@ -1689,7 +1711,7 @@
   function copyDetail(c){
     const held=isHeld(c);
     // No TCGplayer market or retail values on customer pages (Trevor, Nov 30 2026); only the Vault total shows market value.
-    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts([['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class="cb-actions cb-share-copy">'+btn('share-copy','Share This Card','cb-secondary','data-id="'+esc(c.id)+'"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
+    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c,'',true)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts([['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class="cb-actions cb-share-copy">'+btn('share-copy','Share This Card','cb-secondary','data-id="'+esc(c.id)+'"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
   }
   function topupControl(amount){
     const demo=isDemoShopper(),bonus=demo ? topupBonus(amount) : 0;

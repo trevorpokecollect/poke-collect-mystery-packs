@@ -665,16 +665,37 @@
     function slabSpin(n) {
       if (S.reduced) { n.classList.add('slab-still'); return; }
       const v = n.querySelector('.cbd-slab-vid');
+      // Hover (Trevor, Dec 8 2026): the slab quickly turns back to its front and holds there until the pointer leaves.
+      let held = false;
+      on(n, 'pointerenter', () => { held = true; if (v && n.classList.contains('vid-on')) spinToFront(v, () => held); else n.classList.add('slab-front'); });
+      on(n, 'pointerleave', () => { held = false; n.classList.remove('slab-front'); if (v && n.classList.contains('vid-on')) { v.loop = true; try { v.playbackRate = 1; } catch {} const p = v.play(); if (p && p.catch) p.catch(() => {}); } });
       if (!v) return;
+      // The render shows from the first frame (its poster is the render's front), so the photo slab never flashes first.
+      n.classList.add('vid-on');
+      const fail = () => { n.classList.remove('vid-on'); v.remove(); };
       // The video whips round too: it starts fast and slows to normal speed over about 1.8 s.
       on(v, 'playing', () => {
-        n.classList.add('vid-on');
+        if (held) return;
         try { v.playbackRate = 6; } catch {}
-        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected) return; const k = clamp((now - t0) / 1800); try { v.playbackRate = lerp(6, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
+        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1800); try { v.playbackRate = lerp(6, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
       }, { once: true });
-      on(v, 'error', () => { n.classList.remove('vid-on'); v.remove(); }, { once: true });
-      const p = v.play(); if (p && p.catch) p.catch(() => { n.classList.remove('vid-on'); v.remove(); });
+      on(v, 'error', fail, { once: true });
+      const p = v.play(); if (p && p.catch) p.catch(fail);
+    }
+    // Plays the turntable forward fast to the end of the turn (the front) and stops on the front frame.
+    function spinToFront(v, still) {
+      const d = v.duration;
+      if (!isFinite(d) || d <= 0) return;
+      v.loop = false;
+      try { v.playbackRate = clamp((d - v.currentTime) / .45, 1, 16); } catch {}
+      const p = v.play(); if (p && p.catch) p.catch(() => {});
+      const f = () => {
+        if (S.destroyed || !v.isConnected || !still()) return;
+        if (v.ended || v.currentTime >= d - .05) { v.pause(); try { v.currentTime = 0; } catch {} return; }
+        requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
     }
     async function print(ctx, c) {
       const rk = c.rank, col = tc(c.tier || 'Common'); readout('PRINTING'); W.slab = isSlab(c);

@@ -3,8 +3,9 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
-  queueRender, requeueRender, slabMedia, sniffImage,
+  queueRender, requeueRender, slabMedia, sniffImage, syncSlabRenders,
 } from "./renders.server";
+import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -34,7 +35,7 @@ describe("file checks", () => {
     expect(parseRange("bytes=0-1,5-6", 100)).toBeNull();
   });
   it("only exposes a video URL once a render exists", () => {
-    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, video: null });
+    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null });
     expect(mediaUrls({ id: "abc", version: 3, videoSize: 10 }).video).toBe("/media/slab/abc/v3/turntable.mp4");
   });
 });
@@ -117,5 +118,57 @@ describe.skipIf(!url)("slab render queue", () => {
     expect(row?.status).toBe("FAILED");
     expect(row?.error).toBe("boom 3");
     expect((await claimJob(db, "pc-b")).job).toBeNull();
+  });
+
+  it("queues listed slabs automatically and holds them out of packs until the video is done (Dec 8 2026)", async () => {
+    const copy = await db.siteCopy.create({ data: {
+      receiptKey: "auto-render:" + Date.now(), printingKey: "pk", lookKey: "lk", faceKey: "fk", title: "Erika's Tangela TAG 10", game: "pokemon", setName: "ME: Ascended Heroes",
+      number: "218/217", name: "Erika's Tangela", finish: "Holofoil", language: "English", condition: "TAG 10", kind: "slab", grader: "TAG",
+      certNumber: "N8883080", photos: ["https://scans.example/front.jpg", "https://scans.example/back.jpg"], status: "DRAFT",
+    } });
+    try {
+      const fetcher = (async (u: string) => new Response(u.endsWith("front.jpg") ? JPEG : PNG)) as unknown as typeof fetch;
+      const pack = { languages: null, eras: null, itemKinds: ["slab"], minValueBits: null, maxValueBits: null, typeCaps: null, style: "pack" };
+      expect(ruleBreak(pack, copy, 5000)).toBe(VIDEO_WAIT);
+      expect(ruleBreak({ ...pack, style: "box" }, copy, 5000)).toBeNull(); // Mystery Boxes don't wait
+      expect(await syncSlabRenders(db, { fetcher })).toEqual({ queued: 1, ready: 0, skipped: 0 });
+      const job = await db.siteSlabRender.findUniqueOrThrow({ where: { grader_cert: { grader: "TAG", cert: "N8883080" } } });
+      expect([job.status, job.frontType, job.backType, job.requestedBy]).toEqual(["QUEUED", "image/jpeg", "image/png", "auto:listed"]);
+      expect(await syncSlabRenders(db, { fetcher })).toEqual({ queued: 0, ready: 0, skipped: 0 }); // queued once
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { status: "DONE", videoSize: 100 } });
+      expect(await syncSlabRenders(db, { fetcher })).toMatchObject({ ready: 1 });
+      const ready = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      expect(ready.videoReadyAt).not.toBeNull();
+      expect(ruleBreak(pack, ready, 5000)).toBeNull();
+      // Render stills everywhere (Dec 8 2026): the copy carries the render URLs; a render without a back still goes
+      // round once more for it, and the copy picks up the new version's front, back and video.
+      const base = `/media/slab/${job.id}/v1`;
+      expect([ready.renderFront, ready.renderBack, ready.renderVideo]).toEqual([`${base}/poster.jpg`, null, `${base}/turntable.mp4`]);
+      expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("QUEUED");
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { status: "DONE", version: 2, posterBack: Buffer.from(JPEG), posterBackSize: JPEG.length } });
+      await syncSlabRenders(db, { fetcher });
+      const again = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      const b2 = `/media/slab/${job.id}/v2`;
+      expect([again.renderFront, again.renderBack, again.renderVideo]).toEqual([`${b2}/poster.jpg`, `${b2}/poster-back.jpg`, `${b2}/turntable.mp4`]);
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { posterBack: null, posterBackSize: null } });
+      await syncSlabRenders(db, { fetcher });
+      expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DONE"); // only once
+      expect(job.backKind).toBeNull(); // it had a back photo
+      // No back photo: the standard card back for the language and era.
+      const jp = await db.siteCopy.create({ data: {
+        receiptKey: "auto-render-jp:" + Date.now(), printingKey: "pk2", lookKey: "lk", faceKey: "fk", title: "Charizard PSA 9", game: "pokemon", setName: "Base Set",
+        number: "6", name: "Charizard", finish: "Holofoil", language: "Japanese", condition: "PSA 9", kind: "slab", grader: "PSA",
+        certNumber: "11112222", photos: ["https://scans.example/front.jpg"], status: "DRAFT",
+      } });
+      try {
+        await syncSlabRenders(db, { fetcher });
+        const j2 = await db.siteSlabRender.findUniqueOrThrow({ where: { grader_cert: { grader: "PSA", cert: "11112222" } } });
+        expect([j2.backKind, j2.backType]).toEqual(["ja-old", "image/jpeg"]);
+      } finally {
+        await db.siteCopy.delete({ where: { id: jp.id } });
+      }
+    } finally {
+      await db.siteCopy.delete({ where: { id: copy.id } });
+    }
   });
 });

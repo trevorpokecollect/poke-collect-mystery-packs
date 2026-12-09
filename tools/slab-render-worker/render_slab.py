@@ -9,7 +9,7 @@ Run with Blender's Python (the `bpy` wheel or `blender -b -P render_slab.py -- .
     python render_slab.py --front front.jpg --back back.jpg --out out_dir \
         [--size 1080] [--seconds 10] [--fps 30] [--samples 64] [--device auto|optix|cuda|cpu]
 
-Outputs in out_dir: turntable.mp4 (H.264, loops seamlessly), poster.jpg (front view).
+Outputs in out_dir: turntable.mp4 (H.264, loops seamlessly), poster.jpg (front view), poster_back.jpg (back view).
 """
 
 import argparse
@@ -461,6 +461,11 @@ def main():
     scene.render.filepath = os.path.join(args.out, "poster.jpg")
     bpy.ops.render.render(write_still=True)
     print("[cardbit-slab] poster done", flush=True)
+    # back still (Dec 8 2026): the half-turn frame faces the back exactly (animate(): t = 0.5 -> angle pi)
+    scene.frame_set(frames // 2 + 1)
+    scene.render.filepath = os.path.join(args.out, "poster_back.jpg")
+    bpy.ops.render.render(write_still=True)
+    print("[cardbit-slab] back still done", flush=True)
     if args.still_only:
         return
     if args.frames:

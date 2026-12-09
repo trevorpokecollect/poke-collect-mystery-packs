@@ -67,6 +67,10 @@ startChatWelcomeClock(db);
 import { startGiftCardClock } from "./promos/gift-cards.server";
 import { giftCardMailer } from "./payments/receipts.server";
 startGiftCardClock(db, () => giftCardMailer());
+// Slab 360° videos (Trevor, Dec 8 2026): listed slabs are queued for the PC render worker every 2 minutes, and a slab
+// is marked ready for packs once its video lands. SITE_SLAB_AUTO_RENDER=off stops it.
+import { startSlabRenderClock } from "./slabs/renders.server";
+startSlabRenderClock(db);
 // Seasonal theme (Dec 5 2026): keeps the staff Winter Theme switch fresh in every copy (re-read every 30 s).
 import { loadSeasonMode, watchSeason } from "./core/season.server";
 if (process.env.CARDBIT_SITE === "on") {
