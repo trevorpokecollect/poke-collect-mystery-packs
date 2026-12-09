@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
@@ -47,6 +47,18 @@ describe("booster-only pools", () => {
     expect(r.adds.map((c) => c.id)).not.toContain("s2");
     expect(r.adds.map((c) => c.id)).not.toContain("sl");
     expect(r.removes.slice(0, r.ruleRemoves).map((c) => c.id)).toEqual(["s1"]);
+  });
+  it("takes equal-priced products evenly (Trevor, Dec 9 2026: variety)", () => {
+    const list = ["a", "a", "a", "b", "b", "c"].map((k, i) => ({ k, v: 695, i })).concat([{ k: "z", v: 251, i: 9 }]);
+    expect(interleaveSameValue(list, (x) => x.v, (x) => x.k).map((x) => x.k).join("")).toBe("abcabaz");
+    const box = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 98, evBandPct: 3, cardsPerPack: 5, priceBits: 3000, minTopPer100: null, tierRules: null };
+    const row = (id: string, key: string) => rebalanceCard({ id, printingKey: key, language: "English", era: "Modern", setName: "S", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack", videoReadyAt: null }, 695);
+    const drafts = [...Array.from({ length: 10 }, (_, i) => row("p" + i, "perfect")), ...Array.from({ length: 10 }, (_, i) => row("c" + i, "chaos"))];
+    const pool = Array.from({ length: 10 }, (_, i) => rebalanceCard({ id: "x" + i, printingKey: "cheap" + (i % 5), language: "Japanese", era: "Modern", setName: "S", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack", videoReadyAt: null }, 300));
+    const r = planRebalance(box, pool, drafts, { allowRemove: false });
+    const n = (k: string) => r.adds.filter((c) => c.key === k).length;
+    expect(r.adds.length).toBeGreaterThan(1);
+    expect(Math.abs(n("perfect") - n("chaos"))).toBeLessThanOrEqual(1);
   });
   it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
     expect(removedTo({ kind: "card" })).toBe("FOR_SALE");

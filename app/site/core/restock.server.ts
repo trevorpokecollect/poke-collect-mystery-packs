@@ -275,6 +275,29 @@ const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
 export const MAX_COPIES_PER_POOL = 5;
 export const copiesFullReason = `This pool already holds ${MAX_COPIES_PER_POOL} copies of this card.`;
 /** Sealed-only Mystery Boxes have no copy cap (Trevor, Dec 8 2026: "No limit to those"); every other pool keeps 5. */
+/**
+ * Variety (Trevor, Dec 9 2026: "if two packs are 6.95, it needs to make sure to take an even amount of both"): keeps the
+ * list's value order but, among items of the same value, alternates between products (printings) instead of taking
+ * every copy of the first one. Pure.
+ */
+export function interleaveSameValue<T>(items: T[], valueOf: (x: T) => number | null | undefined, keyOf: (x: T) => string): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < items.length; ) {
+    const v = valueOf(items[i]) ?? 0;
+    let j = i;
+    while (j < items.length && (valueOf(items[j]) ?? 0) === v) j++;
+    const groups = new Map<string, T[]>();
+    for (const x of items.slice(i, j)) {
+      const k = keyOf(x);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k)!.push(x);
+    }
+    const lists = [...groups.values()];
+    for (let r = 0; out.length < j; r++) for (const l of lists) if (r < l.length) out.push(l[r]);
+    i = j;
+  }
+  return out;
+}
 export const sealedOnly = (pack: { itemKinds?: unknown }) => allowedKinds(pack).every((k) => k === "sealed");
 export const copyCap = (pack: { itemKinds?: unknown }) => (sealedOnly(pack) ? Infinity : MAX_COPIES_PER_POOL);
 
@@ -975,7 +998,9 @@ export function planRebalance(
       if (used.has(c.id)) continue;
       if (pack.cardsPerPack > 1 && (perKey.get(c.key) ?? 0) >= keyCap) continue;
       const g = gapOf(retail + c.v, cards + 1);
-      if (g < addGap - 1e-9 && !(mix && capBreak(pack, addType(mix, c), cards + 1))) {
+      // same gap (same value): take the product the pool has fewest of, so equal-priced products go in evenly
+      const better = g < addGap - 1e-9 || (add !== null && Math.abs(g - addGap) <= 1e-9 && (perKey.get(c.key) ?? 0) < (perKey.get(add.key) ?? 0));
+      if (better && !(mix && capBreak(pack, addType(mix, c), cards + 1))) {
         add = c;
         addGap = g;
       }
@@ -1093,15 +1118,17 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const free = unpooledFree();
   const waiting = await db.siteCopy.findMany({
     where: draftPacks
-      ? { ...free, OR: [{ autoRestock: true }, { autoRestock: false, demo: false, createdAt: { lte: listedBefore } }] }
+      ? { ...free, OR: [{ autoRestock: true }, { autoRestock: false, demo: false, createdAt: { lte: listedBefore } }, { autoRestock: false, demo: false, kind: "sealed" }] }
       : { ...free, autoRestock: true },
     orderBy: { updatedAt: "asc" },
     take: 3000,
   });
+  // Sealed product skips the hold too (Trevor, Dec 9 2026: packs should be "ready to go into the box as soon as I list
+  // them"); Pool Rules keep it out of card packs.
   // Prize pools skip the 2-hour hold (Trevor, Dec 3 2026: spins must stay full all the time). Fresh listings
   // may go to Daily Spins / Spark Shop only; packs still wait the full hold.
   const freshForPrizes = await db.siteCopy.findMany({
-    where: { ...free, autoRestock: false, demo: false, createdAt: { gt: listedBefore } },
+    where: { ...free, autoRestock: false, demo: false, createdAt: { gt: listedBefore }, NOT: { kind: "sealed" } },
     orderBy: { createdAt: "asc" },
     take: 1000,
   });
@@ -1123,7 +1150,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     for (const c of cards) prizeTaken.add(c.id);
   }
   // Highest value first, so scarce chase cards go where they're needed most.
-  const order = waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
+  const order = interleaveSameValue(
+    waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0)),
+    (x) => x.v,
+    (x) => x.c.printingKey,
+  );
   let held = 0;
   let todo = order;
   // Tier fill (Dec 6 2026; Build Mode only before): Auto-Fill packs with a full set of tier floors take cards in their
@@ -1488,7 +1519,11 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   const banned = new Map<string, Set<string>>();
   // Cards a Daily Spin or Spark Shop pool still needs stay out of packs (the hourly Auto-Fill puts them there).
   const forPrizes = all ? new Set([...(await planPrizeFill(db, states, cands, valueOf)).values()].flat().map((c) => c.id)) : new Set<string>();
-  let todo = cands.filter((c) => valueOf.get(c.id)! > 0 && !forPrizes.has(c.id)).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+  let todo = interleaveSameValue(
+    cands.filter((c) => valueOf.get(c.id)! > 0 && !forPrizes.has(c.id)).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!),
+    (c) => valueOf.get(c.id),
+    (c) => c.printingKey,
+  );
   // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
   // only packs without a full set of floors go through the card-by-card routing below.
   let routePacks = packs;
@@ -1543,7 +1578,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     }
     const placed = [...round.values()].reduce((a, cards) => a + cards.length, 0) - retry.length;
     if (build && placed <= 0 && !retry.length) break;
-    todo = [...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+    todo = interleaveSameValue([...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!), (c) => valueOf.get(c.id), (c) => c.printingKey);
   }
   // Why each card left in Drafts was turned down, per pack, against the pools as they'll be after this plan.
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
