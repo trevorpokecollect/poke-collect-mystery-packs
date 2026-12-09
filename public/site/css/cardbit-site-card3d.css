@@ -90,3 +90,14 @@
 #cardbit-store .cb-detail-copy > .cb-vault-status { display: inline-flex; vertical-align: middle; margin: 6px 10px 6px 0; }
 #cardbit-store .cb-detail-copy > .cb-vault-status + .cb-art-value { display: inline-flex; vertical-align: middle; text-align: left; margin: 6px 0; font-family: var(--cb-display, inherit); font-weight: 800; font-size: 22px; }
 #cardbit-store .cb-detail-copy > .cb-vault-status + .cb-art-value .cb-reference img { width: 22px; height: auto; }
+
+/* Slabs (Trevor, Dec 8 2026: "that square shouldn't exist at all"): the render is a free-floating slab on a transparent
+   background, cropped to the slab, so no card box, shadow or rounded clip behind it; the slab casts its own shadow. */
+#cardbit-store .cb-scan-hit[data-slab] .cb-scan-face,
+#cardbit-store .c3-on .cb-scan-hit[data-slab] .cb-scan-face,
+#cardbit-store .c3-on[data-c3-active] .cb-scan-hit[data-slab] .cb-scan-face { box-shadow: none; background: none; border-radius: 0; overflow: visible; }
+#cardbit-store .cb-scan-hit[data-slab] .cb-scan-face > img { border-radius: 0; filter: drop-shadow(0 8px 16px #030710a6); }
+#cardbit-store .cb-card-view .cb-card-image.cb-scan-mount .cb-scan-hit[data-slab] .cb-scan-face > img { object-fit: contain; }
+/* product cards: the slab fills the picture box top to bottom */
+#cardbit-store .cb-pcard .cb-pcard-art > .cb-card-image:has(.cb-scan-hit[data-slab]) { --scan-width: 94cqw; --scan-height: 94cqh; }
+#cardbit-store .cb-sample-image.cb-slab-image { width: min(100%, 340px); margin-inline: auto; }

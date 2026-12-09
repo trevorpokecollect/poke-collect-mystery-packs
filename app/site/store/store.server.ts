@@ -97,7 +97,7 @@ function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule
     ...(c.kind === "slab" && (c.renderBack || (Array.isArray(c.photos) && typeof c.photos[1] === "string"))
       ? { backImageUrl: c.renderBack ?? (c.photos as string[])[1] } : {}),
     // The turntable plays only on the opening and the Vault copy page; other pages show the stills.
-    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, webm: c.renderWebm, poster: c.renderFront } } : {}),
+    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, webm: c.renderWebm, poster: c.renderVideo.replace(/turntable\.mp4$/, "poster.jpg") } } : {}),
     ...(c.kind === "sealed" ? { sealedType: c.sealedType } : {}),
     photos: Array.isArray(c.photos) ? (c.photos as string[]) : [],
     tier,
@@ -151,7 +151,7 @@ async function loadShopCatalog(db: PrismaClient) {
   const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
   const restocks = await restockHistory(db, packs.map((p) => p.id));
   // Slab 360° videos for pooled slabs, so the Demo Opening spins the same video a real opening does (Dec 8 2026).
-  const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>());
+  const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; webm: string | null; poster: string | null }>());
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
@@ -272,7 +272,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     firstTopup ? Promise.resolve(null) : passInvite(db, customer.id).catch(() => null),
     pricesFor(db, [...owned, ...openingCopies].map(pk)),
     // Slab Pack reveal (Dec 8 2026): slabs with a finished 360° turntable video play it; the rest spin live from photos.
-    slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>()),
+    slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; webm: string | null; poster: string | null }>()),
   ]);
   const welcomeSet = new Set(welcomeIds);
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));

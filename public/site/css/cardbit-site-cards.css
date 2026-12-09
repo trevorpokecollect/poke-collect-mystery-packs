@@ -10,16 +10,16 @@
   border: 1.5px solid var(--pc-line); color: inherit; text-decoration: none;
   transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
-#cardbit-store a.cb-pcard:hover, .sx-card.cb-pcard:hover { border-color: var(--pc-line-hi); box-shadow: 0 10px 26px #0007; }
+#cardbit-store a.cb-pcard:hover, #cardbit-store .cb-pcard-slab:hover, .sx-card.cb-pcard:hover { border-color: var(--pc-line-hi); box-shadow: 0 10px 26px #0007; }
 #cardbit-store a.cb-pcard:hover h3 { text-decoration: none; }
-#cardbit-store a.cb-pcard:focus-visible { outline: 3px solid var(--cb-accent); outline-offset: 3px; }
+#cardbit-store a.cb-pcard:focus-visible, #cardbit-store .cb-pcard-slab:focus-visible { outline: 3px solid var(--cb-accent); outline-offset: 3px; }
 /* Tier outline: the whole card in the tier's color (pools, pulls). */
 #cardbit-store .cb-pcard.has-tier {
   border: 2px solid var(--pc-tier);
   background: linear-gradient(180deg, color-mix(in srgb, var(--pc-tier) 16%, #152026), var(--pc-bg) 48%);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc-tier) 22%, transparent), 0 6px 18px color-mix(in srgb, var(--pc-tier) 14%, transparent);
 }
-#cardbit-store a.cb-pcard.has-tier:hover { border-color: var(--pc-tier); box-shadow: 0 0 0 1px var(--pc-tier), 0 10px 28px color-mix(in srgb, var(--pc-tier) 32%, transparent); }
+#cardbit-store a.cb-pcard.has-tier:hover, #cardbit-store .cb-pcard-slab.has-tier:hover { border-color: var(--pc-tier); box-shadow: 0 0 0 1px var(--pc-tier), 0 10px 28px color-mix(in srgb, var(--pc-tier) 32%, transparent); }
 
 /* Picture: same box and size in every grid. */
 #cardbit-store .cb-pcard-art { position: relative; display: block; }
@@ -230,3 +230,5 @@
 .cb-kind-odds li { display: flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: 999px; background: rgba(255,90,95,.14); border: 1px solid rgba(255,90,95,.4); }
 .cb-kind-odds li span { font-size: 14px; color: #fff; }
 .cb-kind-odds li b { font: 800 14px Outfit, sans-serif; color: #ffd0d1; }
+#cardbit-store .cb-pcard-slab { cursor: pointer; }
+button.cb-topchase { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }

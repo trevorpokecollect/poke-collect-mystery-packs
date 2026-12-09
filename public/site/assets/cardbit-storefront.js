@@ -1101,7 +1101,11 @@
   function seriesCardTiles(cards, odds, /* SITE */ pack, hideOdds) {
     /* SITE: pool cards show the Card Shop price + Sell Back; per-card odds stay on the full pool page and card page,
        not the pack page (tier odds stay at the top of every pack page) (Trevor, Dec 5 2026). */
-    /* SITE */ if (site()) return cards.map(card => productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
+    /* SITE */ if (site()) return cards.map(card => card.kind==='slab' && pack ?
+      // A slab opens its own Card Details (its render, front and back), not the raw card's printing page (Dec 8 2026).
+      productCard(card,{tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:'cb-pcard-slab',
+        attrs:'role="button" tabindex="0" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+esc(cardName(card))+', Slab Details"'}) :
+      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -1584,11 +1588,14 @@
     const value = poolValue(top);
     if (!(value > 0)) return '';
     const mult = Math.floor((value / pack.priceBits) * 10) / 10;
-    return link(printingRoute(top), '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
+    const inner = '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
       '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase</span><span class="cb-topchase-name">' + esc(displayName(top)) + '</span></span>' +
       '<span class="cb-topchase-value">' + money(value) + '</span>' +
-      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x ' + (pack.style === 'box' ? 'Box' : 'Pack') + ' Value</span>' : ''),
-      'cb-topchase', 'aria-label="' + esc('Top Chase: ' + displayName(top) + ', ' + number(value) + ' Cardbits' + (mult >= 1 ? ', ' + mult.toFixed(1) + 'x the pack price' : '')) + '"');
+      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x ' + (pack.style === 'box' ? 'Box' : 'Pack') + ' Value</span>' : '');
+    const label = esc('Top Chase: ' + displayName(top) + ', ' + number(value) + ' Cardbits' + (mult >= 1 ? ', ' + mult.toFixed(1) + 'x the pack price' : ''));
+    /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
+    if (top.kind === 'slab') return '<button type="button" class="cb-topchase" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '">' + inner + '</button>';
+    return link(printingRoute(top), inner, 'cb-topchase', 'aria-label="' + label + '"');
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [
@@ -1764,7 +1771,14 @@
   function demoSpread(pack,cards){
     return '<div class="cb-wrap cb-page">'+bread('packs/'+enc(pack.id),packTitle(pack)+' pack')+'<p class="cb-kicker">'+'Demo — No Purchase'+'</p><h1>Your Pulls</h1><p class="cb-lead">Replay to See the Same Cards. Demo Openings Stay Outside Your Vault.</p><div class="cb-card-grid">'+cards.map(c=>/* SITE */ site() ? productCard(c,{tier:true,value:poolValue(c),sellBack:cardBuyback(c).amount}) : '<article class="cb-card-tile">'+art(c)+'<h3>'+esc(cardName(c))+'</h3>'+tierMarkup(c)+'<small>'+esc(cardSet(c))+'</small></article>').join('')+'</div>'+btn('share-sample','Share This Pull','cb-primary','data-id="'+esc(pack.id)+'"')+'</div>';
   }
+  /* SITE: a slab in a pack pool (Dec 8 2026): its render front and back with the grade and cert. */
+  function slabInspect(card){
+    const grade=[card.grader,card.grade].filter(Boolean).join(' ');
+    modal('<p class="cb-kicker">Slab Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image cb-slab-image">'+cardViewer(card)+'</div>'+
+      facts([['Grade',grade],['Cert Number',card.certNumber],['Card Number',card.number],['Printing',card.printing]]));
+  }
   function sampleInspect(card){
+    /* SITE */ if(card.kind==='slab')return slabInspect(card);
     modal('<p class="cb-kicker">Card Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image">'+cardViewer(card)+'</div>'+facts([['Card Number',card.number],['Printing',card.printing]])+'');
   }
   function helpPage(isPolicy=false){
@@ -2098,6 +2112,7 @@
       case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}
       /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}
       case 'flip-copy':flipCopy(el);break;
+      /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
       case 'review':review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;
       case 'close':case 'cancel':closeDialog();pendingAction=null;afterLogin=null;break;
@@ -2135,6 +2150,8 @@
     }
     window.addEventListener('cardbit-wallet-balance',e=>{if(Number.isSafeInteger(e.detail))walletBalanceLive=e.detail},opts);
     root.addEventListener('click',handleClick,opts);root.addEventListener('input',handleInput,opts);
+    /* SITE: card tiles that act as buttons (slab pool cards) open on Enter or Space too. */
+    root.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t instanceof Element&&t.matches('[role="button"][data-cb-do]')){e.preventDefault();t.click();}},opts);
     root.addEventListener('submit',handleSubmit,opts);
     root.addEventListener('error',scanError,{capture:true,...opts});
     window.CardbitMedia?.bindScans?.(root,activeMount.signal);

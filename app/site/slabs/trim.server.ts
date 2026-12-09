@@ -1,0 +1,54 @@
+// Tight slab stills (Trevor, Dec 8 2026: "the slab is way too small on the product card"). The PC worker's stills are
+// square 1080 px transparent PNGs with the slab floating in the middle (the same framing as the turntable video, so
+// the video's poster lines up). Product cards, Card Details and the reveal print want the slab itself, so this crops
+// a still to the slab's own outline (its alpha bounding box) plus a small margin. JPEG or opaque stills come back
+// unchanged. Results are kept in memory per render version; the CDN caches the URL for a year on top of that.
+import { PNG } from "pngjs";
+
+const PAD = 0.03; // margin around the slab, as a share of the slab's height
+const ALPHA_MIN = 24; // ignore faint glow/shadow pixels when finding the outline
+const cache = new Map<string, Uint8Array>();
+const CACHE_MAX = 200;
+
+const isPng = (b: Uint8Array) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+/** Crop a transparent PNG to its visible content. Returns the input when it isn't a PNG, has no alpha, or fails. */
+export function trimStill(data: Uint8Array): Uint8Array {
+  if (!isPng(data)) return data;
+  try {
+    const png = PNG.sync.read(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+    const { width: w, height: h, data: px } = png;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        if (px[row + x * 4 + 3] >= ALPHA_MIN) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return data; // fully transparent
+    const pad = Math.round((y1 - y0 + 1) * PAD);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    if (cw >= w && ch >= h) return data; // nothing to crop (opaque or edge to edge)
+    const out = new PNG({ width: cw, height: ch });
+    PNG.bitblt(png, out, x0, y0, cw, ch, 0, 0);
+    return new Uint8Array(PNG.sync.write(out));
+  } catch {
+    return data;
+  }
+}
+
+/** trimStill with a small in-memory cache, keyed by the caller (render id + version + file). */
+export function trimStillCached(key: string, data: Uint8Array): Uint8Array {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const out = trimStill(data);
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  cache.set(key, out);
+  return out;
+}

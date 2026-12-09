@@ -62,7 +62,7 @@
   const condTag = c => { const k = String(c.condition || '').trim(); const s = COND[k.toLowerCase()]; return s ? '<em class="cbd-cond" title="' + esc(k) + '">' + s + '</em>' : ''; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hexA = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a)})`; };
-  const safeUrl = v => { try { const u = new URL(String(v || ''), location.href); return /^(https?|blob):$/.test(u.protocol) || /^data:image\//.test(String(v)) ? u.href : ''; } catch { return ''; } };
+  const safeUrl = v => { if (!v) return ''; try { const u = new URL(String(v || ''), location.href); return /^(https?|blob):$/.test(u.protocol) || /^data:image\//.test(String(v)) ? u.href : ''; } catch { return ''; } };
   const GLY = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@';
   // Graded slabs (Slab Pack, Dec 8 2026): a slab holder is narrower than a card (about 0.6 wide per 1 tall).
   const SLAB_AR = .6;

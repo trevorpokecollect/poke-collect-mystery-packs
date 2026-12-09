@@ -4,6 +4,7 @@
 // until a video exists. Public files are served from /media/slab/<id>/v<version>/<file> (see media route).
 import type { PrismaClient } from "@prisma/client";
 import { eraOf } from "../core/restock.server";
+import { trimStillCached } from "./trim.server";
 
 export class SlabRenderError extends Error {}
 
@@ -68,6 +69,9 @@ export function mediaUrls(r: { id: string; version: number; videoSize: number | 
     photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null,
     posterBack: r.videoSize && r.posterBackSize ? `${base}/poster-back.jpg` : null, video: r.videoSize ? `${base}/turntable.mp4` : null,
     webm: r.videoSize && r.webmSize ? `${base}/turntable.webm` : null,
+    // tight stills: the slab cropped to its own outline, for cards, Card Details and the reveal print (Dec 8 2026)
+    still: r.videoSize ? `${base}/still.png` : null,
+    stillBack: r.videoSize && r.posterBackSize ? `${base}/still-back.png` : null,
   };
 }
 
@@ -151,16 +155,16 @@ export const slabKey = (grader: string | null | undefined, cert: string | null |
  * live 3D spin from the slab's photos.
  */
 export async function slabSpins(db: Db, slabs: readonly { grader: string | null; certNumber: string | null }[]) {
-  const out = new Map<string, { video: string; poster: string | null }>();
+  const out = new Map<string, { video: string; webm: string | null; poster: string | null }>();
   const want = slabs.filter((s) => s.grader && s.certNumber);
   if (!want.length) return out;
   const rows = await db.siteSlabRender.findMany({
     where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null } },
-    select: { id: true, grader: true, cert: true, version: true, videoSize: true },
+    select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true },
   });
   for (const r of rows) {
     const u = mediaUrls(r);
-    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, poster: u.poster });
+    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, webm: u.webm, poster: u.poster });
   }
   return out;
 }
@@ -274,6 +278,8 @@ export const FILES = {
   "turntable.webm": { column: "videoWebm", type: "video/webm" },
   "front.jpg": { column: "front", type: null },
   "back.jpg": { column: "back", type: null },
+  "still.png": { column: "poster", type: null, trim: true },
+  "still-back.png": { column: "posterBack", type: null, trim: true },
 } as const;
 
 export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
@@ -283,8 +289,9 @@ export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
     | ({ version: number; frontType: string; backType: string } & Record<string, Uint8Array | null>)
     | null;
   if (!r) return null;
-  const data = r[spec.column] as Uint8Array | null;
-  if (!data) return { version: r.version, data: null, type: "" };
+  const raw = r[spec.column] as Uint8Array | null;
+  if (!raw) return { version: r.version, data: null, type: "" };
+  const data = "trim" in spec && spec.trim ? trimStillCached(`${id}/${r.version}/${file}`, raw) : raw;
   const type = spec.type ?? (spec.column === "front" ? r.frontType : spec.column === "back" ? r.backType : sniffImage(data) ?? "image/jpeg");
   return { version: r.version, data, type };
 }
@@ -362,8 +369,9 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     if (r?.videoSize) {
       if (!s.videoReadyAt) readyIds.push(s.id);
       const u = mediaUrls(r);
-      if (s.renderFront !== u.poster || s.renderBack !== u.posterBack || s.renderVideo !== u.video || s.renderWebm !== u.webm) {
-        await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.poster, renderBack: u.posterBack, renderVideo: u.video, renderWebm: u.webm } });
+      // renderFront/renderBack are the tight stills (the slab cropped to its outline); the square poster stays the video's
+      if (s.renderFront !== u.still || s.renderBack !== u.stillBack || s.renderVideo !== u.video || s.renderWebm !== u.webm) {
+        await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.still, renderBack: u.stillBack, renderVideo: u.video, renderWebm: u.webm } });
       }
       continue;
     }
