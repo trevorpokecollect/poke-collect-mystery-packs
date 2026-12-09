@@ -45,6 +45,7 @@ import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server
 import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
+import siteSealedSource from "../../public/site/js/cardbit-site-sealed.js?raw";
 import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
 import siteCard3dCssSource from "../../public/site/css/cardbit-site-card3d.css?raw";
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
@@ -135,6 +136,8 @@ const OPENING_MUSIC = ["pixel-rush", "neon-vault", "lucky-shuffle", "holo-hunt",
   .map((name) => `/site/audio/opening/${name}.mp3?v=${OPENING_MUSIC_V}`).join(" ");
 /** Sideways (landscape) card scans shown upright everywhere (Trevor, Nov 25 2026). */
 const SITE_UPRIGHT_V = version(siteUprightSource);
+/** Sealed booster pack pictures framed the same way everywhere (Trevor, Dec 8 2026). */
+const SITE_SEALED_V = version(siteSealedSource);
 // Card pictures in 3D (Dec 3 2026): bigger pictures, idle tilt, pointer/touch 3D, holo sheen on holofoil only.
 const SITE_CARD3D_V = version(siteCard3dSource + siteCard3dCssSource);
 const SITE_VAULT_V = version(siteVaultSource);
@@ -420,6 +423,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-sealed.js?v=${SITE_SEALED_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}"${spinV2On() ? ` data-spin="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}"` : ""} defer></script>` +

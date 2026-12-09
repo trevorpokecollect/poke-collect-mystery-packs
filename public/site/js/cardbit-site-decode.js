@@ -204,6 +204,19 @@
   }
 
   const upright = im => (window.CardbitUpright?.image ? window.CardbitUpright.image(im) : im);
+  // A sealed booster pack's picture is framed like everywhere else (cardbit-site-sealed.js): white cleared, pack trimmed
+  // and centered in a card-shaped frame. Read through cardbit.com's copy so the canvas can be read; else as-is.
+  const sealedCache = new Map();
+  function sealedFrame(c) {
+    if (c.kind !== 'sealed' || !c.image || !window.CardbitSealed) return Promise.resolve(null);
+    if (!sealedCache.has(c.image)) { capCache(sealedCache, 20); sealedCache.set(c.image, new Promise(res => {
+      const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async';
+      i.onload = () => { try { res(window.CardbitSealed.frame(i)); } catch { res(null); } };
+      i.onerror = () => res(null);
+      i.src = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//.test(c.image) ? '/api/card-image?u=' + encodeURIComponent(c.image) : c.image;
+    })); }
+    return sealedCache.get(c.image);
+  }
   const imgCache = new Map();
   function loadImg(src) {
     if (!src) return Promise.resolve(null);
@@ -705,7 +718,7 @@
     }
     async function print(ctx, c) {
       const rk = c.rank, col = tc(c.tier || 'Common'); readout('PRINTING'); W.slab = isSlab(c);
-      W.raster = { im: upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
+      W.raster = { im: (await sealedFrame(c)) || upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
       const lineFx = setInterval(() => { if (!S.reduced && W.raster) sparks(L.cx - L.cw / 2 + Math.random() * L.cw, L.cy - L.ch / 2 + L.ch * R.line, col, 2, .5, .02); }, 40);
       try {
         if (rk >= 3) { await ctx.tween(R, 'line', .42, dur * .4, k => k); R.glitch = 1; sfx.glitch(); W.shake = 5; await ctx.wait(110); R.line = .34; R.glitch = 0; await ctx.tween(R, 'line', .72, dur * .3, k => k); R.glitch = 1; sfx.glitch(); await ctx.wait(90); R.glitch = 0; await ctx.tween(R, 'line', 1, dur * .3, k => k); }
