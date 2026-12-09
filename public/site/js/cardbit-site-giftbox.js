@@ -88,7 +88,7 @@
   // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
-    'booster-box': { three: true, dir: 'img/booster-box/', v: 7, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 626] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    'booster-box': { three: true, dir: 'img/booster-box/', v: 5, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;
@@ -442,12 +442,20 @@
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
     const fx = Fx(), st = {}, ripples = [];
+    const FL = .2; // floor ellipses: the backdrop grid's perspective
+    let beamC = null;
+    const beam = () => { // white beam sprite: gaussian across, fading in from the top
+      if (beamC) return beamC;
+      const c = document.createElement('canvas'); c.width = 64; c.height = 128; const bg = c.getContext('2d');
+      const hg = bg.createLinearGradient(0, 0, 64, 0); for (let i = 0; i <= 10; i++) { const x = i / 10, a = Math.exp(-Math.pow((x - .5) / .2, 2) * 2); hg.addColorStop(x, `rgba(225,252,255,${(a * .55).toFixed(3)})`); }
+      bg.fillStyle = hg; bg.fillRect(0, 0, 64, 128);
+      bg.globalCompositeOperation = 'destination-in'; const vg = bg.createLinearGradient(0, 0, 0, 128); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.6, 'rgba(0,0,0,.45)'); vg.addColorStop(.97, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      bg.fillStyle = vg; bg.fillRect(0, 0, 64, 128); return (beamC = c);
+    };
     let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, B = null, failed = false;
     const lite = !!window.CardbitStage?.lite;
-    const platY = () => H * .72;
-    // floor camera: horizon RATIO of the height above the platform (shared with the backdrop and the 3D camera)
-    const RATIO = .5, YAW = .42;
-    const place = () => ({ x: W / 2, y: platY(), size: Math.min(H * .36, W * .46), ratio: RATIO });
+    const platY = () => H * .8;
+    const place = () => ({ x: W / 2, y: platY(), size: Math.min(H * .42, W * .5) });
     function size() {
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
@@ -461,7 +469,7 @@
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
-    loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v2.webp', plainUrl: siteRoot + theme.dir + 'face-plain-v2.webp' })).then(b => {
+    loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
       if (over || failed) { b.dispose(); return; }
       clearTimeout(giveUp); B = b; size();
       B.setPacks(items.map(c => ({ img: null, color: tierColor(c?.tier) })));
@@ -487,6 +495,7 @@
       S.crackTo = [0, .28, .55, 1][S.hits] ?? 1; S.spinV += (S.hits % 2 ? 1 : -1) * .9;
       const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
       fx.burst(c.x, c.y, 16 + S.hits * 14, [CYAN, '#ffffff', mix(CYAN, glowTo, S.hits / 3)], 3 + S.hits * 1.6, { gy: .02 });
+      ripples.push(0);
       hint.textContent = S.hits >= 3 ? '' : S.hits === 2 ? 'One More!' : 'Again!';
       if (S.hits >= 3) { S.phase = 'crack'; S.t = 0; }
       try { navigator.vibrate?.(S.hits >= 3 ? [20, 40, 60] : 15); } catch {}
@@ -498,14 +507,14 @@
       const ready = !!B;
       // phases: arrive (drop) -> charge (3 taps, seams light up) -> crack (light floods out) -> burst (tiles fly and
       // dissolve, packs fan out) -> hold -> out (flash into the reveal)
-      if (S.phase === 'arrive' && ready && S.t > 1.3) { S.phase = 'charge'; S.t = 0; S.next = 1.1; S.shake = .5; }
+      if (S.phase === 'arrive' && ready && S.t > 1.45) { S.phase = 'charge'; S.t = 0; S.next = 1.1; }
       if (S.phase === 'charge' && S.t > S.next) hit(); // opens by itself if nobody taps
       if (S.phase === 'crack' && S.t > .45) {
         S.phase = 'burst'; S.t = 0; S.flash = .85; S.shake = 1.4;
         const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
         fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, CYAN, '#ffffff', '#9af7ff'], 10 + rank * 1.5, { gy: .03 });
         fx.confetti(c.x, c.y, 50 + rank * 20, [CYAN, '#ffffff', '#9af7ff', glowTo], 12);
-        fx.ring(c.x, c.y, rgba(glowTo, 1), Math.max(W, H) * .8, 1, 7);
+        fx.ring(c.x, c.y, rgba(mix('#ffffff', CYAN, .4), 1), Math.max(W, H) * .8, 1, 7); ripples.push(0, -.12);
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
       if (S.phase === 'burst' && S.t > 2.2) { S.phase = 'out'; S.t = 0; S.flash = 1; }
@@ -518,63 +527,64 @@
       S.spinV *= Math.pow(.05, dt); S.spin += S.spinV * dt;
       const targetE = S.phase === 'arrive' ? .2 : S.phase === 'charge' ? .3 + S.hits * .2 : 1;
       S.energy = lerp(S.energy, targetE, 1 - Math.pow(.02, dt));
-      const col = mix(CYAN, glowTo, clamp(S.crack));
+      const col = mix(CYAN, glowTo, clamp(S.crack) * .3); // stays Cardbit cyan/white; the best tier only tints it
 
       const sk = S.shake * S.shake * 9, ox = (Math.random() - .5) * sk, oy = (Math.random() - .5) * sk;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       g.save(); g.translate(ox, oy);
       const cyc = platY() - place().size * .55;
       let sky = false;
-      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: RATIO, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
+      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: .2, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
       if (!sky) { const bg = g.createRadialGradient(W / 2, cyc, 10, W / 2, cyc, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
 
-      // god rays from the cube once light breaks out
-      const rayA = S.phase === 'out' ? 1 - S.t / .45 : Math.max(clamp(S.crack * 1.2 - .2), S.burst > 0 ? 1 : 0);
-      if (rayA > 0) {
-        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, cyc); g.rotate(T * .15);
-        const n = 14 + rank * 2, R = Math.max(W, H);
-        for (let i = 0; i < n; i++) { g.rotate(TAU / n); const gr = g.createLinearGradient(0, 0, R, 0); gr.addColorStop(0, rgba(col, .3 * rayA)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * .05); g.lineTo(R, R * .05); g.closePath(); g.fill(); }
+      // reveal light (replaces the spinning rays): a soft white bloom behind the cube and a column of light rising
+      // from the floor through it, both fading once the packs are out
+      const lightA = S.phase === 'out' ? (1 - S.t / .45) * .4 : clamp(S.crack * 1.3 - .15) * (1 - clamp((S.burst - .35) / .65) * .6);
+      if (lightA > 0) {
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const R = Math.max(W, H) * .55, bl = g.createRadialGradient(W / 2, cyc, 4, W / 2, cyc, R);
+        bl.addColorStop(0, rgba('#ffffff', .45 * lightA)); bl.addColorStop(.25, rgba(col, .22 * lightA)); bl.addColorStop(1, rgba(col, 0));
+        g.fillStyle = bl; g.fillRect(0, 0, W, H);
+        // the column: a soft beam, brightest at the floor, fading out toward the top
+        const cw = place().size * (.85 + S.burst * .4);
+        g.globalAlpha = lightA; g.drawImage(beam(), W / 2 - cw, 0, cw * 2, platY() + place().size * .08); g.globalAlpha = 1;
         g.restore();
       }
-      // drop from the sky: it falls in from above the screen under gravity, tumbling a little, lands flat on the floor
-      // (squash + shockwave), takes one small bounce and settles
+      // drop from the sky: falls in from above the screen under gravity with a slow settling turn, lands heavy (no
+      // bounce): squash, impact flash, camera kick, ripples racing across the floor, sparks skidding out
       const sz = place().size, FALL = .78;
       let hgt = 0, tumble = 0;
-      if (S.phase === 'arrive' && S.t < FALL) {
-        const h0 = (platY() + sz * .2) / sz + 1.2, k = S.t / FALL;  // cube heights: starts fully above the top edge
-        hgt = h0 * (1 - k * k); tumble = (1 - k) * (1 - k) * .9;      // gravity; a slow quarter turn that settles
-      }
+      if (S.phase === 'arrive' && S.t < FALL) { const k = S.t / FALL; hgt = (platY() / sz + 1.4) * (1 - k * k); tumble = (1 - k) * (1 - k) * .9; }
       const dropY = -hgt * sz;
       const land = S.phase === 'arrive' && S.t >= FALL ? clamp((S.t - FALL) / .2) : 0;
       if (S.phase === 'arrive' && S.t >= FALL && !S.landed) {
-        // heavy landing: no bounce. Impact flash, camera kick, ripples racing across the glass floor, sparks skidding out
         S.landed = true; S.shake = 1.05; S.flash = .28; ripples.push(0, -.14, -.3);
         fx.burst(W / 2, platY(), 46, ['#ffffff', CYAN, '#9af7ff'], 7, { gy: .06, drag: .94 });
         try { navigator.vibrate?.([30, 20, 40]); } catch {}
       }
-      const squash = S.phase === 'arrive' && land > 0 && land < 1 ? Math.sin(land * Math.PI) * .11 * (1 - land) : S.jolt * .05;
-      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .05 * (S.hits % 2 ? 1 : -1) : 0;
-      const idle = YAW + tumble + (S.phase === 'arrive' ? 0 : Math.sin(T * .6) * .05);
-      // light pool the core throws onto the glass floor (in the floor's perspective) + landing ripples
-      { const e = clamp(S.energy + S.crack * .5) * (1 - S.burst), near = 1 / (1 + hgt * .5), pr = sz * 1.25;
-        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, platY()); g.scale(1, RATIO);
-        const lp = g.createRadialGradient(0, 0, 2, 0, 0, pr); lp.addColorStop(0, rgba(col, (.12 + e * .4) * near)); lp.addColorStop(1, rgba(col, 0));
+      const squash = S.phase === 'arrive' && land > 0 && land < 1 ? Math.sin(land * Math.PI) * .11 * (1 - land) : S.jolt * .06;
+      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .08 * (S.hits % 2 ? 1 : -1) : 0;
+      const idle = tumble + (S.phase === 'arrive' ? 0 : Math.sin(T * .7) * .12);
+      const near = 1 / (1 + hgt * .5);
+      // light pool the box throws on the floor + landing ripples
+      { const e = clamp(S.energy + S.crack * .5) * (1 - S.burst), pr = sz * 1.3;
+        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, platY()); g.scale(1, FL * 1.6);
+        const lp = g.createRadialGradient(0, 0, 2, 0, 0, pr); lp.addColorStop(0, rgba(col, (.1 + e * .4) * near)); lp.addColorStop(1, rgba(col, 0));
         g.fillStyle = lp; g.beginPath(); g.arc(0, 0, pr, 0, TAU); g.fill(); g.restore();
         for (let i = ripples.length - 1; i >= 0; i--) {
           ripples[i] += dt; const rt = ripples[i]; if (rt > 1.1) { ripples.splice(i, 1); continue; } if (rt < 0) continue;
-          const r = sz * (.55 + rt * 2.6), a = (1 - rt / 1.1) * .8;
+          const r = sz * (.6 + rt * 2.6), a = (1 - rt / 1.1) * .75;
           g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = rgba(CYAN, a); g.lineWidth = 3 * (1 - rt / 1.1) + 1; g.shadowColor = CYAN; g.shadowBlur = 14;
-          g.beginPath(); g.ellipse(W / 2, platY(), r, r * RATIO, 0, 0, TAU); g.stroke(); g.restore();
+          g.beginPath(); g.ellipse(W / 2, platY(), r, r * FL, 0, 0, TAU); g.stroke(); g.restore();
         }
       }
-      // contact shadow on the floor in the floor's own perspective (an ellipse RATIO as tall as wide); it grows and
-      // darkens as the cube comes down
-      { const near = 1 / (1 + hgt * .5), pw = sz * .78 * (.6 + .4 * near);
-        g.save(); g.globalAlpha = .7 * near * near * (1 - S.burst);
-        const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.9)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * RATIO, 0, 0, TAU); g.fill(); g.restore(); }
+      // contact shadow: grows and darkens as the box comes down, fades as it dissolves
+      { const pw = sz * .9 * (.6 + .4 * near);
+        g.save(); g.globalAlpha = .65 * near * near * (1 - S.burst);
+        const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.9)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * FL, 0, 0, TAU); g.fill(); g.restore(); }
       if (B) {
         try {
-          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: glowTo, reveal: S.reveal, time: T });
+          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: mix(CYAN, glowTo, .3), reveal: S.reveal, time: T });
           if (B.reflection) g.drawImage(B.reflection, 0, 0, W, H);
           g.drawImage(B.canvas, 0, 0, W, H);
         } catch (e) { console.error(e); B = null; failed = false; return fallback(); }
@@ -592,7 +602,7 @@
       }
       fx.step(dt, W, H); fx.draw(g, !!sky);
       g.restore();
-      if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', glowTo, .2); g.fillRect(0, 0, W, H); g.restore(); }
+      if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }
     function finish() { if (over) return; over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); wrap.remove(); done(); }
