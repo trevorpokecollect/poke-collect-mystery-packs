@@ -474,9 +474,12 @@
       clearTimeout(giveUp); B = b; size();
       B.setPacks(items.map(c => ({ img: null, color: tierColor(c?.tier) })));
       items.forEach((c, i) => {
-        const u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return;
+        let u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return;
+        // TCGplayer pictures have no CORS: read them through the site's image proxy so the pack can be trimmed and
+        // used as a WebGL texture (Dec 9 2026: a tainted picture left the five packs blank), then trim it to the pack.
+        if (/^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//.test(u)) u = '/api/card-image?u=' + encodeURIComponent(u.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/'));
         const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
-        im.onload = () => { let src = im; try { src = keyWhite(im); } catch {} try { B?.setPackImg(i, src); } catch {} };
+        im.onload = () => { let src = im; try { src = window.CardbitSealed?.frame(im, 'trim') || keyWhite(im); } catch {} try { B?.setPackImg(i, src); } catch {} };
         im.onerror = () => { if (im.hasAttribute('crossorigin')) { im.removeAttribute('crossorigin'); im.src = u; } };
         im.src = u;
       });
@@ -517,7 +520,7 @@
         ripples.push(0, -.1, -.22); // pulses race across the floor (flat on the floor plane)
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
-      if (S.phase === 'burst' && S.t > 2.2) { S.phase = 'out'; S.t = 0; S.flash = 1; }
+      if (S.phase === 'burst' && S.t > 3.4) { S.phase = 'out'; S.t = 0; S.flash = 1; } // the packs hold in view before the results
       if (S.phase === 'out' && S.t > .45) return finish();
       if (S.phase === 'crack') S.crackTo = 1;
       S.crack = lerp(S.crack, S.crackTo, 1 - Math.pow(.0005, dt));

@@ -780,6 +780,9 @@
       sfx.whoosh(); await ctx.tween(W.core, 'r', L.R * .14, 520, easeOut);
     }
     async function run(ctx) {
+      // Booster Mystery Box (Trevor, Dec 9 2026): the box cinematic already revealed the five packs, so go straight to
+      // the results instead of the card-by-card decode.
+      if (boxed && UNIT === 'PACK') { finish(false); return; }
       rowEl.replaceChildren(...cards.map(() => Object.assign(document.createElement('div'), { className: 'cbd-slot' })));
       sleeveSlots(); await bay(ctx); await scanAndCompress(ctx);
       for (let i = 0; i < cards.length; i++) {
