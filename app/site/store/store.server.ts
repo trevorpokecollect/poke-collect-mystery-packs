@@ -130,7 +130,7 @@ export const CATALOG_KEY = "store/catalog";
 /** How long every visitor shares one catalog read (display only; paid actions re-read inside their transaction). */
 const CATALOG_TTL_MS = 5_000;
 /** "Hits" (Dec 5 2026): Rare and up. Recent Hits feeds and the pack page's "Rare or Better" line. */
-const HIT_TIERS: ReadonlySet<string> = new Set(["Rare", "Epic", "Legendary"]);
+const HIT_TIERS: ReadonlySet<string> = new Set(["Rare", "Epic", "Legendary", "Mythic"]);
 
 /**
  * Packs (pools, odds, restock history) and Card Shop singles: the same for every visitor, so one read serves
@@ -734,12 +734,12 @@ export async function latestHit(db: PrismaClient) {
   });
   if (!openings.length) return null;
   const hits = await db.siteCopy.findMany({
-    where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Epic", "Legendary"] } },
+    where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Epic", "Legendary", "Mythic"] } },
     orderBy: { position: "asc" },
   });
   if (!hits.length) return null;
   const order = new Map(openings.map((o, i) => [o.id, i]));
-  const rank = (t: string | null) => (t === "Legendary" ? 1 : 0);
+  const rank = (t: string | null) => (t === "Mythic" ? 2 : t === "Legendary" ? 1 : 0);
   // Newest opening first; inside one opening the Legendary wins over an Epic.
   hits.sort((a, b) => order.get(a.openingId!)! - order.get(b.openingId!)! || rank(b.pulledTier) - rank(a.pulledTier));
   const c = hits[0], o = openings[order.get(c.openingId!)!];

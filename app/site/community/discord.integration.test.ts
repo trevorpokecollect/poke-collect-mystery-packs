@@ -223,7 +223,7 @@ describe.skipIf(!url)("Discord linked roles and pulls feed", () => {
   it("counts linked, sharing, posted and failed feed rows for staff", async () => {
     const s = await feedStats(db, env);
     expect(s.configured).toBe(true);
-    expect(s.tiers).toEqual(["Legendary", "Epic"]);
+    expect(s.tiers).toEqual(["Mythic", "Legendary", "Epic"]);
     for (const k of ["linked", "sharing", "posted", "failed"] as const) expect(typeof s[k]).toBe("number");
   });
 });

@@ -16,8 +16,8 @@
   /* SITE F5 (Trevor, Nov 30 2026): a 9:16 Story image of the hit, in the cardbit look: nebula tinted to the
      featured card's tier, the card big and centered with its tier and condition, Latch cheering, the edition, the
      rest of the pull underneath and cardbit.com. No values. */
-  const TIER = {common:['Common','#e8eefc'],uncommon:['Uncommon','#62e987'],rare:['Rare','#538fff'],epic:['Epic','#b47aff'],legendary:['Legendary','#ff9b3c'],master:['Legendary','#ff9b3c']};
-  const RANK = ['common','uncommon','rare','epic','legendary'];
+  const TIER = {common:['Common','#e8eefc'],uncommon:['Uncommon','#62e987'],rare:['Rare','#538fff'],epic:['Epic','#b47aff'],legendary:['Legendary','#ff9b3c'],master:['Legendary','#ff9b3c'],mythic:['Mythic','#ff4f86']};
+  const RANK = ['common','uncommon','rare','epic','legendary','mythic'];
   const tierOf = c => TIER[String(c.tier||'').toLowerCase()] || null;
   const rankOf = c => { const k=String(c.tier||'').toLowerCase(); return k==='master'?4:RANK.indexOf(k); };
   /* SITE Dec 7 2026: the site's own fonts (Trevor: match the site's theme, fonts and text colours). */

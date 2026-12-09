@@ -420,7 +420,7 @@
 
   // Live ticker: newest real pulls from /apps/packs/api/recent. Unopened packs never appear there.
   // Without a live feed (local preview), it cycles the sample cards and says Demo.
-  const tickerTierColor = {uncommon:'#62e987', rare:'#538fff', epic:'#b47aff', legendary:'#ffb65c', master:'#ffb65c'};
+  const tickerTierColor = {uncommon:'#62e987', rare:'#538fff', epic:'#b47aff', legendary:'#ffb65c', master:'#ffb65c', mythic:'#ff4f86'};
   function timeAgo(iso) {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
     if (!Number.isFinite(s)) return '';
@@ -1150,7 +1150,7 @@
 
   // "Odds Left" meters: copies of each tier still sealed in unclaimed packs, against the pool's starting count.
   // Only drawn from real remaining/total counts; nothing is shown when the pool does not supply both.
-  const meterColor = {common:'#aeb8d8', uncommon:'#62e987', rare:'#538fff', epic:'#b47aff', legendary:'#ffb65c', master:'#ffb65c'};
+  const meterColor = {common:'#aeb8d8', uncommon:'#62e987', rare:'#538fff', epic:'#b47aff', legendary:'#ffb65c', master:'#ffb65c', mythic:'#ff4f86'};
   function oddsLeftMeter(series, cards) {
     let rows = Array.isArray(series?.tiers) && series.tiers.every(t => t && typeof t.name === 'string' &&
       Number.isSafeInteger(t.remaining) && Number.isSafeInteger(t.total) && t.total > 0 && t.remaining <= t.total)

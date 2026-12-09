@@ -16,7 +16,7 @@ import { badgesOf } from "./missions.server";
 import { dexView } from "./dex.server";
 import { hatIcon, hatHolders, scarfField } from "./santa-hat.server";
 
-const TIER_ORDER = ["Legendary", "Epic", "Rare", "Uncommon", "Common"];
+const TIER_ORDER = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
 /** Profile links for these customers (public profiles only), creating slugs as needed. */
 export async function profileLinks(db: PrismaClient, customerIds: string[]): Promise<Map<string, string>> {
@@ -87,7 +87,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   const openings = await db.siteOpening.findMany({ where: { customerId: c.id, demo: false, reversedAt: null, revealedAt: { not: null } }, select: { id: true, packId: true }, orderBy: { revealedAt: "desc" }, take: 500 });
   const pulls = openings.length
     ? await db.siteCopy.findMany({
-        where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Legendary", "Epic", "Rare"] } },
+        where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Mythic", "Legendary", "Epic", "Rare"] } },
         select: { name: true, setName: true, number: true, image: true, pulledTier: true, condition: true, createdAt: true, openingId: true },
         take: 300,
       })

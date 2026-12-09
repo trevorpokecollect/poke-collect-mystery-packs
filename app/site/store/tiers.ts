@@ -36,6 +36,10 @@ export const DEFAULT_MIX: TierMix = [
   { name: "Epic", pct: 8 },
   { name: "Legendary", pct: 2 },
 ];
+/** Mythic (Trevor, Dec 9 2026): optional 6th tier above Legendary for the rarest products ($200+). A pack turns it on
+ *  by saving a 6-entry mix; its share is tiny (e.g. 0.04% = about 1 in 500 Booster Mystery Boxes). */
+export const MYTHIC = "Mythic";
+export const MYTHIC_MIX_LEN = 6;
 export function tierMix(raw: unknown): TierMix {
   if (!Array.isArray(raw)) return DEFAULT_MIX;
   const mix = raw

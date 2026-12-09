@@ -247,7 +247,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "streak") return Math.max(profile?.bestStreak ?? 0, profile?.streak ?? 0);
     if (m === "shipped") return shipped;
     if (m === "sellbacks") return sellbacks;
-    if (m === "legendary") return pulled.filter((c) => c.pulledTier === "Legendary").length;
+    if (m === "legendary") return pulled.filter((c) => c.pulledTier === "Legendary" || c.pulledTier === "Mythic").length;
     if (m === "epic") return pulled.filter((c) => c.pulledTier === "Epic").length;
     if (m === "vintage") return pulled.filter((c) => eraOf(c) === "Vintage").length;
     if (m === "japanese") return pulled.filter((c) => c.language.toLowerCase() === "japanese").length;

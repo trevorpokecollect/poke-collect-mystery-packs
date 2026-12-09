@@ -14,10 +14,12 @@
   if (!original || document.documentElement.dataset.cbDecode === 'off') return;
 
   const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c' };
+  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c', Mythic: '#ff4f86' };
   const CY = '#45e3ec';
   const tc = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
-  const rankOf = t => TIERS.findIndex(x => x.toLowerCase() === String(t || '').trim().toLowerCase());
+  // Mythic (Dec 9 2026): above Legendary. It reveals with Legendary's effects (rank 4) plus its own Mythic surge on top.
+  const isMythic = t => /^mythic$/i.test(String(t || '').trim());
+  const rankOf = t => isMythic(t) ? 4 : TIERS.findIndex(x => x.toLowerCase() === String(t || '').trim().toLowerCase());
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeIO = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -244,7 +246,7 @@
   function mount(host, options = {}) {
     const edition = options.edition || {};
     const sample = options.sample === true || options.demo === true;
-    const cards = Array.from(options.cards || [], c => ({ ...c, rank: Math.max(0, rankOf(c.tier)), image: safeUrl(c.image) }))
+    const cards = Array.from(options.cards || [], c => ({ ...c, rank: Math.max(0, rankOf(c.tier)), mythic: isMythic(c.tier), image: safeUrl(c.image) }))
       .map((c, i) => ({ ...c, order: i })).sort((a, b) => a.rank - b.rank || a.order - b.order);
     if (!cards.length) return original(host, options);
     const packColor = /^#[0-9a-f]{6}$/i.test(edition.color || '') ? edition.color : '#55a9ff';
@@ -649,8 +651,13 @@
         await ctx.tween(R, 'seek', target - .22, 700, easeOut); R.flicker = rk + 1; await ctx.wait(480); R.flicker = -1; sfx.miss(); vib(8); ro.textContent = 'SIGNAL CAPPED';
         await ctx.tween(R, 'seek', target - .7, 260, easeOut);
       }
+      if (c.mythic) { // Mythic surge: the Legendary lock breaks open into the Mythic color
+        await ctx.wait(S.reduced ? 80 : 260); const mc = tc('Mythic'); W.core.color = mc; R.locked = 5; R.final = mc;
+        tierlab.style.setProperty('--tc', mc); scramble(tierTxt, 'MYTHIC', 320); sfx.lock(4); vib([30, 30, 60, 30, 90]);
+        if (!S.reduced) { wave(L.cx, L.cy, mc, L.R * 2.6); sparks(L.cx, L.cy, mc, 60, 1.4, 0); W.shake = 20; await ctx.wait(380); wave(L.cx, L.cy, '#fff', L.R * 3); sparks(L.cx, L.cy, mc, 50, 1.8, 0); await ctx.wait(320); }
+      }
       R.seekOn = false; R.final = tc(c.tier || 'Common');
-      if (rk === 4) { readout('LEGENDARY SIGNAL'); W.beamColor = R.final; ctx.tween(W, 'beams', 1, 500); W.shake = 16; vib([40, 30, 80]); wave(L.cx, L.cy, '#fff'); await ctx.wait(300); await ctx.tween(R, 'shatter', 1.4, 600, easeOut); R.a = 0; }
+      if (rk === 4) { readout(c.mythic ? 'MYTHIC SIGNAL' : 'LEGENDARY SIGNAL'); W.beamColor = R.final; ctx.tween(W, 'beams', 1, 500); W.shake = 16; vib([40, 30, 80]); wave(L.cx, L.cy, '#fff'); await ctx.wait(300); await ctx.tween(R, 'shatter', 1.4, 600, easeOut); R.a = 0; }
       else { await ctx.wait(260); await ctx.tween(R, 'scale', .15, 320, k => k * k); R.a = 0; }
       W.core.r *= 1.6; await ctx.wait(80); W.core.a = 0; wave(L.cx, L.cy, '#fff', L.ch); tierlab.classList.remove('on');
     }
@@ -759,8 +766,8 @@
       } finally { clearInterval(lineFx); }
       const n = cardNode(c, true); W.raster = null;
       scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
-      revealBurst(rk); sfx.stinger(rk); sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
-      if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? 'LEGENDARY PULL' : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner'; banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
+      revealBurst(rk); sfx.stinger(rk); if (c.mythic && !S.reduced) { sparks(L.cx, L.cy, '#ffffff', 90, 2.1); setTimeout(() => { if (!S.destroyed) { wave(L.cx, L.cy, col, L.ch * 1.8); sparks(L.cx, L.cy, col, 120, 2); } }, 260); } sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
+      if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner'; banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');
       const chip = n.querySelector('.cbd-bits');
       if (chip) setTimeout(() => { if (S.destroyed || !chip.isConnected) return; chip.classList.add('on'); countUp(chip, 0, bitsOf(c), [520, 650, 800, 1100, 1400][rk], rk).then(() => { if (!S.reduced && chip.isConnected) { const p = center(chip); sparks(p.x, p.y, col, [6, 8, 12, 20, 32][rk], .6, .02); } }); }, S.reduced ? 0 : 420);

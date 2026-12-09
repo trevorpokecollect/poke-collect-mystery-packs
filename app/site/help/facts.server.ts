@@ -234,7 +234,7 @@ type PackFacts = { at: number; text: string };
 let packCache: PackFacts | null = null;
 let packCacheLite: PackFacts | null = null;
 const PACK_TTL_MS = 5 * 60_000;
-const TOP_TIERS = ["Legendary", "Epic"];
+const TOP_TIERS = ["Mythic", "Legendary", "Epic"];
 
 const CT = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " CT";

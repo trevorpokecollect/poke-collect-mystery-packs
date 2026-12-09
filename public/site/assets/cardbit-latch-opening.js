@@ -216,7 +216,8 @@ globalThis.CardbitPackFrames={"width":540,"height":636,"fps":24,"frames":87,"tea
     Uncommon:  { color:'#62e987', length:1.46 },
     Rare:      { color:'#538fff', length:1.70 },
     Epic:      { color:'#b47aff', length:2.08 },
-    Legendary: { color:'#ff9b3c', length:2.42 }
+    Legendary: { color:'#ff9b3c', length:2.42 },
+    Mythic:    { color:'#ff4f86', length:2.42 }
   });
   const clamp = (v,l=0,h=1) => Math.max(l,Math.min(h,v));
   const mix = (a,b,t) => a+(b-a)*t;
