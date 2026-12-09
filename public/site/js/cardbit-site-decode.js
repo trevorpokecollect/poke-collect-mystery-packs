@@ -297,6 +297,39 @@
       return e;
     };
     if (!S.reduced) for (const c of cards) if (isSlab(c)) slabFile(slabAlpha(c));
+    // Warm start (Trevor, Dec 9 2026: "the first couple of demo opens on the slab pack still lag and freeze a bit on the
+    // reveal"): the first reveal of a page paid for everything at once (a new WebGL canvas, the video decoder starting,
+    // the first frame upload, the poster decoding). Now, once a slab's file is in memory, its reveal video + canvas are
+    // built off screen during the opening and its first frame is drawn there; the reveal just moves them into the card.
+    // The poster still is decoded up front too.
+    const slabWarm = new Map();
+    const warmBox = document.createElement('div');
+    warmBox.className = 'cbd-warm';
+    warmBox.setAttribute('aria-hidden', 'true');
+    document.body.append(warmBox);
+    if (!S.reduced) for (const c of cards) {
+      if (!isSlab(c)) continue;
+      const still = safeUrl(c.spin?.poster);
+      if (still) { const im = new Image(); im.decoding = 'async'; im.src = still; if (im.decode) im.decode().catch(() => {}); }
+      const u = slabAlpha(c), e = u && slabFile(u);
+      if (!e || slabWarm.has(u)) continue;
+      slabWarm.set(u, null);
+      e.p.then(b => {
+        if (!b || S.destroyed || slabWarm.get(u)) return;
+        const v = document.createElement('video');
+        v.className = 'cbd-slab-vid'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+        v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+        v.dataset.alpha = ''; v.dataset.src = u; v.dataset.alphaOn = '1';
+        const holder = document.createElement('div');
+        warmBox.append(holder); holder.append(v);
+        const cv = window.CardbitAlphaVideo.attach(v);
+        if (!cv) { holder.remove(); return; }
+        // decode the first frame now (iPhone only fetches data for a paused video once asked to show a frame)
+        v.addEventListener('loadedmetadata', () => { try { v.currentTime = 0.001; } catch {} }, { once: true });
+        v.src = b; v.load();
+        slabWarm.set(u, { v, cv });
+      });
+    }
 
     host.replaceChildren();
     const root = document.createElement('section');
@@ -715,22 +748,36 @@
     function slabSpin(n) {
       if (S.reduced) { n.classList.add('slab-still'); return; }
       const v = n.querySelector('video.cbd-slab-vid');
+      let cur = v; // the video playing (the warmed one once swapped in)
       // Hover (Trevor, Dec 8 2026): the slab quickly turns back to its front and holds there until the pointer leaves.
       let held = false;
-      on(n, 'pointerenter', () => { held = true; if (v && n.classList.contains('vid-on')) spinToFront(v, () => held); else n.classList.add('slab-front'); });
-      on(n, 'pointerleave', () => { held = false; n.classList.remove('slab-front'); if (v && n.classList.contains('vid-on')) { v.loop = true; try { v.playbackRate = 1; } catch {} const p = v.play(); if (p && p.catch) p.catch(() => {}); } });
+      on(n, 'pointerenter', () => { held = true; if (cur && n.classList.contains('vid-on')) spinToFront(cur, () => held); else n.classList.add('slab-front'); });
+      on(n, 'pointerleave', () => { held = false; n.classList.remove('slab-front'); if (cur && n.classList.contains('vid-on')) { cur.loop = true; try { cur.playbackRate = 1; } catch {} const p = cur.play(); if (p && p.catch) p.catch(() => {}); } });
       if (!v) return;
       // The render shows from the first frame (its poster is the render's front), so the photo slab never flashes first.
       n.classList.add('vid-on');
+      // warmed off screen during the opening: swap it in (same canvas, decoder already running, first frame drawn)
+      const warm = v.dataset.src ? slabWarm.get(v.dataset.src) : null;
+      if (warm && !warm.used && warm.v.readyState >= 2) {
+        warm.used = true;
+        const face = v.parentElement, holder = warm.v.parentElement;
+        v.dataset.alphaOn = '1'; v.replaceWith(warm.v); warm.v.after(warm.cv); holder?.remove();
+        face?.classList.add('is-alpha-live');
+        cur = warm.v;
+        return slabSpinVideo(n, warm.v, () => held);
+      }
+      return slabSpinVideo(n, v, () => held);
+    }
+    function slabSpinVideo(n, v, isHeld) {
       const fail = () => { n.classList.remove('vid-on'); v.remove(); n.querySelector('.cbd-slab-poster')?.remove(); };
       // The video whips round too: it starts fast and slows to normal speed. Only from memory (a blob): speeding up a
       // video that is still streaming made it stall and stutter (Dec 9 2026), so a streamed one just plays at 1x.
       on(v, 'playing', () => {
-        if (held || !/^blob:/.test(v.currentSrc || v.src)) return;
+        if (isHeld() || !/^blob:/.test(v.currentSrc || v.src)) return;
         // 3x, not 6x: faster playback made the decoder drop frames (stutter, Trevor Dec 8 2026)
         try { v.playbackRate = 3; } catch {}
         // rate steps of .25 rather than a new rate every frame: each change makes the decoder resync (stutter on iPhone)
-        const t0 = performance.now(); let last = 3; const f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1600), r = Math.round(lerp(3, 1, easeOut(k)) * 4) / 4; if (r !== last) { last = r; try { v.playbackRate = r; } catch {} } if (k < 1) requestAnimationFrame(f); };
+        const t0 = performance.now(); let last = 3; const f = now => { if (S.destroyed || !v.isConnected || isHeld()) return; const k = clamp((now - t0) / 1600), r = Math.round(lerp(3, 1, easeOut(k)) * 4) / 4; if (r !== last) { last = r; try { v.playbackRate = r; } catch {} } if (k < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
       }, { once: true });
       on(v, 'error', fail, { once: true });
@@ -1013,7 +1060,7 @@
     start();
 
     const player = {
-      destroy() { if (S.destroyed) return; S.destroyed = true; for (const e of slabFiles.values()) e.p.then(() => { if (e.blob) URL.revokeObjectURL(e.blob); }); RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
+      destroy() { if (S.destroyed) return; S.destroyed = true; warmBox.remove(); for (const e of slabFiles.values()) e.p.then(() => { if (e.blob) URL.revokeObjectURL(e.blob); }); RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
       skip() { finish(true); }
     };
     return player;
