@@ -88,7 +88,7 @@
   // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
-    'booster-box': { three: true, dir: 'img/booster-box/', v: 3, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    'booster-box': { three: true, dir: 'img/booster-box/', v: 4, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 626] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;

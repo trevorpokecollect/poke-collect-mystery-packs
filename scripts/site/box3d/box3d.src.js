@@ -24,13 +24,21 @@ function tex(c) { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
 
 function baseFace(c, seed) {
   const w = c.width, h = c.height, g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#0c2c33'); gr.addColorStop(.55, '#061a1f'); gr.addColorStop(1, '#04131a');
+  // bright teal foil (reads clearly on the dark stage), like the live pack wrappers
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#1a8796'); gr.addColorStop(.45, '#0d4f5a'); gr.addColorStop(1, '#082f37');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   let s = seed * 9301; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  g.globalAlpha = .07;
-  for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#7ff6ff' : '#000'; g.beginPath(); const x = rnd() * w, y = rnd() * h; g.moveTo(x, y); g.lineTo(x + (rnd() - .3) * w * .9, y + (rnd() - .5) * h * .5); g.lineTo(x + (rnd() - .5) * w * .6, y + rnd() * h * .7); g.closePath(); g.fill(); }
+  // diagonal foil streaks
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) { const x = rnd() * w * 1.4 - w * .2, bw = w * (.04 + rnd() * .1); const sg = g.createLinearGradient(x - bw, 0, x + bw, 0); sg.addColorStop(0, 'rgba(120,250,255,0)'); sg.addColorStop(.5, `rgba(150,250,255,${.1 + rnd() * .12})`); sg.addColorStop(1, 'rgba(120,250,255,0)'); g.fillStyle = sg; g.save(); g.translate(x, h / 2); g.rotate(-.5); g.fillRect(-bw, -h, bw * 2, h * 2); g.restore(); }
+  g.restore();
+  // faint angular facets
+  g.globalAlpha = .08;
+  for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#bffcff' : '#001418'; g.beginPath(); const x = rnd() * w, y = rnd() * h; g.moveTo(x, y); g.lineTo(x + (rnd() - .3) * w * .9, y + (rnd() - .5) * h * .5); g.lineTo(x + (rnd() - .5) * w * .6, y + rnd() * h * .7); g.closePath(); g.fill(); }
   g.globalAlpha = 1;
-  g.strokeStyle = 'rgba(69,227,236,.35)'; g.lineWidth = Math.max(2, w * .003); g.strokeRect(w * .04, h * .04, w * .92, h * .92);
+  // edge vignette so the glowing edges pop
+  const vg = g.createRadialGradient(w / 2, h / 2, w * .3, w / 2, h / 2, w * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,14,.45)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(160,250,255,.55)'; g.lineWidth = Math.max(2, w * .004); g.strokeRect(w * .045, h * .045, w * .91, h * .91);
   return g;
 }
 function circuits(g, w, h, flip) {
@@ -46,17 +54,17 @@ function frontTex(R, lockup) {
   const w = R, h = R, c = cnv(w, h), g = baseFace(c, 3); circuits(g, w, h, false);
   const k = w / 1024, cx = w / 2;
   if (lockup) {
-    // the live header lockup, big and clean like on the pack wrappers (no plate), with a soft cyan glow
-    const lw = 600 * k, lh = lw * lockup.height / lockup.width, ly = 285 * k;
-    g.save(); g.shadowColor = 'rgba(69,227,236,.55)'; g.shadowBlur = 26 * k; g.drawImage(lockup, cx - lw / 2, ly - lh / 2, lw, lh); g.restore();
+    // the live header lockup, big and crisp (a dark soft shadow keeps the white wordmark readable on the foil)
+    const lw = 720 * k, lh = lw * lockup.height / lockup.width, ly = 255 * k;
+    g.save(); g.shadowColor = 'rgba(0,12,16,.85)'; g.shadowBlur = 28 * k; g.shadowOffsetY = 6 * k; g.drawImage(lockup, cx - lw / 2, ly - lh / 2, lw, lh); g.restore();
     g.drawImage(lockup, cx - lw / 2, ly - lh / 2, lw, lh);
   }
-  g.save(); g.translate(cx, 560 * k); g.transform(1, 0, -.24, 1, 0, 0);
-  g.font = `800 ${200 * k}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tw = g.measureText('BOOSTER').width, sc = Math.min(1, 860 * k / tw); g.scale(sc, 1);
-  g.lineJoin = 'round'; g.lineWidth = 22 * k; g.strokeStyle = '#02090b'; g.strokeText('BOOSTER', 0, 0);
-  g.lineWidth = 8 * k; g.strokeStyle = 'rgba(69,227,236,.55)'; g.strokeText('BOOSTER', 0, 0);
-  const cg = g.createLinearGradient(0, -90 * k, 0, 90 * k); cg.addColorStop(0, '#ffffff'); cg.addColorStop(.42, '#dfe8ec'); cg.addColorStop(.5, '#8c9aa1'); cg.addColorStop(.62, '#f4f8fa'); cg.addColorStop(1, '#aeb9bf');
+  g.save(); g.translate(cx, 545 * k); g.transform(1, 0, -.22, 1, 0, 0);
+  g.font = `800 ${215 * k}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = g.measureText('BOOSTER').width, sc = Math.min(1, 880 * k / tw); g.scale(sc, 1);
+  g.lineJoin = 'round'; g.lineWidth = 26 * k; g.strokeStyle = '#032027'; g.strokeText('BOOSTER', 0, 0);
+  g.shadowColor = '#45e3ec'; g.shadowBlur = 40 * k; g.lineWidth = 9 * k; g.strokeStyle = '#45e3ec'; g.strokeText('BOOSTER', 0, 0); g.shadowBlur = 0;
+  const cg = g.createLinearGradient(0, -95 * k, 0, 95 * k); cg.addColorStop(0, '#ffffff'); cg.addColorStop(.55, '#ffffff'); cg.addColorStop(1, '#bff7ff');
   g.fillStyle = cg; g.fillText('BOOSTER', 0, 0); g.restore();
   g.save(); g.translate(cx, 735 * k); const bw = 680 * k, bh = 104 * k;
   g.shadowColor = CY; g.shadowBlur = 30 * k; g.fillStyle = CY;
@@ -93,14 +101,15 @@ async function buildBox({ lockupUrl, emblemUrl, res = 1024 }) {
       for (let x = 20; x < c.width * .4 && !cut; x++) { let any = false; for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3] > 20) { any = true; break; } if (!any) cut = x; }
       if (cut) { const e = cnv(cut, c.height); e.getContext('2d').drawImage(lockup, 0, 0); emb = e; } } catch {}
   }
-  const mat = map => new MeshPhysicalMaterial({ map, roughness: .38, metalness: .1, clearcoat: .8, clearcoatRoughness: .15, side: DoubleSide });
+  // self-lit a little (emissive = the face art) so the box stays bright on the dark stage, with a foil sheen
+  const mat = map => new MeshPhysicalMaterial({ map, emissiveMap: map, emissive: new Color(0xffffff), emissiveIntensity: .3, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .08, iridescence: .45, iridescenceIOR: 1.4, side: DoubleSide });
   const edgeMat = new MeshBasicMaterial({ color: new Color('#3fe6f2'), toneMapped: false, transparent: true });
   const haloMat = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const halo2 = haloMat.clone(); halo2.opacity = .08;
   const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1 });
   const cube = new Group(), tiles = [], edgeGroup = new Group();
   const faces = [
-    { map: frontTex(res, lockup), n: [0, 0, 1] },
+    { map: frontTex(res >= 1024 ? 2048 : res, lockup), n: [0, 0, 1] },
     { map: sideTex(res, 2, true), n: [1, 0, 0] },
     { map: sideTex(res / 2, 4, false), n: [-1, 0, 0] },
     { map: sideTex(res / 2, 5, true), n: [0, 0, -1] },
@@ -159,8 +168,8 @@ function addLights(scene, renderer, envIntensity = .3) {
     panel(0xffffff, -3, 4, 3, 3); panel(0x9ff8ff, 4, 1, -2, 2.5); panel(0x6fdce6, 0, 4.8, 0, 3);
     const pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = envIntensity; pm.dispose();
   } catch {}
-  scene.add(new AmbientLight(0x406a70, .6));
-  const key = new DirectionalLight(0xffffff, 2.2); key.position.set(-2, 3, 3); scene.add(key);
+  scene.add(new AmbientLight(0x6aa9b0, .9));
+  const key = new DirectionalLight(0xffffff, 2.8); key.position.set(-2, 3, 3); scene.add(key);
   const rim = new DirectionalLight(0x45e3ec, 2.5); rim.position.set(3, 1.5, -2); scene.add(rim);
   const glow = new PointLight(0x7ff8ff, 0, 3, 1.2); glow.position.set(0, .75, 0); scene.add(glow);
   return glow;
