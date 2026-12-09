@@ -18,7 +18,9 @@
   const big = src => src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/');
   const readable = src => TCG.test(src) ? '/api/card-image?u=' + encodeURIComponent(big(src)) : src;
   // a picture that might hold a pack (some pack shots have wide white margins, ~.72); frame() decides from the trimmed pack
-  const isTall = (w, h) => w > 0 && h > 0 && w / h < .8;
+  // Some pack shots come as a square with a small pack in the middle (Abyss Eye, Dec 9 2026), so square pictures are
+  // checked too; card scans still pass through untouched because the trimmed shape decides.
+  const isTall = (w, h) => w > 0 && h > 0 && w / h <= 1.05;
 
   // Trim the pack to its own straight edges (Dec 9 2026: the old edge flood fill also ate white artwork that touched the
   // background, like White Flare's Reshiram). Columns and rows that are mostly pack mark the body; the crimped top and bottom
@@ -33,12 +35,21 @@
     const ink = i => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) < 236;
     const colF = new Float32Array(w), rowF = new Float32Array(h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink(y * w + x)) { colF[x]++; rowF[y]++; }
-    let x0 = 0, x1 = w - 1, y0 = 0, y1 = h - 1;
-    while (x0 < w && colF[x0] / h < .55) x0++;
-    while (x1 > x0 && colF[x1] / h < .55) x1--;
-    while (y0 < h && rowF[y0] / w < .5) y0++;
-    while (y1 > y0 && rowF[y1] / w < .5) y1--;
-    if (x1 - x0 < w * .3 || y1 - y0 < h * .4) return null; // not a clean pack shot: keep the original
+    // First the rough extent of everything on the picture (a pack can sit small inside a wide white margin), then the
+    // pack body inside it: columns and rows that are mostly ink across that extent.
+    let ax0 = 0, ax1 = w - 1, ay0 = 0, ay1 = h - 1;
+    while (ax0 < w && colF[ax0] < h * .02) ax0++;
+    while (ax1 > ax0 && colF[ax1] < h * .02) ax1--;
+    while (ay0 < h && rowF[ay0] < w * .02) ay0++;
+    while (ay1 > ay0 && rowF[ay1] < w * .02) ay1--;
+    const AH = ay1 - ay0 + 1, AW = ax1 - ax0 + 1;
+    if (AW < w * .15 || AH < h * .3) return null;
+    let x0 = ax0, x1 = ax1, y0 = ay0, y1 = ay1;
+    while (x0 < x1 && colF[x0] / AH < .55) x0++;
+    while (x1 > x0 && colF[x1] / AH < .55) x1--;
+    while (y0 < y1 && rowF[y0] / AW < .5) y0++;
+    while (y1 > y0 && rowF[y1] / AW < .5) y1--;
+    if (x1 - x0 < AW * .3 || y1 - y0 < AH * .4) return null; // not a clean pack shot: keep the original
     if ((x1 - x0) / (y1 - y0) >= TALL) return null; // card-shaped: a card scan, never touched
     const ix = Math.round((x1 - x0) * .012), iy = Math.round((y1 - y0) * .006);
     x0 += ix; x1 -= ix; y0 += iy; y1 -= iy;
