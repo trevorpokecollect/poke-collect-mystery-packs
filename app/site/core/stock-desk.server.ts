@@ -359,16 +359,19 @@ export async function savePack(db: PrismaClient, id: string, price: unknown, car
   return db.sitePack.update({ where: { id }, data: { priceBits, cardsPerPack: n, active } });
 }
 
-export type StockQuery = { status?: string; q?: string; cursor?: string; limit?: number; slot?: number };
+export type StockQuery = { status?: string; q?: string; cursor?: string; limit?: number; slot?: number; kind?: string };
 
 export async function listStock(db: PrismaClient, query: StockQuery) {
   const status = (STOCK_STATUSES as readonly string[]).includes(query.status || "") ? query.status : undefined;
   const q = (query.q || "").trim().slice(0, 100);
   const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 500);
+  const kind = ["card", "slab", "sealed"].includes(query.kind || "") ? query.kind : undefined;
   const where: Prisma.SiteCopyWhereInput = {
     // Deleted copies show only under the Removed filter.
     ...(status ? { status } : { status: { not: "REMOVED" } }),
     ...(Number.isInteger(query.slot) ? { slot: query.slot } : {}),
+    // Singles / Slabs / Sealed filter (Trevor, Dec 8 2026: sealed listings were lost among the singles).
+    ...(kind ? { kind } : {}),
     ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { setName: { contains: q, mode: "insensitive" } }, { number: { contains: q, mode: "insensitive" } }] } : {}),
   };
   const [rows, counts, total, packs, poolCounts] = await Promise.all([
@@ -378,7 +381,7 @@ export async function listStock(db: PrismaClient, query: StockQuery) {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     }),
-    db.siteCopy.groupBy({ by: ["status"], _count: { _all: true } }),
+    db.siteCopy.groupBy({ by: ["status"], where: kind ? { kind } : {}, _count: { _all: true } }),
     db.siteCopy.count({ where }),
     db.sitePack.findMany({ orderBy: { sortOrder: "asc" } }),
     db.siteCopy.groupBy({ by: ["packId"], where: { status: "POOLED" }, _count: { _all: true } }),
@@ -392,7 +395,7 @@ export async function listStock(db: PrismaClient, query: StockQuery) {
   return {
     total,
     counts: byStatus,
-    totals: { all: Object.values(byStatus).reduce((a, b) => a + b, 0) - (byStatus.REMOVED ?? 0), ...byStatus }, // ignore filters; All leaves out deleted
+    totals: { all: Object.values(byStatus).reduce((a, b) => a + b, 0) - (byStatus.REMOVED ?? 0), ...byStatus }, // ignore filters but Singles/Slabs/Sealed; All leaves out deleted
     nextCursor: next,
     next,
     value: await stockValue(db), // ignores filters

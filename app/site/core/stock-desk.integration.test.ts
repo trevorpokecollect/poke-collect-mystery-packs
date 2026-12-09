@@ -32,6 +32,9 @@ describe.skipIf(!url)("stock desk", () => {
     expect(first.next).toBeTruthy();
     expect(first.totals).toMatchObject({ all: 3, FOR_SALE: 3 }); // new stock is listed in the market right away
     const rest = await listStock(db, { limit: 2, cursor: first.next! });
+    // Singles / Slabs / Sealed filter: no sealed copies here, every card is kind "card"
+    expect((await listStock(db, { kind: "sealed" })).total).toBe(0);
+    expect((await listStock(db, { kind: "card" })).total).toBe((await listStock(db, {})).total);
     expect(rest.copies).toHaveLength(1);
     expect(rest.next).toBeNull();
     expect(first.copies[0]).not.toHaveProperty("ownerId");
