@@ -2,7 +2,7 @@
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
 import { registerCopies } from "../engage/dex.server";
-import { testCustomerIds } from "../core/test-accounts.server";
+import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
@@ -136,7 +136,8 @@ export function shopCatalog(db: PrismaClient) {
 
 async function loadShopCatalog(db: PrismaClient) {
   const [packs, pooled, forSale] = await Promise.all([
-    db.sitePack.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    // Staff Test packs (inactive, staffTest) load too; storeState shows them to test accounts only.
+    db.sitePack.findMany({ where: { OR: [{ active: true }, { staffTest: true }] }, orderBy: { sortOrder: "asc" } }),
     db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
     // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
     db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: { createdAt: "asc" } }),
@@ -158,6 +159,8 @@ async function loadShopCatalog(db: PrismaClient) {
       title: p.title,
       priceBits: p.priceBits,
       cardsPerPack: p.cardsPerPack,
+      // Staff Test (Dec 8 2026): switched off for customers; only test accounts see and open it.
+      staffTest: !p.active,
       // Mystery Box (Dec 6 2026): style "box" = gift-box art and opening; itemKinds = what one can hold; kindChance =
       // chance the item is a slab, sealed product or single (sums the same copy odds the draw uses).
       style: p.style,
@@ -199,10 +202,20 @@ async function loadShopCatalog(db: PrismaClient) {
   return { packViews, singles };
 }
 
+/** A pack this customer may buy: switched on, or a Staff Test pack and they are a test account (Dec 8 2026). */
+async function openablePack(tx: Pick<PrismaClient, "sitePack">, id: string | undefined, email: string | null | undefined) {
+  const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
+  if (!pack || (!pack.active && !isTestEmail(email))) return null;
+  return pack;
+}
+
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
   // fresh: right after this customer's own purchase or Sell Back, so the reply shows the pool they just changed.
   if (opts.fresh) forget(CATALOG_KEY);
-  const { packViews, singles } = await shopCatalog(db);
+  const catalog = await shopCatalog(db);
+  const singles = catalog.singles;
+  // Staff Test packs: test accounts (staff + company emails) only. Everyone else never sees them.
+  const packViews = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
@@ -549,7 +562,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         return { copyId: pick.id, price };
       };
       if (a.action === "open") {
-        const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
+        const pack = await openablePack(tx, a.id, customer.email);
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
         if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", pack.priceBits));
@@ -566,7 +579,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // amount = the total the collector confirmed; a changed price asks them to review again.
         const qty = a.quantity;
         if (!Number.isSafeInteger(qty) || qty! < 2 || qty! > MAX_PACKS_PER_ORDER) throw new StoreError("invalid", "Choose between 2 and " + MAX_PACKS_PER_ORDER + " packs.", 400);
-        const pack = await tx.sitePack.findFirst({ where: { id: a.id || "", active: true } });
+        const pack = await openablePack(tx, a.id, customer.email);
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
         if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
         const total = pack.priceBits * qty!;

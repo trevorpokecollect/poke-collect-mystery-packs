@@ -141,6 +141,8 @@
   // stays up 1 hour at most. Reshuffles, pool resets and prize-pool loans are not restocks.
   const LOW_STOCK = 25, RESTOCK_WINDOW = 3600000;
   function stockLabel(p) {
+    // Staff Test (Dec 8 2026): switched off for customers; only staff and test accounts see this pack.
+    if (p.staffTest) return { cls: 'is-staff', text: 'Staff Test', html: 'Staff<span class="cbe-x"> Test</span>' };
     const left = Number(p.remaining);
     if (!Number.isFinite(left) || left <= 0) return null;
     if (left <= LOW_STOCK) return { cls: 'is-low', text: 'Only ' + left.toLocaleString('en-US') + ' Left' };

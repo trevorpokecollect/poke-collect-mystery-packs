@@ -158,6 +158,38 @@ describe.skipIf(!url)("site store", () => {
     expect(state.account?.play.paused?.kind).toBe("cool_off");
   });
 
+  it("a Staff Test pack is seen and opened only by test accounts (Dec 8 2026)", async () => {
+    await receiveSiteIntake(db, card("st:staff", 3, "Mew"));
+    await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: false, staffTest: true, priceBits: 1000, cardsPerPack: 1 } });
+    const staff = await db.siteCustomer.create({ data: { email: "tester+slab@cardbit.com" } });
+    try {
+      await postLedger(db, { customerId: staff.id, delta: 5000, kind: "ADJUST", idempotencyKey: `seed:${staff.id}` });
+      await confirmAge(db, "cardbit-site", staff.id, "signup");
+      // Customers and signed-out visitors never see it, and can't open it.
+      expect((await storeState(db, customer, { fresh: true })).packs.map((p) => p.id)).not.toContain("cobalt");
+      expect((await storeState(db, null)).packs.map((p) => p.id)).not.toContain("cobalt");
+      await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" })).rejects.toMatchObject({ code: "not_found" });
+      expect(await balanceOf(db, customer.id)).toBe(5000);
+      // A test account sees it marked Staff Test and opens it for real.
+      const mine = (await storeState(db, staff)).packs.find((p) => p.id === "cobalt");
+      expect(mine?.staffTest).toBe(true);
+      await storeAction(db, staff, { action: "open", requestId: randomUUID(), id: "cobalt" });
+      expect(await balanceOf(db, staff.id)).toBe(4000);
+      // Its pulls stay out of Live Pulls (test accounts never show there).
+      expect(await recentPulls(db, 12, "cobalt")).toEqual([]);
+      // Switched on, it's a normal pack for everyone.
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true } });
+      const open = (await storeState(db, customer, { fresh: true })).packs.find((p) => p.id === "cobalt");
+      expect(open?.staffTest).toBe(false);
+    } finally {
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { staffTest: false } });
+      await db.siteOpening.deleteMany({ where: { customerId: staff.id } });
+      await db.siteLedger.deleteMany({ where: { customerId: staff.id } });
+      await db.siteWallet.deleteMany({ where: { customerId: staff.id } }).catch(() => undefined);
+    }
+  });
+
   it("a limited pack set to end stops selling once its time is up (Chase Pack, Dec 3 2026)", async () => {
     await receiveSiteIntake(db, card("st:lim", 3, "Rayquaza"));
     await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });

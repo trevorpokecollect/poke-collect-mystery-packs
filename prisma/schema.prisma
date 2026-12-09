@@ -1591,6 +1591,9 @@ model SitePack {
   priceBits    Int
   cardsPerPack Int      @default(1)
   active       Boolean  @default(false)
+  // Staff Test (Dec 8 2026): while switched off (active false), a true here shows the pack to test accounts only
+  // (staff + company emails) so they can open it for real in private. Their openings never reach public feeds.
+  staffTest    Boolean  @default(false)
   sortOrder    Int      @default(0)
   tierRules    Json? // [{name, min}] in Cardbits of card value, lowest first; null = default ladder
   // EV (internal only, Trevor Nov 25): pool's Poke-Collect retail ÷ (packs left × pack price), in %.
