@@ -62,20 +62,40 @@
       (active ? '<button type="button" class="cb-textlink sv-clear" data-sv="clear">Clear Filters</button>' : '') + '</div>';
   }
 
-  function tile(c) {
+  // Sealed stacks (Trevor, Dec 9 2026): copies of the same sealed product with the same offer show as one tile with a
+  // count. The checkbox picks the whole stack; Sell Back sells one copy, Sell All N sells the stack.
+  const stackKey = c => c.kind === 'sealed' ? ['s', c.name, c.set, c.language, c.condition, c.status, offer(c).status, offer(c).amount].join('|') : null;
+  function stacked(list) {
+    const out = [], at = new Map();
+    for (const c of list) {
+      const k = stackKey(c);
+      if (k && at.has(k)) { at.get(k).stack.push(c); continue; }
+      const t = { card: c, stack: [c] };
+      if (k) at.set(k, t);
+      out.push(t);
+    }
+    return out;
+  }
+
+  function tile(t) {
     const e = api.esc;
+    const c = t.card, n = t.stack.length;
+    const ids = t.stack.map(x => String(x.id));
     const o = offer(c);
     const can = o.status === 'sellable';
     const name = c.name || 'Card';
-    const box = can ? '<label class="sv-check" title="Select ' + e(name) + '"><input type="checkbox" data-sv-pick="' + e(c.id) + '"' +
-      (selected.has(String(c.id)) ? ' checked' : '') + ' aria-label="Select ' + e(name) + ' for Sell Back"></label>' : '';
+    const picked = ids.every(id => selected.has(id));
+    const box = can ? '<label class="sv-check" title="Select ' + e(name) + '"><input type="checkbox" data-sv-pick="' + e(ids.join(',')) + '"' +
+      (picked ? ' checked' : '') + ' aria-label="Select ' + (n > 1 ? 'All ' + n + ' ' : '') + e(name) + ' for Sell Back"></label>' : '';
+    const count = n > 1 ? '<span class="sv-stack" aria-label="' + n + ' Copies">×' + n + '</span>' : '';
+    const sellAll = can && n > 1 ? '<button type="button" class="sv-sell sv-sell-all" data-sv="sell-stack" data-ids="' + e(ids.join(',')) + '">Sell All ' + n + ' · <b>' + fmt(o.amount * n) + ' Cardbits</b></button>' : '';
     const promo = can && Number(c.promoBonusBits) > 0 ? ' <i class="sv-bonus">+' + fmt(c.promoBonusBits) + ' Bonus</i>' : '';
     const sell = can
       ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits"><span>Sell Back</span> <b>' + fmt(o.amount) + ' Cardbits</b>' + promo + '</button>'
       : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
     // Slab value (Trevor, Dec 9 2026): a slab shows what it is worth in Cardbits (its listed price = Poke-Collect's graded value).
     const worth = c.kind === 'slab' && Number(c.priceBits) > 0 ? '<span class="sv-worth">Slab Value <b>' + fmt(c.priceBits) + ' Cardbits</b></span>' : '';
-    return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + worth + sell + '</div>';
+    return '<div class="sv-tile' + (picked ? ' is-picked' : '') + (n > 1 ? ' is-stack' : '') + '">' + box + count + api.tile(c) + worth + sell + sellAll + '</div>';
   }
 
   function pager(pages) {
@@ -104,9 +124,11 @@
     // Offer over, or every bonus card sold: show every card again.
     if (F.bonus && !(a.ctx.state()?.account?.sellBackBonus && scoped.some(c => hasBonus(c) && offer(c).status === 'sellable'))) F.bonus = false;
     const list = apply(matches);
-    const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    const tiles = stacked(list);
+    const pages = Math.max(1, Math.ceil(tiles.length / PER_PAGE));
     pageNo = Math.min(Math.max(1, pageNo), pages);
-    const shown = list.slice((pageNo - 1) * PER_PAGE, pageNo * PER_PAGE);
+    const shownTiles = tiles.slice((pageNo - 1) * PER_PAGE, pageNo * PER_PAGE);
+    const shown = shownTiles.flatMap(t => t.stack);
     for (const id of [...selected]) if (offer({ id }).status !== 'sellable') selected.delete(id);
     const sellableAll = list.filter(c => offer(c).status === 'sellable');
     const sellablePage = shown.filter(c => offer(c).status === 'sellable');
@@ -143,7 +165,7 @@
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
-    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shown.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages);
   }
 
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
@@ -182,11 +204,11 @@
     if (t.matches('[data-sv-filter]')) {
       F[t.dataset.svFilter] = t.value; pageNo = 1; api.refresh(); refocus('[data-sv-filter="' + t.dataset.svFilter + '"]');
     } else if (t.matches('[data-sv-pick]')) {
-      const id = t.dataset.svPick; if (t.checked) selected.add(id); else selected.delete(id);
+      const id = t.dataset.svPick; for (const x of id.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); }
       api.refresh(); refocus('[data-sv-pick="' + CSS.escape(id) + '"]');
     } else if (t.matches('[data-sv-pageall]')) {
       const box = api.ctx.root().querySelector('[data-vault-results]');
-      box.querySelectorAll('[data-sv-pick]').forEach(cb => { if (t.checked) selected.add(cb.dataset.svPick); else selected.delete(cb.dataset.svPick); });
+      box.querySelectorAll('[data-sv-pick]').forEach(cb => { for (const x of cb.dataset.svPick.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); } });
       api.refresh(); refocus('[data-sv-pageall]');
     }
   });
@@ -205,6 +227,7 @@
       case 'bonus-off': F.bonus = false; pageNo = 1; api.refresh(); break;
       case 'pick-bonus': for (const c of visible()) if (Number(c.promoBonusBits) > 0 && offer(c).status === 'sellable') selected.add(String(c.id)); api.refresh(); refocus('[data-sv="sell-selected"]'); break;
       case 'sell': seller?.sell({ id: el.dataset.id }); break;
+      case 'sell-stack': seller?.sellMany(String(el.dataset.ids || '').split(',').filter(Boolean).map(id => ({ id }))); break;
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;
     }

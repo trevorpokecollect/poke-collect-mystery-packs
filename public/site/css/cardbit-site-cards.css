@@ -271,3 +271,14 @@
 #cardbit-store .sv-tile > .sv-worth { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: auto 12px 8px; font-size: 13px; color: var(--cb-muted); }
 #cardbit-store .sv-tile > .sv-worth b { font: 800 15px/1.1 Outfit, sans-serif; color: var(--cb-text, #fff); white-space: nowrap; }
 #cardbit-store .sv-tile > .sv-worth + :is(.sv-sell, .sv-sell-off) { margin-top: 0; }
+
+/* Sealed stacks in My Vault (Dec 9 2026): one tile per sealed product with a copy count and a pile edge. */
+#cardbit-store .sv-tile.is-stack { box-shadow: 5px 5px 0 -1.5px #101a1d, 5px 5px 0 0 var(--pc-line), 10px 10px 0 -1.5px #0d1517, 10px 10px 0 0 var(--pc-line); margin: 0 10px 10px 0; }
+#cardbit-store .sv-tile.is-stack.is-picked { box-shadow: 0 0 0 1px var(--cb-accent), 5px 5px 0 -1.5px #101a1d, 5px 5px 0 0 var(--cb-accent), 10px 10px 0 -1.5px #0d1517, 10px 10px 0 0 var(--cb-accent); }
+#cardbit-store .sv-tile .sv-stack {
+  position: absolute; top: 58px; right: 18px; z-index: 3; min-width: 40px; padding: 4px 10px; border-radius: 999px;
+  background: var(--cb-accent); color: #04191b; font: 800 15px/1.1 var(--cb-display, inherit); text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+#cardbit-store .sv-tile > .sv-sell.sv-sell-all { margin-top: -4px; background: none; border-color: var(--pc-line-hi, var(--cb-accent)); }
+@media (max-width: 640px) { #cardbit-store .sv-tile .sv-stack { top: 48px; right: 14px; font-size: 13px; } }

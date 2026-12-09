@@ -41,10 +41,14 @@ export async function sitePortfolio(
     else groups.set(k, { copy: c, qty: 1 });
   }
   const series = allowMarket ? await market([...groups.keys()]) : null;
+  const day0 = now.toISOString().slice(0, 10);
   const holdings: Holding[] = [...groups].map(([key, { copy: c, qty }]) => {
     const p = prices.get(priceKey(c.printingKey, c.condition));
     const points = series?.[key] ?? [];
     const last = points.at(-1);
+    // Sealed (Trevor, Dec 9 2026): no TCGplayer Market series, so its Estimated Market Value is its Sell Back
+    // offer in dollars (Cardbits are cents).
+    const sealedMarket = c.kind === "sealed" && allowMarket && p?.buybackBits ? p.buybackBits : null;
     return {
       key,
       name: c.name,
@@ -55,8 +59,8 @@ export async function sitePortfolio(
       language: c.language,
       retail: c.retailBits ?? p?.retailBits ?? null,
       cash: null,
-      market: allowMarket && last ? last[1] : null,
-      marketDate: allowMarket && last ? last[0] : null,
+      market: sealedMarket ?? (allowMarket && last ? last[1] : null),
+      marketDate: sealedMarket ? day0 : allowMarket && last ? last[0] : null,
       retailDate: (p?.updatedAt ?? c.updatedAt).toISOString().slice(0, 10),
       qty,
       bits: p?.buybackBits ?? null,
