@@ -442,7 +442,7 @@
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
     const fx = Fx(), st = {}, ripples = [];
-    const FL = .2; // floor ellipses: the backdrop grid's perspective
+    const FL = .29; // floor perspective = the box camera's 17° downward view (sin 17°), shared by the grid, rings, shadow and light pool
     let beamC = null;
     const beam = () => { // white beam sprite: gaussian across, fading in from the top
       if (beamC) return beamC;
@@ -460,7 +460,7 @@
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      B?.setSize(W, H, Math.min(dpr, lite ? 1 : 1.75), place());
+      B?.setSize(W, H, Math.min(dpr, lite ? 1 : 2), place());
     }
     size();
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
@@ -534,7 +534,7 @@
       g.save(); g.translate(ox, oy);
       const cyc = platY() - place().size * .55;
       let sky = false;
-      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: .2, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
+      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: FL, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
       if (!sky) { const bg = g.createRadialGradient(W / 2, cyc, 10, W / 2, cyc, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
 
       // reveal light (replaces the spinning rays): a soft white bloom behind the cube and a column of light rising

@@ -106,7 +106,7 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
   const edgeMat = new MeshBasicMaterial({ color: new Color('#8ff6ff'), toneMapped: false, transparent: true });
   const haloMat = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const halo2 = haloMat.clone(); halo2.opacity = .08;
-  const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1 });
+  const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false });
   const cube = new Group(), tiles = [], edgeGroup = new Group();
   // Face art: the designed panels (img/booster-box/face-*.webp, made in ChatGPT in the Booster wrapper's style with
   // the live lockup pasted in) when they load; otherwise faces drawn here.
@@ -297,7 +297,7 @@ async function create(opts = {}) {
     box.pose(s.crack || 0, s.burst || 0);
     col.set(s.color || CY);
     box.coreMat.color.set('#ffffff').lerp(col, .35 * (1 - (s.crack || 0)));
-    box.coreMat.opacity = 1 - Math.min(1, (s.burst || 0) * 1.7);
+    box.coreMat.opacity = .9 * (1 - Math.min(1, (s.burst || 0) * 3.2)); // light, not a white block, once the tiles open
     box.haloMat.opacity = .16 + (s.energy || 0) * .3; box.halo2.opacity = .05 + (s.energy || 0) * .14;
     box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
     glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
