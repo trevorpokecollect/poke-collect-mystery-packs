@@ -710,7 +710,7 @@
       const poster=stacked?'':safeImage(card.spin.poster), front=safeImage(card.image), back=safeImage(card.backImageUrl);
       const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
       return '<div class="cb-card-view cb-slab-spin" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
-        '<div class="cb-slab-pane is-spin"><video muted playsinline loop autoplay preload="auto"'+(stacked?' data-alpha':'')+' aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video></div>'+
+        '<div class="cb-slab-pane is-spin">'+(stacked&&safeImage(card.spin.poster)?'<img class="cb-slab-poster" alt="" aria-hidden="true" src="'+esc(safeImage(card.spin.poster))+'">':'')+'<video muted playsinline loop autoplay preload="auto"'+(stacked?' data-alpha':'')+' aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video></div>'+
         (front?'<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>':'')+
         (back?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
         '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+(front?tab('front','Front',false):'')+(back?tab('back','Back',false):'')+'</div>'+
@@ -1607,7 +1607,7 @@
        line, and the Cardbits + multiplier on their own row, tinted with the card's tier color. */
     const tier = tierName(top), color = tier ? tierColor(tier) : '';
     const set = setLine(top);
-    const inner = '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
+    const inner = '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top, true) + '</span>' +
       '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase' + (tier ? '<span class="cb-topchase-tier"> · ' + esc(tier) + '</span>' : '') + '</span>' +
       '<span class="cb-topchase-name">' + esc(displayName(top)) + '</span>' +
       (set ? '<span class="cb-topchase-set">' + esc(set) + '</span>' : '') +

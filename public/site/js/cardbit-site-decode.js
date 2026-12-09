@@ -67,6 +67,7 @@
   // Graded slabs (Slab Pack, Dec 8 2026): a slab holder is narrower than a card (about 0.6 wide per 1 tall).
   const SLAB_AR = .6;
   const isSlab = c => c && c.kind === 'slab';
+  const slabAlpha = c => (isSlab(c) && window.CardbitAlphaVideo?.ok() && safeUrl(c.spin?.alpha)) || '';
   const slabLabel = c => [c.name, [c.grader, c.grade].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 
   /* ---------- Sound: one shared graph, made live (no audio files) ---------- */
@@ -277,6 +278,23 @@
       } catch {}
     };
     const events = new AbortController(), on = (t, e, f, o) => t.addEventListener(e, f, { signal: events.signal, ...(o || {}) });
+    // Slab turntables (Trevor, Dec 9 2026: "a big lag right on the slab reveal where the card disappears completely
+    // and then the rotating animation stutters"): each pulled slab's stacked-alpha video is downloaded whole at the
+    // start of the opening, so by the reveal it plays from memory (no streaming stalls, smooth whip). Until it is
+    // ready the reveal shows the render's poster still in the same spot, so the slab never vanishes.
+    const slabFiles = new Map();
+    const slabFile = u => {
+      if (!u) return null;
+      let e = slabFiles.get(u);
+      if (!e) {
+        e = { blob: '' };
+        e.p = fetch(u, { credentials: 'same-origin' }).then(r => r.ok ? r.blob() : null)
+          .then(b => { if (b && b.size && !S.destroyed) e.blob = URL.createObjectURL(b); return e.blob; }).catch(() => '');
+        slabFiles.set(u, e);
+      }
+      return e;
+    };
+    if (!S.reduced) for (const c of cards) if (isSlab(c)) slabFile(slabAlpha(c));
 
     host.replaceChildren();
     const root = document.createElement('section');
@@ -671,11 +689,14 @@
       // Free-floating (Dec 8 2026): the transparent WebM where the browser plays VP9 alpha (not Safari), else the MP4.
       // Dec 8 2026 later: the stacked-alpha MP4 drawn through WebGL (cardbit-site-alphavid.js) is transparent in every
       // browser incl. iPhone and lighter to decode; the WebM / dark MP4 are the fallbacks.
-      const alpha = window.CardbitAlphaVideo?.ok() ? safeUrl(c.spin?.alpha) : '';
-      const vid = alpha || (alphaVideo() && safeUrl(c.spin?.webm)) || safeUrl(c.spin?.video), poster = alpha ? '' : safeUrl(c.spin?.poster);
+      const alpha = slabAlpha(c), still = safeUrl(c.spin?.poster);
+      const vid = alpha || (alphaVideo() && safeUrl(c.spin?.webm)) || safeUrl(c.spin?.video), poster = alpha ? '' : still;
+      // alpha: src only once the prefetched file is in memory (slabSpin sets it); the poster still covers the wait
+      const ready = alpha ? slabFiles.get(alpha)?.blob || '' : vid;
       const side = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
       return '<div class="cbd-face cbd-slab">' +
-        (vid && !S.reduced ? '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (alpha ? ' data-alpha' : '') + (poster ? ' poster="' + esc(poster) + '"' : '') + ' src="' + esc(vid) + '"></video>' : '') +
+        (vid && !S.reduced ? (alpha && still ? '<img class="cbd-slab-poster" alt="" aria-hidden="true" src="' + esc(still) + '">' : '') +
+          '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (alpha ? ' data-alpha data-src="' + esc(alpha) + '"' : '') + (poster ? ' poster="' + esc(poster) + '"' : '') + (ready ? ' src="' + esc(ready) + '"' : '') + '></video>' : '') +
         '<div class="cbd-slab3d">' + side('cbd-slab-front', front, slabLabel(c)) + side('cbd-slab-back', back, '') +
         '<i class="cbd-slab-edge"></i><i class="cbd-slab-edge cbd-slab-edge-r"></i><i class="cbd-slab-edge cbd-slab-edge-t"></i><i class="cbd-slab-edge cbd-slab-edge-b"></i><i class="cbd-sheen"></i></div></div>';
     }
@@ -694,17 +715,25 @@
       if (!v) return;
       // The render shows from the first frame (its poster is the render's front), so the photo slab never flashes first.
       n.classList.add('vid-on');
-      const fail = () => { n.classList.remove('vid-on'); v.remove(); };
-      // The video whips round too: it starts fast and slows to normal speed over about 1.8 s.
+      const fail = () => { n.classList.remove('vid-on'); v.remove(); n.querySelector('.cbd-slab-poster')?.remove(); };
+      // The video whips round too: it starts fast and slows to normal speed. Only from memory (a blob): speeding up a
+      // video that is still streaming made it stall and stutter (Dec 9 2026), so a streamed one just plays at 1x.
       on(v, 'playing', () => {
-        if (held) return;
+        if (held || !/^blob:/.test(v.currentSrc || v.src)) return;
         // 3x, not 6x: faster playback made the decoder drop frames (stutter, Trevor Dec 8 2026)
         try { v.playbackRate = 3; } catch {}
-        const t0 = performance.now(), f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1600); try { v.playbackRate = lerp(3, 1, easeOut(k)); } catch {} if (k < 1) requestAnimationFrame(f); };
+        // rate steps of .25 rather than a new rate every frame: each change makes the decoder resync (stutter on iPhone)
+        const t0 = performance.now(); let last = 3; const f = now => { if (S.destroyed || !v.isConnected || held) return; const k = clamp((now - t0) / 1600), r = Math.round(lerp(3, 1, easeOut(k)) * 4) / 4; if (r !== last) { last = r; try { v.playbackRate = r; } catch {} } if (k < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
       }, { once: true });
       on(v, 'error', fail, { once: true });
-      const p = v.play(); if (p && p.catch) p.catch(fail);
+      const go = () => { if (S.destroyed || !v.isConnected) return; const p = v.play(); if (p && p.catch) p.catch(fail); };
+      if (v.getAttribute('src')) return go();
+      // still downloading: wait for it (at most 6 s), then play from memory, or stream it if the download failed
+      const e = slabFile(v.dataset.src);
+      let done = false;
+      const use = u => { if (done) return; done = true; v.src = u || v.dataset.src; go(); };
+      e.p.then(use); setTimeout(() => use(e.blob), 6000);
     }
     // Plays the turntable forward fast to the end of the turn (the front) and stops on the front frame.
     function spinToFront(v, still) {
@@ -974,7 +1003,7 @@
     start();
 
     const player = {
-      destroy() { if (S.destroyed) return; S.destroyed = true; RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
+      destroy() { if (S.destroyed) return; S.destroyed = true; for (const e of slabFiles.values()) e.p.then(() => { if (e.blob) URL.revokeObjectURL(e.blob); }); RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
       skip() { finish(true); }
     };
     return player;

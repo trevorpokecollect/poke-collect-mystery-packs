@@ -437,6 +437,10 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 /* stacked-alpha renders (worker 2026-12-09e) frame the slab closer (zoom 1.18: slab 81% of the 720 frame height, top at 51 px, measured Dec 8) */
 .cbd-slab-vid.is-alpha-cv,video.cbd-slab-vid[data-alpha]{top:var(--slab-vid-top,-8.7%);height:var(--slab-vid-h,123.3%);object-fit:fill;-webkit-mask-image:none;mask-image:none}
 .cbd-card.vid-on .cbd-slab3d{opacity:0}
+/* the render's poster still holds the slab's place until the first video frame is drawn (Dec 9 2026: no blank moment) */
+.cbd-slab-poster{position:absolute;left:50%;top:var(--slab-vid-top,-8.7%);height:var(--slab-vid-h,123.3%);aspect-ratio:1;translate:-50% 0;max-width:none;opacity:0;pointer-events:none;transition:opacity .25s}
+.cbd-card.vid-on .cbd-slab-poster{opacity:1}
+.cbd-card.vid-on .is-alpha-live>.cbd-slab-poster{opacity:0}
 .cbd-card.slab-still .cbd-slab3d{animation:none}
 .cbd-card.slab-front .cbd-slab3d{animation:none;transform:none}
 @keyframes cbd-slab-whip{from{transform:rotateY(-540deg) scale(.8)}to{transform:rotateY(0) scale(1)}}

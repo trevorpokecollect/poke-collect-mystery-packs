@@ -41,7 +41,7 @@
     gl.clearColor(0, 0, 0, 0);
     v.classList.add('is-src');
     v.after(cv);
-    let lastT = -1;
+    let lastT = -1, shown = false;
     const draw = () => {
       if (v.readyState < 2 || !v.videoWidth) return;
       const w = v.videoWidth, h = v.videoHeight >> 1;
@@ -50,12 +50,15 @@
       lastT = v.currentTime;
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); } catch { return; }
       gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // first real frame on screen: the parent gets "is-alpha-live" so a poster still under the canvas can fade out
+      // (Trevor Dec 9 2026: the slab vanished on the reveal until the video had loaded)
+      if (!shown) { shown = true; v.parentElement?.classList.add('is-alpha-live'); v.dispatchEvent(new Event('alphaframe')); }
     };
     // one draw per decoded frame where the browser can say when a frame is ready, else every animation frame
     if ('requestVideoFrameCallback' in v) {
       const tick = () => { if (!v.isConnected) return; draw(); v.requestVideoFrameCallback(tick); };
       v.requestVideoFrameCallback(tick);
-      v.addEventListener('loadeddata', draw); v.addEventListener('seeked', draw);
+      v.addEventListener('loadeddata', draw); v.addEventListener('seeked', draw); v.addEventListener('emptied', () => { shown = false; v.parentElement?.classList.remove('is-alpha-live'); });
     } else {
       const loop = () => { if (!v.isConnected) return; draw(); requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
