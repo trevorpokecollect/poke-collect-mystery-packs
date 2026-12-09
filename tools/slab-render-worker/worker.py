@@ -8,7 +8,7 @@ Config: worker.env next to this file (KEY=VALUE lines):
     SITE_URL=https://cardbit.com
     SLAB_RENDER_WORKER_TOKEN=...      (same value as the app-site Railway variable; never share it)
     WORKER_NAME=trevor-pc
-    RENDER_SIZE=1080  RENDER_SAMPLES=64  RENDER_SECONDS=10  RENDER_FPS=30  RENDER_DEVICE=auto
+    RENDER_SIZE=1080  RENDER_SAMPLES=128  RENDER_SECONDS=10  RENDER_FPS=30  RENDER_DEVICE=auto
 Run: python worker.py            (or pythonw worker.py for no console window)
      python worker.py --once     (handle at most one job, then exit; for testing)
 """
@@ -30,11 +30,15 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2026-12-02"
+VERSION = "2026-12-09f"
+# Look and size fixed in code (Trevor picked C Matte, then the "clear" depth fix, Dec 9): calm lighting, card reads inside the holder, camera closer, 720x720.
+RENDER_LOOK = ["--light", "clear", "--zoom", "1.18"]
+RENDER_SIZE = "720"
+CARD_BACKS = ("en", "ja-modern", "ja-old")
 
 
 def load_env():
-    cfg = {"SITE_URL": "https://cardbit.com", "WORKER_NAME": "render-pc", "RENDER_SIZE": "1080", "RENDER_SAMPLES": "64",
+    cfg = {"SITE_URL": "https://cardbit.com", "WORKER_NAME": "render-pc", "RENDER_SIZE": "1080", "RENDER_SAMPLES": "128",
            "RENDER_SECONDS": "10", "RENDER_FPS": "30", "RENDER_DEVICE": "auto", "POLL_SECONDS": "20"}
     path = os.path.join(HERE, "worker.env")
     if os.path.exists(path):
@@ -106,12 +110,53 @@ def download_photo(job_id, side, folder):
     return path
 
 
-def upload(job_id, video_path, poster_path, render_ms, back_path=None):
+def _pick(out, stem, jpeg_only=False):
+    """(path, content type) for poster / poster_back: the transparent PNG, else the JPEG."""
+    for ext, ctype in ((".jpg", "image/jpeg"),) if jpeg_only else ((".png", "image/png"), (".jpg", "image/jpeg")):
+        p = os.path.join(out, stem + ext)
+        if os.path.exists(p):
+            return p, ctype
+    return None, None
+
+
+def upload_outputs(job_id, out, render_ms):
+    """Send the free-floating renders: PNG posters + WebM (alpha) + MP4. A site that still only takes a JPEG poster
+    refuses that (400/415/422): then send the JPEG posters (flattened on #050b0d) and the MP4 alone, once."""
+    video = os.path.join(out, "turntable.mp4")
+    webm = os.path.join(out, "turntable.webm")
+    poster, pct = _pick(out, "poster")
+    back, bct = _pick(out, "poster_back")
+    files = [("video", video, "video/mp4"), ("poster", poster, pct)]
+    if back:
+        files.append(("back", back, bct))
+    if os.path.exists(webm):
+        files.append(("webm", webm, "video/webm"))
+    alpha = os.path.join(out, "turntable-alpha.mp4")
+    if os.path.exists(alpha):  # 720x1440 stacked alpha: colour on top, alpha below as grey
+        files.append(("alpha", alpha, "video/mp4"))
+    try:
+        upload(job_id, files, render_ms)
+        return ("png+webm+alpha" if os.path.exists(alpha) else "png+webm") if pct == "image/png" else "jpeg"
+    except RuntimeError as e:
+        msg = str(e)
+        # any validation refusal (the old site's wording may not name JPEG): retry once the old way
+        if not msg.startswith(("HTTP 422", "HTTP 400", "HTTP 415")):
+            raise
+        jp, _ = _pick(out, "poster", jpeg_only=True)
+        jb, _ = _pick(out, "poster_back", jpeg_only=True)
+        if not jp:
+            raise
+        log.warning("site wants JPEG posters (%s); retrying with JPEG posters and MP4 only", msg[:160])
+        files = [("video", video, "video/mp4"), ("poster", jp, "image/jpeg")]
+        if jb:
+            files.append(("back", jb, "image/jpeg"))
+        upload(job_id, files, render_ms)
+        return "jpeg-fallback"
+
+
+def upload(job_id, files, render_ms):
     boundary = "----cardbit" + uuid.uuid4().hex
     parts = []
-    files = [("video", video_path, "video/mp4"), ("poster", poster_path, "image/jpeg")]
-    if back_path and os.path.exists(back_path):  # back-view still (site shows render front + back, Dec 8 2026)
-        files.append(("back", back_path, "image/jpeg"))
     for field, path, ctype in files:
         with open(path, "rb") as f:
             content = f.read()
@@ -202,9 +247,12 @@ def render(job):
         back = download_photo(job["id"], "back", folder)
         out = os.path.join(folder, "out")
         cmd = [sys.executable.replace("pythonw.exe", "python.exe"), os.path.join(HERE, "render_slab.py"), "--front", front, "--back", back, "--out", out,
-               "--size", CFG["RENDER_SIZE"], "--samples", CFG["RENDER_SAMPLES"], "--seconds", CFG["RENDER_SECONDS"],
-               "--fps", CFG["RENDER_FPS"], "--device", CFG["RENDER_DEVICE"]]
-        log.info("rendering %s %s %s", job["grader"], job["cert"], job["id"])
+               "--size", RENDER_SIZE, "--samples", CFG["RENDER_SAMPLES"], "--seconds", CFG["RENDER_SECONDS"],
+               "--fps", CFG["RENDER_FPS"], "--device", CFG["RENDER_DEVICE"], "--grader", job.get("grader") or "PSA"] + RENDER_LOOK
+        kind = job.get("backKind")
+        if kind in CARD_BACKS:  # no real back photo: build the back from a standard Pokemon card back
+            cmd += ["--card-back", kind]
+        log.info("rendering %s %s %s%s", job["grader"], job["cert"], job["id"], " card-back " + kind if kind in CARD_BACKS else "")
         flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=flags)
         tail = []
@@ -217,16 +265,18 @@ def render(job):
                 raise Gone("job was taken back")
         if p.wait() != 0:
             raise RuntimeError("Blender exited with code %s: %s" % (p.returncode, " | ".join(tail[-6:])))
-        video, poster = os.path.join(out, "turntable.mp4"), os.path.join(out, "poster.jpg")
-        if not (os.path.exists(video) and os.path.exists(poster)):
+        video = os.path.join(out, "turntable.mp4")
+        if not (os.path.exists(video) and _pick(out, "poster")[0]):
             raise RuntimeError("render finished without a video")
         try:
-            faststart(video)
+            faststart(video)  # no-op when ffmpeg already wrote it with +faststart
         except Exception as e:  # the video still plays without it, just starts a moment later
             log.warning("faststart skipped: %s", e)
         ms = (time.time() - started) * 1000
-        upload(job["id"], video, poster, ms, os.path.join(out, "poster_back.jpg"))
-        log.info("done %s in %.0fs (%.1f MB)", job["id"], ms / 1000, os.path.getsize(video) / 1048576)
+        how = upload_outputs(job["id"], out, ms)
+        webm = os.path.join(out, "turntable.webm")
+        log.info("done %s in %.0fs (mp4 %.1f MB, webm %s, sent %s)", job["id"], ms / 1000, os.path.getsize(video) / 1048576,
+                 "%.1f MB" % (os.path.getsize(webm) / 1048576) if os.path.exists(webm) else "none", how)
     finally:
         stop.set()
         shutil.rmtree(folder, ignore_errors=True)
@@ -235,7 +285,7 @@ def render(job):
 def main():
     once = "--once" in sys.argv
     poll = max(5, int(CFG["POLL_SECONDS"]))
-    log.info("worker %s started (%s) → %s", WORKER, INFO, CFG["SITE_URL"])
+    log.info("worker %s started (%s) â†’ %s", WORKER, INFO, CFG["SITE_URL"])
     delay = poll
     while True:
         try:

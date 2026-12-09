@@ -7,9 +7,12 @@ poster still.
 Run with Blender's Python (the `bpy` wheel or `blender -b -P render_slab.py -- ...`):
 
     python render_slab.py --front front.jpg --back back.jpg --out out_dir \
-        [--size 1080] [--seconds 10] [--fps 30] [--samples 64] [--device auto|optix|cuda|cpu]
+        [--size 1080] [--seconds 10] [--fps 30] [--samples 128] [--grader PSA|CGC|BGS|SGC|TAG] [--device auto|optix|cuda|cpu]
 
-Outputs in out_dir: turntable.mp4 (H.264, loops seamlessly), poster.jpg (front view), poster_back.jpg (back view).
+The slab floats free on a transparent background (no floor, pedestal or backdrop). Outputs in out_dir:
+turntable.webm (VP9 with alpha), turntable.mp4 (H.264 over #050b0d, for Safari / iPhone), both looping seamlessly;
+poster.png / poster_back.png (RGBA, front and back views) and poster.jpg / poster_back.jpg (flattened on #050b0d).
+Needs ffmpeg with libvpx-vp9 (FFMPEG env var, PATH, or the winget Gyan build).
 """
 
 import argparse
@@ -24,6 +27,7 @@ import numpy as np
 BG_DEEP = (0.004, 0.012, 0.014)  # near-black teal (linear)
 CYAN = (0.05, 0.75, 0.95)  # Latch cyan (linear-ish)
 COBALT = (0.05, 0.08, 0.85)  # #4057F5 in linear
+BACKDROP = (0.010, 0.040, 0.046)  # the deep teal behind the slab (linear)
 
 
 def parse_args():
@@ -36,20 +40,29 @@ def parse_args():
     p.add_argument("--size", type=int, default=1080)
     p.add_argument("--seconds", type=float, default=10.0)
     p.add_argument("--fps", type=int, default=30)
-    p.add_argument("--samples", type=int, default=64)
+    p.add_argument("--samples", type=int, default=128)
     p.add_argument("--device", default="auto")
+    p.add_argument("--grader", default="PSA", help="PSA, CGC, BGS, SGC, TAG or OTHER: picks the holder size")
     p.add_argument("--still-only", action="store_true", help="render poster only (for quick checks)")
     p.add_argument("--frames", type=str, default="", help="comma list of frame numbers to render as PNGs (debug)")
+    p.add_argument("--card-back", default="", choices=["", "en", "ja-modern", "ja-old"],
+                   help="no back photo: build the slab back from the front seen from behind (label mirrored) with this "
+                   "standard Pokemon card back (backs/<kind>.*) in place of the card. --back is ignored.")
+    p.add_argument("--light", default="studio", choices=sorted(LOOKS), help="lighting look (studio = live look)")
+    p.add_argument("--zoom", type=float, default=1.0, help="camera closer by this factor (1.0 = live framing)")
+    p.add_argument("--keep-frames", action="store_true", help="keep the RGBA PNG frames (out/frames)")
+    p.add_argument("--no-video", action="store_true", help="render the frames only, no WebM/MP4")
     return p.parse_args(argv)
 
 
 # ---- image prep ------------------------------------------------------------------------------
-def load_trimmed(path, name):
-    """Load a photo and trim a flat background border (scans often have a white or grey margin)."""
+def load_trimmed(path, name, holder_ratio=134.75 / 80.0):
+    """Load a photo and trim a flat background border (scans often have a white or grey margin). The crop is
+    top-down, as photo_material and _sub_photo expect."""
     img = bpy.data.images.load(os.path.abspath(path))
     img.name = name
     w, h = img.size
-    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, :3]
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, :3]  # top-down
     corners = np.concatenate([px[:4, :4].reshape(-1, 3), px[:4, -4:].reshape(-1, 3), px[-4:, :4].reshape(-1, 3), px[-4:, -4:].reshape(-1, 3)])
     bg = np.median(corners, axis=0)
     diff = np.abs(px - bg).max(axis=2) > 0.06
@@ -58,9 +71,20 @@ def load_trimmed(path, name):
     if len(rows) == 0 or len(cols) == 0:
         return img, (0.0, 0.0, 1.0, 1.0), w / h
     y0, y1, x0, x1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+    # Product photos (a slab standing on an acrylic stand over a glossy floor) trim to slab + stand + reflection.
+    # Read the slab's width from the top quarter, which is only slab, and take its height from the holder's shape;
+    # if that ends clearly above the trimmed bottom, the rest is stand and reflection, so cut it off.
+    band = diff[y0:y0 + max(1, int(0.25 * (y1 - y0)))]
+    bc = np.where(band.mean(axis=0) > 0.3)[0]
+    if len(bc):
+        sx0, sx1 = bc[0], bc[-1] + 1
+        sy1 = y0 + int(round((sx1 - sx0) * holder_ratio))
+        if (sx1 - sx0) > 0.3 * (x1 - x0) and sy1 < y1 - 0.06 * (y1 - y0):
+            print(f"[cardbit-slab] {name}: product photo on a stand, slab box ({sx0}, {y0}, {sx1}, {sy1}) of trim ({x0}, {y0}, {x1}, {y1})", flush=True)
+            x0, x1, y1 = sx0, sx1, sy1
     # only trim if it removes a real margin, never into the slab
     if (y1 - y0) * (x1 - x0) < 0.97 * w * h:
-        crop = (x0 / w, y0 / h, x1 / w, y1 / h)  # in image pixel space; Blender rows are bottom-up
+        crop = (x0 / w, y0 / h, x1 / w, y1 / h)  # top-down fractions
         aspect = (x1 - x0) / (y1 - y0)
         return img, crop, aspect
     return img, (0.0, 0.0, 1.0, 1.0), w / h
@@ -91,7 +115,7 @@ def photo_material(name, img, crop, flip_x):
     bsdf.inputs["Specular IOR Level"].default_value = 0.2
     tex = n.new("ShaderNodeTexImage")
     tex.image = img
-    tex.interpolation = "Cubic"
+    tex.interpolation = "Linear"  # Blender's Cubic is a smoothing B-spline: it softens label text
     tex.extension = "CLIP"
     uv = n.new("ShaderNodeTexCoord")
     mapping = n.new("ShaderNodeMapping")
@@ -112,30 +136,65 @@ def photo_material(name, img, crop, flip_x):
     l.new(dim.outputs["Result"], bsdf.inputs["Base Color"])
     l.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = 0.78
+    # clear holders: only the label and card are opaque. Each photo is seen only from its own side, so the back
+    # label's printing never shows through (doubled) when looking at the front, and vice versa.
+    geo = n.new("ShaderNodeNewGeometry")
+    front_only = n.new("ShaderNodeMath"); front_only.operation = "SUBTRACT"; front_only.inputs[0].default_value = 1.0
+    l.new(geo.outputs["Backfacing"], front_only.inputs[1])
+    alpha = n.new("ShaderNodeMath"); alpha.operation = "MULTIPLY"
+    l.new(tex.outputs["Alpha"], alpha.inputs[0]); l.new(front_only.outputs[0], alpha.inputs[1])
+    l.new(alpha.outputs[0], bsdf.inputs["Alpha"])
     l.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return m
+
+
+# Lighting looks (--light). "studio" is the live look. The soft ones swap the small hard area lights for big round
+# soft ones and light the acrylic mostly with a dim teal/blue world gradient (hidden from the camera by
+# film_transparent), so reflections are smooth gradients instead of hard rectangles and streaks.
+#   acrylic roughness / specular IOR level, world strength, film_transparent_roughness
+LIGHT = "studio"
+LOOKS = {
+    "studio": dict(rough=0.02, spec=0.5, world=None, ft_rough=0.1),
+    "soft": dict(rough=0.02, spec=0.5, world=1.0, ft_rough=0.3),
+    "softer": dict(rough=0.06, spec=0.5, world=1.0, ft_rough=0.3),
+    "matte": dict(rough=0.14, spec=0.22, world=0.8, ft_rough=0.3),
+    # clear: matte's calm lights, but crisp clear acrylic with one broad dim reflection-only panel drifting over the
+    # face, so the card reads as sitting inside the plastic instead of printed on top of it (Trevor, Dec 9)
+    "clear": dict(rough=0.03, spec=0.5, world=1.0, ft_rough=0.3, well=True),
+}
 
 
 def acrylic_material():
     m, n, l = mat("Cardbit Acrylic")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (0.92, 0.97, 1.0, 1)
-    b.inputs["Roughness"].default_value = 0.02
+    look = LOOKS[LIGHT]
+    # clear but not invisible: a faint cool tint and a touch of haze so the holder reads as solid acrylic
+    b.inputs["Base Color"].default_value = (0.86, 0.91, 0.94, 1)
+    b.inputs["Roughness"].default_value = look["rough"]
+    b.inputs["Specular IOR Level"].default_value = look["spec"]
     b.inputs["IOR"].default_value = 1.49
     b.inputs["Transmission Weight"].default_value = 1.0
-    b.inputs["Coat Weight"].default_value = 0.35
-    b.inputs["Coat Roughness"].default_value = 0.03
     return m
 
 
 def edge_material():
-    """Slab rim seen edge-on: thick frosted acrylic catching cyan rim light."""
-    m, n, l = mat("Cardbit Slab Edge")
+    """Inner frame seen through the clear side: pale frosted acrylic, like the welded inner wall of a slab."""
+    m, n, l = mat("Cardbit Slab Inner Frame")
     b = principled(n)
-    b.inputs["Base Color"].default_value = (0.35, 0.42, 0.46, 1)
-    b.inputs["Roughness"].default_value = 0.08
+    b.inputs["Base Color"].default_value = (0.8, 0.84, 0.87, 1)
+    b.inputs["Roughness"].default_value = 0.45
     b.inputs["IOR"].default_value = 1.49
-    b.inputs["Transmission Weight"].default_value = 0.85
+    b.inputs["Transmission Weight"].default_value = 0.4
+    return m
+
+
+def step_material():
+    """Thin bright line where each face plate meets the side wall."""
+    m, n, l = mat("Cardbit Slab Step")
+    b = principled(n)
+    b.inputs["Base Color"].default_value = (0.9, 0.93, 0.95, 1)
+    b.inputs["Roughness"].default_value = 0.25
+    b.inputs["Specular IOR Level"].default_value = 0.6
     return m
 
 
@@ -163,7 +222,7 @@ def floor_material():
     gmax = n.new("ShaderNodeMath"); gmax.operation = "MAXIMUM"; l.new(gx, gmax.inputs[0]); l.new(gy, gmax.inputs[1])
     # radial fade + glow ring under the slab
     vlen = n.new("ShaderNodeVectorMath"); vlen.operation = "LENGTH"; l.new(coord.outputs["Object"], vlen.inputs[0])
-    fade = n.new("ShaderNodeMapRange"); fade.inputs["From Min"].default_value = 0.08; fade.inputs["From Max"].default_value = 0.42
+    fade = n.new("ShaderNodeMapRange"); fade.inputs["From Min"].default_value = 0.03; fade.inputs["From Max"].default_value = 0.12
     fade.inputs["To Min"].default_value = 1.0; fade.inputs["To Max"].default_value = 0.0
     l.new(vlen.outputs["Value"], fade.inputs["Value"])
     gridv = n.new("ShaderNodeMath"); gridv.operation = "MULTIPLY"; l.new(gmax.outputs[0], gridv.inputs[0]); l.new(fade.outputs["Result"], gridv.inputs[1])
@@ -184,7 +243,19 @@ def floor_material():
     a2 = n.new("ShaderNodeMath"); a2.operation = "ADD"; l.new(a1.outputs[0], a2.inputs[0]); l.new(halo.outputs["Result"], a2.inputs[1])
     b.inputs["Emission Color"].default_value = (*CYAN, 1)
     l.new(a2.outputs[0], b.inputs["Emission Strength"])
-    l.new(b.outputs["BSDF"], out.inputs["Surface"])
+    # far away the floor dissolves into the backdrop colour, so with a sharp (no depth of field) camera there is
+    # no hard horizon line behind the slab
+    far = n.new("ShaderNodeMapRange"); far.interpolation_type = "SMOOTHSTEP"
+    # (object space: the floor plane is scaled 3x, so 0.06..0.2 here is about 0.18..0.6 m in the scene)
+    far.inputs["From Min"].default_value = 0.06; far.inputs["From Max"].default_value = 0.2
+    far.inputs["To Min"].default_value = 0.0; far.inputs["To Max"].default_value = 1.0
+    l.new(vlen.outputs["Value"], far.inputs["Value"])
+    bgem = n.new("ShaderNodeEmission"); bgem.inputs["Color"].default_value = (*BACKDROP, 1); bgem.inputs["Strength"].default_value = 1.0
+    mix = n.new("ShaderNodeMixShader")
+    l.new(far.outputs["Result"], mix.inputs["Fac"])
+    l.new(b.outputs["BSDF"], mix.inputs[1])
+    l.new(bgem.outputs["Emission"], mix.inputs[2])
+    l.new(mix.outputs["Shader"], out.inputs["Surface"])
     return m
 
 
@@ -266,52 +337,510 @@ def add_plane(name, size_x, size_y, location, rotation, material):
     return o
 
 
-def build_slab(front, back):
+# Outer holder sizes in metres (width, height, thickness, corner radius seen from the front), from the graders'
+# published holder sizes, rounded. The label and card come from the photos, so the shape only has to match the
+# holder's outline: PSA holders are nearly square-cornered, CGC and TAG clearly rounded.
+SLAB_PROFILES = {
+    "PSA": (0.0841, 0.1365, 0.0068, 0.0020),
+    # CGC/BGS/SGC/TAG: measured bare-holder sizes (pregradecards.com slab dimensions, Nov 2026)
+    "CGC": (0.08025, 0.1350, 0.0075, 0.0045),
+    "BGS": (0.0830, 0.13075, 0.0085, 0.0020),
+    "SGC": (0.08625, 0.1385, 0.0085, 0.0030),
+    "TAG": (0.0800, 0.13475, 0.00725, 0.0042),
+}
+SLAB_PROFILES["OTHER"] = SLAB_PROFILES["PSA"]
+# CLEAR holders (CGC, BGS, SGC, TAG) are see-through plastic: only the label and the card come from the photo and
+# the rest is modelled acrylic, so whatever the scan was shot on never shows. PSA's inner insert is frosted, so the
+# whole PSA photo is used.
+# BGS is not here on purpose: a real Beckett holder reads smoky grey, not glassy (Trevor, Dec 2), and its scans
+# show that grey, so BGS uses the whole photo like PSA.
+CLEAR_HOLDERS = {"CGC", "SGC", "TAG"}
+# Fallback label / card boxes (fractions of the trimmed photo: x0, y0, x1, y1) when a scan can't be read.
+TEMPLATES = {
+    "CGC": ((0.12, 0.06, 0.87, 0.235), (0.115, 0.29, 0.89, 0.936)),
+    "BGS": ((0.045, 0.04, 0.95, 0.17), (0.125, 0.258, 0.865, 0.935)),
+    "TAG": ((0.07, 0.035, 0.93, 0.235), (0.085, 0.25, 0.915, 0.94)),
+    "SGC": ((0.08, 0.04, 0.92, 0.20), (0.11, 0.26, 0.89, 0.94)),
+}
+
+
+def _runs(on, max_gap):
+    runs, s, gap = [], -1, 0
+    for k in range(len(on) + 1):
+        if k < len(on) and on[k]:
+            if s < 0:
+                s = k
+            gap = 0
+        elif s >= 0:
+            gap += 1
+            if gap > max_gap or k == len(on):
+                runs.append((s, k - gap + 1))
+                s, gap = -1, 0
+    return runs
+
+
+def find_label_and_card(px):
+    """px: top-down float RGB array of the trimmed slab photo (small). Returns (label, card) boxes as fractions
+    (x0, y0, x1, y1), or None if the scan can't be read. The clear plastic shows the scanner background, so we flood
+    the background in from the side borders; what's left in big horizontal bands is the label (top) and card."""
+    h, w, _ = px.shape
+    side = np.concatenate([px[int(h * 0.35):int(h * 0.85), int(w * f)] for f in (0.055, 0.07, 0.085, 0.915, 0.93, 0.945)])
+    bg = np.median(side, axis=0)
+    near = np.abs(px - bg).max(axis=2) <= 0.16
+    conn = np.zeros_like(near)
+    for f in (0.06, 0.94):
+        conn[:, int(w * f)] = near[:, int(w * f)]
+    while True:
+        grown = conn.copy()
+        grown[1:] |= conn[:-1]; grown[:-1] |= conn[1:]; grown[:, 1:] |= conn[:, :-1]; grown[:, :-1] |= conn[:, 1:]
+        grown &= near
+        if (grown == conn).all():
+            break
+        conn = grown
+    solid = ~conn
+    rows = solid[:, int(w * 0.15):int(w * 0.85)].mean(axis=1) > 0.6
+    runs = _runs(rows, max(1, int(h * 0.012)))
+    cards = sorted([r for r in runs if r[0] > h * 0.15], key=lambda r: r[1] - r[0], reverse=True)
+    if not cards:
+        return None
+    card = cards[0]
+    labels = sorted([r for r in runs if r[1] <= card[0] and r[0] < h * 0.4], key=lambda r: r[1] - r[0], reverse=True)
+
+    def cols(r):
+        on = solid[r[0]:r[1]].mean(axis=0) > 0.6
+        best = max(_runs(on, 0), key=lambda c: c[1] - c[0], default=None)
+        return best
+
+    cc = cols(card)
+    if not cc:
+        return None
+    cbox = (cc[0] / w, card[0] / h, cc[1] / w, card[1] / h)
+    aspect = (cbox[2] - cbox[0]) * w / ((cbox[3] - cbox[1]) * h)
+    if not (0.66 < aspect < 0.78 and 0.5 < cbox[3] - cbox[1] < 0.8):
+        return None
+    lbox = None
+    if labels:
+        lc = cols(labels[0])
+        if lc and lc[1] - lc[0] > w * 0.4:
+            lbox = (lc[0] / w, labels[0][0] / h, lc[1] / w, labels[0][1] / h)
+    if lbox is None:
+        lbox = (cbox[0], max(0.03, cbox[1] - 0.2), cbox[2], cbox[1] - 0.04)
+    return lbox, cbox
+
+
+def _sub_photo(img, crop):
+    w, h = img.size
+    full = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1]  # top-down
+    x0, y0, x1, y1 = crop
+    return full[int(y0 * h):int(round(y1 * h)), int(x0 * w):int(round(x1 * w))].copy()
+
+
+def detect_boxes(img, crop):
+    sub = _sub_photo(img, crop)
+    step = max(1, sub.shape[1] // 400)
+    return find_label_and_card(sub[::step, ::step, :3])
+
+
+def mirror_boxes(boxes):
+    (l0, l1, l2, l3), (c0, c1, c2, c3) = boxes
+    return (1 - l2, l1, 1 - l0, l3), (1 - c2, c1, 1 - c0, c3)
+
+
+def choose_boxes(found, other_side, grader):
+    """Label and card boxes for one side. The label insert often has a dark header band (CGC's black
+    'Certified Guaranty Company' strip, the Beckett logo panel) that the background flood swallows, so the found
+    label is widened to cover the grader's template label. If this side can't be read but the other side was,
+    use the other side's boxes mirrored; the template is the last resort."""
+    tmpl = TEMPLATES.get(grader, TEMPLATES["CGC"])
+    if found:
+        how, (lbox, cbox) = "found", found
+    elif other_side:
+        how, (lbox, cbox) = "mirrored from other side", mirror_boxes(other_side)
+    else:
+        return "template", tmpl
+    tl = tmpl[0]
+    lbox = (min(lbox[0], tl[0]), min(lbox[1], tl[1]), max(lbox[2], tl[2]), max(lbox[3], tl[3]))
+    lbox = (lbox[0], lbox[1], lbox[2], min(lbox[3], cbox[1] - 0.01))  # never into the card
+    return how, (lbox, cbox)
+
+
+BACK_CARD = ""
+BACKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backs")
+
+
+def card_back_file(kind):
+    """backs/<kind>.(png|jpg|jpeg|webp). No vintage Japanese back on file yet: ja-old falls back to ja-modern."""
+    for k in ([kind, "ja-modern"] if kind == "ja-old" else [kind]):
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            f = os.path.join(BACKS, k + ext)
+            if os.path.exists(f):
+                if k != kind:
+                    print(f"[cardbit-slab] back: no {kind} card back on file, using {k}", flush=True)
+                return f
+    raise SystemExit(f"card back image missing: {BACKS}\\{kind}.*")
+
+
+def synth_back(front_path, front_crop, aspect):
+    """No back photo: the front photo mirrored left-right is what the slab looks like from behind (the label is
+    printed on clear plastic, so it reads reversed); the card is then swapped for BACK_CARD."""
+    img = bpy.data.images.load(os.path.abspath(front_path))
+    img.name = "back"
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, ::-1].copy()
+    img.pixels.foreach_set(px.ravel())
+    x0, y0, x1, y1 = front_crop
+    print(f"[cardbit-slab] back: made from the mirrored front with stock card back {os.path.basename(BACK_CARD)}", flush=True)
+    return img, (1 - x1, y0, 1 - x0, y1), aspect
+
+
+def _stock_back(cw, ch):
+    """BACK_CARD resized (nearest) to cw x ch pixels, top-down RGBA."""
+    s = bpy.data.images.load(os.path.abspath(BACK_CARD))
+    sw, sh = s.size
+    sp = np.array(s.pixels[:], dtype=np.float32).reshape(sh, sw, 4)[::-1]
+    ys = (np.arange(ch) * sh / ch).astype(int).clip(0, sh - 1)
+    xs = (np.arange(cw) * sw / cw).astype(int).clip(0, sw - 1)
+    return sp[ys][:, xs]
+
+
+def _card_mask(sh, sw, cbox, pad=0.003):
+    yy, xx = np.mgrid[0:sh, 0:sw]
+    px_, py_ = (xx + 0.5), (yy + 0.5)
+    cx0, cy0, cx1, cy1 = cbox[0] - pad, cbox[1] - pad, cbox[2] + pad, cbox[3] + pad
+    r = 0.05 * (cx1 - cx0) * sw
+    qx = np.clip(px_, cx0 * sw + r, cx1 * sw - r)
+    qy = np.clip(py_, cy0 * sh + r, cy1 * sh - r)
+    inside = (px_ > cx0 * sw) & (px_ < cx1 * sw) & (py_ > cy0 * sh) & (py_ < cy1 * sh)
+    return inside & (((px_ - qx) ** 2 + (py_ - qy) ** 2) <= r * r)
+
+
+def _paste_stock(sub, cbox, card):
+    sh, sw = sub.shape[:2]
+    ys0, ys1 = int(cbox[1] * sh), int(round(cbox[3] * sh))
+    xs0, xs1 = int(cbox[0] * sw), int(round(cbox[2] * sw))
+    stock = _stock_back(xs1 - xs0, ys1 - ys0)
+    region = card[ys0:ys1, xs0:xs1]
+    sub[ys0:ys1, xs0:xs1, :3][region] = stock[:, :, :3][region]
+
+
+# frosted holders (PSA / BGS / other) when the card can't be found: card window as fractions of the trimmed photo
+FROSTED_CARD = (0.10, 0.235, 0.90, 0.905)
+
+
+def stock_back_frosted(img, crop, grader, other_found):
+    """Frosted holder, synthesized back: paste BACK_CARD over the card in the mirrored front photo (full image,
+    so the insert/label keep the mirrored front as on clear holders)."""
+    # the synthesized back is the mirrored front, so the front's card box mirrored is exactly where the card is
+    found = (mirror_boxes(other_found) if other_found else None) or detect_boxes(img, crop)
+    cbox = found[1] if found else FROSTED_CARD
+    print(f"[cardbit-slab] back-cut: {'found' if found else 'template'} card {tuple(round(v, 3) for v in cbox)}", flush=True)
+    w, h = img.size
+    full = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1].copy()
+    x0, y0, x1, y1 = crop
+    ya, yb, xa, xb = int(y0 * h), int(round(y1 * h)), int(x0 * w), int(round(x1 * w))
+    sub = full[ya:yb, xa:xb]
+    _paste_stock(sub, cbox, _card_mask(sub.shape[0], sub.shape[1], cbox))
+    full[ya:yb, xa:xb] = sub
+    img.pixels.foreach_set(full[::-1].ravel())
+    return img
+
+
+def _warp_box(sub, src, dst):
+    """Scale and shift the whole RGBA picture so the box `src` lands exactly on `dst` (fractions x0, y0, x1, y1,
+    top-down). Bilinear; whatever comes from outside the picture is transparent."""
+    sh, sw = sub.shape[:2]
+    yy, xx = np.mgrid[0:sh, 0:sw]
+    fx, fy = (xx + 0.5) / sw, (yy + 0.5) / sh
+    ux = src[0] + (fx - dst[0]) * (src[2] - src[0]) / (dst[2] - dst[0])
+    uy = src[1] + (fy - dst[1]) * (src[3] - src[1]) / (dst[3] - dst[1])
+    x, y = ux * sw - 0.5, uy * sh - 0.5
+    valid = (x >= -0.5) & (x <= sw - 0.5) & (y >= -0.5) & (y <= sh - 0.5)
+    x0 = np.clip(np.floor(x).astype(int), 0, sw - 1); y0 = np.clip(np.floor(y).astype(int), 0, sh - 1)
+    x1 = np.clip(x0 + 1, 0, sw - 1); y1 = np.clip(y0 + 1, 0, sh - 1)
+    ax = np.clip(x - x0, 0, 1)[..., None]; ay = np.clip(y - y0, 0, 1)[..., None]
+    out = (sub[y0, x0] * (1 - ax) * (1 - ay) + sub[y0, x1] * ax * (1 - ay)
+           + sub[y1, x0] * (1 - ax) * ay + sub[y1, x1] * ax * ay)
+    out[~valid, 3] = 0
+    return out.astype(np.float32)
+
+
+def _rounded_card(fx, fy, sw, sh, cbox, pad=0.003):
+    """Card mask: a rounded rectangle (card corners are about 3 mm on a 63 mm card), padded slightly."""
+    cx0, cy0, cx1, cy1 = cbox[0] - pad, cbox[1] - pad, cbox[2] + pad, cbox[3] + pad
+    r = 0.05 * (cx1 - cx0) * sw  # pixels
+    px_, py_ = fx * sw, fy * sh
+    qx = np.clip(px_, cx0 * sw + r, cx1 * sw - r)
+    qy = np.clip(py_, cy0 * sh + r, cy1 * sh - r)
+    inside = (px_ > cx0 * sw) & (px_ < cx1 * sw) & (py_ > cy0 * sh) & (py_ < cy1 * sh)
+    return inside & (((px_ - qx) ** 2 + (py_ - qy) ** 2) <= r * r), inside
+
+
+def _well(rgb, alpha, fx, fy, sw, sh, cbox, lab, width=0.03, depth=0.65):
+    """Soft dark shadow just outside the card (about 2 mm, strongest at the card edge, fading to nothing): the card
+    reads as sitting down in the holder's recess instead of floating on the face. width is a fraction of the card
+    width; depth is the peak opacity of the shadow. Leaves the card and the label alone."""
+    cx0, cy0, cx1, cy1 = cbox
+    r = 0.05 * (cx1 - cx0) * sw
+    px_, py_ = fx * sw, fy * sh
+    qx = np.clip(px_, cx0 * sw + r, cx1 * sw - r)
+    qy = np.clip(py_, cy0 * sh + r, cy1 * sh - r)
+    d = np.sqrt((px_ - qx) ** 2 + (py_ - qy) ** 2) - r  # pixels outside the rounded card (negative inside)
+    w = width * (cx1 - cx0) * sw
+    sh_a = np.clip(1 - d / w, 0, 1) ** 2 * depth
+    sh_a[(d <= 0) | lab] = 0
+    rgb = np.where(sh_a[..., None] > alpha[..., None], rgb * 0.15, rgb)  # shadow colour: near black, a hint of the scan
+    return rgb, np.maximum(alpha, sh_a)
+
+
+def cut_out(img, crop, grader, name, boxes, target_cbox=None):
+    """Make an RGBA copy of the trimmed photo: the card (and label, except TAG's see-through label) opaque, the
+    holder's own moulded detail from the scan (inner rails, label window, embossed logo) kept faintly, and the plain
+    scanner background transparent.
+
+    target_cbox (back side): the front card's box mirrored. The back photo is shifted and scaled so its card lands
+    exactly there, and the card is cut with the front card's exact rounded rectangle, so from behind the card back
+    sits in the same window as the front card (and over the modelled card edge) instead of wherever the back photo
+    happened to be cropped."""
+    sub = _sub_photo(img, crop)
+    sh, sw = sub.shape[:2]
+    how, (lbox, cbox) = boxes
+    print(f"[cardbit-slab] {name}: {how} label {tuple(round(v, 3) for v in lbox)} card {tuple(round(v, 3) for v in cbox)}", flush=True)
+    yy, xx = np.mgrid[0:sh, 0:sw]
+    fx, fy = (xx + 0.5) / sw, (yy + 0.5) / sh
+    pad = 0.003
+    lab = (fx > lbox[0] - pad) & (fx < lbox[2] + pad) & (fy > lbox[1] - pad) & (fy < lbox[3] + pad)
+    card, _ = _rounded_card(fx, fy, sw, sh, cbox, pad)
+    if name == "back-cut" and BACK_CARD and target_cbox is None:
+        _paste_stock(sub, cbox, card)
+    # how far each pixel is from the scanner background seen through the plastic
+    side = np.concatenate([sub[int(sh * 0.35):int(sh * 0.85), int(sw * f), :3] for f in (0.055, 0.07, 0.085, 0.915, 0.93, 0.945)])
+    bg = np.median(side, axis=0)
+    dist = np.abs(sub[:, :, :3] - bg).max(axis=2)
+    detail = np.clip((dist - 0.08) / 0.30, 0, 1) * 0.45
+    edge = 0.03  # the outermost rim of the scan is the holder edge, which the model already has
+    detail[(fx < edge) | (fx > 1 - edge) | (fy < edge * 0.6) | (fy > 1 - edge * 0.6)] = 0
+    if grader == "TAG":
+        # TAG's label area is clear plastic printed in white: keep the printing, let the background show through
+        label_a = np.where(lab, np.clip((dist - 0.10) / 0.25, 0, 1), 0)
+    else:
+        label_a = lab.astype(np.float32)
+    if LOOKS[LIGHT].get("well") and target_cbox is None:
+        sub[:, :, :3], detail = _well(sub[:, :, :3], detail, fx, fy, sw, sh, cbox, lab)
+    a = np.maximum.reduce([card.astype(np.float32), label_a, detail])
+    a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5  # soften the cut
+    sub[:, :, 3] = a
+    if target_cbox is not None:
+        sub = _warp_box(sub, cbox, target_cbox)
+        print(f"[cardbit-slab] {name}: card moved {tuple(round(v, 3) for v in cbox)} -> {tuple(round(v, 3) for v in target_cbox)} "
+              "(front card mirrored)", flush=True)
+        cbox = target_cbox
+        card, box = _rounded_card(fx, fy, sw, sh, cbox, pad)
+        if name == "back-cut" and BACK_CARD:
+            _paste_stock(sub, cbox, card)
+        a = sub[:, :, 3]
+        a = np.where(card, 1.0, np.where(box, 0.0, a))  # exactly the front card's rounded outline
+        if LOOKS[LIGHT].get("well"):
+            lab_t = np.zeros_like(card)
+            sub[:, :, :3], a = _well(sub[:, :, :3], a, fx, fy, sw, sh, cbox, lab_t)
+        a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
+        sub[:, :, 3] = a
+    out = bpy.data.images.new(name, sw, sh, alpha=True)
+    out.colorspace_settings.name = img.colorspace_settings.name
+    out.pixels.foreach_set(sub[::-1].ravel())
+    out.pack()
+    return out, cbox
+
+
+def slab_size(grader, photo_aspect):
+    W, H, T, R = SLAB_PROFILES.get((grader or "").upper(), SLAB_PROFILES["OTHER"])
+    if (grader or "").upper() in CLEAR_HOLDERS | {"BGS"}:
+        return W, H, T, R  # measured holder sizes; a slightly skewed photo is stretched to fit, never the holder
+    # Trust the holder size, unless the photo is clearly a different shape (an unusual holder): then follow the photo
+    # so the picture isn't stretched.
+    if abs(photo_aspect / (W / H) - 1) > 0.06:
+        W = H * photo_aspect
+    return W, H, T, R
+
+
+def build_slab(front, back, grader="PSA"):
     f_img, f_crop, f_aspect = front
     b_img, b_crop, _ = back
-    H = 0.1365  # PSA slab is about 136.5 mm tall; width follows the photo
-    W = H * f_aspect
-    T = 0.0075
+    grader = (grader or "PSA").upper()
+    W, H, T, R = slab_size(grader, f_aspect)
+    clear = grader in CLEAR_HOLDERS
+    print(f"[cardbit-slab] holder {grader}: {W * 1000:.1f} x {H * 1000:.1f} x {T * 1000:.1f} mm, {'clear' if clear else 'frosted'}", flush=True)
     root = bpy.data.objects.new("Slab", None)
     bpy.context.scene.collection.objects.link(root)
+    acr = acrylic_material()
 
-    # acrylic shell (rounded block)
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    shell = bpy.context.active_object
-    shell.name = "SlabShell"
-    shell.scale = (W, T, H)
-    bpy.ops.object.transform_apply(scale=True)
-    bev = shell.modifiers.new("bevel", "BEVEL"); bev.width = 0.0032; bev.segments = 6; bev.limit_method = "NONE"
-    shell.data.materials.append(acrylic_material())
+    # The holder's side, as real slabs (and Courtyard's renders) show it: a full-size centre frame with the front
+    # and back face plates stepped in slightly, and a fine weld groove round the middle. Seen edge-on that gives the
+    # several bright parallel lines of a real holder instead of one flat rounded block.
+    profile, photo_in, photo_depth = side_profile(grader, T)
+    shell = loft("SlabShell", [(rrect(W - 2 * i, H - 2 * i, max(R - i, 0.0003)), yy) for i, yy in profile], acr)
     shell.visible_shadow = False  # let light reach the photos inside the acrylic
-    bpy.ops.object.shade_smooth()
+    bev = shell.modifiers.new("bevel", "BEVEL")
+    bev.width = 0.00018; bev.segments = 2; bev.limit_method = "ANGLE"; bev.angle_limit = math.radians(40)
+    bev.harden_normals = True
     shell.parent = root
 
-    # photos just inside the faces
-    inset = T * 0.5 - 0.0009
-    fm = photo_material("Slab Front Photo", f_img, f_crop, flip_x=False)
-    bm = photo_material("Slab Back Photo", b_img, b_crop, flip_x=False)
-    fp = add_plane("SlabFront", W - 0.0012, H - 0.0012, (0, -inset, 0), (math.radians(90), 0, 0), fm)
-    bp = add_plane("SlabBack", W - 0.0012, H - 0.0012, (0, inset, 0), (math.radians(90), 0, math.radians(180)), bm)
+    # Inside: a frosted inner frame round the card and label well, set in from the outer edge. Seen edge-on
+    # through the clear side it gives the layered rim real slabs show; from the front the photos cover it.
+    inner = prism("SlabInnerFrame", rrect(W - 0.0042, H - 0.0042, max(R - 0.0021, 0.0006)), -T * 0.30, T * 0.30,
+                  edge_material(), caps=False)
+    inner.parent = root
+    # a thin bright step line on each half, where the face plate meets the side wall
+    for nm, y in (("SlabStepFront", -T * 0.30), ("SlabStepBack", T * 0.30)):
+        s = prism(nm, rrect(W - 0.0042, H - 0.0042, max(R - 0.0021, 0.0006)), y - 0.00012, y + 0.00012,
+                  step_material(), caps=False)
+        s.parent = root
+
+    if clear:
+        # Clear holder: only the label and the card come from the scan (the rest of the photo is transparent), and
+        # they sit in the middle of the holder, so the modelled acrylic shows the scene through it.
+        f_found, b_found = detect_boxes(f_img, f_crop), detect_boxes(b_img, b_crop)
+        f_cut, f_card = cut_out(f_img, f_crop, grader, "front-cut", choose_boxes(f_found, b_found, grader))
+        # the back card goes exactly where the front card is, seen from behind (mirrored box), so the two sides line
+        # up in the holder window and with the modelled card edge
+        b_cut, _ = cut_out(b_img, b_crop, grader, "back-cut", choose_boxes(b_found, f_found, grader),
+                           target_cbox=mirror_boxes(((0, 0, 0, 0), f_card))[1])
+        fm = photo_material("Slab Front Photo", f_cut, (0.0, 0.0, 1.0, 1.0), flip_x=False)
+        bm = photo_material("Slab Back Photo", b_cut, (0.0, 0.0, 1.0, 1.0), flip_x=False)
+        gap = 0.00035
+        outline = rrect(W, H, R)  # UVs span the whole trimmed photo; the cut-out alpha does the shaping
+        fp = photo_plane("SlabFront", outline, W, H, -gap, fm, back=False)
+        bp = photo_plane("SlabBack", outline, W, H, gap, bm, back=True)
+        # the card's own edge, so it has a little thickness edge-on
+        cx0, cy0, cx1, cy1 = f_card
+        cw, chh = (cx1 - cx0) * W * 0.995, (cy1 - cy0) * H * 0.995
+        cxm, czm = ((cx0 + cx1) / 2 - 0.5) * W, (0.5 - (cy0 + cy1) / 2) * H
+        cm, n, l = mat("Card Edge")
+        b = principled(n); b.inputs["Base Color"].default_value = (0.75, 0.75, 0.72, 1); b.inputs["Roughness"].default_value = 0.6
+        core = prism("CardEdge", rrect(cw, chh, 0.05 * cw), -gap * 0.8, gap * 0.8, cm, caps=True)
+        core.location = (cxm, 0, czm)
+        core.parent = root
+    else:
+        # PSA (frosted insert): the whole photo, just inside the faces, cut to the holder's rounded outline so no
+        # square photo corners stick out
+        inset = T * 0.5 - photo_depth
+        if BACK_CARD:
+            b_img = stock_back_frosted(b_img, b_crop, grader, detect_boxes(f_img, f_crop))
+        fm = photo_material("Slab Front Photo", f_img, f_crop, flip_x=False)
+        bm = photo_material("Slab Back Photo", b_img, b_crop, flip_x=False)
+        pw, ph = W - 2 * photo_in, H - 2 * photo_in
+        outline = rrect(pw, ph, max(R - photo_in, 0.0003))
+        fp = photo_plane("SlabFront", outline, pw, ph, -inset, fm, back=False)
+        bp = photo_plane("SlabBack", outline, pw, ph, inset, bm, back=True)
     for p in (fp, bp):
         p.parent = root
-
-    # frosted inner rim so the slab has real thickness edge-on
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    rim = bpy.context.active_object
-    rim.name = "SlabRim"
-    rim.scale = (W - 0.0016, T - 0.0024, H - 0.0016)
-    bpy.ops.object.transform_apply(scale=True)
-    # remove front/back faces: keep only the sides
-    import bmesh
-    bm_ = bmesh.new(); bm_.from_mesh(rim.data)
-    for face in list(bm_.faces):
-        if abs(face.normal.y) > 0.9:
-            bm_.faces.remove(face)
-    bm_.to_mesh(rim.data); bm_.free()
-    rim.data.materials.append(edge_material())
-    rim.parent = root
     return root, W, H
+
+
+def side_profile(grader, T):
+    """Cross-section of the holder's side, front to back, as (inset from the outer outline, y) pairs, plus where
+    the photos sit (inset, depth below the face).
+
+    PSA / CGC / SGC / BGS (from Courtyard's PSA and CGC renders): a full-size centre frame, front and back face
+    plates stepped in slightly, a fine weld groove round the middle.
+    TAG (TAG's own description and slab-stand makers' measurements): radiused ergonomic edges and a raised lip
+    round the perimeter, so the outer band is thicker than the flat centre.
+    """
+    g = (grader or "").upper()
+    if g == "TAG":
+        lip_w, recess, edge_r = 0.0030, 0.00035, 0.0011
+        front = [(lip_w, -T / 2 + recess), (lip_w - 0.0003, -T / 2)]
+        # rounded outer edge: quarter circle from the lip top down onto the side wall
+        for k in range(7):
+            a = math.radians(90 * k / 6)
+            front.append((edge_r - edge_r * math.sin(a), -T / 2 + edge_r - edge_r * math.cos(a)))
+        front.append((0.0, -0.00015)); front.append((0.00018, -0.00015))  # weld line
+        back = [(i, -y) for i, y in reversed(front)]
+        return front + back, edge_r + 0.0001, recess + 0.0007
+    step_in, plate = 0.00055, T * 0.22
+    groove_in, groove_w = 0.00022, 0.00030
+    profile = [
+        (step_in, -T / 2), (step_in, -T / 2 + plate), (0.0, -T / 2 + plate),
+        (0.0, -groove_w / 2), (groove_in, -groove_w / 2), (groove_in, groove_w / 2), (0.0, groove_w / 2),
+        (0.0, T / 2 - plate), (step_in, T / 2 - plate), (step_in, T / 2),
+    ]
+    return profile, step_in + 0.0001, 0.0009
+
+
+def rrect(W, H, r, seg=14):
+    """Rounded-rectangle outline in the XZ plane (counter-clockwise seen from -Y)."""
+    pts = []
+    for cx, cz, a0 in ((W / 2 - r, H / 2 - r, 0), (-W / 2 + r, H / 2 - r, 90), (-W / 2 + r, -H / 2 + r, 180), (W / 2 - r, -H / 2 + r, 270)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+def _new_obj(name, me):
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def prism(name, outline, y0, y1, material, caps=True):
+    """Extrude an XZ outline between y0 and y1. Sides smooth-shaded, caps flat."""
+    import bmesh
+    bm_ = bmesh.new()
+    a = [bm_.verts.new((x, y0, z)) for x, z in outline]
+    b = [bm_.verts.new((x, y1, z)) for x, z in outline]
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        f = bm_.faces.new((a[i], a[j], b[j], b[i]))
+        f.smooth = True
+    if caps:
+        bm_.faces.new(list(reversed(a))).smooth = False
+        bm_.faces.new(b).smooth = False
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
+
+
+def loft(name, rings, material):
+    """Closed solid through a list of (outline, y) rings with the same vertex count; flat end caps."""
+    import bmesh
+    bm_ = bmesh.new()
+    vr = [[bm_.verts.new((x, y, z)) for x, z in outline] for outline, y in rings]
+    n = len(vr[0])
+    for a, b in zip(vr, vr[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm_.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+    bm_.faces.new(list(reversed(vr[0]))).smooth = False
+    bm_.faces.new(vr[-1]).smooth = False
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
+
+
+def photo_plane(name, outline, W, H, y, material, back):
+    """Flat photo cut to the holder outline; UVs span the outline's bounding box (the trimmed photo)."""
+    import bmesh
+    bm_ = bmesh.new()
+    vs = [bm_.verts.new((x, y, z)) for x, z in outline]
+    f = bm_.faces.new(vs if not back else list(reversed(vs)))
+    f.normal_update()
+    want = 1.0 if back else -1.0
+    if f.normal.y * want < 0:
+        f.normal_flip()
+    uv = bm_.loops.layers.uv.new("UVMap")
+    for loop in f.loops:
+        x, _, z = loop.vert.co
+        u = 0.5 - x / W if back else 0.5 + x / W
+        loop[uv].uv = (u, 0.5 + z / H)
+    me = bpy.data.meshes.new(name)
+    bm_.to_mesh(me); bm_.free()
+    me.materials.append(material)
+    return _new_obj(name, me)
 
 
 def build_world_and_stage(H):
@@ -320,13 +849,13 @@ def build_world_and_stage(H):
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (*BG_DEEP, 1)
+    bg.inputs["Color"].default_value = (*BACKDROP, 1)
     bg.inputs["Strength"].default_value = 1.0
 
-    floor = add_plane("Floor", 3, 3, (0, 0, 0), (0, 0, 0), floor_material())
-    build_platform()
-    wall = add_plane("Nebula", 3.2, 1.6, (0, 0.9, 0.6), (math.radians(90), 0, 0), backdrop_material())
-    wall.visible_shadow = False
+    # Free floating (Trevor, Dec 9): no floor, pedestal, glow ring or backdrop, like Poke-Collect's site renders.
+    # The world colour above still lights the acrylic and gives its reflections, but film_transparent hides it from
+    # the camera, so the slab sits on whatever page background cardbit.com shows.
+    floor = None
 
     # studio lights: soft key, cool fill, two cyan rims, top softbox
     def area(name, loc, size, energy, color, target=(0, 0, H * 0.62)):
@@ -340,16 +869,128 @@ def build_world_and_stage(H):
         L.rotation_euler = vec_to_euler(d)
         return L
 
-    area("Key", (-0.32, -0.42, 0.42), 0.35, 4, (1.0, 0.98, 0.96))
-    area("Fill", (0.42, -0.32, 0.18), 0.4, 1.5, (0.85, 0.92, 1.0))
-    area("RimL", (-0.30, 0.25, 0.20), 0.08, 5, CYAN)
-    area("RimR", (0.30, 0.25, 0.20), 0.08, 4, (0.25, 0.35, 1.0))
-    area("Top", (0, -0.05, 0.55), 0.5, 1.5, (1, 1, 1))
-    # a tall thin strip whose reflection sweeps across the acrylic as the slab turns
-    strip = area("Strip", (0.22, -0.36, 0.12), 0.5, 5, (1, 1, 1))
-    strip.data.shape = "RECTANGLE"; strip.data.size = 0.03; strip.data.size_y = 0.6
-    strip.visible_camera = False
+    if LIGHT == "studio":
+        area("Key", (-0.32, -0.42, 0.42), 0.35, 4, (1.0, 0.98, 0.96))
+        area("Fill", (0.42, -0.32, 0.18), 0.4, 1.5, (0.85, 0.92, 1.0))
+        area("RimL", (-0.30, 0.25, 0.20), 0.08, 5, CYAN)
+        area("RimR", (0.30, 0.25, 0.20), 0.08, 4, (0.25, 0.35, 1.0))
+        area("Top", (0, -0.05, 0.55), 0.5, 1.5, (1, 1, 1))
+        # a tall thin strip whose reflection sweeps across the acrylic as the slab turns
+        strip = area("Strip", (0.22, -0.36, 0.12), 0.5, 5, (1, 1, 1))
+        strip.data.shape = "RECTANGLE"; strip.data.size = 0.03; strip.data.size_y = 0.6
+        strip.visible_camera = False
+        return floor
+
+    soft_world(world, LOOKS[LIGHT]["world"])
+
+    def disk(name, loc, size, energy, color, glossy=True, size_y=None):
+        L = area(name, loc, size, energy, color)
+        L.data.shape = "ELLIPSE" if size_y else "DISK"
+        if size_y:
+            L.data.size_y = size_y
+        L.visible_camera = False
+        L.visible_glossy = glossy
+        return L
+
+    if LIGHT == "soft":
+        # same rig as studio, every light 3.5x larger and round (soft falloff, no hard-edged reflections); the thin
+        # streak light becomes a broad soft panel
+        disk("Key", (-0.32, -0.42, 0.42), 1.2, 4.4, (1.0, 0.98, 0.96))
+        disk("Fill", (0.42, -0.32, 0.18), 1.4, 1.6, (0.85, 0.92, 1.0))
+        # rims 3x larger, dimmer, and kept out of the glossy reflections: a big rim mirrored in the face washes the
+        # whole card cyan as it turns. They still light the edges through the acrylic (the cyan edge look).
+        disk("RimL", (-0.30, 0.25, 0.20), 0.25, 3.0, CYAN, glossy=False)
+        disk("RimR", (0.30, 0.25, 0.20), 0.25, 2.4, (0.25, 0.35, 1.0), glossy=False)
+        disk("Top", (0, -0.05, 0.55), 1.5, 1.4, (1, 1, 1))
+        disk("Sheen", (0.22, -0.36, 0.12), 0.35, 0.5, (1, 1, 1), size_y=0.9)  # dim: brighter washed out the card
+    else:
+        # softer / matte: four very large lights (no top light, no sheen panel); the world gradient does the rest.
+        # matte keeps key and fill out of the reflections entirely, so the acrylic shows almost no light shapes.
+        g = LIGHT == "softer"
+        if LIGHT == "clear":
+            sheen_panel(H)
+        disk("Key", (-0.34, -0.44, 0.44), 1.8, 5.2, (1.0, 0.98, 0.96), glossy=g)
+        disk("Fill", (0.46, -0.34, 0.22), 2.0, 2.2, (0.85, 0.92, 1.0), glossy=g)
+        rim = 1.5 if LIGHT == "clear" else 1.0  # clear acrylic scatters less rim light into the edges than matte
+        disk("RimL", (-0.30, 0.25, 0.20), 0.35, 3.2 * rim, CYAN, glossy=False)
+        disk("RimR", (0.30, 0.25, 0.20), 0.35, 2.6 * rim, (0.25, 0.35, 1.0), glossy=False)
     return floor
+
+
+def sheen_panel(H):
+    """A big panel behind the camera that only shows up as a reflection on the acrylic (camera, diffuse, shadow and
+    transmission rays ignore it). Its glow fades smoothly from the middle to nothing at the rim, so the reflection is
+    a soft blob of light that slides across the face as the slab turns: the plastic in front of the card becomes
+    visible, and the card reads as sealed inside it. A light or a hard-edged panel would make a line or a rectangle."""
+    m, n, l = mat("Cardbit Sheen Panel")
+    out = n.get("Material Output")
+    for nd in list(n):
+        if nd.type == "BSDF_PRINCIPLED":
+            n.remove(nd)
+    coord = n.new("ShaderNodeTexCoord")
+    mp = n.new("ShaderNodeMapping")
+    mp.inputs["Location"].default_value = (-1, -1, 0); mp.inputs["Scale"].default_value = (2, 2, 1)
+    l.new(coord.outputs["Generated"], mp.inputs["Vector"])
+    grad = n.new("ShaderNodeTexGradient"); grad.gradient_type = "QUADRATIC_SPHERE"
+    l.new(mp.outputs["Vector"], grad.inputs["Vector"])
+    soft = n.new("ShaderNodeMath"); soft.operation = "POWER"; soft.inputs[1].default_value = 1.6
+    l.new(grad.outputs["Fac"], soft.inputs[0])
+    k = n.new("ShaderNodeMath"); k.operation = "MULTIPLY"
+    k.inputs[1].default_value = float(os.environ.get("CARDBIT_SHEEN", "18.0"))
+    l.new(soft.outputs[0], k.inputs[0])
+    em = n.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (0.80, 0.93, 1.0, 1)
+    l.new(k.outputs[0], em.inputs["Strength"])
+    l.new(em.outputs["Emission"], out.inputs["Surface"])
+    # two tall soft panels 40 degrees either side of the camera: nothing in the head-on view (the poster stays
+    # clean), and as the slab turns 10-35 degrees either way the glow slides across the face plate
+    for side in (-1, 1):
+        a = math.radians(40)
+        loc = (side * 0.8 * math.sin(a), -0.8 * math.cos(a), H * 0.5 + 0.12)
+        p = add_plane("SheenPanel", 0.75, 1.3, loc, (0, 0, 0), m)
+        p.rotation_euler = vec_to_euler((-loc[0], -loc[1], H * 0.62 - loc[2]))
+        for attr in ("visible_camera", "visible_diffuse", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+            setattr(p, attr, False)
+    return p
+
+
+# world gradient colours (linear): navy below like the opening stage (#0a1530), teal above like the vault (#0b1215
+# lifted so it reads in a reflection), with a soft cyan-teal glow high on one side
+WORLD_LOW = (0.006, 0.014, 0.055)
+WORLD_MID = (0.012, 0.040, 0.055)
+WORLD_HIGH = (0.040, 0.120, 0.140)
+
+
+def soft_world(world, strength):
+    """Dim smooth teal/blue gradient. film_transparent hides it from the camera; it only shows in reflections."""
+    n, l = world.node_tree.nodes, world.node_tree.links
+    bg = n["Background"]
+    coord = n.new("ShaderNodeTexCoord")
+    sep = n.new("ShaderNodeSeparateXYZ")
+    l.new(coord.outputs["Generated"], sep.inputs["Vector"])
+    # vertical: Z of the view direction
+    vz = n.new("ShaderNodeMapRange"); vz.interpolation_type = "SMOOTHERSTEP"
+    vz.inputs["From Min"].default_value = -0.5; vz.inputs["From Max"].default_value = 0.9
+    l.new(sep.outputs["Z"], vz.inputs["Value"])
+    ramp = n.new("ShaderNodeValToRGB")
+    ramp.color_ramp.interpolation = "EASE"
+    ramp.color_ramp.elements[0].position = 0.0; ramp.color_ramp.elements[0].color = (*WORLD_LOW, 1)
+    e = ramp.color_ramp.elements.new(0.5); e.color = (*WORLD_MID, 1)
+    ramp.color_ramp.elements[-1].position = 1.0; ramp.color_ramp.elements[-1].color = (*WORLD_HIGH, 1)
+    l.new(vz.outputs["Result"], ramp.inputs["Fac"])
+    # horizontal: a little brighter towards camera-left, so reflections drift gently as the slab turns
+    hx = n.new("ShaderNodeMapRange"); hx.interpolation_type = "SMOOTHERSTEP"
+    hx.inputs["From Min"].default_value = 1.0; hx.inputs["From Max"].default_value = -1.0
+    hx.inputs["To Min"].default_value = 0.55; hx.inputs["To Max"].default_value = 1.25
+    l.new(sep.outputs["X"], hx.inputs["Value"])
+    mul = n.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    l.new(ramp.outputs["Color"], mul.inputs["A"])
+    comb = n.new("ShaderNodeCombineColor")
+    for k in range(3):
+        l.new(hx.outputs["Result"], comb.inputs[k])
+    l.new(comb.outputs["Color"], mul.inputs["B"])
+    l.new(mul.outputs["Result"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
 
 
 def vec_to_euler(d):
@@ -357,18 +998,23 @@ def vec_to_euler(d):
     return Vector(d).to_track_quat("-Z", "Y").to_euler()
 
 
-def setup_camera(H, size):
+def setup_camera(H, size, zoom=1.0):
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.lens = 85
-    cam_data.dof.use_dof = True
-    cam_data.dof.aperture_fstop = 4.0
+    # no depth of field: a shallow focus plane blurred the slab's sides every time it turned
+    cam_data.dof.use_dof = False
     cam = bpy.data.objects.new("Cam", cam_data)
     scene.collection.objects.link(cam)
-    target = (0, 0, H * 0.5)
-    cam.location = (0, -0.55, H * 1.85)
+    # frame the slab large (about three quarters of the frame height) so label text and edges stay crisp
+    centre_z = H * 0.5 + 0.022
+    # zoomed in, aim a little higher so the top of the slab never leaves the frame as it turns and bobs
+    target = (0, 0, centre_z - H * 0.06 + (H * 0.04 if zoom > 1 else 0.0))
+    # zoom > 1 moves the camera in along the same line (same angle, slab stays slightly above centre), so the slab
+    # fills more of the square frame. 1.0 = live framing (slab about 68% of the frame height).
+    off = (0, -0.46 / zoom, (centre_z + H * 0.42 - target[2]) / zoom)
+    cam.location = (0, off[1], target[2] + off[2])
     cam.rotation_euler = vec_to_euler((target[0] - cam.location[0], target[1] - cam.location[1], target[2] - cam.location[2]))
-    cam_data.dof.focus_distance = math.dist(cam.location, (0, 0, H * 0.6))
     scene.camera = cam
     scene.render.resolution_x = size
     scene.render.resolution_y = size
@@ -400,7 +1046,13 @@ def setup_render(args):
     scene.render.engine = "CYCLES"
     cy = scene.cycles
     cy.samples = args.samples
+    cy.use_adaptive_sampling = True
+    cy.adaptive_threshold = 0.006
     cy.use_denoising = True
+    # tame fireflies on the acrylic edges (the main source of frame-to-frame shimmer)
+    cy.sample_clamp_direct = 12.0
+    cy.sample_clamp_indirect = 2.5
+    scene.render.filter_size = 1.5
     cy.max_bounces = 10
     cy.transmission_bounces = 10
     cy.glossy_bounces = 6
@@ -409,11 +1061,21 @@ def setup_render(args):
     cy.blur_glossy = 1.0
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
-    scene.render.film_transparent = False
+    scene.render.film_transparent = True
+    # clear acrylic shows the page through it instead of the (hidden) world colour
+    cy.film_transparent_glass = True
+    cy.film_transparent_roughness = LOOKS[LIGHT]["ft_rough"]
     device = pick_device(args.device)
     cy.device = "GPU" if device != "CPU" else "CPU"
     if device != "CPU":
-        cy.denoiser = "OPTIX" if device == "OPTIX" else "OPENIMAGEDENOISE"
+        # OpenImageDenoise (on the GPU) is steadier from frame to frame than OptiX's denoiser
+        cy.denoiser = "OPENIMAGEDENOISE"
+        if hasattr(cy, "denoising_use_gpu"):
+            cy.denoising_use_gpu = True
+    cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    cy.denoising_prefilter = "ACCURATE"
+    if hasattr(cy, "denoising_quality"):
+        cy.denoising_quality = "HIGH"
     print(f"[cardbit-slab] device={device}", flush=True)
 
 
@@ -441,63 +1103,128 @@ def pick_device(want):
 
 def main():
     args = parse_args()
+    global LIGHT
+    LIGHT = args.light
+    print(f"[cardbit-slab] light={LIGHT}", flush=True)
     os.makedirs(args.out, exist_ok=True)
     reset()
-    front = load_trimmed(args.front, "front")
-    back = load_trimmed(args.back, "back")
-    root, W, H = build_slab(front, back)
+    W0, H0, _, _ = SLAB_PROFILES.get((args.grader or "").upper(), SLAB_PROFILES["OTHER"])
+    front = load_trimmed(args.front, "front", H0 / W0)
+    if args.card_back:
+        global BACK_CARD
+        BACK_CARD = card_back_file(args.card_back)
+        back = synth_back(args.front, front[1], front[2])
+    else:
+        back = load_trimmed(args.back, "back", H0 / W0)
+    root, W, H = build_slab(front, back, args.grader)
     build_world_and_stage(H)
-    setup_camera(H, args.size)
+    setup_camera(H, args.size, args.zoom)
     frames = int(round(args.seconds * args.fps))
     animate(root, H, frames)
     setup_render(args)
     scene = bpy.context.scene
     scene.render.fps = args.fps
 
+    # Everything renders as RGBA PNG on a transparent background (free-floating slab). ffmpeg then makes the
+    # VP9-with-alpha WebM for browsers that play it, an H.264 MP4 over the site's dark colour for Safari / iPhone,
+    # and JPEG posters over the same colour for sites that only take a JPEG.
+    ffmpeg = find_ffmpeg()
+    im = scene.render.image_settings
+    try:
+        im.media_type = "IMAGE"  # Blender 5+
+    except (AttributeError, TypeError):
+        pass
+    im.file_format = "PNG"
+    im.color_mode = "RGBA"
+    im.color_depth = "8"
+    im.compression = 15
+    out = args.out
+
     # poster (front view, frame 1)
     scene.frame_set(1)
-    scene.render.image_settings.file_format = "JPEG"
-    scene.render.image_settings.quality = 90
-    scene.render.filepath = os.path.join(args.out, "poster.jpg")
+    scene.render.filepath = os.path.join(out, "poster.png")
     bpy.ops.render.render(write_still=True)
     print("[cardbit-slab] poster done", flush=True)
-    # back still (Dec 8 2026): the half-turn frame faces the back exactly (animate(): t = 0.5 -> angle pi)
+    # back view: the half-turn frame (animate() angle is exactly pi at t = 0.5)
     scene.frame_set(frames // 2 + 1)
-    scene.render.filepath = os.path.join(args.out, "poster_back.jpg")
+    scene.render.filepath = os.path.join(out, "poster_back.png")
     bpy.ops.render.render(write_still=True)
-    print("[cardbit-slab] back still done", flush=True)
+    print("[cardbit-slab] back poster done", flush=True)
+    for nm in ("poster", "poster_back"):
+        flatten_jpeg(ffmpeg, os.path.join(out, nm + ".png"), os.path.join(out, nm + ".jpg"), args.size)
     if args.still_only:
         return
     if args.frames:
-        scene.render.image_settings.file_format = "PNG"
         for f in [int(x) for x in args.frames.split(",")]:
             scene.frame_set(f)
-            scene.render.filepath = os.path.join(args.out, f"frame_{f:04d}.png")
+            scene.render.filepath = os.path.join(out, f"frame_{f:04d}.png")
             bpy.ops.render.render(write_still=True)
         return
 
+    fdir = os.path.join(out, "frames")
+    os.makedirs(fdir, exist_ok=True)
     scene.frame_start = 1
     scene.frame_end = frames
-    try:
-        scene.render.image_settings.media_type = "VIDEO"  # Blender 5+
-    except (AttributeError, TypeError):
-        pass
-    scene.render.image_settings.file_format = "FFMPEG"
-    ff = scene.render.ffmpeg
-    ff.format = "MPEG4"
-    ff.codec = "H264"
-    ff.constant_rate_factor = "HIGH"
-    ff.ffmpeg_preset = "GOOD"
-    ff.gopsize = args.fps
-    try:
-        scene.render.image_settings.color_management = "FOLLOW_SCENE"
-    except Exception:
-        pass
-    ff.audio_codec = "NONE"
-    scene.render.filepath = os.path.join(args.out, "turntable.mp4")
-    scene.render.use_file_extension = False
+    scene.render.filepath = os.path.join(fdir, "frame_####")
+    scene.render.use_file_extension = True
     bpy.ops.render.render(animation=True)
+    print("[cardbit-slab] frames done", flush=True)
+    if args.no_video:
+        return
+    seq = os.path.join(fdir, "frame_%04d.png")
+    fps = str(args.fps)
+    run_ffmpeg(ffmpeg, ["-framerate", fps, "-start_number", "1", "-i", seq, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p",
+                        "-b:v", "0", "-crf", "38", "-row-mt", "1", "-auto-alt-ref", "0", "-g", fps,
+                        os.path.join(out, "turntable.webm")])
+    print("[cardbit-slab] webm done", flush=True)
+    run_ffmpeg(ffmpeg, ["-framerate", fps, "-start_number", "1", "-i", seq,
+                        "-f", "lavfi", "-i", f"color=c=0x{SITE_BG_HEX}:s={args.size}x{args.size}:r={fps}",
+                        "-filter_complex", "[1:v][0:v]overlay=shortest=1:format=auto,format=yuv420p",
+                        "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-g", fps, "-movflags", "+faststart",
+                        "-an", os.path.join(out, "turntable.mp4")])
     print("[cardbit-slab] video done", flush=True)
+    # stacked alpha MP4 (plays everywhere, iPhone included): top half the straight colour, bottom half the alpha as
+    # grey; the site recombines them in a canvas/WebGL shader
+    run_ffmpeg(ffmpeg, ["-framerate", fps, "-start_number", "1", "-i", seq, "-filter_complex",
+                        "[0:v]format=rgba,split[c][a];[c]format=rgb24[top];[a]format=rgba,alphaextract,format=rgb24[bot];"
+                        "[top][bot]vstack,format=yuv420p[o]", "-map", "[o]",
+                        "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-g", fps, "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart", "-an", os.path.join(out, "turntable-alpha.mp4")])
+    print("[cardbit-slab] alpha mp4 done", flush=True)
+    if not args.keep_frames:
+        import shutil
+        shutil.rmtree(fdir, ignore_errors=True)
+
+
+# cardbit.com's page colour: the MP4 and JPEG fallbacks (no alpha) are flattened onto it
+SITE_BG_HEX = "050b0d"
+
+
+def find_ffmpeg():
+    """ffmpeg with libvpx-vp9: FFMPEG env var, then PATH, then the winget Gyan full build."""
+    import glob
+    import shutil
+    cands = [os.environ.get("FFMPEG", ""), shutil.which("ffmpeg") or ""]
+    la = os.environ.get("LOCALAPPDATA", "")
+    cands += sorted(glob.glob(os.path.join(la, "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg*", "*", "bin", "ffmpeg.exe")), reverse=True)
+    cands.append(os.path.join(la, "Microsoft", "WinGet", "Links", "ffmpeg.exe"))
+    for c in cands:
+        if c and os.path.exists(c):
+            return c
+    raise SystemExit("ffmpeg not found (set FFMPEG in the environment)")
+
+
+def run_ffmpeg(ffmpeg, args):
+    import subprocess
+    r = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y"] + args, capture_output=True, text=True,
+                       errors="replace", creationflags=0x08000000 if os.name == "nt" else 0)
+    if r.returncode != 0:
+        raise SystemExit(f"ffmpeg failed ({r.returncode}): {r.stderr.strip()[-600:]}")
+
+
+def flatten_jpeg(ffmpeg, png, jpg, size):
+    run_ffmpeg(ffmpeg, ["-i", png, "-f", "lavfi", "-i", f"color=c=0x{SITE_BG_HEX}:s={size}x{size}",
+                        "-filter_complex", "[1:v][0:v]overlay=shortest=1:format=auto", "-frames:v", "1", "-q:v", "2", jpg])
 
 
 if __name__ == "__main__":

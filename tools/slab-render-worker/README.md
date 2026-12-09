@@ -22,3 +22,12 @@ powershell -ExecutionPolicy Bypass -File setup-windows.ps1
 It installs to `%USERPROFILE%\CardbitSlabWorker`, makes a new worker token and copies it to the clipboard (paste it into Railway app-site as `SLAB_RENDER_WORKER_TOKEN`), test-renders a still on the GPU, and registers the "Cardbit Slab Worker" scheduled task (starts at logon, restarts if it stops). Log: `%USERPROFILE%\CardbitSlabWorker\worker.log`.
 
 Quick checks: `venv\Scripts\python render_slab.py --front fixtures\front.jpg --back fixtures\back.jpg --out test --still-only` and `venv\Scripts\python worker.py --once`.
+
+## Cloud GPUs (Dec 9 2026)
+
+`cloud/` runs the same `worker.py` + `render_slab.py` on rented GPUs (Modal) so renders don't need the PC. A one-minute
+schedule claims queued slabs and starts up to 4 GPU containers (L40S); each renders until the queue is empty and shuts
+down, so nothing bills while the queue is empty. The PC worker and cloud GPUs can run side by side (claims use
+SKIP LOCKED). Setup and knobs are at the top of `cloud/modal_app.py`. The token lives only in Modal's secret store
+(`cardbit-slab-worker`). Card backs (`backs/`) stay out of this public repo: deploy from the render PC or set
+`SLAB_BACKS_DIR`. `worker.py` and `render_slab.py` here match the PC's live 2026-12-09f copies (clear look).
