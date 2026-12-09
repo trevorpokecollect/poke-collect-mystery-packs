@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { IntakeRejected, receiveSiteIntake, shelfLabel } from "./stock.server";
-import { DeskError, listStock, moveToSlot, setListing, slabBoxSummary } from "./stock-desk.server";
+import { DeskError, listStock, moveToSlot, regradeSlabs, setListing, slabBoxSummary } from "./stock-desk.server";
 import { SLAB_FIRST_SLOT, slabBoxSlots, slabLabel } from "./slab-shelf";
 import { kindOk, ruleBreak } from "./restock.server";
 
@@ -69,5 +69,20 @@ describe.skipIf(!url)("mystery box intake", () => {
     expect(ruleBreak(cardPack, { ...card, kind: "card" }, 1000)).toBeNull();
     expect(ruleBreak(boxPack, { ...card, kind: "slab", condition: "PSA 10" }, 1000)).toBeNull();
     expect(ruleBreak({ ...boxPack, conditions: ["Near Mint"] }, { ...card, kind: "sealed", condition: "Sealed" }, 1000)).toBeNull();
+  });
+
+  it("regrades a listed TAG 10 to 10 Pristine by cert (Dec 9 2026)", async () => {
+    const t = { title: "Charizard 4/102 TAG 10", condition: "TAG 10", grader: "TAG" };
+    const r = await receiveSiteIntake(db, slab("slab:t1", "T123", t));
+    await receiveSiteIntake(db, slab("slab:t2", "T124", t));
+    const out = await regradeSlabs(db, "staff", [{ grader: "TAG", cert: "T123", grade: "10 Pristine" }, { grader: "TAG", cert: "nope", grade: "10 Pristine" }, { grader: "TAG", cert: "T124", grade: "11" }]);
+    expect(out.changed).toHaveLength(1);
+    expect(out.changed[0]).toMatchObject({ grader: "TAG", cert: "T123", copyId: r.copies[0].id, condition: "TAG 10 Pristine", pooled: false });
+    expect(out.skipped.map((s) => s.error)).toEqual(["Not on cardbit.com.", "Bad grader, cert or grade."]);
+    const c = await db.siteCopy.findFirstOrThrow({ where: { id: r.copies[0].id } });
+    expect(c).toMatchObject({ grade: "10 Pristine", condition: "TAG 10 Pristine", status: "DRAFT" });
+    expect(await db.siteCopyEvent.count({ where: { copyId: c.id, reason: { contains: "TAG 10 Pristine" } } })).toBe(1);
+    // running it again changes nothing
+    expect((await regradeSlabs(db, "staff", [{ grader: "TAG", cert: "T123", grade: "10 Pristine" }])).changed).toHaveLength(0);
   });
 });

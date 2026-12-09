@@ -38,7 +38,7 @@ import { listingGuide } from "../site/core/listing-guide.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
-import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
+import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, regradeSlabs, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
@@ -163,6 +163,22 @@ export async function action({ request }: ActionFunctionArgs) {
         });
         const price = r.switched ? intakePrice(b) : null;
         if (price) await applyBrokerPrice(db, priceKey(r.printingKey, r.condition), price);
+        return Response.json({ ok: true, ...r });
+      }
+      // {intent:"slab-regrade", items:[{grader, cert, grade, priceBits?, buybackBits?}]} corrects listed slabs' grades
+      // (Pristine / Black Label, Dec 9 2026) and sets the new grade's price → {changed, skipped}
+      case "slab-regrade": {
+        const r = await regradeSlabs(db, actor, b.items);
+        const items = Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [];
+        const seen = new Set<string>();
+        for (const ch of r.changed) {
+          const k = priceKey(ch.printingKey, ch.condition);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const it = items.find((x) => String(x?.grader ?? "").toUpperCase() === ch.grader && String(x?.cert ?? "").trim() === ch.cert);
+          const price = it ? intakePrice(it) : null;
+          if (price) await applyBrokerPrice(db, k, price);
+        }
         return Response.json({ ok: true, ...r });
       }
       case "spin-table":

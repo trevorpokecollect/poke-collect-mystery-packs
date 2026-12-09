@@ -565,3 +565,50 @@ export async function listSealedProducts(db: PrismaClient, query: { q?: string }
       .sort((a, b) => a.title.localeCompare(b.title)),
   };
 }
+
+/** Grades a slab can carry: 1 to 10 (halves), Authentic, and the top labels (Trevor 2026-12-09: Pristine and Black Label). */
+export const SLAB_GRADE = /^(10 Pristine|10 Black Label|10|[1-9](\.5)?|Authentic)$/;
+const REGRADE_GRADERS = ["PSA", "BGS", "CGC", "SGC", "TAG"];
+
+/**
+ * Corrects the grade of listed slabs by grader + cert (Trevor 2026-12-09: TAG/CGC Pristine 10s and BGS Black Labels were
+ * listed as plain 10s, so they took the 10's price). Each copy's grade and condition ("TAG 10 Pristine") change, so it
+ * takes that grade's price. A pooled copy leaves its pool first as a published correction (same as Fix on Pools) and
+ * waits in Drafts; Drafts, Active and vaulted copies change in place. Copies on an order or locked for shipping are skipped.
+ */
+export async function regradeSlabs(db: PrismaClient, actor: string, raw: unknown) {
+  const list = Array.isArray(raw) ? raw.slice(0, 200) : [];
+  const changed: { grader: string; cert: string; copyId: string; printingKey: string; condition: string; pooled: boolean }[] = [];
+  const skipped: { grader: string; cert: string; copyId?: string; error: string }[] = [];
+  for (const it of list as Record<string, unknown>[]) {
+    const grader = String(it?.grader ?? "").toUpperCase();
+    const cert = String(it?.cert ?? "").trim().slice(0, 40);
+    const grade = String(it?.grade ?? "").trim();
+    if (!REGRADE_GRADERS.includes(grader) || !cert || !SLAB_GRADE.test(grade)) { skipped.push({ grader, cert, error: "Bad grader, cert or grade." }); continue; }
+    const condition = `${grader} ${grade}`;
+    const copies = await db.siteCopy.findMany({ where: { kind: "slab", grader, certNumber: cert, status: { notIn: ["REMOVED", "SHIPPED"] } } });
+    if (!copies.length) { skipped.push({ grader, cert, error: "Not on cardbit.com." }); continue; }
+    for (const c of copies) {
+      if (c.grade === grade && c.condition === condition) continue;
+      if (c.status === "SHIP_LOCKED" || c.orderId) { skipped.push({ grader, cert, copyId: c.id, error: "On an order or locked for shipping." }); continue; }
+      try {
+        if (c.status === "POOLED" && c.packId) {
+          const r = await fixPooledCopy(db, actor, { copyId: c.id, action: "switch", reason: `grade is ${grade}`, condition });
+          await db.siteCopy.update({ where: { id: c.id }, data: { grade } });
+          changed.push({ grader, cert, copyId: c.id, printingKey: r.printingKey, condition: r.condition, pooled: true });
+        } else {
+          const r = await db.$transaction(async (tx) => {
+            const now = (await tx.siteCopy.findUnique({ where: { id: c.id } }))!;
+            const s = await switchProduct(tx, actor, now, null, condition);
+            await tx.siteCopy.update({ where: { id: c.id }, data: { grade } });
+            return s;
+          });
+          changed.push({ grader, cert, copyId: c.id, printingKey: r.printingKey, condition: r.condition, pooled: false });
+        }
+      } catch (e) {
+        skipped.push({ grader, cert, copyId: c.id, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  }
+  return { changed, skipped };
+}
