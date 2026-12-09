@@ -17,6 +17,7 @@ Needs ffmpeg with libvpx-vp9 (FFMPEG env var, PATH, or the winget Gyan build).
 
 import argparse
 import math
+import json
 import os
 import sys
 
@@ -49,6 +50,9 @@ def parse_args():
                    help="no back photo: build the slab back from the front seen from behind (label mirrored) with this "
                    "standard Pokemon card back (backs/<kind>.*) in place of the card. --back is ignored.")
     p.add_argument("--light", default="studio", choices=sorted(LOOKS), help="lighting look (studio = live look)")
+    p.add_argument("--card-front-scan", default="", help="sharp scan of the card's front alone (TAG's card image): "
+                   "replaces the card in the front photo, so a soft slab photo still renders a crisp card")
+    p.add_argument("--card-back-scan", default="", help="same for the card's back (used on the back photo)")
     p.add_argument("--zoom", type=float, default=1.0, help="camera closer by this factor (1.0 = live framing)")
     p.add_argument("--keep-frames", action="store_true", help="keep the RGBA PNG frames (out/frames)")
     p.add_argument("--no-video", action="store_true", help="render the frames only, no WebM/MP4")
@@ -131,11 +135,17 @@ def photo_material(name, img, crop, flip_x):
     l.new(uv.outputs["UV"], mapping.inputs["Vector"])
     l.new(mapping.outputs["Vector"], tex.inputs["Vector"])
     dim = n.new("ShaderNodeMix"); dim.data_type = "RGBA"; dim.blend_type = "MULTIPLY"
-    dim.inputs["Factor"].default_value = 1.0; dim.inputs["B"].default_value = (0.32, 0.32, 0.32, 1)
-    l.new(tex.outputs["Color"], dim.inputs["A"])
+    look = LOOKS[LIGHT]
+    dv = look.get("diffuse", 0.32)
+    dim.inputs["Factor"].default_value = 1.0; dim.inputs["B"].default_value = (dv, dv, dv, 1)
+    col = tex.outputs["Color"]
+    if look.get("sat", 1.0) != 1.0:
+        hs = n.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = look["sat"]
+        l.new(tex.outputs["Color"], hs.inputs["Color"]); col = hs.outputs["Color"]
+    l.new(col, dim.inputs["A"])
     l.new(dim.outputs["Result"], bsdf.inputs["Base Color"])
-    l.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
-    bsdf.inputs["Emission Strength"].default_value = 0.78
+    l.new(col, bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = look.get("emit", 0.78)
     # clear holders: only the label and card are opaque. Each photo is seen only from its own side, so the back
     # label's printing never shows through (doubled) when looking at the front, and vice versa.
     geo = n.new("ShaderNodeNewGeometry")
@@ -161,7 +171,64 @@ LOOKS = {
     # clear: matte's calm lights, but crisp clear acrylic with one broad dim reflection-only panel drifting over the
     # face, so the card reads as sitting inside the plastic instead of printed on top of it (Trevor, Dec 9)
     "clear": dict(rough=0.03, spec=0.5, world=1.0, ft_rough=0.3, well=True),
+    # bright (Trevor, Dec 9: "The slabs look pretty dull across the board"): clear, but the card shows at its true
+    # colour (emission 0.95 instead of 0.78, less of the dim diffuse), a touch more colour, and the holder's tint is
+    # nearly colourless so it stops greying the card
+    "bright": dict(rough=0.03, spec=0.5, world=1.0, ft_rough=0.3, well=True, emit=0.95, diffuse=0.22, sat=1.08,
+                   tint=(0.95, 0.97, 0.98), well_depth=0.5),
 }
+CARD_SCANS = {"front-cut": "", "back-cut": ""}
+
+# Render check (Trevor, Dec 9 2026: "We need to do a check before slabs go live to make sure the render turns out well";
+# he chose an automatic check): measured on the photos while building, written to out/quality.json, sent with the
+# finished render. A slab with issues waits for staff (Approve / Redo in Card Broker) instead of entering packs.
+QUALITY = {"issues": [], "metrics": {}}
+MIN_SHARP = float(os.environ.get("SLAB_CHECK_MIN_SHARP", "0.0"))  # set from calibration; 0 = sharpness not judged
+
+
+def card_sharpness(rgb, cbox):
+    """How sharp the card in the photo is: the spread of a Laplacian over the card at a fixed 480 px width, relative
+    to the card's own contrast (so dark and bright cards compare). Blurry photos score low. rgb is top-down float."""
+    sh, sw = rgb.shape[:2]
+    y0, y1 = int(cbox[1] * sh), int(cbox[3] * sh)
+    x0, x1 = int(cbox[0] * sw), int(cbox[2] * sw)
+    # inner 80% of the card: skip its edges (always sharp against the holder)
+    dy, dx = (y1 - y0) // 10, (x1 - x0) // 10
+    g = rgb[y0 + dy:y1 - dy, x0 + dx:x1 - dx, :3].mean(axis=2)
+    if g.shape[0] < 40 or g.shape[1] < 40:
+        return None
+    k = max(1, g.shape[1] // 480)
+    if k > 1:
+        h2, w2 = g.shape[0] // k * k, g.shape[1] // k * k
+        g = g[:h2, :w2].reshape(h2 // k, k, w2 // k, k).mean(axis=(1, 3))
+    lap = (-4 * g[1:-1, 1:-1] + g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:])
+    contrast = float(g.std()) or 1.0
+    return round(float(lap.std()) / contrast, 4)
+
+
+def check_side(name, how, rgb, cbox, label_ink=None):
+    side = "front" if name.startswith("front") else "back"
+    m = QUALITY["metrics"]
+    m[side + "Boxes"] = how
+    if how == "template" and side == "front":
+        QUALITY["issues"].append("Couldn't find the card and label in the front photo")
+    sharp = card_sharpness(rgb, cbox)
+    m[side + "Sharpness"] = sharp
+    scanned = bool(CARD_SCANS.get(name))
+    m[side + "CardScan"] = scanned
+    if side == "front" and not scanned and MIN_SHARP and sharp is not None and sharp < MIN_SHARP:
+        QUALITY["issues"].append(f"Front photo looks blurry (sharpness {sharp} under {MIN_SHARP})")
+    if label_ink is not None:
+        m[side + "LabelInk"] = label_ink
+        if side == "front" and label_ink < 0.02:
+            QUALITY["issues"].append("Label printing barely shows")
+
+
+def write_quality(out):
+    QUALITY["ok"] = not QUALITY["issues"]
+    with open(os.path.join(out, "quality.json"), "w") as f:
+        json.dump(QUALITY, f)
+    print(f"[cardbit-slab] check: {'ok' if QUALITY['ok'] else 'NEEDS CHECK: ' + '; '.join(QUALITY['issues'])} {QUALITY['metrics']}", flush=True)
 
 
 def acrylic_material():
@@ -169,7 +236,7 @@ def acrylic_material():
     b = principled(n)
     look = LOOKS[LIGHT]
     # clear but not invisible: a faint cool tint and a touch of haze so the holder reads as solid acrylic
-    b.inputs["Base Color"].default_value = (0.86, 0.91, 0.94, 1)
+    b.inputs["Base Color"].default_value = (*look.get("tint", (0.86, 0.91, 0.94)), 1)
     b.inputs["Roughness"].default_value = look["rough"]
     b.inputs["Specular IOR Level"].default_value = look["spec"]
     b.inputs["IOR"].default_value = 1.49
@@ -523,6 +590,26 @@ def _paste_stock(sub, cbox, card):
     sub[ys0:ys1, xs0:xs1, :3][region] = stock[:, :, :3][region]
 
 
+def _paste_scan(sub, cbox, card, path):
+    """Paste a sharp scan of the card alone (TAG's card image) over the card in the slab photo, resampled by Blender
+    to the card window's size. The scan is the whole card, so it fills the card box; the rounded mask keeps corners."""
+    sh, sw = sub.shape[:2]
+    ys0, ys1 = int(cbox[1] * sh), int(round(cbox[3] * sh))
+    xs0, xs1 = int(cbox[0] * sw), int(round(cbox[2] * sw))
+    cw, ch = xs1 - xs0, ys1 - ys0
+    if cw < 8 or ch < 8:
+        return False
+    s = bpy.data.images.load(os.path.abspath(path))
+    s.colorspace_settings.name = "sRGB"
+    s.scale(cw, ch)
+    sp = np.array(s.pixels[:], dtype=np.float32).reshape(ch, cw, 4)[::-1]
+    region = card[ys0:ys1, xs0:xs1]
+    sub[ys0:ys1, xs0:xs1, :3][region] = sp[:, :, :3][region]
+    bpy.data.images.remove(s)
+    print(f"[cardbit-slab] card scan pasted: {os.path.basename(path)} -> {cw}x{ch}px", flush=True)
+    return True
+
+
 # frosted holders (PSA / BGS / other) when the card can't be found: card window as fractions of the trimmed photo
 FROSTED_CARD = (0.10, 0.235, 0.90, 0.905)
 
@@ -610,8 +697,11 @@ def cut_out(img, crop, grader, name, boxes, target_cbox=None):
     pad = 0.003
     lab = (fx > lbox[0] - pad) & (fx < lbox[2] + pad) & (fy > lbox[1] - pad) & (fy < lbox[3] + pad)
     card, _ = _rounded_card(fx, fy, sw, sh, cbox, pad)
+    photo_rgb = sub[:, :, :3].copy() if name == "front-cut" else None
     if name == "back-cut" and BACK_CARD and target_cbox is None:
         _paste_stock(sub, cbox, card)
+    elif CARD_SCANS.get(name) and target_cbox is None:
+        _paste_scan(sub, cbox, card, CARD_SCANS[name])
     # how far each pixel is from the scanner background seen through the plastic
     side = np.concatenate([sub[int(sh * 0.35):int(sh * 0.85), int(sw * f), :3] for f in (0.055, 0.07, 0.085, 0.915, 0.93, 0.945)])
     bg = np.median(side, axis=0)
@@ -619,13 +709,21 @@ def cut_out(img, crop, grader, name, boxes, target_cbox=None):
     detail = np.clip((dist - 0.08) / 0.30, 0, 1) * 0.45
     edge = 0.03  # the outermost rim of the scan is the holder edge, which the model already has
     detail[(fx < edge) | (fx > 1 - edge) | (fy < edge * 0.6) | (fy > 1 - edge * 0.6)] = 0
-    if grader == "TAG":
-        # TAG's label area is clear plastic printed in white: keep the printing, let the background show through
+    lum = sub[:, :, :3].mean(axis=2)
+    light_label = bool(lab.any()) and float(np.median(lum[lab])) > 0.55
+    if grader == "TAG" and not light_label:
+        # TAG 10's label is a dark plate printed in white: keep the printing, let the background show through
         label_a = np.where(lab, np.clip((dist - 0.10) / 0.25, 0, 1), 0)
     else:
+        # every other label, and TAG's light labels (TAG 9 and under: dark printing on clear plastic, which vanished
+        # on the dark page when keyed out, Trevor Dec 9 2026), stays solid as scanned
         label_a = lab.astype(np.float32)
+        if grader == "TAG":
+            print(f"[cardbit-slab] {name}: light TAG label kept solid", flush=True)
+    if photo_rgb is not None:
+        check_side(name, how, photo_rgb, cbox, float(label_a[lab].mean()) if lab.any() and grader == "TAG" else None)
     if LOOKS[LIGHT].get("well") and target_cbox is None:
-        sub[:, :, :3], detail = _well(sub[:, :, :3], detail, fx, fy, sw, sh, cbox, lab)
+        sub[:, :, :3], detail = _well(sub[:, :, :3], detail, fx, fy, sw, sh, cbox, lab, depth=LOOKS[LIGHT].get("well_depth", 0.65))
     a = np.maximum.reduce([card.astype(np.float32), label_a, detail])
     a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5  # soften the cut
     sub[:, :, 3] = a
@@ -637,11 +735,13 @@ def cut_out(img, crop, grader, name, boxes, target_cbox=None):
         card, box = _rounded_card(fx, fy, sw, sh, cbox, pad)
         if name == "back-cut" and BACK_CARD:
             _paste_stock(sub, cbox, card)
+        elif CARD_SCANS.get(name):
+            _paste_scan(sub, cbox, card, CARD_SCANS[name])
         a = sub[:, :, 3]
         a = np.where(card, 1.0, np.where(box, 0.0, a))  # exactly the front card's rounded outline
         if LOOKS[LIGHT].get("well"):
             lab_t = np.zeros_like(card)
-            sub[:, :, :3], a = _well(sub[:, :, :3], a, fx, fy, sw, sh, cbox, lab_t)
+            sub[:, :, :3], a = _well(sub[:, :, :3], a, fx, fy, sw, sh, cbox, lab_t, depth=LOOKS[LIGHT].get("well_depth", 0.65))
         a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
         sub[:, :, 3] = a
     out = bpy.data.images.new(name, sw, sh, alpha=True)
@@ -725,6 +825,14 @@ def build_slab(front, back, grader="PSA"):
         inset = T * 0.5 - photo_depth
         if BACK_CARD:
             b_img = stock_back_frosted(b_img, b_crop, grader, detect_boxes(f_img, f_crop))
+        f_box = detect_boxes(f_img, f_crop)
+        fw, fh = f_img.size
+        fpx = np.array(f_img.pixels[:], dtype=np.float32).reshape(fh, fw, 4)[::-1]
+        x0, y0, x1, y1 = f_crop
+        check_side("front-cut", "found" if f_box else "template", fpx[int(y0 * fh):int(round(y1 * fh)), int(x0 * fw):int(round(x1 * fw))],
+                   f_box[1] if f_box else FROSTED_CARD)
+        if "Couldn't find the card and label in the front photo" in QUALITY["issues"]:
+            QUALITY["issues"].remove("Couldn't find the card and label in the front photo")  # frosted holders don't need it
         fm = photo_material("Slab Front Photo", f_img, f_crop, flip_x=False)
         bm = photo_material("Slab Back Photo", b_img, b_crop, flip_x=False)
         pw, ph = W - 2 * photo_in, H - 2 * photo_in
@@ -1106,6 +1214,8 @@ def main():
     global LIGHT
     LIGHT = args.light
     print(f"[cardbit-slab] light={LIGHT}", flush=True)
+    CARD_SCANS["front-cut"] = args.card_front_scan if args.card_front_scan and os.path.exists(args.card_front_scan) else ""
+    CARD_SCANS["back-cut"] = args.card_back_scan if args.card_back_scan and os.path.exists(args.card_back_scan) else ""
     os.makedirs(args.out, exist_ok=True)
     reset()
     W0, H0, _, _ = SLAB_PROFILES.get((args.grader or "").upper(), SLAB_PROFILES["OTHER"])
@@ -1117,6 +1227,7 @@ def main():
     else:
         back = load_trimmed(args.back, "back", H0 / W0)
     root, W, H = build_slab(front, back, args.grader)
+    write_quality(args.out)
     build_world_and_stage(H)
     setup_camera(H, args.size, args.zoom)
     frames = int(round(args.seconds * args.fps))
