@@ -3,8 +3,8 @@ allb=Image.open('/tmp/prod/b-all.png').convert('RGBA'); fr=Image.open('/tmp/prod
 W,H=allb.size
 L,R=180,1300          # inside of the box front, px
 rim=1500              # front rim height around the middle
-PH=860
-order=[('jp30',-600),('mde',-600),('lor',-690),('dre',-690),('dri',-750)]  # drawn back to front
+PH=760
+order=[('jp30',-PH-230),('mde',-PH-230),('lor',-PH-290),('dre',-PH-290),('dri',-PH-330)]  # drawn back to front
 xs={'jp30':0,'lor':1,'dri':2,'dre':3,'mde':4}
 packs=Image.new('RGBA',(W,H),(0,0,0,0))
 shadow=Image.new('RGBA',(W,H),(0,0,0,0))
@@ -17,7 +17,7 @@ step=(R-L-pw)/4
 for n,top in order:
     im=ims[n]; i=xs[n]
     ang=[13,6.5,0,-6.5,-13][i]
-    cx=L+pw/2+step*i + (i-2)*42
+    cx=L+pw/2+step*i + (i-2)*30
     im=im.rotate(ang,resample=Image.BICUBIC,expand=True)
     x=round(cx-im.width/2); y=rim+top-(im.height-PH)//2
     # soft drop shadow on the pack behind
@@ -26,8 +26,11 @@ for n,top in order:
     layer=layer.filter(ImageFilter.GaussianBlur(14))
     packs=Image.alpha_composite(packs,layer)
     packs.alpha_composite(im,(x,y))
-out=Image.alpha_composite(allb,packs)
-out=Image.alpha_composite(out,fr)
+shaft=Image.new('L',(W,H),0); d=ImageDraw.Draw(shaft); d.polygon([(L+40,rim-20),(R-40,rim-20),(R+120,rim-PH-260),(L-120,rim-PH-260)],fill=95)
+shaft=shaft.filter(ImageFilter.GaussianBlur(70))
+sl=Image.new('RGBA',(W,H),(150,245,255,0)); sl.putalpha(shaft)
+out=Image.alpha_composite(allb,sl)
+out=Image.alpha_composite(out,packs)
 # glow
 a=out.split()[3]
 def glow(rad,op,col=(69,227,236)):
