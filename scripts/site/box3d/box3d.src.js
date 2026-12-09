@@ -91,9 +91,9 @@ function haloTex() {
 // Builds the sealed digital cube: each face is a grid of tiles (so light can break through the seams and the cube can
 // burst apart), a bright core inside that only shows through the seams, and glowing edges.
 const N = 6; // tiles per face edge
-async function buildBox({ lockupUrl, emblemUrl, res = 1024 }) {
+async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 }) {
   try { await document.fonts?.load?.('800 100px Outfit'); } catch {}
-  const [lockup, emblem] = await Promise.all([loadImg(lockupUrl), loadImg(emblemUrl)]);
+  const [lockup, emblem, frontImg, sideImg] = await Promise.all([loadImg(lockupUrl), loadImg(emblemUrl), loadImg(frontUrl), loadImg(sideUrl)]);
   let emb = emblem;
   if (lockup && !emblem) { // the emblem is the left part of the lockup (up to the first fully clear column)
     const c = cnv(lockup.width, lockup.height), g = c.getContext('2d'); g.drawImage(lockup, 0, 0);
@@ -102,19 +102,28 @@ async function buildBox({ lockupUrl, emblemUrl, res = 1024 }) {
       if (cut) { const e = cnv(cut, c.height); e.getContext('2d').drawImage(lockup, 0, 0); emb = e; } } catch {}
   }
   // self-lit a little (emissive = the face art) so the box stays bright on the dark stage, with a foil sheen
-  const mat = map => new MeshPhysicalMaterial({ map, emissiveMap: map, emissive: new Color(0xffffff), emissiveIntensity: .3, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .08, iridescence: .45, iridescenceIOR: 1.4, side: DoubleSide });
-  const edgeMat = new MeshBasicMaterial({ color: new Color('#3fe6f2'), toneMapped: false, transparent: true });
+  const mat = map => new MeshPhysicalMaterial({ map, emissiveMap: map, emissive: new Color(0xffffff), emissiveIntensity: .55, roughness: .35, metalness: .1, clearcoat: 1, clearcoatRoughness: .06, side: DoubleSide });
+  const edgeMat = new MeshBasicMaterial({ color: new Color('#8ff6ff'), toneMapped: false, transparent: true });
   const haloMat = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const halo2 = haloMat.clone(); halo2.opacity = .08;
   const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1 });
   const cube = new Group(), tiles = [], edgeGroup = new Group();
+  // Face art: the designed panels (img/booster-box/face-*.webp, made in ChatGPT in the Booster wrapper's style with
+  // the live lockup pasted in) when they load; otherwise faces drawn here.
+  const art = im => { const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t; };
+  const mirror = im => { const c = cnv(im.naturalWidth || im.width, im.naturalHeight || im.height), g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); return c; };
+  const topArt = im => { const R = Math.min(1024, im.naturalWidth || im.width), c = cnv(R, R), g = c.getContext('2d'); g.drawImage(im, 0, 0, R, R);
+    g.fillStyle = 'rgba(0,10,30,.35)'; g.fillRect(0, 0, R, R);
+    if (emb) { const eh = R * .4, ew = eh * (emb.width / emb.height); g.save(); g.shadowColor = '#45e3ec'; g.shadowBlur = R * .05; g.drawImage(emb, R / 2 - ew / 2, R / 2 - eh / 2, ew, eh); g.restore(); }
+    return c; };
+  const sideA = sideImg && art(sideImg), sideB = sideImg && art(mirror(sideImg));
   const faces = [
-    { map: frontTex(res >= 1024 ? 2048 : res, lockup), n: [0, 0, 1] },
-    { map: sideTex(res, 2, true), n: [1, 0, 0] },
-    { map: sideTex(res / 2, 4, false), n: [-1, 0, 0] },
-    { map: sideTex(res / 2, 5, true), n: [0, 0, -1] },
-    { map: lidTopTex(res, emb), n: [0, 1, 0] },
-    { map: plainTex(9), n: [0, -1, 0] },
+    { map: frontImg ? art(frontImg) : frontTex(res >= 1024 ? 2048 : res, lockup), n: [0, 0, 1] },
+    { map: sideA || sideTex(res, 2, true), n: [1, 0, 0] },
+    { map: sideB || sideTex(res / 2, 4, false), n: [-1, 0, 0] },
+    { map: sideB || sideTex(res / 2, 5, true), n: [0, 0, -1] },
+    { map: sideImg ? art(topArt(sideImg)) : lidTopTex(res, emb), n: [0, 1, 0] },
+    { map: sideA || plainTex(9), n: [0, -1, 0] },
   ];
   const ts = W / N;
   for (const f of faces) {
@@ -184,7 +193,7 @@ async function create(opts = {}) {
   renderer.setClearColor(0x000000, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
   const scene = new Scene();
   const glow = addLights(scene, renderer);
-  const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, res: opts.lite ? 512 : 1024 });
+  const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, frontUrl: opts.frontUrl, sideUrl: opts.sideUrl, res: opts.lite ? 512 : 1024 });
   const root = new Group(); root.add(box.cube); scene.add(root);
   const cam = new PerspectiveCamera(26, 1, .05, 60);
   const halo = haloTex();
