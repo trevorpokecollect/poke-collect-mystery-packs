@@ -158,8 +158,8 @@
     fxLoad().then(([boxSrc, ...packs]) => {
       const fx = document.createElement('span');
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
-      fx.innerHTML = '<i class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></i>' +
-        FX_PACKS.map(([slot]) => '<i class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';background-image:url(' + packs[slot] + ')"></i>').join('');
+      fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' +
+        FX_PACKS.map(([slot]) => '<b class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('');
       const fit = () => { // the picture's drawn area (object-fit: contain) inside the wrapper
         const W = img.clientWidth, H = img.clientHeight, k = Math.min(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
         Object.assign(fx.style, { left: img.offsetLeft + (W - w) / 2 + 'px', top: img.offsetTop + (H - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
@@ -174,18 +174,19 @@
   new MutationObserver(fxScan).observe(document.documentElement, { childList: true, subtree: true });
   fxScan();
   const fxCss = document.createElement('style');
+  // Layers are <b>, not <i>: the storefront's '.cb-shelf-wrapper i' shine (a clipped rectangle with a light sweep on hover)
+  // matched <i> layers and read as a rectangle flash (Trevor, Dec 9 2026).
   // v3 (Trevor, Dec 9 2026: no light, "more of a fan", rarity glow per pack): on hover the fan opens wider around its pivot
-  // and lifts out of the box, each pack's glow brightens. No light layer at all.
+  // and lifts out of the box. Motion only: no light, flash or brightness change (Trevor, Dec 9 2:23 PM).
   const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within)';
   fxCss.textContent =
     '#cardbit-store .cb-shelf-wrapper.has-boxfx{position:relative}' +
     '#cardbit-store .cb-shelf-wrapper.has-boxfx>img{opacity:0}' +
     '.cb-boxfx{position:absolute;pointer-events:none;z-index:1}' +
-    '.cb-boxfx>i{position:absolute;inset:0;background:center/contain no-repeat;transition:transform .55s cubic-bezier(.2,.8,.2,1),filter .4s ease}' +
+    '.cb-boxfx>b{position:absolute;inset:0;display:block;background:center/contain no-repeat;transition:transform .55s cubic-bezier(.2,.8,.2,1)}' +
     '.cb-boxfx-pack{transform-origin:' + FX_PIVOT + ';transition-delay:calc((2 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
-    on + ' .cb-boxfx-pack{transform:translateY(-4.5%) rotate(calc(var(--s) * 5deg));filter:brightness(1.12) saturate(1.1)}' +
-    on + ' .cb-boxfx-box{transform:translateY(-.6%);filter:brightness(1.08)}' +
-    '@media (prefers-reduced-motion:reduce){.cb-boxfx>i{transition:filter .2s}' + on + ' :is(.cb-boxfx-pack,.cb-boxfx-box){transform:none}}';
+    on + ' .cb-boxfx-pack{transform:translateY(-4.5%) rotate(calc(var(--s) * 6deg))}' +
+    '@media (prefers-reduced-motion:reduce){.cb-boxfx>b{transition:none}' + on + ' .cb-boxfx-pack{transform:none}}';
   (document.head || document.documentElement).append(fxCss);
 
   window.CardbitSealed = Object.freeze({ frame, isTall });
