@@ -22,7 +22,7 @@
   const base = window.CardbitOpening;
   if (!base?.mount) return;
   const TAU = Math.PI * 2;
-  const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+  const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
   const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c', Mythic: '#ff2bd6' };
   const GOLD = '#ffd36b', RED = '#ff4d5e', CYAN = '#45e3ec';
   const tierColor = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
@@ -460,11 +460,15 @@
       const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      B?.setSize(W, H, Math.min(dpr, lite ? 1 : 2), place());
+      B?.setSize(W, H, dpr, place()); // full sharpness on phones too: the packs are the point of the scene (Dec 9 2026)
     }
     size();
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
-    fx.motes(W, H, Math.round(W * H / 14000), [CYAN, '#9af7ff', '#ffffff']);
+    // No drifting motes here (Trevor, Dec 9 2026: "random particles in the back").
+    // Opening music (Trevor, Dec 9 2026: "there's no music on the opening"): one of the opening songs plays from the
+    // first frame of the box until the results, with the same Sound setting as every pack opening.
+    const song = (() => { try { return window.CardbitOpeningMusic?.start() || null; } catch { return null; } })();
+    const sfx = song?.sfx || null, sfxDo = f => { try { if (sfx) f(sfx); } catch {} };
 
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
@@ -486,7 +490,7 @@
     }).catch(() => fallback());
     function fallback() {
       if (over || failed || B) return; failed = true; clearTimeout(giveUp);
-      cancelAnimationFrame(raf); ro?.disconnect(); wrap.remove();
+      cancelAnimationFrame(raf); ro?.disconnect(); song?.stop(); wrap.remove();
       inner2d = cinematic(host, options, done);
     }
     let inner2d = null;
@@ -499,6 +503,7 @@
       const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
       fx.burst(c.x, c.y, 16 + S.hits * 14, [CYAN, '#ffffff', mix(CYAN, glowTo, S.hits / 3)], 3 + S.hits * 1.6, { gy: .02 });
       ripples.push(0);
+      sfxDo(s => { s.whoosh(); s.lock(Math.min(4, S.hits - 1)); });
       hint.textContent = S.hits >= 3 ? '' : S.hits === 2 ? 'One More!' : 'Again!';
       if (S.hits >= 3) { S.phase = 'crack'; S.t = 0; }
       try { navigator.vibrate?.(S.hits >= 3 ? [20, 40, 60] : 15); } catch {}
@@ -516,7 +521,8 @@
         S.phase = 'burst'; S.t = 0; S.flash = .85; S.shake = 1.4;
         const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
         fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, CYAN, '#ffffff', '#9af7ff'], 10 + rank * 1.5, { gy: .03 });
-        fx.confetti(c.x, c.y, 50 + rank * 20, [CYAN, '#ffffff', '#9af7ff', glowTo], 12);
+        fx.confetti(c.x, c.y, 26 + rank * 8, [CYAN, '#ffffff', '#9af7ff'], 12);
+        sfxDo(s => { s.implode(); s.stinger(Math.min(4, rank)); });
         ripples.push(0, -.1, -.22); // pulses race across the floor (flat on the floor plane)
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
@@ -603,18 +609,36 @@
           if (Math.random() < S.crack * .8) fx.burst(c.x + (Math.random() - .5) * place().size, c.y + (Math.random() - .5) * place().size, 2, [col, '#ffffff'], 2.5, { gy: -.05, drag: .97 });
         }
         // the dissolving tiles shed light particles
-        if (S.burst > 0 && S.burst < .8 && Math.random() < .9) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 6, [CYAN, '#ffffff', glowTo], 8, { gy: 0, drag: .95 }); }
+        if (S.burst > 0 && S.burst < .45 && Math.random() < .6) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 4, [CYAN, '#ffffff'], 8, { gy: 0, drag: .95 }); }
       }
       fx.step(dt, W, H); fx.draw(g, !!sky);
+      if (B?.packInfo) tierLabels(B.packInfo());
       g.restore();
       if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }
-    function finish() { if (over) return; over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); wrap.remove(); done(); }
+    // the tier name under each pack, in its tier colour on a dark pill (Trevor, Dec 9 2026: not clear which tier they are)
+    function tierLabels(info) {
+      const fs = Math.round(clamp(Math.min(W, H) * .034, 11, 17));
+      g.save(); g.font = '800 ' + fs + 'px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      info.forEach((p, i) => {
+        if (!p || p.k < .55) return;
+        const t = items[i]?.tier; if (!t) return;
+        const label = String(t).toUpperCase(), col = tierColor(t), a = clamp((p.k - .55) / .45);
+        const tw = g.measureText(label).width, pw = tw + fs * 1.3, ph = fs * 1.75, x = p.x, y = p.y + ph * .5 + fs * .55;
+        g.globalAlpha = a;
+        g.shadowColor = col; g.shadowBlur = fs * .9;
+        g.fillStyle = 'rgba(6,14,17,.86)'; g.beginPath(); if (g.roundRect) g.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2); else g.rect(x - pw / 2, y - ph / 2, pw, ph); g.fill();
+        g.shadowBlur = 0; g.lineWidth = 1.5; g.strokeStyle = rgba(col, .9); g.stroke();
+        g.fillStyle = mix(col, '#ffffff', .3); g.fillText(label, x, y + fs * .04); // lifted toward white so Rare/Epic read on the dark pill
+      });
+      g.restore();
+    }
+    function finish() { if (over) return; over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); song?.stop(); wrap.remove(); done(); }
     wrap.addEventListener('click', e => { if (e.target.closest('.cb-gbx-skip')) finish(); else hit(); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(); } else if (e.key === 'Escape') finish(); });
     raf = requestAnimationFrame(frame);
-    return { stop() { over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); wrap.remove(); inner2d?.stop(); } };
+    return { stop() { over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); song?.stop(); wrap.remove(); inner2d?.stop(); } };
   }
 
   function mount(host, options = {}) {

@@ -251,23 +251,42 @@ async function create(opts = {}) {
   function project(x, y, z) { root.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(root.matrixWorld).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; }
 
   // packs: [{ img (image or canvas), color }]
+  // Each pack glows its tier colour two ways (Trevor, Dec 9 2026: "the glow is very faint and it's not really clear
+  // which tier they are"): a soft halo behind it and a bright aura that hugs the pack's own outline.
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 1);
+  function aura(im) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(1, 256 / Math.max(iw, ih));
+    const sw = Math.max(2, Math.round(iw * k)), sh = Math.max(2, Math.round(ih * k)), pad = Math.round(Math.max(sw, sh) * .28);
+    const sil = cnv(sw, sh), sg = sil.getContext('2d'); sg.drawImage(im, 0, 0, sw, sh);
+    sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#fff'; sg.fillRect(0, 0, sw, sh);
+    const c = cnv(sw + pad * 2, sh + pad * 2), g = c.getContext('2d');
+    g.shadowColor = '#fff';
+    for (const [b, a] of [[pad * .95, 1], [pad * .6, 1], [pad * .35, 1], [pad * .18, 1], [pad * .08, 1]]) { g.shadowBlur = b; g.globalAlpha = a; g.drawImage(sil, pad, pad); }
+    g.shadowBlur = 0; g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; g.drawImage(sil, pad, pad); // only the outside glows
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+    return { t, sx: (sw + pad * 2) / sw, sy: (sh + pad * 2) / sh };
+  }
   function setPacks(list) {
     for (const p of packs) scene.remove(p.g);
     packs.length = 0;
     list.forEach(it => {
-      const g = new Group();
-      const glowM = new MeshBasicMaterial({ map: halo, color: new Color(it.color || CY), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-      const gl = new Mesh(new PlaneGeometry(PACK_W * 2.4, PACK_H * 1.8), glowM); gl.position.z = -.02; g.add(gl);
+      const g = new Group(), tc = new Color(it.color || CY).lerp(new Color(0xffffff), .12).multiplyScalar(1.35); // a touch brighter so blue/purple tiers glow as strongly as the rest
+      const glowM = new MeshBasicMaterial({ map: halo, color: tc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+      const gl = new Mesh(new PlaneGeometry(PACK_W * 3, PACK_H * 2.1), glowM); gl.position.z = -.03; g.add(gl);
+      const auraM = new MeshBasicMaterial({ color: tc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+      const au = new Mesh(new PlaneGeometry(PACK_W, PACK_H), auraM); au.position.z = -.01; au.visible = false; g.add(au);
       const faceM = new MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, side: DoubleSide, alphaTest: .02 });
       const face = new Mesh(new PlaneGeometry(PACK_W, PACK_H), faceM); g.add(face);
-      const setImg = im => {
+      const p = { g, face, glowM, auraM, au, setImg: null };
+      p.setImg = im => {
         if (!im) { faceM.color = new Color(it.color || CY); return; }
-        const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; faceM.map = t; faceM.color = new Color(0xffffff); faceM.needsUpdate = true;
+        const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; t.anisotropy = maxAniso; faceM.map = t; faceM.color = new Color(0xffffff); faceM.needsUpdate = true;
         const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = Math.min(PACK_W / iw, PACK_H / ih);
         face.scale.set(iw * s / PACK_W, ih * s / PACK_H, 1);
+        try { const a = aura(im); auraM.map = a.t; auraM.needsUpdate = true; au.scale.set(face.scale.x * a.sx, face.scale.y * a.sy, 1); au.visible = true; } catch {}
       };
-      setImg(it.img); g.visible = false; scene.add(g);
-      packs.push({ g, face, glowM, setImg });
+      p.setImg(it.img); g.visible = false; scene.add(g);
+      packs.push(p);
     });
   }
 
@@ -302,31 +321,50 @@ async function create(opts = {}) {
     box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
     glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
     const n = packs.length, rv = s.reveal || 0;
-    // an even row: every pack the same size and height, evenly spaced, squarely facing the camera, centered on the
-    // cube's screen position; they spin in together (the middle one first by a hair)
-    const viewW = w / ppu, fit = Math.min(1.45, viewW * .88 / (n * PACK_W * 1.12));
-    const step = Math.min(PACK_W * fit * 1.18, viewW * .88 / Math.max(1, n));
+    // Squarely facing the camera, centered on the cube's screen position; they spin in together (the middle one first
+    // by a hair). Wide screens: one even row. Tall phone screens: two rows (3 over 2) so every pack is about twice as
+    // big (Trevor, Dec 9 2026: the five packs looked small and low quality on his phone). Room is left under each pack
+    // for its tier name.
+    const viewW = w / ppu, viewH = h / ppu;
+    const rows = n >= 4 && w / h < .9 ? 2 : 1, perRow = Math.ceil(n / rows);
+    const fitW = viewW * .9 / (perRow * PACK_W * 1.14), fitH = viewH * (rows > 1 ? .66 : .5) / (rows * PACK_H * 1.32);
+    const fit = Math.min(rows > 1 ? 1.9 : 1.6, fitW, fitH);
+    const step = PACK_W * fit * 1.14, rowStep = PACK_H * fit * 1.32;
     right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
     center.set(0, root.position.y + H * .5, 0);
     packs.forEach((p, i) => {
-      const off = i - (n - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .04) / .7));
+      const r = rows > 1 ? (i < perRow ? 0 : 1) : 0, inRow = r ? n - perRow : Math.min(n, perRow), col = r ? i - perRow : i;
+      const off = col - (inRow - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .04 - r * .08) / .7));
       const k = 1 - Math.pow(1 - d, 3);
-      p.g.visible = d > 0; if (!p.g.visible) return;
-      p.g.position.copy(center).addScaledVector(right, off * step * k).addScaledVector(up, k * .12);
+      p.k = k; p.g.visible = d > 0; if (!p.g.visible) return;
+      const rowOff = rows > 1 ? ((rows - 1) / 2 - r) * rowStep + rowStep * .06 : 0;
+      p.g.position.copy(center).addScaledVector(right, off * step * k).addScaledVector(up, k * (.12 + rowOff));
       p.g.quaternion.copy(cam.quaternion);
       p.g.rotateY((1 - k) * Math.PI * 2);
       // once out, each pack hovers: a slow bob and a slight sway, out of step with its neighbours
       const tm = (s.time || 0) + i * 1.3;
-      p.g.position.addScaledVector(up, Math.sin(tm * 1.5) * .022 * k);
-      p.g.rotateY(Math.sin(tm * .9) * .12 * k); p.g.rotateZ(Math.sin(tm * 1.1 + 1) * .025 * k);
+      p.g.position.addScaledVector(up, Math.sin(tm * 1.5) * .02 * k);
+      p.g.rotateY(Math.sin(tm * .9) * .1 * k); p.g.rotateZ(Math.sin(tm * 1.1 + 1) * .02 * k);
       p.g.scale.setScalar((.2 + k * .8) * fit);
-      p.glowM.opacity = k * .9;
+      const pulse = .85 + .15 * Math.sin(tm * 2.4);
+      p.glowM.opacity = k * .95 * pulse; p.auraM.opacity = k * pulse;
     });
     renderer.render(scene, cam);
   }
   function dispose() { try { renderer.dispose(); renderer.forceContextLoss(); } catch {} }
   function setPackImg(i, im) { packs[i]?.setImg(im); }
-  return { canvas, reflection: refl, setSize, render, project, setPacks, setPackImg, dispose, get ppu() { return ppu; } };
+  // where each pack sits on screen (after render): bottom-centre, width and how far it has come out (k 0..1)
+  function packInfo() {
+    return packs.map(p => {
+      if (!p.g.visible) return null;
+      p.g.updateMatrixWorld();
+      const sx = p.face.scale.x * PACK_W / 2, sy = p.face.scale.y * PACK_H / 2;
+      v.set(-sx, -sy, 0).applyMatrix4(p.g.matrixWorld).project(cam); const x0 = (v.x + 1) / 2 * w, yb = (1 - v.y) / 2 * h;
+      v.set(sx, -sy, 0).applyMatrix4(p.g.matrixWorld).project(cam); const x1 = (v.x + 1) / 2 * w, yb2 = (1 - v.y) / 2 * h;
+      return { x: (x0 + x1) / 2, y: Math.max(yb, yb2), w: Math.abs(x1 - x0), k: p.k || 0 };
+    });
+  }
+  return { canvas, reflection: refl, setSize, render, project, setPacks, setPackImg, packInfo, dispose, get ppu() { return ppu; } };
 }
 
 // Still renders (product picture / fallback pieces) for the build scripts.

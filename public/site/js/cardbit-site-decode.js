@@ -1019,6 +1019,17 @@
     return player;
   }
 
+  // Opening music for the Booster Mystery Box cinematic (cardbit-site-giftbox.js), which plays before this player
+  // mounts (Trevor, Dec 9 2026: "there's no music on the opening"). Same songs, same Sound setting and volume.
+  window.CardbitOpeningMusic = Object.freeze({
+    start() {
+      let stopped = false;
+      const sfx = makeSfx(() => soundPref() && !stopped, pickMusic());
+      if (soundPref()) { audio(true); sfx.musicOn(); }
+      return { sfx, stop() { if (stopped) return; sfx.musicOff(); stopped = true; } };
+    }
+  });
+
   // The player object is frozen, so swap in a frozen copy that keeps its other helpers.
   window.CardbitOpening = Object.freeze({
     ...window.CardbitOpening,
