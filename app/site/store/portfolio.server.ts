@@ -48,7 +48,11 @@ export async function sitePortfolio(
     const last = points.at(-1);
     // Sealed (Trevor, Dec 9 2026): no TCGplayer Market series, so its Estimated Market Value is its Sell Back
     // offer in dollars (Cardbits are cents).
-    const sealedMarket = c.kind === "sealed" && allowMarket && p?.buybackBits ? p.buybackBits : null;
+    // Slabs (Trevor, Dec 9 2026): their Estimated Market Value is the Cardbit price (the slab value) in dollars, never
+    // the raw card's TCGplayer market.
+    const slabRetail = c.retailBits ?? p?.retailBits ?? null;
+    const sealedMarket = c.kind === "sealed" && allowMarket && p?.buybackBits ? p.buybackBits
+      : c.kind === "slab" && allowMarket && slabRetail ? slabRetail : null;
     return {
       key,
       name: c.name,
