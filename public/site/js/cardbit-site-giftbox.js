@@ -514,7 +514,7 @@
         const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
         fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, CYAN, '#ffffff', '#9af7ff'], 10 + rank * 1.5, { gy: .03 });
         fx.confetti(c.x, c.y, 50 + rank * 20, [CYAN, '#ffffff', '#9af7ff', glowTo], 12);
-        fx.ring(c.x, c.y, rgba(mix('#ffffff', CYAN, .4), 1), Math.max(W, H) * .8, 1, 7); ripples.push(0, -.12);
+        ripples.push(0, -.1, -.22); // pulses race across the floor (flat on the floor plane)
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
       }
       if (S.phase === 'burst' && S.t > 2.2) { S.phase = 'out'; S.t = 0; S.flash = 1; }

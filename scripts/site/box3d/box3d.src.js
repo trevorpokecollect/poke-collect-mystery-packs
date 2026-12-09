@@ -315,6 +315,10 @@ async function create(opts = {}) {
       p.g.position.copy(center).addScaledVector(right, off * step * k).addScaledVector(up, k * .12);
       p.g.quaternion.copy(cam.quaternion);
       p.g.rotateY((1 - k) * Math.PI * 2);
+      // once out, each pack hovers: a slow bob and a slight sway, out of step with its neighbours
+      const tm = (s.time || 0) + i * 1.3;
+      p.g.position.addScaledVector(up, Math.sin(tm * 1.5) * .022 * k);
+      p.g.rotateY(Math.sin(tm * .9) * .12 * k); p.g.rotateZ(Math.sin(tm * 1.1 + 1) * .025 * k);
       p.g.scale.setScalar((.2 + k * .8) * fit);
       p.glowM.opacity = k * .9;
     });
