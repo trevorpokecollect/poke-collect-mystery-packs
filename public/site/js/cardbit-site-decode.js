@@ -238,6 +238,11 @@
     // Each turns itself off for this opening if WebGL2 fails, and the 2D drawing below takes over.
     const SX = window.CardbitStage || null; let gpuBg = !!SX, gpuFx = !!SX;
     const packSrc = safeUrl(edition.image);
+    // Mystery Boxes (style "box"): the box cinematic already did the opening, so the reveal starts without the
+    // hold-to-open step. The Booster Mystery Box (Dec 8 2026) counts PACKS, other boxes ITEMS, packs CARDS.
+    const boxed = edition.style === 'box' && !sample;
+    const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
+    const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
     const seq = !sample && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
     const seqMore = seq && typeof seq.onSkipAll === 'function' && Number(seq.index) < Number(seq.total);
@@ -535,7 +540,8 @@
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
-      readout(sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
+      readout(sample ? 'DEMO PACK IN BAY' : boxed ? 'BOX OPENED' : 'PACK IN BAY');
+      if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'cbd-hold';
       btn.innerHTML = '<i></i><span>Tap or Hold to Open</span>';
@@ -570,9 +576,9 @@
     async function scanAndCompress(ctx) {
       const n = cards.length;
       readout('SCANNING'); W.scanOn = true; sfx.scan(1.15);
-      let shown = 0; const counter = setInterval(() => { const c = Math.min(n, Math.floor(W.scan * n + .2)); if (c > shown) { shown = c; ro.textContent = `SCANNING · ${c} CARD${c > 1 ? 'S' : ''} FOUND`; sfx.tick(c * 2); } }, 40);
+      let shown = 0; const counter = setInterval(() => { const c = Math.min(n, Math.floor(W.scan * n + .2)); if (c > shown) { shown = c; ro.textContent = `SCANNING · ${c} ${UNIT}${c > 1 ? 'S' : ''} FOUND`; sfx.tick(c * 2); } }, 40);
       try { await ctx.tween(W, 'scan', 1, 1150, k => k); } finally { clearInterval(counter); }
-      W.scanOn = false; sfx.detect(); readout(`${n} CARD${n > 1 ? 'S' : ''} DETECTED`); await ctx.wait(420);
+      W.scanOn = false; sfx.detect(); readout(`${n} ${UNIT}${n > 1 ? 'S' : ''} DETECTED`); await ctx.wait(420);
       readout('COMPRESSING'); sfx.implode();
       const box = W.pack.box || { x: L.cx - L.pw / 2, y: L.cy - L.ph / 2 };
       if (W.pack.im && !S.reduced) {
@@ -591,7 +597,7 @@
     }
     async function signal(ctx, c, i) {
       const R = W.ring, rk = c.rank, n = cards.length;
-      readout(n > 1 ? `DECODING CARD ${i + 1} / ${n}` : 'DECODING');
+      readout(n > 1 ? `DECODING ${UNIT} ${i + 1} / ${n}` : 'DECODING');
       Object.assign(R, { a: 0, scale: .6, locked: 0, final: null, flicker: -1, shatter: 0, seekOn: true, seek: -Math.PI / 2 });
       ctx.tween(R, 'a', 1, 300, easeOut); ctx.tween(R, 'scale', 1, 500, easeOut);
       tierlab.style.top = (L.cy + L.R + Math.max(18, L.R * .16)) + 'px'; tierlab.style.setProperty('--tc', '#8fa9ae'); tierTxt.textContent = '······'; tierlab.classList.add('on');
@@ -708,7 +714,7 @@
         if (i > 0) { setHint(`<i>Tap</i> to Decode · ${i + 1} of ${cards.length}`); await ctx.tap(); setHint(''); await reform(ctx); }
         await signal(ctx, c, i); const n = await print(ctx, c);
         await ctx.wait(c.rank >= 3 ? 1500 : 650);
-        setHint(i < cards.length - 1 ? '<i>Tap</i> for Next Card' : '<i>Tap</i> for Results'); await ctx.tap(); setHint('');
+        setHint(i < cards.length - 1 ? '<i>Tap</i> for Next ' + Unit : '<i>Tap</i> for Results'); await ctx.tap(); setHint('');
         ctx.tween(W, 'dim', 0, 400).catch(() => {}); ctx.tween(W, 'beams', 0, 400).catch(() => {});
         await toRow(ctx, n, i, c);
       }
