@@ -953,6 +953,12 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store :is(.cb-niche img,.cb-pack-portrait,.cb-hero-center,.cc-pack-art img):is([src*="-box."],[src*="-box-side."]){transform:none!important}
 #cardbit-store .cb-niche img:is([src*="-box."],[src*="-box-side."]){height:96%;width:92%}
 #cardbit-store .cb-pack-portrait:is([src*="-box."],[src*="-box-side."]){height:94%;width:84%}
+/* Booster Mystery Box (Trevor, Dec 9 2026: "The product image needs to be much larger to fill in the space"): the box art only
+   fills rows 353-1167 of its 842x1520 frame, so on the shelf and the pack page the picture is cropped to an 842x940 window
+   (cover, rows ~270-1210, room above for the hover lift) and that window fills the space. */
+#cardbit-store .cb-niche .cb-shelf-wrapper:has(img[src*="booster-box."], img[src*="booster-box-side."]){height:92%;width:auto!important;max-width:100%;aspect-ratio:842/940}
+#cardbit-store .cb-niche .cb-shelf-wrapper img:is([src*="booster-box."],[src*="booster-box-side."]){object-fit:cover;object-position:50% 46.5%}
+#cardbit-store .cb-pack-portrait:is([src*="booster-box."],[src*="booster-box-side."]){height:100%;width:auto;max-width:100%;aspect-ratio:842/940;object-fit:cover;object-position:50% 46.5%}
 /* Sealed product page (Dec 8 2026): the pack itself, still and large; no card frame, tilt or Show Back */
 #cardbit-store .cb-sealed-view{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
 #cardbit-store .cb-sealed-stage{position:relative;width:100%;aspect-ratio:4/5;max-height:min(70vh,660px);display:grid;place-items:center;border-radius:18px;background:radial-gradient(ellipse 60% 55% at 50% 46%,rgba(69,227,236,.16),transparent 70%)}
