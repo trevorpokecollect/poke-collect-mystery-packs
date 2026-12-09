@@ -267,3 +267,7 @@
 .cb-kind-odds li b { font: 800 14px Outfit, sans-serif; color: #ffd0d1; }
 #cardbit-store .cb-pcard-slab { cursor: pointer; }
 #cardbit-store button.cb-topchase { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+/* Slab value on Vault slab tiles (Trevor, Dec 9 2026); sits right above Sell Back at the card's bottom edge. */
+#cardbit-store .sv-tile > .sv-worth { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: auto 12px 8px; font-size: 13px; color: var(--cb-muted); }
+#cardbit-store .sv-tile > .sv-worth b { font: 800 15px/1.1 Outfit, sans-serif; color: var(--cb-text, #fff); white-space: nowrap; }
+#cardbit-store .sv-tile > .sv-worth + :is(.sv-sell, .sv-sell-off) { margin-top: 0; }

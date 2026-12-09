@@ -73,7 +73,9 @@
     const sell = can
       ? '<button type="button" class="sv-sell" data-sv="sell" data-id="' + e(c.id) + '" aria-label="Sell Back ' + e(name) + ' for ' + fmt(o.amount) + ' Cardbits"><span>Sell Back</span> <b>' + fmt(o.amount) + ' Cardbits</b>' + promo + '</button>'
       : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
-    return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + sell + '</div>';
+    // Slab value (Trevor, Dec 9 2026): a slab shows what it is worth in Cardbits (its listed price = Poke-Collect's graded value).
+    const worth = c.kind === 'slab' && Number(c.priceBits) > 0 ? '<span class="sv-worth">Slab Value <b>' + fmt(c.priceBits) + ' Cardbits</b></span>' : '';
+    return '<div class="sv-tile' + (selected.has(String(c.id)) ? ' is-picked' : '') + '">' + box + api.tile(c) + worth + sell + '</div>';
   }
 
   function pager(pages) {

@@ -71,7 +71,7 @@
     marketLabel: card => {
       if (!market) { loadMarket(); return null; }
       const h = market.get(marketKey(card));
-      return h ? { amount: money(h.market), date: h.marketDate ? 'TCGplayer Market as of ' + String(h.marketDate).slice(0, 10) : '' } : null;
+      return h ? { amount: money(h.market), date: h.marketDate ? 'Estimated Market Value as of ' + String(h.marketDate).slice(0, 10) : '' } : null;
     },
     api: path => apiBase + '/' + String(path).replace(/^\/+/, ''),
     signInURL: (returnTo = here()) => (root?.dataset.signIn || '/sign-in') + '?return_to=' + encodeURIComponent(sameOrigin(returnTo)),
