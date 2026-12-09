@@ -30,7 +30,7 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2026-12-09f"
+VERSION = "2026-12-09g"
 # Look and size fixed in code (Trevor picked C Matte, then the "clear" depth fix, Dec 9): calm lighting, card reads inside the holder, camera closer, 720x720.
 RENDER_LOOK = ["--light", "clear", "--zoom", "1.18"]
 RENDER_SIZE = "720"
@@ -134,6 +134,9 @@ def upload_outputs(job_id, out, render_ms):
     alpha = os.path.join(out, "turntable-alpha.mp4")
     if os.path.exists(alpha):  # 720x1440 stacked alpha: colour on top, alpha below as grey
         files.append(("alpha", alpha, "video/mp4"))
+    quality = os.path.join(out, "quality.json")
+    if os.path.exists(quality):  # render check (2026-12-09g): flagged renders wait for staff on the site
+        files.append(("quality", quality, "application/json"))
     try:
         upload(job_id, files, render_ms)
         return ("png+webm+alpha" if os.path.exists(alpha) else "png+webm") if pct == "image/png" else "jpeg"
@@ -150,6 +153,8 @@ def upload_outputs(job_id, out, render_ms):
         files = [("video", video, "video/mp4"), ("poster", jp, "image/jpeg")]
         if jb:
             files.append(("back", jb, "image/jpeg"))
+        if os.path.exists(quality):
+            files.append(("quality", quality, "application/json"))
         upload(job_id, files, render_ms)
         return "jpeg-fallback"
 
