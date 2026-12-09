@@ -208,19 +208,29 @@
    the generic picture box (dark frame, 5:6.4 box, 86% scan), so it read as a tiny framed tile; now the card itself
    shows at full size with a glow in its tier color (--tc, Legendary orange by default). */
 #cardbit-store .cb-topchase { --tc: #ff9b3c; position: relative; display: flex; align-items: center; gap: 16px; margin: 4px 0 24px;
-  padding: 14px 16px; border-radius: 16px; color: #fff; text-decoration: none;
+  padding: 14px 16px; border-radius: 16px; isolation: isolate; color: #fff; text-decoration: none;
   background: radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 60%), #111c22;
   border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent);
   box-shadow: inset 0 1px 0 #ffffff0d, 0 8px 24px #0307104d; transition: border-color .18s ease, box-shadow .18s ease; }
 #cardbit-store .cb-topchase:hover { border-color: color-mix(in srgb, var(--tc) 80%, transparent); box-shadow: inset 0 1px 0 #ffffff12, 0 10px 30px color-mix(in srgb, var(--tc) 22%, transparent); }
 #cardbit-store .cb-topchase:focus-visible { outline: 3px solid var(--cb-accent); outline-offset: 3px; }
-#cardbit-store .cb-topchase-art { flex: 0 0 76px; width: 76px; display: block; transform: rotate(-3deg); }
+/* The card floats and its glow breathes like the Daily Giveaway bar's prize card (Trevor, Dec 9 2026), with a soft
+   tier-colored light pool under it. */
+#cardbit-store .cb-topchase-art { position: relative; flex: 0 0 76px; width: 76px; display: block; }
+#cardbit-store .cb-topchase-art::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: -12px; height: 9px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tc) 55%, transparent), transparent); animation: cb-tc-pool 5s ease-in-out infinite; }
+#cardbit-store .cb-topchase-art > .cb-card-image { animation: cb-tc-float 5s ease-in-out infinite; will-change: transform; }
+#cardbit-store .cb-topchase-art .cb-scan-face { animation: cb-tc-glow 3.2s ease-in-out infinite; }
+@keyframes cb-tc-float { 0%, 100% { transform: translateY(3%) rotate(-4deg); } 50% { transform: translateY(-5%) rotate(-1deg); } }
+@keyframes cb-tc-glow {
+  0%, 100% { box-shadow: 0 0 0 1px #ffffff1f, 0 6px 16px #030710a6, 0 0 10px color-mix(in srgb, var(--tc) 40%, transparent); }
+  50% { box-shadow: 0 0 0 1px #ffffff2e, 0 10px 20px #030710b3, 0 0 26px color-mix(in srgb, var(--tc) 85%, transparent); } }
+@keyframes cb-tc-pool { 0%, 100% { opacity: .95; transform: scaleX(1); } 50% { opacity: .55; transform: scaleX(.8); } }
 #cardbit-store .cb-topchase-art > .cb-card-image { --scan-width: 100cqw; --scan-height: 100cqh; width: 100%; aspect-ratio: .716;
   border: 0; border-radius: 0; background: none; overflow: visible; }
 #cardbit-store .cb-topchase-art .cb-scan-face { box-shadow: 0 0 0 1px #ffffff1f, 0 6px 18px #030710a6, 0 0 22px color-mix(in srgb, var(--tc) 45%, transparent); }
-#cardbit-store .cb-topchase.is-slab .cb-topchase-art { transform: none; }
 #cardbit-store .cb-topchase.is-slab .cb-topchase-art > .cb-card-image { aspect-ratio: .62; }
-#cardbit-store .cb-topchase.is-slab .cb-topchase-art .cb-scan-face { box-shadow: none; }
+#cardbit-store .cb-topchase.is-slab .cb-topchase-art .cb-scan-face { box-shadow: none; animation: none; }
 #cardbit-store .cb-topchase-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 #cardbit-store .cb-topchase-kicker { font: 800 12px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--tc); }
 #cardbit-store .cb-topchase-tier { color: color-mix(in srgb, var(--tc) 70%, #fff); }
@@ -237,7 +247,11 @@
   #cardbit-store .cb-topchase-name { font-size: 18px; }
   #cardbit-store .cb-topchase-value { font-size: 17px; }
 }
-@media (prefers-reduced-motion: reduce) { #cardbit-store .cb-topchase { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #cardbit-store .cb-topchase { transition: none; }
+  #cardbit-store .cb-topchase-art > .cb-card-image, #cardbit-store .cb-topchase-art .cb-scan-face, #cardbit-store .cb-topchase-art::after { animation: none; }
+  #cardbit-store .cb-topchase-art > .cb-card-image { transform: rotate(-3deg); }
+}
 /* Holiday Mystery Box (Dec 6 2026): chance the item is a slab, sealed product or single. */
 .cb-kind-odds { margin: 16px 0 0; }
 .cb-kind-odds small { display: block; font: 800 11px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #9fb2c8; margin-bottom: 8px; }
