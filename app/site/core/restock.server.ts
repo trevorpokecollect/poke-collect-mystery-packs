@@ -274,6 +274,9 @@ const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
 /** Most copies of one card (printing) a single pool may hold (Trevor, Dec 3 2026). */
 export const MAX_COPIES_PER_POOL = 5;
 export const copiesFullReason = `This pool already holds ${MAX_COPIES_PER_POOL} copies of this card.`;
+/** Sealed-only Mystery Boxes have no copy cap (Trevor, Dec 8 2026: "No limit to those"); every other pool keeps 5. */
+export const sealedOnly = (pack: { itemKinds?: unknown }) => allowedKinds(pack).every((k) => k === "sealed");
+export const copyCap = (pack: { itemKinds?: unknown }) => (sealedOnly(pack) ? Infinity : MAX_COPIES_PER_POOL);
 
 /**
  * Drop planned cards that would put more than MAX_COPIES_PER_POOL copies of one printing in a pool (counting what's
@@ -284,11 +287,14 @@ async function capPlanCopies(db: Db, plan: Map<string, SiteCopy[]>) {
   const keys = [...new Set([...plan.values()].flat().map((c) => c.printingKey))];
   const rows = await db.siteCopy.groupBy({ by: ["packId", "printingKey"], where: { status: "POOLED", packId: { in: [...plan.keys()] }, printingKey: { in: keys } }, _count: { _all: true } });
   const have = new Map(rows.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
+  const packs = await db.sitePack.findMany({ where: { id: { in: [...plan.keys()] } }, select: { id: true, itemKinds: true } });
+  const caps = new Map(packs.map((p) => [p.id, copyCap(p)]));
   for (const [packId, cards] of plan) {
+    const cap = caps.get(packId) ?? MAX_COPIES_PER_POOL;
     const kept = cards.filter((c) => {
       const k = `${packId}|${c.printingKey}`;
       const n = have.get(k) ?? 0;
-      if (n >= MAX_COPIES_PER_POOL) return false;
+      if (n >= cap) return false;
       have.set(k, n + 1);
       return true;
     });
@@ -332,7 +338,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
       if (mode === "add") {
         const c = cands.find((x) => x.id === id);
         if (c) {
-          const why = ruleBreak(pack, c, candValue.get(id) ?? null) ?? ((copies.get(c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL ? copiesFullReason : null);
+          const why = ruleBreak(pack, c, candValue.get(id) ?? null) ?? ((copies.get(c.printingKey) ?? 0) >= copyCap(pack) ? copiesFullReason : null);
           if (why) {
             blocked.push({ id, reason: why });
             continue;
@@ -779,7 +785,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
         if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
         if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
-        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= MAX_COPIES_PER_POOL) continue;
+        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= copyCap(p)) continue;
         const score = Math.abs(x.v - want) + (stalePenalty && opts.stale!(x.c, p.id) ? stalePenalty : 0);
         if (score < pickScore) {
           pick = { ...x, t };

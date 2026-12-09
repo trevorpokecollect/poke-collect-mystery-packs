@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { allowedKinds, boosterOnly, isBoosterPackType, kindOk, removedTo, ruleBreak } from "../core/restock.server";
+import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, isBoosterPackType, kindOk, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 
@@ -27,6 +27,13 @@ describe("booster-only pools", () => {
     expect(ruleBreak(pack, sealed("Booster Pack"), 500)).toBeNull();
     // a pack that lists "sealed" keeps taking every sealed type (Holiday Mystery Box)
     expect(kindOk({ itemKinds: ["slab", "sealed", "card"] }, sealed("Elite Trainer Box"))).toBe(true);
+  });
+  it("has no copy cap for sealed-only boxes (Trevor, Dec 8 2026); every other pool keeps 5", () => {
+    expect(copyCap(pack)).toBe(Infinity);
+    expect(copyCap({ itemKinds: ["sealed"] })).toBe(Infinity);
+    expect(copyCap({ itemKinds: ["slab", "sealed", "card"] })).toBe(MAX_COPIES_PER_POOL);
+    expect(copyCap({ itemKinds: ["slab"] })).toBe(MAX_COPIES_PER_POOL);
+    expect(copyCap({ itemKinds: null })).toBe(MAX_COPIES_PER_POOL);
   });
   it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
     expect(removedTo({ kind: "card" })).toBe("FOR_SALE");
@@ -86,6 +93,15 @@ describe.skipIf(!url)("Booster Mystery Box", () => {
     pack = (await storeState(db, customer)).packs.find((p) => p.id === "booster-box")!;
     expect(pack.remaining).toBe(0);
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "booster-box" })).rejects.toMatchObject({ code: "sold_out" });
+  });
+
+  it("stages more than 5 of the same booster pack into the box pool", async () => {
+    await receiveSiteIntake(db, booster(0, "Surging Sparks", 8));
+    const ids = (await db.siteCopy.findMany({ select: { id: true } })).map((c) => c.id);
+    expect(ids).toHaveLength(8);
+    const r = await stageRestock(db, "staff:a", "booster-box", ids, "add");
+    expect(r.blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
+    expect(r.staged).toBe(8);
   });
 
   it("never shows sealed or slabs as Card Shop singles, even if one is marked Active", async () => {
