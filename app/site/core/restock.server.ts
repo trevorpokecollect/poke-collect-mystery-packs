@@ -280,23 +280,42 @@ export const copiesFullReason = `This pool already holds ${MAX_COPIES_PER_POOL} 
  * list's value order but, among items of the same value, alternates between products (printings) instead of taking
  * every copy of the first one. Pure.
  */
-export function interleaveSameValue<T>(items: T[], valueOf: (x: T) => number | null | undefined, keyOf: (x: T) => string): T[] {
+export function interleaveSameValue<T>(
+  items: T[],
+  valueOf: (x: T) => number | null | undefined,
+  keyOf: (x: T) => string,
+  // Close prices count as the same (Trevor, Dec 9 2026: Nihil Zero, Mega Brave and Mega Symphonia at 254-260 sat at
+  // 1 copy while Aura Seeker and Abyss Eye had 91 and 175): `close` = share of the run's first value (0.1 = within 10%),
+  // and `have` = copies already pooled per product, so the product the pools have fewest of goes first.
+  opts: { close?: number; have?: Map<string, number> } = {},
+): T[] {
   const out: T[] = [];
+  const close = opts.close ?? 0;
   for (let i = 0; i < items.length; ) {
     const v = valueOf(items[i]) ?? 0;
     let j = i;
-    while (j < items.length && (valueOf(items[j]) ?? 0) === v) j++;
+    while (j < items.length && Math.abs((valueOf(items[j]) ?? 0) - v) <= Math.abs(v) * close) j++;
+    if (j === i) j = i + 1;
     const groups = new Map<string, T[]>();
     for (const x of items.slice(i, j)) {
       const k = keyOf(x);
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k)!.push(x);
     }
-    const lists = [...groups.values()];
+    const lists = opts.have
+      ? [...groups].sort((a, b) => (opts.have!.get(a[0]) ?? 0) - (opts.have!.get(b[0]) ?? 0)).map((e) => e[1])
+      : [...groups.values()];
     for (let r = 0; out.length < j; r++) for (const l of lists) if (r < l.length) out.push(l[r]);
     i = j;
   }
   return out;
+}
+/** Prices within this share of each other count as "the same price" for sealed variety. */
+export const VARIETY_CLOSE = 0.1;
+/** Copies of each sealed product sitting in pools now (for variety ordering). */
+async function pooledSealedCounts(db: Db) {
+  const rows = await db.siteCopy.groupBy({ by: ["printingKey"], where: { status: "POOLED", kind: "sealed" }, _count: { _all: true } });
+  return new Map(rows.map((r) => [r.printingKey, r._count._all]));
 }
 export const sealedOnly = (pack: { itemKinds?: unknown }) => allowedKinds(pack).every((k) => k === "sealed");
 export const copyCap = (pack: { itemKinds?: unknown }) => (sealedOnly(pack) ? Infinity : MAX_COPIES_PER_POOL);
@@ -1007,6 +1026,16 @@ export function planRebalance(
         addGap = g;
       }
     }
+    // Sealed boxes: among adds priced within 10% of the best one that still help, take the product the pool has fewest of.
+    if (add && sealedOnly(pack)) {
+      const best = add;
+      for (const c of free) {
+        if (used.has(c.id) || Math.abs(c.v - best.v) > best.v * VARIETY_CLOSE) continue;
+        if ((perKey.get(c.key) ?? 0) >= (perKey.get(add.key) ?? 0)) continue;
+        if (gapOf(retail + c.v, cards + 1) >= gap - 1e-9 || (mix && capBreak(pack, addType(mix, c), cards + 1))) continue;
+        add = c;
+      }
+    }
     if (add) {
       used.add(add.id);
       out.adds.push(add);
@@ -1034,6 +1063,41 @@ export function planRebalance(
     }
     if (!rem) break;
     takeOut(rem);
+  }
+  // Variety swaps (sealed boxes only, Trevor Dec 9 2026): while a product the pool holds 2+ more copies of has a Draft
+  // product priced within 10% of it, swap one copy out for one in, as long as EV stays inside the band. Evens the
+  // products out without changing the box size.
+  if (opts.allowRemove && sealedOnly(pack)) {
+    for (let step = 0; step < max; step++) {
+      const byKey = new Map<string, RebalanceCard[]>();
+      for (const c of inPool.values()) if (!opts.keep?.has(c.id)) (byKey.get(c.key) ?? byKey.set(c.key, []).get(c.key)!).push(c);
+      const draftBy = new Map<string, RebalanceCard>();
+      for (const c of free) if (!used.has(c.id) && !draftBy.has(c.key)) draftBy.set(c.key, c);
+      let pick: { rem: RebalanceCard; add: RebalanceCard; diff: number; dv: number } | null = null;
+      for (const [k, list] of byKey) {
+        const have = perKey.get(k) ?? 0;
+        const rem = list[list.length - 1];
+        for (const [dk, d] of draftBy) {
+          if (dk === k || Math.abs(d.v - rem.v) > rem.v * VARIETY_CLOSE) continue;
+          const diff = have - (perKey.get(dk) ?? 0);
+          if (diff < 2) continue;
+          const ev = evPct(retail - rem.v + d.v, cards, pack);
+          if (ev == null || ev < band.lo || ev > band.hi) continue;
+          if (isTop(rem) && !isTop(d) && top - 1 < 1) continue;
+          const dv = Math.abs(d.v - rem.v);
+          if (!pick || diff > pick.diff || (diff === pick.diff && dv < pick.dv)) pick = { rem, add: d, diff, dv };
+        }
+      }
+      if (!pick) break;
+      takeOut(pick.rem);
+      used.add(pick.add.id);
+      out.adds.push(pick.add);
+      cards++;
+      retail += pick.add.v;
+      mix = addType(mix, pick.add);
+      perKey.set(pick.add.key, (perKey.get(pick.add.key) ?? 0) + 1);
+      if (isTop(pick.add)) top++;
+    }
   }
   out.after = evPct(retail, cards, pack);
   out.inBand = out.after != null && out.after >= band.lo && out.after <= band.hi;
@@ -1152,10 +1216,12 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     for (const c of cards) prizeTaken.add(c.id);
   }
   // Highest value first, so scarce chase cards go where they're needed most.
+  const have = await pooledSealedCounts(db);
   const order = interleaveSameValue(
     waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0)),
     (x) => x.v,
     (x) => x.c.printingKey,
+    { close: VARIETY_CLOSE, have },
   );
   let held = 0;
   let todo = order;
@@ -1271,10 +1337,17 @@ async function autoRebalance(db: PrismaClient) {
     if (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards) continue;
     const band = evBand(p);
     const ev = evPct(st.retail, st.cards, p);
-    if (!band || ev == null || (ev >= band.lo && ev <= band.hi)) continue;
+    if (!band || ev == null) continue;
+    const inBand = ev >= band.lo && ev <= band.hi;
+    if (inBand && !sealedOnly(p)) continue;
     const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
     if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
     try {
+      // Sealed boxes in band still get the Reshuffle when its variety swaps would even out the products (Dec 9 2026).
+      if (inBand) {
+        const look = await reshufflePack(db, "auto-rebalance", p.id, false);
+        if (!look.removes.length) continue;
+      }
       const r = await reshufflePack(db, "auto-rebalance", p.id, true);
       out.push({ packId: p.id, version: (r as { version?: number }).version, evBefore: ev, evAfter: (r as { evAfter?: number | null }).evAfter ?? null });
     } catch (e) {
@@ -1521,10 +1594,12 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   const banned = new Map<string, Set<string>>();
   // Cards a Daily Spin or Spark Shop pool still needs stay out of packs (the hourly Auto-Fill puts them there).
   const forPrizes = all ? new Set([...(await planPrizeFill(db, states, cands, valueOf)).values()].flat().map((c) => c.id)) : new Set<string>();
+  const have = await pooledSealedCounts(db);
   let todo = interleaveSameValue(
     cands.filter((c) => valueOf.get(c.id)! > 0 && !forPrizes.has(c.id)).sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!),
     (c) => valueOf.get(c.id),
     (c) => c.printingKey,
+    { close: VARIETY_CLOSE, have },
   );
   // Build Mode (Dec 3 2026): packs with tier floors are filled tier by tier (planTierFill) so each keeps its tier mix;
   // only packs without a full set of floors go through the card-by-card routing below.
@@ -1580,7 +1655,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     }
     const placed = [...round.values()].reduce((a, cards) => a + cards.length, 0) - retry.length;
     if (build && placed <= 0 && !retry.length) break;
-    todo = interleaveSameValue([...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!), (c) => valueOf.get(c.id), (c) => c.printingKey);
+    todo = interleaveSameValue([...retry, ...(build && placed > 0 ? unrouted : [])].sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!), (c) => valueOf.get(c.id), (c) => c.printingKey, { close: VARIETY_CLOSE, have });
   }
   // Why each card left in Drafts was turned down, per pack, against the pools as they'll be after this plan.
   const planned = new Set([...plan.values()].flat().map((c) => c.id));

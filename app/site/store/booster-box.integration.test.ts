@@ -60,6 +60,20 @@ describe("booster-only pools", () => {
     expect(r.adds.length).toBeGreaterThan(1);
     expect(Math.abs(n("perfect") - n("chaos"))).toBeLessThanOrEqual(1);
   });
+  it("evens out close-priced products: orders by fewest pooled and swaps in the box (Dec 9 2026)", () => {
+    const have = new Map([["aura", 91], ["nihil", 1], ["brave", 1]]);
+    const list = [{ k: "aura", v: 260 }, { k: "aura", v: 260 }, { k: "nihil", v: 260 }, { k: "brave", v: 254 }, { k: "abyss", v: 251 }];
+    expect(interleaveSameValue(list, (x) => x.v, (x) => x.k, { close: 0.1, have }).map((x) => x.k).join(",")).toBe("abyss,nihil,brave,aura,aura");
+    const box = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 98, evBandPct: 3, cardsPerPack: 5, priceBits: 1325, minTopPer100: null, tierRules: null };
+    const row = (id: string, key: string, v: number) => rebalanceCard({ id, printingKey: key, language: "Japanese", era: "Modern", setName: "S", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack", videoReadyAt: null }, v);
+    const pool = [...Array.from({ length: 12 }, (_, i) => row("a" + i, "aura", 260)), row("n0", "nihil", 260), row("b0", "brave", 254)];
+    const drafts = [...Array.from({ length: 12 }, (_, i) => row("n" + (i + 1), "nihil", 260)), ...Array.from({ length: 12 }, (_, i) => row("b" + (i + 1), "brave", 254))];
+    const r = planRebalance(box, pool, drafts, { allowRemove: true });
+    const count = (k: string) => pool.filter((c) => c.key === k && !r.removes.some((x) => x.id === c.id)).length + r.adds.filter((c) => c.key === k).length;
+    expect(count("aura") + count("nihil") + count("brave")).toBe(14);
+    for (const k of ["aura", "nihil", "brave"]) expect(Math.abs(count(k) - 14 / 3)).toBeLessThanOrEqual(1.34);
+    expect(r.inBand).toBe(true);
+  });
   it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
     expect(removedTo({ kind: "card" })).toBe("FOR_SALE");
     expect(removedTo({ kind: null })).toBe("FOR_SALE");
