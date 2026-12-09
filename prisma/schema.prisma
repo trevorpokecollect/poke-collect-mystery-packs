@@ -1512,6 +1512,11 @@ model SiteCopy {
   // Slab 360° video (Trevor, Dec 8 2026): set when this slab's turntable render is done. Until then a slab waits out of
   // packs (ruleBreak). Cards and sealed ignore it.
   videoReadyAt DateTime?
+  // The finished render's public URLs (/media/slab/...), copied here by syncSlabRenders so every page shows the render
+  // (front/back stills; the turntable plays on the opening and the Vault copy page). Null until rendered.
+  renderFront String?
+  renderBack  String?
+  renderVideo String?
   acquiredVia String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -2352,6 +2357,9 @@ model SiteSlabRender {
   error       String?
   video       Bytes?
   poster      Bytes?
+  // Back view still from the same render (Trevor, Dec 8 2026): pages show the render's front and back, not the scans.
+  posterBack     Bytes?
+  posterBackSize Int?
   videoSize   Int?
   renderMs    Int?
   version     Int       @default(1) // bumps on every re-render so public URLs can be cached forever

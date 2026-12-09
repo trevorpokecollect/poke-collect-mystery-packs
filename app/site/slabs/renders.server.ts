@@ -61,9 +61,12 @@ const SUMMARY = {
 
 type SummaryRow = { id: string; status: string; version: number; videoSize: number | null } & Record<string, unknown>;
 
-export function mediaUrls(r: { id: string; version: number; videoSize: number | null }) {
+export function mediaUrls(r: { id: string; version: number; videoSize: number | null; posterBackSize?: number | null }) {
   const base = `/media/slab/${r.id}/v${r.version}`;
-  return { photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null, video: r.videoSize ? `${base}/turntable.mp4` : null };
+  return {
+    photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null,
+    posterBack: r.videoSize && r.posterBackSize ? `${base}/poster-back.jpg` : null, video: r.videoSize ? `${base}/turntable.mp4` : null,
+  };
 }
 
 const withUrls = (r: SummaryRow) => ({ ...r, ...mediaUrls(r) });
@@ -216,16 +219,19 @@ export async function jobPhoto(db: Db, id: unknown, side: unknown, workerIn: unk
   return side === "back" ? { data: rec.back!, type: rec.backType! } : { data: rec.front!, type: rec.frontType! };
 }
 
-export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; renderMs?: unknown }) {
+export async function completeJob(db: Db, id: unknown, workerIn: unknown, files: { video: Uint8Array; poster: Uint8Array; back?: Uint8Array | null; renderMs?: unknown }) {
   const worker = normWorker(workerIn);
   const job = await ownJob(db, id, worker);
   if (!isMp4(files.video) || files.video.length > MAX_VIDEO_BYTES) throw new SlabRenderError("The video isn't a valid MP4 under 40 MB.");
   if (sniffImage(files.poster) !== "image/jpeg" || files.poster.length > MAX_POSTER_BYTES) throw new SlabRenderError("The poster isn't a JPEG under 4 MB.");
+  const back = files.back && files.back.length ? files.back : null;
+  if (back && (sniffImage(back) !== "image/jpeg" || back.length > MAX_POSTER_BYTES)) throw new SlabRenderError("The back still isn't a JPEG under 4 MB.");
   const renderMs = Number.isFinite(Number(files.renderMs)) ? Math.max(0, Math.min(2_000_000_000, Math.round(Number(files.renderMs)))) : null;
   const r = await db.siteSlabRender.updateMany({
     where: { id: job.id, status: "RENDERING", claimedBy: worker },
     data: {
       status: "DONE", video: Buffer.from(files.video), poster: Buffer.from(files.poster), videoSize: files.video.length, renderMs,
+      posterBack: back ? Buffer.from(back) : null, posterBackSize: back ? back.length : null,
       error: null, doneAt: new Date(), heartbeatAt: new Date(),
       // a fresh version whenever a video replaces an earlier one, so cached URLs never show the old render
       ...(job.videoSize ? { version: { increment: 1 } } : {}),
@@ -254,6 +260,7 @@ export async function failJob(db: Db, id: unknown, workerIn: unknown, error: unk
 export const FILES = {
   "turntable.mp4": { column: "video", type: "video/mp4" },
   "poster.jpg": { column: "poster", type: "image/jpeg" },
+  "poster-back.jpg": { column: "posterBack", type: "image/jpeg" },
   "front.jpg": { column: "front", type: null },
   "back.jpg": { column: "back", type: null },
 } as const;
@@ -312,17 +319,27 @@ async function fetchPhoto(url: string, fetcher: typeof fetch) {
  * Queues listed slabs that have no render yet, and marks slab copies whose video is done as ready for packs.
  * A slab without a back photo uses its front for both sides (the worker shows the card back from the scan).
  */
+const BACK_STILL = "auto:back-still";
+
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
   const slabs = await db.siteCopy.findMany({
     where: { kind: "slab", status: { notIn: ["REMOVED", "SHIPPED"] }, grader: { not: null }, certNumber: { not: null } },
-    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true },
+    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true, renderFront: true, renderBack: true, renderVideo: true },
   });
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
     where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
-    select: { grader: true, cert: true, videoSize: true },
+    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, requestedBy: true },
   });
+  // Renders finished before the worker made a back still go round once more for it (the old video keeps showing).
+  const backless = renders.filter((r) => r.status === "DONE" && r.videoSize && !r.posterBackSize && r.requestedBy !== BACK_STILL);
+  if (backless.length) {
+    await db.siteSlabRender.updateMany({
+      where: { id: { in: backless.map((r) => r.id) }, status: "DONE" },
+      data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: BACK_STILL },
+    });
+  }
   const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
   let queued = 0, skipped = 0;
   const readyIds: string[] = [];
@@ -330,7 +347,14 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   for (const s of slabs) {
     const k = slabKey(s.grader!, s.certNumber!);
     const r = byKey.get(k);
-    if (r?.videoSize) { if (!s.videoReadyAt) readyIds.push(s.id); continue; }
+    if (r?.videoSize) {
+      if (!s.videoReadyAt) readyIds.push(s.id);
+      const u = mediaUrls(r);
+      if (s.renderFront !== u.poster || s.renderBack !== u.posterBack || s.renderVideo !== u.video) {
+        await db.siteCopy.update({ where: { id: s.id }, data: { renderFront: u.poster, renderBack: u.posterBack, renderVideo: u.video } });
+      }
+      continue;
+    }
     if (r || seen.has(k) || queued >= (opts.limit ?? 10)) continue;
     seen.add(k);
     const urls = (Array.isArray(s.photos) ? s.photos : []).filter((u): u is string => typeof u === "string");

@@ -88,10 +88,16 @@ function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule
     language: c.language,
     game: c.game,
     // Slabs and sealed show staff's own front photo first (the catalog picture is the bare card / product art).
-    image: (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c),
+    // A rendered slab shows its render's front still instead (Trevor, Dec 8 2026), everywhere.
+    image: c.renderFront ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c),
     rarity: c.rarity ?? null,
     kind: c.kind, // card | slab | sealed
     ...(c.kind === "slab" ? { grader: c.grader, grade: c.grade, certNumber: c.certNumber } : {}),
+    // Show Back: the render's back still, else the slab's back photo (never the generic card back).
+    ...(c.kind === "slab" && (c.renderBack || (Array.isArray(c.photos) && typeof c.photos[1] === "string"))
+      ? { backImageUrl: c.renderBack ?? (c.photos as string[])[1] } : {}),
+    // The turntable plays only on the opening and the Vault copy page; other pages show the stills.
+    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, poster: c.renderFront } } : {}),
     ...(c.kind === "sealed" ? { sealedType: c.sealedType } : {}),
     photos: Array.isArray(c.photos) ? (c.photos as string[]) : [],
     tier,

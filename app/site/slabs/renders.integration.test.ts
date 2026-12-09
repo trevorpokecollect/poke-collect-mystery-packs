@@ -35,7 +35,7 @@ describe("file checks", () => {
     expect(parseRange("bytes=0-1,5-6", 100)).toBeNull();
   });
   it("only exposes a video URL once a render exists", () => {
-    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, video: null });
+    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null });
     expect(mediaUrls({ id: "abc", version: 3, videoSize: 10 }).video).toBe("/media/slab/abc/v3/turntable.mp4");
   });
 });
@@ -140,6 +140,19 @@ describe.skipIf(!url)("slab render queue", () => {
       const ready = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
       expect(ready.videoReadyAt).not.toBeNull();
       expect(ruleBreak(pack, ready, 5000)).toBeNull();
+      // Render stills everywhere (Dec 8 2026): the copy carries the render URLs; a render without a back still goes
+      // round once more for it, and the copy picks up the new version's front, back and video.
+      const base = `/media/slab/${job.id}/v1`;
+      expect([ready.renderFront, ready.renderBack, ready.renderVideo]).toEqual([`${base}/poster.jpg`, null, `${base}/turntable.mp4`]);
+      expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("QUEUED");
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { status: "DONE", version: 2, posterBack: Buffer.from(JPEG), posterBackSize: JPEG.length } });
+      await syncSlabRenders(db, { fetcher });
+      const again = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      const b2 = `/media/slab/${job.id}/v2`;
+      expect([again.renderFront, again.renderBack, again.renderVideo]).toEqual([`${b2}/poster.jpg`, `${b2}/poster-back.jpg`, `${b2}/turntable.mp4`]);
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { posterBack: null, posterBackSize: null } });
+      await syncSlabRenders(db, { fetcher });
+      expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DONE"); // only once
     } finally {
       await db.siteCopy.delete({ where: { id: copy.id } });
     }
