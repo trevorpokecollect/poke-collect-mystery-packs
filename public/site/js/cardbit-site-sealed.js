@@ -139,5 +139,52 @@
   new MutationObserver(ms => { for (const m of ms) { const img = m.target; if (img.src.startsWith('blob:')) continue; delete img.dataset.cbSealed; img.classList.remove('cb-sealed-framed'); done.delete(img); } })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['src'], subtree: true });
 
+  // Booster Mystery Box hover (Trevor, Dec 9 2026: "some sort of effect on hover for the mystery box"). On a shelf tile the box
+  // picture is redrawn as layers (the box and each of its 5 packs, same framing as the picture); on hover the packs rise out of
+  // the box and fan out while the box glows brighter. Reduced Motion: glow only. The picture stays until every layer has loaded.
+  const FX_DIR = '/site/img/booster-box/hover/', FX_V = 'v1';
+  // draw order back to front, with each pack's slot (0 = far left) and its bottom-center pivot (% of the 842x1520 frame)
+  const FX_PACKS = [[0, 19.42, 49.06], [4, 79.32, 49.06], [1, 34.37, 45.68], [3, 64.31, 45.68], [2, 49.33, 43.68]];
+  const fxDone = new WeakSet();
+  let fxFiles = null;
+  const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', 0, 1, 2, 3, 4].map(n => new Promise((ok, no) => {
+    const im = new Image(); im.onload = () => ok(im.src); im.onerror = no; im.src = FX_DIR + (n === 'box' ? 'box' : 'pack-' + n) + '-' + FX_V + '.webp';
+  }))));
+  function boxFx(img) {
+    const wrap = img.closest('.cb-shelf-wrapper');
+    if (!wrap || fxDone.has(wrap) || !/booster-box(-side)?\.webp/.test(img.currentSrc || img.src)) return;
+    fxDone.add(wrap);
+    fxLoad().then(([boxSrc, ...packs]) => {
+      const fx = document.createElement('span');
+      fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
+      fx.innerHTML = '<i class="cb-boxfx-glow"></i><i class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></i>' +
+        FX_PACKS.map(([slot, x, y]) => '<i class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';transform-origin:' + x + '% ' + y + '%;background-image:url(' + packs[slot] + ')"></i>').join('');
+      const fit = () => { // the picture's drawn area (object-fit: contain) inside the wrapper
+        const W = img.clientWidth, H = img.clientHeight, k = Math.min(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
+        Object.assign(fx.style, { left: img.offsetLeft + (W - w) / 2 + 'px', top: img.offsetTop + (H - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
+      };
+      wrap.append(fx); fit();
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(img);
+      wrap.classList.add('has-boxfx');
+    }).catch(() => {});
+  }
+  document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) boxFx(e.target); }, true);
+  const fxScan = () => document.querySelectorAll('.cb-shelf-wrapper img').forEach(im => { if (im.complete && im.naturalWidth) boxFx(im); });
+  new MutationObserver(fxScan).observe(document.documentElement, { childList: true, subtree: true });
+  fxScan();
+  const fxCss = document.createElement('style');
+  fxCss.textContent =
+    '#cardbit-store .cb-shelf-wrapper.has-boxfx{position:relative}' +
+    '#cardbit-store .cb-shelf-wrapper.has-boxfx>img{opacity:0}' +
+    '.cb-boxfx{position:absolute;pointer-events:none;z-index:1}' +
+    '.cb-boxfx>i{position:absolute;inset:0;background:center/contain no-repeat;transition:transform .45s cubic-bezier(.2,.9,.25,1.15),filter .35s ease,opacity .35s ease}' +
+    '.cb-boxfx-glow{inset:30% 6% 8%!important;border-radius:22%;background:radial-gradient(closest-side,rgba(69,227,236,.55),transparent)!important;opacity:0;filter:blur(18px)}' +
+    '.cb-boxfx-pack{transition-delay:calc((2 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
+    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-pack{transform:translate(calc(var(--s) * 4%),-8%) rotate(calc(var(--s) * 8deg))}' +
+    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-box{transform:translateY(1.5%) scale(1.02);filter:brightness(1.12) drop-shadow(0 0 14px rgba(69,227,236,.55))}' +
+    ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) .cb-boxfx-glow{opacity:1}' +
+    '@media (prefers-reduced-motion:reduce){.cb-boxfx>i{transition:filter .2s,opacity .2s}:is(.cb-pack-tile:hover,.cb-pack-tile:focus-visible,.cb-pack-tile:focus-within) :is(.cb-boxfx-pack,.cb-boxfx-box){transform:none}}';
+  (document.head || document.documentElement).append(fxCss);
+
   window.CardbitSealed = Object.freeze({ frame, isTall });
 })();

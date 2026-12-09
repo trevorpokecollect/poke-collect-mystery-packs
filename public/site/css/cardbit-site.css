@@ -946,11 +946,11 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 .cbr .cbr-next-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #FFB65C, #FFD88A); box-shadow: 0 0 10px rgba(255,182,92,.6); }
 @media (max-width: 760px) { .cbr .cbr-next { margin-left: 0; flex-basis: 100%; max-width: none; min-width: 0; padding: 10px 14px 10px 10px; } .cbr .cbr-next-art { width: 60px; height: 60px; } .cbr .cbr-next-art img { width: 54px; height: 54px; } .cbr .cbr-next-art.is-icon img { width: 46px; height: 46px; } .cbr .cbr-next-n { font-size: 17px; } }
 /* Mystery boxes (Booster Mystery Box) are boxes, not foil wrappers: no shine sweep on the shelf tile (Trevor, Dec 8 2026). */
-#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]) i{display:none}
+#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."])>i{display:none}
 /* Mystery Box product pictures stand straight and fill the shelf (Trevor, Dec 8 2026: "crooked, needs to take up more space") */
 #cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]){transform:none!important;height:100%;max-width:96%}
 #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]){width:96%}
-#cardbit-store :is(.cb-niche img,.cb-pack-portrait,.cb-hero-center):is([src*="-box."],[src*="-box-side."]){transform:none!important}
+#cardbit-store :is(.cb-niche img,.cb-pack-portrait,.cb-hero-center,.cc-pack-art img):is([src*="-box."],[src*="-box-side."]){transform:none!important}
 #cardbit-store .cb-niche img:is([src*="-box."],[src*="-box-side."]){height:96%;width:92%}
 #cardbit-store .cb-pack-portrait:is([src*="-box."],[src*="-box-side."]){height:94%;width:84%}
 /* Sealed product page (Dec 8 2026): the pack itself, still and large; no card frame, tilt or Show Back */
