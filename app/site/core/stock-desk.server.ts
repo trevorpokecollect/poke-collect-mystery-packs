@@ -182,7 +182,7 @@ function productOf(product: Record<string, unknown> | null | undefined) {
   const image = p.image == null || p.image === "" ? null : p.image;
   if (image !== null && (typeof image !== "string" || !/^https:\/\//.test(image) || image.length > 2000)) throw new DeskError("Image must be an https URL.");
   return {
-    game: text("game", 40), setName: text("setName", 350), number: text("number", 60), finish: text("finish", 80), language: text("language", 60),
+    game: text("game", 40), setName: text("setName", 350), number: p.number === "" && p.game === "pokemon-japan" ? "" : text("number", 60), finish: text("finish", 80), language: text("language", 60),
     name: text("name", 350), title: text("title", 500), tcgplayerId: tcgplayerId as number, image: cardImage({ image: image as string | null, tcgplayerId: tcgplayerId as number }),
   };
 }

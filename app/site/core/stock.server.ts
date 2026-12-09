@@ -135,7 +135,9 @@ export function validateIntake(raw: unknown): SiteIntake {
     title: str("title", 500),
     game,
     setName: str("setName"),
-    number: str("number", 60),
+    // Japanese vintage cards (Expansion Pack to Neo, old promos) have no collector number on TCGplayer (Trevor, Dec 9
+    // 2026: they couldn't be listed). An empty number is allowed only when the TCGplayer product id names the card.
+    number: r.number === "" && tcg != null && game === "pokemon-japan" ? "" : str("number", 60),
     name: str("name"),
     finish: str("finish", 80),
     language: str("language", 60),
