@@ -1,0 +1,278 @@
+/* Cardbit site: live 3D Booster Mystery Box (Trevor, Dec 8 2026: "It's better to do a real 3D box anyway for the
+   animation to look better"). A true cube with a lift-off cap lid, built in three.js so the corners, lid and logos
+   always line up. The faces are drawn at runtime from the LIVE brand files (header lockup, B emblem, Outfit 800).
+   The five stored packs rise out of the open box as 3D cards showing each pack's real product picture.
+
+   Source of public/site/js/cardbit-site-box3d.js. Rebuild after editing (three pinned so the output is repeatable):
+     npm i --no-save three@0.187.0 esbuild@0.25
+     npx esbuild scripts/site/box3d/box3d.src.js --bundle --minify --format=iife --target=es2020 \
+       --legal-comments=none --outfile=public/site/js/cardbit-site-box3d.js
+   three.js is MIT licensed (c) 2010-2026 three.js authors. */
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BoxGeometry, PlaneGeometry, MeshPhysicalMaterial,
+  MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, AmbientLight,
+  DirectionalLight, PointLight, Color, AdditiveBlending, Vector3, DoubleSide, PMREMGenerator, BackSide,
+} from 'three';
+
+const CY = '#45e3ec';
+const W = 1, H = 1;                       // the cube
+const PACK_W = .4, PACK_H = .66;
+
+const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.decoding = 'async'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+function tex(c) { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t; }
+
+function baseFace(c, seed) {
+  const w = c.width, h = c.height, g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#0c2c33'); gr.addColorStop(.55, '#061a1f'); gr.addColorStop(1, '#04131a');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  let s = seed * 9301; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  g.globalAlpha = .07;
+  for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#7ff6ff' : '#000'; g.beginPath(); const x = rnd() * w, y = rnd() * h; g.moveTo(x, y); g.lineTo(x + (rnd() - .3) * w * .9, y + (rnd() - .5) * h * .5); g.lineTo(x + (rnd() - .5) * w * .6, y + rnd() * h * .7); g.closePath(); g.fill(); }
+  g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(69,227,236,.35)'; g.lineWidth = Math.max(2, w * .003); g.strokeRect(w * .04, h * .04, w * .92, h * .92);
+  return g;
+}
+function circuits(g, w, h, flip) {
+  g.save(); if (flip) { g.translate(w, 0); g.scale(-1, 1); }
+  const k = w / 1024; g.strokeStyle = CY; g.fillStyle = CY; g.lineWidth = 5 * k; g.shadowColor = CY; g.shadowBlur = 14 * k;
+  const path = pts => { g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); g.stroke(); const e = pts[pts.length - 1]; g.beginPath(); g.arc(e[0], e[1], 9 * k, 0, 7); g.fill(); };
+  path([[w * .04, h * .78], [w * .16, h * .78], [w * .24, h * .86], [w * .38, h * .86]]);
+  path([[w * .04, h * .84], [w * .12, h * .84], [w * .18, h * .92]]);
+  path([[w * .96, h * .2], [w * .86, h * .2], [w * .8, h * .12], [w * .66, h * .12]]);
+  g.restore();
+}
+function frontTex(R, lockup) {
+  const w = R, h = R, c = cnv(w, h), g = baseFace(c, 3); circuits(g, w, h, false);
+  const k = w / 1024, cx = w / 2;
+  if (lockup) {
+    // the live header lockup, big and clean like on the pack wrappers (no plate), with a soft cyan glow
+    const lw = 600 * k, lh = lw * lockup.height / lockup.width, ly = 285 * k;
+    g.save(); g.shadowColor = 'rgba(69,227,236,.55)'; g.shadowBlur = 26 * k; g.drawImage(lockup, cx - lw / 2, ly - lh / 2, lw, lh); g.restore();
+    g.drawImage(lockup, cx - lw / 2, ly - lh / 2, lw, lh);
+  }
+  g.save(); g.translate(cx, 560 * k); g.transform(1, 0, -.24, 1, 0, 0);
+  g.font = `800 ${200 * k}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = g.measureText('BOOSTER').width, sc = Math.min(1, 860 * k / tw); g.scale(sc, 1);
+  g.lineJoin = 'round'; g.lineWidth = 22 * k; g.strokeStyle = '#02090b'; g.strokeText('BOOSTER', 0, 0);
+  g.lineWidth = 8 * k; g.strokeStyle = 'rgba(69,227,236,.55)'; g.strokeText('BOOSTER', 0, 0);
+  const cg = g.createLinearGradient(0, -90 * k, 0, 90 * k); cg.addColorStop(0, '#ffffff'); cg.addColorStop(.42, '#dfe8ec'); cg.addColorStop(.5, '#8c9aa1'); cg.addColorStop(.62, '#f4f8fa'); cg.addColorStop(1, '#aeb9bf');
+  g.fillStyle = cg; g.fillText('BOOSTER', 0, 0); g.restore();
+  g.save(); g.translate(cx, 735 * k); const bw = 680 * k, bh = 104 * k;
+  g.shadowColor = CY; g.shadowBlur = 30 * k; g.fillStyle = CY;
+  g.beginPath(); g.moveTo(-bw / 2 + 30 * k, -bh / 2); g.lineTo(bw / 2 + 30 * k, -bh / 2); g.lineTo(bw / 2 - 30 * k, bh / 2); g.lineTo(-bw / 2 - 30 * k, bh / 2); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.fillStyle = '#04161a'; g.font = `800 ${80 * k}px Outfit, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.transform(1, 0, -.18, 1, 0, 0); g.fillText('MYSTERY BOX', 0, 4 * k); g.restore();
+  return tex(c);
+}
+function sideTex(R, seed, flip) { const c = cnv(R, R), g = baseFace(c, seed); circuits(g, R, R, flip); return tex(c); }
+function lidTopTex(R, emblem) {
+  const c = cnv(R, R), g = baseFace(c, 7);
+  g.strokeStyle = 'rgba(69,227,236,.5)'; g.lineWidth = 4 * R / 1024; g.strokeRect(R * .12, R * .12, R * .76, R * .76);
+  if (emblem) { const eh = R * .37, ew = eh * emblem.width / emblem.height; g.drawImage(emblem, R / 2 - ew / 2, R / 2 - eh / 2, ew, eh); }
+  return tex(c);
+}
+function plainTex(seed) { const c = cnv(512, 128); baseFace(c, seed); return tex(c); }
+function insideTex() { const c = cnv(256, 256), g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#06262c'); gr.addColorStop(1, '#020c0f'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return tex(c); }
+function haloTex() {
+  const c = cnv(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new CanvasTexture(c);
+}
+
+// Builds the sealed digital cube: each face is a grid of tiles (so light can break through the seams and the cube can
+// burst apart), a bright core inside that only shows through the seams, and glowing edges.
+const N = 6; // tiles per face edge
+async function buildBox({ lockupUrl, emblemUrl, res = 1024 }) {
+  try { await document.fonts?.load?.('800 100px Outfit'); } catch {}
+  const [lockup, emblem] = await Promise.all([loadImg(lockupUrl), loadImg(emblemUrl)]);
+  let emb = emblem;
+  if (lockup && !emblem) { // the emblem is the left part of the lockup (up to the first fully clear column)
+    const c = cnv(lockup.width, lockup.height), g = c.getContext('2d'); g.drawImage(lockup, 0, 0);
+    try { const d = g.getImageData(0, 0, c.width, c.height).data; let cut = 0;
+      for (let x = 20; x < c.width * .4 && !cut; x++) { let any = false; for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3] > 20) { any = true; break; } if (!any) cut = x; }
+      if (cut) { const e = cnv(cut, c.height); e.getContext('2d').drawImage(lockup, 0, 0); emb = e; } } catch {}
+  }
+  const mat = map => new MeshPhysicalMaterial({ map, roughness: .38, metalness: .1, clearcoat: .8, clearcoatRoughness: .15, side: DoubleSide });
+  const edgeMat = new MeshBasicMaterial({ color: new Color('#3fe6f2'), toneMapped: false, transparent: true });
+  const haloMat = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const halo2 = haloMat.clone(); halo2.opacity = .08;
+  const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1 });
+  const cube = new Group(), tiles = [], edgeGroup = new Group();
+  const faces = [
+    { map: frontTex(res, lockup), n: [0, 0, 1] },
+    { map: sideTex(res, 2, true), n: [1, 0, 0] },
+    { map: sideTex(res / 2, 4, false), n: [-1, 0, 0] },
+    { map: sideTex(res / 2, 5, true), n: [0, 0, -1] },
+    { map: lidTopTex(res, emb), n: [0, 1, 0] },
+    { map: plainTex(9), n: [0, -1, 0] },
+  ];
+  const ts = W / N;
+  for (const f of faces) {
+    const m = mat(f.map), nrm = new Vector3(...f.n);
+    // orientation: a plane facing +z, rotated to the face normal
+    const holder = new Group(); holder.lookAt(nrm); holder.position.copy(nrm).multiplyScalar(W / 2); holder.position.y += H / 2;
+    for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+      const geo = new PlaneGeometry(ts, ts), uv = geo.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (ix + uv.getX(k)) / N, (iy + uv.getY(k)) / N);
+      const t = new Mesh(geo, m); t.position.set(-W / 2 + ts * (ix + .5), -H / 2 + ts * (iy + .5), 0);
+      holder.add(t);
+      tiles.push({ m: t, holder, home: t.position.clone(), n: nrm, u: (ix + .5) / N - .5, v: (iy + .5) / N - .5, seed: Math.random() });
+    }
+    cube.add(holder);
+  }
+  const core = new Mesh(new BoxGeometry(W * .97, H * .97, W * .97), coreMat); core.position.y = H / 2; cube.add(core);
+  { const r = .0055, w = W + .004, h = H + .004, d = W + .004;
+    const add = (len, axis, x, y, z) => {
+      for (const [mm, rr] of [[edgeMat, r], [haloMat, r * 2.6], [halo2, r * 5.5]]) {
+        const geo = axis === 'x' ? new BoxGeometry(len + rr * 2, rr * 2, rr * 2) : axis === 'y' ? new BoxGeometry(rr * 2, len + rr * 2, rr * 2) : new BoxGeometry(rr * 2, rr * 2, len + rr * 2);
+        const m = new Mesh(geo, mm); m.position.set(x, y, z); m.userData.edge = mm === edgeMat ? 1 : 2; edgeGroup.add(m);
+      }
+    };
+    for (const sy of [0, h]) { add(w, 'x', 0, sy, d / 2); add(w, 'x', 0, sy, -d / 2); add(d, 'z', w / 2, sy, 0); add(d, 'z', -w / 2, sy, 0); }
+    for (const sx of [-w / 2, w / 2]) for (const sz of [-d / 2, d / 2]) add(h, 'y', sx, h / 2, sz);
+  }
+  cube.add(edgeGroup);
+  // crack: 0 = solid, 1 = seams wide open; burst: 0..1 tiles fly out, spin and shrink away
+  function pose(crack = 0, burst = 0) {
+    const gap = 1 - crack * .12;
+    for (const t of tiles) {
+      const b = Math.max(0, Math.min(1, (burst - t.seed * .18) / .82));
+      const out = b * b * (2.2 + t.seed * 1.6);
+      t.m.position.set(t.home.x * (1 + b * .9), t.home.y * (1 + b * .9), crack * .006 * Math.sin(t.seed * 40) + out);
+      t.m.rotation.set(b * (t.seed - .5) * 7, b * (t.seed * 1.3 - .4) * 7, b * (t.seed - .3) * 4);
+      t.m.scale.setScalar(Math.max(.001, gap * (1 - b * b)));
+    }
+    edgeMat.opacity = 1 - Math.min(1, burst * 3);
+    edgeGroup.visible = burst < .34;
+    core.visible = burst < .2; core.scale.setScalar(1 + burst * 2);
+  }
+  pose(0, 0);
+  return { cube, tiles, core, coreMat, edgeMat, haloMat, halo2, pose };
+}
+
+function addLights(scene, renderer, envIntensity = .3) {
+  // a soft studio environment for the clearcoat reflections (no extra files to load)
+  try {
+    const env = new Scene(); env.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial({ color: 0x0d2a30, side: BackSide })));
+    const panel = (c, x, y, z, s) => { const m = new Mesh(new PlaneGeometry(s, s), new MeshBasicMaterial({ color: c, side: DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+    panel(0xffffff, -3, 4, 3, 3); panel(0x9ff8ff, 4, 1, -2, 2.5); panel(0x6fdce6, 0, 4.8, 0, 3);
+    const pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = envIntensity; pm.dispose();
+  } catch {}
+  scene.add(new AmbientLight(0x406a70, .6));
+  const key = new DirectionalLight(0xffffff, 2.2); key.position.set(-2, 3, 3); scene.add(key);
+  const rim = new DirectionalLight(0x45e3ec, 2.5); rim.position.set(3, 1.5, -2); scene.add(rim);
+  const glow = new PointLight(0x7ff8ff, 0, 3, 1.2); glow.position.set(0, .75, 0); scene.add(glow);
+  return glow;
+}
+
+const CAM_DIR = new Vector3(1.25, 2.1 - .55, 4.9).normalize(); // camera direction from the box (mostly front on, from above)
+
+// Live stage renderer used by the box cinematic.
+async function create(opts = {}) {
+  const canvas = cnv(2, 2);
+  const renderer = new WebGLRenderer({ canvas, antialias: !opts.lite, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
+  const scene = new Scene();
+  const glow = addLights(scene, renderer);
+  const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, res: opts.lite ? 512 : 1024 });
+  const root = new Group(); root.add(box.cube); scene.add(root);
+  const cam = new PerspectiveCamera(26, 1, .05, 60);
+  const halo = haloTex();
+  const packs = [];
+  let w = 2, h = 2, ppu = 100; // pixels per world unit at the box
+  const v = new Vector3();
+
+  function setSize(Wd, Hh, d, place) {
+    w = Wd; h = Hh; renderer.setPixelRatio(d); renderer.setSize(Wd, Hh, false);
+    cam.aspect = Wd / Hh; cam.clearViewOffset();
+    // distance that makes the cube place.size px tall, then shift the view so its bottom sits on place.x/y
+    const fov = cam.fov * Math.PI / 180;
+    const dist = (H * Hh) / (2 * Math.tan(fov / 2) * place.size) * 1.1;
+    cam.position.copy(CAM_DIR).multiplyScalar(dist).add(new Vector3(0, .55, 0)); cam.lookAt(0, .55, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    v.set(0, 0, .5).project(cam); // front-bottom edge middle
+    const sx = (v.x + 1) / 2 * Wd, sy = (1 - v.y) / 2 * Hh;
+    cam.setViewOffset(Wd, Hh, sx - place.x, sy - place.y, Wd, Hh); cam.updateProjectionMatrix();
+    ppu = Hh / (2 * Math.tan(fov / 2) * dist);
+  }
+  function project(x, y, z) { root.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(root.matrixWorld).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; }
+
+  // packs: [{ img (image or canvas), color }]
+  function setPacks(list) {
+    for (const p of packs) scene.remove(p.g);
+    packs.length = 0;
+    list.forEach(it => {
+      const g = new Group();
+      const glowM = new MeshBasicMaterial({ map: halo, color: new Color(it.color || CY), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+      const gl = new Mesh(new PlaneGeometry(PACK_W * 2.4, PACK_H * 1.8), glowM); gl.position.z = -.02; g.add(gl);
+      const faceM = new MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, side: DoubleSide, alphaTest: .02 });
+      const face = new Mesh(new PlaneGeometry(PACK_W, PACK_H), faceM); g.add(face);
+      const setImg = im => {
+        if (!im) { faceM.color = new Color(it.color || CY); return; }
+        const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; faceM.map = t; faceM.color = new Color(0xffffff); faceM.needsUpdate = true;
+        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = Math.min(PACK_W / iw, PACK_H / ih);
+        face.scale.set(iw * s / PACK_W, ih * s / PACK_H, 1);
+      };
+      setImg(it.img); g.visible = false; scene.add(g);
+      packs.push({ g, face, glowM, setImg });
+    });
+  }
+
+  // s: { drop (px), squash, tilt, spin (rad), crack (0..1), burst (0..1), energy (0..1), color (hex), reveal (0..1) }
+  const col = new Color(), right = new Vector3();
+  function render(s) {
+    root.position.y = -(s.drop || 0) / ppu;
+    root.scale.set(1 + (s.squash || 0), 1 - (s.squash || 0), 1 + (s.squash || 0));
+    root.rotation.set(0, s.spin || 0, s.tilt || 0);
+    box.pose(s.crack || 0, s.burst || 0);
+    col.set(s.color || CY);
+    box.coreMat.color.set('#ffffff').lerp(col, .35 * (1 - (s.crack || 0)));
+    box.coreMat.opacity = 1;
+    box.haloMat.opacity = .16 + (s.energy || 0) * .3; box.halo2.opacity = .05 + (s.energy || 0) * .14;
+    box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
+    glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
+    const n = packs.length, rv = s.reveal || 0;
+    packs.forEach((p, i) => {
+      const off = i - (n - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .08) / .7));
+      const k = 1 - Math.pow(1 - d, 3);
+      p.g.visible = d > 0; if (!p.g.visible) return;
+      // fit the fan to the screen width (phones get smaller, tighter packs)
+      const viewW = w / ppu, fit = Math.min(1, viewW * .82 / (n * PACK_W * 1.1 + .05));
+      const spread = Math.min(.5, (viewW * .8 - PACK_W * fit) / Math.max(1, n - 1));
+      // fan along the camera's own left-right so it stays centered on screen
+      right.setFromMatrixColumn(cam.matrixWorld, 0); right.y = 0; right.normalize();
+      p.g.position.set(0, root.position.y + .45 + k * .25 - Math.abs(off) * .07 * k, .15).addScaledVector(right, off * spread * k);
+      p.g.lookAt(cam.position.x * .2 + p.g.position.x * .8, cam.position.y * .25 + p.g.position.y * .75, cam.position.z);
+      p.g.rotateZ(-off * .12 * k);
+      p.g.rotateY((1 - k) * Math.PI * 2);
+      p.g.scale.setScalar((.15 + k * .85 + Math.sin(performance.now() / 600 + i) * .01 * k) * fit);
+      p.glowM.opacity = k * .9;
+    });
+    renderer.render(scene, cam);
+  }
+  function dispose() { try { renderer.dispose(); renderer.forceContextLoss(); } catch {} }
+  function setPackImg(i, im) { packs[i]?.setImg(im); }
+  return { canvas, setSize, render, project, setPacks, setPackImg, dispose, get ppu() { return ppu; } };
+}
+
+// Still renders (product picture / fallback pieces) for the build scripts.
+async function stills(opts) {
+  const S = opts.size || 1600;
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(S, S); renderer.setClearColor(0, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
+  const scene = new Scene(); addLights(scene, renderer);
+  const box = await buildBox(opts); scene.add(box.cube);
+  const cam = new PerspectiveCamera(opts.fov || 26, 1, .1, 50);
+  return (name, edgeOnly, o = {}) => {
+    cam.position.set(o.camX ?? 1.25, o.camY ?? 2.1, o.camZ ?? 4.9); cam.lookAt(0, o.lookY ?? .5, 0);
+    box.pose(o.crack || 0, o.burst || 0);
+    const saved = [];
+    scene.traverse(m => { if (m.isMesh && (edgeOnly ? m.userData.edge !== 1 : m.userData.edge === 2)) { saved.push([m, m.material, m.visible]); if (edgeOnly && !m.userData.edge && m !== box.core) m.material = new MeshBasicMaterial({ color: 0, side: DoubleSide }); else if (!edgeOnly) m.visible = false; } });
+    renderer.render(scene, cam);
+    const url = renderer.domElement.toDataURL('image/png');
+    for (const [m, mm, vis] of saved) { m.material = mm; m.visible = vis; }
+    return url;
+  };
+}
+
+window.CardbitBox3D = { create, stills };

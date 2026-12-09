@@ -13,9 +13,10 @@
    It only ever plays the stored result it was given and never asks the server for anything, so Skip, replay and
    refresh can't change or add an award. Skip jumps straight to the reveal. Reduced motion: no cinematic.
    Every other pack plays exactly as before.
-   Booster Mystery Box (Trevor, Dec 8 2026): the same cinematic with its own box art (img/booster-box), Cardbit cyan
-   light instead of holiday red and gold, rising bit motes instead of snow, and the FIVE stored packs fanning up out
-   of the box (their real product pictures, each glowing its tier color) before the normal 5-item reveal. */
+   Booster Mystery Box (Trevor, Dec 8 2026): a live 3D digital cube instead (cinematic3d below): light breaks through
+   its seams, it bursts apart and dissolves, and the FIVE stored packs (their real product pictures, each glowing its
+   tier color) are left floating before the normal 5-item reveal. Without WebGL it falls back to this 2D cinematic
+   with pictures of the same cube (img/booster-box). */
 (() => {
   'use strict';
   const base = window.CardbitOpening;
@@ -87,7 +88,7 @@
   // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
-    'booster-box': { dir: 'img/booster-box/', v: 2, mouth: .27, art: { closed: [664, 363], lid: [663, 165], base: [672, 329] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    'booster-box': { three: true, dir: 'img/booster-box/', v: 3, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;
@@ -408,10 +409,177 @@
     return { stop() { over = true; cancelAnimationFrame(raf); ro?.disconnect(); wrap.remove(); } };
   }
 
+  /* ---------- Booster Mystery Box: live 3D digital cube (Trevor, Dec 8 2026) ----------
+     "let's not even go with a lid. Let's have it like a digital box, and the reveal should be light shining through
+     the sides and then exploding and dematerializing the box, revealing the 5 packs". A sealed three.js cube
+     (js/cardbit-site-box3d.js, loaded only for this box) drops onto the platform; each tap cracks it further, with
+     light pouring through the seams between its tiles; on the third the tiles burst outward, spin and dissolve into
+     light, and the five stored packs (their real product pictures) fan out where the cube was, then the normal
+     5-item reveal plays. If WebGL or the script isn't available, the 2D cinematic plays instead. */
+  let box3dLoad = null;
+  function loadBox3D() {
+    if (window.CardbitBox3D) return Promise.resolve(window.CardbitBox3D);
+    return box3dLoad ||= new Promise((ok, no) => {
+      const sc = document.createElement('script');
+      sc.src = document.querySelector('script[data-box3d]')?.dataset.box3d || siteRoot + 'js/cardbit-site-box3d.js';
+      sc.async = true; sc.onload = () => window.CardbitBox3D ? ok(window.CardbitBox3D) : no(new Error('box3d'));
+      sc.onerror = () => { box3dLoad = null; no(new Error('box3d')); }; document.head.appendChild(sc);
+    });
+  }
+
+  function cinematic3d(host, options, done) {
+    const theme = themeFor(options);
+    const best = bestTier(options.cards), glowTo = tierColor(best), rank = TIERS.indexOf(best);
+    const items = (options.cards || []).slice(0, 8);
+    const wrap = document.createElement('div');
+    wrap.className = 'cb-gbx cb-gbx--cool';
+    wrap.setAttribute('role', 'button'); wrap.setAttribute('tabindex', '0');
+    wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to break it open.');
+    wrap.innerHTML = '<canvas class="cb-gbx-cv" aria-hidden="true"></canvas>' +
+      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' +
+      '<p class="cb-gbx-hint" aria-live="polite">Tap The Box To Open It</p>' +
+      '<button type="button" class="cb-gbx-skip">Skip</button>';
+    host.appendChild(wrap);
+    const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
+    const fx = Fx(), st = {};
+    let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, B = null, failed = false;
+    const lite = !!window.CardbitStage?.lite;
+    const platY = () => H * .8;
+    const place = () => ({ x: W / 2, y: platY(), size: Math.min(H * .42, W * .5) });
+    function size() {
+      const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
+      W = Math.max(280, r.width); H = Math.max(360, r.height);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      B?.setSize(W, H, Math.min(dpr, lite ? 1 : 1.75), place());
+    }
+    size();
+    const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
+    fx.motes(W, H, Math.round(W * H / 14000), [CYAN, '#9af7ff', '#ffffff']);
+
+    // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
+    const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
+    const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
+    loadBox3D().then(M => M.create({ lockupUrl, lite })).then(b => {
+      if (over || failed) { b.dispose(); return; }
+      clearTimeout(giveUp); B = b; size();
+      B.setPacks(items.map(c => ({ img: null, color: tierColor(c?.tier) })));
+      items.forEach((c, i) => {
+        const u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return;
+        const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
+        im.onload = () => { let src = im; try { src = keyWhite(im); } catch {} try { B?.setPackImg(i, src); } catch {} };
+        im.onerror = () => { if (im.hasAttribute('crossorigin')) { im.removeAttribute('crossorigin'); im.src = u; } };
+        im.src = u;
+      });
+    }).catch(() => fallback());
+    function fallback() {
+      if (over || failed || B) return; failed = true; clearTimeout(giveUp);
+      cancelAnimationFrame(raf); ro?.disconnect(); wrap.remove();
+      inner2d = cinematic(host, options, done);
+    }
+    let inner2d = null;
+
+    const S = { phase: 'arrive', t: 0, hits: 0, jolt: 0, crack: 0, crackTo: 0, burst: 0, reveal: 0, energy: .2, shake: 0, flash: 0, next: 1, spinV: 0, spin: 0 };
+    function hit() {
+      if (S.phase !== 'charge' || S.jolt > .35) return;
+      S.hits++; S.jolt = 1; S.shake = .45 + S.hits * .3; S.next = S.t + .6;
+      S.crackTo = [0, .28, .55, 1][S.hits] ?? 1; S.spinV += (S.hits % 2 ? 1 : -1) * .9;
+      const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
+      fx.burst(c.x, c.y, 16 + S.hits * 14, [CYAN, '#ffffff', mix(CYAN, glowTo, S.hits / 3)], 3 + S.hits * 1.6, { gy: .02 });
+      fx.ring(W / 2, platY(), rgba(mix(CYAN, glowTo, S.hits / 3), .9), place().size * (1 + S.hits * .35), .6);
+      hint.textContent = S.hits >= 3 ? '' : S.hits === 2 ? 'One More!' : 'Again!';
+      if (S.hits >= 3) { S.phase = 'crack'; S.t = 0; }
+      try { navigator.vibrate?.(S.hits >= 3 ? [20, 40, 60] : 15); } catch {}
+    }
+
+    function frame(now) {
+      raf = 0; if (over || failed) return;
+      const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; T += dt; S.t += dt;
+      const ready = !!B;
+      // phases: arrive (drop) -> charge (3 taps, seams light up) -> crack (light floods out) -> burst (tiles fly and
+      // dissolve, packs fan out) -> hold -> out (flash into the reveal)
+      if (S.phase === 'arrive' && ready && S.t > 1.0) { S.phase = 'charge'; S.t = 0; S.next = 1.1; S.shake = .5; fx.ring(W / 2, platY(), rgba(CYAN, .9), place().size * 1.4, .8, 5); }
+      if (S.phase === 'charge' && S.t > S.next) hit(); // opens by itself if nobody taps
+      if (S.phase === 'crack' && S.t > .45) {
+        S.phase = 'burst'; S.t = 0; S.flash = .85; S.shake = 1.4;
+        const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
+        fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, CYAN, '#ffffff', '#9af7ff'], 10 + rank * 1.5, { gy: .03 });
+        fx.confetti(c.x, c.y, 50 + rank * 20, [CYAN, '#ffffff', '#9af7ff', glowTo], 12);
+        fx.ring(c.x, c.y, rgba(glowTo, 1), Math.max(W, H) * .8, 1, 7);
+        try { navigator.vibrate?.([40, 30, 80]); } catch {}
+      }
+      if (S.phase === 'burst' && S.t > 2.2) { S.phase = 'out'; S.t = 0; S.flash = 1; }
+      if (S.phase === 'out' && S.t > .45) return finish();
+      if (S.phase === 'crack') S.crackTo = 1;
+      S.crack = lerp(S.crack, S.crackTo, 1 - Math.pow(.0005, dt));
+      if (S.phase === 'burst' || S.phase === 'out') { S.burst = clamp(S.burst + dt / 1.1); S.reveal = clamp((S.phase === 'out' ? 1 : (S.t - .25) / 1.3)); }
+      S.jolt = Math.max(0, S.jolt - dt * 3); S.shake = Math.max(0, S.shake - dt * 2.2);
+      S.flash = Math.max(0, S.flash - dt * (S.phase === 'out' ? .9 : 1.6));
+      S.spinV *= Math.pow(.05, dt); S.spin += S.spinV * dt;
+      const targetE = S.phase === 'arrive' ? .2 : S.phase === 'charge' ? .3 + S.hits * .2 : 1;
+      S.energy = lerp(S.energy, targetE, 1 - Math.pow(.02, dt));
+      const col = mix(CYAN, glowTo, clamp(S.crack));
+
+      const sk = S.shake * S.shake * 9, ox = (Math.random() - .5) * sk, oy = (Math.random() - .5) * sk;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+      g.save(); g.translate(ox, oy);
+      const cyc = platY() - place().size * .55;
+      let sky = false;
+      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: .2, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
+      if (!sky) { const bg = g.createRadialGradient(W / 2, cyc, 10, W / 2, cyc, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
+
+      // god rays from the cube once light breaks out
+      const rayA = S.phase === 'out' ? 1 - S.t / .45 : Math.max(clamp(S.crack * 1.2 - .2), S.burst > 0 ? 1 : 0);
+      if (rayA > 0) {
+        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, cyc); g.rotate(T * .15);
+        const n = 14 + rank * 2, R = Math.max(W, H);
+        for (let i = 0; i < n; i++) { g.rotate(TAU / n); const gr = g.createLinearGradient(0, 0, R, 0); gr.addColorStop(0, rgba(col, .3 * rayA)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * .05); g.lineTo(R, R * .05); g.closePath(); g.fill(); }
+        g.restore();
+      }
+      // drop + land squash + jolt wobble
+      const arriveK = S.phase === 'arrive' ? clamp(S.t / .7) : 1;
+      const dropY = S.phase === 'arrive' ? lerp(-H, 0, easeIn(arriveK)) : 0;
+      const land = S.phase === 'arrive' && arriveK >= 1 ? clamp((S.t - .7) / .25) : 0;
+      if (S.phase === 'arrive' && arriveK >= 1 && !S.landed) { S.landed = true; S.shake = .6; fx.ring(W / 2, platY(), rgba(CYAN, .9), place().size * 1.2, .7, 5); fx.burst(W / 2, platY(), 24, ['#ffffff', CYAN], 4, { gy: -.02 }); }
+      const squash = S.phase === 'arrive' ? Math.sin(land * Math.PI) * .1 : S.jolt * .06;
+      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .08 * (S.hits % 2 ? 1 : -1) : 0;
+      const idle = Math.sin(T * .7) * .12;
+      // contact shadow (fades as the cube dissolves)
+      g.save(); g.globalAlpha = .55 * clamp(1 - Math.abs(dropY) / H) * (1 - S.burst); const pw = place().size * .9;
+      const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.85)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * .18, 0, 0, TAU); g.fill(); g.restore();
+      if (B) {
+        try {
+          B.render({ drop: -dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: glowTo, reveal: S.reveal });
+          g.drawImage(B.canvas, 0, 0, W, H);
+        } catch (e) { console.error(e); B = null; failed = false; return fallback(); }
+        // light flooding out of the seams
+        if (S.crack > .02 && S.burst < 1) {
+          const c = B.project(0, .5, 0), a = clamp(S.crack) * (1 - S.burst);
+          g.save(); g.globalCompositeOperation = 'lighter';
+          const lg = g.createRadialGradient(c.x, c.y, 2, c.x, c.y, place().size * (1 + S.crack));
+          lg.addColorStop(0, rgba('#ffffff', .55 * a)); lg.addColorStop(.35, rgba(col, .4 * a)); lg.addColorStop(1, rgba(col, 0));
+          g.fillStyle = lg; g.fillRect(0, 0, W, H); g.restore();
+          if (Math.random() < S.crack * .8) fx.burst(c.x + (Math.random() - .5) * place().size, c.y + (Math.random() - .5) * place().size, 2, [col, '#ffffff'], 2.5, { gy: -.05, drag: .97 });
+        }
+        // the dissolving tiles shed light particles
+        if (S.burst > 0 && S.burst < .8 && Math.random() < .9) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 6, [CYAN, '#ffffff', glowTo], 8, { gy: 0, drag: .95 }); }
+      }
+      fx.step(dt, W, H); fx.draw(g, !!sky);
+      g.restore();
+      if (S.flash > 0) { g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', glowTo, .2); g.fillRect(0, 0, W, H); g.restore(); }
+      raf = requestAnimationFrame(frame);
+    }
+    function finish() { if (over) return; over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); wrap.remove(); done(); }
+    wrap.addEventListener('click', e => { if (e.target.closest('.cb-gbx-skip')) finish(); else hit(); });
+    wrap.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(); } else if (e.key === 'Escape') finish(); });
+    raf = requestAnimationFrame(frame);
+    return { stop() { over = true; clearTimeout(giveUp); cancelAnimationFrame(raf); ro?.disconnect(); B?.dispose(); wrap.remove(); inner2d?.stop(); } };
+  }
+
   function mount(host, options = {}) {
     if (!isBox(options) || still()) return base.mount(host, options);
     let inner = null, ended = false;
-    const show = cinematic(host, options, () => { if (!ended) inner = base.mount(host, options); });
+    const play = themeFor(options).three ? cinematic3d : cinematic;
+    const show = play(host, options, () => { if (!ended) inner = base.mount(host, options); });
     return {
       destroy() { ended = true; show.stop(); inner?.destroy?.(); },
       get signal() { return inner?.signal; },

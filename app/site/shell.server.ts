@@ -34,6 +34,8 @@ import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pull
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteGiftboxSource from "../../public/site/js/cardbit-site-giftbox.js?raw";
+// The 3D box bundle is ~550 KB, so its cache key comes from its small source file (three.js is pinned).
+import siteBox3dSource from "../../scripts/site/box3d/box3d.src.js?raw";
 import siteGiftboxCssSource from "../../public/site/css/cardbit-site-giftbox.css?raw";
 import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteSpinSource from "../../public/site/js/cardbit-site-spin.js?raw";
@@ -114,6 +116,7 @@ const SITE_DECODE_V = version(siteDecodeSource);
 const SITE_CALM_V = version(siteCalmSource);
 // Holiday Mystery Box gift-box intro (Dec 6 2026): wraps the opening player for packs with style "box" only.
 const SITE_GIFTBOX_V = version(siteGiftboxSource);
+const SITE_BOX3D_V = version(siteBox3dSource);
 const SITE_GIFTBOX_CSS_V = version(siteGiftboxCssSource);
 const SITE_STAGE_V = version(siteStageSource);
 const SITE_DECODE_CSS_V = version(siteDecodeCssSource);
@@ -425,7 +428,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-calm.js?v=${SITE_CALM_V}" defer></script>` : "") +
-    `\n    <script src="/site/js/cardbit-site-giftbox.js?v=${SITE_GIFTBOX_V}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-giftbox.js?v=${SITE_GIFTBOX_V}" data-box3d="/site/js/cardbit-site-box3d.js?v=${SITE_BOX3D_V}" defer></script>` +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
     (chatOn() && process.env.SITE_SOCIAL !== "off" ? `\n    <script>window.cardbitSocial=1</script>` : "") +
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");
