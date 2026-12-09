@@ -945,3 +945,5 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 .cbr .cbr-next-bar { display: block; height: 6px; margin-top: 6px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
 .cbr .cbr-next-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #FFB65C, #FFD88A); box-shadow: 0 0 10px rgba(255,182,92,.6); }
 @media (max-width: 760px) { .cbr .cbr-next { margin-left: 0; flex-basis: 100%; max-width: none; min-width: 0; padding: 10px 14px 10px 10px; } .cbr .cbr-next-art { width: 60px; height: 60px; } .cbr .cbr-next-art img { width: 54px; height: 54px; } .cbr .cbr-next-art.is-icon img { width: 46px; height: 46px; } .cbr .cbr-next-n { font-size: 17px; } }
+/* Mystery boxes (Booster Mystery Box) are boxes, not foil wrappers: no shine sweep on the shelf tile (Trevor, Dec 8 2026). */
+#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]) i{display:none}
