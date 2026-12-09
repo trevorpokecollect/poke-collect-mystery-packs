@@ -35,6 +35,8 @@
   function holoFor(img) {
     const host = img.parentElement;
     if (!host || host.querySelector(':scope > .cbf-holo')) return;
+    /* SITE: a mystery BOX is a box, not a foil wrapper, so no holo shine (Trevor, Dec 8 2026). */
+    if (/pack-[a-z-]+-box(-side)?\.webp/.test(img.currentSrc || img.src || '')) return;
     host.classList.add('cbf-tilt-host');
     const holo = document.createElement('span');
     holo.className = 'cbf-holo'; holo.setAttribute('aria-hidden', 'true');
