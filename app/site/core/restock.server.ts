@@ -310,8 +310,9 @@ export function interleaveSameValue<T>(
   }
   return out;
 }
-/** Prices within this share of each other count as "the same price" for sealed variety. */
-export const VARIETY_CLOSE = 0.1;
+/** Prices within this share of the higher one count as "similarly priced" for sealed variety (Trevor, Dec 9 2026: Journey
+ * Together at 795 must swap in for Chaos Rising / Delta Reign at 695 and 30th Celebration at 995). */
+export const VARIETY_CLOSE = 0.25;
 /** Copies of each sealed product sitting in pools now (for variety ordering). */
 async function pooledSealedCounts(db: Db) {
   const rows = await db.siteCopy.groupBy({ by: ["printingKey"], where: { status: "POOLED", kind: "sealed" }, _count: { _all: true } });
@@ -1026,11 +1027,11 @@ export function planRebalance(
         addGap = g;
       }
     }
-    // Sealed boxes: among adds priced within 10% of the best one that still help, take the product the pool has fewest of.
+    // Sealed boxes: among adds priced close to the best one (VARIETY_CLOSE) that still help, take the product the pool has fewest of.
     if (add && sealedOnly(pack)) {
       const best = add;
       for (const c of free) {
-        if (used.has(c.id) || Math.abs(c.v - best.v) > best.v * VARIETY_CLOSE) continue;
+        if (used.has(c.id) || Math.abs(c.v - best.v) > Math.max(c.v, best.v) * VARIETY_CLOSE) continue;
         if ((perKey.get(c.key) ?? 0) >= (perKey.get(add.key) ?? 0)) continue;
         if (gapOf(retail + c.v, cards + 1) >= gap - 1e-9 || (mix && capBreak(pack, addType(mix, c), cards + 1))) continue;
         add = c;
@@ -1065,7 +1066,7 @@ export function planRebalance(
     takeOut(rem);
   }
   // Variety swaps (sealed boxes only, Trevor Dec 9 2026): while a product the pool holds 2+ more copies of has a Draft
-  // product priced within 10% of it, swap one copy out for one in, as long as EV stays inside the band. Evens the
+  // product priced close to it (VARIETY_CLOSE), swap one copy out for one in, as long as EV stays inside the band. Evens the
   // products out without changing the box size.
   if (opts.allowRemove && sealedOnly(pack)) {
     for (let step = 0; step < max; step++) {
@@ -1078,7 +1079,7 @@ export function planRebalance(
         const have = perKey.get(k) ?? 0;
         const rem = list[list.length - 1];
         for (const [dk, d] of draftBy) {
-          if (dk === k || Math.abs(d.v - rem.v) > rem.v * VARIETY_CLOSE) continue;
+          if (dk === k || Math.abs(d.v - rem.v) > Math.max(d.v, rem.v) * VARIETY_CLOSE) continue;
           const diff = have - (perKey.get(dk) ?? 0);
           if (diff < 2) continue;
           const ev = evPct(retail - rem.v + d.v, cards, pack);

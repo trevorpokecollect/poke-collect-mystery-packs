@@ -73,6 +73,12 @@ describe("booster-only pools", () => {
     expect(count("aura") + count("nihil") + count("brave")).toBe(14);
     for (const k of ["aura", "nihil", "brave"]) expect(Math.abs(count(k) - 14 / 3)).toBeLessThanOrEqual(1.34);
     expect(r.inBand).toBe(true);
+    // a newly listed product with no copies pooled swaps in for similarly priced ones (Journey Together 795 vs 695 / 995)
+    const pool2 = [...Array.from({ length: 6 }, (_, i) => row("c" + i, "chaos", 695)), ...Array.from({ length: 6 }, (_, i) => row("t" + i, "thirty", 995))];
+    const box2 = { ...box, priceBits: Math.round((5 * (6 * 695 + 6 * 995)) / 12 / 0.98) };
+    const r2 = planRebalance(box2, pool2, Array.from({ length: 10 }, (_, i) => row("j" + i, "journey", 795)), { allowRemove: true });
+    expect(r2.adds.filter((c) => c.key === "journey").length).toBeGreaterThanOrEqual(3);
+    expect(r2.inBand).toBe(true);
   });
   it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
     expect(removedTo({ kind: "card" })).toBe("FOR_SALE");
