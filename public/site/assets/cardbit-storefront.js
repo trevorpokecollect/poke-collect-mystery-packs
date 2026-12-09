@@ -1588,14 +1588,21 @@
     const value = poolValue(top);
     if (!(value > 0)) return '';
     const mult = Math.floor((value / pack.priceBits) * 10) / 10;
+    /* Dec 9 2026 cleanup (Trevor: "looks really bad"): bigger frameless card picture, name on up to two lines, the set
+       line, and the Cardbits + multiplier on their own row, tinted with the card's tier color. */
+    const tier = tierName(top), color = tier ? tierColor(tier) : '';
+    const set = setLine(top);
     const inner = '<span class="cb-topchase-art" aria-hidden="true">' + frontScan(top) + '</span>' +
-      '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase</span><span class="cb-topchase-name">' + esc(displayName(top)) + '</span></span>' +
-      '<span class="cb-topchase-value">' + money(value) + '</span>' +
-      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x ' + (pack.style === 'box' ? 'Box' : 'Pack') + ' Value</span>' : '');
+      '<span class="cb-topchase-copy"><span class="cb-topchase-kicker">Top Chase' + (tier ? '<span class="cb-topchase-tier"> · ' + esc(tier) + '</span>' : '') + '</span>' +
+      '<span class="cb-topchase-name">' + esc(displayName(top)) + '</span>' +
+      (set ? '<span class="cb-topchase-set">' + esc(set) + '</span>' : '') +
+      '<span class="cb-topchase-stats"><span class="cb-topchase-value">' + money(value) + '</span>' +
+      (mult >= 1 ? '<span class="cb-topchase-pill">' + mult.toFixed(1) + 'x ' + (pack.style === 'box' ? 'Box' : 'Pack') + ' Value</span>' : '') + '</span></span>';
     const label = esc('Top Chase: ' + displayName(top) + ', ' + number(value) + ' Cardbits' + (mult >= 1 ? ', ' + mult.toFixed(1) + 'x the pack price' : ''));
+    const style = color ? ' style="--tc:' + color + '"' : '';
     /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
-    if (top.kind === 'slab') return '<button type="button" class="cb-topchase" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '">' + inner + '</button>';
-    return link(printingRoute(top), inner, 'cb-topchase', 'aria-label="' + label + '"');
+    if (top.kind === 'slab') return '<button type="button" class="cb-topchase is-slab" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '"' + style + '>' + inner + '</button>';
+    return link(printingRoute(top), inner, 'cb-topchase', ('aria-label="' + label + '"' + style).trim());
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [

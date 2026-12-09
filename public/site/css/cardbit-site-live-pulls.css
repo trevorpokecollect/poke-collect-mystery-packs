@@ -135,13 +135,12 @@
   #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])) > .cb-detail-copy{grid-column:2;grid-row:1 / span 2}
   #cardbit-store .cb-detail > .cbr-pack-pulls{grid-column:1;grid-row:2;align-self:start;justify-self:start;width:100%;max-width:563px;box-sizing:border-box;margin:0}
   /* Top Chase under Recent Hits (Trevor, Dec 6 2026): row 3 of the left column, stretched to the bottom of the buy column. */
-  #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])):has(> .cb-topchase){grid-template-rows:auto auto minmax(0,1fr)}
+  #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])):has(> .cb-topchase){grid-template-rows:auto auto 1fr}
   #cardbit-store .cb-detail.cb-detail-with-odds:has(> .cbr-pack-pulls:not([hidden])):has(> .cb-topchase) > .cb-detail-copy{grid-row:1 / span 3}
-  #cardbit-store .cb-detail > .cb-topchase{grid-column:1;grid-row:3;align-self:stretch;justify-self:start;width:100%;max-width:563px;box-sizing:border-box;margin:0;padding:12px 20px 12px 14px;gap:16px}
-  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-art{flex-basis:64px;width:64px}
-  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-art .cb-card-image{width:64px}
-  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-name{font-size:20px}
-  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-value{font-size:18px}
+  #cardbit-store .cb-detail > .cb-topchase{grid-column:1;grid-row:3;align-self:stretch;justify-self:start;width:100%;max-width:563px;box-sizing:border-box;margin:0;padding:16px 22px;gap:20px}
+  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-art{flex-basis:80px;width:80px}
+  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-name{font-size:22px}
+  #cardbit-store .cb-detail > .cb-topchase .cb-topchase-value{font-size:20px}
 }
 /* Emote reaction on a live pull (Dec 1 2026): top-right corner of the card, tap to play. */
 #cardbit-store .cbx-lp .cb-feed-items li[data-feed-ref]{position:relative}

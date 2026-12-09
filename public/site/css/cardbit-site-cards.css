@@ -204,25 +204,40 @@
 #cardbit-store .cp-value .cp-shop-big ~ .cp-value-big:not(.cp-shop-big) { font-size: clamp(20px, 2.2vw, 26px); }
 @media (max-width: 560px) { #cardbit-store .cb-pcard-sell { font-size: 11px; } }
 
-/* Top Chase bar on one-card pack pages (Trevor, Dec 6 2026): one slim row. */
-.cb-topchase { display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; padding: 8px 16px 8px 8px; min-height: 64px; border-radius: 14px;
-  background: linear-gradient(100deg, rgba(255,182,92,.16), rgba(64,87,245,.12)); border: 1px solid rgba(255,182,92,.4); color: #fff; text-decoration: none; }
-.cb-topchase:hover, .cb-topchase:focus-visible { border-color: rgba(255,182,92,.8); }
-.cb-topchase-art { flex: 0 0 40px; width: 40px; }
-.cb-topchase-art .cb-card-image { width: 40px; aspect-ratio: .716; display: block; border-radius: 4px; box-shadow: 0 0 12px rgba(255,182,92,.45); }
-.cb-topchase-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.cb-topchase-kicker { font: 800 11px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #FFB65C; }
-.cb-topchase-name { font: 800 16px/1.25 Outfit, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cb-topchase-value { flex: 0 0 auto; font: 800 16px Outfit, sans-serif; white-space: nowrap; }
-.cb-topchase-pill { flex: 0 0 auto; padding: 5px 11px; border-radius: 999px; background: rgba(255,182,92,.22); color: #FFD9A3; font: 800 14px Outfit, sans-serif; white-space: nowrap; }
+/* Top Chase bar on one-card pack pages (Trevor, Dec 6 2026; cleaned up Dec 9 2026). The card picture used to inherit
+   the generic picture box (dark frame, 5:6.4 box, 86% scan), so it read as a tiny framed tile; now the card itself
+   shows at full size with a glow in its tier color (--tc, Legendary orange by default). */
+#cardbit-store .cb-topchase { --tc: #ff9b3c; position: relative; display: flex; align-items: center; gap: 16px; margin: 4px 0 24px;
+  padding: 14px 16px; border-radius: 16px; color: #fff; text-decoration: none;
+  background: radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 60%), #111c22;
+  border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent);
+  box-shadow: inset 0 1px 0 #ffffff0d, 0 8px 24px #0307104d; transition: border-color .18s ease, box-shadow .18s ease; }
+#cardbit-store .cb-topchase:hover { border-color: color-mix(in srgb, var(--tc) 80%, transparent); box-shadow: inset 0 1px 0 #ffffff12, 0 10px 30px color-mix(in srgb, var(--tc) 22%, transparent); }
+#cardbit-store .cb-topchase:focus-visible { outline: 3px solid var(--cb-accent); outline-offset: 3px; }
+#cardbit-store .cb-topchase-art { flex: 0 0 76px; width: 76px; display: block; transform: rotate(-3deg); }
+#cardbit-store .cb-topchase-art > .cb-card-image { --scan-width: 100cqw; --scan-height: 100cqh; width: 100%; aspect-ratio: .716;
+  border: 0; border-radius: 0; background: none; overflow: visible; }
+#cardbit-store .cb-topchase-art .cb-scan-face { box-shadow: 0 0 0 1px #ffffff1f, 0 6px 18px #030710a6, 0 0 22px color-mix(in srgb, var(--tc) 45%, transparent); }
+#cardbit-store .cb-topchase.is-slab .cb-topchase-art { transform: none; }
+#cardbit-store .cb-topchase.is-slab .cb-topchase-art > .cb-card-image { aspect-ratio: .62; }
+#cardbit-store .cb-topchase.is-slab .cb-topchase-art .cb-scan-face { box-shadow: none; }
+#cardbit-store .cb-topchase-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+#cardbit-store .cb-topchase-kicker { font: 800 12px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--tc); }
+#cardbit-store .cb-topchase-tier { color: color-mix(in srgb, var(--tc) 70%, #fff); }
+#cardbit-store .cb-topchase-name { font: 800 20px/1.2 Outfit, sans-serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#cardbit-store .cb-topchase-set { font-size: 13px; line-height: 1.3; color: var(--cb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#cardbit-store .cb-topchase-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+#cardbit-store .cb-topchase-value { font: 800 18px/1 Outfit, sans-serif; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+#cardbit-store .cb-topchase-value img { width: 20px; height: auto; }
+#cardbit-store .cb-topchase-pill { padding: 5px 10px; border-radius: 999px; font: 800 13px/1.1 Outfit, sans-serif; white-space: nowrap;
+  color: color-mix(in srgb, var(--tc) 35%, #fff); background: color-mix(in srgb, var(--tc) 18%, transparent); border: 1px solid color-mix(in srgb, var(--tc) 40%, transparent); }
 @media (max-width: 700px) {
-  .cb-topchase { flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px 8px 8px; }
-  .cb-topchase-art { flex-basis: 34px; width: 34px; }
-  .cb-topchase-art .cb-card-image { width: 34px; }
-  .cb-topchase-copy { flex-basis: calc(100% - 44px); }
-  .cb-topchase-value { margin-left: 44px; font-size: 14px; }
-  .cb-topchase-pill { font-size: 12px; padding: 3px 9px; }
+  #cardbit-store .cb-topchase { gap: 14px; padding: 12px 14px; margin: 12px 0 28px; }
+  #cardbit-store .cb-topchase-art { flex-basis: 64px; width: 64px; }
+  #cardbit-store .cb-topchase-name { font-size: 18px; }
+  #cardbit-store .cb-topchase-value { font-size: 17px; }
 }
+@media (prefers-reduced-motion: reduce) { #cardbit-store .cb-topchase { transition: none; } }
 /* Holiday Mystery Box (Dec 6 2026): chance the item is a slab, sealed product or single. */
 .cb-kind-odds { margin: 16px 0 0; }
 .cb-kind-odds small { display: block; font: 800 11px/1.2 Outfit, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #9fb2c8; margin-bottom: 8px; }
@@ -231,4 +246,4 @@
 .cb-kind-odds li span { font-size: 14px; color: #fff; }
 .cb-kind-odds li b { font: 800 14px Outfit, sans-serif; color: #ffd0d1; }
 #cardbit-store .cb-pcard-slab { cursor: pointer; }
-button.cb-topchase { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+#cardbit-store button.cb-topchase { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
