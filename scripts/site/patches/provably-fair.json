@@ -2,7 +2,7 @@
  "cardbit-storefront.js": [
   [
    "'</h1>' + categoryTags(pack.id) + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup",
-   "'</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup"
+   "'</h1>' + (countText(pack, true) ? '<p class=\"cb-count-line\">' + esc(countText(pack, true)) + '</p>' : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup"
   ],
   [
    "  /* SITE */ // Verified restocks: every published pool version, newest first. Odds above already use what's left now.\n",

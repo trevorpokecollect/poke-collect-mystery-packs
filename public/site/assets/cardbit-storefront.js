@@ -347,6 +347,15 @@
     return link('chase/'+enc(key),content,isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card',attributes);
   }
 
+  /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
+     count badge on the shelf tile's pack art (top right; stock and Limited tags sit top left) ("5 Packs" / "5 Cards") and a line under the pack page title. One-item packs show none. */
+  function countText(pack, long) {
+    const n = Number(pack.cardsPerPack);
+    if (!site() || !Number.isInteger(n) || n < 2) return '';
+    if (pack.boosterOnly) return long ? n + ' Sealed Booster Packs In Every Box' : n + ' Packs Inside';
+    return long ? n + ' Cards In Every Pack' : n + ' Cards Per Pack';
+  }
+  function countChip(pack) { const t = countText(pack); return t ? '<span class="cb-count-chip">'+esc(t)+'</span>' : ''; }
   function packInfo(pack) {
     const name = packTitle(pack);
     const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
@@ -361,7 +370,7 @@
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
-      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span></div>';
+      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
@@ -409,7 +418,7 @@
 
   // Booster holds five cards, so Just Pulled shows only its Uncommon or higher pulls.
   const feedFloor = {prism:'Uncommon'};
-  const tierRanks = ['Common','Uncommon','Rare','Epic','Legendary'];
+  const tierRanks = ['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
   function feedEligible(pack, card) {
     const floor = feedFloor[poolKey(pack.id)];
     if (!floor) return true;
@@ -1062,7 +1071,7 @@
   function tierOddsContent(model, poolPath) {
     if (model.message || !model.tiers?.length) return '<p class="cb-odds-note">' +
       esc(model.message || 'Tiers Are Unavailable for This Pool.') + '</p>';
-    const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg'};
+    const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg', Mythic:'Myth'};
     const label = /* SITE */ model.perCard ? (model.box ? 'Tier Odds for Each of the '+model.cards+' Booster Packs in a Box' : 'Tier Odds for Each of the '+model.cards+' Cards in a Pack') : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
     const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
     return '<nav class="cb-odds-scroll" aria-label="'+esc(label)+'"><div class="cb-odds-grid">' +
@@ -1099,7 +1108,7 @@
     return window.CardbitOpening?.tierBadgeHtml?.(card) || '<span class="cb-tier-badge">'+esc(name)+'</span>';
   }
   function compareTiers(a, b) {
-    const tiers = window.CardbitPackStage?.tiers || ['Common','Uncommon','Rare','Epic','Legendary'];
+    const tiers = window.CardbitPackStage?.tiers || ['Common','Uncommon','Rare','Epic','Legendary','Mythic']; /* SITE: Mythic above Legendary (Dec 9 2026) */
     return tiers.indexOf(b) - tiers.indexOf(a) || a.localeCompare(b);
   }
   function availableRows(cards) {
@@ -1580,7 +1589,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

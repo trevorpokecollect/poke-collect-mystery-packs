@@ -22,6 +22,8 @@
   }
 
   const tierPaths = Object.freeze({
+    // Mythic (Dec 9 2026) reuses the Legendary crown, drawn in Mythic pink, until a ChatGPT-made Mythic icon exists.
+    Mythic:'M3 7l4.5 3L12 4l4.5 6L21 7l-2 10H5z M6 20h12',
     Legendary:'M3 7l4.5 3L12 4l4.5 6L21 7l-2 10H5z M6 20h12',
     Epic:'M4 12l8-9 8 9-8 9z M8.5 12l3.5-4 3.5 4-3.5 4z',
     Rare:'M3 9l4-5h10l4 5-9 12z M3 9h18 M9 9l3 12 3-12',
