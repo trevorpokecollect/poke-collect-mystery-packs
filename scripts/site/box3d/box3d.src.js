@@ -208,9 +208,13 @@ async function create(opts = {}) {
     const fov = cam.fov * Math.PI / 180;
     const dist = (H * Hh) / (2 * Math.tan(fov / 2) * place.size) * 1.1;
     cam.position.copy(CAM_DIR).multiplyScalar(dist).add(new Vector3(0, .55, 0)); cam.lookAt(0, .55, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    v.set(0, 0, .5).project(cam); // front-bottom edge middle
-    const sx = (v.x + 1) / 2 * Wd, sy = (1 - v.y) / 2 * Hh;
-    cam.setViewOffset(Wd, Hh, sx - place.x, sy - place.y, Wd, Hh); cam.updateProjectionMatrix();
+    // center the cube's whole on-screen outline (all 8 corners) on place.x, its lowest corner on place.y
+    let x0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const cx of [-W / 2, W / 2]) for (const cy of [0, H]) for (const cz of [-W / 2, W / 2]) {
+      v.set(cx, cy, cz).project(cam); const px = (v.x + 1) / 2 * Wd, py = (1 - v.y) / 2 * Hh;
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+    }
+    cam.setViewOffset(Wd, Hh, (x0 + x1) / 2 - place.x, y1 - place.y, Wd, Hh); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     ppu = Hh / (2 * Math.tan(fov / 2) * dist);
   }
   function project(x, y, z) { root.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(root.matrixWorld).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; }
@@ -237,7 +241,7 @@ async function create(opts = {}) {
   }
 
   // s: { drop (px), squash, tilt, spin (rad), crack (0..1), burst (0..1), energy (0..1), color (hex), reveal (0..1) }
-  const col = new Color(), right = new Vector3();
+  const col = new Color(), right = new Vector3(), up = new Vector3(), center = new Vector3();
   function render(s) {
     root.position.y = -(s.drop || 0) / ppu;
     root.scale.set(1 + (s.squash || 0), 1 - (s.squash || 0), 1 + (s.squash || 0));
@@ -250,20 +254,20 @@ async function create(opts = {}) {
     box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
     glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
     const n = packs.length, rv = s.reveal || 0;
+    // an even row: every pack the same size and height, evenly spaced, squarely facing the camera, centered on the
+    // cube's screen position; they spin in together (the middle one first by a hair)
+    const viewW = w / ppu, fit = Math.min(1.45, viewW * .88 / (n * PACK_W * 1.12));
+    const step = Math.min(PACK_W * fit * 1.18, viewW * .88 / Math.max(1, n));
+    right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
+    center.set(0, root.position.y + H * .5, 0);
     packs.forEach((p, i) => {
-      const off = i - (n - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .08) / .7));
+      const off = i - (n - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .04) / .7));
       const k = 1 - Math.pow(1 - d, 3);
       p.g.visible = d > 0; if (!p.g.visible) return;
-      // fit the fan to the screen width (phones get smaller, tighter packs)
-      const viewW = w / ppu, fit = Math.min(1, viewW * .82 / (n * PACK_W * 1.1 + .05));
-      const spread = Math.min(.5, (viewW * .8 - PACK_W * fit) / Math.max(1, n - 1));
-      // fan along the camera's own left-right so it stays centered on screen
-      right.setFromMatrixColumn(cam.matrixWorld, 0); right.y = 0; right.normalize();
-      p.g.position.set(0, root.position.y + .45 + k * .25 - Math.abs(off) * .07 * k, .15).addScaledVector(right, off * spread * k);
-      p.g.lookAt(cam.position.x * .2 + p.g.position.x * .8, cam.position.y * .25 + p.g.position.y * .75, cam.position.z);
-      p.g.rotateZ(-off * .12 * k);
+      p.g.position.copy(center).addScaledVector(right, off * step * k).addScaledVector(up, k * .12);
+      p.g.quaternion.copy(cam.quaternion);
       p.g.rotateY((1 - k) * Math.PI * 2);
-      p.g.scale.setScalar((.15 + k * .85 + Math.sin(performance.now() / 600 + i) * .01 * k) * fit);
+      p.g.scale.setScalar((.2 + k * .8) * fit);
       p.glowM.opacity = k * .9;
     });
     renderer.render(scene, cam);
