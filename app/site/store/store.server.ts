@@ -146,7 +146,8 @@ async function loadShopCatalog(db: PrismaClient) {
     db.sitePack.findMany({ where: { OR: [{ active: true }, { staffTest: true }] }, orderBy: { sortOrder: "asc" } }),
     db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
     // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
-    db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: { createdAt: "asc" } }),
+    // Slabs and sealed are sold only through mystery products, never as Card Shop singles (Trevor, Dec 8 2026).
+    db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: { createdAt: "asc" } }),
   ]);
   const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
   const restocks = await restockHistory(db, packs.map((p) => p.id));
@@ -547,7 +548,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       // Card Shop single: claim one Active copy, then charge its price (shared by Buy and the F8 Exchange).
       const buySingle = async (singleId: string | undefined, expected: number | undefined, ledgerKey: string, note?: string) => {
         // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
-        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
+        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
         const group = forSale.filter((c) => singleKey(c) === singleId);
         if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
         // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool

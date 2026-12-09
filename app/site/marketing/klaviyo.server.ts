@@ -336,7 +336,7 @@ export async function noteShortfall(db: PrismaClient, customer: Pick<SiteCustome
     const p = await db.sitePack.findUnique({ where: { id: action.id }, select: { id: true, title: true, priceBits: true } });
     if (p) props = { ...packProps(cfg.origin, p), needed_cardbits: p.priceBits };
   } else if (action.action === "buy") {
-    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false } });
+    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false, kind: "card" } });
     const c = forSale.find((x) => singleKeyOf(x.printingKey, x.condition) === action.id);
     if (c) props = cardProps(cfg.origin, c);
   }
@@ -409,7 +409,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   const shopViews = views.filter((v) => v.path.startsWith("/shop/") && visitCustomer.has(v.visitId));
   const singles = new Map<string, Parameters<typeof cardProps>[1]>();
   if (shopViews.length) {
-    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false }, select: { printingKey: true, condition: true, title: true, name: true, setName: true, number: true, finish: true, language: true, image: true } });
+    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false, kind: "card" }, select: { printingKey: true, condition: true, title: true, name: true, setName: true, number: true, finish: true, language: true, image: true } });
     for (const c of forSale) singles.set(singleKeyOf(c.printingKey, c.condition), c);
   }
   for (const v of views) {
@@ -441,7 +441,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   // R06: a printing on someone's Wants list was listed for sale.
   const listed = await db.siteCopyEvent.findMany({ where: { toStatus: "FOR_SALE", createdAt: { gte: since } }, select: { copyId: true, createdAt: true } });
   if (listed.length) {
-    const copies = await db.siteCopy.findMany({ where: { id: { in: [...new Set(listed.map((l) => l.copyId))] }, status: "FOR_SALE", restockId: null, demo: false } });
+    const copies = await db.siteCopy.findMany({ where: { id: { in: [...new Set(listed.map((l) => l.copyId))] }, status: "FOR_SALE", restockId: null, demo: false, kind: "card" } });
     const byPrinting = new Map<string, (typeof copies)[number]>();
     for (const c of copies) if (!byPrinting.has(c.printingKey)) byPrinting.set(c.printingKey, c);
     const at = new Map(listed.map((l) => [l.copyId, l.createdAt]));

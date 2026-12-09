@@ -32,6 +32,7 @@ import {
   planTierFill,
   poolStates,
   recordVersion,
+  removedTo,
   retailOf,
   routeFloors,
   ruleBreak,
@@ -509,14 +510,19 @@ export async function rotatePools(db: PrismaClient, actor: string, apply: boolea
       for (const pl of moving) for (const c of pl.adds) goingTo.set(c.id, pl.packId);
       for (const pl of moving) {
         if (!pl.removes.length) continue;
-        const n = await tx.siteCopy.updateMany({
-          where: { id: { in: pl.removes.map((c) => c.id) }, status: "POOLED", packId: pl.packId, ownerId: null, restockId: null },
-          data: { status: "FOR_SALE", packId: null },
-        });
-        if (n.count !== pl.removes.length) throw new RestockError("A pool changed while shuffling. Try again.");
+        // Slabs and sealed never go to the Card Shop: they wait in Draft (Trevor, Dec 8 2026).
+        let n = 0;
+        for (const to of ["FOR_SALE", "DRAFT"] as const) {
+          const ids = pl.removes.filter((c) => removedTo(c) === to).map((c) => c.id);
+          if (ids.length) n += (await tx.siteCopy.updateMany({ where: { id: { in: ids }, status: "POOLED", packId: pl.packId, ownerId: null, restockId: null }, data: { status: to, packId: null } })).count;
+        }
+        if (n !== pl.removes.length) throw new RestockError("A pool changed while shuffling. Try again.");
         const v = prev.get(pl.packId)! + 1;
         for (const c of pl.removes)
-          if (!goingTo.has(c.id)) events.push({ copyId: c.id, fromStatus: "POOLED", toStatus: "FOR_SALE", actor, reason: `${ROTATION_NOTE} v${v}: ${pl.packId} pool → Card Shop` });
+          if (!goingTo.has(c.id)) {
+            const to = removedTo(c);
+            events.push({ copyId: c.id, fromStatus: "POOLED", toStatus: to, actor, reason: `${ROTATION_NOTE} v${v}: ${pl.packId} pool → ${to === "FOR_SALE" ? "Card Shop" : "Drafts"}` });
+          }
       }
       // 2) Deal the new cards in. Conditional: a market card someone bought meanwhile is skipped.
       const result: { packId: string; version: number; added: number; removed: number; poolSize: number; freshPct: number }[] = [];

@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { allowedKinds, boosterOnly, isBoosterPackType, kindOk, ruleBreak } from "../core/restock.server";
+import { allowedKinds, boosterOnly, isBoosterPackType, kindOk, removedTo, ruleBreak } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 
@@ -27,6 +27,13 @@ describe("booster-only pools", () => {
     expect(ruleBreak(pack, sealed("Booster Pack"), 500)).toBeNull();
     // a pack that lists "sealed" keeps taking every sealed type (Holiday Mystery Box)
     expect(kindOk({ itemKinds: ["slab", "sealed", "card"] }, sealed("Elite Trainer Box"))).toBe(true);
+  });
+  it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
+    expect(removedTo({ kind: "card" })).toBe("FOR_SALE");
+    expect(removedTo({ kind: null })).toBe("FOR_SALE");
+    expect(removedTo({ kind: "card" }, "DRAFT")).toBe("DRAFT");
+    expect(removedTo({ kind: "sealed" })).toBe("DRAFT");
+    expect(removedTo({ kind: "slab" })).toBe("DRAFT");
   });
 });
 
@@ -79,5 +86,17 @@ describe.skipIf(!url)("Booster Mystery Box", () => {
     pack = (await storeState(db, customer)).packs.find((p) => p.id === "booster-box")!;
     expect(pack.remaining).toBe(0);
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "booster-box" })).rejects.toMatchObject({ code: "sold_out" });
+  });
+
+  it("never shows sealed or slabs as Card Shop singles, even if one is marked Active", async () => {
+    await receiveSiteIntake(db, booster(1, "Surging Sparks"));
+    await receiveSiteIntake(db, { ...booster(2, "Charizard ex"), kind: "card", sealedType: undefined, finish: "Holofoil", condition: "Near Mint", number: "125", title: "Charizard ex", name: "Charizard ex" });
+    const sealedCopy = await db.siteCopy.findFirstOrThrow({ where: { kind: "sealed" } });
+    expect(sealedCopy.status).toBe("DRAFT");
+    await db.siteCopy.updateMany({ data: { status: "FOR_SALE" } }); // simulate a stray relist
+    const { singles } = await storeState(db, customer, { fresh: true });
+    expect(singles).toHaveLength(1);
+    expect(JSON.stringify(singles)).toContain("Charizard");
+    expect(JSON.stringify(singles)).not.toContain("Surging Sparks");
   });
 });
