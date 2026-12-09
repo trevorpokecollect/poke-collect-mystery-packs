@@ -917,7 +917,11 @@
     let list = [];
     try { list = JSON.parse(root.dataset.promos || '[]'); } catch { list = []; }
     list = (Array.isArray(list) ? list : []).filter(p => p && p.title).slice(0, 4);
-    if (!list.length) return '';
+    /* SITE: Daily Giveaway bar under the promo bar (Trevor, Dec 9 2026): today's prize card floating like the giveaway
+       window, the collector's entries and the draw countdown. cardbit-giveaway-entry.js fills it and opens the window. */
+    const gw = document.querySelector('dialog[data-cbg-dialog]') ? giveawayBar() : '';
+    if (!list.length && !gw) return '';
+    if (!list.length) return '<section class="cbx-promos" aria-label="Promotions">'+gw+'</section>';
     return '<section class="cbx-promos" aria-label="Promotions"><ul class="cbx-promo-list" style="--cbx-count:'+list.length+'">'+list.map(p => {
       const art = '<span class="cbx-promo-art" aria-hidden="true">'+(p.art ? '<img src="'+esc(p.art)+'" alt="" loading="lazy" decoding="async">' : '')+
         (p.badge ? '<b class="cbx-promo-badge">'+esc(p.badge)+'</b>' : '')+'</span>';
@@ -925,7 +929,15 @@
       const tail = p.href ? '<span class="cbx-promo-go">'+esc(p.cta || 'Learn More')+icon('arrow',14)+'</span>' : '<span class="cbx-promo-soon">'+esc(p.cta || 'Coming Soon')+'</span>';
       const kind = String(p.kind || '').replace(/[^a-z0-9-]/gi, '');
       return '<li class="cbx-promo cbx-promo-'+kind+'">'+(p.href ? '<a href="'+esc(p.href)+'">'+art+copy+tail+'</a>' : '<div>'+art+copy+tail+'</div>')+'</li>';
-    }).join('')+'</ul></section>';
+    }).join('')+'</ul>'+gw+'</section>';
+  }
+  function giveawayBar() {
+    return '<div class="cbx-gw" data-cbx-gw><button type="button" class="cbx-gw-in" data-giveaway-open aria-controls="cb-daily-giveaway">'+
+      '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img data-cbx-gw-img src="'+esc(asset('cardbit-bits-card-emblem.png'))+'" alt="" decoding="async" data-kind="bits"></span></span>'+
+      '<span class="cbx-gw-copy"><em>Daily Giveaway</em><strong data-cbx-gw-title>Today\u2019s Prize</strong><small data-cbx-gw-sub>Enter Free Every Day</small></span>'+
+      '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b data-cbx-gw-entries>\u2014</b></span>'+
+      '<span class="cbx-gw-stat cbx-gw-clock"><small>Draw In</small><b data-cbx-gw-clock>--:--:--</b></span></span>'+
+      '<span class="cbx-gw-go" data-cbx-gw-cta>Enter Now</span></button></div>';
   }
   function home() {
     const counter = shelfOrder();

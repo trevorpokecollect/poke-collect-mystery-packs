@@ -229,7 +229,7 @@
   // reduced motion draws one still frame.
   const stage = (() => {
     const host = el('stage'), sky = el('stage-sky'), pic = el('stage-img');
-    if (!host || !sky || !pic) return { show() {}, stop() {} };
+    if (!host || !sky || !pic) return { show() {}, stop() {}, trim: () => Promise.resolve(null) };
     const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const trims = new Map(); let raf = 0, src = '', T = 0, last = 0, W = 0, H = 0; const st = {};
     const g = sky.getContext('2d');
@@ -283,6 +283,7 @@
         W = 0; if (dialog.open) run();
       },
       stop() { if (raf) cancelAnimationFrame(raf); raf = 0; },
+      trim,
     };
   })();
   function renderPrize() {
@@ -296,7 +297,60 @@
     if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
   }
   const emblem = '/site/assets/cardbit-bits-card-emblem.png';
+  /* SITE */ // Home Giveaway Bar (Trevor, Dec 9 2026): under the promo bar, today's prize card floats like it does in
+  // this window, next to the collector's entries and the draw countdown. The storefront draws the empty bar
+  // ([data-cbx-gw]); this fills it from /api/giveaway (or from the window's own copy once it has loaded) and the
+  // whole bar opens the window through [data-giveaway-open].
+  let barData = null, barAt = 0, barBusy = false, barTimer = 0;
+  const barEl = () => { const b = document.querySelector('#cardbit-store [data-cbx-gw]'); return b && b.isConnected ? b : null; };
+  async function barLoad(force = false) {
+    if (!siteMode || barBusy || onlySample || !barEl()) return;
+    if (!force && Date.now() - barAt < 60000) return;
+    barBusy = true; barAt = Date.now();
+    try {
+      const r = await fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      const d = r.ok ? await r.json().catch(() => null) : null;
+      if (d && (d.enabled === false || validState(d))) barData = d;
+    } catch { /* keep the last copy */ } finally { barBusy = false; paintBar(); }
+  }
+  function barSet(bar, name, text) { const n = bar.querySelector('[data-cbx-gw-' + name + ']'); if (n && n.textContent !== text) n.textContent = text; }
+  function barClock() {
+    const bar = barEl();
+    if (!bar) { clearInterval(barTimer); barTimer = 0; return; }
+    if (document.hidden) return;
+    const day = drawDay(), closes = barData?.enabled && barData.day === day ? Date.parse(barData.closesAt) : Date.parse(previewClose(day));
+    const seconds = Math.max(0, Math.ceil((closes - Date.now()) / 1000));
+    barSet(bar, 'clock', countdownText(seconds));
+    if ((seconds === 0 || (barData?.day && barData.day !== day)) && Date.now() - barAt > 15000) void barLoad(true); // new drawing: fresh prize and entries
+  }
+  function paintBar() {
+    const bar = barEl();
+    if (!bar) return;
+    const d = barData;
+    if (d && d.enabled === false) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const p = d?.prizeInfo, card = p?.kind === 'card' && p.image;
+    barSet(bar, 'title', card ? (p.title || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
+    barSet(bar, 'sub', card ? (p.subtitle || 'Enter Free Every Day') : 'Enter Free Every Day');
+    const img = bar.querySelector('[data-cbx-gw-img]');
+    const want = card ? p.image : '';
+    if (img && (img.dataset.want || '') !== want) {
+      img.dataset.want = want;
+      if (card) {
+        img.dataset.kind = 'card'; img.src = p.image; img.alt = p.title || '';
+        void stage.trim(p.image).then(c => { if (c && img.dataset.want === want) img.src = c; });
+      }
+    }
+    const signedIn = Boolean(d?.signedIn);
+    barSet(bar, 'entries', signedIn && integer(d.total) ? count(d.total) : '\u2014');
+    barSet(bar, 'cta', !d ? 'Enter Now' : !signedIn ? 'Sign In to Enter' : d.entered ? 'Get More Entries' : 'Enter Now');
+    bar.toggleAttribute('data-entered', Boolean(signedIn && d.entered));
+    if (!barTimer) barTimer = window.setInterval(barClock, 1000);
+    barClock();
+  }
   function render() {
+    /* SITE */ if (siteMode && (mode === 'live' || mode === 'paused') && view) { barData = view; barAt = Date.now(); }
+    /* SITE */ paintBar();
     const promotion = onHome();
     document.documentElement.toggleAttribute('data-cardbit-daily-promotion', promotion);
     const today = view?.day || drawDay();
@@ -564,7 +618,7 @@
     });
   }
   function routeChanged() {
-    void bannerHeads();
+    void bannerHeads(); /* SITE */ paintBar(); void barLoad();
     const home = onHome();
     if (!home && dialog.open) dialog.close();
     const requested = onlySample || new URLSearchParams(location.search).get('giveaway') === 'open';
