@@ -144,6 +144,8 @@ async function loadShopCatalog(db: PrismaClient) {
   ]);
   const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
   const restocks = await restockHistory(db, packs.map((p) => p.id));
+  // Slab 360° videos for pooled slabs, so the Demo Opening spins the same video a real opening does (Dec 8 2026).
+  const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, { video: string; poster: string | null }>());
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
@@ -184,7 +186,7 @@ async function loadShopCatalog(db: PrismaClient) {
       // F11 Limited edition: badge + countdown until this date (null once it passes).
       limited: p.limitedUntil && p.limitedUntil > new Date() ? { label: p.limitedLabel || "Limited", until: p.limitedUntil.toISOString() } : null,
       // sameCard: short id shared by copies of one printing (the demo opening uses it to avoid repeats too).
-      cards: views.map((v, i) => ({ ...v, remaining: 1, chanceInPack: odds ? odds.copy[i] : 0, sameCard: createHash("sha256").update(pool[i].printingKey).digest("hex").slice(0, 12) })),
+      cards: views.map((v, i) => ({ ...v, ...(pool[i].kind === "slab" && poolSpins.has(slabKey(pool[i].grader, pool[i].certNumber)) ? { spin: poolSpins.get(slabKey(pool[i].grader, pool[i].certNumber)) } : {}), remaining: 1, chanceInPack: odds ? odds.copy[i] : 0, sameCard: createHash("sha256").update(pool[i].printingKey).digest("hex").slice(0, 12) })),
     };
   });
 

@@ -1509,6 +1509,9 @@ model SiteCopy {
   sealedType  String? // sealed: Booster Box | Elite Trainer Box | Booster Pack | Collection Box | Tin | ...
   weightOz    Float? // shipping weight of this one item when it differs from a sleeved card (slabs, sealed)
   photos      Json? // ["https://…front", "https://…back"] photos of this exact item (stock image stays in `image`)
+  // Slab 360° video (Trevor, Dec 8 2026): set when this slab's turntable render is done. Until then a slab waits out of
+  // packs (ruleBreak). Cards and sealed ignore it.
+  videoReadyAt DateTime?
   acquiredVia String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

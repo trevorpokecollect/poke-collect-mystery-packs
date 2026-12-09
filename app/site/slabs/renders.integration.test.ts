@@ -3,8 +3,9 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
-  queueRender, requeueRender, slabMedia, sniffImage,
+  queueRender, requeueRender, slabMedia, sniffImage, syncSlabRenders,
 } from "./renders.server";
+import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -117,5 +118,30 @@ describe.skipIf(!url)("slab render queue", () => {
     expect(row?.status).toBe("FAILED");
     expect(row?.error).toBe("boom 3");
     expect((await claimJob(db, "pc-b")).job).toBeNull();
+  });
+
+  it("queues listed slabs automatically and holds them out of packs until the video is done (Dec 8 2026)", async () => {
+    const copy = await db.siteCopy.create({ data: {
+      receiptKey: "auto-render:" + Date.now(), printingKey: "pk", lookKey: "lk", faceKey: "fk", title: "Erika's Tangela TAG 10", game: "pokemon", setName: "ME: Ascended Heroes",
+      number: "218/217", name: "Erika's Tangela", finish: "Holofoil", language: "English", condition: "TAG 10", kind: "slab", grader: "TAG",
+      certNumber: "N8883080", photos: ["https://scans.example/front.jpg", "https://scans.example/back.jpg"], status: "DRAFT",
+    } });
+    try {
+      const fetcher = (async (u: string) => new Response(u.endsWith("front.jpg") ? JPEG : PNG)) as unknown as typeof fetch;
+      const pack = { languages: null, eras: null, itemKinds: ["slab"], minValueBits: null, maxValueBits: null, typeCaps: null, style: "pack" };
+      expect(ruleBreak(pack, copy, 5000)).toBe(VIDEO_WAIT);
+      expect(ruleBreak({ ...pack, style: "box" }, copy, 5000)).toBeNull(); // Mystery Boxes don't wait
+      expect(await syncSlabRenders(db, { fetcher })).toEqual({ queued: 1, ready: 0, skipped: 0 });
+      const job = await db.siteSlabRender.findUniqueOrThrow({ where: { grader_cert: { grader: "TAG", cert: "N8883080" } } });
+      expect([job.status, job.frontType, job.backType, job.requestedBy]).toEqual(["QUEUED", "image/jpeg", "image/png", "auto:listed"]);
+      expect(await syncSlabRenders(db, { fetcher })).toEqual({ queued: 0, ready: 0, skipped: 0 }); // queued once
+      await db.siteSlabRender.update({ where: { id: job.id }, data: { status: "DONE", videoSize: 100 } });
+      expect(await syncSlabRenders(db, { fetcher })).toMatchObject({ ready: 1 });
+      const ready = await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } });
+      expect(ready.videoReadyAt).not.toBeNull();
+      expect(ruleBreak(pack, ready, 5000)).toBeNull();
+    } finally {
+      await db.siteCopy.delete({ where: { id: copy.id } });
+    }
   });
 });

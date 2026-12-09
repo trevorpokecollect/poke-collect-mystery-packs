@@ -91,7 +91,7 @@ export async function currentPoolVersion(tx: Tx, packId: string) {
 
 // ---------- Pool rules (Trevor, Nov 25 2026) ----------
 
-export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown; itemKinds?: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string };
+export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown; itemKinds?: unknown; minValueBits: number | null; maxValueBits: number | null; typeCaps: unknown; id?: string; kind?: string; style?: string | null };
 
 // ---------- Item kinds (Mystery Box, Trevor Dec 6 2026) ----------
 // A vault copy is a raw card, a graded slab or a sealed product. Every pack and prize pool takes raw cards only unless
@@ -103,6 +103,12 @@ export function allowedKinds(pack: { itemKinds?: unknown }): string[] {
 }
 export const copyKind = (c: { kind?: string | null }) => (c.kind === "slab" || c.kind === "sealed" ? c.kind : "card");
 export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null }) => allowedKinds(pack).includes(copyKind(c));
+// Slab 360° videos (Trevor, Dec 8 2026: "have them wait until the render is done before it can be in a pack"): a slab
+// joins a pack (style "pack", the 3D spin reveal) only once its turntable is rendered. Mystery Boxes (style "box") open
+// with the gift box and don't wait. Rows loaded without the column (undefined) are not held back.
+export const VIDEO_WAIT = "Waiting for its 360° video (it joins once the render is done).";
+export const waitingForVideo = (pack: { style?: string | null }, c: { kind?: string | null; videoReadyAt?: Date | null }) =>
+  copyKind(c) === "slab" && pack.style !== "box" && c.videoReadyAt === null;
 
 // ---------- Prize pools (Trevor, Nov 26 2026) ----------
 // Daily Spin pools (kind "spin", id "spin-<tier>") and the Spark Shop (kind "sparks") use every pack-pool tool,
@@ -125,7 +131,7 @@ const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
 /** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
-export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null };
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; videoReadyAt?: Date | null };
 
 // ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
 // "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
@@ -166,6 +172,7 @@ export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
   if (!kindOk(pack, c)) return copyKind(c) === "card" ? "This pool takes slabs or sealed only." : `This pool doesn't take ${copyKind(c) === "slab" ? "graded slabs" : "sealed product"}.`;
+  if (waitingForVideo(pack, c)) return VIDEO_WAIT;
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
   if (!conditionOk(pack, c)) return `Not an eligible condition for this pack (${conditionsText(pack)}).`;
   if ((pack.minValueBits != null || pack.maxValueBits != null) && (value == null || value <= 0)) return "No price yet, so it can't be checked against this pack's value range.";
@@ -627,6 +634,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (p.targetEvPct == null) return "No Target EV set";
   if (packEnded(p)) return "This limited pack has ended";
   if (!kindOk(p, card)) return "Not an item type this pack takes";
+  if (waitingForVideo(p, card)) return VIDEO_WAIT;
   if (!eligible(p, card)) return "Not an eligible language or era";
   if (!conditionOk(p, card)) return "Not an eligible condition";
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";

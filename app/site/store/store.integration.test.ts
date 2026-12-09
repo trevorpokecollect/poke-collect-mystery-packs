@@ -162,6 +162,7 @@ describe.skipIf(!url)("site store", () => {
     await receiveSiteIntake(db, card("st:staff", 3, "Mew"));
     await db.siteCopy.updateMany({ data: { status: "POOLED", packId: "cobalt" } });
     await db.sitePack.update({ where: { id: "cobalt" }, data: { active: false, staffTest: true, priceBits: 1000, cardsPerPack: 1 } });
+    await db.siteCustomer.deleteMany({ where: { email: "tester+slab@cardbit.com" } });
     const staff = await db.siteCustomer.create({ data: { email: "tester+slab@cardbit.com" } });
     try {
       await postLedger(db, { customerId: staff.id, delta: 5000, kind: "ADJUST", idempotencyKey: `seed:${staff.id}` });
@@ -187,6 +188,7 @@ describe.skipIf(!url)("site store", () => {
       await db.siteOpening.deleteMany({ where: { customerId: staff.id } });
       await db.siteLedger.deleteMany({ where: { customerId: staff.id } });
       await db.siteWallet.deleteMany({ where: { customerId: staff.id } }).catch(() => undefined);
+      await db.siteCustomer.deleteMany({ where: { id: staff.id } }).catch(() => undefined);
     }
   });
 

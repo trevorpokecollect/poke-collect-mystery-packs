@@ -290,3 +290,88 @@ export function parseRange(header: string | null, size: number): { start: number
   if (start >= size || start > end) return "invalid";
   return { start, end };
 }
+
+// ---------- Automatic renders for listed slabs (Trevor, Dec 8 2026) ----------
+// "Like how we did on Poke-Collect": every slab listed on cardbit.com is queued for its 360° turntable with its own
+// front and back photos (the grader's scans from Look Up), and a slab waits out of packs until its video is done
+// (SiteCopy.videoReadyAt; see ruleBreak in core/restock.server.ts). Every 2 minutes, one copy at a time.
+
+const PHOTO_HOSTS_OK = (u: string) => /^https:\/\//i.test(u);
+
+async function fetchPhoto(url: string, fetcher: typeof fetch) {
+  if (!PHOTO_HOSTS_OK(url)) return null;
+  const r = await fetcher(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const data = Buffer.from(await r.arrayBuffer());
+  if (data.length > MAX_PHOTO_BYTES) return null;
+  const type = sniffImage(data);
+  return type ? { data, type } : null;
+}
+
+/**
+ * Queues listed slabs that have no render yet, and marks slab copies whose video is done as ready for packs.
+ * A slab without a back photo uses its front for both sides (the worker shows the card back from the scan).
+ */
+export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
+  const fetcher = opts.fetcher ?? fetch;
+  const slabs = await db.siteCopy.findMany({
+    where: { kind: "slab", status: { notIn: ["REMOVED", "SHIPPED"] }, grader: { not: null }, certNumber: { not: null } },
+    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true },
+  });
+  if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
+  const renders = await db.siteSlabRender.findMany({
+    where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
+    select: { grader: true, cert: true, videoSize: true },
+  });
+  const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
+  let queued = 0, skipped = 0;
+  const readyIds: string[] = [];
+  const seen = new Set<string>();
+  for (const s of slabs) {
+    const k = slabKey(s.grader!, s.certNumber!);
+    const r = byKey.get(k);
+    if (r?.videoSize) { if (!s.videoReadyAt) readyIds.push(s.id); continue; }
+    if (r || seen.has(k) || queued >= (opts.limit ?? 10)) continue;
+    seen.add(k);
+    const urls = (Array.isArray(s.photos) ? s.photos : []).filter((u): u is string => typeof u === "string");
+    const front = urls[0] ? await fetchPhoto(urls[0], fetcher) : null;
+    if (!front) { skipped++; continue; }
+    const back = (urls[1] ? await fetchPhoto(urls[1], fetcher) : null) ?? front;
+    try {
+      const grader = normGrader(s.grader), cert = normCert(s.certNumber);
+      await db.siteSlabRender.upsert({
+        where: { grader_cert: { grader, cert } },
+        create: { grader, cert, title: s.title.slice(0, 200), front: front.data, frontType: front.type, back: back.data, backType: back.type, requestedBy: "auto:listed" },
+        update: {},
+      });
+      queued++;
+    } catch {
+      skipped++;
+    }
+  }
+  if (readyIds.length) await db.siteCopy.updateMany({ where: { id: { in: readyIds } }, data: { videoReadyAt: new Date() } });
+  return { queued, ready: readyIds.length, skipped };
+}
+
+let renderTimer: ReturnType<typeof setInterval> | null = null;
+let renderRunning = false;
+/** Every 2 minutes in production (SITE_SLAB_AUTO_RENDER=off stops it). */
+export function startSlabRenderClock(db: Db) {
+  if (renderTimer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_SLAB_AUTO_RENDER === "off") return;
+  const tick = async () => {
+    if (renderRunning) return;
+    renderRunning = true;
+    try {
+      const { onceAcrossCopies } = await import("../core/lease.server");
+      const r = await onceAcrossCopies(db, "slab-auto-render", 110_000, () => syncSlabRenders(db));
+      if (r && (r.queued || r.ready)) console.log(`[slab-renders] queued ${r.queued}, ready ${r.ready}, skipped ${r.skipped}`);
+    } catch (e) {
+      console.error("[slab-renders] sync failed", (e as Error).message);
+    } finally {
+      renderRunning = false;
+    }
+  };
+  renderTimer = setInterval(() => void tick(), 120_000);
+  renderTimer.unref?.();
+  setTimeout(() => void tick(), 30_000).unref?.();
+}
