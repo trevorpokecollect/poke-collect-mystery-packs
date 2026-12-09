@@ -153,6 +153,20 @@ describe.skipIf(!url)("slab render queue", () => {
       await db.siteSlabRender.update({ where: { id: job.id }, data: { posterBack: null, posterBackSize: null } });
       await syncSlabRenders(db, { fetcher });
       expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DONE"); // only once
+      expect(job.backKind).toBeNull(); // it had a back photo
+      // No back photo: the standard card back for the language and era.
+      const jp = await db.siteCopy.create({ data: {
+        receiptKey: "auto-render-jp:" + Date.now(), printingKey: "pk2", lookKey: "lk", faceKey: "fk", title: "Charizard PSA 9", game: "pokemon", setName: "Base Set",
+        number: "6", name: "Charizard", finish: "Holofoil", language: "Japanese", condition: "PSA 9", kind: "slab", grader: "PSA",
+        certNumber: "11112222", photos: ["https://scans.example/front.jpg"], status: "DRAFT",
+      } });
+      try {
+        await syncSlabRenders(db, { fetcher });
+        const j2 = await db.siteSlabRender.findUniqueOrThrow({ where: { grader_cert: { grader: "PSA", cert: "11112222" } } });
+        expect([j2.backKind, j2.backType]).toEqual(["ja-old", "image/jpeg"]);
+      } finally {
+        await db.siteCopy.delete({ where: { id: jp.id } });
+      }
     } finally {
       await db.siteCopy.delete({ where: { id: copy.id } });
     }

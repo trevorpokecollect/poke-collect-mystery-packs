@@ -2349,6 +2349,9 @@ model SiteSlabRender {
   frontType   String
   back        Bytes
   backType    String
+  // No back photo (Trevor, Dec 8 2026): the worker builds the slab back from the standard card back for the card's
+  // language and era ("en" | "ja-modern" | "ja-old"); `back` then holds a copy of the front. Null = a real back photo.
+  backKind    String?
   status      String    @default("QUEUED") // QUEUED | RENDERING | DONE | FAILED
   attempts    Int       @default(0)
   claimedBy   String?

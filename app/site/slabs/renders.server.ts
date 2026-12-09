@@ -3,6 +3,7 @@
 // poster. Nothing here depends on the PC being on: jobs simply wait in the queue and pages show the front photo
 // until a video exists. Public files are served from /media/slab/<id>/v<version>/<file> (see media route).
 import type { PrismaClient } from "@prisma/client";
+import { eraOf } from "../core/restock.server";
 
 export class SlabRenderError extends Error {}
 
@@ -194,7 +195,7 @@ export async function claimJob(db: Db, workerIn: unknown, info?: unknown, now = 
     data: { status: "FAILED", error: "The render worker stopped responding several times." },
   });
   if (!rows.length) return { job: null };
-  const r = await db.siteSlabRender.findUniqueOrThrow({ where: { id: rows[0].id }, select: { id: true, grader: true, cert: true, title: true, version: true, attempts: true } });
+  const r = await db.siteSlabRender.findUniqueOrThrow({ where: { id: rows[0].id }, select: { id: true, grader: true, cert: true, title: true, version: true, attempts: true, backKind: true } });
   return { job: r };
 }
 
@@ -325,7 +326,7 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   const fetcher = opts.fetcher ?? fetch;
   const slabs = await db.siteCopy.findMany({
     where: { kind: "slab", status: { notIn: ["REMOVED", "SHIPPED"] }, grader: { not: null }, certNumber: { not: null } },
-    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true, renderFront: true, renderBack: true, renderVideo: true },
+    select: { id: true, grader: true, certNumber: true, title: true, photos: true, videoReadyAt: true, renderFront: true, renderBack: true, renderVideo: true, language: true, era: true, setName: true },
   });
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
@@ -360,12 +361,15 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     const urls = (Array.isArray(s.photos) ? s.photos : []).filter((u): u is string => typeof u === "string");
     const front = urls[0] ? await fetchPhoto(urls[0], fetcher) : null;
     if (!front) { skipped++; continue; }
-    const back = (urls[1] ? await fetchPhoto(urls[1], fetcher) : null) ?? front;
+    const backPhoto = urls[1] ? await fetchPhoto(urls[1], fetcher) : null;
+    const back = backPhoto ?? front;
+    // No back photo: the worker uses the standard card back (English, or Japanese modern / vintage).
+    const backKind = backPhoto ? null : s.language.toLowerCase() === "japanese" ? (eraOf(s) === "Vintage" ? "ja-old" : "ja-modern") : "en";
     try {
       const grader = normGrader(s.grader), cert = normCert(s.certNumber);
       await db.siteSlabRender.upsert({
         where: { grader_cert: { grader, cert } },
-        create: { grader, cert, title: s.title.slice(0, 200), front: front.data, frontType: front.type, back: back.data, backType: back.type, requestedBy: "auto:listed" },
+        create: { grader, cert, title: s.title.slice(0, 200), front: front.data, frontType: front.type, back: back.data, backType: back.type, backKind, requestedBy: "auto:listed" },
         update: {},
       });
       queued++;
