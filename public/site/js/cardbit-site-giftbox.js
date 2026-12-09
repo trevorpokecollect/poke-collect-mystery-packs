@@ -88,7 +88,7 @@
   // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
-    'booster-box': { three: true, dir: 'img/booster-box/', v: 5, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    'booster-box': { three: true, dir: 'img/booster-box/', v: 7, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 626] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;
@@ -441,7 +441,7 @@
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
-    const fx = Fx(), st = {};
+    const fx = Fx(), st = {}, ripples = [];
     let W = 0, H = 0, dpr = 1, raf = 0, last = 0, T = 0, over = false, B = null, failed = false;
     const lite = !!window.CardbitStage?.lite;
     const platY = () => H * .72;
@@ -461,7 +461,7 @@
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
-    loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
+    loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v2.webp', plainUrl: siteRoot + theme.dir + 'face-plain-v2.webp' })).then(b => {
       if (over || failed) { b.dispose(); return; }
       clearTimeout(giveUp); B = b; size();
       B.setPacks(items.map(c => ({ img: null, color: tierColor(c?.tier) })));
@@ -498,7 +498,7 @@
       const ready = !!B;
       // phases: arrive (drop) -> charge (3 taps, seams light up) -> crack (light floods out) -> burst (tiles fly and
       // dissolve, packs fan out) -> hold -> out (flash into the reveal)
-      if (S.phase === 'arrive' && ready && S.t > 1.45) { S.phase = 'charge'; S.t = 0; S.next = 1.1; S.shake = .5; }
+      if (S.phase === 'arrive' && ready && S.t > 1.3) { S.phase = 'charge'; S.t = 0; S.next = 1.1; S.shake = .5; }
       if (S.phase === 'charge' && S.t > S.next) hit(); // opens by itself if nobody taps
       if (S.phase === 'crack' && S.t > .45) {
         S.phase = 'burst'; S.t = 0; S.flash = .85; S.shake = 1.4;
@@ -538,19 +538,35 @@
       }
       // drop from the sky: it falls in from above the screen under gravity, tumbling a little, lands flat on the floor
       // (squash + shockwave), takes one small bounce and settles
-      const sz = place().size, FALL = .9, BOUNCE = .32;
+      const sz = place().size, FALL = .78;
       let hgt = 0, tumble = 0;
-      if (S.phase === 'arrive') {
-        const h0 = (platY() + sz * .2) / sz + 1.2;  // cube heights: starts fully above the top edge
-        if (S.t < FALL) { const k = S.t / FALL; hgt = h0 * (1 - k * k); tumble = (1 - k) * (1 - k) * 1.6; }
-        else if (S.t < FALL + BOUNCE) { const k = (S.t - FALL) / BOUNCE; hgt = .14 * 4 * k * (1 - k); }
+      if (S.phase === 'arrive' && S.t < FALL) {
+        const h0 = (platY() + sz * .2) / sz + 1.2, k = S.t / FALL;  // cube heights: starts fully above the top edge
+        hgt = h0 * (1 - k * k); tumble = (1 - k) * (1 - k) * .9;      // gravity; a slow quarter turn that settles
       }
       const dropY = -hgt * sz;
-      const land = S.phase === 'arrive' && S.t >= FALL ? clamp((S.t - FALL) / .22) : 0;
-      if (S.phase === 'arrive' && S.t >= FALL && !S.landed) { S.landed = true; S.shake = .7; fx.burst(W / 2, platY(), 30, ['#ffffff', CYAN], 4.5, { gy: -.02 }); try { navigator.vibrate?.(25); } catch {} }
-      const squash = S.phase === 'arrive' && land > 0 && land < 1 ? Math.sin(land * Math.PI) * .09 : S.jolt * .05;
-      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .06 * (S.hits % 2 ? 1 : -1) : (S.phase === 'arrive' && S.t < FALL ? Math.sin(S.t * 7) * tumble * .08 : 0);
-      const idle = YAW + Math.sin(T * .7) * .08 + tumble;
+      const land = S.phase === 'arrive' && S.t >= FALL ? clamp((S.t - FALL) / .2) : 0;
+      if (S.phase === 'arrive' && S.t >= FALL && !S.landed) {
+        // heavy landing: no bounce. Impact flash, camera kick, ripples racing across the glass floor, sparks skidding out
+        S.landed = true; S.shake = 1.05; S.flash = .28; ripples.push(0, -.14, -.3);
+        fx.burst(W / 2, platY(), 46, ['#ffffff', CYAN, '#9af7ff'], 7, { gy: .06, drag: .94 });
+        try { navigator.vibrate?.([30, 20, 40]); } catch {}
+      }
+      const squash = S.phase === 'arrive' && land > 0 && land < 1 ? Math.sin(land * Math.PI) * .11 * (1 - land) : S.jolt * .05;
+      const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .05 * (S.hits % 2 ? 1 : -1) : 0;
+      const idle = YAW + tumble + (S.phase === 'arrive' ? 0 : Math.sin(T * .6) * .05);
+      // light pool the core throws onto the glass floor (in the floor's perspective) + landing ripples
+      { const e = clamp(S.energy + S.crack * .5) * (1 - S.burst), near = 1 / (1 + hgt * .5), pr = sz * 1.25;
+        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, platY()); g.scale(1, RATIO);
+        const lp = g.createRadialGradient(0, 0, 2, 0, 0, pr); lp.addColorStop(0, rgba(col, (.12 + e * .4) * near)); lp.addColorStop(1, rgba(col, 0));
+        g.fillStyle = lp; g.beginPath(); g.arc(0, 0, pr, 0, TAU); g.fill(); g.restore();
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          ripples[i] += dt; const rt = ripples[i]; if (rt > 1.1) { ripples.splice(i, 1); continue; } if (rt < 0) continue;
+          const r = sz * (.55 + rt * 2.6), a = (1 - rt / 1.1) * .8;
+          g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = rgba(CYAN, a); g.lineWidth = 3 * (1 - rt / 1.1) + 1; g.shadowColor = CYAN; g.shadowBlur = 14;
+          g.beginPath(); g.ellipse(W / 2, platY(), r, r * RATIO, 0, 0, TAU); g.stroke(); g.restore();
+        }
+      }
       // contact shadow on the floor in the floor's own perspective (an ellipse RATIO as tall as wide); it grows and
       // darkens as the cube comes down
       { const near = 1 / (1 + hgt * .5), pw = sz * .78 * (.6 + .4 * near);
@@ -558,7 +574,8 @@
         const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.9)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * RATIO, 0, 0, TAU); g.fill(); g.restore(); }
       if (B) {
         try {
-          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: glowTo, reveal: S.reveal });
+          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: glowTo, reveal: S.reveal, time: T });
+          if (B.reflection) g.drawImage(B.reflection, 0, 0, W, H);
           g.drawImage(B.canvas, 0, 0, W, H);
         } catch (e) { console.error(e); B = null; failed = false; return fallback(); }
         // light flooding out of the seams
