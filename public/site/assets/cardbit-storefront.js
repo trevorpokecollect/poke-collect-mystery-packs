@@ -416,7 +416,7 @@
       '<p class="cb-count-line">'+esc(countText(pack, true))+'</p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       (chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list cb-feature-chases">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' : '')+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box &amp; Odds'+icon('arrow',15), 'cb-secondary')+'</div></div></section>';
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div></section>';
   }
   const shelfPacks = () => { const f = featuredBox(); return shelfOrder().filter(p => p !== f); };
 
