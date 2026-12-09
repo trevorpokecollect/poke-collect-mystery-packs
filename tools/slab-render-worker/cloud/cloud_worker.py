@@ -29,6 +29,9 @@ for _p in (HERE, os.path.dirname(HERE)):
         sys.path.insert(0, _p)
         break
 
+# Trevor's Modal secret names the key SLAB_RENDER_TOKEN; accept either name (value never logged)
+if not os.environ.get("SLAB_RENDER_WORKER_TOKEN") and os.environ.get("SLAB_RENDER_TOKEN"):
+    os.environ["SLAB_RENDER_WORKER_TOKEN"] = os.environ["SLAB_RENDER_TOKEN"]
 os.environ.setdefault("WORKER_NAME", "cloud-gpu")
 # The PC look as of Dec 8 2026 8:34 PM CT (Trevor picked setting C): 16 samples, 200 frames at 30 fps.
 os.environ.setdefault("RENDER_SAMPLES", "16")
