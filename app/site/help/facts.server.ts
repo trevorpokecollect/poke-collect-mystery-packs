@@ -103,6 +103,7 @@ export function siteFacts(plansOpen: boolean): string {
     "## Emotes (reactions, since December 1, 2026)",
     `- Emotes are animated reactions performed by the member's icon BitBot (Latch for initials). Use them in chat (the Emotes button next to the message box), to react to a chat message or a big pull in chat, and on the pack results screen ("React"), where the reaction then shows on those pulls in Live Pulls. Demo Openings play the emote but don't post it.`,
     `- Unlocks: ${EMOTES.map((e) => `${e.name} (${sourceLabel(e)})`).join(", ")}. ${PLAN.name} Pro and Ultimate unlock every emote except Legendary right away; Legendary is Ultimate only. A Spark Shop emote is bought in the Emote Tray (Rewards page, Emotes tab) and is kept for good. Missions are on the Rewards page.`,
+    "- Staff Announcements in chat (Dec 9 2026): the Cardbit team can pin an announcement at the top of the Everyone and/or Pass chat room for a set time (it also shows in the chat with an Announcement tag, and pops up once next to the closed Chat button). Hide puts it away in that browser; a new announcement shows again. Only staff can post them.",
     "- Emotes are cosmetic: they never change odds, prices, XP, Sparks, spins, giveaway entries or the Leaderboard. They follow the chat rules and limits.",
     "",
     "## Daily Spins (cardbit.com/rewards)",
