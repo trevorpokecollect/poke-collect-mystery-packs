@@ -66,7 +66,7 @@ export const METRICS = {
 } as const;
 
 /** Tiers that count as a "hit" for the Ship Your Hit email, best first. */
-export const HIT_TIERS = ["Legendary", "Epic"];
+export const HIT_TIERS = ["Mythic", "Legendary", "Epic"];
 
 const API = "https://a.klaviyo.com/api";
 const REVISION = "2024-10-15";

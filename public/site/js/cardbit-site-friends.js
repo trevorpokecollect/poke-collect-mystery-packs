@@ -11,7 +11,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const icons = () => window.CardbitRewardIcons || {};
   const PASS = { plus: 1, pro: 1, ultimate: 1 };
-  const TIER = { Legendary: '#FFB65C', Epic: '#c77dff', Rare: '#4f8bff', Uncommon: '#3ad29f', Common: '#9aa7b3' };
+  const TIER = { Mythic: '#FF5C8A', Legendary: '#FFB65C', Epic: '#c77dff', Rare: '#4f8bff', Uncommon: '#3ad29f', Common: '#9aa7b3' };
   const TABS = [['friends', 'Friends'], ['requests', 'Requests'], ['trades', 'Trades'], ['find', 'Find Collectors'], ['settings', 'Settings']];
   const date = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const bits = n => Number(n || 0).toLocaleString('en-US');

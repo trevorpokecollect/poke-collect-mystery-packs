@@ -23,7 +23,7 @@
   if (!base?.mount) return;
   const TAU = Math.PI * 2;
   const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c' };
+  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c', Mythic: '#ff4f86' };
   const GOLD = '#ffd36b', RED = '#ff4d5e', CYAN = '#45e3ec';
   const tierColor = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
   const bestTier = cards => (cards || []).reduce((b, c) => TIERS.indexOf(c?.tier) > TIERS.indexOf(b) ? c.tier : b, 'Common');

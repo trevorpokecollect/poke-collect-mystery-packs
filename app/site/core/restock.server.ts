@@ -13,7 +13,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
-import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
+import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -622,7 +622,9 @@ export function tierCheck(value: number, st: PoolState) {
   return tierNeed(value, tierMix(st.pack.tierMix), floors, st.tiers ?? floors.map(() => 0), st.cards, isLowPack(st));
 }
 
-export const topTierOf = (rules: TierRule[]) => rules[rules.length - 1].name;
+/** The tier "Top-tier minimum per 100 packs" and the last-top-card guard count. Mythic (Dec 9 2026) sits above it and is
+ *  only filled by its own tiny share, so a Mythic tier never makes a pool look short of hits. */
+export const topTierOf = (rules: TierRule[]) => [...rules].reverse().find((r) => r.name !== MYTHIC)?.name ?? rules[rules.length - 1].name;
 
 /** Openings per hour per pack over the last DEMAND_WINDOW_HOURS (reversed ones left out; staff demo gifts too). */
 export async function openingsPerHour(db: Db, now = new Date()) {
@@ -2112,11 +2114,14 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
       const raw = Array.isArray(b.tierMix) ? b.tierMix : [];
       // Per-tier minimum values (Trevor, Nov 28 2026): optional `min` in Cardbits for the middle tiers (Common is
       // always 0; the top tier uses topTierMin). Blank = no minimum. They must go up from tier to tier.
-      const mix = DEFAULT_MIX.map((d, i) => {
+      // Mythic (Trevor, Dec 9 2026): a 6th entry adds the Mythic tier on top; Legendary then takes its own minimum
+      // and Mythic uses topTierMin.
+      const ladder = raw.length === MYTHIC_MIX_LEN ? [...DEFAULT_MIX, { name: MYTHIC, pct: 0 }] : DEFAULT_MIX;
+      const mix = ladder.map((d, i) => {
         const r = raw[i] as { pct?: unknown; min?: unknown } | number | undefined;
         const pct = Number(typeof r === "object" && r ? r.pct : r);
         const rawMin = typeof r === "object" && r ? r.min : undefined;
-        const min = i === 0 || i === DEFAULT_MIX.length - 1 ? null : int(rawMin, 1, 100_000_000, `${d.name} minimum value`);
+        const min = i === 0 || i === ladder.length - 1 ? null : int(rawMin, 1, 100_000_000, `${d.name} minimum value`);
         return { name: d.name, pct, ...(min != null ? { min } : {}) };
       });
       if (mix.some((m) => !Number.isFinite(m.pct) || m.pct < 0) || Math.abs(mix.reduce((a, m) => a + m.pct, 0) - 100) > 0.01 || mix[mix.length - 1].pct <= 0)

@@ -25,7 +25,7 @@
   const BADGE = { staff: 'Staff', bot: 'Cardbit Tip', plus: PLAN.short + ' Plus', pro: PLAN.short + ' Pro', ultimate: PLAN.short + ' Ultimate' };
   const PASS_TIERS = { plus: 1, pro: 1, ultimate: 1 };
   const ROOM_NAME = { main: 'Everyone', club: PLAN.short, friends: 'Friends' };
-  const BIG = { Legendary: 1, Epic: 1 };
+  const BIG = { Mythic: 1, Legendary: 1, Epic: 1 };
   const REASON = {
     sign_in: 'Sign In to join the chat.',
     age: 'Confirm you are 18 or older on the Rewards page to join the chat.',

@@ -16,9 +16,9 @@
      profiles show an anonymous "Private Collector" badge. Never real names, emails or retail values. */
 (() => {
   'use strict';
-  const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, master: 4 };
-  const NAMES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-  const COLORS = ['#f4f7ff', '#62e987', '#538fff', '#b47aff', '#ff9b3c'];
+  const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, master: 4, mythic: 5 };
+  const NAMES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
+  const COLORS = ['#f4f7ff', '#62e987', '#538fff', '#b47aff', '#ff9b3c', '#ff4f86'];
   const SPOT_GAP = 20000;
   const script = document.currentScript;
   const BACK = script?.dataset.back || '';
@@ -200,7 +200,7 @@
       if (!a) return -1;
       drawWho(li); drawRx(li);
       const r = tierOfCard(a);
-      li.classList.remove('cbx-r0', 'cbx-r1', 'cbx-r2', 'cbx-r3', 'cbx-r4');
+      li.classList.remove('cbx-r0', 'cbx-r1', 'cbx-r2', 'cbx-r3', 'cbx-r4', 'cbx-r5');
       if (r >= 0) { li.classList.add('cbx-r' + r); li.style.setProperty('--cbx-tc', COLORS[r]); }
       const scan = a.querySelector('.cb-mini-scan');
       if (scan && BACK && !scan.querySelector('.cbx-back')) {

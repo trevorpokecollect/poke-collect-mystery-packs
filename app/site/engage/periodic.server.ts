@@ -77,7 +77,7 @@ async function periodValues(db: PrismaClient, customerId: string, at: Date) {
   return { day, week, value };
 }
 
-const BIG_TIERS = ["Epic", "Legendary"];
+const BIG_TIERS = ["Epic", "Legendary", "Mythic"];
 /** Lowercase letters and digits only, so "GG!!" and "gg" are the same message. */
 export const chatNorm = (body: string) => body.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const words = (norm: string) => (norm ? norm.split(" ").length : 0);

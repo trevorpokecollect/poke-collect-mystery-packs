@@ -9,7 +9,7 @@
 //
 // Env: DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET (the existing Cardbit app, shared with Discord sign-in),
 // DISCORD_BOT_TOKEN (only to register the metadata schema, once, at boot), DISCORD_PULLS_WEBHOOK_URL,
-// DISCORD_PULLS_TIERS (default "Legendary,Epic"). Kill switches: SITE_DISCORD_ROLES=off, SITE_DISCORD_PULLS=off.
+// DISCORD_PULLS_TIERS (default "Mythic,Legendary,Epic"). Kill switches: SITE_DISCORD_ROLES=off, SITE_DISCORD_PULLS=off.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { testCustomerIds } from "../core/test-accounts.server";
 import type { PrismaClient } from "@prisma/client";
@@ -34,7 +34,7 @@ export const rolesConfigured = (env: Env = process.env) =>
 export const pullsFeedConfigured = (env: Env = process.env) =>
   Boolean(env.DISCORD_PULLS_WEBHOOK_URL) && env.SITE_DISCORD_PULLS !== "off";
 export const feedTiers = (env: Env = process.env) =>
-  (env.DISCORD_PULLS_TIERS ?? "Legendary,Epic").split(",").map((s) => s.trim()).filter(Boolean);
+  (env.DISCORD_PULLS_TIERS ?? "Mythic,Legendary,Epic").split(",").map((s) => s.trim()).filter(Boolean);
 
 /** The one metadata field the rank roles compare against. type 2 = INTEGER_GREATER_THAN_OR_EQUAL. */
 export const ROLE_METADATA = [
@@ -286,7 +286,7 @@ export function pullMessage(p: FeedPull) {
     title: p.name.slice(0, 240),
     description: `${p.setName} · ${p.tier} pull from ${p.packTitle}`.slice(0, 400),
     url: `${siteOrigin()}/packs`,
-    color: p.tier === "Legendary" ? 0xffb65c : 0x00e6e1,
+    color: p.tier === "Mythic" ? 0xff4f86 : p.tier === "Legendary" ? 0xffb65c : 0x00e6e1,
   };
   if (p.image && /^https:\/\//.test(p.image)) embed.image = { url: p.image };
   return {

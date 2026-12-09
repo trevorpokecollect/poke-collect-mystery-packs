@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
+import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
 import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
@@ -663,6 +663,22 @@ describe.skipIf(!url)("verified restocks", () => {
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: waiting[0].id } }))).toMatchObject({ status: "FOR_SALE", restockId: null });
     expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: r.version } })).toMatchObject({ note: "Pool Reset", status: "LIVE" });
     await expect(emptyPool(db, "t", "cobalt")).rejects.toThrow(/already empty/);
+  });
+
+  it("adds an optional Mythic tier on top with a 6-entry mix (Trevor, Dec 9 2026)", async () => {
+    const cards = [...(await stock("MyLow", 40, 300)), ...(await stock("MyMid", 6, 1_200)), ...(await stock("MyLeg", 2, 2_000)), ...(await stock("MyTop", 1, 25_000))];
+    await stageRestock(db, "t", "cobalt", cards.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 57.96 }, { pct: 22, min: 500 }, { pct: 9, min: 900 }, { pct: 9, min: 1_100 }, { pct: 2, min: 1_600 }, { pct: 0.04 }], topTierMin: 20_000 });
+    const p = await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } });
+    expect((p.tierMix as { name: string }[]).map((m) => m.name)).toEqual(["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"]);
+    const rules = autoTierRules(cards.map((c) => c.retailBits ?? null).map((_, i) => (i < 40 ? 300 : i < 46 ? 1_200 : i < 48 ? 2_000 : 25_000)), tierMix(p.tierMix), p.topTierMin).rules;
+    expect(tierFor(25_000, rules)).toBe("Mythic");
+    expect(tierFor(2_000, rules)).toBe("Legendary");
+    expect(topTierOf(rules)).toBe("Legendary"); // "top tier per 100 packs" still counts Legendary
+    await expect(savePackEv(db, "cobalt", { tierMix: [{ pct: 58 }, { pct: 22, min: 500 }, { pct: 9, min: 900 }, { pct: 9, min: 1_100 }, { pct: 2, min: 1_600 }, { pct: 0.04 }], topTierMin: 1_500 })).rejects.toThrow(/go up|100%/);
+    await savePackEv(db, "cobalt", { tierMix: [50, 25, 15, 8, 2] });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).tierMix).toEqual(DEFAULT_MIX);
   });
 
   it("saves per-tier minimum values and re-ranks with them", async () => {
