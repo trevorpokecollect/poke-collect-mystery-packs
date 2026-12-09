@@ -330,9 +330,12 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
   await packOrThrow(db, packId);
   const ids = cleanIds(copyIds);
   if (!ids.length) throw new RestockError("Select cards first.");
+  // Big batches (Auto-Pick For All Unpooled Cards can send hundreds to one pack) outran Prisma's 5 s default and
+  // failed with "Transaction not found" (Dec 9 2026): longer timeout, and the event rows are written in one insert.
   return db.$transaction(async (tx) => {
     await lockPack(tx, packId);
     const pack = (await tx.sitePack.findUnique({ where: { id: packId } }))!;
+    const events: Prisma.SiteCopyEventCreateManyInput[] = [];
     const restock = await stagedRestock(tx, packId);
     const where: Prisma.SiteCopyWhereInput =
       mode === "add" ? unpooledFree() : { status: "POOLED", packId, ownerId: null, restockId: null };
@@ -389,12 +392,11 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
         mix = addType(mix, c);
         mixTotal++;
       }
-      await tx.siteCopyEvent.create({
-        data: { copyId: id, fromStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", toStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", actor, reason: `staged to ${mode === "add" ? "add to" : "remove from"} ${packId} pool` },
-      });
+      events.push({ copyId: id, fromStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", toStatus: mode === "add" ? (cands.find((x) => x.id === id)?.status ?? "DRAFT") : "POOLED", actor, reason: `staged to ${mode === "add" ? "add to" : "remove from"} ${packId} pool` });
     }
+    if (events.length) await tx.siteCopyEvent.createMany({ data: events });
     return { restockId: restock.id, staged, skipped: ids.length - staged, moved: staged, blocked: blocked.slice(0, 50) };
-  });
+  }, { timeout: 60_000, maxWait: 15_000 });
 }
 
 /** Take copies out of whatever restock they're staged in. */
@@ -1600,7 +1602,13 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     const b0 = base.get(packId)!;
     const kept = cards.map((c) => ({ c, v: valueOf.get(c.id)! }));
     // stageRestock re-checks Pool Rules and caps under the pack lock and skips anything taken meanwhile.
-    const r = await stageRestock(db, actor, packId, kept.map((x) => x.c.id), "add");
+    // In chunks of 200 so one pack's batch stays a short transaction (each re-checks rules under the pack lock).
+    const r = { staged: 0, blocked: [] as { id: string; reason: string }[] };
+    for (let i = 0; i < kept.length; i += 200) {
+      const part = await stageRestock(db, actor, packId, kept.slice(i, i + 200).map((x) => x.c.id), "add");
+      r.staged += part.staged;
+      r.blocked.push(...part.blocked);
+    }
     blocked.push(...r.blocked);
     if (!r.staged) continue;
     staged += r.staged;
