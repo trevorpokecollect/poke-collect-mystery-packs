@@ -14,8 +14,8 @@
    refresh can't change or add an award. Skip jumps straight to the reveal. Reduced motion: no cinematic.
    Every other pack plays exactly as before.
    Booster Mystery Box (Trevor, Dec 8 2026): the same cinematic with its own box art (img/booster-box), Cardbit cyan
-   light instead of holiday red and gold, rising bit motes instead of snow, and FIVE booster-pack silhouettes fanning
-   up out of the box (one per stored item, each glowing its tier color) before the normal 5-item reveal. */
+   light instead of holiday red and gold, rising bit motes instead of snow, and the FIVE stored packs fanning up out
+   of the box (their real product pictures, each glowing its tier color) before the normal 5-item reveal. */
 (() => {
   'use strict';
   const base = window.CardbitOpening;
@@ -87,10 +87,25 @@
   // Per-box look. Each box's art folder holds box-closed/lid/base-vN.webp drawn to its own ART sizes.
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
-    'booster-box': { dir: 'img/booster-box/', v: 1, art: { closed: [482, 574], lid: [478, 185], base: [492, 572] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    'booster-box': { dir: 'img/booster-box/', v: 2, mouth: .27, art: { closed: [664, 363], lid: [663, 165], base: [672, 329] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;
+  function keyWhite(im) {
+    const w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) return im;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.drawImage(im, 0, 0);
+    const d = q.getImageData(0, 0, w, h), p = d.data, seen = new Uint8Array(w * h), st = [];
+    const white = i => p[i * 4 + 3] > 0 && Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 236;
+    for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+    let n = 0;
+    while (st.length) {
+      const i = st.pop(); if (seen[i] || !white(i)) continue; seen[i] = 1; p[i * 4 + 3] = 0; n++;
+      const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < w * (h - 1)) st.push(i + w);
+    }
+    if (!n) return im;
+    q.putImageData(d, 0, 0); return c;
+  }
   function loadPieces(theme) {
     const out = { ready: 0, failed: false };
     for (const k of Object.keys(theme.art)) {
@@ -141,6 +156,18 @@
     const kind = lead.kind === 'slab' || lead.kind === 'sealed' ? lead.kind : 'card';
     // Several items (Booster Mystery Box): each rises as a booster-pack silhouette in its own tier glow.
     const many = (options.cards || []).length > 1 ? options.cards.slice(0, 8) : null;
+    // Real product pictures of the stored packs (Trevor, Dec 8 2026: real Pokémon packs, never stand-ins); a pack
+    // whose picture hasn't loaded rises as a glowing silhouette instead.
+    // Each pack's own product picture. Store photos usually sit on a white background, so once loaded the white that
+    // touches the edges is keyed out (when the picture's host allows reading pixels; otherwise it is drawn as is).
+    const pics = many ? many.map(c => {
+      const u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return null;
+      const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
+      const slot = { img: im };
+      im.onload = () => { try { slot.img = keyWhite(im); } catch {} };
+      im.onerror = () => { if (im.hasAttribute('crossorigin')) { im.removeAttribute('crossorigin'); im.src = u; } };
+      im.src = u; return slot;
+    }) : [];
     const RED = theme.a, GOLD = theme.b;
     const wrap = document.createElement('div');
     wrap.className = 'cb-gbx' + (theme.air === 'snow' ? '' : ' cb-gbx--cool');
@@ -169,7 +196,7 @@
     // climbs out of the box in a column of light) -> flash into the reveal.
     const S = { phase: 'arrive', t: 0, hits: 0, jolt: 0, hop: 0, energy: 0, burst: 0, shake: 0, flash: 0, warm: 0, next: 1, popT: -1, glint: -1 };
     const platY = () => H * .84;
-    const scale = () => Math.min(H * .5, W * .62) / ART.closed[1]; // px per art pixel
+    const scale = () => Math.min(Math.min(H * .5, W * .62) / ART.closed[1], W * .86 / ART.closed[0]); // px per art pixel (tall or wide boxes)
     const ready = () => A.ready >= 3;
     const pieces = () => !A.failed && A.closed && A.lid && A.base;
     // lid flight
@@ -257,10 +284,12 @@
       const usePieces = pieces() && (open || hopY < -1);
       if (usePieces) {
         // light column from inside the box (behind the item, in front of the back wall)
-        g.drawImage(A.base, cx - bw / 2, seam, bw, bh);
         const glowK = open ? 1 : clamp(-hopY / (lh * .25));
-        g.save(); g.globalCompositeOperation = 'lighter';
         const lg = g.createRadialGradient(cx, seam + bh * .05, 2, cx, seam + bh * .05, bw * (.45 + glowK * .5)); lg.addColorStop(0, rgba('#ffffff', .9 * glowK)); lg.addColorStop(.3, rgba(col, .7 * glowK)); lg.addColorStop(1, rgba(col, 0));
+        // the light spills up out of the opening; the box's front face stays solid (only the opening is lit)
+        g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = lg; g.fillRect(cx - bw * 1.2, seam - bw, bw * 2.4, bw * 1.6); g.restore();
+        g.drawImage(A.base, cx - bw / 2, seam, bw, bh);
+        g.save(); g.beginPath(); g.rect(cx - bw / 2, seam, bw, bh * (theme.mouth || .45)); g.clip(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = .75;
         g.fillStyle = lg; g.fillRect(cx - bw * 1.2, seam - bw, bw * 2.4, bw * 1.6); g.restore();
         if (!open) g.drawImage(A.lid, cx - lw / 2, top + hopY, lw, lh);
       } else {
@@ -292,7 +321,7 @@
         g.save(); g.globalCompositeOperation = 'lighter';
         const pg = g.createLinearGradient(cx - pw, 0, cx + pw, 0); pg.addColorStop(0, rgba(glowTo, 0)); pg.addColorStop(.35, rgba(glowTo, .35)); pg.addColorStop(.5, rgba('#ffffff', .5)); pg.addColorStop(.65, rgba(glowTo, .35)); pg.addColorStop(1, rgba(glowTo, 0));
         g.fillStyle = pg; g.fillRect(cx - pw, -20, pw * 2, seam + bh * .1 + 20); g.restore();
-        const iw = Math.min(bw * .26, W / (n + 1.2)), ih = iw * 1.62, spread = Math.min(bw * .34, W * .8 / Math.max(1, n - 1));
+        const iw = Math.min(bw * .26, W / (n + 1.2), Math.max(20, seam - bh * .05 - H * .06) / 1.05 / 1.62), ih = iw * 1.62, spread = Math.min(bw * .34, W * .8 / Math.max(1, n - 1));
         g.save(); g.beginPath(); g.rect(0, -H, W, seam + bh * .1 + H); g.clip();
         // draw outside-in so the middle pack sits in front
         const order = many.map((_, i) => i).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2));
@@ -303,12 +332,19 @@
           const x = cx + off * spread * rk, y = seam + bh * .25 - rk * (bh * .3 + ih * .55) + Math.abs(off) * ih * .09 * rk;
           g.save(); g.translate(x, y); g.rotate(off * .16 * rk); g.scale(Math.max(.1, Math.abs(Math.cos((1 - rk) * TAU))), 1);
           g.shadowColor = tc; g.shadowBlur = 30 + TIERS.indexOf(c?.tier) * 8;
-          const ig = g.createLinearGradient(0, -ih / 2, 0, ih / 2); ig.addColorStop(0, mix(tc, '#ffffff', .55)); ig.addColorStop(1, mix(tc, '#0b2a30', .4));
-          g.fillStyle = ig; itemShape(g, 'booster', iw, ih); g.fill(); g.shadowBlur = 0;
-          g.lineWidth = 2.5; g.strokeStyle = rgba('#ffffff', .9); g.stroke();
-          // foil sheen band + crimp lines
-          g.fillStyle = rgba('#ffffff', .28); g.fillRect(-iw / 2, -ih * .06, iw, ih * .12);
-          g.strokeStyle = rgba('#ffffff', .5); g.lineWidth = 1; g.beginPath(); g.moveTo(-iw / 2, -ih * .4); g.lineTo(iw / 2, -ih * .4); g.moveTo(-iw / 2, ih * .4); g.lineTo(iw / 2, ih * .4); g.stroke();
+          const pic = pics[i]?.img, picW = pic?.naturalWidth || pic?.width || 0, picH = pic?.naturalHeight || pic?.height || 0;
+          if (pic && (pic.complete !== false) && picW) {
+            // the pack's own product picture, fitted inside the pack outline (contain), glowing its tier color
+            const s = Math.min(iw / picW, ih / picH), pw2 = picW * s, ph2 = picH * s;
+            g.drawImage(pic, -pw2 / 2, -ph2 / 2, pw2, ph2); g.shadowBlur = 0;
+            g.globalCompositeOperation = 'lighter'; const sx = lerp(-iw, iw, (T * .8 + i * .17) % 1.4), sg = g.createLinearGradient(sx - iw * .3, 0, sx + iw * .3, ih * .2);
+            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, rgba('#ffffff', .3)); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(-pw2 / 2, -ph2 / 2, pw2, ph2);
+          } else {
+            const ig = g.createLinearGradient(0, -ih / 2, 0, ih / 2); ig.addColorStop(0, mix(tc, '#ffffff', .55)); ig.addColorStop(1, mix(tc, '#0b2a30', .4));
+            g.fillStyle = ig; itemShape(g, 'booster', iw, ih); g.fill(); g.shadowBlur = 0;
+            g.lineWidth = 2.5; g.strokeStyle = rgba('#ffffff', .9); g.stroke();
+            g.fillStyle = rgba('#ffffff', .28); g.fillRect(-iw / 2, -ih * .06, iw, ih * .12);
+          }
           g.restore();
         }
         g.restore();

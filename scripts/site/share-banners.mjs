@@ -73,5 +73,5 @@ if (want('slab'))
   await shot('cardbit-share-slab.png', page({ glow: '#8fd8ff', title: 'Slab<br><span>Edition Pack</span>', sub: 'One Graded Slab per Pack. Open It Online and Watch It Spin in 3D.', stage: `<img class="hero" src="${data('cardbit-latch-pack-slab.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
 // Booster Mystery Box (Dec 8 2026): five sealed booster packs per box.
 if (want('booster-box'))
-  await shot('cardbit-share-booster-box.png', page({ glow: '#45e3ec', title: 'Booster<br><span>Mystery Box</span>', sub: 'Five Different Sealed Booster Packs per Box. Open It Online, Then Ship Them Home or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-booster-box.webp')}" alt="" style="width:330px;right:150px;top:30px">` }));
+  await shot('cardbit-share-booster-box.png', page({ glow: '#45e3ec', title: 'Booster<br><span>Mystery Box</span>', sub: 'Five Different Sealed Booster Packs per Box. Open It Online, Then Ship Them Home or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-booster-box.webp')}" alt="" style="width:480px;right:36px;top:-130px">` }));
 await browser.close();
