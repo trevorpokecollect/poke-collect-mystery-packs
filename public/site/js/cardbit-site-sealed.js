@@ -187,7 +187,7 @@
   // matched <i> layers and read as a rectangle flash (Trevor, Dec 9 2026).
   // On hover the fan opens wider around its pivot and lifts out of the box. Motion only: no light, flash or brightness change
   // (Trevor, Dec 9 2:23 PM).
-  const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within,.cb-detail-stage:hover)';
+  const on = ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within,.cb-detail-stage:hover,.cb-feature-box:hover,.cb-feature-box:focus-within)';
   fxCss.textContent =
     '#cardbit-store :is(.cb-shelf-wrapper,.cb-detail-stage).has-boxfx{position:relative}' +
     '#cardbit-store .cb-shelf-wrapper.has-boxfx>img,#cardbit-store .cb-detail-stage.has-boxfx>img.cb-pack-portrait{opacity:0}' +

@@ -395,6 +395,31 @@
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
 
+  /* SITE (Trevor, Dec 9 2026: "feature the box too in it's own section at the top of the page"): the Booster Mystery Box
+     gets its own banner above the pack shelf on Home and Packs (and leaves the shelf grid). Shown only when the box is
+     visible to this visitor (switched on, or Staff Test for test accounts), like any pack. */
+  function featuredBox() {
+    if (!site()) return null;
+    return (state.packs || []).find(p => p.boosterOnly && p.style === 'box') || null;
+  }
+  function featureBox() {
+    const pack = featuredBox();
+    if (!pack) return '';
+    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
+    const chases = chaseCards(pack).slice(0, 3);
+    const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
+      '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
+    return '<section class="cb-feature-box" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
+      link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
+      '<div class="cb-feature-copy"><p class="cb-feature-kicker">New · Mystery Box</p>'+
+      '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
+      '<p class="cb-count-line">'+esc(countText(pack, true))+'</p>'+
+      '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
+      (chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list cb-feature-chases">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' : '')+
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box &amp; Odds'+icon('arrow',15), 'cb-secondary')+'</div></div></section>';
+  }
+  const shelfPacks = () => { const f = featuredBox(); return shelfOrder().filter(p => p !== f); };
+
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
@@ -994,11 +1019,11 @@
       '<span class="cbx-gw-go" data-cbx-gw-cta>Enter Now</span></button></div>';
   }
   function home() {
-    const counter = shelfOrder();
+    const counter = /* SITE: featured box sits above the shelf */ shelfPacks();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+
-      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1020,7 +1045,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? '<div class="cb-shelf cb-page-shelf">'+shelfOrder().map(packTile).join('')+'</div>' :
+      (state.packs?.length ? featureBox()+'<div class="cb-shelf cb-page-shelf">'+shelfPacks().map(packTile).join('')+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 

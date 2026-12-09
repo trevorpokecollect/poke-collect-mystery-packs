@@ -984,3 +984,18 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
    screens instead of hiding chips in a sideways scroller. */
 #cardbit-store .cf-options{max-height:480px}
 @media (min-width:900px){.cbp-jump-row,#cardbit-store .hiw-jump-row{flex-wrap:wrap;overflow:visible}}
+/* Featured Booster Mystery Box banner above the pack shelf (Trevor, Dec 9 2026) */
+#cardbit-store .cb-feature-box{display:grid;grid-template-columns:minmax(260px,400px) 1fr;gap:28px;align-items:center;margin:0 0 22px;padding:18px 26px 18px 18px;border-radius:18px;border:1px solid color-mix(in srgb,#45e3ec 38%,#263033);background:radial-gradient(90% 120% at 18% 50%,rgba(69,227,236,.16),transparent 62%),radial-gradient(70% 90% at 100% 0%,rgba(255,43,214,.10),transparent 60%),linear-gradient(150deg,#1a2430,#10161d 70%);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+#cardbit-store .cb-feature-art{display:block}
+#cardbit-store .cb-feature-box .cb-niche{aspect-ratio:auto;height:360px;border:0;background:radial-gradient(ellipse at 50% 100%,rgba(69,227,236,.28),transparent 62%)}
+#cardbit-store .cb-feature-copy{min-width:0}
+#cardbit-store .cb-feature-kicker{margin:0 0 6px;color:#5fe3f2;font:800 13px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+#cardbit-store .cb-feature-box h2{margin:0;font-size:clamp(28px,3.6vw,44px);line-height:1.02}
+#cardbit-store .cb-feature-title{color:inherit;text-decoration:none}
+#cardbit-store .cb-feature-lead{margin:10px 0 14px;max-width:46ch;color:#c5d2d4;font-size:15px;line-height:1.45}
+#cardbit-store .cb-feature-chases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:640px}
+#cardbit-store .cb-feature-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:16px}
+#cardbit-store .cb-feature-actions.cb-edition-name{display:flex;justify-content:flex-start;border:0;padding:0;background:none}
+#cardbit-store[data-chase-style] .cb-feature-box .cb-feature-actions.cb-edition-name{grid-column:auto;grid-row:auto;align-self:auto;padding:0;display:flex;gap:12px}
+#cardbit-store .cb-feature-actions.cb-edition-name button.cb-tile-buy.cb-tile-price{margin:0;font-size:16px;padding:9px 18px}
+@media (max-width:760px){#cardbit-store .cb-feature-box{grid-template-columns:1fr;gap:10px;padding:14px}#cardbit-store .cb-feature-box .cb-niche{height:280px}#cardbit-store .cb-feature-chases{grid-template-columns:1fr}#cardbit-store .cb-feature-box h2{font-size:30px}}
