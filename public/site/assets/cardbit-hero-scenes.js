@@ -556,6 +556,27 @@
     if (chicagoNow >= target) target += 864e5;
     return new Date(target - offset);
   }
+  // Rotating Daily Giveaway (Dec 2026): when today's prize is a card, cardbit-giveaway-entry.js publishes its (trimmed)
+  // picture as window.CardbitGiveawayPrize and the banner floats that card in the ring instead of the 10,000 Cardbits token.
+  let prizeIm = null, prizeSrc = '';
+  function prizeCard() {
+    const p = window.CardbitGiveawayPrize;
+    if (!p?.url) return null;
+    if (p.url !== prizeSrc) { prizeSrc = p.url; prizeIm = null; image(p.url).then(im => { if (prizeSrc === p.url) prizeIm = im; }); }
+    return prizeIm;
+  }
+  function floatCard(g, im, x, y, h, T) {
+    const w = h * im.width / im.height, sway = Math.sin(T * .8) * .22, sx = Math.max(.82, Math.cos(sway)), rr = Math.min(w, h) * .045;
+    g.save(); g.translate(x, y); g.rotate(Math.sin(T * 1.1) * .035); g.scale(sx, 1);
+    g.shadowColor = 'rgba(74,168,255,.75)'; g.shadowBlur = h * .16; g.fillStyle = '#071318';
+    g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, rr); g.fill(); g.shadowBlur = 0;
+    g.save(); g.clip(); g.drawImage(im, -w / 2, -h / 2, w, h);
+    const k = (Math.sin(T * .8) + 1) / 2, gl = g.createLinearGradient(-w / 2 + w * (k * 1.6 - .6), -h / 2, -w / 2 + w * (k * 1.6 - .2), h / 2);
+    gl.addColorStop(0, 'rgba(255,255,255,0)'); gl.addColorStop(.5, 'rgba(255,255,255,.16)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(-w / 2, -h / 2, w, h); g.restore();
+    g.strokeStyle = hexA(CY, .75); g.lineWidth = Math.max(1.5, h * .008); g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, rr); g.stroke();
+    g.restore();
+  }
   function giveawayScene(art) {
     const L = Latch(), fx = Fx();
     let coins = [], flats = [], spawnAt = 0, surgeAt = 3, T = 0, flip = null, nFlip = -1, lastLay = null, stars = 0;
@@ -573,7 +594,7 @@
       T = Tg; const Ly = lay(W, H, ctx); lastLay = Ly; const E = art.emblem, big = tokenBack(E);
       // rain
       if (T > spawnAt) { spawnAt = T + (Ly.m ? .3 : .17); spawn(W, H, Ly, Math.random() < .4); }
-      if (T > surgeAt) { surgeAt = T + 6; fx.wave(Ly.gx, Ly.gy, CY, Ly.R * 2.6, 3, 1); for (let i = 0; i < (Ly.m ? 4 : 7); i++) { const a = -Math.PI / 2 + (i - 3) * .5 + (Math.random() - .5) * .3; coins.push({ x: Ly.gx, y: Ly.gy, z: .6, vx: Math.cos(a) * W * .18, vy: Math.sin(a) * H * .8, r: Ly.R * .22, spin: Math.random() * TAU, ws: 9, rot: 0, surge: true, grow: .9 + Math.random() * .6, bounces: 0, land: H * 2 }); } }
+      if (T > surgeAt) { surgeAt = T + 6; fx.wave(Ly.gx, Ly.gy, CY, Ly.R * 2.6, 3, 1); if (!window.CardbitGiveawayPrize?.url) for (let i = 0; i < (Ly.m ? 4 : 7); i++) { const a = -Math.PI / 2 + (i - 3) * .5 + (Math.random() - .5) * .3; coins.push({ x: Ly.gx, y: Ly.gy, z: .6, vx: Math.cos(a) * W * .18, vy: Math.sin(a) * H * .8, r: Ly.R * .22, spin: Math.random() * TAU, ws: 9, rot: 0, surge: true, grow: .9 + Math.random() * .6, bounces: 0, land: H * 2 }); } }
       for (let i = coins.length - 1; i >= 0; i--) {
         const c = coins[i]; c.spin += c.ws * dt;
         if (c.surge) { c.age = (c.age || 0) + dt; c.x += c.vx * dt; c.vy += H * 1.6 * dt; c.y += c.vy * dt; c.r = Math.min(H * .16, c.r + c.r * c.grow * dt); if (c.age > 1.5 || c.y > H + c.r * 2 || c.x < -c.r * 2 || c.x > W + c.r * 2) coins.splice(i, 1); continue; }
@@ -635,7 +656,9 @@
       g.save(); g.globalCompositeOperation = 'lighter'; glow(g, Ly.gx, Ly.gy, Ly.R * 2.2, BLUE, .25 + .06 * Math.sin(T * 3)); g.restore();
       ring(g, Ly.gx, Ly.gy, RR, 1, T, { locked: lit, flicker: lit, flickerColor: '#a8dcff', off: '#0f2a36', seek: (T * 1.6) % TAU - Math.PI / 2 }, 24, () => BLUE);
       const spin = T * .9 + .6 * Math.sin(T * .9);
-      g.save(); g.shadowColor = 'rgba(74,168,255,.6)'; g.shadowBlur = Ly.R * .5; token(g, E, Ly.gx, Ly.gy + Math.sin(T * 1.6) * H * .01, Ly.R * 1.9, spin, { back: big, glint: 1, th: .12 }); g.restore();
+      const prize = prizeCard();
+      if (prize) floatCard(g, prize, Ly.gx, Ly.gy + Math.sin(T * 1.6) * H * .012, Ly.R * 2.1, T);
+      else { g.save(); g.shadowColor = 'rgba(74,168,255,.6)'; g.shadowBlur = Ly.R * .5; token(g, E, Ly.gx, Ly.gy + Math.sin(T * 1.6) * H * .01, Ly.R * 1.9, spin, { back: big, glint: 1, th: .12 }); g.restore(); }
       for (const f of flats) flatToken(g, E, f.x, f.y, f.r * 2, 1 - smooth(1.6, 2.2, T - f.t));
       shadow(g, Ly.lx, Ly.floor, Ly.lh * .42 * (1 - L.lift / H), .5);
       const inClaw = flip.held || (!flip.launched && kf < .38), sp = flip.held ? flip.spin : .22;
@@ -1031,6 +1054,8 @@
     }
     // Reduced motion: fast-forward to a composed moment and hold it.
     function still() { if (!ready || !W) return; scene.reset(); T = 0; first = true; const step = 1 / 15; while (T < scene.stillAt) { T += step; draw(step); } }
+    // The giveaway prize card can arrive after a still frame (reduced motion / paused): redraw once its picture loads.
+    if (kind === 'giveaway') addEventListener('cardbit:giveaway-prize', () => { const u = window.CardbitGiveawayPrize?.url; image(u).then(() => { prizeCard(); setTimeout(() => { if (!running) still(); }, 0); }); });
     function start() { if (running) return; if (!ready) { want = true; load(); return; } if (reduced()) { still(); return; } running = true; last = 0; raf = requestAnimationFrame(frame); }
     function stop() { want = false; running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
     function restart() { stop(); scene.reset(true); T = 0; first = true; start(); }

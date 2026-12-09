@@ -288,12 +288,18 @@
       trim,
     };
   })();
+  // A prize card's display name: "Mega Darkrai ex - 116/084 · Holofoil (ME05: Pitch Black)" -> "Mega Darkrai ex".
+  // The set, number and condition still show on the line under it in the window.
+  function shortName(t) {
+    const n = String(t || '').replace(/\s+[-\u2013\u2014]\s+.*$/, '').replace(/\s+#?\d+\s*\/\s*\d+.*$/, '').replace(/\s+\u00b7.*$/, '').replace(/\s*\(.*$/, '').trim();
+    return n || String(t || '');
+  }
   function renderPrize() {
     if (!el('card-prize') || !el('amount')) return; // older dialog markup (Shopify theme copy)
     const p = siteMode ? view?.prizeInfo : null, card = p?.kind === 'card';
     el('card-prize').hidden = !card; el('amount').hidden = card;
     el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
-    if (card) { el('prize-title').textContent = p.title || ''; el('prize-sub').textContent = p.subtitle || ''; }
+    if (card) { el('prize-title').textContent = shortName(p.title); el('prize-sub').textContent = p.subtitle || ''; }
     else if (p?.bits) el('prize').textContent = count(p.bits);
     stage.show(card ? p.image : p ? emblem : '', card);
     if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
@@ -614,10 +620,17 @@
       try { const r = await fetch(endpoint + '?view=prompt', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); bannerPrize = r.ok ? (await r.json()).prizeInfo || null : null; } catch { bannerPrize = null; }
     }
     if (bannerPrize?.kind !== 'card' || !bannerPrize.title) return;
+    const name = shortName(bannerPrize.title); // "Win Mega Darkrai ex", never the set, number or finish (Trevor, Dec 9 2026)
     document.querySelectorAll('[data-giveaway-prize-head]').forEach(h => {
-      if (h.dataset.prize === bannerPrize.title) return;
-      h.dataset.prize = bannerPrize.title; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: bannerPrize.title }));
+      if (h.dataset.prize === name) return;
+      h.dataset.prize = name; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: name }));
     });
+    // The banner's center shows the prize card instead of the 10,000 Cardbits token (cardbit-hero-scenes.js reads this).
+    if (bannerPrize.image && window.CardbitGiveawayPrize?.src !== bannerPrize.image) {
+      const src = bannerPrize.image, cut = await stage.trim(src).catch(() => null);
+      window.CardbitGiveawayPrize = { src, url: cut || src, title: name };
+      window.dispatchEvent(new CustomEvent('cardbit:giveaway-prize'));
+    }
   }
   function routeChanged() {
     void bannerHeads(); /* SITE */ paintBar(); void barLoad();
