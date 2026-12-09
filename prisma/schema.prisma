@@ -1517,6 +1517,7 @@ model SiteCopy {
   renderFront String?
   renderBack  String?
   renderVideo String?
+  renderWebm  String?
   acquiredVia String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -2363,6 +2364,10 @@ model SiteSlabRender {
   // Back view still from the same render (Trevor, Dec 8 2026): pages show the render's front and back, not the scans.
   posterBack     Bytes?
   posterBackSize Int?
+  // Free-floating render (Trevor, Dec 8 2026): stills are PNG/WebP with a transparent background, and a VP9 WebM with
+  // alpha plays where supported (Chrome, Firefox, Android); the MP4 (dark background) is the Safari/iPhone fallback.
+  videoWebm      Bytes?
+  webmSize       Int?
   videoSize   Int?
   renderMs    Int?
   version     Int       @default(1) // bumps on every re-render so public URLs can be cached forever

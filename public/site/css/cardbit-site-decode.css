@@ -446,3 +446,5 @@
 .cbd-card.is-sealed .cbd-face{background:radial-gradient(circle at 50% 40%,rgba(69,227,236,.18),rgba(7,13,15,.92) 70%)}
 .cbd-card.is-sealed .cbd-face img{object-fit:contain;padding:4%;box-sizing:border-box}
 :is(#cardbit-store,html) .cbd-pull.is-sealed img{object-fit:contain;background:rgba(7,13,15,.85)}
+/* Slabs: no hover sheen on the results tile (Trevor, Dec 8 2026); the render floats free on the tile. */
+:is(#cardbit-store,html) .cbd-pulls>:is(.cbd-pull,.cbd-cell) .cbd-pull.is-slab::after,:is(#cardbit-store,html) .cbd-pulls>.cbd-pull.is-slab::after{display:none}
