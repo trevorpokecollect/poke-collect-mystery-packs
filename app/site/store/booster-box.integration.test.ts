@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, isBoosterPackType, kindOk, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
@@ -35,6 +35,18 @@ describe("booster-only pools", () => {
     expect(copyCap({ itemKinds: ["slab", "sealed", "card"] })).toBe(MAX_COPIES_PER_POOL);
     expect(copyCap({ itemKinds: ["slab"] })).toBe(MAX_COPIES_PER_POOL);
     expect(copyCap({ itemKinds: null })).toBe(MAX_COPIES_PER_POOL);
+  });
+  it("keeps sealed and slabs out of card packs in the hourly EV fix and Reshuffle (Dec 9 2026 leak)", () => {
+    const cardPack = { itemKinds: null, languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 100, evBandPct: 2, cardsPerPack: 1, priceBits: 1000, minTopPer100: null, tierRules: null };
+    const row = (id: string, kind: string, extra: Record<string, unknown> = {}) =>
+      ({ id, printingKey: `k:${id}`, language: "English", era: "Modern", setName: "Set", condition: kind === "sealed" ? "Sealed" : "NM", kind, sealedType: kind === "sealed" ? "Booster Pack" : null, videoReadyAt: null, ...extra });
+    const pool = [rebalanceCard(row("c1", "card"), 500), rebalanceCard(row("c2", "card"), 500), rebalanceCard(row("s1", "sealed"), 400)];
+    const drafts = [rebalanceCard(row("s2", "sealed"), 1000), rebalanceCard(row("sl", "slab"), 1000), rebalanceCard(row("c3", "card"), 2600)];
+    expect(drafts[0].kind).toBe("sealed");
+    const r = planRebalance(cardPack, pool, drafts, { allowRemove: true });
+    expect(r.adds.map((c) => c.id)).not.toContain("s2");
+    expect(r.adds.map((c) => c.id)).not.toContain("sl");
+    expect(r.removes.slice(0, r.ruleRemoves).map((c) => c.id)).toEqual(["s1"]);
   });
   it("sends slabs and sealed leaving a pool to Drafts, never the Card Shop", () => {
     expect(removedTo({ kind: "card" })).toBe("FOR_SALE");

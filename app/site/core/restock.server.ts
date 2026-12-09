@@ -893,7 +893,20 @@ export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) 
   return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > ceil };
 }
 
-export type RebalanceCard = { id: string; v: number; key: string; language: string; era: string | null; setName: string; condition?: string | null };
+export type RebalanceCard = {
+  id: string;
+  v: number;
+  key: string;
+  language: string;
+  era: string | null;
+  setName: string;
+  condition?: string | null;
+  // Item kind travels with the card so Pool Rules (kindOk) still see it (Dec 9 2026 leak: without it every sealed
+  // pack read as a single card and the hourly EV fix / Reshuffle put booster packs into card packs).
+  kind?: string | null;
+  sealedType?: string | null;
+  videoReadyAt?: Date | null;
+};
 type RebalancePack = RulePack & { targetEvPct: number | null; evBandPct: number; cardsPerPack: number; priceBits: number; minTopPer100: number | null; tierRules: unknown };
 
 /**
@@ -1000,7 +1013,10 @@ export function planRebalance(
   return out;
 }
 
-const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName" | "condition">, v: number | null): RebalanceCard => ({
+export const rebalanceCard = (
+  c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName" | "condition" | "kind"> & Partial<Pick<SiteCopy, "sealedType" | "videoReadyAt">>,
+  v: number | null,
+): RebalanceCard => ({
   id: c.id,
   v: v ?? 0,
   key: c.printingKey,
@@ -1008,6 +1024,9 @@ const rebalanceCard = (c: Pick<SiteCopy, "id" | "printingKey" | "language" | "er
   era: c.era,
   setName: c.setName,
   condition: c.condition,
+  kind: c.kind,
+  sealedType: c.sealedType,
+  videoReadyAt: c.videoReadyAt,
 });
 
 export const AUTO_KEY = "cardbit-site:auto-restock";
@@ -1371,7 +1390,7 @@ async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<stri
   if (!packs.length) return [];
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { in: packs.map((st) => st.pack.id) } },
-    select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
+    select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
   });
   const vals = await retailOf(db, pooled);
   const out: { packId: string; added: number; evBefore: number | null; evAfter: number | null; inBand: boolean }[] = [];
@@ -1774,7 +1793,7 @@ export async function stagedRestocks(db: PrismaClient) {
     db.siteRestock.findMany({ where: { status: "STAGED" } }),
     db.siteCopy.findMany({
       where: { status: "POOLED", packId: { not: null } },
-      select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, restockId: true, language: true, era: true, setName: true },
+      select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, restockId: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
     }),
     restockHistory(db, packs.map((p) => p.id), 10),
     db.siteCopy.count({ where: { autoRestock: true, status: { in: UNPOOLED_STATUSES }, restockId: null } }),
