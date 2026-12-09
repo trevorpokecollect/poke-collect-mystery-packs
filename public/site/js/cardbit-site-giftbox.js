@@ -550,22 +550,24 @@
         g.globalAlpha = lightA; g.drawImage(beam(), W / 2 - cw, 0, cw * 2, platY() + place().size * .08); g.globalAlpha = 1;
         g.restore();
       }
-      // drop from the sky: falls in from above the screen under gravity with a slow settling turn, lands heavy (no
-      // bounce): squash, impact flash, camera kick, ripples racing across the floor, sparks skidding out
-      const sz = place().size, FALL = .78;
-      let hgt = 0, tumble = 0;
-      if (S.phase === 'arrive' && S.t < FALL) { const k = S.t / FALL; hgt = (platY() / sz + 1.4) * (1 - k * k); tumble = (1 - k) * (1 - k) * .9; }
+      // floats down from the sky and hovers above the floor (never touches it): it glides in fast, eases to a stop at
+      // hover height with a slow settling turn, then bobs gently; a soft light pulse ripples across the floor when it
+      // arrives
+      const sz = place().size, FALL = 1.05, HOV = .3;
+      let hgt = HOV, tumble = 0;
+      if (S.phase === 'arrive' && S.t < FALL) { const k = S.t / FALL, e = 1 - Math.pow(1 - k, 3); hgt = HOV + (platY() / sz + 1.4) * (1 - e); tumble = (1 - e) * 1.1; }
+      const settle = S.phase === 'arrive' && S.t >= FALL ? clamp((S.t - FALL) / .5) : 1;
+      const bobT = S.phase === 'arrive' ? Math.max(0, S.t - FALL) : T;
+      if (S.phase !== 'arrive' || S.t >= FALL) hgt = HOV + Math.sin(bobT * 1.6) * .035 * settle * (1 - S.burst);
       const dropY = -hgt * sz;
-      const land = S.phase === 'arrive' && S.t >= FALL ? clamp((S.t - FALL) / .2) : 0;
-      if (S.phase === 'arrive' && S.t >= FALL && !S.landed) {
-        S.landed = true; S.shake = 1.05; S.flash = .28; ripples.push(0, -.14, -.3);
-        fx.burst(W / 2, platY(), 46, ['#ffffff', CYAN, '#9af7ff'], 7, { gy: .06, drag: .94 });
-        try { navigator.vibrate?.([30, 20, 40]); } catch {}
+      if (S.phase === 'arrive' && S.t >= FALL * .9 && !S.landed) {
+        S.landed = true; ripples.push(0, -.25);
+        fx.burst(W / 2, platY() - HOV * sz * .5, 20, ['#ffffff', CYAN, '#9af7ff'], 2.5, { gy: -.01, drag: .97 });
       }
-      const squash = S.phase === 'arrive' && land > 0 && land < 1 ? Math.sin(land * Math.PI) * .11 * (1 - land) : S.jolt * .06;
+      const squash = S.jolt * .06;
       const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .08 * (S.hits % 2 ? 1 : -1) : 0;
-      const idle = tumble + (S.phase === 'arrive' ? 0 : Math.sin(T * .7) * .12);
-      const near = 1 / (1 + hgt * .5);
+      const idle = tumble + Math.sin(T * .7) * .12;
+      const near = clamp(1 - (hgt - HOV) * 1.2) / (1 + Math.max(0, hgt - HOV) * .5); // shadow + light pool firm up as it comes down
       // light pool the box throws on the floor + landing ripples
       { const e = clamp(S.energy + S.crack * .5) * (1 - S.burst), pr = sz * 1.3;
         g.save(); g.globalCompositeOperation = 'lighter'; g.translate(W / 2, platY()); g.scale(1, FL * 1.6);
@@ -580,7 +582,7 @@
       }
       // contact shadow: grows and darkens as the box comes down, fades as it dissolves
       { const pw = sz * .9 * (.6 + .4 * near);
-        g.save(); g.globalAlpha = .65 * near * near * (1 - S.burst);
+        g.save(); g.globalAlpha = .42 * near * near * (1 - S.burst); // soft: it hovers
         const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.9)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * FL, 0, 0, TAU); g.fill(); g.restore(); }
       if (B) {
         try {
