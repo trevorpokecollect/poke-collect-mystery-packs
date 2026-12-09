@@ -18,7 +18,7 @@
   'use strict';
   const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, master: 4, mythic: 5 };
   const NAMES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
-  const COLORS = ['#f4f7ff', '#62e987', '#538fff', '#b47aff', '#ff9b3c', '#ff4f86'];
+  const COLORS = ['#f4f7ff', '#62e987', '#538fff', '#b47aff', '#ff9b3c', '#ff2bd6'];
   const SPOT_GAP = 20000;
   const script = document.currentScript;
   const BACK = script?.dataset.back || '';

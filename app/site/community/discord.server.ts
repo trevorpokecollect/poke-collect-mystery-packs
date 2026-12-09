@@ -286,7 +286,7 @@ export function pullMessage(p: FeedPull) {
     title: p.name.slice(0, 240),
     description: `${p.setName} · ${p.tier} pull from ${p.packTitle}`.slice(0, 400),
     url: `${siteOrigin()}/packs`,
-    color: p.tier === "Mythic" ? 0xff4f86 : p.tier === "Legendary" ? 0xffb65c : 0x00e6e1,
+    color: p.tier === "Mythic" ? 0xff2bd6 : p.tier === "Legendary" ? 0xffb65c : 0x00e6e1,
   };
   if (p.image && /^https:\/\//.test(p.image)) embed.image = { url: p.image };
   return {

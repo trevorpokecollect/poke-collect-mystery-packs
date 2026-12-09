@@ -14,7 +14,7 @@
   if (!original || document.documentElement.dataset.cbDecode === 'off') return;
 
   const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c', Mythic: '#ff4f86' };
+  const FALLBACK = { Common: '#f4f7ff', Uncommon: '#62e987', Rare: '#538fff', Epic: '#b47aff', Legendary: '#ff9b3c', Mythic: '#ff2bd6' };
   const CY = '#45e3ec';
   const tc = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
   // Mythic (Dec 9 2026): above Legendary. It reveals with Legendary's effects (rank 4) plus its own Mythic surge on top.

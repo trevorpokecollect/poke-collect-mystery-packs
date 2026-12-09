@@ -144,7 +144,7 @@ export function friendsPage(): string {
 }
 
 type CollectorView = NonNullable<Awaited<ReturnType<typeof collectorProfile>>>;
-const TIER_COLOR: Record<string, string> = { Mythic: "#FF5C8A", Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
+const TIER_COLOR: Record<string, string> = { Mythic: "#FF2BD6", Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
 /** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
 export function collectorPage(p: CollectorView | null): string {
   const e = escapeHtml;
@@ -273,7 +273,7 @@ p.sx-fine{margin:28px 0 0;color:#8fa0a3;font-size:.85rem}p.sx-fine a{color:#5fe3
 </style>`;
 
 // Same tier colors and condition tags as the storefront's product cards.
-const SX_TIER_COLORS: Record<string, string> = { Common: "#f4f7ff", Uncommon: "#62e987", Rare: "#538fff", Epic: "#b47aff", Legendary: "#ff9b3c", Mythic: "#ff4f86" };
+const SX_TIER_COLORS: Record<string, string> = { Common: "#f4f7ff", Uncommon: "#62e987", Rare: "#538fff", Epic: "#b47aff", Legendary: "#ff9b3c", Mythic: "#ff2bd6" };
 /** Card name without the repeated number ("Mega Golurk ex - 047/103" -> "Mega Golurk ex"), like the storefront cards. */
 function sxName(c: { name?: string; title: string; number?: string }) {
   const name = c.name || c.title, num = String(c.number || "").split("/")[0].trim();

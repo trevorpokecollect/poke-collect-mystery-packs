@@ -656,7 +656,7 @@
 #cardbit-store .cbs-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 #cardbit-store .cbs-chip{display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;border:1px solid #2b4448;background:#0f1a1d;color:#cfe0e1;font:700 .8rem/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;letter-spacing:.01em}
 #cardbit-store .cbs-chip.cbs-tier{border-color:currentColor;color:#73e6dc}
-#cardbit-store .cbs-chip.cbs-tier[data-tier=Common]{color:#f4f7ff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Uncommon]{color:#62e987}#cardbit-store .cbs-chip.cbs-tier[data-tier=Rare]{color:#538fff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Epic]{color:#b47aff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Legendary]{color:#ff9b3c}#cardbit-store .cbs-chip.cbs-tier[data-tier=Mythic]{color:#ff4f86}
+#cardbit-store .cbs-chip.cbs-tier[data-tier=Common]{color:#f4f7ff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Uncommon]{color:#62e987}#cardbit-store .cbs-chip.cbs-tier[data-tier=Rare]{color:#538fff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Epic]{color:#b47aff}#cardbit-store .cbs-chip.cbs-tier[data-tier=Legendary]{color:#ff9b3c}#cardbit-store .cbs-chip.cbs-tier[data-tier=Mythic]{color:#ff2bd6}
 #cardbit-store .cbs-copy h1{font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.02;margin:0 0 8px;overflow-wrap:anywhere}
 #cardbit-store .cbs-copy .cb-edition-line{margin:0 0 18px;font-size:1.05rem}#cardbit-store .cbs-copy .cb-edition-line span{color:#8fa0a3}
 #cardbit-store .cbs-buy{padding:18px;border:1px solid #23474b;border-radius:18px;background:radial-gradient(520px 180px at 0% 0%,#0f3f4266,transparent 70%),#0f181b}
