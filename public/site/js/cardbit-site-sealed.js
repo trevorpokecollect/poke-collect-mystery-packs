@@ -50,6 +50,16 @@
     while (y0 < y1 && rowF[y0] / AW < .5) y0++;
     while (y1 > y0 && rowF[y1] / AW < .5) y1--;
     if (x1 - x0 < AW * .3 || y1 - y0 < AH * .4) return null; // not a clean pack shot: keep the original
+    // Soft gray drop shadow (Ninja Spinner, Dec 9 2026): lines along an edge that are almost all neutral gray (no color,
+    // not white) are shadow, not pack, so the edge steps in past them (at most 10% per side).
+    const shade = i => { const r = d[i * 4], gg = d[i * 4 + 1], bb = d[i * 4 + 2], mn = Math.min(r, gg, bb); return Math.max(r, gg, bb) - mn < 12 && mn > 90 && mn < 246; };
+    const colShade = x => { let n = 0; for (let y = y0; y <= y1; y++) if (shade(y * w + x)) n++; return n / (y1 - y0 + 1); };
+    const rowShade = y => { let n = 0; for (let x = x0; x <= x1; x++) if (shade(y * w + x)) n++; return n / (x1 - x0 + 1); };
+    const mx = Math.round((x1 - x0) * .1), my = Math.round((y1 - y0) * .1);
+    for (let k = 0; k < mx && colShade(x0) > .8; k++) x0++;
+    for (let k = 0; k < mx && colShade(x1) > .8; k++) x1--;
+    for (let k = 0; k < my && rowShade(y0) > .8; k++) y0++;
+    for (let k = 0; k < my && rowShade(y1) > .8; k++) y1--;
     if ((x1 - x0) / (y1 - y0) >= TALL) return null; // card-shaped: a card scan, never touched
     const ix = Math.round((x1 - x0) * .012), iy = Math.round((y1 - y0) * .006);
     x0 += ix; x1 -= ix; y0 += iy; y1 -= iy;
