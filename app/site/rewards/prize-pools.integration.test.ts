@@ -153,6 +153,21 @@ describe.skipIf(!url)("prize pools", () => {
     expect(await db.siteCopy.count({ where: { packId: "spin-basic", status: "POOLED" } })).toBe(1);
   });
 
+  it("never re-awards a copy an earlier spin already won (sold back and pooled again); no unique-key 500", async () => {
+    await saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 1 }, { kind: "sparks", min: 40, max: 60, weight: 0 }, { kind: "xp", min: 5, weight: 0 }]);
+    const [card] = await stock("SpinAgain", 1, 300);
+    await pool("spin-basic", [card.id]);
+    const first = await dailySpin(db as never, SHOP, customer.id, "basic");
+    expect(first.copyId).toBe(card.id);
+    // The winner sells it back and it is restocked into the same spin pool.
+    await db.siteCopy.update({ where: { id: card.id }, data: { status: "POOLED", packId: "spin-basic", ownerId: null } });
+    const other = await newCustomer("spin2");
+    const second = await dailySpin(db as never, SHOP, other.id, "basic");
+    expect(second.prizeKind).toBe("sparks");
+    expect(second.copyId ?? null).toBeNull();
+    expect(await db.siteCopy.count({ where: { id: card.id, status: "POOLED" } })).toBe(1);
+  });
+
   it("never awards a card over the spin's cap; it pays the top Sparks range instead", async () => {
     await saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 1 }, { kind: "sparks", min: 40, max: 60, weight: 0 }, { kind: "sparks", min: 5, weight: 0 }, { kind: "xp", min: 5, weight: 0 }]);
     const [big] = await stock("TooBig", 1, 900);

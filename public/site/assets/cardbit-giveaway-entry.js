@@ -235,6 +235,8 @@
     const g = sky.getContext('2d');
     function trim(url) {
       if (trims.has(url)) return Promise.resolve(trims.get(url));
+      // Another site's picture (e.g. TCGplayer) has no CORS header: loading it with crossOrigin only logs a console error. Show it as it is.
+      try { if (new URL(url, location.href).origin !== location.origin) return Promise.resolve(null); } catch { return Promise.resolve(null); }
       return new Promise(done => {
         const im = new Image(); im.crossOrigin = 'anonymous';
         im.onload = () => {

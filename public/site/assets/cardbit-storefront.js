@@ -951,7 +951,7 @@
   }
   function giveawayBar() {
     return '<div class="cbx-gw" data-cbx-gw><button type="button" class="cbx-gw-in" data-giveaway-open aria-controls="cb-daily-giveaway">'+
-      '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img data-cbx-gw-img src="'+esc(asset('cardbit-bits-card-emblem.png'))+'" alt="" decoding="async" data-kind="bits"></span></span>'+
+      '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img data-cbx-gw-img src="/site/assets/cardbit-bits-card-emblem.png" alt="" decoding="async" data-kind="bits"></span></span>'+
       '<span class="cbx-gw-copy"><em>Daily Giveaway</em><strong data-cbx-gw-title>Today\u2019s Prize</strong><small data-cbx-gw-sub>Enter Free Every Day</small></span>'+
       '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b data-cbx-gw-entries>\u2014</b></span>'+
       '<span class="cbx-gw-stat cbx-gw-clock"><small>Draw In</small><b data-cbx-gw-clock>--:--:--</b></span></span>'+
