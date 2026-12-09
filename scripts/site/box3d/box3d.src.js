@@ -184,7 +184,6 @@ function addLights(scene, renderer, envIntensity = .3) {
   return glow;
 }
 
-const CAM_DIR = new Vector3(1.25, 2.1 - .55, 4.9).normalize(); // camera direction from the box (mostly front on, from above)
 
 // Live stage renderer used by the box cinematic.
 async function create(opts = {}) {
@@ -201,21 +200,18 @@ async function create(opts = {}) {
   let w = 2, h = 2, ppu = 100; // pixels per world unit at the box
   const v = new Vector3();
 
+  // Camera = the stage's floor camera (cardbit-site-stage.js): a level pinhole camera with focal length = canvas
+  // height, eye .32 floor units above the glass, horizon at place.ratio of the height above the platform. So the cube
+  // stands ON that floor in true perspective (its edges run to the same vanishing point as the grid).
   function setSize(Wd, Hh, d, place) {
     w = Wd; h = Hh; renderer.setPixelRatio(d); renderer.setSize(Wd, Hh, false);
-    cam.aspect = Wd / Hh; cam.clearViewOffset();
-    // distance that makes the cube place.size px tall, then shift the view so its bottom sits on place.x/y
-    const fov = cam.fov * Math.PI / 180;
-    const dist = (H * Hh) / (2 * Math.tan(fov / 2) * place.size) * 1.1;
-    cam.position.copy(CAM_DIR).multiplyScalar(dist).add(new Vector3(0, .55, 0)); cam.lookAt(0, .55, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    // center the cube's whole on-screen outline (all 8 corners) on place.x, its lowest corner on place.y
-    let x0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const cx of [-W / 2, W / 2]) for (const cy of [0, H]) for (const cz of [-W / 2, W / 2]) {
-      v.set(cx, cy, cz).project(cam); const px = (v.x + 1) / 2 * Wd, py = (1 - v.y) / 2 * Hh;
-      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
-    }
-    cam.setViewOffset(Wd, Hh, (x0 + x1) / 2 - place.x, y1 - place.y, Wd, Hh); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    ppu = Hh / (2 * Math.tan(fov / 2) * dist);
+    const ratio = place.ratio || .2, hzY = Math.max(Hh * .12, place.y - Hh * ratio), dep = (place.y - hzY) / Hh;
+    const zF = .32 / dep;                         // floor depth of the platform point
+    const sc = zF * place.size / Hh;              // floor units per cube unit (cube place.size px tall)
+    cam.fov = 2 * Math.atan(.5) * 180 / Math.PI; cam.aspect = Wd / Hh;
+    cam.position.set(0, .32 / sc, zF / sc); cam.lookAt(0, .32 / sc, 0);
+    cam.setViewOffset(Wd, Hh, Wd / 2 - place.x, Hh / 2 - hzY, Wd, Hh); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    ppu = place.size;
   }
   function project(x, y, z) { root.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(root.matrixWorld).project(cam); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; }
 
