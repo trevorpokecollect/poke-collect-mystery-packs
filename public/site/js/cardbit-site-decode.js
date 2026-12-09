@@ -649,12 +649,18 @@
     // Looks only: the slab, its tier and its value are the stored result passed in.
     function slabFace(c) {
       const front = safeUrl(c.photos?.[0]) || c.image, back = safeUrl(c.photos?.[1]) || front;
-      const vid = safeUrl(c.spin?.video), poster = safeUrl(c.spin?.poster);
+      // Free-floating (Dec 8 2026): the transparent WebM where the browser plays VP9 alpha (not Safari), else the MP4.
+      const vid = (alphaVideo() && safeUrl(c.spin?.webm)) || safeUrl(c.spin?.video), poster = safeUrl(c.spin?.poster);
       const side = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
       return '<div class="cbd-face cbd-slab">' +
         (vid && !S.reduced ? '<video class="cbd-slab-vid" muted playsinline loop preload="auto" aria-hidden="true"' + (poster ? ' poster="' + esc(poster) + '"' : '') + ' src="' + esc(vid) + '"></video>' : '') +
         '<div class="cbd-slab3d">' + side('cbd-slab-front', front, slabLabel(c)) + side('cbd-slab-back', back, '') +
         '<i class="cbd-slab-edge"></i><i class="cbd-slab-edge cbd-slab-edge-r"></i><i class="cbd-slab-edge cbd-slab-edge-t"></i><i class="cbd-slab-edge cbd-slab-edge-b"></i><i class="cbd-sheen"></i></div></div>';
+    }
+    function alphaVideo() {
+      const ua = navigator.userAgent;
+      if (/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) return false;
+      try { return !!document.createElement('video').canPlayType('video/webm; codecs="vp9"'); } catch { return false; }
     }
     function slabSpin(n) {
       if (S.reduced) { n.classList.add('slab-still'); return; }
@@ -749,7 +755,7 @@
       stage.append(box); void box.offsetWidth; box.classList.add('on');
       const pulls = box.querySelector('.cbd-pulls');
       cards.forEach((c, i) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull'; b.style.setProperty('--tc', tc(c.tier || 'Common'));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (isSlab(c) ? ' is-slab' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
         b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
         b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));

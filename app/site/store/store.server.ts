@@ -97,7 +97,7 @@ function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule
     ...(c.kind === "slab" && (c.renderBack || (Array.isArray(c.photos) && typeof c.photos[1] === "string"))
       ? { backImageUrl: c.renderBack ?? (c.photos as string[])[1] } : {}),
     // The turntable plays only on the opening and the Vault copy page; other pages show the stills.
-    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, poster: c.renderFront } } : {}),
+    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, webm: c.renderWebm, poster: c.renderFront } } : {}),
     ...(c.kind === "sealed" ? { sealedType: c.sealedType } : {}),
     photos: Array.isArray(c.photos) ? (c.photos as string[]) : [],
     tier,

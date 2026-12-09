@@ -31,11 +31,13 @@
     const target = view.querySelector('.cb-inspect-perspective') || view.querySelector('.cb-unverified .cb-scan-hit');
     const face = faceOf(view);
     if (!target || !face) return;
-    const holo = isHolo(view.dataset.printing);
+    // Slabs (Trevor, Dec 8 2026): no holo bands or glare on a graded slab's render, only the tilt.
+    const slab = !!view.querySelector('.cb-scan-hit[data-slab]');
+    const holo = !slab && isHolo(view.dataset.printing);
     const s = view.__c3 = { view, target, holo, rx: 0, ry: 0, tx: 0, ty: 0, i: holo ? .35 : 0, ti: .35, pointer: null, key: null, seen: true, phase: Math.random() * 10 };
     view.classList.add('c3-on');
     if (holo) view.classList.add('c3-holo-on');
-    if (!face.querySelector('.c3-glare')) {
+    if (!slab && !face.querySelector('.c3-glare')) {
       face.insertAdjacentHTML('beforeend', (holo ? '<span class="c3-holo" aria-hidden="true"></span>' : '') + '<span class="c3-glare" aria-hidden="true"></span>');
     }
     measure(view);

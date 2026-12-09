@@ -698,7 +698,8 @@
   function cardViewer(card, extraControl='', spin=false) {
     /* SITE: a rendered slab's 360° turntable plays on the Vault copy page (Trevor, Dec 8 2026); other pages show the
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
-    const vid=spin && card.kind==='slab' && card.spin && safeImage(card.spin.video);
+    const ua=navigator.userAgent, alpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
+    const vid=spin && card.kind==='slab' && card.spin && ((alpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
     if (vid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const poster=safeImage(card.spin.poster);
       return '<div class="cb-card-view cb-slab-spin" data-slab-spin><video muted playsinline loop autoplay preload="auto" aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video><div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
