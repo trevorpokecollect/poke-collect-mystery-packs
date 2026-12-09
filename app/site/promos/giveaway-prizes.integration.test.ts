@@ -75,6 +75,12 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     const [prize] = (await prizeDesk(db)).upNext;
     await removePrize(db, "staff", { id: prize.id });
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ok.id } })).status).toBe("FOR_SALE");
+    // A slab prize taken out goes back to Drafts: slabs and sealed are never Card Shop singles.
+    const slab = await copy(6000, { status: "DRAFT", kind: "slab", grader: "PSA", grade: "10" });
+    await addPrizeCopies(db, "staff", { copyIds: [slab.id] });
+    const [slabPrize] = (await prizeDesk(db)).upNext;
+    await removePrize(db, "staff", { id: slabPrize.id });
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: slab.id } })).status).toBe("DRAFT");
   });
 
   it("freezes today's prize, moves the card to the winner's Vault once, and emails only rotating winners", async () => {

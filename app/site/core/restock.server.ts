@@ -392,6 +392,10 @@ export async function unstageRestock(db: PrismaClient, actor: string, copyIds: u
  * Apply adds/removes to a pack pool and save the next version. Caller holds the pack lock and has
  * recorded the baseline. Copies that changed state since staging are released and skipped.
  */
+/** Where a copy leaving a pool goes. Only singles (kind "card") can be listed in the Card Shop; slabs and sealed go to Draft. */
+export const removedTo = (c: { kind?: string | null }, want: "FOR_SALE" | "DRAFT" = "FOR_SALE"): "FOR_SALE" | "DRAFT" =>
+  want === "FOR_SALE" && (c.kind ?? "card") === "card" ? "FOR_SALE" : "DRAFT";
+
 export async function applyRestock(
   tx: Tx,
   pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number },
@@ -415,10 +419,12 @@ export async function applyRestock(
       added.push(c);
       await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: "POOLED", actor: meta.actor, reason: `restock v${version}: added to ${packId} pool` } });
     } else if (c.status === "POOLED" && c.packId === packId) {
-      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ...lock }, data: { status: removeTo, packId: null, restockId: null } });
+      // Slabs and sealed never go to the Card Shop: a removed one waits in Draft.
+      const to = removedTo(c, removeTo);
+      const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ...lock }, data: { status: to, packId: null, restockId: null } });
       if (!n.count) continue;
       removed.push(c.id);
-      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: removeTo, actor: meta.actor, reason: `restock v${version}: removed from ${packId} pool` } });
+      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: to, actor: meta.actor, reason: `restock v${version}: removed from ${packId} pool` } });
     } else if (restockId) {
       await tx.siteCopy.updateMany({ where: { id: c.id, restockId }, data: { restockId: null } });
     }
@@ -1231,7 +1237,7 @@ async function autoRebalance(db: PrismaClient) {
 async function listUnroutedBuybacks(db: PrismaClient, ids: string[]) {
   let listed = 0;
   for (const id of ids) {
-    const n = await db.siteCopy.updateMany({ where: { id, status: "DRAFT", autoRestock: true, ownerId: null, restockId: null }, data: { status: "FOR_SALE" } });
+    const n = await db.siteCopy.updateMany({ where: { id, status: "DRAFT", autoRestock: true, ownerId: null, restockId: null, kind: "card" }, data: { status: "FOR_SALE" } });
     if (!n.count) continue;
     listed++;
     await db.siteCopyEvent.create({ data: { copyId: id, fromStatus: "DRAFT", toStatus: "FOR_SALE", actor: "auto-restock", reason: "listed: sold back, no pool took it this hour" } });

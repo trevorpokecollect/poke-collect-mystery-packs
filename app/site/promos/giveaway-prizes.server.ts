@@ -155,7 +155,7 @@ export async function updatePrize(db: PrismaClient, actor: string, input: { id?:
   });
 }
 
-/** Take a prize out of Up Next. A card goes back to the Card Shop (FOR_SALE). */
+/** Take a prize out of Up Next. A single goes back to the Card Shop (FOR_SALE); a slab or sealed item to Draft. */
 export async function removePrize(db: PrismaClient, actor: string, input: { id?: unknown }) {
   const id = typeof input.id === "string" ? input.id : "";
   return db.$transaction(async (tx) => {
@@ -164,8 +164,11 @@ export async function removePrize(db: PrismaClient, actor: string, input: { id?:
     if (!p || p.removedAt) throw new PrizeError("That prize isn't in Up Next.", 404);
     if (p.usedDay) throw new PrizeError("That prize already belongs to a drawing and can't be removed.");
     if (p.copyId) {
-      const n = await tx.siteCopy.updateMany({ where: { id: p.copyId, status: PRIZE_STATUS, ownerId: null }, data: { status: "FOR_SALE" } });
-      if (n.count) await tx.siteCopyEvent.create({ data: { copyId: p.copyId, fromStatus: PRIZE_STATUS, toStatus: "FOR_SALE", actor, reason: "removed from daily giveaway prizes" } });
+      // A single goes back to the Card Shop; a slab or sealed item goes back to Draft (never sold as a single).
+      const copy = await tx.siteCopy.findUnique({ where: { id: p.copyId }, select: { kind: true } });
+      const to = (copy?.kind ?? "card") === "card" ? "FOR_SALE" : "DRAFT";
+      const n = await tx.siteCopy.updateMany({ where: { id: p.copyId, status: PRIZE_STATUS, ownerId: null }, data: { status: to } });
+      if (n.count) await tx.siteCopyEvent.create({ data: { copyId: p.copyId, fromStatus: PRIZE_STATUS, toStatus: to, actor, reason: "removed from daily giveaway prizes" } });
     }
     await tx.siteGiveawayPrize.update({ where: { id }, data: { removedAt: new Date(), copyId: null, pinnedDay: null } });
     return { ok: true };
