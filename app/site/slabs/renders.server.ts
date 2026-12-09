@@ -351,7 +351,7 @@ const BACK_STILL = "auto:alpha";
 // "Clear" look (Trevor, Dec 9 2026: the card looked ON the slab, not IN it): clear front plastic, sliding sheen and a
 // recess shadow round the card. Renders finished before the PC worker switched to it go round once more.
 const LOOK = "auto:clear";
-const LOOK_SINCE = new Date("2026-12-09T07:00:00Z");
+const LOOK_SINCE = new Date("2026-12-09T14:09:20Z");
 
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
