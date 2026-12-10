@@ -95,9 +95,9 @@
     const button = (action, text, style) => '<button type="button" class="' + style + '" data-cbw-action="' + action + '">' + text + '</button>';
     let controls;
     if (c.status === 'pending') {
-      // Texts pay on consent until the text line opens (Trevor, Dec 3 2026); the number is confirmed later.
+      // Texts pay on consent (Trevor, Dec 3 2026); the text line is live (Dec 10 2026, single opt-in, no confirm text).
       controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : lockedNow() ? 'Number Saved · ' + m.amount + ' Locked' : 'Number Saved') + '</b><p>' + (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet. ' : lockedNow() ? 'Your ' + m.amount + ' Cardbits Unlock With Your First Top-Up. ' : '') +
-        'Our Text Line Opens Soon. We’ll Text the Number Ending in ' + esc(c.last4 || '') + ' as Soon as It Does.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>';
+        'Cardbit Text Alerts Go to the Number Ending in ' + esc(c.last4 || '') + '.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>';
     } else if (c.status === 'subscribed') {
       controls = '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : lockedNow() ? 'You’re In · ' + m.amount + ' Locked' : 'Preference Saved') + '</b><p>' +
         (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet.' : lockedNow() ? 'Your ' + m.amount + ' Cardbits Unlock With Your First Top-Up.' : 'You’re Signed Up.') + '</p></div>' +

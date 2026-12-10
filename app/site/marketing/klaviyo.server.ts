@@ -12,6 +12,7 @@ import { isTestPhone } from "../core/test-accounts.server";
 import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 import { onceAcrossCopies } from "../core/lease.server";
+import { confirmSms } from "../promos/promos.server";
 
 // Abandoned top-up offer (Trevor Dec 6 2026): each "Started Cardbits Top-Up" says which bonus that person can
 // actually earn, so the email shows only that one. First purchase: the +20% First Top-Up Bonus (when on) and the
@@ -151,6 +152,10 @@ const emailOn = (m: Pick<SiteMarketing, "emailOptInAt" | "emailOptOutAt">) => !!
 const smsOn = (m: Pick<SiteMarketing, "smsConfirmedAt" | "smsOptOutAt" | "smsPhone">) =>
   !!m.smsPhone && !!m.smsConfirmedAt && (!m.smsOptOutAt || m.smsOptOutAt < m.smsConfirmedAt);
 
+// A number the customer entered with the consent box ticked but that Klaviyo hasn't confirmed yet.
+const smsRequested = (m: Pick<SiteMarketing, "smsRequestedAt" | "smsOptOutAt" | "smsPhone">) =>
+  !!m.smsPhone && !!m.smsRequestedAt && (!m.smsOptOutAt || m.smsOptOutAt < m.smsRequestedAt);
+
 /**
  * Email Tasks (Dec 4 2026): unsubscribe one address from Cardbit email + text marketing right away, account or not
  * (waitlist-only people have no SiteMarketing row). Same account-name guard as the sync.
@@ -168,7 +173,7 @@ export async function unsubscribeAddress(deps: KlaviyoDeps, email: string) {
 }
 
 /** Pushes changed consent rows (syncedAt null) to Klaviyo, then marks them synced. */
-export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 100) {
+export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
   const now = deps.now?.() ?? new Date();
   const rows = await deps.db.siteMarketing.findMany({ where: { syncedAt: null }, orderBy: { updatedAt: "asc" }, take: limit });
   if (!rows.length) return { synced: 0 };
@@ -186,7 +191,9 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 100) {
     else if (m.emailOptOutAt || c.closedAt) unsubEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } } } });
     if (cfg.smsListId && m.smsPhone && !isTestPhone(m.smsPhone)) {
       const phone = { ...base, phone_number: m.smsPhone };
-      if (smsOn(m) && !c.closedAt)
+      // Requested numbers are subscribed too (Dec 10 2026, text line approved): the Text list is single
+      // opt-in (Trevor, Dec 10 2026), so they join right away; pollSmsConfirmations() then records smsConfirmedAt.
+      if ((smsOn(m) || smsRequested(m)) && !c.closedAt)
         subSms.push({ type: "profile", attributes: { ...phone, subscriptions: { sms: { marketing: { consent: "SUBSCRIBED" } } } } });
       else if (m.smsOptOutAt || c.closedAt) unsubSms.push({ type: "profile", attributes: { ...phone, subscriptions: { sms: { marketing: { consent: "UNSUBSCRIBED" } } } } });
     }
@@ -695,17 +702,76 @@ export const resetKlaviyoAudience = () => {
   audienceRun = null;
 };
 
+// ---- text confirmations -----------------------------------------------------------------------
+
+const SMS_BACKFILL_KEY = "klaviyo-sms-backfill";
+const SMS_POLL_KEY = "klaviyo-sms-poll";
+const SMS_POLL_MAX_PAGES = 50; // 5,000 newly joined numbers per pass
+
+/**
+ * Numbers collected before KLAVIYO_SMS_LIST_ID was set were already marked synced (for email), so they never reached
+ * the text list. The first pass with the list set queues every unconfirmed number once, across all app-site copies.
+ */
+export async function queuePendingTexts(deps: KlaviyoDeps, cfg: Config) {
+  if (!cfg.smsListId) return 0;
+  const first = await deps.db.siteSharedValue.createMany({ data: [{ key: SMS_BACKFILL_KEY, value: { listId: cfg.smsListId }, at: deps.now?.() ?? new Date() }], skipDuplicates: true });
+  if (!first.count) return 0;
+  const r = await deps.db.siteMarketing.updateMany({
+    where: { smsPhone: { not: null }, smsRequestedAt: { not: null }, smsConfirmedAt: null },
+    data: { syncedAt: null },
+  });
+  return r.count;
+}
+
+/**
+ * Records text confirmations: a number joins the Klaviyo text list only once it is confirmed (double opt-in: the
+ * customer replied Y; single opt-in: right away). Reads list members who joined since the last pass and runs
+ * confirmSms for matching unconfirmed numbers. confirmSms never pays the 300 twice (ledger key welcome:sms:<id>).
+ */
+export async function pollSmsConfirmations(deps: KlaviyoDeps, cfg: Config) {
+  if (!cfg.smsListId) return { joined: 0, confirmed: 0 };
+  const now = deps.now?.() ?? new Date();
+  const mark = await deps.db.siteSharedValue.findUnique({ where: { key: SMS_POLL_KEY } });
+  // 15 minutes of overlap so a member who joined while the last pass was paging isn't missed.
+  const since = mark?.at ? new Date(mark.at.getTime() - 15 * 60_000) : new Date("2026-11-01T00:00:00Z");
+  const filter = encodeURIComponent(`greater-than(joined_group_at,${since.toISOString()})`);
+  let path: string | null = `/lists/${cfg.smsListId}/profiles?fields[profile]=phone_number&filter=${filter}&page[size]=100`;
+  const phones = new Set<string>();
+  let pages = 0;
+  while (path && pages < SMS_POLL_MAX_PAGES) {
+    const res: { data?: { attributes?: { phone_number?: string | null } }[]; links?: { next?: string | null } } = await call(deps, cfg, "GET", path);
+    for (const p of res?.data ?? []) if (p?.attributes?.phone_number) phones.add(p.attributes.phone_number);
+    const next = res?.links?.next;
+    path = next ? next.replace(API, "") : null;
+    pages++;
+  }
+  let confirmed = 0;
+  if (phones.size) {
+    const rows = await deps.db.siteMarketing.findMany({ where: { smsPhone: { in: [...phones] }, smsConfirmedAt: null } });
+    for (const m of rows) {
+      if (!smsRequested(m)) continue;
+      await confirmSms(deps.db, m.customerId, m.smsPhone!, now);
+      confirmed++;
+    }
+  }
+  // Move the mark only after reading every page, so a capped pass picks up where it left off next time.
+  if (!path) await deps.db.siteSharedValue.upsert({ where: { key: SMS_POLL_KEY }, create: { key: SMS_POLL_KEY, at: now }, update: { at: now } });
+  return { joined: phones.size, confirmed };
+}
+
 /** One pass: account check, consent sync, collect, send. Safe to run any time; no-op without the key. */
 export async function runKlaviyoSync(deps: KlaviyoDeps) {
   const cfg = klaviyoConfig(deps.env);
   if (!cfg) return { enabled: false as const };
   const account = await verifyAccount(deps, cfg);
   if (!account.ok) return { enabled: false as const, reason: "wrong_account", account: account.name };
+  const queuedTexts = await queuePendingTexts(deps, cfg);
   const consent = await syncConsent(deps, cfg);
   const waitlist = await syncWaitlist(deps, cfg);
+  const sms = await pollSmsConfirmations(deps, cfg);
   const queued = await collectEvents(deps, cfg);
   const sent = await sendEvents(deps, cfg);
-  return { enabled: true as const, consent, waitlist, queued, ...sent };
+  return { enabled: true as const, queuedTexts, consent, waitlist, sms, queued, ...sent };
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

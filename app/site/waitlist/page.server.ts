@@ -116,7 +116,7 @@ function form(id: string, compact = false) {
 
 // Headline words are split on the server so the reveal animation starts with the first paint (no swap when the
 // script arrives). Screen readers read the aria-label.
-const H1 = "Buy Real Pokémon Cards Online.";
+const H1 = "Rip Real Pokémon Packs Online.";
 const splitWords = (t: string) => t.split(/\s+/).map((w, i) => `<span class="w" aria-hidden="true"><span style="--d:${i}">${w}</span></span>`).join(" ");
 
 /** Launch moment for the countdown (Trevor, Dec 3 2026: Fri Dec 4 2026, 5:00 PM CT). CARDBIT_LAUNCH_AT moves it without code. */
@@ -164,7 +164,7 @@ export function waitlistPage(env: NodeJS.ProcessEnv = process.env): string {
   const early = earlyTopupOn(env);
   const soon = launch ? `Launching ${launch.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long" })}` : "Launching Soon";
   const share = {
-    title: `cardbit · ${soon}. Buy Real Pokémon Cards Online.`,
+    title: `cardbit · ${soon}. Rip Real Pokémon Packs Online.`,
     description: `Open real Pokémon card packs online, keep every pull in your Vault, ship it home or sell it back for Cardbits. Join the waitlist: Founding Collectors get ${n(FOUNDING_TOTAL)} Cardbits.`,
     image: "cardbit-share.png",
     path: "/",

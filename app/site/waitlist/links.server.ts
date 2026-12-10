@@ -104,7 +104,7 @@ export function linksPage(env: NodeJS.ProcessEnv = process.env): string {
   <main>
     <a href="/" class="lk-logo" aria-label="cardbit home"><img src="${fastUrl("brand-lockup.webp")}" alt="cardbit" width="150" height="30"></a>
     <img class="lk-latch" src="${fastUrl("latch-cheer.webp")}" alt="" width="150" height="159" fetchpriority="high">
-    <h1>Buy Real Pokémon Cards Online</h1>
+    <h1>Rip Real Pokémon Packs Online</h1>
     ${live
       ? `<p class="lk-lede">Every pull is a <b>real card</b>. Keep it, ship it or sell it back.</p>`
       : `<p class="lk-lede">Founding Collectors get <b>${n(FOUNDING_TOTAL)} Cardbits</b> at launch.</p>`}

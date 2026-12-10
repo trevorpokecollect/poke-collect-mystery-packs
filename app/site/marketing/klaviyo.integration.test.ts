@@ -24,6 +24,8 @@ function fakeKlaviyo(org = "Cardbit", fail?: (c: Call) => number | null) {
 const wipe = async () => {
   await db.siteKlaviyoEvent.deleteMany();
   await db.siteMarketing.deleteMany();
+  await db.siteLedger.deleteMany({ where: { idempotencyKey: { startsWith: "welcome:sms:" } } });
+  await db.siteSharedValue.deleteMany({ where: { key: { in: ["klaviyo-sms-backfill", "klaviyo-sms-poll"] } } });
   await db.siteTopup.deleteMany({ where: { billingZip: "00000" } });
   await db.siteWant.deleteMany();
   await db.siteCopyEvent.deleteMany({ where: { actor: "klaviyo-test" } });
@@ -243,5 +245,50 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const k2 = fakeKlaviyo();
     await runKlaviyoSync({ db, env, fetch: k2.fetch });
     expect((await db.siteKlaviyoEvent.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("SENT");
+  });
+
+  it("texts: queues numbers collected before the text list was set, then records confirmations from the list (Dec 10 2026)", async () => {
+    const phone = "+12056901234";
+    const old = new Date(Date.now() - 10 * 86400_000);
+    // Collected before approval and already marked synced (for email), so the plain consent sync would skip it.
+    await db.siteMarketing.update({ where: { customerId: fan.id }, data: { smsPhone: phone, smsRequestedAt: old } });
+    await db.siteMarketing.updateMany({ data: { syncedAt: old } });
+    const smsEnv = { ...env, KLAVIYO_SMS_LIST_ID: "SMS1" } as NodeJS.ProcessEnv;
+    let members: string[] = [];
+    const calls: Call[] = [];
+    const f = (async (input: string, init: RequestInit) => {
+      const c = { method: init.method!, path: String(input).replace("https://a.klaviyo.com/api", ""), body: init.body ? JSON.parse(String(init.body)) : null };
+      calls.push(c);
+      if (c.path === "/accounts") return new Response(JSON.stringify({ data: [{ attributes: { contact_information: { organization_name: "Cardbit" } } }] }), { status: 200 });
+      if (c.path.startsWith("/lists/SMS1/profiles")) return new Response(JSON.stringify({ data: members.map((p) => ({ attributes: { phone_number: p } })), links: { next: null } }), { status: 200 });
+      return new Response("", { status: 202 });
+    }) as unknown as Fetch;
+
+    // Without the list id nothing about texts happens.
+    await runKlaviyoSync({ db, env, fetch: f });
+    expect(calls.some((c) => c.path.startsWith("/lists/"))).toBe(false);
+    expect(await db.siteSharedValue.count({ where: { key: "klaviyo-sms-backfill" } })).toBe(0);
+
+    // First pass with the list: the pending number is subscribed to the text list (Klaviyo sends the confirm text).
+    calls.length = 0;
+    await runKlaviyoSync({ db, env: smsEnv, fetch: f });
+    const sms = calls.find((c) => c.path === "/profile-subscription-bulk-create-jobs" && c.body.data.relationships?.list.data.id === "SMS1")!;
+    expect(sms.body.data.attributes.profiles.data.map((p: { attributes: { phone_number: string } }) => p.attributes.phone_number)).toEqual([phone]);
+    expect(sms.body.data.attributes.profiles.data[0].attributes.subscriptions.sms.marketing.consented_at).toBeUndefined();
+    expect((await db.siteMarketing.findUnique({ where: { customerId: fan.id } }))!.smsConfirmedAt).toBeNull();
+
+    // The backfill runs once: a later pass doesn't re-queue (nothing re-sent while unconfirmed).
+    calls.length = 0;
+    await runKlaviyoSync({ db, env: smsEnv, fetch: f });
+    expect(calls.filter((c) => c.path === "/profile-subscription-bulk-create-jobs")).toHaveLength(0);
+
+    // The customer replies Y: Klaviyo adds the number to the list; the next pass records it, paying 300 once.
+    members = [phone, "+12056909999"];
+    await runKlaviyoSync({ db, env: smsEnv, fetch: f });
+    await runKlaviyoSync({ db, env: smsEnv, fetch: f });
+    expect((await db.siteMarketing.findUnique({ where: { customerId: fan.id } }))!.smsConfirmedAt).not.toBeNull();
+    expect(await db.siteLedger.count({ where: { idempotencyKey: "welcome:sms:" + fan.id } })).toBeLessThanOrEqual(1);
+    const lastList = calls.filter((c) => c.path.startsWith("/lists/SMS1/profiles")).pop()!;
+    expect(decodeURIComponent(lastList.path)).toContain("greater-than(joined_group_at,");
   });
 });

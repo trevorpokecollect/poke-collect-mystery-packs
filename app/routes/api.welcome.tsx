@@ -33,7 +33,7 @@ export async function action({ request }: ActionFunctionArgs) {
       message = r.credited ? r.credited + " Cardbits Added to Your Wallet." : "locked" in r && r.locked ? "You're In. Your " + r.locked + " Cardbits Unlock With Your First Top-Up." : "Email Preference Saved.";
     } else if (input?.action === "sms") {
       const r = await requestSms(db, customer, input.phone, input.consent, ctx);
-      message = r.credited ? r.credited + " Cardbits Added to Your Wallet. Our Text Line Opens Soon." : "locked" in r && r.locked ? "Number Saved. Your " + r.locked + " Cardbits Unlock With Your First Top-Up." : "Text Alerts Number Saved. Our Text Line Opens Soon.";
+      message = r.credited ? r.credited + " Cardbits Added to Your Wallet. You’re Signed Up for Cardbit Text Alerts." : "locked" in r && r.locked ? "Number Saved. Your " + r.locked + " Cardbits Unlock With Your First Top-Up." : "Text Alerts Number Saved. You’re Signed Up for Cardbit Text Alerts.";
     } else if (input?.action === "hide-pack") {
       // Free Welcome Pack banner X (Trevor, Dec 5 2026): stop the banner and the auto-opening spin on every device.
       await db.siteCustomer.update({ where: { id: customer.id }, data: { welcomeHiddenAt: new Date() } });
