@@ -200,6 +200,8 @@ async function loadShopCatalog(db: PrismaClient) {
       itemKinds: allowedKinds(p),
       // Booster Mystery Box (Dec 8 2026): every item is one sealed booster pack.
       boosterOnly: boosterOnly(p),
+      // Language cap (Dec 9 2026): at most this many Japanese items per pack (draw rule 3); demos follow it too.
+      maxJapanese: p.maxJapanese ?? null,
       kindChance: odds ? kindChance(pool.map((c) => c.kind), odds.copy) : {},
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),

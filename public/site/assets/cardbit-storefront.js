@@ -1245,7 +1245,17 @@
       '<p class="cb-micro">Demo openings use no Cardbits and add no cards to your vault.</p>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div></div>' + seriesGallery() + pages.detailsForPack(pack,null) + '</div>';
   }
 
-  function pickSeriesSample(cards, size) {
+  function pickSeriesSample(cards, size, maxJapanese) {
+    /* SITE */ // Language cap (Trevor, Dec 9 2026, Booster Mystery Box): like paid boxes, a demo box never shows more
+    // than maxJapanese Japanese packs. A demo that goes over is drawn again (same chances as the cap's own count).
+    const capped = Number.isInteger(maxJapanese) && maxJapanese < size;
+    for (let tries = capped ? 300 : 1; tries > 0; tries--) {
+      const out = pickSeriesOnce(cards, size);
+      if (!capped || !out.length || out.filter(c => String(c.language || '').toLowerCase() === 'japanese').length <= maxJapanese) return out;
+    }
+    return [];
+  }
+  function pickSeriesOnce(cards, size) {
     const copies = cards.filter(card => card.remaining > 0).map(card => ({card, count:card.remaining}));
     let total = copies.reduce((sum, row) => sum + row.count, 0);
     if (total < size || size < 1) return [];
@@ -1454,7 +1464,7 @@
         else if (available && (stage || id !== 'cobalt')) buy.innerHTML = link('packs/'+id+'/walkthrough','Buy Pack','cb-primary');
         else buy.replaceChildren();
       }
-      if (theater && available) showDemoResult(pickSeriesSample(cards,series.cardsPerPack));
+      if (theater && available) showDemoResult(pickSeriesSample(cards,series.cardsPerPack,series.maxJapanese));
     }
 
     function displayIfChanged(series) {
@@ -1845,7 +1855,7 @@
     return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-section-head"><div><p class="cb-kicker">Saved Opening</p><h1>'+esc(label)+' Spread</h1></div>'+btn('replay',icon('play',16)+'Replay Opening','cb-secondary','data-id="'+esc(o.id)+'"')+'</div><p class="cb-lead">'+plural(o.cards.length,'assigned card')+' · '+esc(describeDate(o.at))+'</p><div class="cb-card-grid cb-spread">'+o.cards.map((c,i)=>cardTile(c,'binder/'+enc(c.id),cardSet(c),'<span>Pull '+(i+1)+'</span>'+chip(copyStatus(c)))).join('')+'</div><div class="cb-actions">'+btn('share-saved','Share This Pull','cb-secondary','data-id="'+esc(o.id)+'"')+(/* SITE */ o.cards.some(inVault)?link('vault/opening/'+enc(o.id),'View These '+o.cards.filter(inVault).length+' in My Vault'+icon('arrow'),'cb-primary'):'')+link('packs','Browse Packs','cb-secondary')+'</div></div>';
   }
   function demoCards(pack){
-    if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack);
+    if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack,pack.maxJapanese);
     const reference=window.CardbitStock;
     const definition=known(reference?.packs,pack.id),rows=definition?.cardIds?.length?
       definition.cardIds.slice(0,5).map(id=>known(reference.cards,id)).filter(Boolean):[...(pack.cards||[])].sort((a,b)=>String(a.id).localeCompare(String(b.id))).slice(0,5);
