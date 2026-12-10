@@ -338,21 +338,33 @@ const copiesFullText = (cap: number) => `This pool already holds ${cap} copies o
  * Drop planned cards that would put more than MAX_COPIES_PER_POOL copies of one printing in a pool (counting what's
  * pooled now, minus staged removals). Dropped cards just stay unpooled for a later restock.
  */
-async function capPlanCopies(db: Db, plan: Map<string, SiteCopy[]>) {
+export async function capPlanCopies(db: Db, plan: Map<string, SiteCopy[]>) {
   if (!plan.size) return;
   const keys = [...new Set([...plan.values()].flat().map((c) => c.printingKey))];
   const rows = await db.siteCopy.groupBy({ by: ["packId", "printingKey"], where: { status: "POOLED", packId: { in: [...plan.keys()] }, printingKey: { in: keys } }, _count: { _all: true } });
   const have = new Map(rows.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
-  const packs = await db.sitePack.findMany({ where: { id: { in: [...plan.keys()] } }, select: { id: true, itemKinds: true } });
+  const packs = await db.sitePack.findMany({ where: { id: { in: [...plan.keys()] } }, select: { id: true, itemKinds: true, tierMix: true, topTierMin: true } });
   const byId = new Map(packs.map((p) => [p.id, p]));
   const all = [...plan.values()].flat();
   const vals = new Map((await retailOf(db, all)).map((v, i) => [all[i].id, v]));
+  // One Mythic at a time (Trevor, Dec 9 2026; Dec 10: an Auto Restock added Legendary Treasures beside Generations, which
+  // pushed Generations down to Legendary): a Mythic-tier pack's pool never holds two Mythic-value copies.
+  const mythics = new Map<string, number>();
+  for (const p of packs) {
+    if (!mythicOnlyByRefill(p, Number.MAX_SAFE_INTEGER)) continue;
+    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, condition: true, retailBits: true } });
+    mythics.set(p.id, (await retailOf(db, pool)).filter((v) => mythicOnlyByRefill(p, v ?? 0)).length);
+  }
   for (const [packId, cards] of plan) {
     const pack = byId.get(packId);
     const kept = cards.filter((c) => {
       const k = `${packId}|${c.printingKey}`;
       const n = have.get(k) ?? 0;
       if (n >= (pack ? copyCap(pack, vals.get(c.id)) : MAX_COPIES_PER_POOL)) return false;
+      if (pack && mythics.has(packId) && mythicOnlyByRefill(pack, vals.get(c.id) ?? 0)) {
+        if (mythics.get(packId)! >= 1) return false;
+        mythics.set(packId, 1);
+      }
       have.set(k, n + 1);
       return true;
     });
