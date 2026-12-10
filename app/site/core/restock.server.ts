@@ -15,6 +15,7 @@ import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
+import { distinctOdds, printingGroups } from "../play/fair.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -522,6 +523,7 @@ export async function recordVersion(
 
 /** Publish the pack's staged restock now: apply it and save the next pool version. */
 export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown) {
+  await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   const text = typeof note === "string" ? note.trim().slice(0, 200) || null : null;
   return db.$transaction(
@@ -556,9 +558,48 @@ export async function retailSum(db: Db, copies: Pick<SiteCopy, "printingKey" | "
  * EV % = pool's Poke-Collect retail ÷ (packs left × pack price) × 100, with packs left counted exactly
  * (cards ÷ cards per pack). 110 means the remaining pool is worth 110% of what its packs sell for.
  */
-export function evPct(retailBits: number, cards: number, pack: { cardsPerPack: number; priceBits: number }) {
+export function evPct(retailBits: number, cards: number, pack: { cardsPerPack: number; priceBits: number; id?: string }) {
   if (!cards || !pack.priceBits) return null;
-  return Math.round(((retailBits * pack.cardsPerPack) / (cards * pack.priceBits)) * 10_000) / 100;
+  const f = pack.cardsPerPack > 1 && pack.id ? drawFactors.get(pack.id) ?? 1 : 1;
+  return Math.round(((retailBits * pack.cardsPerPack * f) / (cards * pack.priceBits)) * 10_000) / 100;
+}
+
+/**
+ * Draw factor for multi-item packs (Trevor, Dec 9 2026: Booster Mystery Box sold back for more than its price).
+ * A pack never repeats a printing (rule 2) and may cap Japanese items (rule 3), so a printing with many copies is in
+ * fewer packs than its share of the pool, and rare pricey ones in more. The pool average × items per pack missed that
+ * (box showed 98.5%, really ~112%). factor = exact expected pack value from the draw's own odds ÷ (average × items);
+ * evPct multiplies by it. Refreshed from the live pools whenever pool states are read (single site process).
+ */
+const drawFactors = new Map<string, number>();
+export function drawFactorOf(packId: string) {
+  return drawFactors.get(packId) ?? 1;
+}
+export function computeDrawFactor(
+  pool: readonly { id: string; printingKey: string; language?: string | null }[],
+  values: readonly number[],
+  pack: { cardsPerPack: number; maxJapanese?: number | null },
+) {
+  const k = pack.cardsPerPack;
+  if (k <= 1 || pool.length < k) return 1;
+  const order = pool.map((c, i) => i).sort((a, b) => (pool[a].id < pool[b].id ? -1 : pool[a].id > pool[b].id ? 1 : 0));
+  const ordered = order.map((i) => pool[i]);
+  const vals = order.map((i) => values[i] ?? 0);
+  const total = vals.reduce((a, v) => a + v, 0);
+  if (total <= 0) return 1;
+  const cap = pack.maxJapanese != null ? { flags: ordered.map((c) => c.language === "Japanese"), max: pack.maxJapanese } : null;
+  const odds = distinctOdds(printingGroups(ordered), k, () => "x", new Set(), cap);
+  const exact = odds.copy.reduce((a, x, i) => a + x * vals[i], 0);
+  const naive = (total * k) / ordered.length;
+  return exact > 0 && naive > 0 ? exact / naive : 1;
+}
+export async function refreshDrawFactors(db: Db) {
+  const packs = await db.sitePack.findMany({ where: { cardsPerPack: { gt: 1 } }, select: { id: true, cardsPerPack: true, maxJapanese: true } });
+  for (const p of packs) {
+    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+    const values = (await retailOf(db, pool)).map((v) => v ?? 0);
+    drawFactors.set(p.id, computeDrawFactor(pool, values, p));
+  }
 }
 
 // Wizards of the Coast era (1999–2003) sets. Card Broker can send `era` to override.
@@ -635,6 +676,7 @@ export async function openingsPerHour(db: Db, now = new Date()) {
 }
 
 export async function poolStates(db: Db) {
+  await refreshDrawFactors(db);
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { not: null } },
@@ -1713,6 +1755,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * and hash). Pulled, vaulted and shipped cards are never touched, and past openings keep the version they drew.
  */
 export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean) {
+  await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   if (isPrizePool(pack)) throw new RestockError("Prize pools have no EV. Use Fill Rules instead.");
   if (pack.targetEvPct == null) throw new RestockError("Set a Target EV for this pack first.");
@@ -1910,6 +1953,7 @@ export async function poolVersion(db: Db, packId: string, version: number) {
 
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
 export async function stagedRestocks(db: PrismaClient) {
+  await refreshDrawFactors(db);
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const [staged, pooled, history, waiting, drafts] = await Promise.all([
     db.siteRestock.findMany({ where: { status: "STAGED" } }),

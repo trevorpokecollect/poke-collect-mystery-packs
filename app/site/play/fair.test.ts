@@ -172,3 +172,18 @@ describe("randomPackDraw (staff demo stock, Dec 9 2026)", () => {
     expect(randomPackDraw(pool, 4, { counts: (c) => c.language === "Japanese", max: 1 })).toBeNull();
   });
 });
+
+describe("draw factor (exact pack value vs pool average)", async () => {
+  const { computeDrawFactor } = await import("../core/restock.server");
+  it("is 1 when every printing has one copy, and above 1 when cheap printings have many copies", () => {
+    const uniq = Array.from({ length: 12 }, (_, i) => ({ id: `a${String(i).padStart(2, "0")}`, printingKey: `p${i}` }));
+    expect(computeDrawFactor(uniq, uniq.map((_, i) => 100 + i * 10), { cardsPerPack: 5 })).toBeCloseTo(1, 9);
+    // 6 cheap printings x 50 copies (100 each) + 6 pricey printings x 1 copy (1,000 each).
+    const pool: { id: string; printingKey: string }[] = [];
+    const vals: number[] = [];
+    for (let g = 0; g < 12; g++) for (let c = 0; c < (g < 6 ? 50 : 1); c++) { pool.push({ id: `c${String(pool.length).padStart(4, "0")}`, printingKey: `g${g}` }); vals.push(g < 6 ? 100 : 1000); }
+    const f = computeDrawFactor(pool, vals, { cardsPerPack: 5 });
+    expect(f).toBeGreaterThan(1.2); // pricey singles are in far more packs than their 2% share
+    expect(computeDrawFactor(pool, vals, { cardsPerPack: 1 })).toBe(1);
+  });
+});
