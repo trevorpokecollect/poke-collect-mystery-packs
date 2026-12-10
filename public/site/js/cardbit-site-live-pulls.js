@@ -462,8 +462,11 @@
      opened today"). /api/live-counter says { on: false } outside the schedule; then the home "Live" pill stays plain and
      nothing shows on pack pages. In the window, the home pill reads "Live · 1,240 Packs Opened Today" (phones:
      "Live · 1,240 Opened Today") and the pack page's Recent Pulls heading gets "1,240 Opened Site-Wide Today". Real openings only
-     (no demo, reversed or staff). Nothing shows while the day's count is still 0. */
-  const LC_EVERY = 30000;
+     (no demo, reversed or staff). Nothing shows while the day's count is still 0.
+     Bigger version (Trevor, Dec 9 2026: "a bit more noticeable", Live Pulls sits low on the page): a large glowing counter
+     beside the Shop Packs heading (home and /packs), reading every 10 s; when the number goes up it counts up to the new
+     number and flashes (no motion with reduced motion). */
+  const LC_EVERY = 10000;
   const narrow = window.matchMedia('(max-width: 480px)');
   let lc = { on: false }, lcTimer = 0, lcBusy = false, lcAsked = false;
   function lcText(short) {
@@ -494,6 +497,45 @@
       if (pill.textContent !== site) pill.textContent = site;
       if (pill.getAttribute('aria-label') !== 'Live: ' + site) pill.setAttribute('aria-label', 'Live: ' + site);
     });
+    lcBig();
+  }
+  // Big counter beside "Shop Packs" (home #cb-pack-counter heading and the /packs page heading).
+  let lcShown = 0, lcAnim = 0;
+  function lcBig() {
+    const today = lc.on ? Number(lc.today) || 0 : 0;
+    document.querySelectorAll('#cardbit-store #cb-pack-counter > .cb-section-head, #cardbit-store .cb-pack-page-head').forEach(head => {
+      let box = head.querySelector('.cbx-count');
+      if (!today) { if (box) box.remove(); return; }
+      if (!box) {
+        box = document.createElement('span');
+        box.className = 'cbx-count';
+        box.innerHTML = '<span class="cbx-count-live">Live</span><b class="cbx-count-n"></b><span class="cbx-count-l"></span>';
+        head.append(box);
+        box.querySelector('.cbx-count-n').textContent = (lcShown || today).toLocaleString('en-US');
+      }
+      const label = today === 1 ? 'Pack Opened Today' : 'Packs Opened Today';
+      const l = box.querySelector('.cbx-count-l');
+      if (l.textContent !== label) l.textContent = label;
+      const aria = 'Live: ' + today.toLocaleString('en-US') + ' ' + label;
+      if (box.getAttribute('aria-label') !== aria) box.setAttribute('aria-label', aria);
+    });
+    if (!today) { lcShown = 0; return; }
+    if (!lcShown || reduced() || today < lcShown) { lcSet(today); return; }
+    if (today === lcShown || lcAnim) return;
+    // Count up from the shown number to the new one and flash once.
+    const from = lcShown, to = today, t0 = performance.now(), dur = Math.min(1600, 500 + (to - from) * 60);
+    document.querySelectorAll('#cardbit-store .cbx-count').forEach(b => { b.classList.remove('is-bump'); void b.offsetWidth; b.classList.add('is-bump'); });
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      lcSet(Math.round(from + (to - from) * e));
+      lcAnim = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    lcAnim = requestAnimationFrame(step);
+  }
+  function lcSet(n) {
+    lcShown = n;
+    const txt = n.toLocaleString('en-US');
+    document.querySelectorAll('#cardbit-store .cbx-count-n').forEach(el => { if (el.textContent !== txt) el.textContent = txt; });
   }
   async function lcRead() {
     if (lcBusy || document.visibilityState !== 'visible') return;
