@@ -148,6 +148,31 @@ export const resetKlaviyoAccountCheck = () => {
 
 // ---- consent ---------------------------------------------------------------------------------
 
+/**
+ * Bulk subscribe that survives a bad profile: Klaviyo rejects the whole job with a 400 pointing at one profile
+ * (e.g. a +1 number outside the US/Canada sending regions, Dec 10 2026). Drop that profile and retry; the others
+ * still go through. Returns how many profiles were dropped.
+ */
+async function subscribeBulk(deps: KlaviyoDeps, cfg: Config, body: { data: Record<string, unknown> & { attributes: Record<string, unknown> & { profiles: { data: object[] } } } }) {
+  let dropped = 0;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const profiles = body.data.attributes.profiles.data;
+    if (!profiles.length) return dropped;
+    try {
+      await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", body);
+      return dropped;
+    } catch (e) {
+      const m = e instanceof KlaviyoHttpError && e.status === 400 ? /\/data\/attributes\/profiles\/data\/(\d+)/.exec(e.message) : null;
+      const i = m ? Number(m[1]) : -1;
+      if (i < 0 || i >= profiles.length) throw e;
+      console.error(`[site-klaviyo] skipped one profile Klaviyo refused: ${(e as Error).message.slice(0, 200)}`);
+      body.data.attributes.profiles.data = profiles.filter((_, j) => j !== i);
+      dropped++;
+    }
+  }
+  throw new Error("[site-klaviyo] too many refused profiles in one subscribe job");
+}
+
 const emailOn = (m: Pick<SiteMarketing, "emailOptInAt" | "emailOptOutAt">) => !!m.emailOptInAt && (!m.emailOptOutAt || m.emailOptOutAt < m.emailOptInAt);
 const smsOn = (m: Pick<SiteMarketing, "smsConfirmedAt" | "smsOptOutAt" | "smsPhone">) =>
   !!m.smsPhone && !!m.smsConfirmedAt && (!m.smsOptOutAt || m.smsOptOutAt < m.smsConfirmedAt);
@@ -206,7 +231,7 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
     },
   });
   if (subEmail.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", job("profile-subscription-bulk-create-job", subEmail, cfg.emailListId));
-  if (subSms.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", job("profile-subscription-bulk-create-job", subSms, cfg.smsListId));
+  if (subSms.length) await subscribeBulk(deps, cfg, job("profile-subscription-bulk-create-job", subSms, cfg.smsListId));
   // Opt-outs unsubscribe the channel account-wide (no list), so no Cardbit marketing reaches them.
   if (unsubEmail.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubEmail, null));
   if (unsubSms.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubSms, null));
@@ -266,7 +291,7 @@ async function syncWaitlistTexts(deps: KlaviyoDeps, cfg: Config, limit: number) 
   if (skip.length) await deps.db.siteWaitlist.updateMany({ where: { id: { in: skip.map((r) => r.id) } }, data: { smsSyncedAt: now } });
   const rows = pending.filter((r) => !skip.includes(r));
   if (!rows.length) return 0;
-  await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", {
+  await subscribeBulk(deps, cfg, {
     data: {
       type: "profile-subscription-bulk-create-job",
       attributes: {

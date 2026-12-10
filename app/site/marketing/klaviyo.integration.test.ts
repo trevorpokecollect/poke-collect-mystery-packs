@@ -291,4 +291,28 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const lastList = calls.filter((c) => c.path.startsWith("/lists/SMS1/profiles")).pop()!;
     expect(decodeURIComponent(lastList.path)).toContain("greater-than(joined_group_at,");
   });
+
+  it("texts: a number Klaviyo can't text (outside US/Canada) is dropped, the rest still subscribe (Dec 10 2026)", async () => {
+    await db.siteMarketing.update({ where: { customerId: fan.id }, data: { smsPhone: "+12056901234", smsRequestedAt: new Date() } });
+    await db.siteMarketing.create({ data: { customerId: quiet.id, smsPhone: "+18765551234", smsRequestedAt: new Date() } });
+    const smsEnv = { ...env, KLAVIYO_SMS_LIST_ID: "SMS1" } as NodeJS.ProcessEnv;
+    const k = fakeKlaviyo("Cardbit", (c) => {
+      const list: { attributes: { phone_number?: string } }[] = c.body?.data?.attributes?.profiles?.data ?? [];
+      const i = list.findIndex((p) => p.attributes.phone_number === "+18765551234");
+      return c.path === "/profile-subscription-bulk-create-jobs" && i >= 0 ? 400 : null;
+    });
+    // fakeKlaviyo's 400 body has no pointer, so give it one the way Klaviyo does.
+    const f = (async (input: string, init: RequestInit) => {
+      const res = await (k.fetch as unknown as (a: string, b: RequestInit) => Promise<Response>)(input, init);
+      if (res.status !== 400) return res;
+      const list: { attributes: { phone_number?: string } }[] = JSON.parse(String(init.body)).data.attributes.profiles.data;
+      const i = list.findIndex((p) => p.attributes.phone_number === "+18765551234");
+      return new Response(JSON.stringify({ errors: [{ status: 400, detail: "not in a supported region", source: { pointer: `/data/attributes/profiles/data/${i}` } }] }), { status: 400 });
+    }) as unknown as Fetch;
+    const r = await runKlaviyoSync({ db, env: smsEnv, fetch: f });
+    expect(r.enabled).toBe(true);
+    const ok = k.calls.filter((c) => c.path === "/profile-subscription-bulk-create-jobs" && c.body.data.relationships?.list.data.id === "SMS1").pop()!;
+    expect(ok.body.data.attributes.profiles.data.map((p: { attributes: { phone_number: string } }) => p.attributes.phone_number)).toEqual(["+12056901234"]);
+    expect(await db.siteMarketing.count({ where: { syncedAt: null } })).toBe(0);
+  });
 });
