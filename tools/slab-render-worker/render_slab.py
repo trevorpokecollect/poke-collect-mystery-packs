@@ -53,6 +53,7 @@ def parse_args():
     p.add_argument("--card-front-scan", default="", help="sharp scan of the card's front alone (TAG's card image): "
                    "replaces the card in the front photo, so a soft slab photo still renders a crisp card")
     p.add_argument("--card-back-scan", default="", help="same for the card's back (used on the back photo)")
+    p.add_argument("--synthetic", action="store_true", help="front/back are tag_synth.py scans (known boxes, no trim)")
     p.add_argument("--zoom", type=float, default=1.0, help="camera closer by this factor (1.0 = live framing)")
     p.add_argument("--keep-frames", action="store_true", help="keep the RGBA PNG frames (out/frames)")
     p.add_argument("--no-video", action="store_true", help="render the frames only, no WebM/MP4")
@@ -66,6 +67,8 @@ def load_trimmed(path, name, holder_ratio=134.75 / 80.0):
     img = bpy.data.images.load(os.path.abspath(path))
     img.name = name
     w, h = img.size
+    if SYNTHETIC["on"]:
+        return img, (0.0, 0.0, 1.0, 1.0), w / h
     px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, :3]  # top-down
     corners = np.concatenate([px[:4, :4].reshape(-1, 3), px[:4, -4:].reshape(-1, 3), px[-4:, :4].reshape(-1, 3), px[-4:, -4:].reshape(-1, 3)])
     bg = np.median(corners, axis=0)
@@ -182,6 +185,8 @@ LOOKS = {
                   tint=(0.97, 0.98, 0.99), well_depth=0.45),
 }
 CARD_SCANS = {"front-cut": "", "back-cut": ""}
+# --synthetic: front/back are tag_synth.py's flat scans (holder ratio, no margin, label + card at known boxes)
+SYNTHETIC = {"on": False, "label": (0.07, 0.035, 0.93, 0.235), "card": (0.097, 0.253, 0.898, 0.915)}
 
 # Render check (Trevor, Dec 9 2026: "We need to do a check before slabs go live to make sure the render turns out well";
 # he chose an automatic check): measured on the photos while building, written to out/quality.json, sent with the
@@ -507,6 +512,11 @@ def _sub_photo(img, crop):
 
 
 def detect_boxes(img, crop):
+    if SYNTHETIC["on"]:
+        lb, cb = SYNTHETIC["label"], SYNTHETIC["card"]
+        if img.name.startswith("back"):
+            lb, cb = mirror_boxes((lb, cb))
+        return lb, cb
     sub = _sub_photo(img, crop)
     step = max(1, sub.shape[1] // 400)
     return find_label_and_card(sub[::step, ::step, :3])
@@ -1253,6 +1263,7 @@ def main():
     LIGHT = args.light
     print(f"[cardbit-slab] light={LIGHT}", flush=True)
     CARD_SCANS["front-cut"] = args.card_front_scan if args.card_front_scan and os.path.exists(args.card_front_scan) else ""
+    SYNTHETIC["on"] = bool(args.synthetic)
     CARD_SCANS["back-cut"] = args.card_back_scan if args.card_back_scan and os.path.exists(args.card_back_scan) else ""
     os.makedirs(args.out, exist_ok=True)
     reset()
