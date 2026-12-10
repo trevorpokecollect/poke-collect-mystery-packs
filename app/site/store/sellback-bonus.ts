@@ -19,8 +19,13 @@ export async function sellBackPromo(db: Db, now = new Date(), fresh = false): Pr
   return { id: e.id, title: e.title, pct, capBits: e.capBits, endsAt: e.endsAt.toISOString() };
 }
 
-/** Extra Cardbits the Sell Back Bonus adds on top of `offer` (the normal offer) for a card priced `retail`. Pure. */
-export function promoExtra(offer: number | null, retail: number | null, promo: SellBackPromo | null): number {
+/**
+ * Extra Cardbits the Sell Back Bonus adds on top of `offer` (the normal offer) for a card priced `retail`. Pure.
+ * Singles only (Trevor, Dec 9 2026): sealed packs and slabs never get it, even when priced under the cap
+ * (cheap Japanese booster packs from the Booster Mystery Box are 320 Cardbits).
+ */
+export function promoExtra(offer: number | null, retail: number | null, promo: SellBackPromo | null, kind: string | null = "card"): number {
+  if (kind && kind !== "card") return 0;
   if (!promo || offer == null || offer <= 0 || retail == null || retail <= 0 || retail > promo.capBits) return 0;
   const target = Math.min(retail, Math.round((retail * promo.pct) / 100));
   return Math.max(0, target - offer);

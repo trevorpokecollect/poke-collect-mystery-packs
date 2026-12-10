@@ -23,6 +23,9 @@ describe("promoExtra", () => {
     expect(promoExtra(null, 250, promo(100, 300))).toBe(0); // no offer, no bonus
     expect(promoExtra(0, 250, promo(100, 300))).toBe(0);
     expect(promoExtra(225, null, promo(100, 300))).toBe(0);
+    expect(promoExtra(288, 320, promo(100, 399), "sealed")).toBe(0); // sealed packs never (Dec 9 2026)
+    expect(promoExtra(288, 320, promo(100, 399), "slab")).toBe(0);
+    expect(promoExtra(288, 320, promo(100, 399), "card")).toBe(32);
   });
 });
 

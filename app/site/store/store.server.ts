@@ -314,7 +314,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const withBonus = (v: ReturnType<typeof cardView>, current?: number | null) => {
     const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
     // Sell Back Bonus (Dec 6 2026): extra on cheap cards while the event runs; shown as its own line like the Pass bonus.
-    const promo = promoExtra(offer, v.retailBits, sellPromo);
+    const promo = promoExtra(offer, v.retailBits, sellPromo, v.kind);
     const total = offer == null ? offer : offer + promo;
     // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
     return total === v.buybackBits ? v : { ...v, buybackBits: total, cardbitValue: total ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0), ...(promo ? { promoBonusBits: promo } : {}) };
@@ -466,7 +466,7 @@ export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonu
   const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
   const offer = memberBuyback(base, bonus, capAt)!;
   // Sell Back Bonus (Dec 6 2026): same rule as the vault view; credited as its own BONUS row by sellBackCopy.
-  const promoBits = promoExtra(offer, retailNow, promo);
+  const promoBits = promoExtra(offer, retailNow, promo, c.kind);
   return { copy: c, offer: offer + promoBits, promoBits };
 }
 
