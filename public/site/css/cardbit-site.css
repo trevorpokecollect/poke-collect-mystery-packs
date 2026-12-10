@@ -886,6 +886,14 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
 /* Booster per-card tier odds line (Dec 5 2026): "Odds for Each Card · Rare or Better in X% of Packs". */
 .cb-tier-odds .cb-odds-percard { margin: 8px 0 0; font-size: 13px; color: var(--cb-muted, #a9b4c4); text-align: left; }
 .cb-tier-odds .cb-odds-percard strong { color: #FFD9A3; font-weight: 800; }
+/* Per-slot + per-box odds rows (Trevor, Dec 10 2026) */
+.cb-tier-odds .cb-odds-rows { display: grid; gap: 10px; }
+.cb-tier-odds .cb-odds-rowhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 5px; font-size: 12px; line-height: 1.3; }
+.cb-tier-odds .cb-odds-rowhead strong { color: #fff; font-family: var(--cb-display); font-weight: 800; font-size: 13px; }
+.cb-tier-odds .cb-odds-rowhead span { color: var(--cb-muted, #a9b4c4); }
+#cardbit-store .cb-odds-row-whole .cb-odds-grid .cb-odds-link { min-height: 62px; padding: 5px 1px; }
+#cardbit-store .cb-odds-row-whole .cb-odds-link strong { font-size: clamp(13px,3cqi,19px); }
+#cardbit-store .cb-odds-row-whole .cg-rank { transform: scale(.8); margin: -2px 0; }
 /* Layout-shift pass (Dec 5 2026): pages drawn by script after load (Rewards, Leaderboard, Pokédex, Friends, Pack Pass,
    Holiday) showed the footer right under a short "Loading" page, then shoved it off screen when the content arrived.
    The page area now starts a screen tall, so the footer is already below the fold while it loads. */

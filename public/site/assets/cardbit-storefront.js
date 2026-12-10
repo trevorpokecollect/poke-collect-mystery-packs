@@ -1144,16 +1144,30 @@
       esc(model.message || 'Tiers Are Unavailable for This Pool.') + '</p>';
     const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg', Mythic:'Myth'};
     const label = /* SITE */ model.perCard ? (model.box ? 'Tier Odds for Each of the '+model.cards+' Booster Packs in a Box' : 'Tier Odds for Each of the '+model.cards+' Cards in a Pack') : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
-    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
-    return '<nav class="cb-odds-scroll" aria-label="'+esc(label)+'"><div class="cb-odds-grid">' +
-      model.tiers.slice().sort((a,b) => compareTiers(a.name,b.name)).map(({name,odds}) => {
+    const sorted = model.tiers.slice().sort((a,b) => compareTiers(a.name,b.name));
+    const grid = (rows, aria, what) => '<nav class="cb-odds-scroll" aria-label="'+esc(aria)+'"><div class="cb-odds-grid">' +
+      rows.map(({name,odds}) => {
         const short = Object.hasOwn(shortNames,name) ? shortNames[name] : '';
         const color = window.CardbitLatchScene?.tiers?.[name]?.color;
         const style = /^#[0-9a-f]{6}$/i.test(color || '') ? ' style="--cb-tier-color:'+color+'"' : '';
         const term = '<span class="cg-tier-full">'+esc(name)+'</span>'+(short ? '<abbr class="cg-tier-short" title="'+esc(name)+'">'+esc(short)+'</abbr>' : '');
         return link(poolPath+'/'+enc(name),tierSymbol(name)+oddsValue(odds)+'<span class="cg-tier-label">'+term+'</span>',
-          'cb-odds-link',style+' title="'+esc(name)+'" aria-label="'+esc(name+' · '+(odds ?? 'odds unavailable')+' · view available cards')+'"');
-      }).join('')+'</div></nav>'+hitLine;
+          'cb-odds-link',style+' title="'+esc(name)+'" aria-label="'+esc(name+' · '+(odds ?? 'odds unavailable')+(what ? ' '+what : '')+' · view available cards')+'"');
+      }).join('')+'</div></nav>';
+    /* SITE (Trevor, Dec 10 2026): multi-item packs show two labeled rows: odds for each pack/card (adds up to 100%)
+       and the chance of at least one of each tier in the whole box/pack. Either alone was confusing. */
+    if (model.perCard && model.atLeast) {
+      const slot = model.box ? 'Pack' : 'Card', whole = model.box ? 'Box' : 'Pack';
+      const head = (title, sub) => '<p class="cb-odds-rowhead"><strong>'+title+'</strong><span>'+sub+'</span></p>';
+      return '<div class="cb-odds-rows">' +
+        '<div class="cb-odds-row">'+head('Each '+slot,'Odds for Each of the '+model.cards+' '+slot+'s · Adds Up to 100%')+
+          grid(sorted,label,'for each '+slot.toLowerCase())+'</div>' +
+        '<div class="cb-odds-row cb-odds-row-whole">'+head('Per '+whole,'Chance of at Least One in a '+whole)+
+          grid(sorted.map(t => ({name:t.name, odds:model.atLeast[t.name] ?? null})),'Chance of at Least One of Each Tier in a '+whole,'chance of at least one per '+whole.toLowerCase())+'</div>' +
+        '</div>' + (model.hit ? '<p class="cb-odds-note cb-odds-percard"><strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong></p>' : '');
+    }
+    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
+    return grid(sorted,label,'')+hitLine;
   }
   function tierOddsPanel(content) {
     return '<section class="cb-tier-odds" aria-labelledby="cb-tier-odds-title"><h2 id="cb-tier-odds-title">Tier Pull Odds</h2>' +
@@ -1619,7 +1633,12 @@
     for (const [name, x] of Object.entries(chance)) names.set(tierName({tier:name}) || 'Unassigned', x);
     const assigned = [...names.keys()].some(name => name !== 'Unassigned');
     const tiers = assigned ? [...names].map(([name, x]) => ({name, odds:chanceText(x)})) : [];
-    return {tiers, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box */ box:!!pack.boosterOnly};
+    /* SITE (Trevor, Dec 10 2026): show both views for multi-item packs: each slot's tier odds (add up to 100%) and the
+       chance of at least one of each tier in the whole pack/box (the server's exact tierChance, same count as the draw). */
+    const whole = new Map();
+    if (multi) for (const [name, x] of Object.entries(pack.tierChance || {})) whole.set(tierName({tier:name}) || 'Unassigned', chanceText(x));
+    const atLeast = multi && assigned && whole.size ? Object.fromEntries(tiers.map(t => [t.name, whole.get(t.name) ?? null])) : null;
+    return {tiers, atLeast, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box */ box:!!pack.boosterOnly};
   }
   function fixtureOdds(pack) {
     if (/* SITE */ pack.drawModel === 'distinct-printings') return distinctOdds(pack);

@@ -338,12 +338,15 @@
       ].map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
       const odds = new Map((model?.tiers || []).map(t => [t.name,t.odds]));
       const names = [...new Set([...odds.keys(),...d.available.map(c => ctx.tierName(c) || 'Unassigned')])].sort(ctx.compareTiers);
-      const header = '<div class="cg-tier-head" aria-hidden="true"><span>Tier</span><span>Pull Odds</span><span>Cardbits</span><span>Printings</span></div>';
+      /* SITE (Trevor, Dec 10 2026): multi-item packs show odds for each pack/card AND per box/pack (at least one). */
+      const both = !!model?.atLeast, slot = model?.box ? 'Pack' : 'Card', whole = model?.box ? 'Box' : 'Pack';
+      const header = '<div class="cg-tier-head'+(both ? ' cg-tier-5' : '')+'" aria-hidden="true"><span>Tier</span>'+(both ? '<span>Each '+slot+'</span><span>Per '+whole+'</span>' : '<span>Pull Odds</span>')+'<span>Cardbits</span><span>Printings</span></div>';
       const rows = names.map(name => {
         const cards = d.available.filter(c => (ctx.tierName(c) || 'Unassigned') === name);
         const chance = odds.get(name) ?? '—', range = valueRange(cards), count = printingCount(cards);
-        return link(path+'/'+enc(name),'<span class="cg-tier-name">'+ctx.tierSymbol(name)+esc(name)+'</span><span>'+esc(chance)+'</span><span>'+esc(range)+'</span><span>'+count+icon('angle',12)+'</span>',
-          'cg-tier-row','aria-label="'+esc(name+', pull odds '+chance+', Cardbit range '+range+', '+plural(count,'printing'))+'"');
+        const any = both ? (model.atLeast[name] ?? '—') : '';
+        return link(path+'/'+enc(name),'<span class="cg-tier-name">'+ctx.tierSymbol(name)+esc(name)+'</span><span>'+esc(chance)+'</span>'+(both ? '<span>'+esc(any)+'</span>' : '')+'<span>'+esc(range)+'</span><span>'+count+icon('angle',12)+'</span>',
+          'cg-tier-row'+(both ? ' cg-tier-5' : ''),'aria-label="'+esc(name+(both ? ', '+chance+' for each '+slot.toLowerCase()+', '+any+' chance of at least one per '+whole.toLowerCase() : ', pull odds '+chance)+', Cardbit range '+range+', '+plural(count,'printing'))+'"');
       }).join('');
       /* SITE: The Edition Guide names the conditions this pack takes (Nov 30 2026: Near Mint + Lightly Played in every pack, any condition in Gold and Wildcard). The Condition Guide dropdown in the pool area explains each grade. */
       const sitePack = root.CardbitStore?.site ? (get()?.packs || []).find(x => x.id === p.id) : null;
@@ -353,7 +356,7 @@
       const condNote = !sitePack || conds === undefined ? '' : (conds && conds.length <= 1)
         ? '<p class="cg-note cg-cond-note">Every card in this pack is '+esc(conds[0] || 'Near Mint')+'.</p>'
         : '<p class="cg-note cg-cond-note"><strong>Card condition: '+esc(condText)+'.</strong> Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition. See the Condition Guide above.</p>';
-      return info+stats+header+rows+condNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? 'Each pack has '+pool.cardsPerPack+' different cards. Tier odds are for each card'+(model?.hit ? ', and '+model.hit+' of packs have at least one Rare or better card' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
+      return info+stats+header+rows+condNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? (model?.box ? 'Each box has '+pool.cardsPerPack+' different booster packs. Each Pack is the tier odds for each pack (they add up to 100%); Per Box is the chance of at least one pack of that tier in a box' : 'Each pack has '+pool.cardsPerPack+' different cards. Each Card is the tier odds for each card (they add up to 100%); Per Pack is the chance of at least one card of that tier in a pack')+(model?.hit ? '. '+model.hit+' of '+(model?.box ? 'boxes' : 'packs')+' have at least one Rare or better' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
     }
 
     function detailsForPack(p,pool=p,model,path='packs/'+enc(p.id)+'/pool') {
