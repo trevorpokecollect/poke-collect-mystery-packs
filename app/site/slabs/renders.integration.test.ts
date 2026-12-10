@@ -125,6 +125,34 @@ describe.skipIf(!url)("slab render queue", () => {
     }
   });
 
+  it("sends renders the old check rejected round once more after the check fix (Dec 9 2026)", async () => {
+    const copy = await db.siteCopy.create({ data: {
+      receiptKey: "recheck-render:" + Date.now(), printingKey: "pk", lookKey: "lk", faceKey: "fk", title: "Cleffa CGC 9.5", game: "pokemon", setName: "SV3",
+      number: "113", name: "Cleffa", finish: "Holofoil", language: "Japanese", condition: "CGC 9.5", kind: "slab", grader: "CGC",
+      certNumber: "1401018327005", photos: ["https://scans.example/front.jpg"], status: "DRAFT",
+    } });
+    try {
+      const r = await queueRender(db, { grader: "cgc", cert: "1401018327005", title: "Cleffa", front: b64(JPEG), back: b64(PNG) }, null);
+      await claimJob(db, "cloud-gpu");
+      await completeJob(db, r.id, "cloud-gpu", { video: MP4, poster: JPEG, back: PNG, alpha: MP4, quality: { ok: false, issues: ["Couldn't find the card and label in the front photo"] } });
+      await db.siteSlabRender.update({ where: { id: r.id }, data: { doneAt: new Date("2026-12-10T02:00:00Z"), requestedBy: "auto:vivid" } });
+      const fetcher = (async () => new Response(JPEG)) as unknown as typeof fetch;
+      await syncSlabRenders(db, { fetcher });
+      expect(await db.siteSlabRender.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "QUEUED", requestedBy: "auto:recheck" });
+      // still held out of packs while it re-renders
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).videoReadyAt).toBeNull();
+      await claimJob(db, "cloud-gpu");
+      await completeJob(db, r.id, "cloud-gpu", { video: MP4, poster: JPEG, back: PNG, alpha: MP4, quality: { ok: true, issues: [] } });
+      expect(await syncSlabRenders(db, { fetcher })).toMatchObject({ ready: 1 });
+      // only once: a render rejected again after the fix stays rejected
+      await db.siteSlabRender.update({ where: { id: r.id }, data: { checkOk: false, doneAt: new Date("2026-12-10T02:00:00Z") } });
+      await syncSlabRenders(db, { fetcher });
+      expect((await db.siteSlabRender.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("DONE");
+    } finally {
+      await db.siteCopy.delete({ where: { id: copy.id } });
+    }
+  });
+
   it("rejects bad input", async () => {
     await expect(queueRender(db, { grader: "XYZ", cert: "1", front: b64(JPEG), back: b64(JPEG) }, null)).rejects.toThrow(/grader/);
     await expect(queue("12345678", { front: Buffer.from("<svg/>").toString("base64") })).rejects.toThrow(/JPEG, PNG or WebP/);

@@ -459,6 +459,11 @@ const BACK_STILL = "auto:alpha";
 // Dec 10 UTC): every render finished before that goes round once more and is checked.
 const LOOK = "auto:vivid";
 const LOOK_SINCE = new Date("2026-12-10T01:19:00Z");
+// Fixed render check (Trevor, Dec 9 2026 ~9:15 PM CT, "Fix check + restore the 6"; Modal 2026-12-09i live 03:29:29Z
+// Dec 10): renders the old check rejected go round once more, so false alarms (tight CGC photos, slightly soft photos)
+// pass and enter packs again; real problems are rejected again.
+const RECHECK = "auto:recheck";
+const RECHECK_SINCE = new Date("2026-12-10T03:30:00Z");
 
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
@@ -479,6 +484,13 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     await db.siteSlabRender.updateMany({
       where: { id: { in: [...backless, ...oldLook].map((r) => r.id) }, status: "DONE" },
       data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: LOOK },
+    });
+  }
+  const recheck = renders.filter((r) => r.status === "DONE" && r.checkOk === false && !r.approvedAt && r.requestedBy !== RECHECK && (!r.doneAt || r.doneAt < RECHECK_SINCE) && !backless.includes(r) && !oldLook.includes(r));
+  if (recheck.length) {
+    await db.siteSlabRender.updateMany({
+      where: { id: { in: recheck.map((r) => r.id) }, status: "DONE" },
+      data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: RECHECK },
     });
   }
   const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
