@@ -1213,6 +1213,53 @@ export const DRAFT_HOLD_MIN = 120;
  * Each card goes to the one pool it fits best (pool rules, mix caps, EV band, top-tier need); then one
  * logged restock is published per pack touched. Cards no pool takes stay where they are (market or Draft).
  */
+/**
+ * Mythic refill (Trevor, Dec 9 2026: "If someone pulls the mythic please replace it and adjust EVs accordingly").
+ * A pack with a Mythic tier (6-entry mix, topTierMin) and Auto-Fill on whose pool holds no Mythic-value copy gets
+ * one back: the cheapest waiting copy at or above topTierMin that passes Pool Rules and keeps EV (with the rest of
+ * this run's plan) at or under the pack's ceiling. Opening the Mythic lowered EV by about its share, so the next
+ * one usually fits; when none fits, the pack page's Needs Restock flag stays for staff (Reshuffle makes room).
+ */
+export function pickMythicRefill(
+  st: { pack: PoolState["pack"]; cards: number; retail: number; mix?: Mix },
+  candidates: { c: SiteCopy; v: number }[],
+) {
+  const p = st.pack;
+  for (const x of [...candidates].sort((a, b) => a.v - b.v)) {
+    if (ruleBreak(p, x.c, x.v)) continue;
+    if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
+    const after = evPct(st.retail + x.v, st.cards + 1, p);
+    if (after != null && after <= ceilingFor(p)) return x;
+  }
+  return null;
+}
+async function mythicRefill(
+  db: PrismaClient,
+  states: Map<string, PoolState>,
+  base: Map<string, { cards: number; retail: number }>,
+  plan: Map<string, SiteCopy[]>,
+  waiting: SiteCopy[],
+  valueOf: Map<string, number>,
+) {
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  for (const st of states.values()) {
+    const p = st.pack;
+    if (!p.autoDrafts || isPrizePool(p) || p.targetEvPct == null || packEnded(p) || p.topTierMin == null) continue;
+    if (!Array.isArray(p.tierMix) || p.tierMix.length !== MYTHIC_MIX_LEN) continue;
+    const min = p.topTierMin;
+    const mine = plan.get(p.id) ?? [];
+    if (mine.some((c) => (valueOf.get(c.id) ?? 0) >= min)) continue;
+    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, condition: true, retailBits: true } });
+    if ((await retailOf(db, pool)).some((v) => (v ?? 0) >= min)) continue;
+    const b0 = base.get(p.id) ?? { cards: 0, retail: 0 };
+    const now = { pack: p, cards: b0.cards + mine.length, retail: b0.retail + mine.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0), mix: st.mix };
+    const pick = pickMythicRefill(now, waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min).map((c) => ({ c, v: valueOf.get(c.id)! })));
+    if (!pick) continue;
+    plan.set(p.id, [...mine, pick.c]);
+    planned.add(pick.c.id);
+  }
+}
+
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // Atomic claim: only one instance per hour gets a row back.
@@ -1327,6 +1374,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
+  await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
   const versions: { packId: string; version: number }[] = [];
   let routed = 0,

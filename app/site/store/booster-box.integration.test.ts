@@ -6,10 +6,22 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
+
+describe("Mythic refill (Trevor, Dec 9 2026)", () => {
+  const pack = { id: "x-box", cardsPerPack: 5, priceBits: 3750, targetEvPct: 98, evBandPct: 3, itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, conditions: null, kind: "pack", style: "box" } as never;
+  const sealed = (id: string) => ({ id, kind: "sealed", sealedType: "Booster Pack", language: "English", era: "Vintage", setName: "Set", condition: "Sealed", printingKey: id }) as never;
+  it("adds the cheapest Mythic that keeps EV under the ceiling", () => {
+    // 2,940 packs worth 2,100,000: EV ≈ 95.2%. A 40,000 pack lifts it ~1.8 points; an 85,000 one ~3.9 (over the ceiling).
+    const st = { pack, cards: 2940, retail: 2_100_000 };
+    const pick = pickMythicRefill(st, [{ c: sealed("tr1st"), v: 85_000 }, { c: sealed("gen"), v: 40_000 }]);
+    expect((pick?.c as { id: string } | undefined)?.id).toBe("gen");
+    expect(pickMythicRefill({ ...st, retail: 2_150_000 }, [{ c: sealed("tr1st"), v: 85_000 }])).toBeNull();
+  });
+});
 
 describe("booster-only pools", () => {
   const pack = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null };
