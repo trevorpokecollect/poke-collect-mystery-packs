@@ -255,16 +255,28 @@ async function create(opts = {}) {
   // which tier they are"): a soft halo behind it and a bright aura that hugs the pack's own outline.
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 1);
   function aura(im) {
-    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(1, 256 / Math.max(iw, ih));
-    const sw = Math.max(2, Math.round(iw * k)), sh = Math.max(2, Math.round(ih * k)), pad = Math.round(Math.max(sw, sh) * .28);
-    const sil = cnv(sw, sh), sg = sil.getContext('2d'); sg.drawImage(im, 0, 0, sw, sh);
-    sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#fff'; sg.fillRect(0, 0, sw, sh);
-    const c = cnv(sw + pad * 2, sh + pad * 2), g = c.getContext('2d');
-    g.shadowColor = '#fff';
-    for (const [b, a] of [[pad * .95, 1], [pad * .6, 1], [pad * .35, 1], [pad * .18, 1], [pad * .08, 1]]) { g.shadowBlur = b; g.globalAlpha = a; g.drawImage(sil, pad, pad); }
-    g.shadowBlur = 0; g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; g.drawImage(sil, pad, pad); // only the outside glows
+    // Blur by shrinking and growing the silhouette (no canvas shadowBlur: Safari clipped it into hard rectangles,
+    // Trevor's iPhone Dec 9 2026). Three blur sizes summed give a bright edge with a long soft falloff.
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(1, 192 / Math.max(iw, ih));
+    const sw = Math.max(2, Math.round(iw * k)), sh = Math.max(2, Math.round(ih * k)), pad = Math.round(Math.max(sw, sh) * .32);
+    const CW = sw + pad * 2, CH = sh + pad * 2;
+    const sil = cnv(CW, CH), sg = sil.getContext('2d'); sg.drawImage(im, pad, pad, sw, sh);
+    sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#fff'; sg.fillRect(0, 0, CW, CH);
+    const c = cnv(CW, CH), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    for (const [div, a] of [[24, 1], [10, .9], [4, .8]]) {
+      const tw = Math.max(2, Math.round(CW / div)), th = Math.max(2, Math.round(CH / div)), t = cnv(tw, th), tg = t.getContext('2d');
+      tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = 'high'; tg.drawImage(sil, 0, 0, tw, th);
+      g.globalAlpha = a; g.globalCompositeOperation = 'lighter'; g.drawImage(t, 0, 0, CW, CH);
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; g.drawImage(sil, 0, 0); // only the outside glows
+    // fade to nothing at the canvas edge so the plane never shows a straight border
+    g.globalCompositeOperation = 'destination-in';
+    g.setTransform(CW / 2, 0, 0, CH / 2, CW / 2, CH / 2); // unit circle = the canvas's inscribed ellipse
+    const eg = g.createRadialGradient(0, 0, .72, 0, 0, 1);
+    eg.addColorStop(0, '#000'); eg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = eg; g.fillRect(-1, -1, 2, 2);
+    g.setTransform(1, 0, 0, 1, 0, 0);
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
-    return { t, sx: (sw + pad * 2) / sw, sy: (sh + pad * 2) / sh };
+    return { t, sx: CW / sw, sy: CH / sh };
   }
   function setPacks(list) {
     for (const p of packs) scene.remove(p.g);
@@ -292,6 +304,7 @@ async function create(opts = {}) {
 
   // s: { drop (px), squash, tilt, spin (rad), crack (0..1), burst (0..1), energy (0..1), color (hex), reveal (0..1) }
   const col = new Color(), right = new Vector3(), up = new Vector3(), center = new Vector3();
+  let reflCleared = false;
   function reflect(py, sq) {
     // the cube mirrored under the glass floor (y = 0), faded with distance from the floor line
     const vis = packs.map(p => p.g.visible); for (const p of packs) p.g.visible = false;
@@ -309,7 +322,11 @@ async function create(opts = {}) {
     if (scene.environmentRotation) scene.environmentRotation.y = Math.sin((s.time || 0) * .45) * .6; // a slow moving shine
     root.rotation.set(0, s.spin || 0, s.tilt || 0);
     box.pose(s.crack || 0, s.burst || 0);
-    reflect(-(s.drop || 0) / ppu, s.squash || 0);
+    // the mirrored box costs a second full render; once the box has dissolved there's nothing left to mirror
+    // (packs never show in it), so skip it (Trevor, Dec 9 2026: the phone started to lag)
+    if ((s.burst || 0) < 1) reflect(-(s.drop || 0) / ppu, s.squash || 0);
+    else if (!reflCleared) { rg.setTransform(1, 0, 0, 1, 0, 0); rg.clearRect(0, 0, refl.width, refl.height); reflCleared = true; }
+    if ((s.burst || 0) < 1) reflCleared = false;
     root.position.y = -(s.drop || 0) / ppu;
     root.scale.set(1 + (s.squash || 0), 1 - (s.squash || 0), 1 + (s.squash || 0));
     root.rotation.set(0, s.spin || 0, s.tilt || 0);

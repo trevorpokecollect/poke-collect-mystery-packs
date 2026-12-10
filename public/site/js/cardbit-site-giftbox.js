@@ -465,7 +465,7 @@
       W = Math.max(280, r.width); H = Math.max(360, r.height);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (top) { top.width = cv.width; top.height = cv.height; }
-      B?.setSize(W, H, dpr, place()); // full sharpness on phones too: the packs are the point of the scene (Dec 9 2026)
+      B?.setSize(W, H, lite ? Math.min(dpr, 1.5) : dpr, place()); // sharper than before on phones (was 1x), capped at 1.5x there so it doesn't lag (Dec 9 2026)
     }
     size();
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; ro?.observe(wrap);
