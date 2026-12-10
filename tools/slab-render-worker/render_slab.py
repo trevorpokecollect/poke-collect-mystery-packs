@@ -258,7 +258,7 @@ SYNTHETIC = {"on": False, "label": (0.07, 0.035, 0.93, 0.235), "card": (0.097, 0
 # he chose an automatic check): measured on the photos while building, written to out/quality.json, sent with the
 # finished render. A slab with issues waits for staff (Approve / Redo in Card Broker) instead of entering packs.
 QUALITY = {"issues": [], "metrics": {}}
-MIN_SHARP = float(os.environ.get("SLAB_CHECK_MIN_SHARP", "0.15"))  # Dec 9 calibration: blurry Stufful 0.069, sharp slabs 0.24-0.36
+MIN_SHARP = float(os.environ.get("SLAB_CHECK_MIN_SHARP", "0.10"))  # Dec 9 calibration: blurry Stufful 0.069; fine N's Zorua 0.120 / Ivysaur 0.135 (0.15 wrongly rejected them), sharp slabs 0.24-0.36
 
 
 def card_sharpness(rgb, cbox):
@@ -281,12 +281,40 @@ def card_sharpness(rgb, cbox):
     return round(float(lap.std()) / contrast, 4)
 
 
+CARD_BACK_SHARE = float(os.environ.get("SLAB_CHECK_CARD_BACK", "0.22"))
+CARD_BACK_ROWS = float(os.environ.get("SLAB_CHECK_CARD_BACK_ROWS", "0.70"))
+
+
+def card_back_share(rgb, cbox):
+    """Pokemon card-back test: (mean share of deep-blue pixels in the card's inner area, share of its rows that are at
+    least 15% blue). A card back is blue all over, so nearly every row has blue; blue-heavy card fronts (Cleffa's
+    night sky, Dec 9) have blue in patches only. Calibrated on Dec 9 renders: Charizard 187/184 back 0.31 / 0.87,
+    Cleffa 0.12 / 0.30, other fronts <= 0.10 / 0.40. rgb is top-down float (sRGB values as Blender stores 8-bit photos)."""
+    sh, sw = rgb.shape[:2]
+    y0, y1 = int(cbox[1] * sh), int(cbox[3] * sh)
+    x0, x1 = int(cbox[0] * sw), int(cbox[2] * sw)
+    dy, dx = (y1 - y0) // 10, (x1 - x0) // 10
+    c = rgb[y0 + dy:y1 - dy, x0 + dx:x1 - dx, :3]
+    if c.shape[0] < 20 or c.shape[1] < 20:
+        return None
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    blue = (b > 0.43) & (b > r + 0.18) & (b > g + 0.08) & (g > r + 0.04)  # card-back blue leans cyan; violet night skies lean red
+    per_row = blue.mean(axis=1)
+    return round(float(blue.mean()), 4), round(float((per_row >= 0.15).mean()), 4)
+
+
 def check_side(name, how, rgb, cbox, label_ink=None):
     side = "front" if name.startswith("front") else "back"
     m = QUALITY["metrics"]
     m[side + "Boxes"] = how
-    if how == "template" and side == "front":
+    # The box finder is tuned on TAG labels; CGC/BGS fall back to their template boxes and render fine (Dec 9: four
+    # good CGC slabs were wrongly rejected), so a missed box only counts for TAG.
+    if how == "template" and side == "front" and GRADER["name"] == "TAG":
         QUALITY["issues"].append("Couldn't find the card and label in the front photo")
+    back = card_back_share(rgb, cbox)
+    m[side + "CardBack"] = back
+    if side == "front" and back is not None and back[0] > CARD_BACK_SHARE and back[1] >= CARD_BACK_ROWS:
+        QUALITY["issues"].append("Front photo shows the back of the card")
     sharp = card_sharpness(rgb, cbox)
     m[side + "Sharpness"] = sharp
     scanned = bool(CARD_SCANS.get(name))
