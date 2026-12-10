@@ -57,6 +57,25 @@ describe("booster-only pools", () => {
     expect(copyCap({ itemKinds: ["slab"] })).toBe(MAX_COPIES_PER_POOL);
     expect(copyCap({ itemKinds: null })).toBe(MAX_COPIES_PER_POOL);
   });
+  it("holds at most 2 of any sealed product over $50 in a sealed-only box (Trevor, Dec 10 2026)", () => {
+    expect(copyCap(pack, 5000)).toBe(Infinity);
+    expect(copyCap(pack, 5001)).toBe(2);
+    expect(copyCap(pack, 10_245)).toBe(2);
+    expect(copyCap({ itemKinds: null }, 10_245)).toBe(MAX_COPIES_PER_POOL);
+    const box = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 98, evBandPct: 3, cardsPerPack: 5, priceBits: 4155, minTopPer100: null, tierRules: null };
+    const row = (id: string, key: string, v: number) => rebalanceCard({ id, printingKey: key, language: "English", era: "Modern", setName: "S", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack", videoReadyAt: null }, v);
+    // pool holds 4 Roaring Skies: a Reshuffle takes 2 out; drafts never add a 3rd
+    const pool = [...Array.from({ length: 4 }, (_, i) => row("r" + i, "roaring", 10_245)), ...Array.from({ length: 60 }, (_, i) => row("c" + i, "cheap" + (i % 6), 500))];
+    const drafts = [...Array.from({ length: 5 }, (_, i) => row("rd" + i, "roaring", 10_245)), ...Array.from({ length: 30 }, (_, i) => row("d" + i, "mid" + (i % 6), 900))];
+    const r = planRebalance(box, pool, drafts, { allowRemove: true });
+    const held = pool.filter((c) => c.key === "roaring" && !r.removes.some((x) => x.id === c.id)).length + r.adds.filter((c) => c.key === "roaring").length;
+    expect(held).toBe(2);
+    expect(r.removes.slice(0, r.ruleRemoves).filter((c) => c.key === "roaring")).toHaveLength(2);
+    // even with room, an add pass with no removals never brings in a 3rd
+    const r2 = planRebalance({ ...box, priceBits: 6000 }, pool.slice(2), drafts, { allowRemove: false });
+    expect(r2.adds.length).toBeGreaterThan(0);
+    expect(r2.adds.filter((c) => c.key === "roaring")).toHaveLength(0);
+  });
   it("keeps sealed and slabs out of card packs in the hourly EV fix and Reshuffle (Dec 9 2026 leak)", () => {
     const cardPack = { itemKinds: null, languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 100, evBandPct: 2, cardsPerPack: 1, priceBits: 1000, minTopPer100: null, tierRules: null };
     const row = (id: string, kind: string, extra: Record<string, unknown> = {}) =>
@@ -168,6 +187,14 @@ describe.skipIf(!url)("Booster Mystery Box", () => {
     const r = await stageRestock(db, "staff:a", "booster-box", ids, "add");
     expect(r.blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
     expect(r.staged).toBe(8);
+  });
+
+  it("stages at most 2 copies of a booster pack worth more than $50 (Dec 10 2026)", async () => {
+    await receiveSiteIntake(db, { ...booster(0, "Roaring Skies", 4), priceBits: 10_245 });
+    const ids = (await db.siteCopy.findMany({ select: { id: true } })).map((c) => c.id);
+    const r = await stageRestock(db, "staff:a", "booster-box", ids, "add");
+    expect(r.staged).toBe(2);
+    expect(r.blocked.map((b) => b.reason)).toEqual(["This pool already holds 2 copies of this product.", "This pool already holds 2 copies of this product."]);
   });
 
   it("lists sealed inventory as one row per product with drafts, staged and pooled counts", async () => {

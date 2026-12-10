@@ -163,7 +163,7 @@ export function matchSlots<C extends RotCard>(
       const inTier = x.v >= lo && x.v <= hi;
       if (bestIn && !inTier) continue;
       if (ruleBreak(p, x.c, x.v)) continue;
-      if ((keys.get(opts.keyOf(x.c)) ?? 0) >= copyCap(p)) continue;
+      if ((keys.get(opts.keyOf(x.c)) ?? 0) >= copyCap(p, x.v)) continue;
       if (st.mix && capBreak(p, addType(st.mix, x.c), n)) continue;
       const score = d + (opts.stale(x.c, p.id) ? penalty : 0) + opts.rng() * jitter;
       if ((inTier && !bestIn) || score < bestScore) {
@@ -248,7 +248,7 @@ export function repairEv<C extends RotCard>(
     if (floorTier(x.v, i.floors) !== floorTier(y.v, i.floors)) return false;
     if (ruleBreak(i.pack, x.c, x.v)) return false;
     const k = x.c.printingKey;
-    if ((i.keys.get(k) ?? 0) - (y.c.printingKey === k ? 1 : 0) >= copyCap(i.pack)) return false;
+    if ((i.keys.get(k) ?? 0) - (y.c.printingKey === k ? 1 : 0) >= copyCap(i.pack, x.v)) return false;
     return !capBreak(i.pack, addType(dropType(i.mix, y.c), x.c), i.n);
   };
   const members = new Map<string, Item[]>();

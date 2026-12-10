@@ -321,7 +321,14 @@ async function pooledSealedCounts(db: Db) {
   return new Map(rows.map((r) => [r.printingKey, r._count._all]));
 }
 export const sealedOnly = (pack: { itemKinds?: unknown }) => allowedKinds(pack).every((k) => k === "sealed");
-export const copyCap = (pack: { itemKinds?: unknown }) => (sealedOnly(pack) ? Infinity : MAX_COPIES_PER_POOL);
+/** Sealed products worth more than this (bits) sit in a sealed-only box at most PRICEY_SEALED_MAX copies at a time
+ * (Trevor, Dec 10 2026: "2 at a time for any pack over $50", so one product can't swing luck, e.g. Roaring Skies). */
+export const PRICEY_SEALED_BITS = 5000;
+export const PRICEY_SEALED_MAX = 2;
+/** Most copies of one printing a pool may hold. Sealed-only boxes have no limit except for pricey products (value > PRICEY_SEALED_BITS). */
+export const copyCap = (pack: { itemKinds?: unknown }, value?: number | null) =>
+  sealedOnly(pack) ? ((value ?? 0) > PRICEY_SEALED_BITS ? PRICEY_SEALED_MAX : Infinity) : MAX_COPIES_PER_POOL;
+const copiesFullText = (cap: number) => `This pool already holds ${cap} copies of this ${cap === MAX_COPIES_PER_POOL ? "card" : "product"}.`;
 
 /**
  * Drop planned cards that would put more than MAX_COPIES_PER_POOL copies of one printing in a pool (counting what's
@@ -333,13 +340,15 @@ async function capPlanCopies(db: Db, plan: Map<string, SiteCopy[]>) {
   const rows = await db.siteCopy.groupBy({ by: ["packId", "printingKey"], where: { status: "POOLED", packId: { in: [...plan.keys()] }, printingKey: { in: keys } }, _count: { _all: true } });
   const have = new Map(rows.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
   const packs = await db.sitePack.findMany({ where: { id: { in: [...plan.keys()] } }, select: { id: true, itemKinds: true } });
-  const caps = new Map(packs.map((p) => [p.id, copyCap(p)]));
+  const byId = new Map(packs.map((p) => [p.id, p]));
+  const all = [...plan.values()].flat();
+  const vals = new Map((await retailOf(db, all)).map((v, i) => [all[i].id, v]));
   for (const [packId, cards] of plan) {
-    const cap = caps.get(packId) ?? MAX_COPIES_PER_POOL;
+    const pack = byId.get(packId);
     const kept = cards.filter((c) => {
       const k = `${packId}|${c.printingKey}`;
       const n = have.get(k) ?? 0;
-      if (n >= cap) return false;
+      if (n >= (pack ? copyCap(pack, vals.get(c.id)) : MAX_COPIES_PER_POOL)) return false;
       have.set(k, n + 1);
       return true;
     });
@@ -386,7 +395,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
       if (mode === "add") {
         const c = cands.find((x) => x.id === id);
         if (c) {
-          const why = ruleBreak(pack, c, candValue.get(id) ?? null) ?? ((copies.get(c.printingKey) ?? 0) >= copyCap(pack) ? copiesFullReason : null);
+          const why = ruleBreak(pack, c, candValue.get(id) ?? null) ?? ((copies.get(c.printingKey) ?? 0) >= copyCap(pack, candValue.get(id)) ? copiesFullText(copyCap(pack, candValue.get(id))) : null);
           if (why) {
             blocked.push({ id, reason: why });
             continue;
@@ -875,7 +884,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
         if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
         if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
-        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= copyCap(p)) continue;
+        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= copyCap(p, x.v)) continue;
         const score = Math.abs(x.v - want) + (stalePenalty && opts.stale!(x.c, p.id) ? stalePenalty : 0);
         if (score < pickScore) {
           pick = { ...x, t };
@@ -1028,6 +1037,8 @@ export function planRebalance(
   const inPool = new Map(pool.map((c) => [c.id, c]));
   const free = drafts.filter((c) => c.v > 0 && !ruleBreak(pack, c, c.v));
   const used = new Set<string>();
+  /** True when one more copy of this product would break the pricey sealed limit (copyCap). */
+  const full = (c: RebalanceCard) => (perKey.get(c.key) ?? 0) >= copyCap(pack, c.v);
   const gapOf = (r: number, n: number) => {
     const ev = evPct(r, n, pack);
     return ev == null ? Infinity : Math.abs(ev - band.aim);
@@ -1052,6 +1063,14 @@ export function planRebalance(
       takeOut(c);
       out.ruleRemoves++;
     }
+  // Pricey sealed products over their copy limit (Dec 10 2026: at most 2 of any product over $50) come out the same way.
+  if (opts.allowRemove && sealedOnly(pack))
+    for (const c of [...inPool.values()]) {
+      if (opts.keep?.has(c.id) || (perKey.get(c.key) ?? 0) <= copyCap(pack, c.v)) continue;
+      if (cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
+      takeOut(c);
+      out.ruleRemoves++;
+    }
   const max = opts.maxMoves ?? 500;
   for (let step = 0; step < max; step++) {
     const ev = evPct(retail, cards, pack);
@@ -1064,6 +1083,7 @@ export function planRebalance(
     for (const c of free) {
       if (used.has(c.id)) continue;
       if (pack.cardsPerPack > 1 && (perKey.get(c.key) ?? 0) >= keyCap) continue;
+      if (full(c)) continue;
       const g = gapOf(retail + c.v, cards + 1);
       // same gap (same value): take the product the pool has fewest of, so equal-priced products go in evenly
       const better = g < addGap - 1e-9 || (add !== null && Math.abs(g - addGap) <= 1e-9 && (perKey.get(c.key) ?? 0) < (perKey.get(add.key) ?? 0));
@@ -1076,7 +1096,7 @@ export function planRebalance(
     if (add && sealedOnly(pack)) {
       const best = add;
       for (const c of free) {
-        if (used.has(c.id) || Math.abs(c.v - best.v) > Math.max(c.v, best.v) * VARIETY_CLOSE) continue;
+        if (used.has(c.id) || full(c) || Math.abs(c.v - best.v) > Math.max(c.v, best.v) * VARIETY_CLOSE) continue;
         if ((perKey.get(c.key) ?? 0) >= (perKey.get(add.key) ?? 0)) continue;
         if (gapOf(retail + c.v, cards + 1) >= gap - 1e-9 || (mix && capBreak(pack, addType(mix, c), cards + 1))) continue;
         add = c;
@@ -1124,7 +1144,7 @@ export function planRebalance(
         const have = perKey.get(k) ?? 0;
         const rem = list[list.length - 1];
         for (const [dk, d] of draftBy) {
-          if (dk === k || Math.abs(d.v - rem.v) > Math.max(d.v, rem.v) * VARIETY_CLOSE) continue;
+          if (dk === k || full(d) || Math.abs(d.v - rem.v) > Math.max(d.v, rem.v) * VARIETY_CLOSE) continue;
           const diff = have - (perKey.get(dk) ?? 0);
           if (diff < 2) continue;
           const ev = evPct(retail - rem.v + d.v, cards, pack);
