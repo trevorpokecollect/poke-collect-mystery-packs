@@ -324,4 +324,26 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const sms = k.calls.find((c) => c.path === "/profile-subscription-bulk-create-jobs" && c.body.data.relationships?.list.data.id === "SMS1")!;
     expect(sms.body.data.attributes.profiles.data.map((p: { attributes: { phone_number: string } }) => p.attributes.phone_number)).toEqual(["+12056901234"]);
   });
+
+  it("texts: an opted-out number Klaviyo calls invalid doesn't stop the sync (Dec 10 2026)", async () => {
+    const t = new Date(Date.now() - 60_000);
+    await db.siteMarketing.update({ where: { customerId: fan.id }, data: { smsPhone: "+12056901234", smsRequestedAt: t, smsOptOutAt: new Date() } });
+    await db.siteMarketing.create({ data: { customerId: quiet.id, smsPhone: "+14535551234", smsRequestedAt: t, smsOptOutAt: new Date() } });
+    const calls: Call[] = [];
+    const f = (async (input: string, init: RequestInit) => {
+      const c = { method: init.method!, path: String(input).replace("https://a.klaviyo.com/api", ""), body: init.body ? JSON.parse(String(init.body)) : null };
+      calls.push(c);
+      if (c.path === "/accounts") return new Response(JSON.stringify({ data: [{ attributes: { contact_information: { organization_name: "Cardbit" } } }] }), { status: 200 });
+      const list: { attributes: { phone_number?: string } }[] = c.body?.data?.attributes?.profiles?.data ?? [];
+      const i = list.findIndex((p) => p.attributes.phone_number === "+14535551234");
+      if (c.path === "/profile-subscription-bulk-delete-jobs" && i >= 0)
+        return new Response(JSON.stringify({ errors: [{ status: 400, detail: "does not exist", source: { pointer: `/data/attributes/profiles/data/${i}/attributes/phone_number` } }] }), { status: 400 });
+      return new Response("", { status: 202 });
+    }) as unknown as Fetch;
+    const r = await runKlaviyoSync({ db, env: { ...env, KLAVIYO_SMS_LIST_ID: "SMS1" } as NodeJS.ProcessEnv, fetch: f });
+    expect(r.enabled).toBe(true);
+    const del = calls.filter((c) => c.path === "/profile-subscription-bulk-delete-jobs").pop()!;
+    expect(del.body.data.attributes.profiles.data.map((p: { attributes: { phone_number?: string } }) => p.attributes.phone_number).filter(Boolean)).toEqual(["+12056901234"]);
+    expect(await db.siteMarketing.count({ where: { syncedAt: null } })).toBe(0);
+  });
 });

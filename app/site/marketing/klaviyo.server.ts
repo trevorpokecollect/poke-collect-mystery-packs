@@ -158,13 +158,18 @@ export const resetKlaviyoAccountCheck = () => {
 const NON_US_CA_AREA = new Set(["242", "246", "264", "268", "284", "340", "345", "441", "473", "649", "658", "664", "670", "671", "684", "721", "758", "767", "784", "787", "809", "829", "849", "868", "869", "876", "939"]);
 export const textableNumber = (e164: string) => /^\+1\d{10}$/.test(e164) && !NON_US_CA_AREA.has(e164.slice(2, 5));
 
-async function subscribeBulk(deps: KlaviyoDeps, cfg: Config, body: { data: Record<string, unknown> & { attributes: Record<string, unknown> & { profiles: { data: object[] } } } }) {
+async function subscribeBulk(deps: KlaviyoDeps, cfg: Config, body: Parameters<typeof bulkJob>[3]) {
+  return bulkJob(deps, cfg, "/profile-subscription-bulk-create-jobs", body);
+}
+
+/** Same drop-and-retry for bulk unsubscribe jobs (an opted-out number Klaviyo calls invalid failed every sync, Dec 10 2026). */
+async function bulkJob(deps: KlaviyoDeps, cfg: Config, path: string, body: { data: Record<string, unknown> & { attributes: Record<string, unknown> & { profiles: { data: object[] } } } }) {
   let dropped = 0;
   for (let attempt = 0; attempt < 60; attempt++) {
     const profiles = body.data.attributes.profiles.data;
     if (!profiles.length) return dropped;
     try {
-      await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", body);
+      await call(deps, cfg, "POST", path, body);
       return dropped;
     } catch (e) {
       const m = e instanceof KlaviyoHttpError && e.status === 400 ? /\/data\/attributes\/profiles\/data\/(\d+)/.exec(e.message) : null;
@@ -240,7 +245,7 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
   if (subSms.length) await subscribeBulk(deps, cfg, job("profile-subscription-bulk-create-job", subSms, cfg.smsListId));
   // Opt-outs unsubscribe the channel account-wide (no list), so no Cardbit marketing reaches them.
   if (unsubEmail.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubEmail, null));
-  if (unsubSms.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubSms, null));
+  if (unsubSms.length) await bulkJob(deps, cfg, "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubSms, null));
   // Only rows not changed again while we were sending.
   await deps.db.siteMarketing.updateMany({ where: { customerId: { in: done }, syncedAt: null, updatedAt: { lte: rows.reduce((a, r) => (r.updatedAt > a ? r.updatedAt : a), rows[0].updatedAt) } }, data: { syncedAt: now } });
   return { synced: done.length, subscribed: subEmail.length + subSms.length, unsubscribed: unsubEmail.length + unsubSms.length };
