@@ -69,6 +69,16 @@ describe("booster-only pools", () => {
     expect(ceilingFor(card)).toBeCloseTo(98.89, 1);
     expect(evBand(card)!.aim).toBe(98);
   });
+  it("never lets the EV fix or Reshuffle add a Mythic-value pack; only the Mythic refill does (Dec 10 2026)", () => {
+    const box = { itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 104, evBandPct: 3, cardsPerPack: 5, priceBits: 3750, minTopPer100: null, tierRules: null, tierMix: [1, 2, 3, 4, 5, 6], topTierMin: 20000 };
+    const row = (id: string, key: string, v: number) => rebalanceCard({ id, printingKey: key, language: "English", era: "Modern", setName: "S", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack", videoReadyAt: null }, v);
+    const pool = Array.from({ length: 60 }, (_, i) => row("c" + i, "cheap" + (i % 6), 700));
+    const drafts = [row("tr", "tr1st", 84_618), row("gym", "gym", 29_995), ...Array.from({ length: 30 }, (_, i) => row("e" + i, "epic" + (i % 5), 1400))];
+    const r = planRebalance(box, pool, drafts, { allowRemove: true });
+    expect(r.adds.map((c) => c.key)).not.toContain("tr1st");
+    expect(r.adds.map((c) => c.key)).not.toContain("gym");
+    expect(r.adds.length).toBeGreaterThan(0);
+  });
   it("holds at most 2 of any sealed product over $50 in a sealed-only box (Trevor, Dec 10 2026)", () => {
     expect(copyCap(pack, 5000)).toBe(Infinity);
     expect(copyCap(pack, 5001)).toBe(2);
