@@ -6,7 +6,7 @@
 // POST {op:"status", certs:[{grader,cert}]} → {statuses:[{grader,cert,state,redo,doneAt,error,issues,still}]} (Dec 9 2026)
 //      state "check" = the render's automatic check found issues (issues[]); the slab waits for staff
 // POST {op:"review", grader, cert, action:"approve"|"redo"} → {ok, state} (render check, Dec 9 2026)
-// POST {op:"rejected"} → {slabs:[{grader,cert,title,issues,still,copies:[{id,status,priceBits}]}]} listings to remove
+// POST {op:"rejected"} → {slabs:[{grader,cert,title,issues,still,copies:[{id,status,priceBits,location}]}]} listings to remove
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";

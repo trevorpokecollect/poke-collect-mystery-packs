@@ -84,7 +84,7 @@ describe.skipIf(!url)("slab render queue", () => {
     const copy = await db.siteCopy.create({ data: {
       receiptKey: "check-render:" + Date.now(), printingKey: "pk", lookKey: "lk", faceKey: "fk", title: "Stufful TAG 9", game: "pokemon", setName: "Sun & Moon",
       number: "1", name: "Stufful", finish: "Holofoil", language: "English", condition: "TAG 9", kind: "slab", grader: "TAG",
-      certNumber: "K4026625", photos: ["https://scans.example/front.jpg"], status: "DRAFT",
+      certNumber: "K4026625", photos: ["https://scans.example/front.jpg"], status: "DRAFT", slot: 200_003, pocket: 7,
     } });
     try {
       const r = await queueRender(db, { grader: "tag", cert: "K4026625", title: "Stufful", front: b64(JPEG), back: b64(PNG) }, null);
@@ -97,7 +97,7 @@ describe.skipIf(!url)("slab render queue", () => {
       expect((await slabSpins(db, [{ grader: "TAG", certNumber: "K4026625" }])).size).toBe(0);
       expect((await renderStatuses(db, [{ grader: "TAG", cert: "K4026625" }])).statuses[0]).toMatchObject({ state: "check", issues: ["Card photo looks blurry"] });
       const rej = await rejectedSlabs(db);
-      expect(rej.slabs).toEqual([expect.objectContaining({ grader: "TAG", cert: "K4026625", issues: ["Card photo looks blurry"], copies: [expect.objectContaining({ id: copy.id, status: "DRAFT" })] })]);
+      expect(rej.slabs).toEqual([expect.objectContaining({ grader: "TAG", cert: "K4026625", issues: ["Card photo looks blurry"], copies: [expect.objectContaining({ id: copy.id, status: "DRAFT", location: "Slab Shelf 1 · Box 2 · Row 1 · Slab 7" })] })]);
 
       // Redo sends it round again; a clean render goes straight in
       await reviewRender(db, { grader: "TAG", cert: "K4026625", action: "redo" }, "staff");

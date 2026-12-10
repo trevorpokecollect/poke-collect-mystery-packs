@@ -4,6 +4,7 @@
 // until a video exists. Public files are served from /media/slab/<id>/v<version>/<file> (see media route).
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { eraOf } from "../core/restock.server";
+import { shelfLabel } from "../core/stock.server";
 import { trimStillCached } from "./trim.server";
 
 export class SlabRenderError extends Error {}
@@ -172,7 +173,7 @@ export async function rejectedSlabs(db: Db) {
   const copies = await db.siteCopy.findMany({
     where: { kind: "slab", status: { in: ["DRAFT", "FOR_SALE", "POOLED"] }, ownerId: null, grader: { not: null }, certNumber: { not: null },
       OR: rows.map((r) => ({ grader: { equals: r.grader, mode: "insensitive" as const }, certNumber: r.cert })) },
-    select: { id: true, grader: true, certNumber: true, status: true, title: true, retailBits: true },
+    select: { id: true, grader: true, certNumber: true, status: true, title: true, retailBits: true, slot: true, pocket: true, kind: true },
   });
   const by = new Map<string, typeof copies>();
   for (const c of copies) {
@@ -187,7 +188,8 @@ export async function rejectedSlabs(db: Db) {
         grader: r.grader, cert: r.cert, title: list[0].title || r.title, rejectedAt: r.doneAt?.toISOString() ?? null,
         issues: Array.isArray(r.checkIssues) ? (r.checkIssues as string[]) : [],
         still: r.videoSize ? `/media/slab/${r.id}/v${r.version}/still.png` : null,
-        copies: list.map((c) => ({ id: c.id, status: c.status, priceBits: c.retailBits })),
+        // Where the slab sits, so staff can pull it from the shelf (Trevor 2026-12-10).
+        copies: list.map((c) => ({ id: c.id, status: c.status, priceBits: c.retailBits, location: shelfLabel(c.slot, c.pocket, c.kind) })),
       }];
     }),
   };
