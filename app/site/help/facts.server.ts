@@ -144,7 +144,7 @@ export function siteFacts(plansOpen: boolean): string {
     `- Each pack page has a Quantity picker: 3x, 5x and 10x buttons plus a -/+ stepper, up to ${MAX_PACKS_PER_ORDER} packs of that pack per purchase (fewer if fewer packs are left). The total in Cardbits shows above the Buy button.`,
     "- A multi-pack purchase is all or nothing: if the pool can't fill every pack or the balance is short, nothing is bought and no Cardbits are spent. Each pack is still its own purchase with its own cards and Verified Shuffle record. Spend limits, cool-offs and self-exclusion apply to the whole total.",
     "- One tap buys them and rips them back to back (no confirmation window, no Rip Later). Back to back shows Pack 1 of N, then Next Pack (2 of N) on each result, and Skip All jumps to one summary of every pull with a Sell button per card and Sell All. Packs saved sealed earlier stay in My Packs, which has Open All N Packs Back to Back for two or more.",
-    "- Skipping, going back or refreshing only replays stored results; nothing is drawn or charged again. Demo Openings are always one free pack.",
+    "- Skipping, going back or refreshing only replays stored results; nothing is drawn or charged again. Demo Openings are always one free pack, drawn from the pack's live pool by the same rules and chances as a paid opening (no card twice, same per-pack limits like the Booster Mystery Box's 3 Japanese packs), but nothing is reserved or awarded.",
     "",
     "## Selling cards back and My Vault (cardbit.com/vault, signed in)",
     "- Right after a paid opening, the results screen has a Sell button under each card (and Sell All when there are two or more). Demo Openings award no card, so there's nothing to sell.",

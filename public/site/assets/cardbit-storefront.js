@@ -1245,36 +1245,59 @@
       '<p class="cb-micro">Demo openings use no Cardbits and add no cards to your vault.</p>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div></div>' + seriesGallery() + pages.detailsForPack(pack,null) + '</div>';
   }
 
+  /* SITE */ // Demo Openings follow the live draw exactly (Trevor, Dec 9 2026: "all demo openings follow the live rules
+  // for all products"). Same as fair.server.ts distinctDraw (rules 2 and 3): every possible pack of different printings
+  // (and, with maxJapanese, no more than that many Japanese items) is equally likely; one is picked at random. The pool
+  // is the pack view's own copies (the same POOLED copies a paid opening draws from). Demos write and award nothing.
   function pickSeriesSample(cards, size, maxJapanese) {
-    /* SITE */ // Language cap (Trevor, Dec 9 2026, Booster Mystery Box): like paid boxes, a demo box never shows more
-    // than maxJapanese Japanese packs. A demo that goes over is drawn again (same chances as the cap's own count).
-    const capped = Number.isInteger(maxJapanese) && maxJapanese < size;
-    for (let tries = capped ? 300 : 1; tries > 0; tries--) {
-      const out = pickSeriesOnce(cards, size);
-      if (!capped || !out.length || out.filter(c => String(c.language || '').toLowerCase() === 'japanese').length <= maxJapanese) return out;
-    }
-    return [];
-  }
-  function pickSeriesOnce(cards, size) {
-    const copies = cards.filter(card => card.remaining > 0).map(card => ({card, count:card.remaining}));
-    let total = copies.reduce((sum, row) => sum + row.count, 0);
-    if (total < size || size < 1) return [];
-    const sample = [];
-    /* SITE */ // Like paid packs, a demo pack never shows the same printing twice (Trevor, Nov 27 2026).
     const printing = card => card.sameCard ? card.sameCard : window.CardbitCollectorRules?.printingKey ? window.CardbitCollectorRules.printingKey(card) : String(card.id);
-    const used = new Set();
-    for (let i=0; i<size; i++) {
-      const open = copies.filter(row => row.count > 0 && !used.has(printing(row.card)));
-      total = open.reduce((sum, row) => sum + row.count, 0);
-      if (!total) return [];
-      let target = Math.floor(Math.random() * total);
-      const selected = open.find(row => { target -= row.count; return target < 0; });
-      sample.push({...selected.card, copyId:'sample-mystery-' + (i+1)});
-      used.add(printing(selected.card));
-      selected.count--;
+    const groups = new Map();
+    for (const card of cards) {
+      const n = Math.max(0, Math.floor(Number(card.remaining) || 0));
+      if (!n) continue;
+      const k = printing(card);
+      const g = groups.get(k) || groups.set(k, {copies:[], japanese:false}).get(k);
+      for (let c = 0; c < n; c++) g.copies.push(card);
+      if (String(card.language || '').toLowerCase() === 'japanese') g.japanese = true;
     }
+    const lists = [...groups.values()];
+    if (size < 1 || !lists.length) return [];
+    const binds = Number.isInteger(maxJapanese) && maxJapanese < size && lists.some(g => g.japanese);
+    const max = binds ? maxJapanese : size;
+    // suffix[j][r][a] = packs of r different printings from j.. (end) with at most a capped ones
+    const zero = () => Array.from({length:size+1}, () => new Array(max+1).fill(0n));
+    const suffix = new Array(lists.length+1);
+    suffix[lists.length] = zero();
+    for (let a = 0; a <= max; a++) suffix[lists.length][0][a] = 1n;
+    for (let j = lists.length-1; j >= 0; j--) {
+      const w = BigInt(lists[j].copies.length), f = binds && lists[j].japanese ? 1 : 0, next = suffix[j+1];
+      suffix[j] = next.map((row, r) => row.map((v, a) => (r === 0 || a < f ? v : v + w * next[r-1][a-f])));
+    }
+    const total = suffix[0][size][max];
+    if (total === 0n) return [];
+    let R = randomBig() % total, r = size, a = max;
+    const sample = [];
+    for (let j = 0; j < lists.length && r > 0; j++) {
+      const f = binds && lists[j].japanese ? 1 : 0;
+      if (a < f) continue;
+      const w = BigInt(lists[j].copies.length), rest = suffix[j+1][r-1][a-f];
+      if (R < w * rest) {
+        sample.push({...lists[j].copies[Number(R / rest)], copyId:'sample-mystery-' + (sample.length+1)});
+        R %= rest; r--; a -= f;
+      } else R -= w * rest;
+    }
+    if (sample.length !== size) return [];
+    // Shuffle first so equal values don't always land in pool order, then lowest value first like a paid pack.
+    for (let i = sample.length-1; i > 0; i--) { const k = Math.floor(Math.random()*(i+1)); [sample[i],sample[k]] = [sample[k],sample[i]]; }
+    sample.forEach((c, i) => { c.copyId = 'sample-mystery-' + (i+1); });
     const ranks=window.CardbitPackStage?.tiers;
     return ranks ? sample.sort((a,b)=>(a.cardbitValue??0)-(b.cardbitValue??0) || ranks.indexOf(a.tier)-ranks.indexOf(b.tier)) : sample;
+  }
+  function randomBig() {
+    const bytes = new Uint8Array(64);
+    if (window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random()*256);
+    return BigInt('0x' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join(''));
   }
 
   // Keep read-only pool views current. An opening has its own fixed result.
@@ -1449,7 +1472,7 @@
       status.textContent = (current ? '' : 'Archived Card Pool. ') + plural(series.cardsPerPack,'card') + ' per Pack. ' + stock +
         (available ? '' : series.status === 'CLOSED' ? 'This Series Is Closed.' : 'There Are No Complete Packs Left.');
       if (theater && available && series.cardsPerPack > 1) status.textContent +=
-        ' Demo Openings Draw Individual Cards. The Listed Odds Apply to Complete Packs.';
+        ' Demo Openings Use the Same Draw and Odds as Paid Packs.';
       showTierFilters();
       if (series.preview) {
         status.textContent = plural(series.cardsPerPack,'card')+' per Pack · Pool Size: '+plural(series.packsRemaining,'pack')+'.';
@@ -1854,6 +1877,7 @@
     const pack=known(state.packs,o.packId),label=pack?packTitle(pack):skin(o.packId).name;
     return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-section-head"><div><p class="cb-kicker">Saved Opening</p><h1>'+esc(label)+' Spread</h1></div>'+btn('replay',icon('play',16)+'Replay Opening','cb-secondary','data-id="'+esc(o.id)+'"')+'</div><p class="cb-lead">'+plural(o.cards.length,'assigned card')+' · '+esc(describeDate(o.at))+'</p><div class="cb-card-grid cb-spread">'+o.cards.map((c,i)=>cardTile(c,'binder/'+enc(c.id),cardSet(c),'<span>Pull '+(i+1)+'</span>'+chip(copyStatus(c)))).join('')+'</div><div class="cb-actions">'+btn('share-saved','Share This Pull','cb-secondary','data-id="'+esc(o.id)+'"')+(/* SITE */ o.cards.some(inVault)?link('vault/opening/'+enc(o.id),'View These '+o.cards.filter(inVault).length+' in My Vault'+icon('arrow'),'cb-primary'):'')+link('packs','Browse Packs','cb-secondary')+'</div></div>';
   }
+  let lastSample=null; // the demo pull on screen, so Share This Pull shares those cards (not a new draw)
   function demoCards(pack){
     if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack,pack.maxJapanese);
     const reference=window.CardbitStock;
@@ -2117,7 +2141,7 @@
       const sample=theater.dataset.theater==='sample';
       const o=sample?null:known(state.openings,id),p=known(state.packs,sample?id:o.packId)||{id:o.packId};
       const edition={...p,...skin(p.id),id:p.id,presentation:'storefront',image:wrapper(p),color:skin(p.id).hue};
-      const cards=sample?demoCards(p):o.cards.map(c=>({...c,copyId:c.id,image:artURL(c)}));
+      const cards=sample?(lastSample={id:p.id,cards:demoCards(p)}).cards:o.cards.map(c=>({...c,copyId:c.id,image:artURL(c)}));
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
@@ -2202,7 +2226,7 @@
     if(singlesFilters.click(el)||pages.click(el)||collectors.click(el))return;
     switch(el.dataset.cbDo){
       case 'share-saved':{const o=known(state.openings,el.dataset.id);if(o)collectors.share(packTitle({id:o.packId}),o.cards,wrapper({id:o.packId}));break;}
-      case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),demoCards(p),wrapper(p));break;}
+      case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),lastSample?.id===p.id?lastSample.cards:demoCards(p),wrapper(p));break;}
       /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}
       case 'flip-copy':flipCopy(el);break;
       /* SITE */ case 'slab-view':{const box=el.closest('[data-slab-spin]');if(!box)break;const view=el.dataset.view;box.dataset.view=view;

@@ -232,6 +232,17 @@ export function distinctDraw(groups: readonly number[], count: number, serverSee
 
 export class NoDistinctPack extends Error {}
 
+/**
+ * One pack drawn by the live rules (rule 2, or rule 3 with a cap) from a fresh random seed, recording nothing. For
+ * staff demo stock, so test packs follow the same draw as paid ones (Trevor, Dec 9 2026). null = no possible pack.
+ */
+export function randomPackDraw<T extends { id: string; printingKey: string }>(pool: readonly T[], count: number, capRule: { counts: (c: T) => boolean; max: number } | null = null): T[] | null {
+  const ordered = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cap: DrawCap | null = capRule ? { flags: ordered.map(capRule.counts), max: capRule.max } : null;
+  const idx = distinctDraw(printingGroups(ordered), count, newServerSeed(), newClientSeed(), 0, capBinds(cap, count) ? cap : null);
+  return idx ? idx.map((i) => ordered[i]) : null;
+}
+
 /** The customer's active seed, created on first use. */
 export async function activeSeed(db: Db, customerId: string) {
   const cur = await db.siteFairSeed.findFirst({ where: { customerId, revealedAt: null }, orderBy: { createdAt: "desc" } });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distinctDraw, distinctOdds, distinctPacks, fairDraw, fairIndex, maxDistinctPacks, printingGroups, sha256 } from "./fair.server";
+import { distinctDraw, distinctOdds, distinctPacks, fairDraw, fairIndex, maxDistinctPacks, printingGroups, randomPackDraw, sha256 } from "./fair.server";
 
 describe("verified shuffle draw", () => {
   it("is deterministic and draws each item once", () => {
@@ -157,5 +157,18 @@ describe("draw rule 3: at most N capped (Japanese) items per pack", () => {
     const c = [...new Array(10).fill(true), ...new Array(4).fill(false)];
     expect(maxDistinctPacks(w, 5)).toBe(240);
     expect(maxDistinctPacks(w, 5, c, 3)).toBe(100);
+  });
+});
+
+describe("randomPackDraw (staff demo stock, Dec 9 2026)", () => {
+  it("follows rule 2 and the language cap", () => {
+    const pool = ["a", "a", "b", "c", "d", "e", "f"].map((p, i) => ({ id: `c${i}`, printingKey: p, language: i < 5 ? "Japanese" : "English" }));
+    for (let n = 0; n < 200; n++) {
+      const picks = randomPackDraw(pool, 4, { counts: (c) => c.language === "Japanese", max: 2 })!;
+      expect(picks).toHaveLength(4);
+      expect(new Set(picks.map((c) => c.printingKey)).size).toBe(4);
+      expect(picks.filter((c) => c.language === "Japanese").length).toBeLessThanOrEqual(2);
+    }
+    expect(randomPackDraw(pool, 4, { counts: (c) => c.language === "Japanese", max: 1 })).toBeNull();
   });
 });
