@@ -10,6 +10,9 @@ import {
   buyLabel,
   releaseShipmentHold,
   cancelShipment,
+  canVoidLabel,
+  restoreShipment,
+  voidLabel,
   fixShipmentCard,
   markShipped,
   pickRate,
@@ -113,6 +116,12 @@ export async function deskAction(deps: ShippingDeps, form: FormData, actor: stri
           ? back({ msg: `Test email sent to ${to}${emailDeps.mailer.live ? "" : " (log only: no Resend key)"}.` })
           : back({ err: `Test email ${row.status.toLowerCase()}: ${row.error ?? ""}` });
       }
+      case "void":
+        await voidLabel(deps, id, actor, "staff canceled label (site desk)");
+        return back({ msg: "Label canceled. Throw it away; the postage comes back as a provider credit. Buy the right label now." });
+      case "restore":
+        await restoreShipment(deps, id, actor);
+        return back({ msg: "Order restored with the same cards and address. Buy the label now." });
       case "cancel": {
         const reason = String(form.get("reason") ?? "").trim() || "staff canceled";
         await cancelShipment(deps, id, actor, reason);
@@ -182,13 +191,17 @@ function pickListHtml(s: Shipment) {
     .join("")}</ol>`;
 }
 
+// Trevor 2026-12-10: "Cancel Shipment" was pressed to fix a wrong label. Renamed and spelled out; labels have Cancel Label.
+const cancelHtml = (hidden: string) =>
+  `<details class="cancel"><summary>Cancel Order (Cards Back To Vault)</summary><p class="note">Cancels the customer's whole ship request: nothing ships, the cards go back to their vault and any Cardbits fee is refunded. It does not cancel a label.</p><form method="post">${hidden}<input type="hidden" name="intent" value="cancel"><input name="reason" placeholder="Reason (customer asked, address problem…)" required><button class="danger">Yes, Cancel The Whole Order</button></form></details>`;
+
 function labelHtml(s: Shipment, d: Awaited<ReturnType<typeof loadDesk>>) {
   const hidden = `<input type="hidden" name="shipmentId" value="${esc(s.id)}">`;
   const held = s.status === "PAID" ? holdBlocker(s) : null;
   if (held)
     return `<p class="warn">${esc(held)}</p>
 <form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="release"><button>Release Hold</button></form>
-<details class="cancel"><summary>Cancel Shipment</summary><form method="post">${hidden}<input type="hidden" name="intent" value="cancel"><input name="reason" placeholder="Reason (customer asked, address problem…)" required><button class="danger">Cancel And Refund</button></form></details>`;
+${cancelHtml(hidden)}`;
   if (s.status === "PAID") {
     if (!d.providerReady) return `<p class="warn">Connect a label provider (SHIPPO_API_TOKEN, or EASYPOST_API_KEY with CARDBIT_LABEL_PROVIDER=easypost) to buy labels.</p>`;
     const rates = d.rates
@@ -203,12 +216,18 @@ function labelHtml(s: Shipment, d: Awaited<ReturnType<typeof loadDesk>>) {
       : `<a class="button ghost" href="${DESK_PATH}?id=${encodeURIComponent(s.id)}&rates=1">Compare Rates</a>
 <form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="label"><button>Buy Label (Ground Advantage)</button></form>`;
     return `${d.labelsLive ? "" : `<p class="note">${esc(d.providerName ?? "Shippo")} test mode: labels are free samples and can't be mailed.</p>`}${d.rateError ? `<p class="warn">${esc(d.rateError)}</p>` : ""}${rates}
-<details class="cancel"><summary>Cancel Shipment</summary><form method="post">${hidden}<input type="hidden" name="intent" value="cancel"><input name="reason" placeholder="Reason (customer asked, address problem…)" required><button class="danger">Cancel And Refund</button></form></details>`;
+${cancelHtml(hidden)}`;
   }
   if (s.status === "LABEL_PURCHASED")
     return `<p>${esc((s.carrier ?? "").toUpperCase())} ${esc(s.service ?? "")} · ${s.postageCents != null ? usd(s.postageCents) : ""}<br>Tracking <a href="${esc(s.trackingUrl ?? "#")}" target="_blank" rel="noopener">${esc(s.trackingNumber ?? "")}</a></p>
 <a class="button" href="${esc(s.labelUrl ?? "#")}" target="_blank" rel="noopener">Print Label</a>
-<form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="shipped"><button class="ghost">Mark Dropped Off</button></form>`;
+<form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="shipped"><button class="ghost">Mark Dropped Off</button></form>${
+      canVoidLabel(s)
+        ? `<details class="cancel"><summary>Cancel Label</summary><p class="note">Voids this unused label so you can buy the right one. The order stays and goes back to To Pack. Postage comes back as a provider credit (up to 14 business days). Throw the printed label away.</p><form method="post">${hidden}<input type="hidden" name="intent" value="void"><button class="danger">Yes, Cancel This Label</button></form></details>`
+        : ""
+    }`;
+  if (s.status === "CANCELED" && !s.trackingNumber && s.items.length)
+    return `<p>Canceled</p><p class="note">Canceled by mistake? Restore puts it back to ship with the same cards and address, if the cards are still in the customer's vault.</p><form method="post" class="inline">${hidden}<input type="hidden" name="intent" value="restore"><button>Restore Order</button></form>`;
   if (s.trackingNumber)
     return `<p>${esc(STATUS_LABEL[s.status] ?? s.status)} · <a href="${esc(s.trackingUrl ?? "#")}" target="_blank" rel="noopener">${esc(s.trackingNumber)}</a>${s.trackingDetail ? `<br><small>${esc(s.trackingDetail)}</small>` : ""}</p>${s.labelUrl ? `<a class="button ghost" href="${esc(s.labelUrl)}" target="_blank" rel="noopener">Reprint Label</a>` : ""}`;
   return `<p>${esc(STATUS_LABEL[s.status] ?? s.status)}</p>`;
