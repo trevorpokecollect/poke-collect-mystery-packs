@@ -1223,9 +1223,13 @@ export const DRAFT_HOLD_MIN = 120;
 export function pickMythicRefill(
   st: { pack: PoolState["pack"]; cards: number; retail: number; mix?: Mix },
   candidates: { c: SiteCopy; v: number }[],
+  preferEra: "Vintage" | "Modern" = "Vintage",
 ) {
   const p = st.pack;
-  for (const x of [...candidates].sort((a, b) => a.v - b.v)) {
+  // Alternate vintage and modern Mythics (Trevor, Dec 9 2026: "a gym heroes pack for the next vintage, then back to
+  // generations"): the preferred era first, cheapest first within an era.
+  const rank = (x: { c: SiteCopy }) => (eraOf(x.c) === preferEra ? 0 : 1);
+  for (const x of [...candidates].sort((a, b) => rank(a) - rank(b) || a.v - b.v)) {
     if (ruleBreak(p, x.c, x.v)) continue;
     if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
     const after = evPct(st.retail + x.v, st.cards + 1, p);
@@ -1253,8 +1257,17 @@ async function mythicRefill(
     if ((await retailOf(db, pool)).some((v) => (v ?? 0) >= min)) continue;
     const b0 = base.get(p.id) ?? { cards: 0, retail: 0 };
     const now = { pack: p, cards: b0.cards + mine.length, retail: b0.retail + mine.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0), mix: st.mix };
-    const pick = pickMythicRefill(now, waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min).map((c) => ({ c, v: valueOf.get(c.id)! })));
+    // The era added last time (none yet = the launch Mythic, Generations, so a vintage pack is next).
+    const key = `cardbit-site:mythic-last-era:${p.id}`;
+    const last = (await db.appValue.findUnique({ where: { key } }))?.value === "Vintage" ? "Vintage" : "Modern";
+    const pick = pickMythicRefill(
+      now,
+      waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min).map((c) => ({ c, v: valueOf.get(c.id)! })),
+      last === "Vintage" ? "Modern" : "Vintage",
+    );
     if (!pick) continue;
+    const era = eraOf(pick.c);
+    await db.appValue.upsert({ where: { key }, create: { key, value: era }, update: { value: era } });
     plan.set(p.id, [...mine, pick.c]);
     planned.add(pick.c.id);
   }

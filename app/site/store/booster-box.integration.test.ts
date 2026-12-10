@@ -21,6 +21,15 @@ describe("Mythic refill (Trevor, Dec 9 2026)", () => {
     expect((pick?.c as { id: string } | undefined)?.id).toBe("gen");
     expect(pickMythicRefill({ ...st, retail: 2_150_000 }, [{ c: sealed("tr1st"), v: 85_000 }])).toBeNull();
   });
+  it("alternates vintage and modern, cheapest first within the era", () => {
+    const st = { pack, cards: 2940, retail: 2_100_000 };
+    const gen = { ...(sealed("gen") as object), era: "Modern", setName: "Generations" } as never;
+    const gym = { ...(sealed("gym") as object), era: "Vintage", setName: "Gym Heroes" } as never;
+    const fossil = { ...(sealed("fossil") as object), era: "Vintage", setName: "Fossil" } as never;
+    const c = [{ c: gen, v: 40_343 }, { c: fossil, v: 37_364 }, { c: gym, v: 29_995 }];
+    expect((pickMythicRefill(st, c, "Vintage")?.c as { id: string }).id).toBe("gym");
+    expect((pickMythicRefill(st, c, "Modern")?.c as { id: string }).id).toBe("gen");
+  });
 });
 
 describe("booster-only pools", () => {
