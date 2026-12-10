@@ -30,9 +30,9 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2026-12-09g"
+VERSION = "2026-12-09h"
 # Look and size fixed in code (Trevor picked C Matte, then the "clear" depth fix, Dec 9): calm lighting, card reads inside the holder, camera closer, 720x720.
-RENDER_LOOK = ["--light", "clear", "--zoom", "1.18"]
+RENDER_LOOK = ["--light", "vivid", "--zoom", "1.18"]  # Trevor Dec 9: brighter slabs
 RENDER_SIZE = "720"
 CARD_BACKS = ("en", "ja-modern", "ja-old")
 
