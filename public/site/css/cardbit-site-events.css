@@ -75,11 +75,12 @@
 @media (prefers-reduced-motion:no-preference) {
   .cbe-bar.cbe-hol::after { animation:cbe-twinkle 1.8s steps(2,jump-none) infinite; }
   .cbe-hol .cbe-gift { animation:cbe-bob 3.2s ease-in-out infinite; transform-origin:50% 90%; }
-  .cbe-hol .cbe-go::after { content:''; position:absolute; top:0; bottom:0; left:-60%; width:40%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent); transform:skewX(-20deg); animation:cbe-shine 3.6s ease-in-out infinite; }
+  .cbe-hol .cbe-go::after { content:''; position:absolute; top:0; bottom:0; left:-60%; width:40%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent); transform:translateX(0) skewX(-20deg); animation:cbe-shine 3.6s ease-in-out infinite; }
 }
 @keyframes cbe-twinkle { 50% { background-position:11px 50%,0 50%,0 0; } }
 @keyframes cbe-bob { 0%,70%,100% { transform:rotate(0) translateY(0); } 78% { transform:rotate(-9deg) translateY(-2px); } 86% { transform:rotate(7deg) translateY(-1px); } 93% { transform:rotate(-3deg); } }
-@keyframes cbe-shine { 0%,62% { left:-60%; } 100% { left:130%; } }
+/* shine slides with transform, not left (Dec 9 2026): moving `left` re-laid out the page every frame. 475% = 190% of the button / 40% width */
+@keyframes cbe-shine { 0%,62% { transform:translateX(0) skewX(-20deg); } 100% { transform:translateX(475%) skewX(-20deg); } }
 @media (max-width:900px) { .cbe-hol .cbe-t { display:none; } .cbe-hol .cbe-t + .cbe-door::before { display:none; } }
 @media (max-width:640px) {
   .cbe-hol .cbe-inner { gap:9px; min-height:40px; }

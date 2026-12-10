@@ -511,7 +511,7 @@
         const beams = p.tier >= 2 && st.revealed ? smooth(st.reveal, st.reveal + .3, t) * (1 - smooth(CYCLE - 1.2, CYCLE - .8, t)) * (p.tier === 4 ? .6 : .35) : 0; // softer than the opening so the banner copy stays readable
         const cw = Ly.ch * 5 / 7, WS = { core: { a: st.coreA * 1.3, r: coreR * 1.25, color: coreC }, ring: { a: ringA, scale: 1, shatter: st.shatter, seek: ringS.seek ?? 0, seekOn: ringS.seek != null }, beams, beamColor: tc, waves: fx.waves(), scanOn: false,
           raster: st.revealed && line < 1 ? { line, color: tc } : null };
-        try { gpuOn = window.CardbitStage.effects(g, T * 1000, { Wd: W, Ht: H, L: { cx: Ly.bx, cy: Ly.by, R, ph: Ly.ph, pw: Ly.ph * .7, cw, ch: Ly.ch }, W: WS, S: { reduced: false }, segs, res: 2400 }); } catch (e) { gpuOn = false; }
+        try { gpuOn = window.CardbitStage.effects(g, T * 1000, { Wd: W, Ht: H, L: { cx: Ly.bx, cy: Ly.by, R, ph: Ly.ph, pw: Ly.ph * .7, cw, ch: Ly.ch }, W: WS, S: { reduced: false }, segs, res: 2400, layer: g.canvas }); } catch (e) { gpuOn = false; } // layer: on iPhone the effects show straight from the GPU over the scene instead of being copied into it each frame (Dec 9 2026; the copy stalled Safari)
         if (!gpuOn) gpuFx = false;
       }
       if (!gpuOn) {
@@ -797,7 +797,7 @@
       if (T - since > STEP && T > manualUntil) select(active + 1, false, T);
       if (active === 2 && T > manualUntil && T - since > STEP / 2 && !ev.toggled) { ev.toggled = true; setMode(mode === 'keep' ? 'sell' : 'keep'); ev.toggled = true; }
       const m = W < 560, floor = H * (m ? .74 : .84), st = T - since;
-      const xs = steps.map(b => { const r = b.getBoundingClientRect(), s = ctx.rect; return r.width ? r.left - s.left + r.width / 2 : W * .5; });
+      const s = ctx.rect, xs = steps.map(b => { const r = b.getBoundingClientRect(); return r.width ? r.left - s.left + r.width / 2 : W * .5; });
       const sx = xs[active], lh = H * (m ? .28 : .42), u = lh / 150;
       lastLay = { m };
       if (lx == null || ctx.resized) lx = Math.max(lh * .38, sx - lh * .62);
@@ -1025,7 +1025,7 @@
     const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(asset(f)).then(i => imgs[f] = i); } return imgs[f]; } };
     const pre = kind === 'packs' ? [0, 1].flatMap(i => ['latch-pack-' + PULLS[i].pack + '.webp', PULLS[i].card]) : kind === 'how' ? ['latch-pack-mystery.webp', HOW_CARD] : kind === 'whatnot' ? ['giveaway-whatnot.png'] : [];
     const scene = { packs: packsScene, giveaway: giveawayScene, levels: levelsScene, how: howScene, whatnot: whatnotScene }[kind](art, slide, opts);
-    let W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};
+    let cols = null, W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const reduced = () => opts.reduced ? opts.reduced() : motion.matches;
     function size() {
@@ -1036,10 +1036,14 @@
     }
     function draw(dt) {
       if (!ready || !W) return;
-      const dpr = canvas._dpr || 1; rect = host.getBoundingClientRect();
+      const dpr = canvas._dpr || 1;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const inner = slide.querySelector('.cbh-inner')?.getBoundingClientRect(); const colL = inner?.width ? inner.left - rect.left : 0, colR = inner?.width ? inner.right - rect.left : W;
-      const ctx = { first, resized, rect, colL, colR, gpu: false };
+      // Text column edges, measured on a resize instead of every frame (Dec 9 2026): a per-frame getBoundingClientRect made
+      // Safari finish any pending style and layout work for the whole page inside the animation frame. Only offsets inside
+      // the slide are used, so the carousel sliding sideways doesn't change them.
+      if (resized || !cols) { rect = host.getBoundingClientRect(); const inner = slide.querySelector('.cbh-inner')?.getBoundingClientRect(); cols = { L: inner?.width ? inner.left - rect.left : 0, R: inner?.width ? inner.right - rect.left : W }; }
+      const colL = cols.L, colR = cols.R;
+      const ctx = { first, resized, get rect() { return host.getBoundingClientRect(); }, colL, colR, gpu: false }; // rect: live (the How slide lines Latch up with its step buttons)
       // GPU nebula sky like the pack opening, calm and near full resolution, over a quiet glass floor so nothing floats (Trevor, Dec 1: floor back, subtler). Falls back to the 2D look.
       if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, layer: canvas, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
       try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }

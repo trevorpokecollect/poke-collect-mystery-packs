@@ -906,9 +906,27 @@
       // The incoming scene restarts from its first frame; the outgoing one stops once the slide has moved away.
       if (onScreen && !document.hidden) scenes[index]?.restart();
       if (prev !== index) setTimeout(() => { if (index !== prev) scenes[prev]?.stop(); }, 650);
-      dots.forEach((dot, i) => { on(dot, i === index); dot.style.setProperty('--p', 0); });
+      dots.forEach((dot, i) => on(dot, i === index)); bar(0);
       countUp(slides[index]);
       if (fromUser) dismissHint();
+    }
+    /* Progress bar under the active dot (Dec 9 2026, Trevor: mobile site still lags). It used to set a CSS variable on the
+       dot every frame, which made Safari restyle and re-lay out the whole home page 60 times a second (measured in the
+       iOS Simulator). Now each dot's bar is one compositor animation (transform only): JS starts, pauses and resumes it
+       and nudges its clock only when it drifts, so the page is not restyled while it fills. */
+    let barAnim = null, barDot = null;
+    function bar(k, go) {
+      const dot = dots[index], el = dot && dot.querySelector('i'); if (!el) return;
+      const sc = scenes[index], ms = (sc?.duration || 8) * 1000;
+      if (barDot !== el || !barAnim || barAnim.effect?.getTiming?.().duration !== ms) {
+        try { barAnim?.cancel(); } catch {}
+        barDot = el; barAnim = null;
+        try { barAnim = el.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards', easing: 'linear' }); barAnim.pause(); } catch { barAnim = null; }
+      }
+      if (!barAnim) { dot.style.setProperty('--p', Math.min(1, k)); return; } // no Web Animations: old path
+      const want = Math.min(1, Math.max(0, k)) * ms, cur = Number(barAnim.currentTime) || 0;
+      if (Math.abs(cur - want) > 250 || (!go && cur !== want)) barAnim.currentTime = want;
+      if (go && want < ms && barAnim.playState !== 'running') barAnim.play(); else if (!go && barAnim.playState === 'running') barAnim.pause();
     }
     function on(dot, active) { if (active) dot.setAttribute('aria-current','true'); else dot.removeAttribute('aria-current'); }
     function running() { return !userPaused && !hovering && !focused && !document.hidden && onScreen && !dragging; }
@@ -917,8 +935,9 @@
       raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
       const sc = scenes[index], dur = sc?.duration || 8;
-      if (running() && (!sc || sc.ready)) elapsed += dt;
-      dots[index]?.style.setProperty('--p', Math.min(1, elapsed / dur));
+      const go = running() && (!sc || sc.ready);
+      if (go) elapsed += dt;
+      bar(elapsed / dur, go);
       if (dur - elapsed < 2 && preloaded !== index) { preloaded = index; scenes[(index + 1) % slides.length]?.load?.(); }
       if (elapsed >= dur) show(index + 1);
     }

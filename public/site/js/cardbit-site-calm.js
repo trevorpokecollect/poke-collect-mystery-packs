@@ -32,5 +32,23 @@
   const soon = () => { if (!timer) timer = setTimeout(check, 200); };
   const start = () => new MutationObserver(soon).observe(document.body, { childList: true, subtree: true });
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
+  /* Off-screen CSS animations wait (Dec 9 2026, Trevor: "mobile site still lags"). Safari kept running every looping CSS
+     animation on the home page even far below the screen (Live Pulls sheens and glows, the giveaway prize glow, the
+     Pull of the Week rays), and several of them repaint (background-position, filter, box-shadow), so the whole page
+     was repainted and re-composited every frame while the banner played. Measured in the iOS Simulator. Now a page
+     section, or the event bar, that is more than 150px off screen pauses its CSS animations, and they carry on from
+     the same spot when it scrolls back. The pack opening (section.cbd) is never touched. */
+  const OFF = 'cb-anim-off';
+  if ('IntersectionObserver' in window) {
+    const st = document.createElement('style');
+    st.textContent = '.' + OFF + ',.' + OFF + ' *,.' + OFF + '::before,.' + OFF + '::after,.' + OFF + ' *::before,.' + OFF + ' *::after{animation-play-state:paused!important}';
+    document.head.appendChild(st);
+    const seen = new WeakSet();
+    const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle(OFF, !e.isIntersecting)), { rootMargin: '150px 0px' });
+    const scan = () => { document.querySelectorAll('#cardbit-store section, .cbe-bar').forEach(el => { if (seen.has(el) || el.matches('.cbd') || el.closest('.cbd')) return; seen.add(el); io.observe(el); }); };
+    let st2 = 0; const soonScan = () => { if (!st2) st2 = setTimeout(() => { st2 = 0; scan(); }, 300); };
+    const go = () => { scan(); new MutationObserver(soonScan).observe(document.body, { childList: true, subtree: true }); };
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
+  }
   window.CardbitCalm = { check };
 })();

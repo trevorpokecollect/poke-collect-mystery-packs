@@ -2,8 +2,11 @@
 #cardbit-store .cbx-lp{position:relative;--cbx-tc:#f4f7ff}
 #cardbit-store .cbx-lp .cb-feed-heading{gap:10px}
 #cardbit-store .cbx-live{display:inline-flex;align-items:center;gap:7px;font:800 .72rem/1 "Outfit",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#ff6b78;background:rgba(255,93,108,.11);padding:6px 10px;border-radius:999px}
-#cardbit-store .cbx-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff5d6c;animation:cbx-ping 1.4s infinite}
-@keyframes cbx-ping{0%{box-shadow:0 0 0 0 rgba(255,93,108,.6)}70%{box-shadow:0 0 0 8px rgba(255,93,108,0)}100%{box-shadow:0 0 0 0 rgba(255,93,108,0)}}
+/* Live dot ping: a ring that scales and fades (transform + opacity, on the compositor) instead of an animated box-shadow, which repainted every frame (Dec 9 2026) */
+#cardbit-store .cbx-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff5d6c}
+#cardbit-store .cbx-live{position:relative}
+#cardbit-store .cbx-live::after{content:"";position:absolute;left:10px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:rgba(255,93,108,.6);animation:cbx-ping 1.4s infinite;pointer-events:none}
+@keyframes cbx-ping{0%{transform:scale(1);opacity:1}70%{transform:scale(3);opacity:0}100%{transform:scale(3);opacity:0}}
 
 #cardbit-store .cbx-lp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch}
 #cardbit-store .cbx-has-hit .cbx-lp-body{grid-template-columns:minmax(210px,250px) minmax(0,1fr)}
@@ -81,7 +84,7 @@
 #cardbit-store .cbx-spot span{font-size:.9rem;color:#eef7f8}
 
 @media (prefers-reduced-motion:reduce){
-  #cardbit-store .cbx-lp *,#cardbit-store .cbx-lp *::before,#cardbit-store .cbx-lp *::after,#cardbit-store .cbx-live::before{animation:none!important;transition:none!important}
+  #cardbit-store .cbx-lp *,#cardbit-store .cbx-lp *::before,#cardbit-store .cbx-lp *::after,#cardbit-store .cbx-live::before,#cardbit-store .cbx-live::after{animation:none!important;transition:none!important}
 }
 @media (max-width:760px){#cardbit-store .cbx-lp .cb-feed-items{grid-template-columns:none;grid-auto-columns:clamp(140px,40vw,164px)}}
 
