@@ -6,6 +6,9 @@
 #cardbit-store .cbx-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff5d6c}
 #cardbit-store .cbx-live{position:relative}
 #cardbit-store .cbx-live::after{content:"";position:absolute;left:10px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:rgba(255,93,108,.6);animation:cbx-ping 1.4s infinite;pointer-events:none}
+/* Live pack opening counter (Dec 9 2026): the same pill beside the pack page's Recent Pulls title. */
+#cardbit-store .cbr-pp-head .cbx-live-pack{margin-right:auto;font-size:.66rem;padding:5px 9px;white-space:nowrap}
+#cardbit-store .cb-feed-heading .cbx-live{white-space:nowrap}
 @keyframes cbx-ping{0%{transform:scale(1);opacity:1}70%{transform:scale(3);opacity:0}100%{transform:scale(3);opacity:0}}
 
 #cardbit-store .cbx-lp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch}
