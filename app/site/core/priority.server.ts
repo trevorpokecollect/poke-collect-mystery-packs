@@ -129,7 +129,8 @@ export function planPrioritySwaps<C extends SwapCard>(
       const floors = routeFloors(p)!;
       const tier = floorTier(x.v, floors);
       const band = evBand(p)!;
-      const hi = Math.max(band.hi, ceilingFor(p));
+      // Stay inside the band itself (not just under the loop ceiling) so the automatic Reshuffle right after has nothing to undo.
+      const hi = Math.min(band.hi, ceilingFor(p));
       const before = evPct(st.retail, st.cards, p);
       for (const out of pooled.get(p.id) ?? []) {
         if (gone.has(out.c.id) || isPriority(out.c, sets)) continue;
