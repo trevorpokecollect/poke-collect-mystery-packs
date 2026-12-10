@@ -16,6 +16,10 @@
 //   See distinctDraw() for the numbering. Each possible pack is equally likely, so every copy's chance is
 //   exact and the pack page odds come from the same count. Openings made before Nov 27 2026 used rule 1
 //   (the pick-by-pick formula above) and still verify with it; every seed active at the switch was revealed.
+// - Rule 3, "Language Cap" (Trevor, Dec 9 2026, Booster Mystery Box): rule 2 plus a most-per-pack limit on one
+//   kind of item (the box: at most 3 Japanese packs). Only possible packs within the limit are numbered, the
+//   same way as rule 2 (a printing over the limit is skipped). With no capped printings it numbers exactly like
+//   rule 2. The opening records the limit and which printings count toward it (drawCap).
 // - When the customer rotates the seed, we reveal the old one. Anyone can then recompute every
 //   opening made with it (the Verified Shuffle page does it in the browser).
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -45,8 +49,31 @@ export function fairDraw<T>(pool: readonly T[], count: number, serverSeed: strin
   return out;
 }
 
-/** Current draw rule for new openings. 1 = pick by pick (before Nov 27 2026), 2 = different printings per pack. */
+/** Current draw rule for new openings. 1 = pick by pick (before Nov 27 2026), 2 = different printings per pack.
+ *  3 = rule 2 with a per-pack limit on capped printings (packs with a cap, Dec 9 2026). */
 export const DRAW_RULE = 2;
+export const DRAW_RULE_CAPPED = 3;
+
+/** Per-pack limit for rule 3: `flags[i]` = pool copy i counts toward the limit; at most `max` such cards per pack. */
+export type DrawCap = { flags: readonly boolean[]; max: number };
+
+/** A cap that can bind: some copy counts toward it and the limit is below the pack size. */
+const capBinds = (cap: DrawCap | null | undefined, k: number): cap is DrawCap => !!cap && cap.max < k && cap.flags.some(Boolean);
+
+/** Ways to choose k different groups (one copy each) with at most `max` capped groups. */
+function capCount(weights: readonly number[], capped: readonly boolean[], k: number, max: number) {
+  // dp[r][s] = ways with r groups chosen, s of them capped.
+  let dp = Array.from({ length: k + 1 }, () => new Array<bigint>(max + 1).fill(0n));
+  dp[0][0] = 1n;
+  weights.forEach((w0, j) => {
+    if (!w0) return;
+    const w = BigInt(w0), f = capped[j] ? 1 : 0;
+    const nx = dp.map((row) => row.slice());
+    for (let r = 1; r <= k; r++) for (let s = f; s <= max; s++) nx[r][s] += w * dp[r - 1][s - f];
+    dp = nx;
+  });
+  return dp[k].reduce((a, v) => a + v, 0n);
+}
 
 /**
  * Group label for each copy of an id-ordered pool: the position of the first copy with the same printing.
@@ -79,7 +106,8 @@ function esym(weights: readonly number[], k: number) {
 }
 
 /** Number of different packs of `k` cards with no printing twice, given copies per printing. */
-export function distinctPacks(weights: readonly number[], k: number) {
+export function distinctPacks(weights: readonly number[], k: number, capped?: readonly boolean[] | null, max?: number | null) {
+  if (capped && max != null && max < k && capped.some(Boolean)) return capCount(weights, capped, k, max);
   return esym(weights, k)[k];
 }
 
@@ -87,9 +115,15 @@ export function distinctPacks(weights: readonly number[], k: number) {
  * Most packs the pool can still fill with `k` different printings each: largest p ≤ cards/k with
  * Σ min(copies, p) ≥ k·p. Copies past that wait for a restock that adds other cards.
  */
-export function maxDistinctPacks(weights: readonly number[], k: number) {
+export function maxDistinctPacks(weights: readonly number[], k: number, capped?: readonly boolean[] | null, max?: number | null) {
   const n = weights.reduce((a, w) => a + w, 0);
-  for (let p = Math.floor(n / k); p > 0; p--) if (weights.reduce((a, w) => a + Math.min(w, p), 0) >= k * p) return p;
+  // With a cap (rule 3), each pack also needs k − max different uncapped printings.
+  const free = capped && max != null && max < k ? weights.filter((_, j) => !capped[j]) : null;
+  for (let p = Math.floor(n / k); p > 0; p--) {
+    if (weights.reduce((a, w) => a + Math.min(w, p), 0) < k * p) continue;
+    if (free && free.reduce((a, w) => a + Math.min(w, p), 0) < (k - max!) * p) continue;
+    return p;
+  }
   return 0;
 }
 
@@ -97,7 +131,8 @@ export function maxDistinctPacks(weights: readonly number[], k: number) {
  * Exact chances for a rule 2 pack. `tierOf(i)` names copy i's tier. Returns each copy's chance of being in the
  * pack (every copy of a printing is equally likely) and each tier's chance of at least one card in the pack.
  */
-export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: number) => string, hitTiers: ReadonlySet<string> = new Set()) {
+export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: number) => string, hitTiers: ReadonlySet<string> = new Set(), cap?: DrawCap | null) {
+  if (capBinds(cap, k)) return cappedOdds(groups, k, tierOf, hitTiers, cap);
   const lists = groupLists(groups);
   const weights = lists.map((l) => l.length);
   const e = esym(weights, k);
@@ -127,6 +162,32 @@ export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: n
   return { copy, tiers, perCard, hit };
 }
 
+/** distinctOdds for rule 3: same answers, counted only over packs within the cap. */
+function cappedOdds(groups: readonly number[], k: number, tierOf: (i: number) => string, hitTiers: ReadonlySet<string>, cap: DrawCap) {
+  const lists = groupLists(groups);
+  const weights = lists.map((l) => l.length);
+  const capped = lists.map((l) => !!cap.flags[l[0]]);
+  const count = (w: readonly number[]) => capCount(w, capped, k, cap.max);
+  const total = count(weights);
+  const ratio = (num: bigint) => (total > 0n ? Number((num * 1_000_000_000_000n) / total) / 1e12 : 0);
+  const copy = new Array<number>(groups.length).fill(0);
+  lists.forEach((l, j) => {
+    const without = weights.map((w, x) => (x === j ? 0 : w));
+    const each = l.length ? ratio(total - count(without)) / l.length : 0;
+    for (const i of l) copy[i] = each;
+  });
+  const tiers = new Map<string, number>();
+  for (const name of new Set(groups.map((_, i) => tierOf(i)))) {
+    const without = lists.map((l) => l.filter((i) => tierOf(i) !== name).length);
+    tiers.set(name, total > 0n ? 1 - ratio(count(without)) : 0);
+  }
+  const perCard = new Map<string, number>();
+  copy.forEach((x, i) => perCard.set(tierOf(i), (perCard.get(tierOf(i)) ?? 0) + x / Math.max(k, 1)));
+  const hitWithout = lists.map((l) => l.filter((i) => !hitTiers.has(tierOf(i))).length);
+  const hit = hitTiers.size && total > 0n ? 1 - ratio(count(hitWithout)) : 0;
+  return { copy, tiers, perCard, hit };
+}
+
 /**
  * Rule 2 draw: indexes (into the id-ordered pool) of a pack with `count` different printings.
  * Printings are taken in order of first appearance; copies of a printing in id order. Possible packs are
@@ -134,28 +195,36 @@ export function distinctOdds(groups: readonly number[], k: number, tierOf: (i: n
  * w·e_{r-1}(later printings) of them (copy = number ÷ e_{r-1}(later), rest = number mod e_{r-1}(later)),
  * then the ones that skip it. R picks one number. Returns null when no such pack exists.
  */
-export function distinctDraw(groups: readonly number[], count: number, serverSeed: string, clientSeed: string, nonce: number): number[] | null {
+export function distinctDraw(groups: readonly number[], count: number, serverSeed: string, clientSeed: string, nonce: number, cap?: DrawCap | null): number[] | null {
   const lists = groupLists(groups);
-  // suffix[j][r] = e_r of printings j.. (end)
-  const suffix: bigint[][] = new Array(lists.length + 1);
-  suffix[lists.length] = [1n, ...new Array<bigint>(count).fill(0n)];
+  // Rule 3: printings that count toward the cap, and how many may be in one pack. Without one, max = count and
+  // nothing is capped, which numbers exactly like rule 2.
+  const binds = capBinds(cap, count);
+  const max = binds ? cap!.max : count;
+  const capped = lists.map((l) => binds && !!cap!.flags[l[0]]);
+  // suffix[j][r][a] = packs of r different printings from j.. (end) with at most a capped ones
+  const suffix: bigint[][][] = new Array(lists.length + 1);
+  suffix[lists.length] = Array.from({ length: count + 1 }, (_, r) => new Array<bigint>(max + 1).fill(r === 0 ? 1n : 0n));
   for (let j = lists.length - 1; j >= 0; j--) {
-    const w = BigInt(lists[j].length);
+    const w = BigInt(lists[j].length), f = capped[j] ? 1 : 0;
     const next = suffix[j + 1];
-    suffix[j] = next.map((v, r) => (r === 0 ? v : v + w * next[r - 1]));
+    suffix[j] = next.map((row, r) => row.map((v, a) => (r === 0 || a < f ? v : v + w * next[r - 1][a - f])));
   }
-  const total = suffix[0][count];
+  const total = suffix[0][count][max];
   if (total === 0n) return null;
   let R = BigInt(`0x${createHmac("sha256", serverSeed).update(`${clientSeed}:${nonce}`).digest("hex")}`) % total;
   const out: number[] = [];
-  let r = count;
+  let r = count, a = max;
   for (let j = 0; j < lists.length && r > 0; j++) {
+    const f = capped[j] ? 1 : 0;
+    if (a < f) continue; // over the cap: no possible pack takes this printing now
     const w = BigInt(lists[j].length);
-    const rest = suffix[j + 1][r - 1];
+    const rest = suffix[j + 1][r - 1][a - f];
     if (R < w * rest) {
       out.push(lists[j][Number(R / rest)]);
       R %= rest;
       r--;
+      a -= f;
     } else R -= w * rest;
   }
   return out;
@@ -177,11 +246,21 @@ export async function activeSeed(db: Db, customerId: string) {
  * Draw for an opening inside the caller's transaction (which already holds the customer lock),
  * advance the nonce and record everything needed to verify it later.
  */
-export async function drawForOpening<T extends { id: string; printingKey: string }>(tx: Prisma.TransactionClient, customerId: string, openingId: string, pool: readonly T[], count: number, poolVersion: number | null = null) {
+export async function drawForOpening<T extends { id: string; printingKey: string }>(
+  tx: Prisma.TransactionClient,
+  customerId: string,
+  openingId: string,
+  pool: readonly T[],
+  count: number,
+  poolVersion: number | null = null,
+  capRule: { counts: (c: T) => boolean; max: number } | null = null,
+) {
   const seed = await activeSeed(tx, customerId);
   const ordered = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const groups = printingGroups(ordered);
-  const idx = distinctDraw(groups, count, seed.serverSeed, seed.clientSeed, seed.nonce);
+  const cap: DrawCap | null = capRule ? { flags: ordered.map(capRule.counts), max: capRule.max } : null;
+  const rule3 = capBinds(cap, count);
+  const idx = distinctDraw(groups, count, seed.serverSeed, seed.clientSeed, seed.nonce, rule3 ? cap : null);
   if (!idx) throw new NoDistinctPack("Not enough different cards left for a pack.");
   const picks = idx.map((i) => ordered[i]);
   await tx.siteFairSeed.update({ where: { id: seed.id }, data: { nonce: { increment: 1 } } });
@@ -195,8 +274,10 @@ export async function drawForOpening<T extends { id: string; printingKey: string
       poolIds: ordered.map((c) => c.id),
       pickIds: picks.map((c) => c.id),
       poolVersion,
-      drawRule: DRAW_RULE,
+      drawRule: rule3 ? DRAW_RULE_CAPPED : DRAW_RULE,
       poolGroups: groups,
+      // Rule 3: the limit and the group labels (see printingGroups) that count toward it.
+      drawCap: rule3 ? { max: cap!.max, groups: [...new Set(groups.filter((_, i) => cap!.flags[i]))] } : undefined,
     },
   });
   return picks;
@@ -249,6 +330,7 @@ export async function fairView(db: Db, customerId: string, take = 50, packId?: s
       poolVersion: r.poolVersion,
       drawRule: r.drawRule,
       poolGroups: r.opening.sealed || !Array.isArray(r.poolGroups) ? [] : (r.poolGroups as number[]),
+      drawCap: r.opening.sealed ? null : ((r.drawCap as { max: number; groups: number[] } | null) ?? null),
       poolIds: r.opening.sealed ? [] : (r.poolIds as string[]),
       pickIds: r.opening.sealed ? [] : (r.pickIds as string[]),
       picks: r.opening.sealed ? [] : (r.pickIds as string[]).map((id) => title.get(id) ?? "Card"),

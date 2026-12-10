@@ -90,3 +90,72 @@ describe("draw rule 2: different cards in every pack", () => {
     for (const c of counts) expect(Math.abs(c - 3000)).toBeLessThan(300);
   });
 });
+
+describe("draw rule 3: at most N capped (Japanese) items per pack", () => {
+  // 7 printings: groups 0..6 with copies [3,1,2,1,2,1,1]; printings 0,2,4 count toward the cap.
+  const weights = [3, 1, 2, 1, 2, 1, 1];
+  const groups: number[] = [];
+  const flags: boolean[] = [];
+  weights.forEach((w, g) => { for (let c = 0; c < w; c++) { groups.push(groups.length - c); flags.push(g % 2 === 0 && g < 5); } });
+  const label = printingGroups(groups.map((g) => ({ printingKey: String(g) })));
+  const capped = [true, false, true, false, true, false, false];
+  const k = 3;
+
+  // Brute force: every set of k copies from different printings with at most `max` capped.
+  function brute(max: number) {
+    const out: number[][] = [];
+    const n = groups.length;
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) {
+      const set = [a, b, c];
+      if (new Set(set.map((i) => label[i])).size < k) continue;
+      if (set.filter((i) => flags[i]).length > max) continue;
+      out.push(set);
+    }
+    return out;
+  }
+
+  it("counts exactly the packs within the cap", () => {
+    for (const max of [0, 1, 2]) expect(distinctPacks(weights, k, capped, max)).toBe(BigInt(brute(max).length));
+    expect(distinctPacks(weights, k, capped, 3)).toBe(distinctPacks(weights, k));
+  });
+
+  it("never draws over the cap, and every allowed pack can come up equally often", () => {
+    const allowed = brute(1);
+    const seen = new Map<string, number>();
+    for (let nonce = 0; nonce < 4000; nonce++) {
+      const idx = distinctDraw(label, k, "server-seed", "client", nonce, { flags, max: 1 })!;
+      expect(idx).toHaveLength(k);
+      expect(new Set(idx.map((i) => label[i])).size).toBe(k);
+      expect(idx.filter((i) => flags[i]).length).toBeLessThanOrEqual(1);
+      const key = [...idx].sort((x, y) => x - y).join(",");
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    expect(seen.size).toBe(allowed.length);
+    const mean = 4000 / allowed.length;
+    for (const v of seen.values()) expect(Math.abs(v - mean)).toBeLessThan(mean * 0.6);
+  });
+
+  it("numbers exactly like rule 2 when the cap can't bind", () => {
+    for (let nonce = 0; nonce < 50; nonce++)
+      expect(distinctDraw(label, k, "s", "c", nonce, { flags, max: k })).toEqual(distinctDraw(label, k, "s", "c", nonce));
+  });
+
+  it("odds match the brute-force share of allowed packs", () => {
+    const tierOf = (i: number) => (flags[i] ? "JP" : "EN");
+    const o = distinctOdds(label, k, tierOf, new Set(["JP"]), { flags, max: 1 });
+    const allowed = brute(1);
+    for (let i = 0; i < groups.length; i++) expect(o.copy[i]).toBeCloseTo(allowed.filter((s) => s.includes(i)).length / allowed.length, 9);
+    expect(o.tiers.get("JP")).toBeCloseTo(allowed.filter((s) => s.some((i) => flags[i])).length / allowed.length, 9);
+    expect(o.tiers.get("EN")).toBeCloseTo(1, 9);
+    const sum = [...o.perCard.values()].reduce((a, v) => a + v, 0);
+    expect(sum).toBeCloseTo(1, 9);
+  });
+
+  it("packs left needs k − max uncapped printings per pack", () => {
+    // 5-item box, max 3 Japanese: 10 Japanese printings x 100 copies, 4 English printings x 50 → English limits to 100 boxes.
+    const w = [...new Array(10).fill(100), ...new Array(4).fill(50)];
+    const c = [...new Array(10).fill(true), ...new Array(4).fill(false)];
+    expect(maxDistinctPacks(w, 5)).toBe(240);
+    expect(maxDistinctPacks(w, 5, c, 3)).toBe(100);
+  });
+});

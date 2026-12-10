@@ -126,6 +126,25 @@ export function copiesPerPrinting(pool: readonly { printingKey: string }[]) {
   return [...m.values()];
 }
 
+/** Language cap (Trevor, Dec 9 2026): a copy counts toward a pack's maxJapanese when it is Japanese. */
+const countsJapanese = (c: { language?: string | null }) => c.language === "Japanese";
+
+/** Printing flags in copiesPerPrinting order (true = Japanese) and the pack's cap, for draw rule 3 counts. */
+export function packCap(pool: readonly { printingKey: string; language?: string | null }[], pack: { maxJapanese?: number | null }) {
+  if (pack.maxJapanese == null) return { capped: null, max: null };
+  const m = new Map<string, boolean>();
+  for (const c of pool) if (!m.has(c.printingKey)) m.set(c.printingKey, countsJapanese(c));
+  return { capped: [...m.values()], max: pack.maxJapanese };
+}
+const packsLeft = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
+  const c = packCap(pool, pack);
+  return maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max);
+};
+const anyPack = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
+  const c = packCap(pool, pack);
+  return distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max) > 0n;
+};
+
 /** Shop catalog cache key prefix (forget(CATALOG_KEY) after a write that changes pools or the Card Shop). */
 export const CATALOG_KEY = "store/catalog";
 /** How long every visitor shares one catalog read (display only; paid actions re-read inside their transaction). */
@@ -162,8 +181,10 @@ async function loadShopCatalog(db: PrismaClient) {
     const n = pool.length;
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
-    const remaining = maxDistinctPacks(copiesPerPrinting(pool), p.cardsPerPack);
-    const odds = remaining ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS) : null;
+    const remaining = packsLeft(pool, p);
+    const odds = remaining
+      ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
+      : null;
     return {
       id: p.id,
       title: p.title,
@@ -473,7 +494,7 @@ export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCo
  *  20 Booster packs = 100 cards, which is also the Sell All cap on the combined summary. */
 export const MAX_PACKS_PER_ORDER = 20;
 
-type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number };
+type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null };
 
 /** One paid pack: opening row, ledger debit, fair draw, copies to the vault with frozen tiers, XP and Sparks.
  *  Runs inside the caller's transaction (which holds the customer and pack locks). */
@@ -495,7 +516,7 @@ async function openOnePack(
   const poolVersion = await currentPoolVersion(tx, pack.id);
   let picks: SiteCopy[];
   try {
-    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersion);
+    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null);
   } catch (e) {
     if (e instanceof NoDistinctPack) throw new StoreError("sold_out", "This pack has sold out.");
     throw e;
@@ -583,7 +604,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await lockKey(tx, `site-pack:${pack.id}`);
         const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
-        if (distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack) === 0n) throw new StoreError("sold_out", "This pack has sold out.");
+        if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
         const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
         result = { openingId: one.openingId, sealed: one.sealed, rewards: one.rewards };
       } else if (a.action === "open-many") {
@@ -601,7 +622,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
         await lockKey(tx, `site-pack:${pack.id}`);
         let pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
-        const left = maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack);
+        const left = packsLeft(pool, pack);
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
         if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
@@ -634,7 +655,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (!p) { skip.add(picked); continue; }
           await lockKey(tx, `site-pack:${p.id}`);
           const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, orderBy: { id: "asc" } });
-          if (packEnded(p) || distinctPacks(copiesPerPrinting(rows), p.cardsPerPack) === 0n) { skip.add(picked); continue; }
+          if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
         if (!pack) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
