@@ -9,6 +9,8 @@
     amethyst: { name: 'Wildcard Edition', slug: 'wildcard', hue: '#c5e368', line: 'One English or Japanese Single', detail: 'Latch Grips the Magenta and Lime Cards While a Cyan Card Floats Between Them.' },
     /* SITE: limited Chase Pack (Trevor, Dec 3 2026): one high-value English or Japanese single. */
     chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Clamps a Ruby Card Overhead in a Red Spotlight on Crimson and Black Foil.' },
+    /* SITE: limited Grail Pack (Trevor, Dec 10 2026): replaces the Chase Pack Dec 11-25 with bigger grails. */
+    grail: { name: 'Grail Edition', slug: 'grail', hue: '#b58cff', line: 'One Grail English or Japanese Single', detail: 'Latch Hoists a Glowing Card Case Overhead on a Summit of Violet and White-Gold Foil.' },
     /* SITE: Collector + Bit packs (Trevor, Dec 3 2026), built from Card Shop singles no pack took. */
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
     bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },
@@ -65,6 +67,7 @@
     gold:['pokemon','modern','vintage','english','japanese'],
     amethyst:['pokemon','modern','vintage','english','japanese'],
     chase:['pokemon','modern','vintage','english','japanese'],
+    grail:['pokemon','modern','vintage','english','japanese'],
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
@@ -283,7 +286,7 @@
     return '<a class="cb-binder-link" aria-label="My Account" href="' + esc(target.href) + '">' + label + '</a>';
   }
   function shelfOrder(){
-    const ordered=(root.dataset.order||'chase,cobalt,prism,collector,gold,ember,amethyst,bit').split(',').map(poolKey);
+    const ordered=(root.dataset.order||'grail,chase,cobalt,prism,collector,gold,ember,amethyst,bit').split(',').map(poolKey);
     return [...(state.packs||[])].sort((a,b)=>(ordered.includes(a.id)?ordered.indexOf(a.id):99)-(ordered.includes(b.id)?ordered.indexOf(b.id):99));
   }
   /* SITE */ function sparksPill(){const raw=site()?account()?.sparks:null;if(raw==null)return '';const n=window.CardbitRevealRewards?.shownSparks?.(raw)??raw;const v=number(n);return '<a class="cb-sparks-link" href="/sparks" aria-label="Sparks, Balance '+v+'"><img alt="" width="20" height="20" src="'+esc(asset('sparks.svg'))+'"><span data-sparks-balance>'+v+'</span></a>';}

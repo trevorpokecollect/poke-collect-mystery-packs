@@ -745,7 +745,7 @@ describe.skipIf(!url)("verified restocks", () => {
   it("Allowed Conditions: Mystery, Booster and Japanese take Near Mint + Lightly Played; Gold and Wildcard take any condition", async () => {
     const seeded = await db.sitePack.findMany({ where: { kind: "pack" }, select: { id: true, conditions: true } });
     expect(Object.fromEntries(seeded.map((p) => [p.id, p.conditions]))).toEqual({
-      cobalt: ["Near Mint", "Lightly Played"], prism: ["Near Mint", "Lightly Played"], ember: ["Near Mint", "Lightly Played"], gold: null, amethyst: null, chase: null, collector: null, bit: null, "holiday-box": null, slab: null, "booster-box": null,
+      cobalt: ["Near Mint", "Lightly Played"], prism: ["Near Mint", "Lightly Played"], ember: ["Near Mint", "Lightly Played"], gold: null, amethyst: null, chase: null, grail: null, collector: null, bit: null, "holiday-box": null, slab: null, "booster-box": null,
     });
     try {
       const lp = await stock("Played", 2, 900, { condition: "Moderately Played" });

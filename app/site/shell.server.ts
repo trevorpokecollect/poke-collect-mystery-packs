@@ -288,7 +288,7 @@ function portfolioLateTag(): string {
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
-export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit", "holiday-box", "slab", "booster-box"] as const;
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
@@ -388,7 +388,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     "data-promos": homePromosAttr(),
     "data-shelf-title": "Shop Packs",
     // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
-    "data-order": "chase,collector,bit,mystery,booster,gold,japanese,wildcard",
+    "data-order": "grail,chase,collector,bit,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.

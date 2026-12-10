@@ -427,10 +427,10 @@
    * a picture of that stored result: closing, refreshing or spinning again can never pick again or give a second pack.
    * It opens by itself once per visit while the account still has its free pack (after any age or claim window), and
    * the banner's button opens it any time. Reduced motion: no spin, the pack just appears. */
-  const THUMBS = ['mystery', 'booster', 'gold', 'japanese', 'wildcard', 'chase', 'collector', 'bit'];
+  const THUMBS = ['mystery', 'booster', 'gold', 'japanese', 'wildcard', 'grail', 'chase', 'collector', 'bit'];
   const slugOf = p => { const w = String(p?.title || '').trim().split(/\s+/)[0].toLowerCase(); return THUMBS.includes(w) ? w : 'mystery'; };
   const wrapperOf = p => window.cardbitPackThumbs?.[slugOf(p)] || '';
-  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
+  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', grail: '#b58cff', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
   const autoKey = () => 'cardbit:welcome-spin-auto:' + (window.CardbitSiteSession?.id || '');

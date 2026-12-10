@@ -364,7 +364,7 @@ const packProps = (origin: string, p: { id: string; title: string }) => ({
   item_name: p.title,
   edition_name: p.title,
   // The R05 template switches pack art on mystery | booster | gold | japanese | wildcard | chase | collector | bit.
-  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard", "chase", "collector", "bit"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
+  edition_key: ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit"].find((k) => p.title.toLowerCase().includes(k)) ?? p.id,
   pack_id: p.id,
   item_url: `${origin}/packs/${p.id}`,
   item_image_url: null,

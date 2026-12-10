@@ -16,6 +16,7 @@ const PACK_SHARE: Record<string, { name: string; line: string }> = {
   ember: { name: "Japanese", line: "One Japanese Pokémon card per pack" },
   amethyst: { name: "Wildcard", line: "One Pokémon card per pack" },
   chase: { name: "Chase", line: "One chase Pokémon card per pack, for a limited time" },
+  grail: { name: "Grail", line: "One grail Pokémon card per pack, for a limited time" },
   collector: { name: "Collector", line: "One Pokémon card per pack" },
   bit: { name: "Bit", line: "One Pokémon card per pack" },
   "holiday-box": { name: "Holiday Mystery Box", line: "One graded slab, sealed product or Pokémon card per box, for a limited time" },
