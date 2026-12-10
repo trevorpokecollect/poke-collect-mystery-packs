@@ -4,17 +4,19 @@ import { readFileSync } from "node:fs";
 import { PROMO_ART, homePromos, homePromosAttr } from "./strip";
 
 describe("home promotions strip", () => {
-  it("shows Welcome Rewards, Gift Cards, the 2,000 bonus, then the Holiday Event", () => {
-    expect(homePromos({}).map((p) => p.kind)).toEqual(["welcome", "gift", "whatnot", "holiday"]);
-    expect(homePromos({}).map((p) => p.href)).toEqual(["/welcome", "/gift-cards", "/whatnot-bonus", "/holiday"]);
-    expect(homePromos({}).every((p) => p.text.length <= 42)).toBe(true); // one line in a tile
+  it("shows Gift Cards, the 2,000 bonus, then the Holiday Event (Welcome Rewards off by default, Dec 9 2026)", () => {
+    expect(homePromos({}).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
+    expect(homePromos({}).map((p) => p.href)).toEqual(["/gift-cards", "/whatnot-bonus", "/holiday"]);
+    const all = homePromos({ SITE_PROMO_WELCOME: "on" });
+    expect(all.map((p) => p.kind)).toEqual(["welcome", "gift", "whatnot", "holiday"]);
+    expect(all.every((p) => p.text.length <= 42)).toBe(true); // one line in a tile
   });
 
   it("follows each promo's own switch, and SITE_PROMOS=off hides the strip", () => {
     expect(homePromos({ SITE_PROMO_WELCOME: "off" }).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
-    expect(homePromos({ SITE_GIFT_CARDS: "off" }).map((p) => p.kind)).toEqual(["welcome", "whatnot", "holiday"]);
-    expect(homePromos({ SITE_WHATNOT_BONUS: "off" }).map((p) => p.kind)).toEqual(["welcome", "gift", "holiday"]);
-    expect(homePromos({ SITE_PROMO_HOLIDAY: "off" }).map((p) => p.kind)).toEqual(["welcome", "gift", "whatnot"]);
+    expect(homePromos({ SITE_GIFT_CARDS: "off" }).map((p) => p.kind)).toEqual(["whatnot", "holiday"]);
+    expect(homePromos({ SITE_WHATNOT_BONUS: "off" }).map((p) => p.kind)).toEqual(["gift", "holiday"]);
+    expect(homePromos({ SITE_PROMO_HOLIDAY: "off" }).map((p) => p.kind)).toEqual(["gift", "whatnot"]);
     expect(homePromosAttr({ SITE_PROMOS: "off" })).toBe("");
   });
 

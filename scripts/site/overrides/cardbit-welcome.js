@@ -64,6 +64,8 @@
             '<button type="button" class="cb-primary" data-cb-buy-cardbits>Buy Cardbits</button></section>';
           return;
         }
+        // Fully claimed (Trevor, Dec 9 2026): nothing left to earn, so the My Account card leaves too.
+        if (total >= maxReward) { this.innerHTML = ''; return; }
         const left = channels.filter(k => !view[k]?.awardedAt).map(k => methods[k].name);
         this.innerHTML = '<section class="cbw-summary cbw-compact cbw-' + (account ? 'account' : 'home') + '">' + coin() +
           '<p><b>Welcome Rewards</b><span>' + total + ' of ' + maxReward + ' Cardbits Earned' + (left.length ? ' · ' + esc(left.join(' and ')) + ' Still Open' : '') + '</span></p>' +
