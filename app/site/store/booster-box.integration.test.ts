@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { ceilingFor, evBand, loopMarginMin, targetEvMax, pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
@@ -15,11 +15,11 @@ describe("Mythic refill (Trevor, Dec 9 2026)", () => {
   const pack = { id: "x-box", cardsPerPack: 5, priceBits: 3750, targetEvPct: 98, evBandPct: 3, itemKinds: ["booster"], languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null, conditions: null, kind: "pack", style: "box" } as never;
   const sealed = (id: string) => ({ id, kind: "sealed", sealedType: "Booster Pack", language: "English", era: "Vintage", setName: "Set", condition: "Sealed", printingKey: id }) as never;
   it("adds the cheapest Mythic that keeps EV under the ceiling", () => {
-    // 2,940 packs worth 2,100,000: EV ≈ 95.2%. A 40,000 pack lifts it ~1.8 points; an 85,000 one ~3.9 (over the ceiling).
-    const st = { pack, cards: 2940, retail: 2_100_000 };
+    // 2,940 packs worth 2,271,150: EV ≈ 103%. A 40,000 pack lifts it ~1.8 points; an 85,000 one ~3.9 (over the box's ≈105.6% ceiling).
+    const st = { pack, cards: 2940, retail: 2_271_150 };
     const pick = pickMythicRefill(st, [{ c: sealed("tr1st"), v: 85_000 }, { c: sealed("gen"), v: 40_000 }]);
     expect((pick?.c as { id: string } | undefined)?.id).toBe("gen");
-    expect(pickMythicRefill({ ...st, retail: 2_150_000 }, [{ c: sealed("tr1st"), v: 85_000 }])).toBeNull();
+    expect(pickMythicRefill({ ...st, retail: 2_320_000 }, [{ c: sealed("tr1st"), v: 85_000 }])).toBeNull();
   });
   it("alternates vintage and modern, cheapest first within the era", () => {
     const st = { pack, cards: 2940, retail: 2_100_000 };
@@ -56,6 +56,18 @@ describe("booster-only pools", () => {
     expect(copyCap({ itemKinds: ["slab", "sealed", "card"] })).toBe(MAX_COPIES_PER_POOL);
     expect(copyCap({ itemKinds: ["slab"] })).toBe(MAX_COPIES_PER_POOL);
     expect(copyCap({ itemKinds: null })).toBe(MAX_COPIES_PER_POOL);
+  });
+  it("lets sealed boxes run to 104% EV with a 5% loop margin; other packs keep 98% / 11% (Trevor, Dec 10 2026)", () => {
+    const box = { itemKinds: ["booster"], targetEvPct: 104, evBandPct: 3 };
+    expect(loopMarginMin(box)).toBe(5);
+    expect(targetEvMax(box)).toBe(104);
+    expect(ceilingFor(box)).toBeCloseTo(105.56, 1);
+    expect(evBand(box)).toMatchObject({ aim: 104, lo: 101 });
+    const card = { itemKinds: null, targetEvPct: 104, evBandPct: 3 };
+    expect(loopMarginMin(card)).toBe(11);
+    expect(targetEvMax(card)).toBe(98);
+    expect(ceilingFor(card)).toBeCloseTo(98.89, 1);
+    expect(evBand(card)!.aim).toBe(98);
   });
   it("holds at most 2 of any sealed product over $50 in a sealed-only box (Trevor, Dec 10 2026)", () => {
     expect(copyCap(pack, 5000)).toBe(Infinity);
