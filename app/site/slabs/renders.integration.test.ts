@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
-  queueRender, readCheck, renderStatuses, requeueRender, reviewRender, slabMedia, slabSpins, sniffImage, syncSlabRenders,
+  queueRender, readCheck, rejectedSlabs, renderStatuses, requeueRender, reviewRender, slabMedia, slabSpins, sniffImage, syncSlabRenders,
 } from "./renders.server";
 import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
@@ -96,6 +96,8 @@ describe.skipIf(!url)("slab render queue", () => {
       expect([c.videoReadyAt, c.renderVideo]).toEqual([null, null]);
       expect((await slabSpins(db, [{ grader: "TAG", certNumber: "K4026625" }])).size).toBe(0);
       expect((await renderStatuses(db, [{ grader: "TAG", cert: "K4026625" }])).statuses[0]).toMatchObject({ state: "check", issues: ["Card photo looks blurry"] });
+      const rej = await rejectedSlabs(db);
+      expect(rej.slabs).toEqual([expect.objectContaining({ grader: "TAG", cert: "K4026625", issues: ["Card photo looks blurry"], copies: [expect.objectContaining({ id: copy.id, status: "DRAFT" })] })]);
 
       // Redo sends it round again; a clean render goes straight in
       await reviewRender(db, { grader: "TAG", cert: "K4026625", action: "redo" }, "staff");

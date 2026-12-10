@@ -159,6 +159,40 @@ export async function renderStatuses(db: Db, certs: unknown) {
 }
 
 /** Staff Approve (render check): the slab may enter packs with this render. Redo: render it again (new check). */
+/** Slabs whose render the automatic check rejected and whose listing is still up (Card Broker "Remove These Slabs"
+ *  alert in Inventory, Trevor Dec 9 2026). Copies sold, vaulted or shipped aren't listed: they can't be removed. */
+export async function rejectedSlabs(db: Db) {
+  const rows = await db.siteSlabRender.findMany({
+    where: { status: "DONE", checkOk: false, approvedAt: null },
+    select: { id: true, grader: true, cert: true, title: true, version: true, videoSize: true, checkIssues: true, doneAt: true },
+    orderBy: { doneAt: "desc" },
+    take: 200,
+  });
+  if (!rows.length) return { slabs: [] };
+  const copies = await db.siteCopy.findMany({
+    where: { kind: "slab", status: { in: ["DRAFT", "FOR_SALE", "POOLED"] }, ownerId: null, grader: { not: null }, certNumber: { not: null },
+      OR: rows.map((r) => ({ grader: { equals: r.grader, mode: "insensitive" as const }, certNumber: r.cert })) },
+    select: { id: true, grader: true, certNumber: true, status: true, title: true, retailBits: true },
+  });
+  const by = new Map<string, typeof copies>();
+  for (const c of copies) {
+    const k = slabKey(c.grader, c.certNumber);
+    by.set(k, [...(by.get(k) ?? []), c]);
+  }
+  return {
+    slabs: rows.flatMap((r) => {
+      const list = by.get(slabKey(r.grader, r.cert)) ?? [];
+      if (!list.length) return [];
+      return [{
+        grader: r.grader, cert: r.cert, title: list[0].title || r.title, rejectedAt: r.doneAt?.toISOString() ?? null,
+        issues: Array.isArray(r.checkIssues) ? (r.checkIssues as string[]) : [],
+        still: r.videoSize ? `/media/slab/${r.id}/v${r.version}/still.png` : null,
+        copies: list.map((c) => ({ id: c.id, status: c.status, priceBits: c.retailBits })),
+      }];
+    }),
+  };
+}
+
 export async function reviewRender(db: Db, input: Record<string, unknown>, actor: string | null) {
   const grader = String(input.grader ?? "").trim().toUpperCase(), cert = String(input.cert ?? "").trim().replace(/\s+/g, "");
   const action = input.action === "approve" ? "approve" : input.action === "redo" ? "redo" : null;
@@ -448,6 +482,7 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
   let queued = 0, skipped = 0;
   const readyIds: string[] = [];
+  const rejectedIds: string[] = [];
   const seen = new Set<string>();
   for (const s of slabs) {
     const k = slabKey(s.grader!, s.certNumber!);
@@ -456,6 +491,9 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
       // a render whose check found issues waits for staff (Approve / Redo) before the slab can enter packs
       const held = r.checkOk === false && !r.approvedAt;
       if (!s.videoReadyAt && !held) readyIds.push(s.id);
+      // Rejected render (Trevor Dec 9 2026: "these never need to make it to a pool"): the slab stops counting as
+      // ready, and a copy already in a pool comes back out to Drafts so staff can remove the listing.
+      if (held) rejectedIds.push(s.id);
       // a flagged render is never shown: the copy falls back to its photos until staff Approve (or the Redo lands)
       const u = held ? { still: null, stillBack: null, video: null, webm: null, alpha: null } : mediaUrls(r);
       // renderFront/renderBack are the tight stills (the slab cropped to its outline); the square poster stays the video's
@@ -486,7 +524,21 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     }
   }
   if (readyIds.length) await db.siteCopy.updateMany({ where: { id: { in: readyIds } }, data: { videoReadyAt: new Date() } });
-  return { queued, ready: readyIds.length, skipped };
+  let pulled = 0;
+  if (rejectedIds.length) {
+    await db.siteCopy.updateMany({ where: { id: { in: rejectedIds }, videoReadyAt: { not: null } }, data: { videoReadyAt: null } });
+    // staged for a restock but not yet published: unstage
+    await db.siteCopy.updateMany({ where: { id: { in: rejectedIds }, status: { in: ["DRAFT", "FOR_SALE"] }, restockId: { not: null } }, data: { restockId: null } });
+    const pooled = await db.siteCopy.findMany({ where: { id: { in: rejectedIds }, status: "POOLED", packId: { not: null }, ownerId: null, orderId: null }, select: { id: true } });
+    if (pooled.length) {
+      const { fixPooledCopy } = await import("../core/stock-desk.server");
+      for (const c of pooled) {
+        const ok = await fixPooledCopy(db, "auto:render-check", { copyId: c.id, action: "pull", reason: "Slab render rejected by the automatic check" }).then(() => true, () => false);
+        if (ok) pulled++;
+      }
+    }
+  }
+  return { queued, ready: readyIds.length, skipped, ...(rejectedIds.length ? { rejected: rejectedIds.length, pulled } : {}) };
 }
 
 let renderTimer: ReturnType<typeof setInterval> | null = null;
