@@ -227,7 +227,6 @@ async function create(opts = {}) {
   const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, frontUrl: opts.frontUrl, sideUrl: opts.sideUrl, res: opts.lite ? 512 : 1024 });
   const root = new Group(); root.add(box.cube); scene.add(root);
   const cam = new PerspectiveCamera(26, 1, .05, 60);
-  const halo = haloTex();
   const packs = [];
   let w = 2, h = 2, ppu = 100; // pixels per world unit at the box
   const v = new Vector3();
@@ -283,13 +282,13 @@ async function create(opts = {}) {
     packs.length = 0;
     list.forEach(it => {
       const g = new Group(), tc = new Color(it.color || CY).lerp(new Color(0xffffff), .12).multiplyScalar(1.35); // a touch brighter so blue/purple tiers glow as strongly as the rest
-      const glowM = new MeshBasicMaterial({ map: halo, color: tc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-      const gl = new Mesh(new PlaneGeometry(PACK_W * 3, PACK_H * 2.1), glowM); gl.position.z = -.03; g.add(gl);
+      // (The big soft bloom behind each pack is drawn by the 2D stage under this canvas: as an additive WebGL plane it
+      // sparkled with random coloured pixels in iPhone Safari, Dec 9 2026.)
       const auraM = new MeshBasicMaterial({ color: tc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
       const au = new Mesh(new PlaneGeometry(PACK_W, PACK_H), auraM); au.position.z = -.01; au.visible = false; g.add(au);
       const faceM = new MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, side: DoubleSide, alphaTest: .02 });
       const face = new Mesh(new PlaneGeometry(PACK_W, PACK_H), faceM); g.add(face);
-      const p = { g, face, glowM, auraM, au, setImg: null };
+      const p = { g, face, auraM, au, setImg: null, white: tc.r > .9 && tc.g > .9 && tc.b > .9 };
       p.setImg = im => {
         if (!im) { faceM.color = new Color(it.color || CY); return; }
         const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; t.anisotropy = maxAniso; faceM.map = t; faceM.color = new Color(0xffffff); faceM.needsUpdate = true;
@@ -364,7 +363,7 @@ async function create(opts = {}) {
       p.g.rotateY(Math.sin(tm * .9) * .1 * k); p.g.rotateZ(Math.sin(tm * 1.1 + 1) * .02 * k);
       p.g.scale.setScalar((.2 + k * .8) * fit);
       const pulse = .85 + .15 * Math.sin(tm * 2.4);
-      p.glowM.opacity = k * .95 * pulse; p.auraM.opacity = k * pulse;
+      p.pulse = pulse; p.auraM.opacity = k * pulse * (p.white ? .55 : 1); // white (Common) reads brighter, so a softer edge
     });
     renderer.render(scene, cam);
   }
@@ -378,7 +377,8 @@ async function create(opts = {}) {
       const sx = p.face.scale.x * PACK_W / 2, sy = p.face.scale.y * PACK_H / 2;
       v.set(-sx, -sy, 0).applyMatrix4(p.g.matrixWorld).project(cam); const x0 = (v.x + 1) / 2 * w, yb = (1 - v.y) / 2 * h;
       v.set(sx, -sy, 0).applyMatrix4(p.g.matrixWorld).project(cam); const x1 = (v.x + 1) / 2 * w, yb2 = (1 - v.y) / 2 * h;
-      return { x: (x0 + x1) / 2, y: Math.max(yb, yb2), w: Math.abs(x1 - x0), k: p.k || 0 };
+      v.set(0, sy, 0).applyMatrix4(p.g.matrixWorld).project(cam); const yt = (1 - v.y) / 2 * h;
+      return { x: (x0 + x1) / 2, y: Math.max(yb, yb2), top: yt, w: Math.abs(x1 - x0), k: p.k || 0, pulse: p.pulse || 1 };
     });
   }
   return { canvas, reflection: refl, setSize, render, project, setPacks, setPackImg, packInfo, dispose, get ppu() { return ppu; } };

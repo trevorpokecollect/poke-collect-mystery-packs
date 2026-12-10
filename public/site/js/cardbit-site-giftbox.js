@@ -608,6 +608,7 @@
         try {
           B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: mix(CYAN, glowTo, .3), reveal: S.reveal, time: T });
           if (B.reflection) g.drawImage(B.reflection, 0, 0, W, H);
+          if (B.packInfo) packBlooms(B.packInfo());
           if (top) B.canvas.style.transform = sk ? `translate(${ox.toFixed(1)}px,${oy.toFixed(1)}px)` : '';
           else g.drawImage(B.canvas, 0, 0, W, H);
         } catch (e) { console.error(e); B = null; failed = false; return fallback(); }
@@ -632,6 +633,21 @@
       raf = requestAnimationFrame(frame);
     }
     // the tier name under each pack, in its tier colour on a dark pill (Trevor, Dec 9 2026: not clear which tier they are)
+    // the soft tier-coloured bloom behind each pack (2D, under the 3D packs)
+    function packBlooms(info) {
+      g.save(); g.globalCompositeOperation = 'lighter';
+      info.forEach((p, i) => {
+        if (!p || p.k <= 0) return;
+        const t = items[i]?.tier; if (!t) return;
+        const col = tierColor(t), cy = (p.y + p.top) / 2, ph = Math.max(10, p.y - p.top), rx = Math.max(p.w * 1.25, ph * .62), ry = ph * .85;
+        const a = p.k * p.pulse * (t === 'Common' ? .4 : .7);
+        g.save(); g.translate(p.x, cy); g.scale(rx, ry);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+        gr.addColorStop(0, rgba(col, a)); gr.addColorStop(.45, rgba(col, a * .45)); gr.addColorStop(1, rgba(col, 0));
+        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore();
+      });
+      g.restore();
+    }
     function tierLabels(g, info) {
       const fs = Math.round(clamp(Math.min(W, H) * .034, 11, 17));
       g.save(); g.font = '800 ' + fs + 'px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
