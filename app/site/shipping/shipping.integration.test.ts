@@ -183,6 +183,68 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(await statusOf("c4")).toBe("VAULTED");
   });
 
+  it("Free Shipping Day: buyers only, one free ship request per customer, back on cancel, keeps other perks", async () => {
+    const hs = await import("../promos/holiday-ship.server");
+    const { clearEventCache } = await import("../engage/events.server");
+    for (const id of ["u1", "u2"]) {
+      await db.sitePlayEvent.deleteMany({ where: { customerId: id } });
+      await db.siteSubscriptionPayment.deleteMany({ where: { customerId: id } });
+      await db.siteTopup.deleteMany({ where: { customerId: id } });
+    }
+    await db.siteEvent.deleteMany({ where: { kind: "free_shipping" } });
+    const ev = await db.siteEvent.create({ data: { kind: "free_shipping", title: "Day 1: Free Shipping Day", multiplier: 1, series: "12days-test", startsAt: new Date("2026-11-25T06:00:00Z"), endsAt: new Date("2026-11-26T06:00:00Z"), createdBy: "test" } });
+    clearEventCache();
+    const holidayDeps: ShippingDeps = {
+      ...deps,
+      holidayShip: { available: (c, now) => hs.holidayShipFor(db, c, now, { fresh: true }), claim: hs.claimHolidayShip },
+      firstShip: { available: async () => ({ status: "ready", spentCents: 5000, needCents: 0 }), claim: async () => { throw new Error("first shipment must be kept"); } },
+      passShip: { available: async () => ({ kind: "monthly", tier: "pro", left: 1 }), claim: async () => { throw new Error("pass perk must be kept"); } },
+    };
+    const freeOnly: ShippingDeps = { ...holidayDeps, firstShip: undefined, passShip: undefined };
+    try {
+    // Free account (no Cardbits purchase): pays the normal fee.
+    balances.set("u2", 1000);
+    const free = await createShipment(freeOnly, base({ customerId: "u2", customerEmail: "free@example.com", copyIds: ["c36"], idempotencyKey: "hol-free" }));
+    expect(free.shipment).toMatchObject({ feeKind: "CARDBITS", feeBits: 600 });
+    expect(balances.get("u2")).toBe(400);
+    expect((await hs.holidayShipFor(db, { id: "u2", email: "free@example.com" }, new Date("2026-11-25T12:00:00Z")))?.state).toBe("locked");
+    // A gift card purchase doesn't unlock it.
+    await db.siteTopup.create({ data: { customerId: "u2", baseBits: 2000, bonusBits: 0, cents: 2000, status: "CREDITED", kind: "GIFT", billingState: "TX", billingZip: "75001" } });
+    expect((await hs.holidayShipFor(db, { id: "u2", email: "free@example.com" }, new Date("2026-11-25T12:00:00Z")))?.state).toBe("locked");
+
+    // Buyer: first ship request free, no other perk used; the second pays.
+    await db.siteTopup.create({ data: { customerId: "u1", baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", kind: "CARDBITS", billingState: "TX", billingZip: "75001" } });
+    const a = await createShipment(freeOnly, base({ idempotencyKey: "hol-1" }));
+    expect(a.shipment).toMatchObject({ feeKind: "FREE", feeBits: 0 });
+    expect(balances.get("u1")).toBe(1000);
+    expect((await hs.holidayShipFor(db, { id: "u1", email: "ash@example.com" }, new Date("2026-11-25T12:00:00Z")))?.state).toBe("used");
+    const b = await createShipment(freeOnly, base({ idempotencyKey: "hol-2", copyIds: ["c3"] }));
+    expect(b.shipment).toMatchObject({ feeKind: "CARDBITS", feeBits: 600 });
+    // Cancel the free one: it comes back, and it is used before (so it keeps) the first/Pass free shipments.
+    await cancelShipment(deps, a.shipment.id, "customer:u1", "test");
+    const c = await createShipment(holidayDeps, base({ idempotencyKey: "hol-3", copyIds: ["c4"] }));
+    expect(c.shipment).toMatchObject({ feeKind: "FREE", feeBits: 0 });
+    // Two at once: only one ships free.
+    balances.set("u1", 5000);
+    await cancelShipment(deps, c.shipment.id, "customer:u1", "test");
+    const both = await Promise.allSettled([
+      createShipment(freeOnly, base({ idempotencyKey: "hol-r1", copyIds: ["c5"] })),
+      createShipment(freeOnly, base({ idempotencyKey: "hol-r2", copyIds: ["c6"] })),
+    ]);
+    const kinds = both.map((r) => (r.status === "fulfilled" ? r.value.shipment.feeKind : (r.reason as { code?: string }).code));
+    expect(kinds.filter((k) => k === "FREE")).toHaveLength(1);
+    expect(kinds.every((k) => k === "FREE" || k === "CARDBITS" || k === "HOLIDAY_SHIP_USED")).toBe(true);
+    // Outside the event: normal fee for everyone.
+    const later: ShippingDeps = { ...freeOnly, now: () => new Date("2026-11-27T12:00:00Z") };
+    expect((await hs.holidayShipFor(db, { id: "u1", email: "ash@example.com" }, new Date("2026-11-27T12:00:00Z")))).toBeNull();
+    const d = await createShipment(later, base({ idempotencyKey: "hol-4", copyIds: ["c7"] }));
+    expect(d.shipment.feeKind).toBe("CARDBITS");
+  } finally {
+    await db.siteEvent.delete({ where: { id: ev.id } });
+    clearEventCache();
+  }
+  });
+
   it("Free First Shipment: unlocks at $25 spent, one per account, never used on an already-free shipment, back on cancel", async () => {
     const fs = await import("../promos/first-ship.server");
     await db.sitePlayEvent.deleteMany({ where: { customerId: "u1" } });

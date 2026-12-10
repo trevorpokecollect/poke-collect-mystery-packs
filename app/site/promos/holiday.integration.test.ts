@@ -133,6 +133,23 @@ describe.skipIf(!url)("holiday events", () => {
     expect((await adventView(db, b, at("2026-12-25T15:00:00Z"))).cardQualified).toBe(true);
   });
 
+  it("Door 25 card needs a Cardbits purchase online (Dec 10 2026): 10 doors alone pay the fallback; gift cards don't count", async () => {
+    await db.siteTopup.deleteMany({ where: { customerId: a } });
+    await db.siteSubscriptionPayment.deleteMany({ where: { customerId: a } });
+    for (let d = 7; d <= 16; d++) await db.siteAdventClaim.create({ data: { event: "advent-2026", customerId: a, door: d, day: `2026-12-${String(d).padStart(2, "0")}`, ipKey: "t" } });
+    const v = await adventView(db, a, at("2026-12-25T15:00:00Z"));
+    expect(v).toMatchObject({ opened: 10, cardQualified: false, cardNeedsPurchase: true });
+    await db.siteTopup.create({ data: { customerId: a, baseBits: 2000, bonusBits: 0, cents: 2000, status: "CREDITED", kind: "GIFT", billingState: "TX", billingZip: "75001" } });
+    expect((await adventView(db, a, at("2026-12-25T15:00:00Z"))).cardNeedsPurchase).toBe(true);
+    const c = await db.siteCustomer.findUniqueOrThrow({ where: { id: a } });
+    const r = await openAdventDoor(db, c, 25, { now: at("2026-12-25T15:00:00Z") });
+    expect(r.claim).toMatchObject({ bits: LEVELS.standard.card.fallbackBits, copyId: null });
+    // With a credited Cardbits top-up, 10 doors qualify.
+    await db.siteTopup.create({ data: { customerId: a, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", kind: "CARDBITS", billingState: "TX", billingZip: "75001" } });
+    expect((await adventView(db, a, at("2026-12-25T15:00:00Z")))).toMatchObject({ cardQualified: true, cardNeedsPurchase: false });
+    await db.siteTopup.deleteMany({ where: { customerId: a } });
+  });
+
   it("12 Days: bits back is capped per customer, reversal takes it back, mega entries post", async () => {
     await loadTwelveDays(db, "test");
     await expect(loadTwelveDays(db, "test")).rejects.toThrow(/already loaded/);

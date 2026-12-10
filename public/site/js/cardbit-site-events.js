@@ -22,7 +22,7 @@
     switch (e.kind) {
       case 'double_xp': return (n === 2 ? '2×' : n + '×') + ' XP' + on;
       case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + on;
-      case 'free_shipping': return 'Every Ship Request Ships Free';
+      case 'free_shipping': return 'One Free Ship Request for Collectors Who’ve Bought Cardbits';
       case 'spark_shop_off': return n + '% Off Everything in the Spark Shop';
       case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';

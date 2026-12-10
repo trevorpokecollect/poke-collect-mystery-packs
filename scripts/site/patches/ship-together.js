@@ -14,11 +14,13 @@
     const freeShip = (n, v) => n >= FREE_CARDS || v >= FREE_VALUE;
     // Pack Pass: free shipments each month, Pro 1 and Ultimate 2 (server re-checks).
     const passShip = () => get().account?.passFreeShip || null;
-    const passShipNote = () => { const p = passShip(); if (!p) return ''; if (p.tier === 'holiday') return 'Free Shipping Day: Every Shipment Ships Free Today'; const n = Number(p.left) || 1; return 'Free With Pack Pass '+(p.tier === 'ultimate' ? 'Ultimate' : 'Pro')+' ('+n+' Free Shipment'+(n === 1 ? '' : 's')+' Left This Month)'; };
+    const passShipNote = () => { const p = passShip(); if (!p) return ''; if (p.tier === 'holiday') return 'Free Shipping Day: This Ship Request Ships Free (1 Per Collector)'; const n = Number(p.left) || 1; return 'Free With Pack Pass '+(p.tier === 'ultimate' ? 'Ultimate' : 'Pro')+' ('+n+' Free Shipment'+(n === 1 ? '' : 's')+' Left This Month)'; };
     // Free First Shipment once $25 is spent on Cardbits or Pack Pass (one per account; server re-checks).
     const firstShip = () => get().account?.firstShipFree || null;
     const firstReady = () => firstShip()?.status === 'ready';
     const holidayShip = () => passShip()?.tier === 'holiday';
+    // Free Shipping Day is for accounts that bought Cardbits, one free ship request each (Dec 10 2026; server re-checks).
+    const holidayNote = () => { const h = get().account?.holidayShip?.state; return h === 'locked' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' Free Shipping Day Is for Collectors Who’ve Bought Cardbits. Top Up Today to Ship Free.</p>' : h === 'used' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' You’ve Used Your Free Shipping Day Shipment.</p>' : ''; };
     const usd = c => '$' + (Math.ceil(Number(c) || 0) / 100).toFixed(2).replace(/\.00$/, '');
     const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
     const fee = (n, v) => freeShip(n, v) || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
@@ -36,7 +38,7 @@
       return '<div class="ct-free'+(free ? ' is-free' : '')+'"><p class="ct-free-head">'+(free ? icon('check',16)+'Free Shipping Unlocked' : 'Free Shipping at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value')+'</p>'+
         bar('cards', 'Cards', n, FREE_CARDS, Math.min(n, FREE_CARDS)+' of '+FREE_CARDS)+
         bar('value', 'Card Value', v, FREE_VALUE, (v >= FREE_VALUE ? FREE_VALUE : v).toLocaleString('en-US')+' of '+FREE_VALUE.toLocaleString('en-US'))+
-        (free ? '' : '<p class="cb-micro">Fill Either Bar to Ship Free.</p>'+firstShipProgress())+'</div>';
+        (free ? '' : '<p class="cb-micro">Fill Either Bar to Ship Free.</p>'+holidayNote()+firstShipProgress())+'</div>';
     }
     const bits = n => Number(n).toLocaleString('en-US') + ' Cardbits';
     function addressProblems() {

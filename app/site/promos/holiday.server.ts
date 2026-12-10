@@ -5,6 +5,10 @@
 //    Catch-Up Door (Dec 7-13). A door you don't open on its day locks. The Dec 25 door holds one card from the
 //    "holiday-advent" prize pool for collectors who opened at least ADVENT_CARD_MIN_DOORS doors (or sent a mail-in
 //    postcard); which card is random, so Official Rules section E covers it, with a total prize cap.
+//    Trevor, Dec 10 2026: "the free cards need to only go to people who have purchased cardbits". Online, the card
+//    also needs a Cardbits purchase (hasFirstPurchase: credited top-up, not a gift card, or a paid Pack Pass month) by
+//    the time Door 25 is opened; otherwise the door pays the fallback Bonus Cardbits. The free mail-in postcard still
+//    qualifies on its own (Official Rules E3), so the card never requires a purchase.
 // 6. Christmas Eve Mega Giveaway (entries Dec 7 - Dec 24 8 PM CT, drawing Dec 24 8 PM CT). One drawing on the same
 //    engine as the Daily Giveaway (committed seed, snapshot hash, staff never win) under its own shop key, with
 //    several winners. Entries: Advent doors, paid top-ups (1 per 100 paid Cardbits, never bonus), 12 Days deals and
@@ -35,6 +39,7 @@ import { drawWinners, newSeed, snapshotHash } from "../../giveaway/draw";
 import { giveawayRegionOk, paidEntries } from "../../giveaway/rules";
 import { liveEvent } from "../engage/events.server";
 import { addNotice } from "../engage/notices.server";
+import { hasFirstPurchase } from "./promos.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -210,6 +215,7 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
   const catchState: DoorState = byDoor.has(CATCH_UP_DOOR) ? "opened" : catchUp && s.advent ? "open" : dNum > CATCH_UP_LAST_DAY ? "missed" : "locked";
   const counted = claims.filter((c) => c.door !== 25).length;
   const mailIn = customerId ? await db.cardbitMailIn.count({ where: { shop: SITE_REWARDS_SHOP, promo: "advent", customerId, status: "accepted" } }) : 0;
+  const bought = customerId ? await hasFirstPurchase(db, customerId) : false;
   return {
     on: s.advent,
     level: s.level,
@@ -218,7 +224,9 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
     doors,
     opened: counted,
     cardMinDoors: ADVENT_CARD_MIN_DOORS,
-    cardQualified: counted >= ADVENT_CARD_MIN_DOORS || mailIn > 0,
+    cardQualified: (counted >= ADVENT_CARD_MIN_DOORS && bought) || mailIn > 0,
+    // 10+ doors but no Cardbits purchase yet (and no mail-in postcard): the card waits for a purchase.
+    cardNeedsPurchase: counted >= ADVENT_CARD_MIN_DOORS && !bought && mailIn === 0,
     max: adventMax(s.level),
     card: { minBits: LEVELS[s.level].card.minBits, maxBits: LEVELS[s.level].card.maxBits },
   };
@@ -227,7 +235,7 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
 /** Plain words for a door's reward, for the bell ("75 Bonus Cardbits + 100 Sparks + 10 Mega Giveaway entries"). */
 export function doorRewardText(r: DoorReward) {
   const n = (x: number) => x.toLocaleString("en-US");
-  if (r.card) return "A real Pokémon card if you opened 10+ doors (otherwise 50 Bonus Cardbits)";
+  if (r.card) return "A real Pokémon card if you opened 10+ doors and have bought Cardbits (otherwise 50 Bonus Cardbits)";
   return [r.bits && `${n(r.bits)} Bonus Cardbits`, r.sparks && `${n(r.sparks)} Sparks`, r.xp && `${n(r.xp)} XP`, r.entries && `${n(r.entries)} Mega Giveaway entries`].filter(Boolean).join(" + ");
 }
 
@@ -334,7 +342,8 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
         const doors = await tx.siteAdventClaim.count({ where: { event: ADVENT_EVENT, customerId, door: { not: 25 } } });
         const mailIn = await tx.cardbitMailIn.count({ where: { shop: SITE_REWARDS_SHOP, promo: "advent", customerId, status: "accepted" } });
         // Staff can test the door but never win a prize card (Official Rules A3).
-        if ((doors >= ADVENT_CARD_MIN_DOORS || mailIn > 0) && !promoIneligibleEmail(customer.email)) {
+        const bought = doors >= ADVENT_CARD_MIN_DOORS && mailIn === 0 ? await hasFirstPurchase(tx, customerId) : false;
+        if (((doors >= ADVENT_CARD_MIN_DOORS && bought) || mailIn > 0) && !promoIneligibleEmail(customer.email)) {
           const won = await drawAdventCard(tx, s.level, customerId, claim.id);
           if (won) ({ copyId, valueBits } = won);
         }

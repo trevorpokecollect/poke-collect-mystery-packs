@@ -7,6 +7,7 @@ import { NO_HOLD, holdBlocker, type ShipHold } from "./hold.server";
 import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
 import type { FreeShip } from "../play/pass-perks.server";
 import type { FirstShip } from "../promos/first-ship.server";
+import type { HolidayShip } from "../promos/holiday-ship.server";
 import { assertAllowedRegion, US_STATES, zipStateMismatch, type GeoLookup } from "../region.server";
 import {
   cardsUntilFree,
@@ -53,6 +54,7 @@ export class ShippingError extends Error {
       | "BAD_PACKAGE"
       | "PASS_SHIP_USED"
       | "FIRST_SHIP_USED"
+      | "HOLIDAY_SHIP_USED"
       | "ON_HOLD",
     public details: string[] = [],
   ) {
@@ -82,6 +84,11 @@ export type ShippingDeps = {
   firstShip?: {
     available(customerId: string): Promise<FirstShip>;
     claim(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now: Date): Promise<boolean>;
+  };
+  /** Free Shipping Day (promos/holiday-ship.server.ts): buyers only, one per customer per event. Left out, the event frees every ship request. */
+  holidayShip?: {
+    available(customer: { id: string; email: string; staff: boolean }, now: Date): Promise<HolidayShip>;
+    claim(tx: Prisma.TransactionClient, customer: { id: string; email: string; staff: boolean }, eventId: string, shipmentId: string, now: Date): Promise<boolean>;
   };
   /** Targeted shipping hold (hold.server.ts). Left out, shipments are never held. */
   hold?: (input: { customerId: string; valueBits: number; staff: boolean }, now: Date) => Promise<ShipHold>;
@@ -190,8 +197,17 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   // the other free-shipping perks so none of them is used up.
   if (fee.kind !== "FREE" && (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } }))) fee = { kind: "FREE", bits: 0, cents: 0 };
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
-  // 12 Days of Cardbit "Free Shipping Day": every ship request ships free, and no Pack Pass free shipment is used.
-  if (fee.kind !== "FREE" && (await liveEvent(db, "free_shipping", deps.now?.() ?? new Date(), { fresh: true }))) fee = { kind: "FREE", bits: 0, cents: 0 };
+  // 12 Days of Cardbit "Free Shipping Day" (Trevor, Dec 10 2026): one free ship request per customer, only for accounts
+  // that bought Cardbits (promos/holiday-ship.server.ts); no Pack Pass or first free shipment is used. Without the
+  // dep wired (tests), the event applies to every ship request as before.
+  let holidayShip: { eventId: string } | null = null;
+  if (fee.kind !== "FREE") {
+    const at = deps.now?.() ?? new Date();
+    if (deps.holidayShip) {
+      const h = await deps.holidayShip.available({ id: input.customerId, email: input.customerEmail, staff: !!input.staffTest }, at);
+      if (h?.state === "ready") { holidayShip = { eventId: h.eventId }; fee = { kind: "FREE", bits: 0, cents: 0 }; }
+    } else if (await liveEvent(db, "free_shipping", at, { fresh: true })) fee = { kind: "FREE", bits: 0, cents: 0 };
+  }
   // Free First Shipment ($25 spent): used before a Pack Pass monthly free shipment, so members keep theirs.
   const firstShip = fee.kind !== "FREE" && deps.firstShip ? (await deps.firstShip.available(input.customerId))?.status === "ready" : false;
   if (firstShip) fee = { kind: "FREE", bits: 0, cents: 0 };
@@ -284,6 +300,8 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
         })),
       });
       let paymentRef = created.paymentRef;
+      if (holidayShip && !(await deps.holidayShip!.claim(tx, { id: input.customerId, email: input.customerEmail, staff: !!input.staffTest }, holidayShip.eventId, created.id, now)))
+        throw new ShippingError("Your Free Shipping Day shipment was just used. Review the shipping fee and try again.", "HOLIDAY_SHIP_USED");
       if (firstShip && !(await deps.firstShip!.claim(tx, input.customerId, created.id, now)))
         throw new ShippingError("Your free first shipment was just used. Review the shipping fee and try again.", "FIRST_SHIP_USED");
       if (passPerk && !(await deps.passShip!.claim(tx, input.customerId, created.id, passPerk, now)))
@@ -305,7 +323,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
           fromStatus: null,
           toStatus: "PAID",
           actor: `customer:${input.customerId}`,
-          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(firstShip ? { firstShipFree: true } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
+          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(firstShip ? { firstShipFree: true } : {}), ...(holidayShip ? { holidayFreeShip: holidayShip.eventId } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
         },
       });
       return tx.siteShipment.update({

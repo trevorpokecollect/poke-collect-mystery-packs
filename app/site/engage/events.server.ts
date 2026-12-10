@@ -9,7 +9,8 @@
 //
 // 12 Days of Cardbit (Trevor, Dec 4 2026): one deal a day Dec 14-25, stored as SiteEvent rows with series "12days-2026".
 // Deal kinds beyond Double XP / Double Sparks (each checked on the server where it applies):
-// - free_shipping: every ship request ships free (app/site/shipping/service.server.ts). No Pack Pass free shipment used.
+// - free_shipping: one free ship request per customer, only for accounts that bought Cardbits (Trevor, Dec 10 2026;
+//   app/site/promos/holiday-ship.server.ts). No Pack Pass free shipment used.
 // - spark_shop_off: multiplier = % off Spark Shop prices (app/site/rewards/spark-shop.server.ts), max 50.
 // - bits_back: multiplier = % of a paid pack's price back as Bonus Cardbits (ledger BONUS, ref promo:12days), up to
 //   capBits per customer per deal; packId limits it to one pack. Max 10%.
@@ -205,7 +206,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
   switch (e.kind) {
     case "double_xp": return `${n === 2 ? "2×" : n + "×"} XP${on}`;
     case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${on}`;
-    case "free_shipping": return "Every Ship Request Ships Free";
+    case "free_shipping": return "One Free Ship Request for Collectors Who've Bought Cardbits";
     case "spark_shop_off": return `${n}% Off Everything in the Spark Shop`;
     case "bits_back": return `${n}% Back in Bonus Cardbits${on} (Up to ${(e.capBits ?? 0).toLocaleString("en-US")})`;
     case "mega_entries": return `+${n} Mega Giveaway Entries for Each Paid Pack`;

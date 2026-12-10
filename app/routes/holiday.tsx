@@ -502,13 +502,13 @@ async function render(request: Request, err?: string, status = 200) {
 
   const need = Math.max(0, ADVENT_CARD_MIN_DOORS - advent.opened);
   const prog = customer
-    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><div><div class="row"><b>${advent.opened} ${advent.opened === 1 ? "Door" : "Doors"} Opened</b><span>${advent.cardQualified ? "Christmas Day Card Unlocked!" : `${need} More for a Real Card`}</span></div><div class="bar" role="progressbar" aria-label="Doors toward the Christmas Day card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.max(3, Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100))}%"></i></div></div>
+    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><div><div class="row"><b>${advent.opened} ${advent.opened === 1 ? "Door" : "Doors"} Opened</b><span>${advent.cardQualified ? "Christmas Day Card Unlocked!" : advent.cardNeedsPurchase ? `<button type="button" data-cb-buy-cardbits style="all:unset;cursor:pointer;text-decoration:underline">Buy Cardbits to Unlock Your Card</button>` : `${need} More for a Real Card`}</span></div><div class="bar" role="progressbar" aria-label="Doors toward the Christmas Day card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.max(3, Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100))}%"></i></div></div>
        ${mega.on ? `<a class="ents" href="#mega" style="text-decoration:none;color:inherit">${ico("ticket")}<div><b>${num(fromDoors)}</b><small>Mega Entries From Doors</small></div></a>` : ""}</div>`
     : "";
   const how = `<ol class="hd-how" aria-label="How the Advent Calendar works">
     <li>${ico("gift", "", 128)}<div><b>Open a Door Every Day</b><span>Each door has Cardbits, Sparks or XP.</span></div></li>
     ${mega.on ? `<li class="ent">${ico("ticket", "", 128)}<div><b>Every Door = +${perDoor} Entries</b><span>Into the Christmas Eve Mega Giveaway for ${num(mega.prizes[0] ?? 0)} Cardbits.</span></div></li>` : ""}
-    <li>${ico("card", "", 128)}<div><b>Open ${ADVENT_CARD_MIN_DOORS}, Get a Real Card</b><span>Latch leaves a card in your Vault on Christmas Day.</span></div></li>
+    <li>${ico("card", "", 128)}<div><b>Open ${ADVENT_CARD_MIN_DOORS}, Get a Real Card</b><span>For collectors who've bought Cardbits. Latch leaves it in your Vault on Christmas Day.</span></div></li>
   </ol>`;
   const adventSec = `<section class="hd-sec" id="advent" aria-labelledby="hd-advent">
     <h2 id="hd-advent">${ico("gift")} Holiday Advent Calendar</h2>
@@ -600,7 +600,7 @@ async function render(request: Request, err?: string, status = 200) {
       <details class="hd-fine"><summary>Rules &amp; Fine Print</summary><ul>
         <li>For signed-in collectors 18+ in the US. One account per person. Each door allows 3 accounts per internet connection.</li>
         <li>Doors open at 12:00 AM Central and lock at 11:59 PM. A missed door can't be reopened. The Bonus Door can be opened on any one day Dec 7–13.</li>
-        <li>Door rewards are fixed. The Door 25 card is picked at random from the Advent card pool. If the pool is empty, or you opened fewer than ${ADVENT_CARD_MIN_DOORS} doors, you get Bonus Cardbits instead. There's a free mail-in alternative.</li>
+        <li>Door rewards are fixed. The Door 25 card is for collectors who opened ${ADVENT_CARD_MIN_DOORS}+ doors and have bought Cardbits (a top-up or a paid Pack Pass month) by Christmas Day, and is picked at random from the Advent card pool. If the pool is empty, or you don't qualify, you get 50 Bonus Cardbits instead. A free mail-in postcard also qualifies, no purchase needed.</li>
         <li>Free Mega Giveaway entry by mail: ${MEGA_MAIL_IN_ENTRIES} entry per postcard marked "Mega Giveaway", one per person per day, received Dec 7–22. A postcard also joins you to the drawing. See the <a href="/official-rules#mega">Official Rules</a>.</li>
         <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Cool-off and self-exclusion pause doors. Staff can't win.</li>
         ${mega.commitment ? `<li>Mega drawing commitment (SHA-256 of the secret seed, shown before the drawing): <span class="hd-hash">${esc(mega.commitment)}</span></li>` : ""}

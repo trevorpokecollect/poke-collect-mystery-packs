@@ -1,6 +1,7 @@
 // Wiring for the site's shipping service. The lead registers the SiteCopy store and the wallet
 // fee payer once at startup with registerSiteShipping(); routes call siteShippingDeps().
 
+import { claimHolidayShip, holidayShipFor } from "../promos/holiday-ship.server";
 import prisma from "../../db.server";
 import { defaultGeoLookup } from "../region.server";
 import { claimFreeShip, passFreeShip } from "../play/pass-perks.server";
@@ -65,6 +66,8 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
       },
       claim: async (tx, customerId, shipmentId, now) => (await claimFirstShip(tx, customerId, shipmentId, now)) || claimMilestoneShip(tx, customerId, shipmentId, now),
     },
+    // Free Shipping Day (Dec 10 2026): buyers only, one free ship request per customer per event.
+    holidayShip: { available: (customer, now) => holidayShipFor(prisma, customer, now, { fresh: true }), claim: claimHolidayShip },
     hold: (input, now) => shipHoldFor(prisma, input, now),
   };
 }
