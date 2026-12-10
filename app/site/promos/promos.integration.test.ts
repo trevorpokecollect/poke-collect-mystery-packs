@@ -72,19 +72,31 @@ describe.skipIf(!url)("site promos", () => {
     expect(view).toMatchObject({ email: { status: "subscribed" }, sms: { status: null } });
   });
 
-  it("pays the 300 for texts on consent (Dec 3 2026), once, one account per number", async () => {
-    expect((await requestSms(db, a, "256-555-0123", true)).credited).toBe(300);
-    expect(await balanceOf(db, a.id)).toBe(300);
-    expect((await welcomeView(db, a)).sms).toMatchObject({ status: "pending", last4: "0123", awardedAt: expect.any(String) });
+  it("pays the 300 for texts once the number is confirmed (Dec 10 2026), once, one account per number", async () => {
+    expect(await requestSms(db, a, "256-555-0123", true)).toMatchObject({ credited: 0, confirmToEarn: 300 });
+    expect(await balanceOf(db, a.id)).toBe(0);
+    expect((await welcomeView(db, a)).sms).toMatchObject({ status: "pending", last4: "0123", awardedAt: null, confirmToEarn: true });
     expect((await requestSms(db, a, "2565550123", true)).credited).toBe(0); // asking again pays nothing
     await expect(requestSms(db, b, "2565550123", true)).rejects.toThrow(/Another Cardbit Account/);
+    expect((await confirmSms(db, a.id, "+12565550199")).credited).toBe(0); // wrong number
+    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(300); // replied Y
+    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(0); // only once
+    expect(await balanceOf(db, a.id)).toBe(300);
     await expect(requestSms(db, a, "2565550177", true)).rejects.toThrow(/Already Has a Text Alerts Number/);
     await leave(db, a, "sms");
     expect((await requestSms(db, a, "2565550123", true)).credited).toBe(0); // rejoining pays nothing
-    expect((await confirmSms(db, a.id, "+12565550199")).credited).toBe(0); // wrong number
-    expect((await confirmSms(db, a.id, "+12565550123")).credited).toBe(0); // already paid on consent
-    expect(await balanceOf(db, a.id)).toBe(300);
-    expect((await welcomeView(db, a)).sms).toMatchObject({ status: "subscribed" });
+    expect((await welcomeView(db, a)).sms).toMatchObject({ awardedAt: expect.any(String), confirmToEarn: false });
+  });
+
+  it("SITE_SMS_PAY_ON=consent pays the 300 when the number is entered (Dec 3 2026 rule)", async () => {
+    process.env.SITE_SMS_PAY_ON = "consent";
+    try {
+      expect((await requestSms(db, a, "256-555-0124", true)).credited).toBe(300);
+      expect((await confirmSms(db, a.id, "+12565550124")).credited).toBe(0); // already paid on consent
+      expect(await balanceOf(db, a.id)).toBe(300);
+    } finally {
+      delete process.env.SITE_SMS_PAY_ON;
+    }
   });
 
   it("online giveaway entry needs email news AND text alerts (Dec 6 2026); an opt-out ends it", async () => {

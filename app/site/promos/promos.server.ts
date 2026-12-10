@@ -63,6 +63,14 @@ async function welcomeLocked(db: PrismaClient | Tx, customerId: string) {
  * that credits a top-up, after settleFounding. Same ledger keys as joinEmail/requestSms, so it never pays twice, and
  * a Founding Collector whose founding bonus for that channel is paid gets nothing more (1,000 total).
  */
+/**
+ * Text signup reward timing (Trevor, Dec 10 2026): paid once the number is confirmed (the customer replied Y to
+ * Klaviyo's confirmation text). SITE_SMS_PAY_ON=consent restores the Dec 3 rule (paid when the number is entered).
+ */
+export const smsPaysOnConfirm = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SMS_PAY_ON !== "consent";
+const smsEarned = (m: { smsPhone: string | null; smsRequestedAt: Date | null; smsConfirmedAt: Date | null } | null) =>
+  !!(m?.smsPhone && m.smsRequestedAt && (!smsPaysOnConfirm() || m.smsConfirmedAt));
+
 export async function settleWelcome(tx: Tx, customerId: string, ref: string) {
   if (!welcomeOn()) return { credited: 0 };
   const customer = await tx.siteCustomer.findUnique({ where: { id: customerId }, select: { closedAt: true, frozenAt: true, signupMethod: true } });
@@ -71,7 +79,7 @@ export async function settleWelcome(tx: Tx, customerId: string, ref: string) {
   if (!m) return { credited: 0 };
   let credited = 0;
   for (const channel of ["email", "sms"] as const) {
-    const consented = channel === "email" ? !!m.emailOptInAt : !!(m.smsPhone && m.smsRequestedAt);
+    const consented = channel === "email" ? !!m.emailOptInAt : smsEarned(m);
     if (!consented) continue;
     const founding = await tx.siteLedger.findFirst({ where: { customerId, idempotencyKey: { startsWith: channel === "email" ? "founding:email:" : "founding:sms-phone:" } } });
     if (founding) continue;
@@ -130,7 +138,7 @@ export async function welcomeView(db: PrismaClient, customer: SiteCustomer | nul
   const smsPending = !!m?.smsRequestedAt && !smsOn && (!m.smsOptOutAt || m.smsOptOutAt < m.smsRequestedAt);
   const locked = await welcomeLocked(db, customer.id);
   // What the first top-up will add: consented channels not paid yet (Signup Lock, Dec 6 2026).
-  const pending = locked ? (m?.emailOptInAt && !awarded("email") ? WELCOME.email : 0) + (m?.smsPhone && m.smsRequestedAt && !awarded("sms") ? WELCOME.sms : 0) : 0;
+  const pending = locked ? (m?.emailOptInAt && !awarded("email") ? WELCOME.email : 0) + (smsEarned(m) && !awarded("sms") ? WELCOME.sms : 0) : 0;
   return {
     enabled: true,
     signedIn: true,
@@ -145,6 +153,8 @@ export async function welcomeView(db: PrismaClient, customer: SiteCustomer | nul
       status: smsOn ? "subscribed" : smsPending ? "pending" : m?.smsOptOutAt ? "unsubscribed" : null,
       last4: m?.smsPhone ? m.smsPhone.slice(-4) : null,
       awardedAt: awarded("sms"),
+      // The 300 waits for the customer's "Y" reply to the confirmation text (Dec 10 2026).
+      confirmToEarn: smsPaysOnConfirm() && !m?.smsConfirmedAt && !awarded("sms"),
     },
   };
 }
@@ -172,7 +182,7 @@ export async function joinEmail(db: PrismaClient, customer: SiteCustomer, consen
   });
 }
 
-/** Request text alerts. Credits 300 Cardbits the first time (Trevor, Dec 3 2026: pay on consent until texting is live). */
+/** Request text alerts. Saves the number; the 300 is paid when it is confirmed (Dec 10 2026), or on consent with SITE_SMS_PAY_ON=consent. */
 export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone: unknown, consent: unknown, ctx: Ctx = {}) {
   if (consent !== true) throw new PromoError("Check the Box to Agree to Cardbit Text Alerts.", 400);
   const number = usPhone(phone);
@@ -195,6 +205,8 @@ export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone
       // A Founding Collector whose 600 text bonus is already paid gets no extra 300 (1,000 total, not 1,300).
       if (await tx.siteLedger.findFirst({ where: { customerId: customer.id, idempotencyKey: { startsWith: "founding:sms-phone:" } } }))
         return { pending: true, credited: 0 };
+      // Paid by confirmSms once the customer replies Y (Dec 10 2026), unless SITE_SMS_PAY_ON=consent.
+      if (smsPaysOnConfirm()) return { pending: true, credited: 0, confirmToEarn: WELCOME.sms };
       if (await welcomeLocked(tx, customer.id)) return { pending: true, credited: 0, locked: WELCOME.sms };
       const { replay } = await applyLedger(tx, {
         customerId: customer.id, delta: WELCOME.sms, kind: "BONUS",

@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { balanceOf } from "../core/ledger.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
-import { joinEmail, requestSms, welcomeView } from "./promos.server";
+import { confirmSms, joinEmail, requestSms, welcomeView } from "./promos.server";
 import { signupLockedBits } from "./signup-lock.server";
 import { lockedBits, lockedResponse, releaseLocked, splitOffer, unlocked } from "./unlock.server";
 
@@ -55,7 +55,8 @@ describe.skipIf(!url)("top-up locks", () => {
   it("signup rewards are recorded but paid with the first top-up, stacking with +20%", async () => {
     const customer = (await db.siteCustomer.findUnique({ where: { id: c.id } }))!;
     expect(await joinEmail(db, customer, true)).toEqual({ credited: 0, locked: 200 });
-    expect(await requestSms(db, customer, "2565550188", true)).toMatchObject({ credited: 0, locked: 300 });
+    expect(await requestSms(db, customer, "2565550188", true)).toMatchObject({ credited: 0, confirmToEarn: 300 });
+    expect(await confirmSms(db, c.id, "+12565550188")).toMatchObject({ credited: 0, locked: 300 }); // replied Y
     expect(await balanceOf(db, c.id)).toBe(0);
     expect((await welcomeView(db, customer)).lock).toEqual({ pending: 500 });
     expect(await signupLockedBits(db, c)).toBe(500);
@@ -100,6 +101,7 @@ describe.skipIf(!url)("top-up locks", () => {
     const customer = (await db.siteCustomer.findUnique({ where: { id: c.id } }))!;
     await joinEmail(db, customer, true);
     await requestSms(db, customer, "2565550189", true);
+    await confirmSms(db, c.id, "+12565550189");
     await db.siteLockedBits.create({ data: { customerId: c.id, bits: 40, source: "buyback", ref: "copy9", idempotencyKey: "sb:9" } });
     const t = await topup(1000);
     await settle(t, "pay_lock5");
