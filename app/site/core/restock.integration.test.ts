@@ -176,6 +176,9 @@ describe("pool rules and auto tiers", () => {
     expect(capBreak(pack, { ...mix, Japanese: 2 }, 4)).toBeNull();
     expect(capBreak(pack, { ...mix, Japanese: 16 }, 50)).toMatch(/Japanese cards would be more than 30%/);
     expect(capBreak(pack, { ...mix, Japanese: 15 }, 50)).toBeNull();
+    // a pool already over its Japanese cap still takes English (it lowers the share), never more Japanese
+    expect(capBreak(pack, { ...mix, Japanese: 20 }, 50, en)).toBeNull();
+    expect(capBreak(pack, { ...mix, Japanese: 20 }, 50, jp)).toMatch(/Japanese/);
   });
 });
 

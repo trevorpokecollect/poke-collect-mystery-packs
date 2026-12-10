@@ -225,9 +225,13 @@ export const addType = (m: Mix, c: Pick<SiteCopy, "language" | "era" | "setName"
  */
 export const CAP_MIN_POOL = 50;
 /** Which mix cap (max % of the pool per type) a pool of `total` cards with counts `m` would break. */
-export function capBreak(pack: RulePack, m: Mix, total: number) {
+/** With `added` (the card being added), only the caps on that card's own types are checked: a card of another type
+ * lowers a capped type's share, so it is never blocked (Dec 10 2026: a pool already over its Japanese cap refused English). */
+export function capBreak(pack: RulePack, m: Mix, total: number, added?: Pick<SiteCopy, "language" | "era" | "setName">) {
   if (!total || total < CAP_MIN_POOL) return null;
+  const own = added ? new Set(typesOf(added)) : null;
   for (const [t, max] of Object.entries(caps(pack))) {
+    if (own && !own.has(t)) continue;
     if ((m[t] ?? 0) > 1 && ((m[t] ?? 0) / total) * 100 > max) return `${t} cards would be more than ${max}% of this pool.`;
   }
   return null;
@@ -402,7 +406,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
           }
           if (mix) {
             const next = addType(mix, c);
-            const cap = capBreak(pack, next, mixTotal + 1);
+            const cap = capBreak(pack, next, mixTotal + 1, c);
             if (cap) {
               blocked.push({ id, reason: cap });
               continue;
@@ -717,7 +721,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   for (const st of states) {
     const p = st.pack;
     if (isPrizePool(p) || p.targetEvPct == null || packEnded(p) || ruleBreak(p, card, value)) continue;
-    if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) continue;
+    if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) continue;
     const before = evPct(st.retail, st.cards, p);
     const after = evPct(st.retail + value, st.cards + 1, p)!;
     const { lo, hi, aim } = evBand(p)!;
@@ -765,7 +769,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (!conditionOk(p, card)) return "Not an eligible condition";
   if (p.minValueBits != null && value < p.minValueBits) return "Below the minimum card value";
   if (p.maxValueBits != null && value > p.maxValueBits) return "Above the maximum card value";
-  if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1)) return "A Max % cap is full";
+  if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) return "A Max % cap is full";
   const tier = tierCheck(value, st);
   if (tier?.full) return `The ${tier.name} tier is full`;
   const before = evPct(st.retail, st.cards, p);
@@ -883,7 +887,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
         if (used[x.i]) continue;
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
         if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
-        if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
+        if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
         if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= copyCap(p, x.v)) continue;
         const score = Math.abs(x.v - want) + (stalePenalty && opts.stale!(x.c, p.id) ? stalePenalty : 0);
         if (score < pickScore) {
@@ -1087,7 +1091,7 @@ export function planRebalance(
       const g = gapOf(retail + c.v, cards + 1);
       // same gap (same value): take the product the pool has fewest of, so equal-priced products go in evenly
       const better = g < addGap - 1e-9 || (add !== null && Math.abs(g - addGap) <= 1e-9 && (perKey.get(c.key) ?? 0) < (perKey.get(add.key) ?? 0));
-      if (better && !(mix && capBreak(pack, addType(mix, c), cards + 1))) {
+      if (better && !(mix && capBreak(pack, addType(mix, c), cards + 1, c))) {
         add = c;
         addGap = g;
       }
@@ -1098,7 +1102,7 @@ export function planRebalance(
       for (const c of free) {
         if (used.has(c.id) || full(c) || Math.abs(c.v - best.v) > Math.max(c.v, best.v) * VARIETY_CLOSE) continue;
         if ((perKey.get(c.key) ?? 0) >= (perKey.get(add.key) ?? 0)) continue;
-        if (gapOf(retail + c.v, cards + 1) >= gap - 1e-9 || (mix && capBreak(pack, addType(mix, c), cards + 1))) continue;
+        if (gapOf(retail + c.v, cards + 1) >= gap - 1e-9 || (mix && capBreak(pack, addType(mix, c), cards + 1, c))) continue;
         add = c;
       }
     }
@@ -1251,7 +1255,7 @@ export function pickMythicRefill(
   const rank = (x: { c: SiteCopy }) => (eraOf(x.c) === preferEra ? 0 : 1);
   for (const x of [...candidates].sort((a, b) => rank(a) - rank(b) || a.v - b.v)) {
     if (ruleBreak(p, x.c, x.v)) continue;
-    if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1)) continue;
+    if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
     const after = evPct(st.retail + x.v, st.cards + 1, p);
     if (after != null && after <= ceilingFor(p)) return x;
   }
@@ -1524,7 +1528,7 @@ export async function planPrizeFill(db: Db, states: Map<string, PoolState>, wait
         const v = valueOf.get(c.id) ?? 0;
         if (taken.has(c.id) || !v || !inRange(v, t) || ruleBreak(st.pack, c, v)) continue;
         if (!c.autoRestock && c.demo) continue;
-        if (st.mix && capBreak(st.pack, addType(st.mix, c), st.cards + 1)) continue;
+        if (st.mix && capBreak(st.pack, addType(st.mix, c), st.cards + 1, c)) continue;
         taken.add(c.id);
         need--;
         st.cards++;
@@ -1573,7 +1577,7 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
         for (const x of cands) {
           if (used.has(x.c.id) || !inRange(x.v, g.target) || ruleBreak(prize.pack, x.c, x.v)) continue;
           if ((have.get(x.c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL) continue;
-          if (prize.mix && capBreak(prize.pack, addType(prize.mix, x.c), prize.cards + 1)) continue;
+          if (prize.mix && capBreak(prize.pack, addType(prize.mix, x.c), prize.cards + 1, x.c)) continue;
           const d = donors.find((st) => st.pack.id === x.c.packId)!;
           if (d.cards - 1 < DONOR_MIN_PACKS * Math.max(1, d.pack.cardsPerPack)) continue;
           if (d.top <= 1 && tierFor(x.v, tierRules(d.pack.tierRules)) === d.topTier) continue;
