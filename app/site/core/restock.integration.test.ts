@@ -10,6 +10,7 @@ import { storeAction, storeState } from "../store/store.server";
 import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
 import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
+import { prioritySets, savePrioritySets } from "./priority.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -31,7 +32,7 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
-  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode", "cardbit-site:rotation", "cardbit-site:rotation-claim", "cardbit-site:rotation-last", "cardbit-site:rotation-tries"] } } });
+  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode", "cardbit-site:rotation", "cardbit-site:rotation-claim", "cardbit-site:rotation-last", "cardbit-site:rotation-tries", "cardbit-site:priority-sets"] } } });
   await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
   await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@restock.test" } } });
   await db.sitePack.updateMany({
@@ -843,6 +844,46 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
     expect(v.now.evPct!).toBeGreaterThanOrEqual(95);
     expect(run.rebalanced).toEqual([]);
+  });
+
+  it("priority sets skip the hold, pool first, and swap in for same-tier cards when the pack is full (Dec 10 2026)", async () => {
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }], topTierMin: 3_000, autoDrafts: true });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true } });
+    // Full pool at aim: 12 / 4 / 2 / 1 / 1.
+    const pool = [...(await stock("PsC", 12, 680)), ...(await stock("PsU", 4, 1_050)), ...(await stock("PsR", 2, 1_300)), ...(await stock("PsE", 1, 1_700)), ...(await stock("PsL", 1, 3_000))];
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    const evBefore = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!;
+    // Just listed (inside the 2-hour hold): Aura Seeker cards a full pack has no room for, plus an ordinary new card.
+    const aura = [...(await stock("AsC", 3, 690, { setName: "M7: Aura Seeker" })), ...(await stock("AsU", 1, 1_040, { setName: "M7: Aura Seeker" }))];
+    const other = await stock("NotPri", 1, 690);
+    // Off: nothing moves (all inside the hold, pool already full).
+    let run = await runAutoRestock(db, { force: true });
+    expect(run.prioritySwapped).toEqual([]);
+    expect(await db.siteCopy.count({ where: { id: { in: aura.map((c) => c.id) }, status: "POOLED" } })).toBe(0);
+    await savePrioritySets(db, { sets: ["aura seeker"] }, "t");
+    expect(await prioritySets(db)).toEqual(["aura seeker"]);
+    run = await runAutoRestock(db, { force: true });
+    const rows = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+    const pooledAura = rows.filter((c) => c.setName === "M7: Aura Seeker");
+    expect(pooledAura.length).toBe(4);
+    expect(rows.some((c) => c.id === other[0].id)).toBe(false); // ordinary new listing still waits
+    const swap = await db.siteRestock.findFirst({ where: { packId: "cobalt", note: "Priority Swap" }, orderBy: { version: "desc" } });
+    expect(swap).toBeTruthy();
+    {
+      if (!swap) return;
+      expect((swap.addIds as string[]).length).toBe((swap.removeIds as string[]).length);
+      expect(swap.poolHash).toBe(poolHashOf(swap.poolIds as string[]));
+      // Replaced cards went back to the Card Shop.
+      expect(await db.siteCopy.count({ where: { id: { in: swap.removeIds as string[] }, status: "FOR_SALE", packId: null } })).toBe((swap.removeIds as string[]).length);
+    }
+    const ev = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!;
+    expect(ev).toBeGreaterThanOrEqual(95);
+    expect(ev).toBeLessThanOrEqual(Math.max(EV_CEILING, evBefore));
+    // Already pooled priority cards are never swapped out again.
+    run = await runAutoRestock(db, { force: true });
+    expect(await db.siteCopy.count({ where: { id: { in: aura.map((c) => c.id) }, status: "POOLED" } })).toBe(4);
   });
 
   it("Fresh Shuffle swaps cards between packs as one published version each, same sizes, nothing lost (Dec 7 2026)", async () => {

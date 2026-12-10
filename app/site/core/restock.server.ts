@@ -16,6 +16,7 @@ import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, printingGroups } from "../play/fair.server";
+import { isPriority, prioritySets, priorityWhere, runPrioritySwaps } from "./priority.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -1344,9 +1345,21 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const draftPacks = await db.sitePack.count({ where: { autoDrafts: true, OR: [{ targetEvPct: { not: null } }, { kind: { not: "pack" } }] } });
   const listedBefore = new Date(now.getTime() - DRAFT_HOLD_MIN * 60_000);
   const free = unpooledFree();
+  // Priority sets (Trevor, Dec 10 2026: Aura Seeker "into pools ASAP"): their singles skip the hold too, go first, and
+  // swap in for same-tier cards when no pack has room (runPrioritySwaps below).
+  const sets = draftPacks ? await prioritySets(db) : [];
+  const priWhere = priorityWhere(sets);
   const waiting = await db.siteCopy.findMany({
     where: draftPacks
-      ? { ...free, OR: [{ autoRestock: true }, { autoRestock: false, demo: false, createdAt: { lte: listedBefore } }, { autoRestock: false, demo: false, kind: "sealed" }] }
+      ? {
+          ...free,
+          OR: [
+            { autoRestock: true },
+            { autoRestock: false, demo: false, createdAt: { lte: listedBefore } },
+            { autoRestock: false, demo: false, kind: "sealed" },
+            ...(priWhere ? [{ autoRestock: false, demo: false, kind: "card", ...priWhere }] : []),
+          ],
+        }
       : { ...free, autoRestock: true },
     orderBy: { updatedAt: "asc" },
     take: 3000,
@@ -1356,7 +1369,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Prize pools skip the 2-hour hold (Trevor, Dec 3 2026: spins must stay full all the time). Fresh listings
   // may go to Daily Spins / Spark Shop only; packs still wait the full hold.
   const freshForPrizes = await db.siteCopy.findMany({
-    where: { ...free, autoRestock: false, demo: false, createdAt: { gt: listedBefore }, NOT: { kind: "sealed" } },
+    where: { ...free, autoRestock: false, demo: false, createdAt: { gt: listedBefore }, NOT: priWhere ? [{ kind: "sealed" }, priWhere] : { kind: "sealed" } },
     orderBy: { createdAt: "asc" },
     take: 1000,
   });
@@ -1379,12 +1392,15 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   // Highest value first, so scarce chase cards go where they're needed most.
   const have = await pooledSealedCounts(db);
-  const order = interleaveSameValue(
+  const sorted = interleaveSameValue(
     waiting.map((c, i) => ({ c, v: values[i] })).filter(({ c }) => !prizeTaken.has(c.id)).sort((a, b) => (b.v ?? 0) - (a.v ?? 0)),
     (x) => x.v,
     (x) => x.c.printingKey,
     { close: VARIETY_CLOSE, have },
   );
+  // Priority-set cards first (keeps the value order within each group).
+  const pri = (c: SiteCopy) => !c.autoRestock && copyKind(c) === "card" && isPriority(c, sets);
+  const order = sets.length ? [...sorted.filter((x) => pri(x.c)), ...sorted.filter((x) => !pri(x.c))] : sorted;
   let held = 0;
   let todo = order;
   // Tier fill (Dec 6 2026; Build Mode only before): Auto-Fill packs with a full set of tier floors take cards in their
@@ -1393,10 +1409,14 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   if (tierFillOn(build)) {
     const lanes = draftStates.filter((st) => !isPrizePool(st.pack) && routeFloors(st.pack));
     const taken = new Set<string>();
-    for (const [packId, cards] of planTierFill(lanes, todo.filter((x) => x.v && x.v > 0).map((x) => ({ c: x.c, v: x.v! })))) {
-      plan.set(packId, [...(plan.get(packId) ?? []), ...cards]);
-      for (const c of cards) taken.add(c.id);
-    }
+    const priced = todo.filter((x) => x.v && x.v > 0).map((x) => ({ c: x.c, v: x.v! }));
+    // Two passes when priority sets are on: their cards fill first, then everything else gets the room left.
+    const passes = sets.length ? [priced.filter((x) => pri(x.c)), priced.filter((x) => !pri(x.c))] : [priced];
+    for (const batch of passes)
+      for (const [packId, cards] of planTierFill(lanes, batch)) {
+        plan.set(packId, [...(plan.get(packId) ?? []), ...cards]);
+        for (const c of cards) taken.add(c.id);
+      }
     for (const st of lanes) tierPacks.add(st.pack.id);
     todo = todo.filter((x) => !taken.has(x.c.id));
   }
@@ -1482,8 +1502,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
   const borrowed = await borrowForPrizes(db, prizeShort, versions);
+  const prioritySwapped = sets.length ? await runPrioritySwaps(db, sets) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, rebalanced };
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, prioritySwapped, rebalanced };
 }
 
 /**
