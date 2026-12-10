@@ -294,11 +294,11 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
 
   it("texts: a number Klaviyo can't text (outside US/Canada) is dropped, the rest still subscribe (Dec 10 2026)", async () => {
     await db.siteMarketing.update({ where: { customerId: fan.id }, data: { smsPhone: "+12056901234", smsRequestedAt: new Date() } });
-    await db.siteMarketing.create({ data: { customerId: quiet.id, smsPhone: "+18765551234", smsRequestedAt: new Date() } });
+    await db.siteMarketing.create({ data: { customerId: quiet.id, smsPhone: "+12125557788", smsRequestedAt: new Date() } });
     const smsEnv = { ...env, KLAVIYO_SMS_LIST_ID: "SMS1" } as NodeJS.ProcessEnv;
     const k = fakeKlaviyo("Cardbit", (c) => {
       const list: { attributes: { phone_number?: string } }[] = c.body?.data?.attributes?.profiles?.data ?? [];
-      const i = list.findIndex((p) => p.attributes.phone_number === "+18765551234");
+      const i = list.findIndex((p) => p.attributes.phone_number === "+12125557788");
       return c.path === "/profile-subscription-bulk-create-jobs" && i >= 0 ? 400 : null;
     });
     // fakeKlaviyo's 400 body has no pointer, so give it one the way Klaviyo does.
@@ -306,7 +306,7 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
       const res = await (k.fetch as unknown as (a: string, b: RequestInit) => Promise<Response>)(input, init);
       if (res.status !== 400) return res;
       const list: { attributes: { phone_number?: string } }[] = JSON.parse(String(init.body)).data.attributes.profiles.data;
-      const i = list.findIndex((p) => p.attributes.phone_number === "+18765551234");
+      const i = list.findIndex((p) => p.attributes.phone_number === "+12125557788");
       return new Response(JSON.stringify({ errors: [{ status: 400, detail: "not in a supported region", source: { pointer: `/data/attributes/profiles/data/${i}` } }] }), { status: 400 });
     }) as unknown as Fetch;
     const r = await runKlaviyoSync({ db, env: smsEnv, fetch: f });
@@ -314,5 +314,14 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const ok = k.calls.filter((c) => c.path === "/profile-subscription-bulk-create-jobs" && c.body.data.relationships?.list.data.id === "SMS1").pop()!;
     expect(ok.body.data.attributes.profiles.data.map((p: { attributes: { phone_number: string } }) => p.attributes.phone_number)).toEqual(["+12056901234"]);
     expect(await db.siteMarketing.count({ where: { syncedAt: null } })).toBe(0);
+  });
+
+  it("texts: Caribbean/territory +1 numbers are never sent to Klaviyo (Dec 10 2026)", async () => {
+    await db.siteMarketing.update({ where: { customerId: fan.id }, data: { smsPhone: "+12056901234", smsRequestedAt: new Date() } });
+    await db.siteMarketing.create({ data: { customerId: quiet.id, smsPhone: "+18095551234", smsRequestedAt: new Date() } });
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env: { ...env, KLAVIYO_SMS_LIST_ID: "SMS1" } as NodeJS.ProcessEnv, fetch: k.fetch });
+    const sms = k.calls.find((c) => c.path === "/profile-subscription-bulk-create-jobs" && c.body.data.relationships?.list.data.id === "SMS1")!;
+    expect(sms.body.data.attributes.profiles.data.map((p: { attributes: { phone_number: string } }) => p.attributes.phone_number)).toEqual(["+12056901234"]);
   });
 });

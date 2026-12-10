@@ -153,9 +153,14 @@ export const resetKlaviyoAccountCheck = () => {
  * (e.g. a +1 number outside the US/Canada sending regions, Dec 10 2026). Drop that profile and retry; the others
  * still go through. Returns how many profiles were dropped.
  */
+// +1 area codes outside the US and Canada (Caribbean, Bermuda, US territories). Cardbit's toll-free sender covers only
+// US and Canada, so Klaviyo refuses these numbers (Dec 10 2026) and they are never sent.
+const NON_US_CA_AREA = new Set(["242", "246", "264", "268", "284", "340", "345", "441", "473", "649", "658", "664", "670", "671", "684", "721", "758", "767", "784", "787", "809", "829", "849", "868", "869", "876", "939"]);
+export const textableNumber = (e164: string) => /^\+1\d{10}$/.test(e164) && !NON_US_CA_AREA.has(e164.slice(2, 5));
+
 async function subscribeBulk(deps: KlaviyoDeps, cfg: Config, body: { data: Record<string, unknown> & { attributes: Record<string, unknown> & { profiles: { data: object[] } } } }) {
   let dropped = 0;
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt++) {
     const profiles = body.data.attributes.profiles.data;
     if (!profiles.length) return dropped;
     try {
@@ -165,7 +170,8 @@ async function subscribeBulk(deps: KlaviyoDeps, cfg: Config, body: { data: Recor
       const m = e instanceof KlaviyoHttpError && e.status === 400 ? /\/data\/attributes\/profiles\/data\/(\d+)/.exec(e.message) : null;
       const i = m ? Number(m[1]) : -1;
       if (i < 0 || i >= profiles.length) throw e;
-      console.error(`[site-klaviyo] skipped one profile Klaviyo refused: ${(e as Error).message.slice(0, 200)}`);
+      const phone = String((profiles[i] as { attributes?: { phone_number?: string } }).attributes?.phone_number ?? "");
+      console.error(`[site-klaviyo] skipped a number Klaviyo refused (area ${phone.slice(2, 5) || "?"}): ${(e as Error).message.slice(150, 300)}`);
       body.data.attributes.profiles.data = profiles.filter((_, j) => j !== i);
       dropped++;
     }
@@ -214,7 +220,7 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
     if (emailOn(m) && !c.closedAt)
       subEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } } } });
     else if (m.emailOptOutAt || c.closedAt) unsubEmail.push({ type: "profile", attributes: { ...base, subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } } } });
-    if (cfg.smsListId && m.smsPhone && !isTestPhone(m.smsPhone)) {
+    if (cfg.smsListId && m.smsPhone && !isTestPhone(m.smsPhone) && textableNumber(m.smsPhone)) {
       const phone = { ...base, phone_number: m.smsPhone };
       // Requested numbers are subscribed too (Dec 10 2026, text line approved): the Text list is single
       // opt-in (Trevor, Dec 10 2026), so they join right away; pollSmsConfirmations() then records smsConfirmedAt.
@@ -287,7 +293,8 @@ async function syncWaitlistTexts(deps: KlaviyoDeps, cfg: Config, limit: number) 
   // A phone already in SiteMarketing (account created; adoptWaitlist copied it) goes through syncConsent and
   // the YES poll instead, so the person never gets two confirmation prompts.
   const owned = new Set((await deps.db.siteMarketing.findMany({ where: { smsPhone: { in: pending.map((r) => r.phone!) } }, select: { smsPhone: true } })).map((m) => m.smsPhone));
-  const skip = pending.filter((r) => r.customerId || owned.has(r.phone));
+  // Numbers Klaviyo can't text (outside US/Canada) are marked done too, so they don't hold up the queue.
+  const skip = pending.filter((r) => r.customerId || owned.has(r.phone) || !textableNumber(r.phone!));
   if (skip.length) await deps.db.siteWaitlist.updateMany({ where: { id: { in: skip.map((r) => r.id) } }, data: { smsSyncedAt: now } });
   const rows = pending.filter((r) => !skip.includes(r));
   if (!rows.length) return 0;
