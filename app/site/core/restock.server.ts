@@ -1026,7 +1026,11 @@ export type RebalanceCard = {
   sealedType?: string | null;
   videoReadyAt?: Date | null;
 };
-type RebalancePack = RulePack & { targetEvPct: number | null; evBandPct: number; cardsPerPack: number; priceBits: number; minTopPer100: number | null; tierRules: unknown };
+type RebalancePack = RulePack & { targetEvPct: number | null; evBandPct: number; cardsPerPack: number; priceBits: number; minTopPer100: number | null; tierRules: unknown; tierMix?: unknown; topTierMin?: number | null };
+/** Mythic-value copies (at or over topTierMin in a pack with a Mythic tier) enter only through the Mythic refill, one at a
+ * time (Dec 10 2026: raising the box's Target sent the EV fix for a $846 Team Rocket 1st Edition pack instead of more hits). */
+export const mythicOnlyByRefill = (pack: { tierMix?: unknown; topTierMin?: number | null }, v: number) =>
+  Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null && v >= pack.topTierMin;
 
 /**
  * Plan the smallest set of moves that brings a pool's EV into its band and close to its aim (pure; no writes).
@@ -1055,7 +1059,7 @@ export function planRebalance(
   const perKey = new Map<string, number>();
   for (const c of pool) perKey.set(c.key, (perKey.get(c.key) ?? 0) + 1);
   const inPool = new Map(pool.map((c) => [c.id, c]));
-  const free = drafts.filter((c) => c.v > 0 && !ruleBreak(pack, c, c.v));
+  const free = drafts.filter((c) => c.v > 0 && !ruleBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v));
   const used = new Set<string>();
   /** True when one more copy of this product would break the pricey sealed limit (copyCap). */
   const full = (c: RebalanceCard) => (perKey.get(c.key) ?? 0) >= copyCap(pack, c.v);
