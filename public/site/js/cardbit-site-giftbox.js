@@ -441,7 +441,7 @@
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);
     const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), hint = wrap.querySelector('.cb-gbx-hint');
-    const fx = Fx(), st = {}, ripples = [];
+    const fx = Fx(), st = { own: true }, ripples = [];
     const FL = .29; // floor perspective = the box camera's 17° downward view (sin 17°), shared by the grid, rings, shadow and light pool
     let beamC = null;
     const beam = () => { // white beam sprite: gaussian across, fading in from the top
@@ -457,14 +457,17 @@
     // iPhone/Safari (lite): the 3D canvas is shown as its own layer instead of being copied into the 2D canvas every
     // frame. Safari's copy of the see-through glow left coloured speckles around the packs (Trevor, Dec 9 2026). The
     // tier names and the white flash then go on a third canvas on top.
-    let top = null, tg = null;
+    let top = null, tg = null, tdpr = 1, topDirty = false;
     const platY = () => H * .8;
     const place = () => ({ x: W / 2, y: platY(), size: Math.min(H * .42, W * .5) });
     function size() {
-      const r = wrap.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1);
+      // Lite (iPhone): the full-screen 2D stage under the cube only holds soft light (sky, glows, sparks), so it renders at
+      // 1.25x instead of 2x; the label/flash canvas on top stays at 1.5x for crisp tier names (Dec 9 2026: the 2x stage
+      // was ~1.1M pixels redrawn every frame).
+      const r = wrap.getBoundingClientRect(); dpr = Math.min(lite ? 1.25 : 2, devicePixelRatio || 1); tdpr = Math.min(1.5, devicePixelRatio || 1);
       W = Math.max(280, r.width); H = Math.max(360, r.height);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (top) { top.width = cv.width; top.height = cv.height; }
+      if (top) { top.width = Math.round(W * tdpr); top.height = Math.round(H * tdpr); topDirty = true; }
       B?.setSize(W, H, lite ? Math.min(dpr, 1.5) : dpr, place()); // sharper than before on phones (was 1x), capped at 1.5x there so it doesn't lag (Dec 9 2026)
     }
     size();
@@ -554,7 +557,7 @@
       g.save(); g.translate(ox, oy);
       const cyc = platY() - place().size * .55;
       let sky = false;
-      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: FL, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000 }); } catch { sky = false; } }
+      if (window.CardbitStage?.backdrop) { try { sky = window.CardbitStage.backdrop(g, now, { Wd: W, Ht: H, cx: W / 2, cy: cyc, platY: platY(), ratio: FL, color: col, energy: S.energy, burst: S.burst > 0 && S.burst < 1 ? 1 - S.burst : 0, reduced: false, state: st, res: lite ? 640 : 1000, layer: lite ? cv : null }); } catch { sky = false; } } // lite: the sky shows straight from the GPU behind this canvas (own state, so the home banner never pulls it away) instead of a copy every 2nd frame
       if (!sky) { const bg = g.createRadialGradient(W / 2, cyc, 10, W / 2, cyc, Math.max(W, H) * .8); bg.addColorStop(0, rgba(col, .35)); bg.addColorStop(.5, '#0d1a1d'); bg.addColorStop(1, '#070d0f'); g.fillStyle = bg; g.fillRect(-20, -20, W + 40, H + 40); }
 
       // reveal light (replaces the spinning rays): a soft white bloom behind the cube and a column of light rising
@@ -627,8 +630,9 @@
       fx.step(dt, W, H); fx.draw(g, !!sky);
       g.restore();
       const og = tg || g; // labels + flash sit on top of the packs
-      if (tg) { tg.setTransform(dpr, 0, 0, dpr, 0, 0); tg.clearRect(0, 0, W, H); }
-      if (B?.packInfo) { og.save(); og.translate(ox, oy); tierLabels(og, B.packInfo()); og.restore(); }
+      const labels = B?.packInfo ? B.packInfo() : null, onTop = S.flash > 0 || !!labels?.some(p => p && p.k >= .55);
+      if (tg && (topDirty || onTop)) { tg.setTransform(tdpr, 0, 0, tdpr, 0, 0); tg.clearRect(0, 0, W, H); topDirty = onTop; } // the top canvas is only touched while it shows something
+      if (labels) { og.save(); og.translate(ox, oy); tierLabels(og, labels); og.restore(); }
       if (S.flash > 0) { const g = og; g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }

@@ -12,6 +12,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BoxGeometry, PlaneGeometry, MeshPhysicalMaterial,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, AmbientLight,
   DirectionalLight, PointLight, Color, AdditiveBlending, Vector3, DoubleSide, PMREMGenerator, BackSide,
+  OrthographicCamera, ShaderMaterial, CustomBlending, ZeroFactor, SrcAlphaFactor, AddEquation,
 } from 'three';
 
 const CY = '#45e3ec';
@@ -219,7 +220,9 @@ const CAM_DIR = new Vector3(1.25, 2.1 - .55, 4.9).normalize(); // camera directi
 // Live stage renderer used by the box cinematic.
 async function create(opts = {}) {
   const canvas = cnv(2, 2);
-  const renderer = new WebGLRenderer({ canvas, antialias: !opts.lite, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  // Lite (iPhone/Safari): the canvas is shown as its own layer and never read back, so it doesn't need to keep its
+  // drawing buffer (keeping it costs Safari an extra copy every frame; Dec 9 2026).
+  const renderer = new WebGLRenderer({ canvas, antialias: !opts.lite, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: !opts.lite, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
   const refl = cnv(2, 2), rg = refl.getContext('2d'); // the box mirrored in the glossy floor
   const scene = new Scene();
@@ -317,13 +320,40 @@ async function create(opts = {}) {
     rg.globalCompositeOperation = 'source-over'; rg.clearRect(0, 0, refl.width, Math.max(0, fy - 2));
     packs.forEach((p, i) => { p.g.visible = vis[i]; });
   }
+  /* Lite reflection (Dec 9 2026, Trevor: "the new mystery box one" lags on the phone). The mirrored box used to be
+     copied out of WebGL into a 2D canvas every frame, and Safari stalls the page on each of those copies (measured in
+     the iOS Simulator: ~9 ms of every frame). In lite the mirror is drawn straight into this canvas instead: the
+     mirrored box first, then a full-screen pass that fades it out below the floor line exactly like the 2D gradient
+     did (it multiplies what is there by the fade), then the real box and packs on top. */
+  const fadeCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const fadeMat = new ShaderMaterial({
+    uniforms: { uFy: { value: 0 }, uFade: { value: 1 }, uH: { value: 1 }, uCut: { value: 2 } },
+    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: 'uniform float uFy, uFade, uH, uCut; void main(){ float y = uH - gl_FragCoord.y; float a = y < uFy - uCut ? 0. : .42 * clamp(1. - (y - uFy) / uFade, 0., 1.); gl_FragColor = vec4(0., 0., 0., a); }',
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    blending: CustomBlending, blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: SrcAlphaFactor,
+    blendEquationAlpha: AddEquation, blendSrcAlpha: ZeroFactor, blendDstAlpha: SrcAlphaFactor,
+  });
+  const fadeQuad = new Mesh(new PlaneGeometry(2, 2), fadeMat); fadeQuad.frustumCulled = false;
+  const fadeScene = new Scene(); fadeScene.add(fadeQuad);
+  function reflectInto(py, sq) {
+    const vis = packs.map(p => p.g.visible); for (const p of packs) p.g.visible = false;
+    root.position.y = -py; root.scale.set(1 + sq, -(1 - sq), 1 + sq); root.updateMatrixWorld();
+    renderer.render(scene, cam);
+    const bh = renderer.domElement.height; v.set(0, 0, 0).project(cam);
+    fadeMat.uniforms.uH.value = bh; fadeMat.uniforms.uFy.value = (1 - v.y) / 2 * bh; fadeMat.uniforms.uFade.value = Math.max(1, ppu * .75 * (bh / h)); fadeMat.uniforms.uCut.value = 2 * (bh / h);
+    renderer.render(fadeScene, fadeCam);
+    packs.forEach((p, i) => { p.g.visible = vis[i]; });
+  }
   function render(s) {
+    if (opts.lite) renderer.autoClear = false;
+    if (opts.lite) renderer.clear();
     if (scene.environmentRotation) scene.environmentRotation.y = Math.sin((s.time || 0) * .45) * .6; // a slow moving shine
     root.rotation.set(0, s.spin || 0, s.tilt || 0);
     box.pose(s.crack || 0, s.burst || 0);
     // the mirrored box costs a second full render; once the box has dissolved there's nothing left to mirror
     // (packs never show in it), so skip it (Trevor, Dec 9 2026: the phone started to lag)
-    if ((s.burst || 0) < 1) reflect(-(s.drop || 0) / ppu, s.squash || 0);
+    if ((s.burst || 0) < 1) { if (opts.lite) { reflectInto(-(s.drop || 0) / ppu, s.squash || 0); renderer.clearDepth(); } else reflect(-(s.drop || 0) / ppu, s.squash || 0); }
     else if (!reflCleared) { rg.setTransform(1, 0, 0, 1, 0, 0); rg.clearRect(0, 0, refl.width, refl.height); reflCleared = true; }
     if ((s.burst || 0) < 1) reflCleared = false;
     root.position.y = -(s.drop || 0) / ppu;
@@ -381,7 +411,7 @@ async function create(opts = {}) {
       return { x: (x0 + x1) / 2, y: Math.max(yb, yb2), top: yt, w: Math.abs(x1 - x0), k: p.k || 0, pulse: p.pulse || 1 };
     });
   }
-  return { canvas, reflection: refl, setSize, render, project, setPacks, setPackImg, packInfo, dispose, get ppu() { return ppu; } };
+  return { canvas, reflection: opts.lite ? null : refl, setSize, render, project, setPacks, setPackImg, packInfo, dispose, get ppu() { return ppu; } };
 }
 
 // Still renders (product picture / fallback pieces) for the build scripts.
