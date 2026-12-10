@@ -50,5 +50,23 @@
     const go = () => { scan(); new MutationObserver(soonScan).observe(document.body, { childList: true, subtree: true }); };
     if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
   }
+  /* Frame counter for checking a real phone (Dec 10 2026): open any page with ?fpsdebug=1 (?fpsdebug=0 hides it again;
+     remembered for this tab). Shows the page's frame rate over the last second, the slowest frame, and the banner's
+     phone pace (60 or 30). Nothing is sent anywhere. */
+  try {
+    const q = new URLSearchParams(location.search).get('fpsdebug');
+    if (q === '1') sessionStorage.setItem('cbFps', '1'); else if (q === '0') sessionStorage.removeItem('cbFps');
+    if (sessionStorage.getItem('cbFps') === '1') {
+      const box = document.createElement('div');
+      box.setAttribute('aria-hidden', 'true');
+      box.style.cssText = 'position:fixed;left:6px;bottom:calc(env(safe-area-inset-bottom) + 90px);z-index:2147483647;font:600 11px/1.3 ui-monospace,Menlo,monospace;color:#fff;background:#000c;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre';
+      const add = () => document.body.appendChild(box); if (document.body) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
+      let n = 0, worst = 0, prev = 0, t0 = performance.now();
+      const tick = now => { if (prev) { worst = Math.max(worst, now - prev); n++; } prev = now;
+        if (now - t0 >= 1000) { const S = window.CardbitStage; box.textContent = Math.round(n * 1000 / (now - t0)) + ' fps  slowest ' + Math.round(worst) + ' ms\n' + (S ? (S.lite ? 'phone mode' : 'full mode') + (S.lite && S.pace ? '  banner ' + S.pace.rate : '') : ''); n = 0; worst = 0; t0 = now; }
+        requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }
+  } catch (e) { /* storage blocked: no counter */ }
   window.CardbitCalm = { check };
 })();

@@ -1047,6 +1047,8 @@
       // GPU nebula sky like the pack opening, calm and near full resolution, over a quiet glass floor so nothing floats (Trevor, Dec 1: floor back, subtler). Falls back to the 2D look.
       if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, layer: canvas, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
       try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
+      // Phones: the seasonal snow is painted here, on top of the scene, instead of on its own canvas (cardbit-site-season.js)
+      if (isLite() && dt) { try { window.CardbitSeasonFx?.paintInto?.(g, slide, W, H, dt, performance.now() / 1000); } catch (e) { /* snow is optional */ } }
       first = false; resized = false;
     }
     function frame(now) {

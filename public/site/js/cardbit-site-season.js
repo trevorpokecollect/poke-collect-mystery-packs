@@ -58,8 +58,32 @@
     while (flakes.length < n) flakes.push(seed({}, false));
     flakes.length = n;
   }
+  /* Phones (Dec 10 2026): in lite mode the banner paints the snow into its own canvas as the last step of each frame
+     (paintInto), so the page doesn't upload and composite a second full-banner canvas every frame. While that happens
+     this file's own snow canvas stays empty and its loop idles. */
+  let hosted = 0;
+  function flakesInto(c, dt, t) {
+    for (const f of flakes) {
+      if (dt) { f.y += f.vy * dt; f.x += Math.sin(t * f.fq + f.ph) * f.sway * dt; f.rot += f.spin * dt; if (f.y > H + 8) seed(f, true); }
+      c.globalAlpha = f.a;
+      if (f.cr) { const s = f.r * 4.2; c.save(); c.translate(f.x, f.y); c.rotate(f.rot); c.drawImage(crystal, -s / 2, -s / 2, s, s); c.restore(); }
+      else { const s = f.r * 2.6; c.drawImage(sprite, f.x - s / 2, f.y - s / 2, s, s); }
+    }
+    c.globalAlpha = 1;
+    if (drift) c.drawImage(drift, 0, H - drift.height / dpr, W, drift.height / dpr);
+  }
+  function paintInto(c, slide, w, h, dt, t) {
+    if (!canvas || motion.matches || !slide || !slide.contains(canvas)) return false; // only the active slide snows
+    if (!hosted && g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); }
+    hosted = performance.now();
+    if (Math.abs(w - W) > 1 || Math.abs(h - H) > 1) { W = w; H = h; makeDrift(); const n = count(); while (flakes.length < n) flakes.push(seed({}, false)); flakes.length = n; }
+    c.save(); flakesInto(c, Math.min(.067, dt), t); c.restore();
+    return true;
+  }
   function draw(dt, t) {
     if (!g || !W) return;
+    if (hosted && performance.now() - hosted < 300) return; // the banner is painting the snow
+    if (hosted) { hosted = 0; size(); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const f of flakes) {
       if (dt) { f.y += f.vy * dt; f.x += Math.sin(t * f.fq + f.ph) * f.sway * dt; f.rot += f.spin * dt; if (f.y > H + 8) seed(f, true); }
@@ -106,5 +130,5 @@
   document.addEventListener('visibilitychange', run);
   (motion.addEventListener ? motion.addEventListener('change', run) : motion.addListener(run));
   find();
-  window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach };
+  window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach, paintInto };
 })();

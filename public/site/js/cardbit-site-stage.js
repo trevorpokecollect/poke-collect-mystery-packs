@@ -301,7 +301,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
      gives all callbacks in one frame the same timestamp, so they all draw on the same frames. The banner reports what each
      frame costs (frameCost); lite starts at the full 60 fps and drops to 30 only when this phone can't keep up, then tries
      60 again later (waiting longer after each miss). Desktop and Android Chrome: always every frame. */
-  const pace = { rate: 60, cost: 0, gap: 0, prev: 0, since: 0, retry: 8000, warm: 0, shown: -1 };
+  const pace = { rate: 60, cost: 0, gap: 0, prev: 0, since: 0, retry: 6000, warm: 0, shown: -1 };
   function frameGate(now) {
     if (!LITE || pace.rate === 60) return true;
     if (now === pace.shown) return true; // another canvas already drew on this display frame: draw too
@@ -312,14 +312,19 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
     if (!LITE) return;
     const d = now - pace.prev; pace.prev = now;
     if (!(d > 0 && d < 250)) { pace.warm = 0; return; } // slide change, hidden tab: start measuring again
-    if (++pace.warm < 30) return; // ignore loading and the first half second
-    pace.cost = pace.cost ? pace.cost * .9 + ms * .1 : ms;
-    pace.gap = pace.gap ? pace.gap * .9 + d * .1 : d;
+    /* Dec 10 2026 (Trevor: phones "still not as smooth as PC or Mac"). Measured in the iOS Simulator: the banner sat at
+       30 fps about 3/4 of the time even though the page could hold 60, because a few slow frames while pictures load or
+       a slide changes tripped the drop, and each retry waited twice as long (up to a minute). Now it ignores the first
+       ~1.5 s after a (re)start, drops only when frames keep missing for about a second (not on one hiccup), and tries 60
+       again every 6 s (12 s at most). */
+    if (++pace.warm < 90) return;
+    pace.cost = pace.cost ? pace.cost * .95 + ms * .05 : ms;
+    pace.gap = pace.gap ? pace.gap * .95 + d * .05 : d;
     if (!pace.since) pace.since = now;
-    if (pace.rate === 60 && (pace.gap > 21 || pace.cost > 11)) { // missing frames at 60: settle at an even 30
-      pace.rate = 30; pace.retry = now - pace.since < 3000 ? Math.min(60000, pace.retry * 2) : pace.retry; pace.since = now; pace.gap = 0; pace.warm = 0;
-    } else if (pace.rate === 30 && pace.cost < 6.5 && now - pace.since > pace.retry) { // plenty of headroom: try 60 again
-      pace.rate = 60; pace.since = now; pace.gap = 0; pace.warm = 0;
+    if (pace.rate === 60 && (pace.gap > 22 || pace.cost > 12)) { // missing frames at 60: settle at an even 30
+      pace.rate = 30; pace.retry = now - pace.since < 3000 ? Math.min(12000, pace.retry * 1.5) : 6000; pace.since = now; pace.gap = 0; pace.warm = 30;
+    } else if (pace.rate === 30 && pace.cost < 8 && now - pace.since > pace.retry) { // headroom: try 60 again
+      pace.rate = 60; pace.since = now; pace.gap = 0; pace.warm = 30;
     }
   }
 
