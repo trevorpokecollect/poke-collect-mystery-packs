@@ -5,6 +5,8 @@
 .cb-gbx-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .cb-gbx-kicker { position: absolute; top: 16px; left: 18px; margin: 0; z-index: 2; padding: 6px 12px; border-radius: 999px; background: rgba(4,12,15,.72);
   border: 1px solid rgba(255,211,107,.45); color: #ffd36b; font: 800 13px/1.2 "Cardbit Outfit", "Outfit", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.cb-gbx-demo { position: absolute; top: 52px; left: 18px; margin: 0; z-index: 2; padding: 5px 9px; border-radius: 6px; background: rgba(4,12,15,.72);
+  border: 1px solid rgba(255,255,255,.22); color: rgba(255,255,255,.82); font: 700 12px/1 "Cardbit Outfit", "Outfit", system-ui, sans-serif; letter-spacing: .04em; }
 .cb-gbx-hint { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; margin: 0; z-index: 2; padding: 9px 16px; border-radius: 999px; background: rgba(4,12,15,.82);
   border: 1px solid rgba(69,227,236,.3); color: #fff; font: 800 15px/1.2 "Cardbit Outfit", "Outfit", system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
 .cb-gbx-hint:empty { opacity: 0; }

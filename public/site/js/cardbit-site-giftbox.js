@@ -28,6 +28,8 @@
   const tierColor = t => { const c = window.CardbitLatchScene?.tiers?.[t]?.color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : FALLBACK[t] || '#f4f7ff'; };
   const bestTier = cards => (cards || []).reduce((b, c) => TIERS.indexOf(c?.tier) > TIERS.indexOf(b) ? c.tier : b, 'Common');
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Demo Openings say so on the box too, like every other opening (Dec 10 2026 nightly check: the box demo had no label).
+  const demoTag = o => (o?.sample === true || o?.demo === true) ? '<p class="cb-gbx-demo">Demo — No Purchase.</p>' : '';
   const isBox = o => o?.edition?.style === 'box'; // Demo Opening too (Trevor, Dec 8 2026: the demo showed the card animation)
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -176,7 +178,7 @@
     wrap.setAttribute('tabindex', '0');
     wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to shake it open.');
     wrap.innerHTML = '<canvas class="cb-gbx-cv" aria-hidden="true"></canvas>' +
-      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' +
+      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' + demoTag(options) +
       '<p class="cb-gbx-hint" aria-live="polite">Tap The Box To Open It</p>' +
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);
@@ -436,7 +438,7 @@
     wrap.setAttribute('role', 'button'); wrap.setAttribute('tabindex', '0');
     wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to break it open.');
     wrap.innerHTML = '<canvas class="cb-gbx-cv" aria-hidden="true"></canvas>' +
-      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' +
+      '<p class="cb-gbx-kicker">' + esc(options.edition?.name || theme.kicker) + '</p>' + demoTag(options) +
       '<p class="cb-gbx-hint" aria-live="polite">Tap The Box To Open It</p>' +
       '<button type="button" class="cb-gbx-skip">Skip</button>';
     host.appendChild(wrap);

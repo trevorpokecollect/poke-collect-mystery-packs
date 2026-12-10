@@ -31,7 +31,7 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
-  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode", "cardbit-site:rotation", "cardbit-site:rotation-claim", "cardbit-site:rotation-last"] } } });
+  await db.appValue.deleteMany({ where: { key: { in: ["cardbit-site:auto-restock", "cardbit-site:build-mode", "cardbit-site:rotation", "cardbit-site:rotation-claim", "cardbit-site:rotation-last", "cardbit-site:rotation-tries"] } } });
   await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
   await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@restock.test" } } });
   await db.sitePack.updateMany({
@@ -893,6 +893,14 @@ describe.skipIf(!url)("verified restocks", () => {
       expect(auto?.applied).toBe(true);
       expect(await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } })).toMatchObject({ note: "Fresh Shuffle", auto: true, actor: "auto-shuffle" });
       expect(await maybeRotate(db, new Date(later.getTime() + 60_000))).toBeNull();
+      // A failed scheduled run waits for the next cycle instead of retrying every minute (Dec 10 2026: each retry held the
+      // pack locks and blocked openings for an hour). Staged cards on both packs = nothing can change = no retry.
+      for (const [id, k] of [["cobalt", "Fs"], ["gold", "Ft"]] as const) await stageRestock(db, "t", id, (await stock(k, 1, 700)).map((c) => c.id), "add");
+      const next = new Date(later.getTime() + 3 * 24 * 60 * 60_000);
+      expect(await maybeRotate(db, next)).toBeNull();
+      expect(await maybeRotate(db, new Date(next.getTime() + 60_000))).toBeNull();
+      expect(await maybeRotate(db, new Date(next.getTime() + 11 * 60_000))).toBeNull();
+      expect(JSON.parse((await db.appValue.findUniqueOrThrow({ where: { key: "cardbit-site:rotation-tries" } })).value).n).toBe(1);
       await expect(saveRotationSettings(db, { days: 0 }, "t")).rejects.toThrow(RestockError);
     } finally {
       for (const p of prices) await db.sitePack.update({ where: { id: p.id }, data: { priceBits: p.priceBits } });

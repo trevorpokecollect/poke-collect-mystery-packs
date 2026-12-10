@@ -488,21 +488,28 @@ function rotationView(plan: ReturnType<typeof planRotation<SiteCopy>>, vals: Map
 }
 
 /**
- * Staff / scheduled Fresh Shuffle. apply=false previews it. apply=true locks every pack, plans again on the locked
- * pools and publishes one "Fresh Shuffle" version per pack that changed, all in one transaction.
+ * Staff / scheduled Fresh Shuffle. apply=false previews it. apply=true plans, then locks only the packs that change and
+ * publishes one "Fresh Shuffle" version per pack in one short transaction (refused if a pool changed after planning).
  */
 export async function rotatePools(db: PrismaClient, actor: string, apply: boolean, now = new Date()) {
   if (!apply) {
     const { plan, vals } = await loadRotation(db, now);
     return { applied: false, ...rotationView(plan, vals) };
   }
+  // Plan OUTSIDE the transaction (Dec 10 2026 nightly check): planning reads every pool + free card and prices them,
+  // which grew past the 90 s transaction limit. It ran while every pack was locked, so pack openings queued behind it
+  // timed out (16 opening 500s, 5-6 AM CT). Now the locks are held only for the writes; the conditional updates below
+  // (and the staged-restock re-check) refuse the shuffle if a pool changed after planning.
+  const { packs, plan, vals } = await loadRotation(db, now);
+  const moving = plan.plans.filter((pl) => pl.rotated);
+  if (!moving.length) throw new RestockError("No pack would change. Pools may be too small to swap yet, or every pack is busy.");
   const out = await db.$transaction(
     async (tx) => {
-      const ids = (await tx.sitePack.findMany({ where: { kind: "pack" }, select: { id: true } })).map((p) => p.id).sort();
-      for (const id of ids) await lockPack(tx, id);
-      const { packs, plan, vals } = await loadRotation(tx, now);
-      const moving = plan.plans.filter((pl) => pl.rotated);
-      if (!moving.length) throw new RestockError("No pack would change. Pools may be too small to swap yet, or every pack is busy.");
+      for (const id of moving.map((pl) => pl.packId).sort()) await lockPack(tx, id);
+      const staged = await tx.siteRestock.findMany({ where: { status: "STAGED", packId: { in: moving.map((pl) => pl.packId) } }, select: { id: true } });
+      for (const r of staged)
+        if (await tx.siteCopy.count({ where: { restockId: r.id, status: { in: [...UNPOOLED_STATUSES, "POOLED"] } } }))
+          throw new RestockError("A pool changed while shuffling. Try again.");
       const prev = new Map<string, number>();
       for (const pl of moving) prev.set(pl.packId, (await ensureBaseline(tx, pl.packId, actor)).version!);
       const events: { copyId: string; fromStatus: string; toStatus: string; actor: string; reason: string }[] = [];
@@ -548,7 +555,7 @@ export async function rotatePools(db: PrismaClient, actor: string, apply: boolea
       if (events.length) await tx.siteCopyEvent.createMany({ data: events });
       return { versions: result, view: rotationView(plan, vals) };
     },
-    { timeout: 90_000, maxWait: 20_000 },
+    { timeout: 30_000, maxWait: 10_000 },
   );
   await db.appValue.upsert({
     where: { key: LAST_KEY },
@@ -625,9 +632,37 @@ export async function maybeRotate(db: PrismaClient, now = new Date()) {
   try {
     return await rotatePools(db, AUTO_ACTOR, true, now);
   } catch (e) {
-    console.error(`[fresh-shuffle] scheduled run failed: ${e instanceof Error ? e.message : String(e)}`);
-    // Give the claim back so the next minute in the same hour can try again (e.g. a restock was mid-publish).
-    await db.appValue.deleteMany({ where: { key: CLAIM_KEY } }).catch(() => undefined);
+    const msg = e instanceof Error ? e.message : String(e);
+    // Retry a few times only, spaced out, and only when a pool changed under it (e.g. a restock was mid-publish).
+    // Any other failure waits for the next cycle. Before Dec 10 2026 every failure retried each minute for the whole
+    // hour, and each try held the pack locks, which blocked pack openings for an hour.
+    const tries = await rotationTries(db, now, s.days);
+    const retry = e instanceof RestockError && /pool changed/i.test(msg) && tries < ROTATION_MAX_TRIES;
+    console.error(`[fresh-shuffle] scheduled run failed (try ${tries}${retry ? `, retrying in ${ROTATION_RETRY_MIN} min` : ", next cycle"}): ${msg}`);
+    if (retry) {
+      // Re-arm the claim so it becomes claimable again ROTATION_RETRY_MIN minutes from now (same hour only).
+      const at = new Date(now.getTime() + ROTATION_RETRY_MIN * 60_000 - (s.days * 24 - 2) * 60 * 60_000);
+      await db.appValue.update({ where: { key: CLAIM_KEY }, data: { updatedAt: at } }).catch(() => undefined);
+    }
     return null;
   }
+}
+
+export const ROTATION_MAX_TRIES = 3;
+export const ROTATION_RETRY_MIN = 10;
+const TRIES_KEY = "cardbit-site:rotation-tries";
+/** Counts this cycle's scheduled tries (a cycle = the same run day); returns the count including this one. */
+async function rotationTries(db: PrismaClient, now: Date, days: number) {
+  const row = await db.appValue.findUnique({ where: { key: TRIES_KEY } });
+  let t = { since: now.toISOString(), n: 0 };
+  try {
+    const v = row ? JSON.parse(row.value) : null;
+    if (v && now.getTime() - Date.parse(v.since) < (days * 24 - 20) * 60 * 60_000) t = v;
+  } catch {
+    /* fresh count */
+  }
+  t.n += 1;
+  const value = JSON.stringify(t);
+  await db.appValue.upsert({ where: { key: TRIES_KEY }, create: { key: TRIES_KEY, value }, update: { value } });
+  return t.n;
 }
