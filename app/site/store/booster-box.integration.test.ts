@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { ceilingFor, evBand, loopMarginMin, targetEvMax, pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { capPlanCopies, ceilingFor, evBand, loopMarginMin, targetEvMax, pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
@@ -217,6 +217,25 @@ describe.skipIf(!url)("Booster Mystery Box", () => {
     const r = await stageRestock(db, "staff:a", "booster-box", ids, "add");
     expect(r.staged).toBe(2);
     expect(r.blocked.map((b) => b.reason)).toEqual(["This pool already holds 2 copies of this product.", "This pool already holds 2 copies of this product."]);
+  });
+
+  it("never plans a second Mythic-value pack while the box holds one (Dec 10 2026)", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { tierMix: [{ name: "Common", pct: 50 }, { name: "Uncommon", pct: 25 }, { name: "Rare", pct: 15 }, { name: "Epic", pct: 8 }, { name: "Legendary", pct: 1.96 }, { name: "Mythic", pct: 0.04 }], topTierMin: 20000 } });
+    await receiveSiteIntake(db, { ...booster(0, "Generations", 1), priceBits: 40_343 });
+    await receiveSiteIntake(db, { ...booster(1, "Legendary Treasures", 1), priceBits: 54_361 });
+    await receiveSiteIntake(db, { ...booster(2, "Surging Sparks", 1) });
+    const gen = await db.siteCopy.findFirstOrThrow({ where: { setName: "Generations" } });
+    await db.siteCopy.update({ where: { id: gen.id }, data: { status: "POOLED", packId: "booster-box" } });
+    const lt = await db.siteCopy.findFirstOrThrow({ where: { setName: "Legendary Treasures" } });
+    const ss = await db.siteCopy.findFirstOrThrow({ where: { setName: "Surging Sparks" } });
+    const plan = new Map([["booster-box", [lt, ss]]]);
+    await capPlanCopies(db, plan);
+    expect(plan.get("booster-box")!.map((c) => c.id)).toEqual([ss.id]);
+    // with no Mythic pooled, one may come in (the Mythic refill), but only one
+    await db.siteCopy.update({ where: { id: gen.id }, data: { status: "DRAFT", packId: null } });
+    const plan2 = new Map([["booster-box", [lt, gen as never, ss]]]);
+    await capPlanCopies(db, plan2);
+    expect(plan2.get("booster-box")!.map((c) => c.id)).toEqual([lt.id, ss.id]);
   });
 
   it("lists sealed inventory as one row per product with drafts, staged and pooled counts", async () => {
