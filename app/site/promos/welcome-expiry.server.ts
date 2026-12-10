@@ -1,62 +1,35 @@
 // Unused Welcome Pack cards (Trevor, Dec 5 2026: "a lot of abandoned accounts with cards in them. How should we prevent
-// holding those cards forever?"; 30 days approved). When an account has had no activity for SITE_WELCOME_EXPIRY_DAYS
-// (default 30), the cards still held from its free Welcome Pack are sold back automatically at the Sell Back offer of
-// that moment (normal BUYBACK ledger rows, note "Auto Sell Back"), so the copies return to stock and the member keeps
-// the value as Cardbits. A reminder email goes out 7 days before.
-// Dec 6 2026 (Trevor: "buyback the cards sooner to free up the low end cards", chose 7 days + reminder at day 5):
-// Welcome Packs claimed from WELCOME_EXPIRY_CUTOFF on use 7 days (reminder 2 days before); earlier claims keep the
-// 30 days they were promised (SITE_WELCOME_EXPIRY_LEGACY_DAYS). Paid cards are never touched (12-month rule applies).
-// Activity = using the site while signed in (SiteVisit.lastSeenAt), signing in (SiteSession), any pack opening, or the member's own Cardbits
-// activity (top-ups, packs, singles, Sell Backs, shipping, rewards, Pack Pass). SITE_WELCOME_EXPIRY=off stops it.
+// holding those cards forever?"). Cards still held from the free Welcome Pack are sold back automatically at the Sell
+// Back offer of that moment (normal BUYBACK ledger rows, note "Auto Sell Back"), so the copies return to stock and the
+// member keeps the value as Cardbits.
+// Dec 6 2026: 7 days, reminder at day 5 (claims before WELCOME_EXPIRY_CUTOFF kept 30 days).
+// Dec 9 2026 (Trevor: "people who haven't topped up active or not ... build in a reminder to notify them in case they do
+// log back in. Say 'Your Card Will Be Bought Back @'"): the clock now runs from the CLAIM, not from inactivity. Signing
+// in or using the site no longer resets it. It applies only while the account has never paid: a credited Cardbits top-up
+// (gift card purchases don't count) or a paid Pack Pass month keeps the cards for good (then the 12-month rule applies).
+// Staff accounts are skipped. Cards requested for shipping (SHIP_LOCKED) or already shipped are never touched.
+// Claims before the cutoff keep 30 days from the claim (Jan 4-5 2027 for Dec 5-6 claims).
+// Notice: the day-before-lead reminder email + a bell notice "Your Card Will Be Bought Back @ <date> CT", and the
+// account state carries welcomeBuyback {at, cards} so a top bar shows it on every page when they come back.
+// Never sooner than MIN_NOTICE after that reminder went out (covers claims whose window was already short at rollout).
+// SITE_WELCOME_EXPIRY=off stops it.
 import { unlocked } from "./unlock.server";
-import type { PrismaClient } from "@prisma/client";
 import { buybackBonusFor } from "../play/pass-perks.server";
 import { StoreError, lockKey, quoteSellBack, sellBackCopy } from "../store/store.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
+import { addNotice } from "../engage/notices.server";
 import { logWelcomeStats } from "./welcome-stats.server";
 import { onceAcrossCopies } from "../core/lease.server";
+import { DAY, ctWhen, keepsWelcomeCards, noticeKey, remindedAtFor, welcomeDeadline, welcomeExpiryDays, welcomeReminderLead } from "./welcome-buyback.server";
+export { MIN_NOTICE, WELCOME_EXPIRY_CUTOFF, ctWhen, keepsWelcomeCards, welcomeBuybackFor, welcomeDeadline, welcomeExpiryDays, welcomeReminderLead } from "./welcome-buyback.server";
 
-const DAY = 864e5;
-const ACTIVE_KINDS = ["TOPUP", "PACK", "SINGLE", "BUYBACK", "SHIPPING", "REWARD", "SUBSCRIPTION", "GIFT", "BUYLIST"];
-
-/** Claims at or after this moment get the shorter window; earlier claims keep the legacy one. */
-export const WELCOME_EXPIRY_CUTOFF = new Date("2026-12-06T17:00:00Z");
-
-const dayEnv = (v: string | undefined, fallback: number) => {
-  const n = Number(v);
-  return v != null && v !== "" && Number.isSafeInteger(n) && n >= 3 && n <= 365 ? n : fallback;
-};
-
-/** Days of inactivity before a Welcome Pack's cards are sold back, for a claim made at `claimedAt`. */
-export function welcomeExpiryDays(env: NodeJS.ProcessEnv = process.env, claimedAt: Date = new Date()) {
-  const override = env.SITE_WELCOME_EXPIRY_CUTOFF ? new Date(env.SITE_WELCOME_EXPIRY_CUTOFF) : null;
-  const cutoff = override && !Number.isNaN(override.getTime()) ? override : WELCOME_EXPIRY_CUTOFF;
-  return claimedAt < cutoff ? dayEnv(env.SITE_WELCOME_EXPIRY_LEGACY_DAYS, 30) : dayEnv(env.SITE_WELCOME_EXPIRY_DAYS, 7);
-}
-
-/** Days before the sell back that the reminder email goes out (7 for a 30-day window, 2 for the 7-day one). */
-export function welcomeReminderLead(days: number) {
-  return days >= 14 ? 7 : 2;
-}
-
-/** Last time this member did anything (never earlier than account creation). */
-export async function lastActive(db: PrismaClient, customer: { id: string; createdAt: Date }) {
-  const [visit, session, opening, ledger] = await Promise.all([
-    db.siteVisit.findFirst({ where: { customerId: customer.id }, orderBy: { lastSeenAt: "desc" }, select: { lastSeenAt: true } }),
-    db.siteSession.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-    db.siteOpening.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-    db.siteLedger.findFirst({ where: { customerId: customer.id, kind: { in: ACTIVE_KINDS }, NOT: { note: { startsWith: "Auto Sell Back" } } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-  ]);
-  return new Date(Math.max(customer.createdAt.getTime(), visit?.lastSeenAt.getTime() ?? 0, session?.createdAt.getTime() ?? 0, opening?.createdAt.getTime() ?? 0, ledger?.createdAt.getTime() ?? 0));
-}
-
-/** One pass: remind at (days − lead), sell back at days. Returns counts. */
+/** One pass: remind at (deadline − lead), sell back at the deadline. Returns counts. */
 export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
   const { db } = deps;
   const env = deps.env ?? process.env;
   if (env.SITE_WELCOME_EXPIRY === "off") return { reminded: 0, sold: 0 };
   const soonest = Math.min(...[welcomeExpiryDays(env, new Date(0)), welcomeExpiryDays(env, now)].map((d) => d - welcomeReminderLead(d)));
-  // Welcome Packs (priceBits 0, not demo) that still have cards in the member's vault.
+  // Welcome Packs (priceBits 0, not demo) old enough for a reminder.
   const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, reversedAt: null, createdAt: { lt: new Date(now.getTime() - soonest * DAY) } }, select: { id: true, customerId: true, createdAt: true } });
   let reminded = 0, sold = 0;
   for (const o of openings) {
@@ -66,11 +39,13 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
     if (!held.length) continue;
     const customer = await db.siteCustomer.findUnique({ where: { id: o.customerId } });
     if (!customer || customer.closedAt || customer.frozenAt) continue;
-    const since = await lastActive(db, customer);
-    const idle = now.getTime() - since.getTime();
-    if (idle >= days * DAY) {
+    if (await keepsWelcomeCards(db, customer)) continue; // paid: the cards stay
+    const remindedAt = await remindedAtFor(db, customer.id, o.id);
+    const deadline = welcomeDeadline(o.createdAt, days, remindedAt, now);
+    if (remindedAt && now >= deadline) {
       const done = await db.$transaction(async (tx) => {
         await lockKey(tx, `site-customer:${customer.id}`);
+        if (await keepsWelcomeCards(tx, customer)) return []; // topped up a moment ago
         const bonus = await buybackBonusFor(tx, customer.id);
         const lock = !(await unlocked(tx, customer)); // Locked Cardbits apply here too (Dec 6 2026)
         const out: { title: string; bits: number }[] = [];
@@ -78,7 +53,7 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
           try {
             const q = await quoteSellBack(tx, customer.id, c.id, bonus);
             const split = await sellBackCopy(tx, customer.id, q, `welcome-expire:${c.id}`, lock);
-            await tx.siteLedger.updateMany({ where: { idempotencyKey: `welcome-expire:${c.id}` }, data: { note: `Auto Sell Back after ${days} days inactive: ${q.copy.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") } });
+            await tx.siteLedger.updateMany({ where: { idempotencyKey: `welcome-expire:${c.id}` }, data: { note: `Auto Sell Back of Welcome Pack card after ${days} days: ${q.copy.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") } });
             out.push({ title: q.copy.title, bits: q.offer });
           } catch (e) {
             // No offer right now, or the member just moved it: leave it and try again next pass.
@@ -88,9 +63,31 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
         return out;
       }, { timeout: 20_000 });
       sold += done.length;
-    } else if (idle >= (days - lead) * DAY) {
-      const deadline = new Date(since.getTime() + days * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" });
-      await sendEmail(deps, "welcome_expiring", customer.email, { cards: held.map((c) => c.title), images: held.map((c) => c.image), deadline, days }, `${o.id}:${since.toISOString().slice(0, 10)}`)
+      if (done.length) {
+        const total = done.reduce((s, x) => s + x.bits, 0);
+        await addNotice(db, customer.id, {
+          kind: "sellback",
+          title: done.length === 1 ? "Your Welcome Pack Card Was Bought Back" : "Your Welcome Pack Cards Were Bought Back",
+          body: `${done.map((x) => x.title).join(", ")} sold back for ${total.toLocaleString("en-US")} Cardbits.`,
+          href: "/account",
+          dedupeKey: `welcome-sold:${o.id}`,
+        }).catch(() => null);
+      }
+    } else if (!remindedAt && now.getTime() >= o.createdAt.getTime() + (days - lead) * DAY) {
+      // Reminder: the bell notice first (it anchors the deadline), then the email.
+      const at = welcomeDeadline(o.createdAt, days, now, now);
+      const when = ctWhen(at);
+      const n = held.length;
+      await addNotice(db, customer.id, {
+        kind: "sellback",
+        title: `Your ${n === 1 ? "Card" : "Cards"} Will Be Bought Back @ ${when}`,
+        body: `Your free Welcome Pack ${n === 1 ? "card" : "cards"} (${held.map((c) => c.title).join(", ")}) will be sold back for Cardbits then. Top up any amount, or request shipping, to keep ${n === 1 ? "it" : "them"}.`,
+        href: "/vault",
+        dedupeKey: noticeKey(o.id),
+        at: now, // anchors the deadline (same as the clock in production)
+      });
+      const deadlineText = at.toLocaleString("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).replace(/, (\d+:\d+)/, " at $1") + " CT";
+      await sendEmail(deps, "welcome_expiring", customer.email, { cards: held.map((c) => c.title), images: held.map((c) => c.image), deadline: deadlineText, days }, `${o.id}:claim`)
         .then(() => reminded++)
         .catch((e) => console.error("[welcome-expiry] reminder failed", (e as Error).message));
     }

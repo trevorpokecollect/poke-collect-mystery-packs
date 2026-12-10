@@ -693,8 +693,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "welcome_expiring": {
       const d = data as EmailData["welcome_expiring"];
       const n = d.cards.length;
-      const preheader = `Sign in by ${d.deadline} to keep ${n === 1 ? "your free card" : "your free cards"}.`;
-      const intro = `Your free Welcome Pack ${n === 1 ? "card is" : "cards are"} still in your vault. Welcome Pack cards are sold back automatically after ${d.days} days with no activity, and the Cardbits go to your balance. Sign in or open a pack by ${d.deadline} to keep ${n === 1 ? "it" : "them"}.`;
+      const preheader = `${n === 1 ? "Your free card will be bought back" : "Your free cards will be bought back"} on ${d.deadline}. Top up to keep ${n === 1 ? "it" : "them"}.`;
+      const intro = `Your free Welcome Pack ${n === 1 ? "card is" : "cards are"} still in your vault. Unless your account tops up, Welcome Pack cards are sold back automatically ${d.days} days after the pack was opened, and the Cardbits go to your balance. Top up any amount or request shipping before ${d.deadline} to keep ${n === 1 ? "it" : "them"}.`;
       const heading = n === 1 ? "Your Free Card Is Waiting" : "Your Free Cards Are Waiting";
       // Newsletter standard (Trevor, Dec 5 2026): pill, headline and buttons are pictures; live text is plain white or gray.
       const pics = d.cards.map((title, i) => ({ title, image: d.images?.[i] ?? null })).filter((c) => c.image);
@@ -719,12 +719,11 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           body:
             `<a href="${base}/vault" style="text-decoration:none"><img src="${img(base, n === 1 ? "cb-head-welcome-card.png" : "cb-head-welcome-cards.png")}" width="536" alt="Welcome Pack. ${esc(heading)}. Still in your vault from your free Welcome Pack." style="width:100%;max-width:536px;color:#ffffff;font-family:${H};font-size:24px"></a>` +
             `<div style="height:14px;font-size:0;line-height:0">&nbsp;</div>` +
-            white(`Sign in or open a pack by <b>${esc(d.deadline)}</b> to keep ${n === 1 ? "it" : "them"}. After ${d.days} days with no activity, Welcome Pack cards are sold back automatically and the Cardbits go to your balance.`) +
+            white(`${n === 1 ? "Your card will be bought back" : "Your cards will be bought back"} on <b>${esc(d.deadline)}</b>. Top up any amount, or request shipping, before then to keep ${n === 1 ? "it" : "them"}. Otherwise ${n === 1 ? "it sells" : "they sell"} back at that day's offer and the Cardbits go to your balance.`) +
             `<div style="height:8px;font-size:0;line-height:0">&nbsp;</div>` +
             table(cardRows + more),
           cta: { label: "Go To My Vault", href: `${base}/vault` },
-          cta2: { label: "Open A Pack", href: `${base}/packs` },
-          footnote: "Only free Welcome Pack cards are sold back this way. Cards from packs you paid for stay in your vault.",
+          footnote: "Only free Welcome Pack cards are sold back this way, and only on accounts that haven't topped up. Cards from packs you paid for stay in your vault.",
         }),
         text: `${intro}\n\n${d.cards.map((t) => `- ${t}`).join("\n")}\n\nYour vault: ${base}/vault${tf}`,
       };

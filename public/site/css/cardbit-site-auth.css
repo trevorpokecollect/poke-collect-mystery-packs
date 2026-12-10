@@ -273,6 +273,9 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-topbar-short{display:none}
 #cardbit-store .cbx-topbar-buy{flex:none;border:0;border-radius:999px;padding:5px 12px;background:#FFB65C;color:#17213B;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
 #cardbit-store .cbx-topbar-buy:hover{background:#ffc67f}
+#cardbit-store .cbx-topbar-link{flex:none;color:#FFB65C;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);text-decoration:underline;text-underline-offset:3px}
+#cardbit-store .cbx-topbar-link:hover,#cardbit-store .cbx-topbar-link:focus-visible{color:#ffc67f}
+#cardbit-store .cbx-nowrap{white-space:nowrap}
 #cardbit-store .cbx-topbar-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;background:none;color:#e9d6bd;font-size:20px;line-height:1;cursor:pointer;border-radius:6px}
 #cardbit-store .cbx-topbar-x:hover,#cardbit-store .cbx-topbar-x:focus-visible{background:rgba(255,255,255,.1);color:#fff}
 @media (max-width:640px){#cardbit-store .cbx-topbar-long{display:none}#cardbit-store .cbx-topbar-short{display:inline}#cardbit-store .cbx-topbar{gap:8px;font-size:13px;padding-left:10px}}

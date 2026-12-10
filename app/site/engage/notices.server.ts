@@ -5,7 +5,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-export type NoticeInput = { kind: string; title: string; body?: string | null; href?: string | null; dedupeKey: string };
+export type NoticeInput = { kind: string; title: string; body?: string | null; href?: string | null; dedupeKey: string; at?: Date };
 
 export async function addNotice(db: Db, customerId: string, n: NoticeInput) {
   const key = `${customerId}:${n.dedupeKey}`.slice(0, 190);
@@ -18,6 +18,7 @@ export async function addNotice(db: Db, customerId: string, n: NoticeInput) {
         body: n.body ? n.body.slice(0, 400) : null,
         href: n.href && n.href.startsWith("/") ? n.href.slice(0, 300) : null,
         dedupeKey: key,
+        ...(n.at ? { createdAt: n.at } : {}),
       },
     });
   } catch (err) {

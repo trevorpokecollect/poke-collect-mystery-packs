@@ -42,8 +42,8 @@ startWantAlertClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startReferralClock } from "./engage/referrals.server";
 startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
-// Welcome Pack cards on idle accounts (Trevor, Dec 5 2026): hourly, reminder 7 days before, then the free cards are
-// sold back automatically after 30 idle days (SITE_WELCOME_EXPIRY_DAYS). SITE_WELCOME_EXPIRY=off stops it.
+// Welcome Pack cards on accounts that never topped up (Trevor, Dec 5 + Dec 9 2026): hourly, reminder 2 days before, then the free cards are
+// sold back automatically 7 days after the claim unless the account tops up (Dec 9 2026). SITE_WELCOME_EXPIRY=off stops it.
 import { startWelcomeExpiryClock } from "./promos/welcome-expiry.server";
 startWelcomeExpiryClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 

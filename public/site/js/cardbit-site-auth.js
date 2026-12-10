@@ -970,10 +970,34 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     locked: () => !!liveAccount()?.topupLock,
     lockedBits: () => lockedOf(liveAccount()?.firstTopup) || Number(liveAccount()?.topupLock?.sellBackBits) || 0,
   });
+  // Welcome Pack auto Sell Back (Trevor, Dec 9 2026: "build in a reminder to notify them in case they do log back in.
+  // Say 'Your Card Will Be Bought Back @'"): while an account that never topped up still holds free Welcome Pack cards,
+  // the bar says when they sell back (state.account.welcomeBuyback, app/site/promos/welcome-expiry.server.ts). It wins
+  // over the First Top-Up message; its X hides it for this visit only, so it shows again on the next visit.
+  const BUYBACK_HIDE = 'cardbit:welcome-buyback-hidden';
+  const welcomeBuyback = () => { const w = liveAccount()?.welcomeBuyback; return w && w.at && Date.parse(w.at) > Date.now() - 36e5 ? w : null; };
+  const shortWhen = iso => { try { const d = new Date(iso); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }).replace(':00', '') + ' CT'; } catch { return ''; } };
   function topupBar() {
     const root = document.getElementById('cardbit-store');
     if (!root) return;
     const f = firstTopup(), old = root.querySelector('[data-cbx-topbar]');
+    const wb = signedIn() === false || session.get(BUYBACK_HIDE) ? null : welcomeBuyback();
+    if (wb) {
+      const one = Number(wb.cards) === 1, card = one ? 'Card' : 'Cards';
+      const html = '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Your ' + card + ' Will Be Bought Back @ ' + esc(wb.when || shortWhen(wb.at)) + '</b> Top Up Any Amount to Keep Your Free Welcome Pack ' + card + '.</span>' +
+        '<span class="cbx-topbar-short"><b>' + card + ' Bought Back @</b> <b class="cbx-nowrap">' + esc(shortWhen(wb.at)) + '</b></span></p>' +
+        '<a class="cbx-topbar-link" href="/vault">View</a>' +
+        '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits>Top Up</button>' +
+        '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="buyback" aria-label="Hide for Now">×</button>';
+      const sig = 'wb:' + wb.at + ':' + wb.cards;
+      document.documentElement.classList.add('cbx-has-topbar');
+      if (old) { if (old.dataset.sig !== sig) { old.innerHTML = html; old.dataset.sig = sig; old.setAttribute('aria-label', 'Welcome Pack Sell Back'); } if (root.firstElementChild !== old) root.prepend(old); return; }
+      const bar = document.createElement('div');
+      bar.className = 'cbx-topbar'; bar.setAttribute('data-cbx-topbar', ''); bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Welcome Pack Sell Back');
+      bar.dataset.sig = sig; bar.innerHTML = html;
+      root.prepend(bar);
+      return;
+    }
     if (!f || signedIn() === false || session.get(TOPBAR_HIDE)) { old?.remove(); document.documentElement.classList.remove('cbx-has-topbar'); return; }
     const locked = lockedOf(f), pct = Number(f.pct);
     const html = '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Your First Top-Up Gets +' + pct + '% Bonus Cardbits</b>' + (locked ? ' and Unlocks Your ' + num(locked) + ' Cardbits' : '') + '</span>' +
@@ -1003,8 +1027,9 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
   document.addEventListener('click', e => {
-    if (!e.target.closest?.('[data-cbx-topbar-x]')) return;
-    session.set(TOPBAR_HIDE, '1'); topupBar();
+    const x = e.target.closest?.('[data-cbx-topbar-x]');
+    if (!x) return;
+    session.set(x.dataset.cbxTopbarX === 'buyback' ? BUYBACK_HIDE : TOPBAR_HIDE, '1'); topupBar();
   });
 
   // The storefront asks signed-out shoppers to sign in with its own small dialog that links to

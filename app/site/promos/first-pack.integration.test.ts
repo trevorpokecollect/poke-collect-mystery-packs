@@ -209,82 +209,91 @@ describe.skipIf(!url)("welcome pack expiry", () => {
   beforeEach(async () => { process.env.SITE_WELCOME_SIGNUP = "off"; await db.siteEmail.deleteMany({ where: { to: { endsWith: "@fpg.test" } } }); await wipe(); });
   afterAll(async () => { process.env.SITE_WELCOME_PACK = undefined; delete process.env.SITE_WELCOME_SIGNUP; });
 
-  it("reminds at day 23, sells back only the free cards at day 30, and activity resets the clock", async () => {
-    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
-    await receiveSiteIntake(db, card("fpx:" + randomUUID(), 4, "Snorlax"));
+  async function setup(tag: string, name: string, offer: number) {
+    await receiveSiteIntake(db, card(tag + ":" + randomUUID(), 4, name));
     await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
-    const c0 = (await db.siteCopy.findFirst({ where: { name: "Snorlax" } }))!;
-    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: 255 }, update: { retailBits: 300, buybackBits: 255 } });
+    const c0 = (await db.siteCopy.findFirst({ where: { name } }))!;
+    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: offer }, update: { retailBits: 300, buybackBits: offer } });
     await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
     process.env.SITE_WELCOME_PACK = "on";
-    const c = await db.siteCustomer.create({ data: { email: `x-${randomUUID().slice(0, 6)}@fpg.test` } });
+    const c = await db.siteCustomer.create({ data: { email: `${tag}-${randomUUID().slice(0, 6)}@fpg.test` } });
     await confirmAge(db, "cardbit-site", c.id, "signup");
     const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
-    // A paid pack too: never touched.
+    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
+    return { c, r, t0 };
+  }
+  const day = 864e5;
+
+  it("legacy claims (before the Dec 6 cutoff): reminder at day 23, sells back only the free cards at day 30 even if active", async () => {
+    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    const { c, r, t0 } = await setup("fpx", "Snorlax", 255);
+    // A paid-for pack opened with bonus Cardbits (not a top-up): never touched.
     await postLedger(db, { customerId: c.id, delta: 500, kind: "BONUS", idempotencyKey: `t:${c.id}` });
     const paid = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "cobalt" });
+    // Signing in no longer resets the clock (Dec 9 2026).
+    await db.siteSession.create({ data: { customerId: c.id, id: "fpx-" + randomUUID(), createdAt: new Date(t0 + 20 * day), expiresAt: new Date(t0 + 120 * day), ip: "203.0.113.9" } });
     const sent: string[] = [];
     const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2100-01-01T00:00:00Z" } } as never; // claimed before the cutoff: 30 days
-    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
-    const day = 864e5;
-    // Day 10: nothing.
     expect(await runWelcomeExpiry(deps, new Date(t0 + 10 * day))).toEqual({ reminded: 0, sold: 0 });
-    // Day 24: one reminder (deduped on the next pass).
-    expect((await runWelcomeExpiry(deps, new Date(t0 + 24 * day))).reminded).toBe(1);
-    await runWelcomeExpiry(deps, new Date(t0 + 24 * day + 3600e3));
+    // Day 23: one reminder + bell notice (deduped on the next pass).
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 23 * day + 3600e3))).reminded).toBe(1);
+    await runWelcomeExpiry(deps, new Date(t0 + 23 * day + 7200e3));
     expect(await db.siteEmail.count({ where: { to: c.email, kind: "welcome_expiring" } })).toBe(1);
-    // Day 31: the free card is sold back at today's offer; the paid card stays.
-    const before = await balanceOf(db, c.id);
-    expect((await runWelcomeExpiry(deps, new Date(t0 + 31 * day))).sold).toBe(1);
-    expect(await balanceOf(db, c.id)).toBe(before + 255);
+    const notice = await db.siteNotice.findFirst({ where: { customerId: c.id, kind: "sellback" } });
+    expect(notice?.title).toMatch(/^Your Card Will Be Bought Back @ \w{3}, \w{3} \d+ at \d+:\d\d [AP]M CT$/);
+    // Day 30: the free card is sold back at today's offer; the paid card stays. (Locked Cardbits: half waits for a top-up.)
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 30 * day + 3600e3))).sold).toBe(1);
     expect(await db.siteCopy.count({ where: { openingId: r.openingId as string, status: "VAULTED" } })).toBe(0);
     expect(await db.siteCopy.count({ where: { openingId: paid.openingId as string, ownerId: c.id, status: "VAULTED" } })).toBe(1);
     const row = await db.siteLedger.findFirst({ where: { customerId: c.id, kind: "BUYBACK" } });
-    expect(row?.note).toMatch(/^Auto Sell Back after 30 days inactive/);
-    // A second pass does nothing more.
+    expect(row?.note).toMatch(/^Auto Sell Back of Welcome Pack card after 30 days/);
+    expect(await db.siteNotice.count({ where: { customerId: c.id, kind: "sellback" } })).toBe(2);
     expect((await runWelcomeExpiry(deps, new Date(t0 + 32 * day))).sold).toBe(0);
   });
 
-  it("claims from the Dec 6 cutoff on: reminder at day 5, sell back at day 7", async () => {
-    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
-    await receiveSiteIntake(db, card("fpz:" + randomUUID(), 2, "Pikachu"));
-    await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
-    const c0 = (await db.siteCopy.findFirst({ where: { name: "Pikachu" } }))!;
-    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: 270 }, update: { retailBits: 300, buybackBits: 270 } });
-    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
-    process.env.SITE_WELCOME_PACK = "on";
-    const c = await db.siteCustomer.create({ data: { email: `z-${randomUUID().slice(0, 6)}@fpg.test` } });
-    await confirmAge(db, "cardbit-site", c.id, "signup");
-    const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
-    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
-    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
-    const day = 864e5;
+  it("claims from the Dec 6 cutoff on: reminder at day 5, sell back at day 7 for an active account; state shows the time", async () => {
+    const { runWelcomeExpiry, welcomeBuybackFor } = await import("./welcome-expiry.server");
+    const { c, t0 } = await setup("fpz", "Pikachu", 270);
+    await db.siteSession.create({ data: { customerId: c.id, id: "fpz-" + randomUUID(), createdAt: new Date(t0 + 6 * day), expiresAt: new Date(t0 + 120 * day), ip: "203.0.113.9" } });
+    const env = { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" };
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env } as never;
+    const view = await welcomeBuybackFor(db, c, new Date(t0 + day), env);
+    expect(view).toMatchObject({ at: new Date(t0 + 7 * day).toISOString(), cards: 1 });
     expect(await runWelcomeExpiry(deps, new Date(t0 + 4 * day))).toEqual({ reminded: 0, sold: 0 });
     expect((await runWelcomeExpiry(deps, new Date(t0 + 5 * day + 3600e3))).reminded).toBe(1);
     const mail = await db.siteEmail.findFirst({ where: { to: c.email, kind: "welcome_expiring" } });
     expect((mail?.payload as { days: number }).days).toBe(7);
     expect((await runWelcomeExpiry(deps, new Date(t0 + 7 * day + 3600e3))).sold).toBe(1);
     const row = await db.siteLedger.findFirst({ where: { customerId: c.id, kind: "BUYBACK" } });
-    expect(row?.note).toMatch(/^Auto Sell Back after 7 days inactive/);
+    expect(row?.note).toMatch(/^Auto Sell Back of Welcome Pack card after 7 days/);
+    expect(await welcomeBuybackFor(db, c, new Date(t0 + 8 * day), env)).toBeNull();
   });
 
-  it("an active member keeps the cards", async () => {
+  it("a late reminder pushes the sell back to 2 days after it", async () => {
     const { runWelcomeExpiry } = await import("./welcome-expiry.server");
-    await receiveSiteIntake(db, card("fpy:" + randomUUID(), 2, "Eevee"));
-    await db.siteCopy.updateMany({ where: { status: { in: ["DRAFT", "FOR_SALE"] } }, data: { status: "POOLED", packId: "cobalt" } });
-    const c0 = (await db.siteCopy.findFirst({ where: { name: "Eevee" } }))!;
-    await db.sitePrice.upsert({ where: { printingKey: priceKey(c0.printingKey, c0.condition) }, create: { printingKey: priceKey(c0.printingKey, c0.condition), retailBits: 300, buybackBits: 255 }, update: { retailBits: 300, buybackBits: 255 } });
-    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
-    process.env.SITE_WELCOME_PACK = "on";
-    const c = await db.siteCustomer.create({ data: { email: `y-${randomUUID().slice(0, 6)}@fpg.test` } });
-    await confirmAge(db, "cardbit-site", c.id, "signup");
-    const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
-    const t0 = (await db.siteOpening.findUnique({ where: { id: r.openingId as string } }))!.createdAt.getTime();
-    const day = 864e5;
-    await db.siteSession.create({ data: { customerId: c.id, id: "fpy-" + randomUUID(), createdAt: new Date(t0 + 20 * day), expiresAt: new Date(t0 + 120 * day), ip: "203.0.113.9" } });
-    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env } } as never;
+    const { c, r, t0 } = await setup("fpl", "Mew", 270);
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
+    // First pass ever runs on day 9 (e.g. the rule just went live): reminder only.
+    expect(await runWelcomeExpiry(deps, new Date(t0 + 9 * day))).toEqual({ reminded: 1, sold: 0 });
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 10 * day))).sold).toBe(0);
+    expect((await runWelcomeExpiry(deps, new Date(t0 + 11 * day + 60e3))).sold).toBe(1);
+    expect(await db.siteCopy.count({ where: { openingId: r.openingId as string, ownerId: c.id, status: "VAULTED" } })).toBe(0);
+  });
+
+  it("an account that topped up keeps the cards, and shipping-locked cards are never touched", async () => {
+    const { runWelcomeExpiry, welcomeBuybackFor } = await import("./welcome-expiry.server");
+    const { c, r, t0 } = await setup("fpy", "Eevee", 255);
+    const env = { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" };
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env } as never;
+    await db.siteTopup.create({ data: { customerId: c.id, status: "CREDITED", baseBits: 1000, bonusBits: 0, cents: 1000, provider: "stripe", billingState: "AL", billingZip: "35758" } });
+    expect(await welcomeBuybackFor(db, c, new Date(t0 + day), env)).toBeNull();
     expect(await runWelcomeExpiry(deps, new Date(t0 + 31 * day))).toEqual({ reminded: 0, sold: 0 });
     expect(await db.siteCopy.count({ where: { openingId: r.openingId as string, status: "VAULTED" } })).toBe(1);
+    // Never paid, card requested for shipping: skipped.
+    const s = await setup("fps", "Ditto", 255);
+    await db.siteCopy.updateMany({ where: { openingId: s.r.openingId as string }, data: { status: "SHIP_LOCKED" } });
+    expect(await runWelcomeExpiry(deps, new Date(s.t0 + 31 * day))).toEqual({ reminded: 0, sold: 0 });
+    expect(await welcomeBuybackFor(db, s.c, new Date(s.t0 + day), env)).toBeNull();
   });
 });
 

@@ -33,6 +33,7 @@ import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { lockedBits, spinLockOn, splitOffer, unlocked } from "../promos/unlock.server";
 import { liveEvent } from "../engage/events.server";
+import { welcomeBuybackFor } from "../promos/welcome-buyback.server";
 
 /** Shop key for site rows in shared Cardbit* tables (age, rewards, vault marks). */
 export const SITE_SHOP_KEY = "cardbit-site";
@@ -277,7 +278,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Speed pass (Dec 8 2026): the second round (offers, locks, the openings' cards) used to be eight more queries one
   // after another; they only need round one, so they run together now.
   const openingIds = openings.map((o) => o.id);
-  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip] = await Promise.all([
+  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip, welcomeBuyback] = await Promise.all([
     firstPackStatus(db, customer.id),
     firstPackByOpening(db, customer.id),
     welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]),
@@ -291,6 +292,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     openingRewards(db, customer.id, openingIds),
     sellBackPromo(db).catch(() => null),
     liveEvent(db, "free_shipping"),
+    // Welcome Pack auto Sell Back (Dec 9 2026): when free Welcome Pack cards sell back if the account never tops up.
+    welcomeBuybackFor(db, customer).catch(() => null),
   ]);
   const [signupLocked, passInv, prices, spins] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -335,7 +338,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip ? { tier: "holiday", left: 1 } : freeShip, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
