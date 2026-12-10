@@ -972,10 +972,26 @@ export const EV_CEILING = (100 - LOOP_MARGIN_MIN) / LOOP_BUYBACK_SHARE;
  * bands follow it; the Loop Margin badge still turns red under LOOP_MARGIN_MIN as a warning, it no longer blocks.
  */
 export const TARGET_EV_MAX = 98;
+/**
+ * Sealed Mystery Boxes (Trevor, Dec 10 2026: "we're making so much more on the front end of the mystery box", chose
+ * 104% EV with a 5% loop margin): sealed-only boxes keep at least BOX_LOOP_MARGIN_MIN (ceiling ≈105.6%) and may set a
+ * Target EV up to BOX_TARGET_EV_MAX. Selling a whole box back still returns under its price (≈94%, Ultimate ≈97%).
+ */
+export const BOX_LOOP_MARGIN_MIN = 5;
+export const BOX_TARGET_EV_MAX = 104;
+type LoopPack = { itemKinds?: unknown };
+const isBox = (pack: LoopPack) => "itemKinds" in pack && sealedOnly(pack);
+/** Minimum buyback-loop margin for this pack (%). */
+export const loopMarginMin = (pack: LoopPack) => (isBox(pack) ? BOX_LOOP_MARGIN_MIN : LOOP_MARGIN_MIN);
+/** Highest EV that keeps this pack's minimum loop margin. */
+export const loopCeiling = (pack: LoopPack) => (100 - loopMarginMin(pack)) / LOOP_BUYBACK_SHARE;
+/** Highest Target EV staff may save for this pack. */
+export const targetEvMax = (pack: LoopPack) => (isBox(pack) ? BOX_TARGET_EV_MAX : TARGET_EV_MAX);
 /** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
-export function ceilingFor(pack: { targetEvPct: number | null }) {
-  const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, TARGET_EV_MAX);
-  return t > EV_CEILING ? t + 0.5 : EV_CEILING;
+export function ceilingFor(pack: { targetEvPct: number | null; itemKinds?: unknown }) {
+  const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, targetEvMax(pack));
+  const base = loopCeiling(pack);
+  return t > base ? t + 0.5 : base;
 }
 /** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): ≈94.44. */
 export const EV_LOOP_FLOOR = (100 - LOOP_MARGIN_TARGET_MAX) / LOOP_BUYBACK_SHARE;
@@ -985,12 +1001,12 @@ export const evPctLabel = (ev: number) => `${Math.round(ev * 10) / 10}%`;
 export const loopMarginPct = (ev: number | null) => (ev == null ? null : Math.round((100 - LOOP_BUYBACK_SHARE * ev) * 100) / 100);
 
 /** A pack's working EV band: Target EV ± band, with the top cut at the loop ceiling. aim = where fixes head. */
-export function evBand(pack: { targetEvPct: number | null; evBandPct: number }) {
+export function evBand(pack: { targetEvPct: number | null; evBandPct: number; itemKinds?: unknown }) {
   if (pack.targetEvPct == null) return null;
   // A Target EV saved under an older, higher ceiling (e.g. 105% from the 85% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
   const ceil = ceilingFor(pack);
-  const target = Math.min(pack.targetEvPct, TARGET_EV_MAX);
+  const target = Math.min(pack.targetEvPct, targetEvMax(pack));
   const hi = Math.min(target + pack.evBandPct, ceil);
   const lo = Math.min(target - pack.evBandPct, hi);
   return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > ceil };
@@ -2125,7 +2141,7 @@ export async function stagedRestocks(db: PrismaClient) {
           ? null
           : {
               buybackPct: Math.round(LOOP_BUYBACK_SHARE * 100),
-              minPct: LOOP_MARGIN_MIN,
+              minPct: loopMarginMin(p),
               targetMaxPct: LOOP_MARGIN_TARGET_MAX,
               evCeilingPct: ceilingFor(p),
               evLoopFloorPct: EV_LOOP_FLOOR,
@@ -2169,7 +2185,7 @@ export async function stagedRestocks(db: PrismaClient) {
 
 /** Staff: set a pack's EV target, band, top-tier minimum and eligible languages/eras/conditions. */
 export async function savePackEv(db: PrismaClient, packId: string, b: Record<string, unknown>) {
-  await packOrThrow(db, packId);
+  const current = await packOrThrow(db, packId);
   const int = (v: unknown, lo: number, hi: number, label: string) => {
     if (v === null || v === undefined || v === "") return null;
     const n = Number(v);
@@ -2212,8 +2228,8 @@ export async function savePackEv(db: PrismaClient, packId: string, b: Record<str
     data.targetEvPct = int(b.targetEvPct, 10, 500, "Target EV");
     // Owner override (Dec 3 2026): Target EV up to TARGET_EV_MAX (98 since Dec 5). Above about 98.9% the loop margin drops under
     // LOOP_MARGIN_MIN; the Loop Margin badge warns about it but saving is allowed.
-    if (!prize && data.targetEvPct != null && data.targetEvPct > TARGET_EV_MAX)
-      throw new RestockError(`Target EV can be at most ${TARGET_EV_MAX}%.`);
+    if (!prize && data.targetEvPct != null && data.targetEvPct > targetEvMax(current))
+      throw new RestockError(`Target EV can be at most ${targetEvMax(current)}%.`);
     data.evBandPct = int(b.evBandPct, 1, 50, "EV band") ?? 5;
     data.minTopPer100 = int(b.minTopPer100, 0, 100, "Top-tier minimum");
   }
