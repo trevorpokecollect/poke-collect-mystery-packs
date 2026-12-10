@@ -91,7 +91,7 @@
     try {
       if (ac && ac.state === 'closed') ac = null;
       if (!ac) {
-        ac = new (window.AudioContext || window.webkitAudioContext)();
+        ac = new (window.AudioContext || window.webkitAudioContext)(); ad('new engine ' + ac.state + (navigator.userActivation ? ' tap=' + navigator.userActivation.isActive : ''));
         master = ac.createGain(); master.gain.value = Math.max(.0001, volGain(volNow));
         const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
         master.connect(comp).connect(ac.destination);
@@ -112,7 +112,7 @@
   function wake() {
     if (!ac) return;
     if (ac.state === 'closed') { ac = null; return; }
-    if (ac.state !== 'running') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
+    if (ac.state !== 'running') { ad('wake from ' + ac.state); try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
   }
   // Fresh sound for every opening (Trevor, Dec 9 2026: on iPhone the music played on the first opening and then went
   // quiet for every opening after it, again). iPhone Safari can leave a long-lived AudioContext "running" but silent
@@ -120,8 +120,20 @@
   // opening that plays a song now closes the old context (when no song is playing) and builds a new one on its first
   // sound. Decoded songs (AudioBuffers) are kept and reused by the new context.
   let liveMusic = 0;
+  // Sound check for support (Dec 9 2026): open any page with ?audiodebug once and a small panel shows what the opening
+  // sound is doing (state of the sound engine, song loading, playing). Remembered for the visit; ?audiodebug=0 hides it.
+  const AD = (() => { try { const q = new URLSearchParams(location.search).get('audiodebug'); if (q !== null) sessionStorage.setItem('cardbit.audiodebug', q === '0' ? '' : '1'); return !!sessionStorage.getItem('cardbit.audiodebug'); } catch { return false; } })();
+  const adLog = [];
+  const ad = msg => { if (!AD) return; adLog.push(new Date().toTimeString().slice(0, 8) + ' ' + msg); if (adLog.length > 14) adLog.shift(); };
+  if (AD) {
+    const box = document.createElement('pre');
+    box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:2147483647;max-width:96vw;margin:0;padding:6px 8px;font:10px/1.35 ui-monospace,monospace;color:#bff;background:rgba(0,0,0,.82);border:1px solid #2aa;border-radius:6px;pointer-events:none;white-space:pre-wrap';
+    const paint = () => { if (!box.isConnected && document.body) document.body.append(box); box.textContent = 'SOUND CHECK  pref ' + (soundPref() ? 'on' : 'off') + '  vol ' + volNow + '  session ' + (navigator.audioSession?.type || '-') + '\nengine ' + (ac ? ac.state + ' t=' + ac.currentTime.toFixed(1) : 'none') + '  songs playing ' + liveMusic + '\n' + adLog.join('\n'); };
+    setInterval(paint, 500);
+  }
   function renewAudio() {
     if (!ac || liveMusic > 0) return;
+    ad('renew engine (old ' + ac.state + ')');
     const old = ac; ac = null; master = verb = null;
     try { const p = old.close(); if (p && p.catch) p.catch(() => {}); } catch {}
   }
@@ -147,7 +159,8 @@
     function hit(c, bus, t, dur, peak, freq, type = 'highpass') { const sN = c.createBufferSource(); sN.buffer = noiseBuf; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; const gn = c.createGain(); gn.gain.setValueAtTime(peak, t); gn.gain.exponentialRampToValueAtTime(.0001, t + dur); sN.connect(f).connect(gn).connect(bus); sN.start(t, Math.random() * .5); sN.stop(t + dur + .02); }
     let musicPos = 0;
     function startMusic() {
-      const c = A(); if (!c || music) return;
+      const c = A(); ad('music on: ' + (c ? 'engine ' + c.state : 'no engine (sound off?)') + (music ? ' already playing' : ''));
+      if (!c || music) return;
       if (MUSIC_URL && musicBufs.get(MUSIC_URL) !== false) return startTrack(c);
       startSynth(c);
     }
@@ -166,10 +179,10 @@
           keepMusic(MUSIC_URL, Promise.resolve(buf));
           if (stopped || music !== me) return;
           src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(bus);
-          t0 = c.currentTime; src.start(t0, musicPos % buf.duration);
+          t0 = c.currentTime; src.start(t0, musicPos % buf.duration); ad('song start ' + songSlug(MUSIC_URL) + ' engine ' + c.state);
           bus.gain.exponentialRampToValueAtTime(.32, t0 + 1);
         })
-        .catch(() => { keepMusic(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { stopped = true; liveMusic = Math.max(0, liveMusic - 1); music = null; startSynth(c); } });
+        .catch(e => { ad('song FAILED ' + songSlug(MUSIC_URL) + ' ' + (e && e.message || e)); keepMusic(MUSIC_URL, false); onMusic(false); if (!stopped && music === me) { stopped = true; liveMusic = Math.max(0, liveMusic - 1); music = null; startSynth(c); } });
     }
     function startSynth(c) {
       const bus = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
