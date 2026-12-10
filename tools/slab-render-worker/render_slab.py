@@ -176,6 +176,10 @@ LOOKS = {
     # nearly colourless so it stops greying the card
     "bright": dict(rough=0.03, spec=0.5, world=1.0, ft_rough=0.3, well=True, emit=0.95, diffuse=0.22, sat=1.08,
                    tint=(0.95, 0.97, 0.98), well_depth=0.5),
+    # vivid (Trevor, Dec 9 round 2: bright was only a small step): the card glows a little past its photo, richer colour,
+    # brighter surroundings so the acrylic edges read light instead of grey
+    "vivid": dict(rough=0.03, spec=0.5, world=1.25, ft_rough=0.3, well=True, emit=1.12, diffuse=0.14, sat=1.14,
+                  tint=(0.97, 0.98, 0.99), well_depth=0.45),
 }
 CARD_SCANS = {"front-cut": "", "back-cut": ""}
 
@@ -183,7 +187,7 @@ CARD_SCANS = {"front-cut": "", "back-cut": ""}
 # he chose an automatic check): measured on the photos while building, written to out/quality.json, sent with the
 # finished render. A slab with issues waits for staff (Approve / Redo in Card Broker) instead of entering packs.
 QUALITY = {"issues": [], "metrics": {}}
-MIN_SHARP = float(os.environ.get("SLAB_CHECK_MIN_SHARP", "0.0"))  # set from calibration; 0 = sharpness not judged
+MIN_SHARP = float(os.environ.get("SLAB_CHECK_MIN_SHARP", "0.15"))  # Dec 9 calibration: blurry Stufful 0.069, sharp slabs 0.24-0.36
 
 
 def card_sharpness(rgb, cbox):
@@ -590,6 +594,26 @@ def _paste_stock(sub, cbox, card):
     sub[ys0:ys1, xs0:xs1, :3][region] = stock[:, :, :3][region]
 
 
+def _scan_card_box(path):
+    """Fractions (x0, y0, x1, y1) of the card inside a card scan: TAG shoots the card on an orange bed, which left an
+    orange frame round the card when the whole scan was pasted (Dec 9 2026). Found on a small copy: rows/columns
+    where most pixels differ from the bed colour seen on the outer rim."""
+    t = bpy.data.images.load(os.path.abspath(path))
+    t.scale(300, 420)
+    a = np.array(t.pixels[:], dtype=np.float32).reshape(420, 300, 4)[::-1, :, :3]
+    bpy.data.images.remove(t)
+    rim = np.concatenate([a[:4].reshape(-1, 3), a[-4:].reshape(-1, 3), a[:, :4].reshape(-1, 3), a[:, -4:].reshape(-1, 3)])
+    bed = np.median(rim, axis=0)
+    off = np.abs(a - bed).max(axis=2) > 0.16
+    cols, rows = np.where(off.mean(axis=0) > 0.6)[0], np.where(off.mean(axis=1) > 0.6)[0]
+    if len(cols) < 150 or len(rows) < 210:
+        return (0.0, 0.0, 1.0, 1.0)  # no clear bed: the scan is the card
+    inset = 0.012  # the bed bleeds into the card's rim on the scan; a hair inside keeps the frame silver, not orange
+    box = (cols[0] / 300 + inset, rows[0] / 420 + inset * 0.72, (cols[-1] + 1) / 300 - inset, (rows[-1] + 1) / 420 - inset * 0.72)
+    print(f"[cardbit-slab] card scan trimmed to {tuple(round(float(v), 3) for v in box)}", flush=True)
+    return box
+
+
 def _paste_scan(sub, cbox, card, path):
     """Paste a sharp scan of the card alone (TAG's card image) over the card in the slab photo, resampled by Blender
     to the card window's size. The scan is the whole card, so it fills the card box; the rounded mask keeps corners."""
@@ -599,10 +623,15 @@ def _paste_scan(sub, cbox, card, path):
     cw, ch = xs1 - xs0, ys1 - ys0
     if cw < 8 or ch < 8:
         return False
+    bx0, by0, bx1, by1 = _scan_card_box(path)
     s = bpy.data.images.load(os.path.abspath(path))
     s.colorspace_settings.name = "sRGB"
-    s.scale(cw, ch)
-    sp = np.array(s.pixels[:], dtype=np.float32).reshape(ch, cw, 4)[::-1]
+    # scale so the card part of the scan comes out exactly cw x ch, then cut it out (TAG scans sit on an orange bed)
+    fw, fh = max(cw, int(round(cw / (bx1 - bx0)))), max(ch, int(round(ch / (by1 - by0))))
+    s.scale(fw, fh)
+    full = np.array(s.pixels[:], dtype=np.float32).reshape(fh, fw, 4)[::-1]
+    ox, oy = min(fw - cw, int(round(bx0 * fw))), min(fh - ch, int(round(by0 * fh)))
+    sp = full[oy:oy + ch, ox:ox + cw]
     region = card[ys0:ys1, xs0:xs1]
     sub[ys0:ys1, xs0:xs1, :3][region] = sp[:, :, :3][region]
     bpy.data.images.remove(s)
@@ -720,6 +749,15 @@ def cut_out(img, crop, grader, name, boxes, target_cbox=None):
         label_a = lab.astype(np.float32)
         if grader == "TAG":
             print(f"[cardbit-slab] {name}: light TAG label kept solid", flush=True)
+        if light_label:
+            # light labels photograph as pale grey print on white: stretch it so the name, grade and QR read
+            # (Tangela TAG 9's label was barely legible, Dec 9 2026)
+            lv = lum[lab]
+            lo, hi = float(np.percentile(lv, 2)), float(np.percentile(lv, 90))
+            if hi - lo > 0.05:
+                v = np.clip((sub[:, :, :3][lab] - lo) / (hi - lo), 0, 1) ** 1.6
+                sub[:, :, :3][lab] = v * 0.97
+                print(f"[cardbit-slab] {name}: light label print darkened ({lo:.2f}-{hi:.2f})", flush=True)
     if photo_rgb is not None:
         check_side(name, how, photo_rgb, cbox, float(label_a[lab].mean()) if lab.any() and grader == "TAG" else None)
     if LOOKS[LIGHT].get("well") and target_cbox is None:
