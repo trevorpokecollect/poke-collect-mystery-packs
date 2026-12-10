@@ -72,14 +72,44 @@ const city = (a: unknown) => {
   return [v.city, v.state].filter((x) => typeof x === "string" && x).join(", ") || null;
 };
 
+/**
+ * Order search (Trevor 2026-12-10: staff couldn't find a ship request after printing the wrong label).
+ * Matches the customer's email, account name or id on every order type, and on ship requests also the
+ * ship-to name and email, the tracking number, the packing-slip order number (CB-XXXXXXXX) and the shipment id.
+ * Any other order matches its own id. Case never matters. Returns Prisma wheres combined with AND by the caller.
+ */
+export async function searchWhere(db: PrismaClient, q: string): Promise<{ who: Where; shipWho: Where }> {
+  if (!q) return { who: {}, shipWho: {} };
+  const ci = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const customers = await db.siteCustomer.findMany({
+    where: { OR: [{ email: ci(q) }, { name: ci(q) }, { id: q }] },
+    select: { id: true },
+    take: 500,
+  });
+  const ids = customers.map((c) => c.id);
+  const orderNo = q.replace(/^#/, "").replace(/^cb-?/, "");
+  const compact = q.replace(/\s+/g, "");
+  const who: Where = { OR: [{ customerId: { in: ids } }, { id: q }] };
+  const shipWho: Where = {
+    OR: [
+      { customerId: { in: ids } },
+      { id: q },
+      { toName: ci(q) },
+      { toEmail: ci(q) },
+      ...(compact.length >= 6 ? [{ trackingNumber: ci(compact) }] : []),
+      ...(/^[a-z0-9]{6,}$/.test(orderNo) ? [{ id: { endsWith: orderNo } }] : []),
+    ],
+  };
+  return { who, shipWho };
+}
+
 /** Newest first across every order type. `before` is the createdAt of the last row of the previous page. */
 export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const types = (ORDER_TYPES as readonly string[]).includes(query.type || "") ? [query.type as OrderType] : [...ORDER_TYPES];
   const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
   const before = query.before && !Number.isNaN(Date.parse(query.before)) ? new Date(query.before) : undefined;
   const q = (query.q || "").trim().toLowerCase().slice(0, 120);
-  const customers = q ? await db.siteCustomer.findMany({ where: { OR: [{ email: { contains: q } }, { name: { contains: q, mode: "insensitive" } }, { id: q }] }, select: { id: true }, take: 500 }) : null;
-  const who = customers ? { customerId: { in: customers.map((c) => c.id) } } : {};
+  const { who, shipWho } = await searchWhere(db, q);
   const at = before ? { createdAt: { lt: before } } : {};
   const take = limit + 1;
   const rows: OrderRow[] = [];
@@ -88,14 +118,14 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   const demoWhere = query.demo === "only" ? { demo: true } : query.demo === "hide" ? { demo: false } : {};
 
   const [openings, ledger, shipments, topups, passes] = await Promise.all([
-    want("PACK") ? db.siteOpening.findMany({ where: { ...who, ...at, ...demoWhere, ...statusWhere("PACK", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("PACK") ? db.siteOpening.findMany({ where: { AND: [who, { ...at, ...demoWhere }, statusWhere("PACK", query.status, types, now)] }, orderBy: { createdAt: "desc" }, take }) : [],
     want("SINGLE") || want("BUYBACK")
-      ? db.siteLedger.findMany({ where: { ...who, ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
+      ? db.siteLedger.findMany({ where: { AND: [who], ...at, kind: { in: types.filter((t) => t === "SINGLE" || t === "BUYBACK") } }, orderBy: { createdAt: "desc" }, take })
       : [],
-    want("SHIPPING") ? db.siteShipment.findMany({ where: { ...who, ...at, ...statusWhere("SHIPPING", query.status, types, now) }, orderBy: { createdAt: "desc" }, take, include: { items: { select: { image: true }, take: 4 } } }) : [],
-    want("TOPUP") ? db.siteTopup.findMany({ where: { ...who, ...at, ...statusWhere("TOPUP", query.status, types, now) }, orderBy: { createdAt: "desc" }, take }) : [],
+    want("SHIPPING") ? db.siteShipment.findMany({ where: { AND: [shipWho, at, statusWhere("SHIPPING", query.status, types, now)] }, orderBy: { createdAt: "desc" }, take, include: { items: { select: { image: true }, take: 4 } } }) : [],
+    want("TOPUP") ? db.siteTopup.findMany({ where: { AND: [who, at, statusWhere("TOPUP", query.status, types, now)] }, orderBy: { createdAt: "desc" }, take }) : [],
     want("PASS")
-      ? db.siteSubscriptionPayment.findMany({ where: { ...who, ...at, ...statusWhere("PASS", query.status, types, now) }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
+      ? db.siteSubscriptionPayment.findMany({ where: { AND: [who, at, statusWhere("PASS", query.status, types, now)] }, orderBy: { createdAt: "desc" }, take, include: { subscription: { select: { tier: true, provider: true } } } })
       : [],
   ]);
   const packs = new Map((await db.sitePack.findMany({ select: { id: true, title: true } })).map((p) => [p.id, p.title]));
@@ -198,10 +228,10 @@ export async function listOrders(db: PrismaClient, query: OrdersQuery) {
   if (!only || !filters || (query.demo === "only" && only !== "PACK")) return { orders: page, next };
   // Counts for the status buttons (same customer search and demo filter, every date).
   const count = (where: Where): Promise<number> => {
-    if (only === "PACK") return db.siteOpening.count({ where: { ...who, ...demoWhere, ...where } });
-    if (only === "SHIPPING") return db.siteShipment.count({ where: { ...who, ...where } });
-    if (only === "TOPUP") return db.siteTopup.count({ where: { ...who, ...where } });
-    return db.siteSubscriptionPayment.count({ where: { ...who, ...where } });
+    if (only === "PACK") return db.siteOpening.count({ where: { AND: [who, demoWhere, where] } });
+    if (only === "SHIPPING") return db.siteShipment.count({ where: { AND: [shipWho, where] } });
+    if (only === "TOPUP") return db.siteTopup.count({ where: { AND: [who, where] } });
+    return db.siteSubscriptionPayment.count({ where: { AND: [who, where] } });
   };
   const keys = Object.keys(filters);
   const totals = await Promise.all([count({}), ...keys.map((k) => count(filters[k](now)))]);

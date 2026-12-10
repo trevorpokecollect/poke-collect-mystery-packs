@@ -7,7 +7,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Parcel } from "./policy";
-import type { Address, AddressCheck, Label, Rate, ShippingProvider, Tracking, TrackingStatus } from "./shippo.server";
+import type { Address, AddressCheck, Label, LabelRefund, Rate, ShippingProvider, Tracking, TrackingStatus } from "./shippo.server";
 
 export class EasyPostError extends Error {
   constructor(message: string, public status: number, public body?: unknown) {
@@ -171,6 +171,18 @@ export class EasyPostClient implements ShippingProvider {
       trackingUrl: r.tracker?.public_url || null,
       labelUrl,
       messages: (r.messages ?? []).map((m) => m.message || "").filter(Boolean),
+    };
+  }
+
+  /** EasyPost refund on the shipment (Label.transactionId is the EasyPost shipment id). */
+  async refundLabel(transactionId: string): Promise<LabelRefund> {
+    const r = await this.call<{ id?: string; refund_status?: string | null; messages?: { message?: string }[] }>("POST", `/shipments/${encodeURIComponent(transactionId)}/refund`);
+    const status = (r.refund_status || "").toLowerCase();
+    return {
+      ok: status === "submitted" || status === "refunded",
+      refundId: r.id ?? null,
+      status: status || "unknown",
+      message: (r.messages ?? []).map((m) => m.message || "").filter(Boolean).join(" ") || null,
     };
   }
 

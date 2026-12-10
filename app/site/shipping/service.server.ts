@@ -369,6 +369,31 @@ export async function cancelShipment(deps: ShippingDeps, shipmentId: string, act
   });
 }
 
+/**
+ * Undo Cancel (Trevor 2026-12-10: staff hit Cancel Shipment by mistake; "just go ahead and create the order").
+ * Puts a canceled ship request back to To Ship with the same cards, address and fee terms. Every card must still be
+ * in the customer's vault (lockForShipment rejects the whole set otherwise, e.g. after a sell back or a new ship
+ * request). A Cardbits fee that the cancel refunded is charged again (idempotent per shipment). Never on a shipment
+ * that had a label.
+ */
+export async function restoreShipment(deps: ShippingDeps, shipmentId: string, actor: string) {
+  const { db } = deps;
+  return db.$transaction(async (tx) => {
+    const s = await tx.siteShipment.findUnique({ where: { id: shipmentId }, include: { items: true } });
+    if (!s) throw new ShippingError("Shipment not found.", "NOT_FOUND");
+    if (s.status !== "CANCELED") throw new ShippingError("Only a canceled shipment can be restored.", "WRONG_STATE");
+    if (s.shippoTransactionId || s.trackingNumber) throw new ShippingError("This shipment had a label. Ask the customer to request shipping again.", "WRONG_STATE");
+    if (!s.items.length) throw new ShippingError("This shipment has no cards to restore.", "WRONG_STATE");
+    const claimed = await tx.siteShipment.updateMany({ where: { id: shipmentId, status: "CANCELED" }, data: { status: "PAID", canceledAt: null } });
+    if (claimed.count !== 1) throw new ShippingError("This shipment changed. Refresh it.", "WRONG_STATE");
+    await deps.copies.lockForShipment(tx, s.customerId, s.items.map((i) => i.copyId), s.id);
+    if (s.feeKind === "CARDBITS" && s.feeBits > 0)
+      await deps.fees.debitBits(tx, s.customerId, s.feeBits, `shipfee-restore:${s.id}`, `Restored shipment ${s.id}`);
+    await tx.siteShipmentEvent.create({ data: { shipmentId: s.id, kind: "restored", fromStatus: "CANCELED", toStatus: "PAID", actor, detail: { cards: s.items.length } } });
+    return tx.siteShipment.findUniqueOrThrow({ where: { id: s.id }, include: { items: true } });
+  });
+}
+
 // ---------- Fix Card (staff, before a label) ----------
 
 export type FixCardInput = {
@@ -566,6 +591,95 @@ export async function buyLabel(deps: ShippingDeps, shipmentId: string, actor: st
     });
     throw err;
   }
+}
+
+// ---------- void a label (Dec 10 2026) ----------
+
+/** A label can be voided while it's bought but not scanned or dropped off (no carrier movement yet). */
+export const canVoidLabel = (s: { status: string; shippoTransactionId: string | null; trackingStatus: string | null }) =>
+  s.status === "LABEL_PURCHASED" && Boolean(s.shippoTransactionId) && [null, "UNKNOWN", "PRE_TRANSIT"].includes(s.trackingStatus);
+
+/**
+ * Trevor 2026-12-10: staff printed a UPS label instead of USPS. Voids the unused label with the provider (postage
+ * comes back as a credit), then puts the shipment back to To Ship (PAID) so a new label can be bought. The cards stay
+ * ship-locked to this shipment and the customer's fee is untouched. The row is claimed first (LABEL_PURCHASED ->
+ * LABEL_PENDING with the same transaction id), so a double click, Mark Dropped Off or a tracking scan can't race it.
+ * If the provider refuses (used/scanned label) the shipment goes back to Label Printed.
+ */
+export async function voidLabel(deps: ShippingDeps, shipmentId: string, actor: string, reason: string) {
+  const { db } = deps;
+  if (!deps.provider?.refundLabel) throw new ShippingError("This label provider can't void labels from here. Void it in the provider's dashboard.", "PROVIDER_MISSING");
+  const s = await db.siteShipment.findUnique({ where: { id: shipmentId } });
+  if (!s) throw new ShippingError("Shipment not found.", "NOT_FOUND");
+  if (!canVoidLabel(s))
+    throw new ShippingError(
+      s.status === "LABEL_PURCHASED" ? "The carrier already scanned this package, so the label can't be canceled." : `This shipment is ${s.status.toLowerCase().replace("_", " ")}, so there's no label to cancel.`,
+      "WRONG_STATE",
+    );
+  const bought = await db.siteShipmentEvent.findFirst({ where: { shipmentId, kind: "label_purchased" }, orderBy: { createdAt: "desc" } });
+  const boughtWith = ((bought?.detail ?? {}) as Record<string, unknown>).provider;
+  if (typeof boughtWith === "string" && deps.provider.name && boughtWith !== deps.provider.name)
+    throw new ShippingError(`This label was bought on ${boughtWith}. Void it in ${boughtWith}'s dashboard.`, "WRONG_STATE");
+  const tx = s.shippoTransactionId!;
+  const claim = await db.siteShipment.updateMany({
+    where: { id: shipmentId, status: "LABEL_PURCHASED", shippoTransactionId: tx, trackingStatus: s.trackingStatus },
+    data: { status: "LABEL_PENDING" },
+  });
+  if (claim.count !== 1) throw new ShippingError("This shipment changed. Refresh it.", "WRONG_STATE");
+  let refund;
+  try {
+    refund = await deps.provider.refundLabel(tx);
+  } catch (err) {
+    await db.siteShipment.updateMany({ where: { id: shipmentId, status: "LABEL_PENDING", shippoTransactionId: tx }, data: { status: "LABEL_PURCHASED" } });
+    await db.siteShipmentEvent.create({ data: { shipmentId, kind: "label_void_failed", actor, detail: { error: err instanceof Error ? err.message : String(err) } } });
+    throw new ShippingError(`The label wasn't canceled: ${err instanceof Error ? err.message : String(err)}`, "LABEL_FAILED");
+  }
+  if (!refund.ok) {
+    await db.siteShipment.updateMany({ where: { id: shipmentId, status: "LABEL_PENDING", shippoTransactionId: tx }, data: { status: "LABEL_PURCHASED" } });
+    await db.siteShipmentEvent.create({ data: { shipmentId, kind: "label_void_failed", actor, detail: { status: refund.status, message: refund.message } } });
+    throw new ShippingError(`${deps.provider.name ?? "The provider"} refused to cancel this label (${refund.status}).`, "LABEL_FAILED", refund.message ? [refund.message] : []);
+  }
+  return db.$transaction(async (t) => {
+    await t.siteShipmentEvent.create({
+      data: {
+        shipmentId,
+        kind: "label_voided",
+        fromStatus: "LABEL_PURCHASED",
+        toStatus: "PAID",
+        actor,
+        detail: {
+          provider: deps.provider?.name ?? null,
+          refundId: refund.refundId,
+          refundStatus: refund.status,
+          transactionId: tx,
+          carrier: s.carrier,
+          service: s.service,
+          trackingNumber: s.trackingNumber,
+          cents: s.postageCents,
+          reason,
+        },
+      },
+    });
+    return t.siteShipment.update({
+      where: { id: shipmentId },
+      data: {
+        status: "PAID",
+        shippoShipmentId: null,
+        shippoRateId: null,
+        shippoTransactionId: null,
+        carrier: null,
+        service: null,
+        postageCents: null,
+        trackingNumber: null,
+        trackingUrl: null,
+        labelUrl: null,
+        trackingStatus: null,
+        trackingDetail: null,
+        shippedAt: null,
+      },
+      include: { items: true },
+    });
+  });
 }
 
 // ---------- hand-off and tracking ----------

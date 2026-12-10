@@ -10,6 +10,9 @@ import {
   buyLabel,
   releaseShipmentHold,
   cancelShipment,
+  restoreShipment,
+  canVoidLabel,
+  voidLabel,
   fixShipmentCard,
   markShipped,
   planShipment,
@@ -81,7 +84,10 @@ function view(s: Shipment, email: string | null, now: Date) {
     canBuyLabel: s.status === "PAID" && !holdBlocker(s, now),
     canRelease: s.status === "PAID" && Boolean(holdBlocker(s, now)),
     canMarkShipped: s.status === "LABEL_PURCHASED",
+    // Dec 10 2026: Cancel Label (void the unused label, postage credited back, shipment returns to To Ship).
+    canVoidLabel: canVoidLabel(s),
     canCancel: s.status === "PAID" || s.status === "DRAFT",
+    canRestore: s.status === "CANCELED" && !s.shippoTransactionId && !s.trackingNumber && s.items.length > 0,
     items: [...s.items]
       .sort((x, y) => (x.slot ?? 1e9) - (y.slot ?? 1e9) || (x.pocket ?? 1e9) - (y.pocket ?? 1e9) || x.title.localeCompare(y.title))
       .map((i) => ({ copyId: i.copyId, title: i.title, image: i.image, slot: i.slot, pocket: i.pocket, location: i.slot != null ? shelfLabel(i.slot, i.pocket) : null })),
@@ -139,7 +145,7 @@ const str = (b: Record<string, unknown>, k: string) => (typeof b[k] === "string"
 
 /**
  * intents: queue | detail {id, rates?, packageId?, weightOz?} | label {id, rateId?, service?, packageId?, weightOz?}
- * | swap|remove {id, copyId, revision?} | shipped {id} | cancel {id, reason?} | slip {id} | release {id}
+ * | swap|remove {id, copyId, revision?} | shipped {id} | cancel {id, reason?} | slip {id} | release {id} | void {id, reason?} | restore {id}
  * | packages | package-save {package} | package-delete {packageId} | settings-save {ozPerCard?, packingOz?}
  */
 export async function brokerShippingAction(deps: ShippingDeps, b: Record<string, unknown>, actor: string) {
@@ -219,6 +225,19 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
       case "shipped":
         await markShipped(deps, need(), actor);
         return { ok: true, message: "Marked dropped off. The customer was emailed tracking.", shipment: await detail(deps, id) };
+      case "void": {
+        const before = await detail(deps, need());
+        await voidLabel(deps, id, actor, str(b, "reason") || "staff canceled label");
+        const name = deps.provider?.name ?? "the label provider";
+        return {
+          ok: true,
+          message: `Label canceled: ${(before.carrier ?? "").toUpperCase()} ${before.trackingNumber ?? ""}. Throw that label away. The postage comes back as a ${name} credit (can take up to 14 business days). Buy the right label now.`.replace(/\s+/g, " "),
+          shipment: await detail(deps, id),
+        };
+      }
+      case "restore":
+        await restoreShipment(deps, need(), actor);
+        return { ok: true, message: "Shipment restored to To Ship with the same cards and address. Buy the label now.", shipment: await detail(deps, id) };
       case "cancel":
         await cancelShipment(deps, need(), actor, str(b, "reason") || "staff canceled");
         return { ok: true, message: "Shipment canceled. Cards are back in the vault and any Cardbits fee was refunded.", shipment: await detail(deps, id) };

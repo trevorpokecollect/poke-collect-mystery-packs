@@ -52,6 +52,12 @@ class FakeShippo implements ShippingProvider {
     await new Promise((r) => setTimeout(r, 30));
     return { transactionId: `tx_${this.labels}`, status: "SUCCESS", trackingNumber: `9400${this.labels}`, trackingUrl: "https://track.test", labelUrl: "https://label.test", messages: [rateId] };
   }
+  refunds: string[] = [];
+  refundAnswer: "QUEUED" | "ERROR" = "QUEUED";
+  async refundLabel(transactionId: string) {
+    this.refunds.push(transactionId);
+    return { ok: this.refundAnswer !== "ERROR", refundId: `rf_${this.refunds.length}`, status: this.refundAnswer, message: this.refundAnswer === "ERROR" ? "Label used" : null };
+  }
   async track(carrier: string, n: string): Promise<Tracking> {
     return this.tracking[n] ?? { carrier, trackingNumber: n, status: "UNKNOWN", detail: "", at: null, eta: null };
   }
@@ -590,5 +596,58 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     const small = d1.packages.find((p: { name: string }) => p.name === "Small Mailer");
     expect(await act({ intent: "package-delete", packageId: small.id })).toMatchObject({ packages: [{ name: "Box", isDefault: true }] });
     await expect(act({ intent: "detail", id: "nope" })).rejects.toMatchObject({ status: 404 });
+  });
+  it("Card Broker desk: Cancel Label voids the wrong label, returns to To Ship, and a new label can be bought", async () => {
+    const act = (b: Record<string, unknown>) => brokerShippingAction(deps, b, "cardbroker:emily@poke-collect.com");
+    shippo.refundAnswer = "QUEUED";
+    const { shipment } = await createShipment(deps, base({ copyIds: ["c1", "c2"] }));
+    const before = (await act({ intent: "detail", id: shipment.id })) as Record<string, any>;
+    expect(before.shipment.canVoidLabel).toBe(false); // nothing to void yet
+    await expect(act({ intent: "void", id: shipment.id })).rejects.toMatchObject({ status: 409 });
+
+    const bought = (await act({ intent: "label", id: shipment.id, rateId: "r_pri", service: "usps_priority" })) as Record<string, any>;
+    expect(bought.shipment).toMatchObject({ status: "LABEL_PURCHASED", canVoidLabel: true });
+    const tx = (await db.siteShipment.findUniqueOrThrow({ where: { id: shipment.id } })).shippoTransactionId!;
+
+    // Provider refuses (used label): stays Label Printed, nothing cleared.
+    shippo.refundAnswer = "ERROR";
+    await expect(act({ intent: "void", id: shipment.id })).rejects.toMatchObject({ status: 409 });
+    expect(await db.siteShipment.findUniqueOrThrow({ where: { id: shipment.id } })).toMatchObject({ status: "LABEL_PURCHASED", shippoTransactionId: tx });
+
+    // Two clicks at once: one void reaches the provider.
+    shippo.refundAnswer = "QUEUED";
+    shippo.refunds = [];
+    const both = await Promise.allSettled([act({ intent: "void", id: shipment.id }), act({ intent: "void", id: shipment.id })]);
+    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(shippo.refunds).toEqual([tx]);
+    const after = await db.siteShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+    expect(after).toMatchObject({ status: "PAID", shippoTransactionId: null, trackingNumber: null, labelUrl: null, carrier: null, postageCents: null });
+    expect(after.items).toHaveLength(2); // cards stay on the shipment
+    const ev = await db.siteShipmentEvent.findFirstOrThrow({ where: { shipmentId: shipment.id, kind: "label_voided" } });
+    expect(ev).toMatchObject({ fromStatus: "LABEL_PURCHASED", toStatus: "PAID", actor: "cardbroker:emily@poke-collect.com" });
+    expect(ev.detail).toMatchObject({ transactionId: tx, refundStatus: "QUEUED", cents: 910 });
+
+    // Back in To Ship; buy the right label.
+    const again = (await act({ intent: "label", id: shipment.id, rateId: "r_ga", service: "usps_ground_advantage" })) as Record<string, any>;
+    expect(again.shipment).toMatchObject({ status: "LABEL_PURCHASED", postageCents: 495 });
+
+    // Once the carrier scans it, Cancel Label is gone.
+    await db.siteShipment.update({ where: { id: shipment.id }, data: { trackingStatus: "TRANSIT" } });
+    expect(((await act({ intent: "detail", id: shipment.id })) as Record<string, any>).shipment.canVoidLabel).toBe(false);
+    await expect(act({ intent: "void", id: shipment.id })).rejects.toMatchObject({ status: 409 });
+  });
+  it("Card Broker desk: Restore Shipment undoes a mistaken cancel with the same cards, only while they're still vaulted", async () => {
+    const act = (b: Record<string, unknown>) => brokerShippingAction(deps, b, "cardbroker:momo@poke-collect.com");
+    const { shipment } = await createShipment(deps, base({ copyIds: ["c1", "c2"] }));
+    await act({ intent: "cancel", id: shipment.id });
+    const canceled = (await act({ intent: "detail", id: shipment.id })) as Record<string, any>;
+    expect(canceled.shipment).toMatchObject({ status: "CANCELED", canRestore: true, canCancel: false });
+    const both = await Promise.allSettled([act({ intent: "restore", id: shipment.id }), act({ intent: "restore", id: shipment.id })]);
+    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const back = await db.siteShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+    expect(back).toMatchObject({ status: "PAID", canceledAt: null });
+    expect(await db.siteShipmentEvent.count({ where: { shipmentId: shipment.id, kind: "restored" } })).toBe(1);
+    expect(await act({ intent: "label", id: shipment.id, rateId: "r_ga", service: "usps_ground_advantage" })).toMatchObject({ shipment: { status: "LABEL_PURCHASED" } });
+    await expect(act({ intent: "restore", id: shipment.id })).rejects.toMatchObject({ status: 409 });
   });
 });

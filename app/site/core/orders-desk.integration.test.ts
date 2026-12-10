@@ -59,4 +59,28 @@ describe.skipIf(!url)("orders desk", () => {
     const list = await listCustomers(db, { q: email });
     expect(list.customers[0]).toMatchObject({ email, packsOpened: 1, packBits: 777, toppedUpCents: 1000 });
   });
+  it("finds ship requests by ship-to name, tracking number, order number and any-case email, with status filters", async () => {
+    const stamp = Date.now();
+    const email = `od-ship-${stamp}@example.com`;
+    const customer = await db.siteCustomer.create({ data: { email, name: "Account Name" } });
+    const other = await db.siteCustomer.create({ data: { email: `od-other-${stamp}@example.com` } });
+    const ship = (customerId: string, toName: string, extra: Record<string, unknown> = {}) =>
+      db.siteShipment.create({
+        data: { customerId, toName, toAddress: { name: toName, street1: "1 Main", city: "Dallas", state: "TX", zip: "75201" }, cardCount: 1, feeKind: "FREE", idempotencyKey: `od:ship:${stamp}:${toName}`, processBy: new Date(), status: "PAID", ...extra },
+      });
+    const mine = await ship(customer.id, "Misty Waterflower", { status: "LABEL_PURCHASED", carrier: "ups", trackingNumber: "1Z999AA10123456784" });
+    await ship(other.id, "Brock Harrison");
+    const ids = (r: { orders: { id: string }[] }) => r.orders.map((o) => o.id);
+    expect(ids(await listOrders(db, { q: "misty water", type: "SHIPPING" }))).toEqual([mine.id]); // ship-to name, not the account name
+    expect(ids(await listOrders(db, { q: "1z999aa10123456784" }))).toEqual([mine.id]); // tracking, any case, every type
+    expect(ids(await listOrders(db, { q: `CB-${mine.id.slice(-8).toUpperCase()}` }))).toEqual([mine.id]); // packing-slip order number
+    expect(ids(await listOrders(db, { q: email.toUpperCase(), type: "SHIPPING" }))).toEqual([mine.id]);
+    // Search + a status button: wrong status hides it, right status shows it, counts follow the search.
+    const toShip = await listOrders(db, { q: "misty", type: "SHIPPING", status: "TO_SHIP" });
+    expect(toShip.orders).toHaveLength(0);
+    const printed = await listOrders(db, { q: "misty", type: "SHIPPING", status: "LABEL_PURCHASED" });
+    expect(ids(printed)).toEqual([mine.id]);
+    expect(printed.statusCounts).toMatchObject({ ALL: 1, LABEL_PURCHASED: 1, TO_SHIP: 0 });
+    await db.siteShipment.deleteMany({ where: { idempotencyKey: { startsWith: `od:ship:${stamp}` } } });
+  });
 });

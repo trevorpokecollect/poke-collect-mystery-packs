@@ -56,6 +56,9 @@ export type Tracking = {
   eta: string | null;
 };
 
+/** Result of a label void. ok = the provider accepted or is processing it; rejected = the label was used or can't be voided. */
+export type LabelRefund = { ok: boolean; refundId: string | null; status: string; message: string | null };
+
 /** Everything the shipping service needs from a label provider. Faked in tests. */
 export interface ShippingProvider {
   /** Shown on the staff desk ("Shippo", "EasyPost"). */
@@ -67,6 +70,8 @@ export interface ShippingProvider {
   /** shipmentId is the Rate's shipmentId (EasyPost buys on the shipment; Shippo ignores it). */
   buyLabel(rateId: string, metadata: string, shipmentId?: string): Promise<Label>;
   track(carrier: string, trackingNumber: string): Promise<Tracking>;
+  /** Voids an unused label and asks for the postage back (Dec 10 2026). transactionId = Label.transactionId. */
+  refundLabel?(transactionId: string): Promise<LabelRefund>;
   /** Asks Shippo to send track_updated webhooks for a number bought elsewhere (labels we buy are auto-registered). */
   registerTracking?(carrier: string, trackingNumber: string, metadata: string): Promise<void>;
 }
@@ -190,6 +195,18 @@ export class ShippoClient implements ShippingProvider {
       trackingUrl: r.tracking_url_provider || null,
       labelUrl: r.label_url || null,
       messages: (r.messages ?? []).map((m) => m.text || "").filter(Boolean),
+    };
+  }
+
+  /** Shippo refund: QUEUED/PENDING = accepted and processing (credit within ~14 business days), SUCCESS = done, ERROR = used label. */
+  async refundLabel(transactionId: string): Promise<LabelRefund> {
+    const r = await this.call<{ object_id?: string; status?: string; messages?: { text?: string }[] }>("POST", "/refunds/", { transaction: transactionId, async: false });
+    const status = (r.status || "").toUpperCase();
+    return {
+      ok: ["QUEUED", "PENDING", "SUCCESS"].includes(status),
+      refundId: r.object_id ?? null,
+      status: status || "UNKNOWN",
+      message: (r.messages ?? []).map((m) => m.text || "").filter(Boolean).join(" ") || null,
     };
   }
 
