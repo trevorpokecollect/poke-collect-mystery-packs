@@ -61,6 +61,62 @@ def parse_args():
 
 
 # ---- image prep ------------------------------------------------------------------------------
+# where the card sits in the holder face (fractions), measured on clean photos: used to find a slab that blends into
+# a white background (Tangela TAG 9 P8754173: white insert on white, Dec 9 2026)
+CARD_IN_HOLDER = {"TAG": (0.097, 0.253, 0.898, 0.915)}
+GRADER = {"name": "PSA"}
+PALE = set()  # photos whose slab was placed from the card: their boxes are the measured ones
+
+
+def _slab_from_card(px, bg, holder_ratio, rim=True):
+    """On a pale background the clear holder's edge barely shows, so find the card (the one colourful, contrasty
+    block) and place the holder round it from the grader's measured card position."""
+    frac = CARD_IN_HOLDER.get(GRADER["name"])
+    if not frac or float(bg.min()) < 0.8:
+        return None
+    h, w = px.shape[:2]
+    mx, mn = px.max(axis=2), px.min(axis=2)
+    # the card (colourful art plus its grey or silver rim) stands out from the white bed; the holder's edge does not
+    colourful = ((mx - mn) > 0.12) | (np.abs(px - bg).max(axis=2) > 0.14)
+    rows = np.where(colourful.mean(axis=1) > 0.2)[0]
+    cols = np.where(colourful.mean(axis=0) > 0.2)[0]
+    if len(rows) < 0.2 * h or len(cols) < 0.1 * w:
+        return None
+    # the longest run of rows is the card (labels and stand feet are short runs)
+    def longest(idx):
+        best, start = (0, 0), idx[0]
+        for a, b in zip(idx, list(idx[1:]) + [None]):
+            if b is None or b != a + 1:
+                if a - start > best[1] - best[0]:
+                    best = (start, a + 1)
+                start = b
+        return best
+    cy0, cy1 = longest(rows)
+    band = colourful[cy0:cy1]
+    ccols = np.where(band.mean(axis=0) > 0.6)[0]
+    if not len(ccols):
+        return None
+    cx0, cx1 = longest(ccols)
+    # step out over the card's pale grey rim, which is close to the bed colour
+    prof = np.abs(px[cy0:cy1] - bg).max(axis=2).mean(axis=0)
+    while rim and cx0 > 0 and prof[cx0 - 1] > 0.05:
+        cx0 -= 1
+    while rim and cx1 < w and prof[cx1] > 0.05:
+        cx1 += 1
+    vprof = np.abs(px[:, cx0:cx1] - bg).max(axis=2).mean(axis=1)
+    while rim and cy0 > 0 and vprof[cy0 - 1] > 0.05:
+        cy0 -= 1
+    while rim and cy1 < h and vprof[cy1] > 0.05:
+        cy1 += 1
+    sw = (cx1 - cx0) / (frac[2] - frac[0])
+    sh = sw * holder_ratio
+    x0, y0 = cx0 - frac[0] * sw, cy0 - frac[1] * sh
+    x1, y1 = x0 + sw, y0 + sh
+    if x0 < -0.02 * w or y0 < -0.02 * h or x1 > 1.02 * w or y1 > 1.02 * h:
+        return None
+    return max(0, int(round(x0))), max(0, int(round(y0))), min(w, int(round(x1))), min(h, int(round(y1)))
+
+
 def load_trimmed(path, name, holder_ratio=134.75 / 80.0):
     """Load a photo and trim a flat background border (scans often have a white or grey margin). The crop is
     top-down, as photo_material and _sub_photo expect."""
@@ -78,6 +134,13 @@ def load_trimmed(path, name, holder_ratio=134.75 / 80.0):
     if len(rows) == 0 or len(cols) == 0:
         return img, (0.0, 0.0, 1.0, 1.0), w / h
     y0, y1, x0, x1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+    found = _slab_from_card(px, bg, holder_ratio, rim=name != "back")  # card backs have a strong blue rim
+    if found:
+        # a pale background: trust the card's position over the faint holder edge
+        fx0, fy0, fx1, fy1 = found
+        PALE.add(name)
+        print(f"[cardbit-slab] {name}: pale background, slab placed from the card ({fx0}, {fy0}, {fx1}, {fy1})", flush=True)
+        return img, (fx0 / w, fy0 / h, fx1 / w, fy1 / h), (fx1 - fx0) / (fy1 - fy0)
     # Product photos (a slab standing on an acrylic stand over a glossy floor) trim to slab + stand + reflection.
     # Read the slab's width from the top quarter, which is only slab, and take its height from the holder's shape;
     # if that ends clearly above the trimmed bottom, the rest is stand and reflection, so cut it off.
@@ -517,6 +580,9 @@ def detect_boxes(img, crop):
         if img.name.startswith("back"):
             lb, cb = mirror_boxes((lb, cb))
         return lb, cb
+    if img.name in PALE and GRADER["name"] in CARD_IN_HOLDER:
+        lb, cb = TEMPLATES[GRADER["name"]][0], CARD_IN_HOLDER[GRADER["name"]]
+        return (lb, cb) if img.name == "front" else mirror_boxes((lb, cb))
     sub = _sub_photo(img, crop)
     step = max(1, sub.shape[1] // 400)
     return find_label_and_card(sub[::step, ::step, :3])
@@ -1264,6 +1330,7 @@ def main():
     print(f"[cardbit-slab] light={LIGHT}", flush=True)
     CARD_SCANS["front-cut"] = args.card_front_scan if args.card_front_scan and os.path.exists(args.card_front_scan) else ""
     SYNTHETIC["on"] = bool(args.synthetic)
+    GRADER["name"] = (args.grader or "PSA").upper()
     CARD_SCANS["back-cut"] = args.card_back_scan if args.card_back_scan and os.path.exists(args.card_back_scan) else ""
     os.makedirs(args.out, exist_ok=True)
     reset()
