@@ -465,7 +465,7 @@
      (no demo, reversed or staff). Nothing shows while the day's count is still 0. */
   const LC_EVERY = 30000;
   const narrow = window.matchMedia('(max-width: 480px)');
-  let lc = { on: false }, lcTimer = 0, lcBusy = false;
+  let lc = { on: false }, lcTimer = 0, lcBusy = false, lcAsked = false;
   function lcText(short) {
     const today = lc.on ? Number(lc.today) || 0 : 0;
     if (!today) return '';
@@ -499,6 +499,7 @@
     if (lcBusy || document.visibilityState !== 'visible') return;
     if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cbr-pp-head')) return;
     lcBusy = true;
+    lcAsked = true;
     try {
       const res = await fetch('/api/live-counter', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
       const data = res.ok ? await res.json() : null;
@@ -519,6 +520,8 @@
   function scan() {
     document.querySelectorAll('#cardbit-store .cb-pull-feed').forEach(mount);
     document.querySelectorAll('#cardbit-store .cb-detail.cb-detail-with-odds').forEach(mountPackPulls);
+    // The storefront draws its headings after this script starts: read as soon as one appears instead of waiting 30 s.
+    if (lcTimer && !lcAsked && !lcBusy) lcRead();
     if (lc.on) lcPaint();
     else if (lcTimer && document.querySelector('#cardbit-store .cbr-pp-head .cbx-live')) lcPaint();
   }
