@@ -139,6 +139,9 @@ def load_trimmed(path, name, holder_ratio=134.75 / 80.0):
         # a pale background: trust the card's position over the faint holder edge
         fx0, fy0, fx1, fy1 = found
         PALE.add(name)
+        if name == "front":
+            # Trevor Dec 9 2026 (Tangela P8754173): these never come out right; reject instead of guessing
+            QUALITY["issues"].append("Slab photo is on a white background, so the slab can't be cut out cleanly")
         print(f"[cardbit-slab] {name}: pale background, slab placed from the card ({fx0}, {fy0}, {fx1}, {fy1})", flush=True)
         return img, (fx0 / w, fy0 / h, fx1 / w, fy1 / h), (fx1 - fx0) / (fy1 - fy0)
     # Product photos (a slab standing on an acrylic stand over a glossy floor) trim to slab + stand + reflection.
