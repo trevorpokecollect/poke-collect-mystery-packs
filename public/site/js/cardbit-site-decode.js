@@ -226,6 +226,9 @@
         if (r >= 2) noise(.6 + r * .2, 9000, 3000, { peak: .06, type: 'highpass', wet: .6 });
         if (r >= 3) { tone(85, 1.1, { peak: .6, glide: 30, wet: .2 }); noise(.25, 400, 90, { peak: .4, type: 'lowpass' }); }
         if (r === 4) { [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => tone(1046 * Math.pow(2, s / 12), .22, { type: 'triangle', peak: .05, at: .35 + i * .06, wet: .7 })); tone(130.8, 2.6, { type: 'sawtooth', peak: .04, attack: .4, wet: .6 }); tone(196, 2.6, { type: 'sawtooth', peak: .03, attack: .4, wet: .6 }); } },
+      beat(b = 0) { tone(55 + b * 8, .32, { peak: .5, glide: 38, wet: .2 }); tone(220 * Math.pow(2, b / 12), .25, { type: 'sawtooth', peak: .03, attack: .02, wet: .5 }); },
+      // Mythic stinger (Dec 10 2026): on top of the Legendary one, a rising high run and a long bright pad.
+      mythic() { [0, 3, 7, 10, 12, 15, 19, 22, 24].forEach((s, i) => tone(1174 * Math.pow(2, s / 12), .26, { type: 'triangle', peak: .045, at: .9 + i * .05, wet: .75 })); tone(146.8, 3.4, { type: 'sawtooth', peak: .035, attack: .6, wet: .7 }); tone(220, 3.4, { type: 'sawtooth', peak: .03, attack: .6, wet: .7 }); noise(1.6, 12000, 5000, { peak: .05, type: 'highpass', at: .3, wet: .7 }); },
       whoosh() { noise(.3, 400, 3000, { peak: .18, q: .8 }); },
       spark(i) { tone(1800 + i * 90, .06, { peak: .06, wet: .3 }); }
     };
@@ -711,7 +714,14 @@
         await ctx.tween(R, 'seek', target - .7, 260, easeOut);
       }
       if (c.mythic) { // Mythic surge: the Legendary lock breaks open into the Mythic color
-        await ctx.wait(S.reduced ? 80 : 260); const mc = tc('Mythic'); W.core.color = mc; R.locked = 5; R.final = mc;
+        // Overload tease (Trevor, Dec 10 2026: "we didn't update the animation for cards to have another tier"): after the
+        // Legendary lock the ring overloads. The stage goes dark and pink heartbeats build before it breaks through.
+        if (!S.reduced) {
+          const mc0 = tc('Mythic'); readout('SIGNAL OVERLOAD'); ctx.tween(W, 'dim', 1, 300); stage.classList.add('cbd-overload');
+          for (let b = 0; b < 3; b++) { R.flicker = -1; W.core.color = b % 2 ? tc('Legendary') : mc0; wave(L.cx, L.cy, mc0, L.R * (1.4 + b * .5)); sparks(L.cx, L.cy, mc0, 10 + b * 10, .7 + b * .2, 0); sfx.beat(b); vib(20 + b * 15); W.shake = 3 + b * 3; await ctx.wait(520 - b * 110); }
+          stage.classList.remove('cbd-overload');
+        }
+        await ctx.wait(S.reduced ? 80 : 160); const mc = tc('Mythic'); W.core.color = mc; R.locked = 5; R.final = mc;
         tierlab.style.setProperty('--tc', mc); scramble(tierTxt, 'MYTHIC', 320); sfx.lock(4); vib([30, 30, 60, 30, 90]);
         if (!S.reduced) { wave(L.cx, L.cy, mc, L.R * 2.6); sparks(L.cx, L.cy, mc, 60, 1.4, 0); W.shake = 20; await ctx.wait(380); wave(L.cx, L.cy, '#fff', L.R * 3); sparks(L.cx, L.cy, mc, 50, 1.8, 0); await ctx.wait(320); }
       }
@@ -831,16 +841,17 @@
     }
     async function print(ctx, c) {
       const rk = c.rank, col = tc(c.tier || 'Common'); readout('PRINTING'); W.slab = isSlab(c);
-      W.raster = { im: (await sealedFrame(c)) || upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
+      W.raster = { im: (await sealedFrame(c)) || upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = c.mythic ? 1900 : [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
       const lineFx = setInterval(() => { if (!S.reduced && W.raster) sparks(L.cx - L.cw / 2 + Math.random() * L.cw, L.cy - L.ch / 2 + L.ch * R.line, col, 2, .5, .02); }, 40);
       try {
         if (rk >= 3) { await ctx.tween(R, 'line', .42, dur * .4, k => k); R.glitch = 1; sfx.glitch(); W.shake = 5; await ctx.wait(110); R.line = .34; R.glitch = 0; await ctx.tween(R, 'line', .72, dur * .3, k => k); R.glitch = 1; sfx.glitch(); await ctx.wait(90); R.glitch = 0; await ctx.tween(R, 'line', 1, dur * .3, k => k); }
         else await ctx.tween(R, 'line', 1, dur, k => k);
       } finally { clearInterval(lineFx); }
       const n = cardNode(c, true); W.raster = null;
+      if (c.mythic) { n.classList.add('is-mythic'); if (!S.reduced) { const fl = document.createElement('div'); fl.className = 'cbd-mflash'; fl.setAttribute('aria-hidden', 'true'); stage.append(fl); fl.addEventListener('animationend', () => fl.remove(), { once: true }); setTimeout(() => fl.remove(), 2000); } sfx.mythic(); }
       scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
       revealBurst(rk); sfx.stinger(rk); if (c.mythic && !S.reduced) { sparks(L.cx, L.cy, '#ffffff', 90, 2.1); setTimeout(() => { if (!S.destroyed) { wave(L.cx, L.cy, col, L.ch * 1.8); sparks(L.cx, L.cy, col, 120, 2); } }, 260); } sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
-      if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner'; banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
+      if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');
       const chip = n.querySelector('.cbd-bits');
       if (chip) setTimeout(() => { if (S.destroyed || !chip.isConnected) return; chip.classList.add('on'); countUp(chip, 0, bitsOf(c), [520, 650, 800, 1100, 1400][rk], rk).then(() => { if (!S.reduced && chip.isConnected) { const p = center(chip); sparks(p.x, p.y, col, [6, 8, 12, 20, 32][rk], .6, .02); } }); }, S.reduced ? 0 : 420);
@@ -869,7 +880,7 @@
         const c = cards[i];
         if (i > 0) { setHint(`<i>Tap</i> to Decode · ${i + 1} of ${cards.length}`); await ctx.tap(); setHint(''); await reform(ctx); }
         await signal(ctx, c, i); const n = await print(ctx, c);
-        await ctx.wait(c.rank >= 3 ? 1500 : 650);
+        await ctx.wait(c.mythic ? 2400 : c.rank >= 3 ? 1500 : 650);
         setHint(i < cards.length - 1 ? '<i>Tap</i> for Next ' + Unit : '<i>Tap</i> for Results'); await ctx.tap(); setHint('');
         ctx.tween(W, 'dim', 0, 400).catch(() => {}); ctx.tween(W, 'beams', 0, 400).catch(() => {});
         await toRow(ctx, n, i, c);
@@ -879,7 +890,7 @@
 
     /* ---------- results ---------- */
     function finish(instant) {
-      if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null;
+      if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload');
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
@@ -889,21 +900,24 @@
       box.innerHTML = '<h2>Your ' + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
       stage.append(box); void box.offsetWidth; box.classList.add('on');
       const pulls = box.querySelector('.cbd-pulls');
-      cards.forEach((c, i) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' : '') + (isSlab(c) ? ' is-slab' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
+      // Mythic pulls show first (Dec 10 2026); everything else keeps its pull order.
+      const order = cards.map((c, i) => i).sort((a, b) => (cards[b].mythic ? 1 : 0) - (cards[a].mythic ? 1 : 0) || a - b);
+      order.forEach((i, pos) => {
+        const c = cards[i];
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
-        b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
+        b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
         b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
         if (options.onInspect) on(b, 'click', () => options.onInspect(c)); else b.disabled = true;
         if (sb) {
           // Instant Sell Back (Trevor, Nov 30): a small button under each pulled card; the label tracks the server state.
-          const cell = document.createElement('div'); cell.className = 'cbd-cell'; cell.style.setProperty('--tc', tc(c.tier || 'Common')); cell.append(b);
+          const cell = document.createElement('div'); cell.className = 'cbd-cell' + (c.mythic ? ' is-mythic' : ''); cell.style.setProperty('--tc', tc(c.tier || 'Common')); cell.append(b);
           const s = document.createElement('button'); s.type = 'button'; s.className = 'cbd-sell'; s.dataset.idx = String(i);
           on(s, 'click', () => sb.sell(c)); cell.append(s); pulls.append(cell);
-          if (instant || S.reduced) cell.classList.add('in'); else setTimeout(() => { if (!S.destroyed) cell.classList.add('in'); }, 120 + i * 110);
+          if (instant || S.reduced) cell.classList.add('in'); else setTimeout(() => { if (!S.destroyed) cell.classList.add('in'); }, 120 + pos * 110);
         } else
         pulls.append(b);
-        if (instant || S.reduced) b.classList.add('in'); else setTimeout(() => { if (!S.destroyed) { b.classList.add('in'); sfx.tick(c.rank); } }, 120 + i * 110);
+        if (instant || S.reduced) b.classList.add('in'); else setTimeout(() => { if (!S.destroyed) { b.classList.add('in'); sfx.tick(c.rank); } }, 120 + pos * 110);
       });
       // The total tallies up as the pulls land, then pops with a burst.
       const sum = box.querySelector('.cbd-sum');
@@ -911,7 +925,7 @@
         if (instant || S.reduced) { sum.querySelector('em').textContent = fmtBits(total); sum.classList.add('pop'); }
         else {
           const top = Math.max(0, ...cards.map(c => c.rank));
-          setTimeout(() => { if (S.destroyed || !sum.isConnected) return; countUp(sum, 0, total, Math.min(2200, 700 + cards.length * 160), top).then(() => { if (S.destroyed || !sum.isConnected) return; const p = center(sum); sparks(p.x, p.y, tc(TIERS[top] || 'Common'), 34, 1, .02); sfx.stinger(Math.min(2, top)); }); }, 160 + cards.length * 110);
+          setTimeout(() => { if (S.destroyed || !sum.isConnected) return; countUp(sum, 0, total, Math.min(2200, 700 + cards.length * 160), top).then(() => { if (S.destroyed || !sum.isConnected) return; const p = center(sum); sparks(p.x, p.y, cards.some(c => c.mythic) ? tc('Mythic') : tc(TIERS[top] || 'Common'), 34, 1, .02); sfx.stinger(Math.min(2, top)); }); }, 160 + cards.length * 110);
         }
       }
       // Reward unlock toasts (Dec 4 2026): a real rip that isn't followed by more packs asks what it unlocked.

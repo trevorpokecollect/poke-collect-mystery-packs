@@ -210,7 +210,7 @@
       }
       if (r >= 3 && !a.querySelector('.cbx-badge')) {
         const b = document.createElement('span');
-        b.className = 'cbx-badge'; b.textContent = 'Big Hit'; b.setAttribute('aria-hidden', 'true');
+        b.className = 'cbx-badge' + (r === 5 ? ' is-mythic' : ''); b.textContent = r === 5 ? 'Mythic Hit' : 'Big Hit'; b.setAttribute('aria-hidden', 'true');
         a.prepend(b);
       }
       if (fresh && !reduced()) {
@@ -427,7 +427,7 @@
             '<span class="cbr-pp-name">' + esc(p.name) + '</span><span class="cbr-pp-meta"><b>' + esc(NAMES[r] || p.tier || '') + '</b> · ' + esc(demo ? 'Demo' : agoText(p.at)) + '</span></li>';
         }).join('') + '</ul>' : '<p class="cbr-pp-empty">No Pulls From This Pack Yet.</p>');
       box.hidden = false;
-      box.setAttribute('aria-label', hitsView ? 'Recent Rare, Epic and Legendary Pulls From This Pack' : 'Recent Pulls From This Pack');
+      box.setAttribute('aria-label', hitsView ? 'Recent Rare, Epic, Legendary and Mythic Pulls From This Pack' : 'Recent Pulls From This Pack');
       box.querySelector('[data-cbr-pp-all]')?.addEventListener('click', () => { box.dataset.all = hitsView ? '1' : ''; fillPackPulls(box); });
       box.querySelector('[data-cbr-pp-demo]')?.addEventListener('click', () => {
         setDemo(!demo);

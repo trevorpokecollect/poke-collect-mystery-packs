@@ -200,3 +200,6 @@
 .cbx-potw:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}
 @media (max-width:560px){.cbx-potw{gap:12px;padding:11px 12px 11px 14px}.cbx-potw-go{display:none}.cbx-potw-n{font-size:1.04rem}.cbx-potw-card img{width:44px;height:61px}}
 @media (prefers-reduced-motion:reduce){.cbx-potw-rays{animation:none}}
+/* Mythic pulls (Dec 10 2026): "Mythic Hit" badge with a soft neon pink glow. */
+#cardbit-store .cbx-badge.is-mythic{color:#fff;text-shadow:0 0 6px rgba(120,0,90,.8);box-shadow:0 0 12px rgba(255,43,214,.85)}
+#cardbit-store .cbx-lp li.cbx-r5 .cb-mini-scan{box-shadow:0 0 0 2px #ff2bd6,0 0 22px rgba(255,43,214,.7)}
