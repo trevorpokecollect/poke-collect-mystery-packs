@@ -1321,7 +1321,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbh .cbh-track{height:236px}
   #cardbit-store .cbh .cbh-slide{height:236px;overflow:hidden}
   #cardbit-store .cbh .cbh-scene,#cardbit-store .cbh .cbh-slide > canvas{top:-128px;bottom:auto;height:329px!important}
-  #cardbit-store .cbh .cbh-inner{position:absolute;left:0;right:0;top:174px;height:62px;display:flex;align-items:center;padding:0 14px 0 16px;margin:0;max-width:none;background:linear-gradient(180deg,#0e1b1e,#0b1517);border-top:1px solid #23383b}
+  #cardbit-store .cbh .cbh-inner{position:absolute;left:0;right:0;width:auto;box-sizing:border-box;top:174px;height:62px;z-index:2;display:flex;align-items:center;padding:0 14px 0 16px;margin:0;max-width:none;background:linear-gradient(180deg,#0e1b1e,#0b1517);border-top:1px solid #23383b}
   #cardbit-store .cbh .cbh-copy{display:flex;align-items:center;gap:10px;width:100%;max-width:none;margin:0;padding:0;transform:none}
   #cardbit-store .cbh .cbh-copy > :not(h1,h2,.cb-actions){display:none}
   #cardbit-store .cbh .cbh-copy :is(h1,h2){flex:1 1 auto;min-width:0;margin:0;font-size:17px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-shadow:none}
