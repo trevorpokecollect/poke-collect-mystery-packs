@@ -302,7 +302,7 @@
   // A prize card's display name: "Mega Darkrai ex - 116/084 · Holofoil (ME05: Pitch Black)" -> "Mega Darkrai ex".
   // The set, number and condition still show on the line under it in the window.
   function shortName(t) {
-    const n = String(t || '').replace(/\s+[-\u2013\u2014]\s+.*$/, '').replace(/\s+#?\d+\s*\/\s*\d+.*$/, '').replace(/\s+\u00b7.*$/, '').replace(/\s*\(.*$/, '').trim();
+    const n = String(t || '').replace(/\s+[-\u2013\u2014]\s+.*$/, '').replace(/\s+#?[A-Z]{0,4}\d+\s*\/\s*[A-Z]{0,4}\d+.*$/, '').replace(/\s+\u00b7.*$/, '').replace(/\s*\(.*$/, '').trim();
     return n || String(t || '');
   }
   function renderPrize() {

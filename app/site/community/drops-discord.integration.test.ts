@@ -39,6 +39,8 @@ describe("discord drop messages", () => {
     expect((bits.embeds[0] as { description: string }).description).not.toContain("Worth");
     expect(bits.content.startsWith("<@&999999>")).toBe(true);
     expect(bits.allowed_mentions).toEqual({ parse: [], roles: ["999999"] });
+    const long = giveawayMessage({ kind: "card", title: "Charizard VMAX SV107/SV122 · Holofoil (Shining Fates: Shiny Vault)", subtitle: null, image: null, bits: 11200 }, { day: "2026-12-11", closesAt }, origin);
+    expect((long.embeds[0] as { title: string }).title).toBe("Win Charizard VMAX");
   });
   it("pack and mythic posts carry no card values", () => {
     const p = packMessage({ id: "grail", title: "Grail Pack", priceBits: 6500, cardsPerPack: 1, style: "pack", limitedUntil: new Date("2026-12-26T06:00:00Z"), limitedLabel: "Limited" }, origin, null, null);

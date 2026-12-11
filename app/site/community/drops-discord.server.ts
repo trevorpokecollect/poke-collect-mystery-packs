@@ -41,6 +41,9 @@ function withPing<M extends { content: string; allowed_mentions: { parse: string
   if (!role) return msg;
   return { ...msg, content: `<@&${role}> ${msg.content}`, allowed_mentions: { parse: [], roles: [role] } };
 }
+/** Short prize name, same rule as the giveaway window (Trevor, Dec 9 2026: no full card name or set numbers). */
+export const shortPrizeName = (t: string) =>
+  t.replace(/\s+[-\u2013\u2014]\s+.*$/, "").replace(/\s+#?[A-Z]{0,4}\d+\s*\/\s*[A-Z]{0,4}\d+.*$/, "").replace(/\s+\u00b7.*$/, "").replace(/\s*\(.*$/, "").trim() || t;
 const RULES_LINE = (origin: string) =>
   `No purchase necessary. Free mail-in entry available. 18+, US only, void where prohibited. Official Rules: ${origin}/official-rules`;
 
@@ -80,7 +83,7 @@ export function giveawayMessage(
   const link = `${origin}/?giveaway=open&utm_source=discord&utm_medium=social&utm_campaign=daily_giveaway`;
   const image = prize.kind === "card" ? abs(prize.image, origin) : `${origin}/site/assets/cardbit-giveaway-prize.webp`;
   const embed: Record<string, unknown> = {
-    title: `Win ${prize.title}`.slice(0, 250),
+    title: `Win ${prize.kind === "card" ? shortPrizeName(prize.title) : prize.title}`.slice(0, 250),
     url: link,
     color: CYAN,
     description: [
