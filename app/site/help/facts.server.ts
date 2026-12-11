@@ -28,7 +28,7 @@ import { htmlToText } from "./knowledge.server";
 import { TOPUP_BONUS_FROM_BITS, TOPUP_BONUS_RATE, TOPUP_MIN_BITS, TOPUP_PACKAGES, topupMaxBits } from "../core/ledger.server";
 import { EXCLUDED_STATES } from "../region.server";
 import { FOUNDING, FOUNDING_TOTAL } from "../waitlist/waitlist.server";
-import { MAX_COPIES_PER_POOL } from "../core/restock.server";
+import { HIT_COPY_CAP, MAX_COPIES_PER_POOL, SOLD_BACK_AWAY_DAYS } from "../core/restock.server";
 import { MAX_ATTEMPTS, WHATNOT_BONUS_BITS, whatnotBonusOn } from "../promos/whatnot-bonus.server";
 import { MAILDAY_BITS, MAILDAY_DAYS } from "../promos/mailday";
 const HL = LEVELS.standard;
@@ -90,7 +90,7 @@ export function siteFacts(plansOpen: boolean): string {
     "- Shipping: shipments worth more than $250 are insured with the carrier; more than $750 need an adult signature. Slabs and sealed ship in a slab mailer or padded box. Packing (Trevor, Dec 8 2026): every single card ships in a clear sleeve and a top loader, and the cards in each shipment are wrapped in a team bag, on every order.",
     "",
     "## Pack pools",
-    `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing); sealed-only Mystery Boxes (like the Booster Mystery Box) have no such limit except that a box pool holds at most 2 copies of any product worth more than 5,000 Cardbits ($50) at a time. A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page. Every few days a Fresh Shuffle may swap unpulled cards between packs (and bring in Card Shop cards) for a fresh mix; it is published the same way, as a pool version marked Fresh Shuffle, and never changes cards already pulled.`,
+    `- A pack's pool holds at most ${MAX_COPIES_PER_POOL} copies of any one card (printing), and at most ${HIT_COPY_CAP} copies of any one Epic-or-better card; an Epic-or-better card sold back within ${SOLD_BACK_AWAY_DAYS} days of being pulled goes to a different pack (or the Card Shop) for ${SOLD_BACK_AWAY_DAYS} days instead of straight back into the pack it came from; sealed-only Mystery Boxes (like the Booster Mystery Box) have no such limit except that a box pool holds at most 2 copies of any product worth more than 5,000 Cardbits ($50) at a time. A multi-card pack never has two copies of the same printing. Pools are restocked over time; each restock is published as a new pool version on the Verified Shuffle page. Every few days a Fresh Shuffle may swap unpulled cards between packs (and bring in Card Shop cards) for a fresh mix; it is published the same way, as a pool version marked Fresh Shuffle, and never changes cards already pulled.`,
     "",
     "## Levels and XP (cardbit.com/rewards)",
     `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,

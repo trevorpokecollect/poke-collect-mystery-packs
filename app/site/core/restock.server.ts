@@ -146,7 +146,14 @@ const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
 /** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
-export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; sealedType?: string | null; videoReadyAt?: Date | null };
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; sealedType?: string | null; videoReadyAt?: Date | null; avoidPackId?: string | null };
+/**
+ * Sold-back hits go somewhere new (Trevor, Dec 10 2026: "all the cards keep getting sold back so that lilligant and others
+ * keep showing up as hits"). An Epic-or-better copy sold back within SOLD_BACK_AWAY_DAYS of being pulled skips the pack it
+ * was pulled from for that long (set per run as avoidPackId); it can go to any other pack or the Card Shop meanwhile.
+ */
+export const SOLD_BACK_AWAY_DAYS = 3;
+export const SOLD_BACK_AWAY = `Just sold back from this pack, so it goes to a different pack for ${SOLD_BACK_AWAY_DAYS} days.`;
 
 // ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
 // "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
@@ -186,6 +193,7 @@ export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date
 
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
+  if (c.avoidPackId && pack.id && c.avoidPackId === pack.id) return SOLD_BACK_AWAY;
   if (!kindOk(pack, c))
     return copyKind(c) === "sealed" && boosterOnly(pack) && allowedKinds(pack).includes("sealed")
       ? "This pool takes single booster packs only (sealed type Booster Pack)."
@@ -331,9 +339,21 @@ export const sealedOnly = (pack: { itemKinds?: unknown }) => allowedKinds(pack).
 export const PRICEY_SEALED_BITS = 5000;
 export const PRICEY_SEALED_MAX = 2;
 /** Most copies of one printing a pool may hold. Sealed-only boxes have no limit except for pricey products (value > PRICEY_SEALED_BITS). */
-export const copyCap = (pack: { itemKinds?: unknown }, value?: number | null) =>
-  sealedOnly(pack) ? ((value ?? 0) > PRICEY_SEALED_BITS ? PRICEY_SEALED_MAX : Infinity) : MAX_COPIES_PER_POOL;
-const copiesFullText = (cap: number) => `This pool already holds ${cap} copies of this ${cap === MAX_COPIES_PER_POOL ? "card" : "product"}.`;
+/** Most copies of one Epic-or-better card a card pack may hold (Trevor, Dec 10 2026: the same hits, e.g. five Lilligants in
+ *  Gold, kept showing up in the Live Pulls feed). Cheaper cards keep MAX_COPIES_PER_POOL. */
+export const HIT_COPY_CAP = 2;
+/** The pack's Epic floor (4th tier of a full floor ladder), or null when the pack has no full set of tier floors. */
+export function hitFloor(pack: { tierMix?: unknown; topTierMin?: number | null }) {
+  if (!Array.isArray(pack.tierMix)) return null;
+  const floors = floorLadder(tierMix(pack.tierMix), pack.topTierMin ?? null);
+  return floors && floors.length > 3 ? floors[3] : null;
+}
+export const copyCap = (pack: { itemKinds?: unknown; tierMix?: unknown; topTierMin?: number | null }, value?: number | null) => {
+  if (sealedOnly(pack)) return (value ?? 0) > PRICEY_SEALED_BITS ? PRICEY_SEALED_MAX : Infinity;
+  const hit = hitFloor(pack);
+  return hit != null && value != null && value >= hit ? HIT_COPY_CAP : MAX_COPIES_PER_POOL;
+};
+const copiesFullText = (cap: number) => `This pool already holds ${cap} copies of this ${cap === PRICEY_SEALED_MAX || cap === Infinity ? "product" : "card"}.`;
 
 /**
  * Drop planned cards that would put more than MAX_COPIES_PER_POOL copies of one printing in a pool (counting what's
@@ -1029,6 +1049,7 @@ export type RebalanceCard = {
   id: string;
   v: number;
   key: string;
+  avoidPackId?: string | null;
   language: string;
   era: string | null;
   setName: string;
@@ -1208,9 +1229,10 @@ export function planRebalance(
 }
 
 export const rebalanceCard = (
-  c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName" | "condition" | "kind"> & Partial<Pick<SiteCopy, "sealedType" | "videoReadyAt">>,
+  c: Pick<SiteCopy, "id" | "printingKey" | "language" | "era" | "setName" | "condition" | "kind"> & Partial<Pick<SiteCopy, "sealedType" | "videoReadyAt">> & { avoidPackId?: string | null },
   v: number | null,
 ): RebalanceCard => ({
+  ...(c.avoidPackId ? { avoidPackId: c.avoidPackId } : {}),
   id: c.id,
   v: v ?? 0,
   key: c.printingKey,
@@ -1330,6 +1352,29 @@ async function mythicRefill(
   }
 }
 
+/** Marks sold-back hits with the pack they were pulled from (see SOLD_BACK_AWAY_DAYS) so routing sends them elsewhere. */
+export async function markSoldBackHits(db: Db, copies: SiteCopy[], now: Date) {
+  const sb = copies.filter((c) => c.autoRestock && c.openingId);
+  if (!sb.length) return 0;
+  const since = new Date(now.getTime() - SOLD_BACK_AWAY_DAYS * 24 * 3600_000);
+  const openings = await db.siteOpening.findMany({ where: { id: { in: [...new Set(sb.map((c) => c.openingId!))] }, createdAt: { gte: since } }, select: { id: true, packId: true } });
+  if (!openings.length) return 0;
+  const packOf = new Map(openings.map((o) => [o.id, o.packId]));
+  const packs = await db.sitePack.findMany({ where: { id: { in: [...new Set(openings.map((o) => o.packId))] } }, select: { id: true, tierMix: true, topTierMin: true } });
+  const floorOf = new Map(packs.map((p) => [p.id, hitFloor(p)]));
+  const recent = sb.filter((c) => packOf.has(c.openingId!));
+  const vals = await retailOf(db, recent);
+  let n = 0;
+  recent.forEach((c, i) => {
+    const packId = packOf.get(c.openingId!)!;
+    const floor = floorOf.get(packId);
+    if (floor == null || (vals[i] ?? 0) < floor) return;
+    (c as SiteCopy & { avoidPackId?: string }).avoidPackId = packId;
+    n++;
+  });
+  return n;
+}
+
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // Atomic claim: only one instance per hour gets a row back.
@@ -1366,6 +1411,8 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     orderBy: { updatedAt: "asc" },
     take: 3000,
   });
+  // Sold-back hits skip the pack they were just pulled from (Dec 10 2026).
+  await markSoldBackHits(db, waiting, now);
   // Sealed product skips the hold too (Trevor, Dec 9 2026: packs should be "ready to go into the box as soon as I list
   // them"); Pool Rules keep it out of card packs.
   // Prize pools skip the 2-hour hold (Trevor, Dec 3 2026: spins must stay full all the time). Fresh listings
