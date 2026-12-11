@@ -84,8 +84,8 @@ html:has(.cbg-dialog[open]) { overflow: hidden; }
 .cbg-method-top { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
 .cbg-symbol { width: 30px; height: 30px; display: grid; place-items: center; color: #a3ede5; background: #2b4243; border-radius: 8px; }
 .cbg-symbol img { display: block; width: 24px; height: 24px; object-fit: contain; }
-.cbg-whatnot .cbg-symbol, .cbg-facebook .cbg-symbol, .cbg-instagram .cbg-symbol { background: transparent; }
-.cbg-whatnot .cbg-symbol img, .cbg-facebook .cbg-symbol img, .cbg-instagram .cbg-symbol img { width: 30px; height: 30px; }
+.cbg-whatnot .cbg-symbol, .cbg-facebook .cbg-symbol, .cbg-instagram .cbg-symbol, .cbg-discord .cbg-symbol { background: transparent; }
+.cbg-whatnot .cbg-symbol img, .cbg-facebook .cbg-symbol img, .cbg-instagram .cbg-symbol img, .cbg-discord .cbg-symbol img { width: 30px; height: 30px; }
 .cbg-referral .cbg-symbol { color: #e5c4ff; background: #3a3047; }
 .cbg-purchase .cbg-symbol { background: #233c44; }
 .cbg-rate { color: var(--cbg-ice); font-weight: 720; font-variant-numeric: tabular-nums; font-size: 16px; line-height: 1.12; }
@@ -161,7 +161,7 @@ body:has(#PBarNextFrame) .cbg-shortcut { bottom: calc(64px + max(12px,env(safe-a
   .cbg-method { min-height:83px; padding:8px 10px; }
   .cbg-method-title { margin-top:5px; font-size:14px; }
   .cbg-method-hint {font-size:11.5px;}
-  .cbg-symbol,.cbg-whatnot .cbg-symbol img,.cbg-facebook .cbg-symbol img,.cbg-instagram .cbg-symbol img {width:25px;height:25px;}
+  .cbg-symbol,.cbg-whatnot .cbg-symbol img,.cbg-facebook .cbg-symbol img,.cbg-instagram .cbg-symbol img,.cbg-discord .cbg-symbol img {width:25px;height:25px;}
   .cbg-symbol svg,.cbg-purchase .cbg-symbol img {width:19px;height:19px;}
   .cbg-rate {font-size:15px;}
   .cbg-details {margin-top:11px;}

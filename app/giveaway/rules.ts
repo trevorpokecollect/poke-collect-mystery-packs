@@ -26,6 +26,12 @@ export const SOCIAL = {
     entries: 50,
     href: "https://www.instagram.com/cardbitshop/",
   },
+  // Join the Cardbit Discord (Trevor, Dec 10 2026: 100 entries, once per account; click-only like Facebook/Instagram).
+  discord: {
+    label: "Discord",
+    entries: 100,
+    href: "https://discord.gg/F9Z6jbgj4Y",
+  },
 } as const;
 export type Social = keyof typeof SOCIAL;
 export const isSocial = (name: unknown): name is Social =>

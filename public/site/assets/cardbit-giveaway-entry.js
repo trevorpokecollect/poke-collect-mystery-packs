@@ -405,17 +405,17 @@
     if (lock || view?.whatnotDone) { eligibleForm = false; el('eligibility').hidden = true; }
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
-      instagram:view?.claimed?.includes('instagram'), share:Boolean(view?.byKind?.share) };
-    const rates = { whatnot:100, facebook:50, instagram:50, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:integer(view?.purchaseEntries) ? view.purchaseEntries : 5 }; // entries per 100 paid Cardbits: 10 from the Dec 14 2026 drawing (Trevor, Dec 8 2026), the server sends the period's rate
+      instagram:view?.claimed?.includes('instagram'), discord:view?.claimed?.includes('discord'), share:Boolean(view?.byKind?.share) };
+    const rates = { whatnot:100, facebook:50, instagram:50, discord:100, share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:integer(view?.purchaseEntries) ? view.purchaseEntries : 5 }; // entries per 100 paid Cardbits: 10 from the Dec 14 2026 drawing (Trevor, Dec 8 2026), the server sends the period's rate
     cards.forEach(card => {
       const method = card.dataset.cbgMethod, completed = Boolean(done[method]);
       card.toggleAttribute('data-complete', completed);
-      let hint = ['facebook','instagram'].includes(method) ? t.social_hint : t[method + '_hint'];
+      let hint = ['facebook','instagram','discord'].includes(method) ? t.social_hint : t[method + '_hint'];
       if (method === 'purchase') hint = hint.replace('{n}', count(rates.purchase));
       card.querySelector('[data-cbg-hint]').textContent = completed ? t.complete : rates[method] === 0 ? t.off : hint;
       // Buy Cardbits shows the $10 minimum top-up's entries (Trevor, Dec 8 2026: "+100", with "10 entries per $1" as the note)
       card.querySelector('[data-cbg-rate]').textContent = '+' + count(method === 'purchase' ? rates.purchase * 10 : rates[method]);
-      if (!['facebook','instagram'].includes(method))
+      if (!['facebook','instagram','discord'].includes(method))
         card.setAttribute('aria-expanded', String((method === 'whatnot' && eligibleForm) || activeExtra === method));
     });
     const rules = safeRules(view?.rulesUrl);
@@ -436,8 +436,8 @@
     const day = drawDay();
     if (view.day !== day) { showSample(view); throw new Error(t.change_day); }
     const kind = body.intent === 'social' ? body.network : body.intent === 'enter' ? 'daily' : body.intent;
-    const once = ['whatnot','facebook','instagram'].includes(kind);
-    const amount = { whatnot:100, facebook:50, instagram:50, daily:1, share:view.shareEntries }[kind];
+    const once = ['whatnot','facebook','instagram','discord'].includes(kind);
+    const amount = { whatnot:100, facebook:50, instagram:50, discord:100, daily:1, share:view.shareEntries }[kind];
     if (!amount || (once && view.claimed.includes(kind)) || view.byKind[kind]) return;
     if (kind === 'daily' && !view.whatnotDone || !['whatnot','daily'].includes(kind) && !view.entered) throw new Error(t.join_first);
     if (once) sampleRecord.claimed.push(kind);
@@ -539,7 +539,7 @@
     await mutate({intent:'enter',expectedDay:view.day},t.plus_one);
   }
   async function handleMethod(event, method) {
-    const realSocial = ['facebook','instagram'].includes(method) && mode === 'live' && !gate() &&
+    const realSocial = ['facebook','instagram','discord'].includes(method) && mode === 'live' && !gate() &&
       view.entered && !view.claimed.includes(method) && !writing && !reading && Date.now() < Date.parse(view.closesAt);
     if (!realSocial) event.preventDefault();
     if (writing || reading) return;
@@ -550,7 +550,7 @@
     if ((method === 'share' && !view.shareEntries) || (method === 'referral' && !view.referralEntries)) { notice(t.off); return; }
     if (method === 'purchase') { showExtra(method); return; }
     if (!view.entered) { notice(t.join_first); focusArea(join); return; }
-    if (['facebook','instagram'].includes(method)) { await mutate({intent:'social',network:method},t.saved_bonus); return; }
+    if (['facebook','instagram','discord'].includes(method)) { await mutate({intent:'social',network:method},t.saved_bonus); return; }
     if (method === 'share' && mode === 'live' && navigator.share) {
       const day = view.day;
       try {

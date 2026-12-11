@@ -82,7 +82,7 @@ export async function customerView(
             where: {
               shop: store,
               customerId,
-              kind: { in: ["whatnot", "facebook", "instagram"] },
+              kind: { in: ["whatnot", "facebook", "instagram", "discord"] },
             },
             select: { kind: true },
           })
