@@ -14,6 +14,9 @@
   const rnd = (i, k = 1) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
   const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a)})`; };
   const CY = '#45e3ec', GOLD = '#ffb65c', BLUE = '#4aa8ff';
+  // Slim phone banner (Trevor, Dec 11 2026): on phones the scene gets a short, wide strip (the headline and button sit on
+  // a line under it), so every scene has its own wide composition for it instead of the tall phone one.
+  const slimOf = (W, H) => W < 560 && H < 260;
   const TIER = [['Common', '#f4f7ff'], ['Uncommon', '#62e987'], ['Rare', '#538fff'], ['Epic', '#b47aff'], ['Legendary', '#ff9b3c']];
   const FONT = '"Cardbit Outfit","Outfit",system-ui,sans-serif', MONO = 'ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace';
   const GLY = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@';
@@ -430,6 +433,7 @@
     reset(0);
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
+      if (slimOf(W, H)) return { m, slim: true, bx: W * .42, by: H * .5, ph: H * .6, ch: H * .7, lx: W * .78, lh: H * .74, floor: H * .96 };
       return m ? { m, bx: W * .77, by: H * .55, ph: H * .32, ch: H * .4, lx: W * .5, lh: H * .3, floor: H * .975 }
         : { m, bx: cL + cW * .66, by: H * .46, ph: H * .5, ch: H * .58, lx: cL + cW * .875, lh: H * .62, floor: H * .935 };
     }
@@ -583,6 +587,7 @@
     const P = 4.8;
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
+      if (slimOf(W, H)) return { m, slim: true, gx: W * .52, gy: H * .48, R: H * .26, lx: W * .84, lh: H * .66, floor: H * .96, x0: 0 };
       return m ? { m, gx: W * .79, gy: H * .3, R: H * .12, lx: W * .79, lh: H * .29, floor: H * .975, x0: W * .5 }
         : { m, gx: cL + cW * .66, gy: H * .44, R: H * .24, lx: cL + cW * .885, lh: H * .56, floor: H * .935, x0: cL + cW * .38 };
     }
@@ -681,8 +686,10 @@
     const reset = () => { lt = 0; unlocked = 1; unlockAt = [0]; beamOut = false; fx.clear(); L.reset(); };
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
-      const x0 = m ? W * .1 : cL + cW * .47, x1 = m ? W * .9 : cL + cW * .955, y0 = m ? H * .93 : H * .9, y1 = m ? H * .74 : H * .58;
+      const sl = slimOf(W, H);
+      const x0 = sl ? W * .09 : m ? W * .1 : cL + cW * .47, x1 = sl ? W * .91 : m ? W * .9 : cL + cW * .955, y0 = sl ? H * .9 : m ? H * .93 : H * .9, y1 = sl ? H * .6 : m ? H * .74 : H * .58;
       const pads = LEVELS.map((_, i) => ({ x: mix(x0, x1, i / (N - 1)), y: mix(y0, y1, Math.pow(i / (N - 1), .9)) }));
+      if (sl) return { m, slim: true, pads, lh: H * .34, pw: W * .085, bo: H * .4, br: H * .065 };
       return { m, pads, lh: m ? H * .17 : H * .27, pw: m ? W * .1 : Math.min(W * .075, 100), bo: m ? H * .26 : H * .4, br: m ? H * .045 : H * .062 };
     }
     const colOf = (c, T, j = 0) => c === 'holo' ? `hsl(${(T * 120 + j * 60) % 360},90%,65%)` : c;
@@ -796,9 +803,9 @@
       if (ctx.first) select(0, false, T);
       if (T - since > STEP && T > manualUntil) select(active + 1, false, T);
       if (active === 2 && T > manualUntil && T - since > STEP / 2 && !ev.toggled) { ev.toggled = true; setMode(mode === 'keep' ? 'sell' : 'keep'); ev.toggled = true; }
-      const m = W < 560, floor = H * (m ? .74 : .84), st = T - since;
+      const m = W < 560, sl = slimOf(W, H), floor = H * (sl ? .9 : m ? .74 : .84), st = T - since;
       const s = ctx.rect, xs = steps.map(b => { const r = b.getBoundingClientRect(); return r.width ? r.left - s.left + r.width / 2 : W * .5; });
-      const sx = xs[active], lh = H * (m ? .28 : .42), u = lh / 150;
+      const sx = xs[active], lh = H * (sl ? .5 : m ? .28 : .42), u = lh / 150;
       lastLay = { m };
       if (lx == null || ctx.resized) lx = Math.max(lh * .38, sx - lh * .62);
       const target = Math.max(lh * .38, sx - lh * .62), v = clamp((target - lx) * 4, -W * .7, W * .7); lx += v * dt;
@@ -910,7 +917,7 @@
       L.draw(g, art.latch, lx, floor, lh, T);
       fx.draw(g);
     }
-    const stage = (W, H) => { const m = W < 560, floor = H * (m ? .74 : .84); return { cx: W * .7, cy: H * .45, platY: floor, ratio: .16, color: CY, energy: .2 }; };
+    const stage = (W, H) => { const m = W < 560, floor = H * (slimOf(W, H) ? .9 : m ? .74 : .84); return { cx: W * .7, cy: H * .45, platY: floor, ratio: .16, color: CY, energy: .2 }; };
     return { frame, stage, reset: () => { select(0, false, now); fx.clear(); L.reset(); lx = null; }, duration: 17.6, stillAt: 2.5, lay: () => lastLay };
   }
 
@@ -935,6 +942,7 @@
     const reset = () => { lt = 0; locked = 0; flipped = false; streamed = false; arrived = 0; cheered = false; fx.clear(); L.reset(); };
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
+      if (slimOf(W, H)) return { m, slim: true, gx: W * .46, gy: H * .5, R: H * .2, lx: W * .86, lh: H * .62, floor: H * .96, fs: 9 };
       return m ? { m, gx: W * .6, gy: H * .78, R: H * .085, lx: W * .88, lh: H * .2, floor: H * .975, fs: 9 }
         : { m, narrow: cW < 1100, gx: cL + cW * .69, gy: H * .44, R: H * .2, lx: cL + cW * .9, lh: H * .52, floor: H * .935, fs: Math.max(10, H * .028) };
     }
