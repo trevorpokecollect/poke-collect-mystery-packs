@@ -1332,4 +1332,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbh .cbh-copy .cb-actions .cb-primary{min-height:38px;padding:0 14px;font-size:14px;white-space:nowrap}
   #cardbit-store .cbh .cbh-controls{top:6px;bottom:auto;left:6px;right:auto;transform:scale(.72);transform-origin:0 0}
   #cardbit-store .cbh .cbh-hint{display:none}
+  /* per slide: the giveaway prize sits higher in its scene; How It Works keeps its 4 step buttons as the line */
+  #cardbit-store .cbh .cbh-giveaway .cbh-scene,#cardbit-store .cbh .cbh-giveaway > canvas{top:-40px}
+  #cardbit-store .cbh .cbh-how .cbh-copy{display:none}
+  #cardbit-store .cbh .cbh-how .cbh-how-steps{position:static;inset:auto;width:100%;margin:0;justify-content:space-between}
 }
