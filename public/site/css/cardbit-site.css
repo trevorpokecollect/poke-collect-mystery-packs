@@ -1231,12 +1231,14 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-home-packs .cb-feature-box{display:none}
   #cardbit-store .cb-home-packs .cb-home-box-tile{display:block}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-shelf{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-niche{height:190px;min-height:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-niche{width:100%;height:190px;min-height:0;aspect-ratio:auto}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-shelf-wrapper{height:168px;width:auto;margin:11px auto 0}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-shelf-wrapper img{height:100%;width:auto;margin:0 auto}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pack-info{padding:10px 12px 12px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-buy{gap:8px;margin:0}
-  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-tile-head h3{font-size:17px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-tile-head{min-width:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-tile-head h3{font-size:16px;line-height:1.15;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-tile-head > svg{display:none}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-heading{margin:10px 0 6px;font-size:11px;letter-spacing:.06em}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-list li{min-width:0}
@@ -1262,7 +1264,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cbr-pack-pulls{grid-column:1;grid-row:3}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > *{margin:0;order:5}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > h1{order:0;font-size:44px;line-height:1.05}
-  #cardbit-store [data-fixture-odds] .cb-detail-copy > :is(.cb-count-line,.cbe-limited-chip,.cbs-stockchip){order:1}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > :is(.cb-count-line,.cbe-limited-chip,.cbs-stockchip){order:1;align-self:flex-start}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats{order:1}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge{order:1;align-self:flex-start}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-spotlight{order:2}
