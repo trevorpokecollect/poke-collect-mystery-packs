@@ -652,7 +652,8 @@
         'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,Number(p.value)>0?Math.round(Number(p.value)).toLocaleString('en-US')+' Cardbits':'',when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
     }
     function drawLive(){
-      const markup=live.slice(0,5).map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');
+      /* SITE (Trevor, Dec 11 2026: smaller Live Pulls that shows more cards): up to 12 of the newest pulls (the read asks for 12). */
+      const markup=live.slice(0,site()?12:5).map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');
       if(markup===previousMarkup)return;
       feed.innerHTML=markup;previousMarkup=markup;
     }
@@ -1221,13 +1222,10 @@
   }
   function home() {
     const counter = /* SITE: featured box sits above the shelf */ shelfPacks();
-    /* SITE (Trevor, Dec 11 2026: slim swipeable pack row on phones): the featured box also rides in the shelf as its
-       own tile, shown only in the phone row (desktop keeps the big box banner above the shelf). */
-    const boxTile = site() && featuredBox() ? packTile(featuredBox()).replace('<article class="cb-pack-tile">','<article class="cb-pack-tile cb-home-box-tile">') : '';
-    const shelf = counter.length ? '<div class="cb-shelf">'+boxTile+counter.map(packTile).join('')+'</div>' :
+    const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      '<section id="cb-pack-counter" class="cb-home-packs" tabindex="-1">'+sectionHd(shelfTitle(), /* SITE */ site() ? 'packs' : '', site() ? 'See All Packs' : '')+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
+      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 

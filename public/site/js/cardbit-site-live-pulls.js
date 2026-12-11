@@ -255,8 +255,11 @@
 
     // Latest Hit
     let liveHit = null;
+    // Trevor, Dec 11 2026 (3:13 PM CT): "get rid of the Latest Hit because that's irrelevant now" (Biggest Hits Today
+    // covers it). The tile stays switched off everywhere; Live Pulls is just the moving row of cards.
+    const SHOW_HIT = false;
     function drawHit(h) {
-      if (!h) { hit.hidden = true; section.classList.remove('cbx-has-hit'); hitFx.stop(); return; }
+      if (!h || !SHOW_HIT) { hit.hidden = true; section.classList.remove('cbx-has-hit'); hitFx.stop(); return; }
       const key = [h.label, h.name, h.src, h.meta, h.when].join('|');
       if (hit.dataset.key === key) return;
       const card = [h.name, h.src].join('|'), isNew = hit.dataset.card !== undefined && hit.dataset.card !== card;
@@ -336,11 +339,15 @@
     // Chases bar, else above Shop Packs, else at the top of Live Pulls. A re-rendered home drops any older copy first.
     const stack = section.closest('.cb-home-stack');
     stack?.querySelectorAll(':scope > .cbx-bht').forEach(el => el.remove());
+    // Trevor, Dec 11 2026 (3:13 PM CT): Live Pulls moves back up, right under Biggest Hits Today (above Shop Packs),
+    // as a smaller row that fits more cards (cardbit-site-live-pulls.css, .cbx-lp-top).
     const placeToday = () => {
       const reel = stack?.querySelector(':scope > [data-cbcr]'), shop = stack?.querySelector(':scope > #cb-pack-counter');
       if (reel) { if (reel.nextElementSibling !== today) reel.after(today); }
       else if (shop) { if (shop.previousElementSibling !== today) shop.before(today); }
       else if (today.parentElement !== section) section.insertBefore(today, section.firstChild);
+      if (today.parentElement === stack && section.parentElement === stack && today.nextElementSibling !== section) today.after(section);
+      if (section.parentElement === stack) section.classList.add('cbx-lp-top');
     };
     placeToday();
     const todayList = today.querySelector('ol');
