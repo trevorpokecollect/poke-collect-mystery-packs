@@ -1196,10 +1196,13 @@
   }
   function home() {
     const counter = /* SITE: featured box sits above the shelf */ shelfPacks();
-    const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
+    /* SITE (Trevor, Dec 11 2026: slim swipeable pack row on phones): the featured box also rides in the shelf as its
+       own tile, shown only in the phone row (desktop keeps the big box banner above the shelf). */
+    const boxTile = site() && featuredBox() ? packTile(featuredBox()).replace('<article class="cb-pack-tile">','<article class="cb-pack-tile cb-home-box-tile">') : '';
+    const shelf = counter.length ? '<div class="cb-shelf">'+boxTile+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
+      '<section id="cb-pack-counter" class="cb-home-packs" tabindex="-1">'+sectionHd(shelfTitle(), /* SITE */ site() ? 'packs' : '', site() ? 'See All Packs' : '')+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1857,7 +1860,10 @@
     const isBox = site() && pack.style === 'box';
     /* SITE: Slab Pack (Dec 8 2026): a pack that only holds graded slabs counts slabs, not cards. */
     const slabOnly = site() && !isBox && Array.isArray(pack.itemKinds) && pack.itemKinds.length === 1 && pack.itemKinds[0] === 'slab';
-    const checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
+    let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
+    /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
+       quantity picker keeps it equal to the order total. */
+    if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total> · ' + Number(pack.priceBits).toLocaleString('en-US') + ' Cardbits</span>$1</button>');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */

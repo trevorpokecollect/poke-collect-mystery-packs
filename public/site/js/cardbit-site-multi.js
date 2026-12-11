@@ -83,6 +83,9 @@
       const txt = [...buy.childNodes].find(x => x.nodeType === 3);
       if (txt) txt.nodeValue = label; else buy.prepend(document.createTextNode(label));
       buy.setAttribute('aria-label', cover ? label.replace(' · ', ' for ') : label + ' for ' + fmt(total) + ' Cardbits');
+      // Phone pack page (Dec 11 2026): the price on the button follows the order total; Buy & Open names dollars instead.
+      const tot = buy.querySelector('[data-cb-buy-total]');
+      if (tot) { tot.textContent = ' · ' + fmt(total) + ' Cardbits'; tot.hidden = !!cover; }
     }
     guaranteeLine(box);
   }
@@ -94,7 +97,8 @@
     let line = box.querySelector('[data-cbm-guarantee]');
     if (!fp) { line?.remove(); return; }
     if (!line) { line = document.createElement('p'); line.className = 'cbm-guarantee'; line.setAttribute('data-cbm-guarantee', ''); box.append(line); }
-    line.innerHTML = '<b>First Pack Guarantee</b> Your First Pack After Buying Cardbits Is Protected: Cards Worth Less Than the Pack Price? We Add the Difference Back: Up to ' + Number(fp.capBits || 1200).toLocaleString('en-US') + ' Bonus Cardbits. <a href="/how-it-works#first-pack">How It Works</a>';
+    // Phones show the one-line version (Dec 11 2026); the full sentence stays for larger screens and screen readers.
+    line.innerHTML = '<b>First Pack Guarantee</b> <span class="cbm-g-long">Your First Pack After Buying Cardbits Is Protected: Cards Worth Less Than the Pack Price? We Add the Difference Back: Up to ' + Number(fp.capBits || 1200).toLocaleString('en-US') + ' Bonus Cardbits.</span><span class="cbm-g-short" aria-hidden="true">Worth Less Than the Pack Price? We Add the Difference Back.</span> <a href="/how-it-works#first-pack">How It Works</a>';
   }
   const paintAll = () => document.querySelectorAll('[data-cbm-qty]').forEach(paint);
   document.addEventListener('click', e => {

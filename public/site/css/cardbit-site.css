@@ -1097,3 +1097,74 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbcr-stop::after{opacity:.7}
   #cardbit-store .cbcr-pause{display:none}
 }
+
+/* Phone declutter (Trevor, Dec 11 2026: "I like the pack page for mobile" + slim swipeable pack row on home).
+   Pack page: small pack art beside the name, tag pills become one info line, Quantity + Buy (price on the button)
+   come right after, odds and the Earn XP panel below. Home: Shop Packs becomes one swipeable row. */
+#cardbit-store .cb-buy-total{display:none}
+#cardbit-store .cbm-g-short{display:none}
+#cardbit-store .cb-home-box-tile{display:none}
+#cardbit-store .cb-home-packs > .cb-section-head > .cb-textlink{display:none}
+@media (max-width:760px){
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:14px;row-gap:0;align-items:start}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage{grid-column:1;grid-row:1 / span 6;width:96px;height:128px;aspect-ratio:auto;margin:2px 0 12px;border-radius:13px;position:relative;top:auto}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage .cb-stage-ring{display:none}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds .cb-pack-portrait{height:92%;width:auto;max-width:92%}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy{display:contents}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > *{grid-column:1 / -1;order:5;min-width:0}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > :is(h1,.cb-count-line,.cbe-limited-chip,.cbs-stockchip,.cb-cats,.cb-fair-badge){grid-column:2;order:0}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > h1{font-size:clamp(25px,7.4vw,30px);line-height:1.05;margin:2px 0 4px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-count-line{margin:0 0 2px;font-size:13px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cbe-limited-chip{justify-self:start;margin:2px 0 0;padding:3px 8px;font-size:11.5px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cbs-stockchip{justify-self:start;margin:4px 0 0;padding:3px 8px;font-size:11.5px}
+  /* Tag pills -> one quiet line: "Pokémon · Modern · Vintage · English · Japanese". */
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats{display:block;margin:6px 0 0;font-size:12.5px;line-height:1.35;color:var(--cb-muted);white-space:normal}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats .cb-cat{display:inline;min-height:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;font-weight:600;white-space:normal}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats .cb-cat > :not(span:last-child){display:none}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats .cb-cat + .cb-cat::before{content:" · ";color:#5d6b70}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge{justify-self:start;min-height:0;margin:4px 0 0;padding:2px 0;border:0;background:none;font-size:12.5px;gap:5px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge svg:first-child{width:14px;height:14px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge small{color:var(--cb-accent);font-size:12.5px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge > svg:last-child{display:none}
+  /* Buy first, then odds, then the XP panel. Pack Size / Price drop out (price is on the button) unless stock is low. */
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-actions{order:1;margin-top:2px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-facts{order:2}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-facts:not(:has(.cb-fact-low)){display:none}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-kind-odds{order:2}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-tier-odds{order:3;margin:16px 0 4px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cbpp{order:4}
+  #cardbit-store [data-fixture-odds] .cb-buy-total{display:inline;font-weight:800}
+  #cardbit-store [data-fixture-odds] .cb-buy-total[hidden]{display:none}
+  #cardbit-store [data-fixture-odds] .cbm-qty{padding:9px 10px;gap:6px}
+  #cardbit-store [data-fixture-odds] .cbm-qty-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #cardbit-store [data-fixture-odds] .cbm-total:not(:has(small)){display:none}
+  #cardbit-store [data-fixture-odds] .cbm-guarantee{margin:2px 0 0;padding:6px 9px;font-size:12px;line-height:1.35}
+  #cardbit-store [data-fixture-odds] .cbm-g-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #cardbit-store [data-fixture-odds] .cbm-g-short{display:inline}
+
+  /* Home: Shop Packs as one swipeable row (art over name + Buy pill), See All Packs in the header. */
+  #cardbit-store .cb-home-packs{min-width:0;max-width:100%}
+  #cardbit-store .cb-home-packs .cb-shelf > .cb-pack-tile{position:relative}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-edition-buy{position:static}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){position:absolute;inset:8px auto auto 8px;margin:0;z-index:5;max-width:calc(100% - 16px);padding:3px 8px;font-size:11px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:34px}
+  #cardbit-store .cb-home-packs > .cb-section-head{display:flex;align-items:baseline;justify-content:space-between}
+  #cardbit-store .cb-home-packs > .cb-section-head > .cb-textlink{display:inline-flex}
+  #cardbit-store .cb-home-packs > .cb-feature-box{display:none}
+  #cardbit-store .cb-home-packs .cb-home-box-tile{display:flex}
+  #cardbit-store .cb-home-packs > .cb-shelf{display:flex;grid-template-columns:none;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin-inline:-16px;padding:2px 16px 8px;scrollbar-width:none}
+  #cardbit-store .cb-home-packs > .cb-shelf::-webkit-scrollbar{display:none}
+  #cardbit-store .cb-home-packs .cb-shelf > .cb-pack-tile{flex:0 0 clamp(138px,40vw,170px);display:flex;flex-direction:column;grid-template-columns:none;grid-template-rows:none;scroll-snap-align:start}
+  #cardbit-store .cb-home-packs .cb-pack-tile > .cb-pack-art{grid-row:auto;grid-column:auto;position:relative;z-index:0}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-niche{width:100%;height:clamp(150px,44vw,186px);min-height:0;aspect-ratio:auto;border-bottom:1px solid #344145}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-shelf-wrapper{width:72%;height:auto}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-pack-info{display:flex;flex-direction:column;padding:0;flex:1}
+  #cardbit-store .cb-home-packs .cb-pack-tile :is(.cb-chase-heading,.cb-chase-list,.cb-chase-empty){display:none}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-edition-buy{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:9px 10px 11px;border:0}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-edition-buy .cb-tile-head h3{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-edition-buy .cb-tile-head > svg{display:none}
+  #cardbit-store .cb-home-packs .cb-pack-tile .cb-tile-buy{width:100%;justify-content:center}
+}
+@media (max-width:760px) and (prefers-reduced-motion:reduce){
+  #cardbit-store .cb-home-packs > .cb-shelf{scroll-behavior:auto}
+}
