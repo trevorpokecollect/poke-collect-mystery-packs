@@ -1065,15 +1065,14 @@
     const name = displayName(card), packName = packTitle(pack), price = Number(pack.priceBits);
     const hide = copy ? ' tabindex="-1"' : '';
     const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async" src="'+esc(src)+'">' : icon('single',24))+'</span>'+
-      '<span class="cbcr-card-copy"><em>'+esc(tier)+'</em><strong>'+esc(name)+'</strong>'+(value ? '<span class="cbcr-value">'+money(value)+'</span>' : '')+'</span>';
+      '<span class="cbcr-card-copy"><em class="cbcr-tier">'+esc(tier)+'</em><strong>'+esc(name)+'</strong>'+(value ? '<span class="cbcr-value">'+money(value)+'</span>' : '')+'</span>';
     const label = esc(name+', '+tier+(value ? ', '+number(value)+' Cardbits' : '')+', in the '+packName);
     const cardLink = card.kind === 'slab' ?
       '<button type="button" class="cbcr-card" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+label+'"'+hide+'>'+art+'</button>' :
       link(printingRoute(card), art, 'cbcr-card', 'aria-label="'+label+'"'+hide);
     const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async" src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
-    const buy = '<span class="cbcr-buy"><small>'+esc(packName)+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Open '+packName+(price > 0 ? ' for '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button>'+
-      (price > 0 ? '<span class="cbcr-price">'+money(price)+'</span>' : '')+'</span>';
-    return '<li class="cbcr-stop"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
+    const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Open '+packName+(price > 0 ? ' for '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
+    return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
   function chaseReel(items = reelItems()) {
     if (!site() || !items.length) return '';
