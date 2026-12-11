@@ -1071,7 +1071,8 @@
   const reelMax = () => (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ? REEL_MAX_TOUCH : REEL_MAX_WIDE);
   function reelItems() {
     const rank = n => tierRanks.indexOf(n), floor = rank('Legendary');
-    const lists = shelfOrder().filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0).map(pack => {
+    /* Staff Test packs (shown only to test accounts, e.g. the Slab Pack before launch) never ride the bar (Trevor, Dec 11 2026). */
+    const lists = shelfOrder().filter(p => !p.staffTest && Number(p.remaining) > 0 && Number(p.priceBits) > 0).map(pack => {
       const seen = new Set(), list = [];
       for (const card of pack.cards || []) {
         if (!(card.remaining > 0)) continue;
