@@ -67,6 +67,8 @@ describe.skipIf(!url)("stock desk", () => {
       const nm = (await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e;
       expect(nm.packs).toContain("Room Test");
       expect(nm.active).toBe(3);
+      expect(nm.score).toBeGreaterThanOrEqual(0);
+      expect(nm.score).toBeLessThanOrEqual(100);
       // No condition/value sent: counts only.
       expect((await stockCounts(db, [q])).e.room).toBeUndefined();
       // Pooling 2 Active copies into Room Test uses 2 of its 5 but frees 2 Active: room for new listings is the same.

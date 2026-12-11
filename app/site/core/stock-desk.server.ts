@@ -4,6 +4,7 @@ import { SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLABS_PER_ROW, isSlabSlot, slabAddress
 import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
 import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, fillTargets, hasCaps, inRange, isPrizePool, lockPack, retailOf, ruleBreak, stageRestock, typeCounts } from "./restock.server";
 import { cardImage } from "./card-image";
+import { packNeedsNow, packScore } from "./listing-guide.server";
 
 export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"] as const; // PRIZE = held for a Daily Giveaway
 
@@ -375,7 +376,20 @@ export async function savePack(db: PrismaClient, id: string, price: unknown, car
  * room first). `packs` names the pools with room. A guide for staff only: listing is never blocked.
  */
 export const SHOP_ROOM = 2;
-export type StockCount = { active: number; draft: number; pools: number; vaults: number; shipping: number; giveaway: number; total: number; room?: number; packs?: string[] };
+export type StockCount = {
+  active: number;
+  draft: number;
+  pools: number;
+  vaults: number;
+  shipping: number;
+  giveaway: number;
+  total: number;
+  room?: number;
+  packs?: string[];
+  /** List Score (Trevor, Dec 11 2026): how useful one more copy is to list now, 0–100, and the pool it most likely joins. */
+  score?: number;
+  likely?: string | null;
+};
 type Want = { key: string; condition: string | null; value: number | null; card: { game: string; setName: string; number: string; finish: string; language: string; tcgplayerId: number | null } };
 export async function stockCounts(db: PrismaClient, cards: unknown, now = new Date()): Promise<Record<string, StockCount>> {
   const list = (Array.isArray(cards) ? cards : []).slice(0, 60);
@@ -450,6 +464,7 @@ async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, Stoc
       : Promise.resolve([]),
   ]);
   const have = new Map(pooledHere.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
+  const needs = await packNeedsNow(db, packs);
   // Prize pools fill only to their Fill Rules (about N cards per value range), so their room is what each range still needs.
   const prize = packs.filter((p) => isPrizePool(p) && p.autoDrafts && fillTargets(p.fillTargets).length);
   const prizeCopies = prize.length ? await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: prize.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } }) : [];
@@ -471,15 +486,25 @@ async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, Stoc
     const card = { language: w.card.language, era: null, setName: w.card.setName, condition: w.condition, kind: "card" };
     let poolRoom = 0;
     const names: string[] = [];
+    let best: { score: number; title: string } | null = null;
     for (const p of packs) {
       let free = packRoom(p, card, w.value, have.get(`${p.id}|${keyOf(w)}`) ?? 0, mixes.get(p.id));
       if (free && isPrizePool(p)) free = prize.includes(p) ? Math.min(free, prizeNeed(p, w.value!)) : 0;
       if (!free) continue;
       poolRoom += free;
       names.push(p.title);
+      // A prize pool that still needs this value range is a steady, middling home (it only fills to its Fill Rules).
+      const n = needs.get(p.id);
+      const sc = isPrizePool(p) ? 40 : n ? packScore(w.value!, { needs: n, cardsPerPack: p.cardsPerPack, free }) : 0;
+      if (!best || sc > best.score) best = { score: sc, title: p.title };
     }
     own.room = Math.max(0, poolRoom + SHOP_ROOM - own.active - own.draft);
     own.packs = names;
+    // Copies already waiting (Active/Draft) go first: once they use up the pools' room, one more mostly sits in the Card Shop.
+    const waiting = own.active + own.draft;
+    const queue = poolRoom > 0 ? Math.max(0, 1 - waiting / poolRoom) : 0;
+    own.score = best ? Math.round(best.score * (0.25 + 0.75 * queue)) : 0;
+    own.likely = best && own.score > 0 ? best.title : null;
   }
 }
 
