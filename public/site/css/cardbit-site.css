@@ -1063,6 +1063,23 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbcr-buy{width:86px}
   #cardbit-store .cbcr-open{min-height:32px;padding:0 8px;font-size:12.5px}
 }
+/* Phones and tablets (Trevor, Dec 11 2026: "the banner on iPhone definitely seems laggy again"). The bar sits on the
+   first screen with the home banner, whose canvas drops to 30 fps when the frame gets expensive. Here the bar keeps only
+   its one moving layer (the track's transform): each stop's glow is drawn once instead of pulsing (48 pulsing glow layers),
+   the edge fade is two still overlays instead of a mask over the moving track, card pictures skip the drop-shadow filter,
+   and the live dot doesn't animate a box-shadow. The bar also holds 12 cards instead of 24 (storefront.js), so the
+   moving layer is about half as wide. */
+@media (hover:none),(pointer:coarse){
+  #cardbit-store .cbcr-stop::after{animation:none;opacity:.6}
+  #cardbit-store .cbcr-live{animation:none;box-shadow:0 0 0 3px #45e3ec33}
+  #cardbit-store .cbcr-view{-webkit-mask-image:none;mask-image:none}
+  #cardbit-store .cbcr-view::before,#cardbit-store .cbcr-view::after{content:"";position:absolute;top:0;bottom:0;z-index:1;width:28px;pointer-events:none}
+  #cardbit-store .cbcr-view::before{left:0;background:linear-gradient(90deg,#0b1417,#0b141700)}
+  #cardbit-store .cbcr-view::after{right:0;width:36px;background:linear-gradient(270deg,#0b1417,#0b141700)}
+  #cardbit-store .cbcr-card-art img{filter:none;box-shadow:0 2px 6px #000a}
+  #cardbit-store .cbcr-card:hover .cbcr-card-art img{transform:none}
+  #cardbit-store .cbcr-track{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+}
 @media (prefers-reduced-motion:reduce){
   #cardbit-store .cbcr-track{animation:none;transform:none}
   #cardbit-store .cbcr-view{overflow-x:auto;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none}

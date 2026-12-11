@@ -1039,7 +1039,9 @@
      pack card's Buy pill: enough Cardbits buys and opens, short opens Buy & Open / Buy Cardbits). Only unclaimed copies in
      packs that are on sale count; packs take turns so one pack never fills the bar. The loop pauses on hover, keyboard
      focus or the pause button; reduced motion shows a still row you can scroll. Amounts = Card Shop Cardbits (no retail). */
-  const REEL_MAX = 24;
+  /* Phones and tablets hold 12 (Dec 11 2026, banner lag on iPhone): half as wide a moving layer next to the banner canvas. */
+  const REEL_MAX_WIDE = 24, REEL_MAX_TOUCH = 12;
+  const reelMax = () => (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ? REEL_MAX_TOUCH : REEL_MAX_WIDE);
   function reelItems() {
     const rank = n => tierRanks.indexOf(n), floor = rank('Legendary');
     const lists = shelfOrder().filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0).map(pack => {
@@ -1056,7 +1058,8 @@
       return list.sort((a,b) => rank(b.tier) - rank(a.tier) || b.value - a.value || a.key.localeCompare(b.key));
     }).filter(l => l.length);
     const out = [];
-    for (let i = 0; out.length < REEL_MAX && lists.some(l => l[i]); i++) for (const l of lists) if (l[i] && out.length < REEL_MAX) out.push(l[i]);
+    const max = reelMax();
+    for (let i = 0; out.length < max && lists.some(l => l[i]); i++) for (const l of lists) if (l[i] && out.length < max) out.push(l[i]);
     return out;
   }
   const reelSignature = items => items.map(x => x.pack.id+'|'+x.key+'|'+x.value+'|'+x.pack.priceBits).join(',');
