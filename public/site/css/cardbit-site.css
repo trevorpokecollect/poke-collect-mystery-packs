@@ -1182,7 +1182,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){position:absolute;inset:8px auto auto 8px;margin:0;z-index:5;max-width:calc(100% - 16px);padding:3px 8px;font-size:11px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:34px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile{position:relative}
-  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight-tile{position:absolute;left:8px;right:8px;top:136px;z-index:5;width:auto;max-width:none;margin:0;padding:3px 6px;justify-content:center;text-align:center;font-size:10.5px;line-height:1.2;background:#0b2a2ce6}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-niche{position:relative}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight-tile{max-width:calc(100% - 12px);white-space:normal;text-align:center;line-height:1.2}
 }
 
 /* Desktop declutter (Trevor, Dec 11 2026: "1. is good 3. Okay 4-8. Okay"; item 2 not wanted).
@@ -1252,7 +1253,6 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-copy :is(.cb-pull-name,.cb-pull-meta){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-quote{display:flex;justify-content:center;font-size:12.5px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-quote .cb-unit{display:none}
-  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight{margin:8px 0 0}
 }
 @media (min-width:1200px){
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-shelf{grid-template-columns:repeat(5,minmax(0,1fr))}
