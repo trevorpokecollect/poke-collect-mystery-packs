@@ -862,7 +862,7 @@ describe.skipIf(!url)("verified restocks", () => {
     let run = await runAutoRestock(db, { force: true });
     expect(run.prioritySwapped).toEqual([]);
     expect(await db.siteCopy.count({ where: { id: { in: aura.map((c) => c.id) }, status: "POOLED" } })).toBe(0);
-    await savePrioritySets(db, { sets: ["aura seeker"] }, "t");
+    await savePrioritySets(db, { sets: ["aura seeker"], newHours: 0 }, "t");
     expect(await prioritySets(db)).toEqual(["aura seeker"]);
     run = await runAutoRestock(db, { force: true });
     const rows = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
@@ -884,6 +884,39 @@ describe.skipIf(!url)("verified restocks", () => {
     // Already pooled priority cards are never swapped out again.
     run = await runAutoRestock(db, { force: true });
     expect(await db.siteCopy.count({ where: { id: { in: aura.map((c) => c.id) }, status: "POOLED" } })).toBe(4);
+  });
+
+  it("new listings get priority after the hold: open room first, then they swap out the stalest same-tier card (Dec 10 2026)", async () => {
+    await savePrioritySets(db, { sets: [], newHours: 48 }, "t");
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    await savePackEv(db, "cobalt", { tierMix: [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }], topTierMin: 3_000, autoDrafts: true });
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true } });
+    const pool = [...(await stock("NlC", 12, 680)), ...(await stock("NlU", 4, 1_050)), ...(await stock("NlR", 2, 1_300)), ...(await stock("NlE", 1, 1_700)), ...(await stock("NlL", 1, 3_000))];
+    await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    const day = 86_400_000;
+    // Pool cards listed 3-5 days ago; one Common is the stalest (9 days).
+    for (const [i, c] of pool.entries()) await db.siteCopy.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - (3 + (i % 3)) * day) } });
+    const stalest = pool[5];
+    await db.siteCopy.update({ where: { id: stalest.id }, data: { createdAt: new Date(Date.now() - 9 * day) } });
+    // A new listing past the hold (3 h old) and one still inside it (1 h old), both Common value.
+    const [ready] = await stock("NlNew", 1, 682);
+    const [held] = await stock("NlHeld", 1, 681);
+    await db.siteCopy.update({ where: { id: ready.id }, data: { createdAt: new Date(Date.now() - 3 * 3_600_000) } });
+    await db.siteCopy.update({ where: { id: held.id }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
+    const run = await runAutoRestock(db, { force: true });
+    const rows = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" }, select: { id: true } });
+    const ids = new Set(rows.map((r) => r.id));
+    expect(ids.has(ready.id)).toBe(true);
+    expect(ids.has(held.id)).toBe(false);
+    expect(rows.length).toBe(pool.length);
+    expect(run.prioritySwapped.some((x) => x.packId === "cobalt")).toBe(true);
+    expect(ids.has(stalest.id)).toBe(false);
+    expect((await db.siteCopy.findUnique({ where: { id: stalest.id } }))!.status).toBe("FOR_SALE");
+    // The fresh card is never swapped back out by a later run.
+    await runAutoRestock(db, { force: true });
+    expect((await db.siteCopy.findUnique({ where: { id: ready.id } }))!.status).toBe("POOLED");
+    await savePrioritySets(db, { sets: [], newHours: 0 }, "t");
   });
 
   it("Fresh Shuffle swaps cards between packs as one published version each, same sizes, nothing lost (Dec 7 2026)", async () => {

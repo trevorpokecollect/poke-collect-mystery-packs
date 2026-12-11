@@ -76,4 +76,40 @@ describe("priority sets", () => {
     const plan = planPrioritySwaps([st], new Map([["jp", pooled]]), [{ c: card("x", "M7: Aura Seeker", "x", "Japanese"), v: 500 }], ["Aura Seeker"]);
     expect(plan.size).toBe(0);
   });
+
+  it("new listings (not sell-backs, not demo, singles only) are priority inside the window", () => {
+    const now = new Date("2026-12-10T12:00:00Z");
+    const rule = { sets: [] as string[], newSince: new Date(now.getTime() - 48 * 3_600_000) };
+    const at = (h: number) => new Date(now.getTime() - h * 3_600_000);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(3) }, rule)).toBe(true);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(50) }, rule)).toBe(false);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(3), autoRestock: true }, rule)).toBe(false);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(3), demo: true }, rule)).toBe(false);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(3), kind: "slab" }, rule)).toBe(false);
+    expect(isPriority({ setName: "Surging Sparks", createdAt: at(3) }, { sets: [], newSince: null })).toBe(false);
+    expect(isPriority({ setName: "M7: Aura Seeker", createdAt: at(300) }, { ...rule, sets: ["Aura Seeker"] })).toBe(true);
+  });
+
+  it("swaps out the stalest close-value card, and never a fresh listing", () => {
+    const { st, pooled } = world();
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    // Give every pooled card a listing date; make a few same-value cards very old and one brand new.
+    const target = pooled.find((x) => x.v > 800 && x.v < 1400)!;
+    const near = pooled.filter((x) => Math.abs(x.v - target.v) <= 60);
+    pooled.forEach((x, i) => (x.c.createdAt = new Date(now - (i % 5) * 86_400_000)));
+    const oldest = near[near.length - 1];
+    oldest.c.createdAt = new Date(now - 20 * 86_400_000);
+    const fresh = near[0] === oldest ? near[1] : near[0];
+    fresh.c.createdAt = new Date(now - 3_600_000);
+    const rule = { sets: [] as string[], newSince: new Date(now - 48 * 3_600_000) };
+    const cand = { c: { ...card("new1", "Surging Sparks", "new1"), createdAt: new Date(now - 3 * 3_600_000) }, v: target.v };
+    const plan = planPrioritySwaps([st], new Map([["jp", pooled]]), [cand], rule);
+    const sw = plan.get("jp")!;
+    expect(sw.adds.map((c) => c.id)).toEqual(["new1"]);
+    expect(sw.removes[0].id).toBe(oldest.c.id);
+    // A pooled card listed inside the window is protected.
+    const onlyFresh = new Map([["jp", pooled.map((x) => (x.c.id === oldest.c.id ? { ...x, c: { ...x.c, createdAt: new Date(now - 3_600_000) } } : x))]]);
+    const plan2 = planPrioritySwaps([st], onlyFresh, [cand], rule);
+    expect(plan2.get("jp")?.removes[0].id).not.toBe(oldest.c.id);
+  });
 });

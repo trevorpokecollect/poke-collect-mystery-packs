@@ -37,7 +37,7 @@
 //      {intent:"spin-table"} → Daily Spin prize table (results, odds, pool size, card cap per spin)
 //      {intent:"spin-table-save", tier, results:[{kind:"card"|"sparks"|"xp", min?, max?, weight}]} saves one spin
 import { listingGuide } from "../site/core/listing-guide.server";
-import { prioritySets, savePrioritySets } from "../site/core/priority.server";
+import { priorityNewHours, prioritySets, savePrioritySets } from "../site/core/priority.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -109,7 +109,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return Response.json({ ok: true, ...(await listSealedProducts(db, { q: typeof b.q === "string" ? b.q : "" })) }, { headers: { "Cache-Control": "no-store" } });
       case "restocks":
         return Response.json(
-          { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db) },
+          { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db), priorityNewHours: await priorityNewHours(db) },
           { headers: { "Cache-Control": "no-store" } },
         );
       // Build Mode (Trevor, Nov 28 2026): pre-launch even fill; band bottom ignored, loop EV ceiling kept.
@@ -136,7 +136,7 @@ export async function action({ request }: ActionFunctionArgs) {
       case "pool-rotation":
         return Response.json({ ok: true, rotation: await saveRotationSettings(db, b, actor) });
       case "priority-sets":
-        return Response.json({ ok: true, ...(b.sets === undefined ? { sets: await prioritySets(db) } : await savePrioritySets(db, b, actor)) });
+        return Response.json({ ok: true, ...(b.sets === undefined && b.newHours === undefined ? { sets: await prioritySets(db), newHours: await priorityNewHours(db) } : await savePrioritySets(db, b, actor)) });
       case "pack-reshuffle":
         return Response.json({ ok: true, ...(await reshufflePack(db, actor, String(b.packId || ""), b.apply === true)) });
       case "pack-ev": {
