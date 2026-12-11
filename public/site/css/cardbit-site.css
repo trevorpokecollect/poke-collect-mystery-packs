@@ -1266,30 +1266,34 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbx-lp.cbx-lp-top .cbx-potw-go{display:none}
 }
 
-/* Phone pack page, round 3 (Trevor's iPhone screenshots, Dec 11 2026 3:28 PM CT):
-   - the cards in the pack come right after Buy, before the tier odds (the page wrapper becomes the grid, so the pool
-     section can sit between the buy area and the odds without moving any markup);
-   - tier odds in ONE row (short tier names), no half-empty second row;
-   - the Level / XP card shrinks to a compact strip: level, name, bar, this pack's XP. */
+/* Phone pack page, round 3 (Trevor, Dec 11 2026 3:29 PM CT: "condense the tier odds in mobile and show it under the
+   provably fair line ... just the symbol and odds number. Move the player panel below the pool. Bring the top chase,
+   recent hits, and pool up higher"). The page wrapper becomes the grid so these sections reorder without moving markup:
+   head (art | name, tags, Provably Fair) > tier odds strip > Buy area > Top Chase > Recent Hits > card pool >
+   Level / XP panel > guides. */
 @media (max-width:760px){
   #cardbit-store [data-fixture-odds]{display:grid;grid-template-columns:100px minmax(0,1fr);grid-auto-flow:row dense;column-gap:14px;row-gap:0;align-items:start}
-  #cardbit-store [data-fixture-odds] > *,#cardbit-store [data-fixture-odds] > .cb-detail-with-odds > *{grid-column:1 / -1;order:6;min-width:0}
+  #cardbit-store [data-fixture-odds] > *,#cardbit-store [data-fixture-odds] > .cb-detail-with-odds > *{grid-column:1 / -1;order:8;min-width:0}
   #cardbit-store [data-fixture-odds] > .cb-crumb{order:-1}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds{display:contents}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage{grid-column:1;grid-row:2 / span 5;order:0}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy{display:contents}
-  #cardbit-store [data-fixture-odds] > .cb-pool{order:2;margin-top:22px}
+  #cardbit-store [data-fixture-odds] :is(.cb-topchase){order:2;margin-top:16px}
+  #cardbit-store [data-fixture-odds] .cbr-pack-pulls{order:3;margin-top:14px}
+  #cardbit-store [data-fixture-odds] > .cb-pool{order:4;margin-top:18px}
   #cardbit-store [data-fixture-odds] > .cb-pool .cb-section-head h2{font-size:20px}
-  /* odds: one row */
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-grid{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr);gap:6px}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-grid .cb-odds-link{min-height:58px;padding:7px 2px;gap:3px;border-radius:10px}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-link strong{font-size:14px;letter-spacing:-.01em}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-link svg{width:15px;height:15px}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cg-tier-label{font-size:11px}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cg-tier-full{display:none}
-  #cardbit-store [data-fixture-odds] .cb-tier-odds .cg-tier-short{display:inline;text-decoration:none}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cbpp{order:5;margin-top:18px}
+  /* tier odds: one slim strip of symbol + odds, right under the Provably Fair line */
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-tier-odds{order:0;margin:2px 0 12px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-tier-odds h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds :is(.cb-odds-note,.cb-odds-caption,.cb-odds-label,p){font-size:11.5px;margin:0 0 4px}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-grid{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr);gap:5px;padding:0}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-grid .cb-odds-link{flex-direction:row;justify-content:center;align-items:center;min-height:34px;padding:4px 3px;gap:3px;border-radius:9px}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-link strong{font-size:13px;letter-spacing:-.02em;line-height:1}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds .cb-odds-link svg{width:13px;height:13px;flex:none}
+  #cardbit-store [data-fixture-odds] .cb-tier-odds .cg-tier-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   /* compact Level / XP strip */
-  #cardbit-store [data-fixture-odds] .cbpp:has(.cbpp-level){display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:10px;row-gap:5px;align-items:center;padding:10px 12px;margin-top:14px}
+  #cardbit-store [data-fixture-odds] .cbpp:has(.cbpp-level){display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:10px;row-gap:5px;align-items:center;padding:10px 12px}
   #cardbit-store [data-fixture-odds] .cbpp:has(.cbpp-level) .cbpp-head{display:contents}
   #cardbit-store [data-fixture-odds] .cbpp .cbpp-level{grid-column:1;grid-row:1 / span 3;width:44px;height:44px;font-size:17px;border-width:1.5px}
   #cardbit-store [data-fixture-odds] .cbpp .cbpp-level small{font-size:7.5px;margin-bottom:-4px}
