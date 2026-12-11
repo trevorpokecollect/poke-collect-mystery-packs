@@ -19,10 +19,11 @@
 // None changes pack odds, prices, top-up bonuses (the 5% cap on $500 stays) or Sell Back offers.
 //
 // Sell Back Bonus (Trevor, Dec 6 2026: win back held cheap cards the Booster/Bit/Wildcard pools need):
-// - sellback_bonus: multiplier = Sell Back % of the card's Cardbit price (91 to 100) while the event runs, for cards
+// - sellback_bonus: multiplier = Sell Back % of the card's Cardbit price (91 to 120) while the event runs, for cards
 //   priced at or under capBits (100 to 3,000 Cardbits). The normal offer is 90%. The extra Cardbits are a separate
-//   ledger BONUS row (ref = the copy, key <sell key>:sbb), so promotional credit stays identifiable. Never above the
-//   card's Cardbit price; Pack Pass Ultimate's +3% doesn't stack on top (the higher offer wins). The automatic Welcome
+//   ledger BONUS row (ref = the copy, key <sell key>:sbb), so promotional credit stays identifiable. packId may list
+//   packs ("prism,amethyst,bit", Dec 10 2026): then only cards those pools take qualify. Above 100% only cards already
+//   in the vault when it started qualify. Pack Pass Ultimate's +3% doesn't stack on top (the higher offer wins). The automatic Welcome
 //   Pack expiry sell-back doesn't get it. It is a targeted offer: no public site bar; collectors holding a covered card
 //   get a "You Have a Special Offer" bell notice into My Vault. app/site/store/sellback-bonus.ts
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -51,7 +52,7 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   bits_back: { min: 1, max: 10, label: "Percent back" },
   mega_entries: { min: 1, max: 100, label: "Entries per pack" },
   spin_sparks: { min: 1, max: 500, label: "Sparks per spin" },
-  sellback_bonus: { min: 91, max: 100, label: "Sell Back percent" },
+  sellback_bonus: { min: 91, max: 120, label: "Sell Back percent" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -115,9 +116,11 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   const capBits = b.capBits == null || b.capBits === "" ? null : Number(b.capBits);
   if (kind === "bits_back" && (!Number.isInteger(capBits) || capBits! < 1 || capBits! > 5000)) throw new EventError("Set the most Bonus Cardbits one collector can get (1 to 5,000).");
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
-  if (kind === "sellback_bonus" && b.packId) throw new EventError("The Sell Back Bonus covers every card under the price limit, not one pack.");
-  const packId = b.packId ? String(b.packId).slice(0, 60) : null;
-  if (packId && !(await db.sitePack.findUnique({ where: { id: packId }, select: { id: true } }))) throw new EventError("Pack not found.");
+  // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
+  const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
+  if (kind !== "sellback_bonus" && packIds.length > 1) throw new EventError("Pick one pack.");
+  const packId = packIds.length ? packIds.join(",").slice(0, 120) : null;
+  if (packIds.length && (await db.sitePack.count({ where: { id: { in: packIds } } })) !== packIds.length) throw new EventError("Pack not found.");
   const series = b.series ? String(b.series).slice(0, 40) : null;
   const startsAt = new Date(String(b.startsAt ?? ""));
   const endsAt = new Date(String(b.endsAt ?? ""));
@@ -211,7 +214,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "bits_back": return `${n}% Back in Bonus Cardbits${on} (Up to ${(e.capBits ?? 0).toLocaleString("en-US")})`;
     case "mega_entries": return `+${n} Mega Giveaway Entries for Each Paid Pack`;
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
-    case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits`;
+    case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
     default: return "";
   }
 }

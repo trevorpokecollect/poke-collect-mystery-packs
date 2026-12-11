@@ -150,9 +150,13 @@
     const sbb = api.ctx.state()?.account?.sellBackBonus;
     const bonusCards = sbb ? scoped.filter(c => hasBonus(c) && offer(c).status === 'sellable') : [];
     const bonusExtra = bonusCards.reduce((s, c) => s + Number(c.promoBonusBits), 0);
+    const sbbList = sbb && Array.isArray(sbb.packs) ? sbb.packs.map(t => String(t).replace(/\s+Pack$/i, '')) : [];
+    const sbbPacks = sbbList.length ? (sbbList.length < 3 ? sbbList.join(' and ') : sbbList.slice(0, -1).join(', ') + ' and ' + sbbList[sbbList.length - 1]) : '';
     const ends = sbb ? new Date(sbb.endsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT' : '';
     const promoNote = seller && bonusCards.length ? '<div class="sv-promo" role="note"><strong>Sell Back Bonus · ' + Number(sbb.pct) + '%</strong>' +
-      '<span>Cards Worth Up to ' + fmt(sbb.capBits) + ' Cardbits Sell Back for ' + Number(sbb.pct) + '% of Their Price Until ' + a.esc(ends) + '. ' +
+      // Pack-need offers (Dec 10 2026): only cards the listed packs take; above 100%, only cards held when it started.
+      '<span>' + (sbbPacks ? 'Cards Our ' + a.esc(sbbPacks) + ' Packs Need, Worth Up to ' : 'Cards Worth Up to ') + fmt(sbb.capBits) + ' Cardbits, Sell Back for ' + Number(sbb.pct) + '% of Their Price Until ' + a.esc(ends) + '. ' +
+      (Number(sbb.pct) > 100 ? 'Only Cards in Your Vault When the Offer Started Qualify. ' : '') +
       a.plural(bonusCards.length, 'card') + ' in Your Vault ' + (bonusCards.length === 1 ? 'Qualifies' : 'Qualify') + ', +' + fmt(bonusExtra) + ' Extra Cardbits.</span>' +
       '<button type="button" class="cb-secondary sv-btn" data-sv="pick-bonus">Select Bonus Cards</button>' +
       '<button type="button" class="cb-textlink" data-sv="' + (F.bonus ? 'bonus-off">Show All Cards' : 'bonus-on">Show Only Bonus Cards') + '</button></div>' : '';

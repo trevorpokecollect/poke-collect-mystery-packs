@@ -7,7 +7,7 @@ import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
-import { promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
+import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -296,7 +296,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // Welcome Pack auto Sell Back (Dec 9 2026): when free Welcome Pack cards sell back if the account never tops up.
     welcomeBuybackFor(db, customer).catch(() => null),
   ]);
-  const [signupLocked, passInv, prices, spins] = await Promise.all([
+  const [signupLocked, passInv, prices, spins, promoFresh] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
     firstTopup ? signupLockedBits(db, customer).catch(() => 0) : Promise.resolve(0),
     // Pack Pass invite (Dec 7 2026): repeat buyers (2+ paid top-ups) with no Pass see the +20% first-month offer.
@@ -304,6 +304,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     pricesFor(db, [...owned, ...openingCopies].map(pk)),
     // Slab Pack reveal (Dec 8 2026): slabs with a finished 360° turntable video play it; the rest spin live from photos.
     slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>()),
+    // Sell Back Bonus above 100% (Dec 10 2026): cards that reached the vault after the offer started don't get it.
+    freshSinceStart(db, sellPromo, owned.filter((c) => c.ownerId === customer.id && c.status === "VAULTED").map((c) => c.id)).catch(() => new Set<string>()),
   ]);
   const welcomeSet = new Set(welcomeIds);
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
@@ -315,16 +317,16 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const openingPack = new Map(openings.map((o) => [o.id, o.packId]));
   const rulesFor = (c: SiteCopy) => packRules.get((c.openingId && openingPack.get(c.openingId)) || c.packId || "") ?? DEFAULT_TIERS;
   // Bonus cap = the higher of the copy's stored price and the current price, so an outdated stored price can't eat the bonus (Dec 1 2026).
-  const withBonus = (v: ReturnType<typeof cardView>, current?: number | null) => {
+  const withBonus = (v: ReturnType<typeof cardView>, current: number | null | undefined, c: SiteCopy) => {
     const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
     // Sell Back Bonus (Dec 6 2026): extra on cheap cards while the event runs; shown as its own line like the Pass bonus.
-    const promo = promoExtra(offer, v.retailBits, sellPromo, v.kind);
+    const promo = promoExtra(offer, v.retailBits, sellPromo, v.kind, { card: c, fresh: promoFresh.has(c.id) });
     const total = offer == null ? offer : offer + promo;
     // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
     return total === v.buybackBits ? v : { ...v, buybackBits: total, cardbitValue: total ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0), ...(promo ? { promoBonusBits: promo } : {}) };
   };
   const copyView = (c: SiteCopy, p: Prices) => ({
-    ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c)), p.get(pk(c))?.retailBits),
+    ...withBonus(cardView(c, p.get(pk(c)), c.id, rulesFor(c)), p.get(pk(c))?.retailBits, c),
     ...(c.kind === "slab" && spins.has(slabKey(c.grader, c.certNumber)) ? { spin: spins.get(slabKey(c.grader, c.certNumber)) } : {}),
     physicalCopyId: singleKey(c),
     cardId: singleKey(c),
@@ -339,7 +341,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -470,7 +472,8 @@ export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonu
   const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
   const offer = memberBuyback(base, bonus, capAt)!;
   // Sell Back Bonus (Dec 6 2026): same rule as the vault view; credited as its own BONUS row by sellBackCopy.
-  const promoBits = promoExtra(offer, retailNow, promo, c.kind);
+  const fresh = (await freshSinceStart(tx, promo, [c.id])).has(c.id);
+  const promoBits = promoExtra(offer, retailNow, promo, c.kind, { card: c, fresh });
   return { copy: c, offer: offer + promoBits, promoBits };
 }
 
@@ -487,7 +490,7 @@ export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCo
   if (moved.count !== 1) throw new StoreError("unavailable", "This copy has already been sold back or requested for shipping.");
   const split = lock ? splitOffer(q.offer) : { now: q.offer, locked: 0 };
   // Sell Back Bonus: its extra is a separate BONUS row (promotional credit stays identifiable). The locked half is
-  // taken from the whole offer as before, and the bonus (at most 10% of the offer) always fits in the part paid now.
+  // taken from the whole offer as before, and the bonus (at most a third of the offer at 120%) fits in the part paid now.
   const promo = Math.max(0, Math.min(q.promoBits ?? 0, split.now));
   await applyLedger(tx, { customerId, delta: split.now - promo, kind: "BUYBACK", idempotencyKey: ledgerKey, ref: c.id, note: `Sold back ${c.title}` + (split.locked ? ` (${split.locked} Locked Until First Top-Up)` : "") });
   if (promo) await applyLedger(tx, { customerId, delta: promo, kind: "BONUS", idempotencyKey: `${ledgerKey}:sbb`, ref: c.id, note: `Sell Back Bonus: ${c.title}` });

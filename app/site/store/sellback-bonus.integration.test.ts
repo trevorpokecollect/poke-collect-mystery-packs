@@ -27,6 +27,26 @@ describe("promoExtra", () => {
     expect(promoExtra(288, 320, promo(100, 399), "slab")).toBe(0);
     expect(promoExtra(288, 320, promo(100, 399), "card")).toBe(32);
   });
+
+  // Dec 10 2026: 120% for 24h on cards the Booster, Wildcard and Bit pools need.
+  it("goes above the price up to 120%, but never for cards that reached the vault during the offer", () => {
+    expect(promoExtra(225, 250, promo(120, 1000))).toBe(75); // 300 - 225
+    expect(promoExtra(113, 125, promo(120, 1000))).toBe(37); // 150 - 113
+    expect(promoExtra(225, 250, promo(120, 1000), "card", { fresh: true })).toBe(0);
+    expect(promoExtra(225, 250, promo(100, 1000), "card", { fresh: true })).toBe(25); // 100% and below: no held-before rule
+  });
+  it("with listed packs, only cards a listed pool would take", () => {
+    const nm = { language: "English", era: "Modern", setName: "S", condition: "Near Mint", kind: "card" };
+    const pack = (id: string, minValueBits: number | null, maxValueBits: number | null, conditions: string[] | null = null) =>
+      ({ id, title: id, languages: null, eras: null, conditions, itemKinds: null, minValueBits, maxValueBits, typeCaps: null });
+    const p = { ...promo(120, 1000), packs: [pack("bit", 100, 400, ["Near Mint"]), pack("amethyst", 300, 900, null)] };
+    expect(promoExtra(225, 250, p, "card", { card: nm })).toBe(75); // fits Bit
+    expect(promoExtra(450, 500, p, "card", { card: { ...nm, condition: "Heavily Played" } })).toBe(150); // Wildcard takes any condition
+    expect(promoExtra(225, 250, p, "card", { card: { ...nm, condition: "Heavily Played" } })).toBe(0); // Bit is NM only, Wildcard starts at 300
+    expect(promoExtra(855, 950, p, "card", { card: nm })).toBe(0); // above every listed pack
+    expect(promoExtra(225, 250, p, "card")).toBe(0); // no card details: no bonus
+    expect(promoExtra(225, 250, { ...p, packs: [] }, "card", { card: nm })).toBe(0);
+  });
 });
 
 const url = process.env.TEST_DATABASE_URL;
@@ -102,9 +122,12 @@ describe.skipIf(!url)("Sell Back Bonus", () => {
   it("refuses a bad event setup", async () => {
     const base = { kind: "sellback_bonus", startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 3600e3).toISOString() };
     await expect(createEvent(db, "staff:test", { ...base, multiplier: 100 })).rejects.toBeInstanceOf(EventError); // no cap
-    await expect(createEvent(db, "staff:test", { ...base, multiplier: 101, capBits: 300 })).rejects.toBeInstanceOf(EventError);
+    await expect(createEvent(db, "staff:test", { ...base, multiplier: 121, capBits: 300 })).rejects.toBeInstanceOf(EventError);
     await expect(createEvent(db, "staff:test", { ...base, multiplier: 90, capBits: 300 })).rejects.toBeInstanceOf(EventError);
-    await expect(createEvent(db, "staff:test", { ...base, multiplier: 100, capBits: 300, packId: "cobalt" })).rejects.toBeInstanceOf(EventError);
+    await expect(createEvent(db, "staff:test", { ...base, multiplier: 100, capBits: 300, packId: "cobalt,nope" })).rejects.toBeInstanceOf(EventError);
+    const listed = await createEvent(db, "staff:test", { ...base, multiplier: 120, capBits: 1000, packId: "cobalt, prism" });
+    expect(listed.packId).toBe("cobalt,prism");
+    await db.siteEvent.delete({ where: { id: listed.id } });
     const ok = await createEvent(db, "staff:test", { ...base, multiplier: 100, capBits: 300 });
     expect(ok.title).toBe("Sell Back Bonus");
     expect(ok.capBits).toBe(300);
@@ -175,6 +198,43 @@ describe.skipIf(!url)("Sell Back Bonus", () => {
     const rows = await db.siteLedger.findMany({ where: { customerId: c.id, ref: copyId }, orderBy: { kind: "asc" } });
     expect(rows.map((x) => [x.kind, x.delta])).toEqual([["BONUS", 25], ["BUYBACK", 100]]);
     expect((await db.siteLockedBits.aggregate({ where: { customerId: c.id }, _sum: { bits: true } }))._sum.bits).toBe(125);
+  });
+
+  it("at 120%, pays above the price only for cards held before it started, and only ones a listed pack takes", async () => {
+    await stockPack(250);
+    const c = await newCustomer();
+    await topUp(c.id, 1000);
+    const held = await openOne(c);
+    // The card reached the vault before the offer (back-date the move so it sits before startsAt).
+    await db.siteCopyEvent.updateMany({ where: { copyId: held }, data: { createdAt: new Date(Date.now() - 3600e3) } });
+    const saved = await db.sitePack.findMany({ where: { id: { in: ["prism", "ember"] } }, select: { id: true, minValueBits: true, maxValueBits: true } });
+    await db.sitePack.update({ where: { id: "prism" }, data: { minValueBits: 200, maxValueBits: 400 } });
+    await db.sitePack.update({ where: { id: "ember" }, data: { minValueBits: 2000, maxValueBits: null } });
+    const ev = await createEvent(db, "staff:test", { kind: "sellback_bonus", multiplier: 120, capBits: 1000, packId: "prism", startsAt: new Date(Date.now() - 60e3).toISOString(), endsAt: new Date(Date.now() + 3600e3).toISOString() });
+    clearEventCache();
+    const pulled = await openOne(c); // pulled during the offer
+    const state = await storeState(db, c);
+    const view = (id: string) => state.binder.find((x) => x.physicalCopyId === id || x.id === id) as Record<string, unknown>;
+    expect(view(held).buybackBits).toBe(300);
+    expect(view(held).promoBonusBits).toBe(75);
+    expect(view(pulled).buybackBits).toBe(225);
+    expect(state.account?.sellBackBonus).toMatchObject({ pct: 120, packs: [expect.any(String)] });
+    await expect(storeAction(db, c, { action: "buyback", requestId: randomUUID(), id: pulled, amount: 300 })).rejects.toMatchObject({ code: "catalog_changed" });
+    await storeAction(db, c, { action: "buyback-many", requestId: randomUUID(), copyIds: [held, pulled], amount: 525 });
+    const rows = await db.siteLedger.findMany({ where: { customerId: c.id, ref: held }, orderBy: { kind: "asc" } });
+    expect(rows.map((r) => [r.kind, r.delta])).toEqual([["BONUS", 75], ["BUYBACK", 225]]);
+    expect(await db.siteLedger.count({ where: { customerId: c.id, ref: pulled, kind: "BONUS" } })).toBe(0);
+
+    // Same card, but the only listed pack doesn't take it: no bonus.
+    await db.siteEvent.update({ where: { id: ev.id }, data: { packId: "ember" } });
+    clearEventCache();
+    const c2 = await newCustomer();
+    await topUp(c2.id, 1000);
+    const other = await openOne(c2);
+    await db.siteCopyEvent.updateMany({ where: { copyId: other }, data: { createdAt: new Date(Date.now() - 3600e3) } });
+    const s2 = await storeState(db, c2);
+    expect((s2.binder.find((x) => x.physicalCopyId === other || x.id === other) as Record<string, unknown>).buybackBits).toBe(225);
+    for (const p of saved) await db.sitePack.update({ where: { id: p.id }, data: { minValueBits: p.minValueBits, maxValueBits: p.maxValueBits } });
   });
 
   it("adds one bell notice per offer for holders of a covered card, linking to My Vault", async () => {
