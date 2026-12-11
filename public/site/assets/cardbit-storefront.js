@@ -386,6 +386,29 @@
     return long ? n + ' Cards In Every Pack' : n + ' Cards Per Pack';
   }
   function countChip(pack) { const t = countText(pack); return t ? '<span class="cb-count-chip">'+esc(t)+'</span>' : ''; }
+  /* SITE (Trevor, Dec 11 2026): "a little note that it's the best pack for Aura Seeker". Worked out from the live
+     pools: the one-card or multi-card pack where the most cards (per card pulled) come from the spotlight set gets
+     "Best Odds For Aura Seeker" + "1 In N Cards". It moves on its own if another pack overtakes it, and hides when
+     no pack has at least 15% of its cards from the set. Boxes, Staff Test and sold-out packs don't count. */
+  const SPOTLIGHT_SET = 'Aura Seeker', SPOTLIGHT_MIN = 0.15;
+  function setSpotlight(pack) {
+    if (!site() || !pack) return null;
+    const match = c => c && (c.kind == null || c.kind === 'card') && String(cardSet(c)).toLowerCase().includes(SPOTLIGHT_SET.toLowerCase());
+    let best = null;
+    for (const p of state?.packs || []) {
+      if (p.style === 'box' || p.boosterOnly || p.staffTest || !(Number(p.remaining) > 0) || !p.cards?.length) continue;
+      const per = Math.max(1, Number(p.cardsPerPack) || 1);
+      const share = p.cards.reduce((sum, c) => sum + (match(c) ? Number(c.chanceInPack) || 0 : 0), 0) / per;
+      if (share > (best?.share || 0)) best = {id: p.id, share};
+    }
+    if (!best || best.id !== pack.id || best.share < SPOTLIGHT_MIN) return null;
+    return {set: SPOTLIGHT_SET, oneIn: Math.max(1, Math.round(1 / best.share))};
+  }
+  function spotlightNote(pack, compact=false) {
+    const s = setSpotlight(pack);
+    if (!s) return '';
+    return '<p class="cb-spotlight'+(compact?' cb-spotlight-tile':'')+'"><b>Best Odds For '+esc(s.set)+'</b>'+(compact?'':'<span> · 1 In '+number(s.oneIn)+' Cards</span>')+'</p>';
+  }
   function packInfo(pack) {
     const name = packTitle(pack);
     const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
@@ -393,7 +416,7 @@
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
       '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
-    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
+    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+spotlightNote(pack,true)+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
@@ -1875,7 +1898,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

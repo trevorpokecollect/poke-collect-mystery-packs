@@ -371,6 +371,9 @@ for (const name of Object.keys(SPIN_V2_DEC7)) (PATCHES[name] ||= []).push(...SPI
 const NEXT_UNLOCK = JSON.parse(readFileSync(join(here, 'patches/next-unlock.json'), 'utf8'));
 for (const name of Object.keys(NEXT_UNLOCK)) (PATCHES[name] ||= []).push(...NEXT_UNLOCK[name]);
 
+// Set spotlight (Dec 11 2026): "Best Odds For Aura Seeker" note on the pack with the best odds for that set.
+const SET_SPOTLIGHT = JSON.parse(readFileSync(join(here, 'patches/set-spotlight.json'), 'utf8'));
+for (const name of Object.keys(SET_SPOTLIGHT)) (PATCHES[name] ||= []).push(...SET_SPOTLIGHT[name]);
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
 mkdirSync(outAssets, { recursive: true });
