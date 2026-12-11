@@ -247,6 +247,9 @@
    name and "Tier · Pack" are one line each, the collector sits inside the tile, no time line. */
 @media (max-width:760px){
   #cardbit-store .cbx-bht-head{margin-bottom:4px}
+  #cardbit-store .cbx-bht+.cbx-lp{margin-top:-20px}
+  #cardbit-store .cbx-bht-list{scrollbar-width:none}
+  #cardbit-store .cbx-bht-list::-webkit-scrollbar{display:none}
   #cardbit-store .cbx-bht-list{grid-auto-columns:112px;gap:8px;padding:4px 3px 4px;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}
   #cardbit-store .cbx-bht-item{gap:0;padding:6px 6px 4px;border:1px solid color-mix(in srgb,var(--cbx-tc) 45%,#2c3f45);border-radius:12px;background:linear-gradient(170deg,#16252b,#0f191d 80%)}
   #cardbit-store .cbx-bht-card{gap:2px;padding:0;border:0;border-radius:0;background:none}
