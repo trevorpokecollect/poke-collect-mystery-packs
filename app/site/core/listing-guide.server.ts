@@ -282,3 +282,59 @@ export async function listingGuide(db: PrismaClient) {
   const overall = combineNeeds(sellable, needs, drafts.map((c, i) => ({ card: c, value: draftVals[i] })));
   return { buildMode: build, packs: needs, ...overall };
 }
+
+// ---------- List Score (Trevor, Dec 11 2026) ----------
+// "A score on how useful the card is to list as a percentage, and where it's likely to go." Built from the same pool
+// needs as the guide above. Internal only.
+
+export type PackScoreInput = {
+  needs: PackNeeds;
+  cardsPerPack: number;
+  /** Copies of this printing the pack could still take (packRoom). */
+  free: number;
+};
+/**
+ * How useful one more copy is to one pack, 0–100. Pure.
+ * - Fits now (45%): the value lands in the pack's single-card window (EV band or closer to aim), so restocks take it now.
+ *   Out of the window it can still go later, so it keeps a third of this part.
+ * - Stock left (25%): fewer packs left = the pack needs cards sooner (under 40 packs counts fully, 400+ barely).
+ * - Tier gap (20%): the card's tier is short of the tier mix (full), even (half) or over (a little).
+ * - Copy room (10%): room under the 5-copy cap.
+ */
+export function packScore(value: number, x: PackScoreInput) {
+  const { needs, cardsPerPack, free } = x;
+  if (free <= 0) return 0;
+  const w = needs.fitNow;
+  const fits = needs.status === "no-target" ? 0 : w && value >= w.minBits && (w.maxBits == null || value <= w.maxBits) ? 1 : 1 / 3;
+  const packsLeft = cardsPerPack > 0 ? needs.cards / cardsPerPack : 0;
+  const stock = Math.min(1, Math.max(0.05, 1 - (packsLeft - 40) / 360));
+  const tier = needs.tiers.find((t) => value >= t.minBits && (t.maxBits == null || value <= t.maxBits));
+  const gap = !tier ? 0.5 : tier.have < tier.want ? 1 : tier.have <= tier.want * 1.1 ? 0.5 : 0.15;
+  const roomPart = Math.min(1, free / 5);
+  return Math.round(100 * (0.45 * fits + 0.25 * stock + 0.2 * gap + 0.1 * roomPart));
+}
+
+let needsCache: { at: number; build: boolean; needs: Map<string, PackNeeds> } | null = null;
+/** packNeeds for every sale pack, cached for a minute (List Cards searches call this on every search). */
+export async function packNeedsNow(db: PrismaClient, packs: GuidePack[], now = Date.now()) {
+  const sale = packs.filter((p) => !isPrizePool(p));
+  if (needsCache && now - needsCache.at < 60_000 && sale.every((p) => needsCache!.needs.has(p.id))) return needsCache.needs;
+  const [pooled, build] = await Promise.all([
+    db.siteCopy.findMany({
+      where: { status: "POOLED", packId: { in: sale.map((p) => p.id) } },
+      select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
+    }),
+    buildModeOn(db),
+  ]);
+  const vals = await retailOf(db, pooled);
+  const needs = new Map<string, PackNeeds>();
+  for (const p of sale) {
+    const idx = pooled.map((c, i) => (c.packId === p.id ? i : -1)).filter((i) => i >= 0);
+    needs.set(p.id, packNeeds(p, idx.map((i) => pooled[i]), idx.map((i) => vals[i]), { build }));
+  }
+  needsCache = { at: now, build, needs };
+  return needs;
+}
+export const clearPackNeedsCache = () => {
+  needsCache = null;
+};

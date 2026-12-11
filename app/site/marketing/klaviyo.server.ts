@@ -68,11 +68,20 @@ export const METRICS = {
 
 /** Tiers that count as a "hit" for the Ship Your Hit email, best first. */
 export const HIT_TIERS = ["Mythic", "Legendary", "Epic"];
+const PULL_TIERS = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
 const API = "https://a.klaviyo.com/api";
 const REVISION = "2024-10-15";
 const LOOKBACK_MS = 48 * 3600_000;
 const MAX_ATTEMPTS = 8;
+/** Events per sync pass, and how many go to Klaviyo at once (Klaviyo allows ~350 event calls a second). */
+const SEND_LIMIT = 1500;
+const SEND_CONCURRENCY = 8;
+/** Flow triggers older than this are skipped, not sent: a "you left a top-up" or "low balance" nudge hours late is
+ *  wrong, so a backlog never turns into a burst of stale emails and texts (Dec 11 2026). History events (Opened Pack,
+ *  Topped Up, Pack Pass, deliveries) are always sent, since flows use them as filters. */
+const STALE_TRIGGER_MS = 6 * 3600_000;
+const TRIGGER_METRICS: string[] = [METRICS.viewed, METRICS.shortfall, METRICS.topupStarted, METRICS.lowBalance, METRICS.hitWaiting, METRICS.backInStock, METRICS.restocked];
 
 type Env = NodeJS.ProcessEnv;
 export type Fetch = typeof fetch;
@@ -90,6 +99,9 @@ export function klaviyoConfig(env: Env = process.env) {
     // regular welcome series (which promises the 200/300 Welcome Rewards, not the Founding Collector bonus).
     waitlistListId: (env.KLAVIYO_WAITLIST_LIST_ID || env.KLAVIYO_EMAIL_LIST_ID || "").trim() || null,
     accountName: (env.KLAVIYO_ACCOUNT_NAME || "Cardbit").trim().toLowerCase(),
+    // "Pack Restocked" events (R05) are off unless KLAVIYO_RESTOCK_EVENTS=on (Dec 11 2026): no Klaviyo flow uses them,
+    // and one event per past opener per restock (~190,000 a day) backed the whole event queue up for two days.
+    restockEvents: env.KLAVIYO_RESTOCK_EVENTS === "on",
     origin: (env.SITE_ORIGIN || env.CARDBIT_SITE_URL || "https://cardbit.com").replace(/\/+$/, ""),
   };
 }
@@ -445,9 +457,22 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   for (const v of views) if (v.path.startsWith("/packs/")) packIds.add(v.path.split("/")[2] || "");
 
   const packs = new Map((await db.sitePack.findMany({ where: { id: { in: [...packIds].filter(Boolean) } }, select: { id: true, title: true, active: true } })).map((p) => [p.id, p]));
+  // Each opening carries its best pull (name + picture, never a value) so emails can show "the card you pulled"
+  // (free Welcome Pack follow-up, Dec 11 2026). welcome = the free Welcome Pack (0 Cardbits).
+  const pulled = openings.length
+    ? await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false }, select: { openingId: true, pulledTier: true, retailBits: true, title: true, name: true, setName: true, image: true } })
+    : [];
+  const rank = (t: string | null) => { const i = PULL_TIERS.indexOf(t ?? ""); return i < 0 ? PULL_TIERS.length : i; };
+  const bestPull = new Map<string, (typeof pulled)[number]>();
+  for (const c of pulled) {
+    const b = c.openingId ? bestPull.get(c.openingId) : undefined;
+    if (c.openingId && (!b || rank(c.pulledTier) < rank(b.pulledTier) || (rank(c.pulledTier) === rank(b.pulledTier) && (c.retailBits ?? 0) > (b.retailBits ?? 0)))) bestPull.set(c.openingId, c);
+  }
   for (const o of openings) {
     const p = packs.get(o.packId);
-    events.push({ dedupeKey: `opened:${o.id}`, customerId: o.customerId, metric: METRICS.opened, properties: { ...(p ? packProps(cfg.origin, p) : { edition_key: o.packId }), cardbits: o.priceBits }, time: o.createdAt });
+    const top = bestPull.get(o.id);
+    const pull = top ? { pulled_card_name: top.title || top.name, pulled_card_set: top.setName, pulled_card_image: top.image, pulled_card_tier: top.pulledTier } : {};
+    events.push({ dedupeKey: `opened:${o.id}`, customerId: o.customerId, metric: METRICS.opened, properties: { ...(p ? packProps(cfg.origin, p) : { edition_key: o.packId }), cardbits: o.priceBits, welcome: o.priceBits === 0, ...pull }, time: o.createdAt });
   }
 
   const shopViews = views.filter((v) => v.path.startsWith("/shop/") && visitCustomer.has(v.visitId));
@@ -474,7 +499,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
 
   // R05: a manual restock went live → everyone who opened that pack before. A Fresh Shuffle (every few days, all
   // packs) is not a restock email (Dec 7 2026).
-  for (const r of restocks) {
+  for (const r of cfg.restockEvents ? restocks : []) {
     const p = packs.get(r.packId);
     if (!p?.active) continue;
     const openers = await db.siteOpening.findMany({ where: { packId: r.packId, demo: false }, distinct: ["customerId"], select: { customerId: true } });
@@ -594,22 +619,27 @@ async function hitWaitingEvents(db: PrismaClient, cfg: Config, now: Date): Promi
 }
 
 /** Sends queued events (oldest first). 429/5xx retry with backoff; other 4xx are rejected. */
-export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
+export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = SEND_LIMIT) {
   const db = deps.db;
   const now = deps.now?.() ?? new Date();
-  const rows = await db.siteKlaviyoEvent.findMany({ where: { status: { in: ["PENDING", "FAILED"] }, nextAt: { lte: now } }, orderBy: { createdAt: "asc" }, take: limit });
-  if (!rows.length) return { sent: 0, failed: 0 };
+  const open = { status: { in: ["PENDING", "FAILED"] as ("PENDING" | "FAILED")[] } };
+  const stale = await db.siteKlaviyoEvent.updateMany({
+    where: { ...open, OR: [{ metric: { in: TRIGGER_METRICS }, time: { lt: new Date(now.getTime() - STALE_TRIGGER_MS) } }, ...(cfg.restockEvents ? [] : [{ metric: METRICS.restocked }])] },
+    data: { status: "SKIPPED", error: "stale trigger (not sent late)" },
+  });
+  const rows = await db.siteKlaviyoEvent.findMany({ where: { ...open, nextAt: { lte: now } }, orderBy: { createdAt: "asc" }, take: limit });
+  if (!rows.length) return { sent: 0, failed: 0, stale: stale.count };
   const customers = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.customerId))] } } })).map((c) => [c.id, c]));
   const ok = await marketable(db, rows.map((r) => r.customerId));
   let sent = 0, failed = 0;
-  for (const r of rows) {
+  const sendOne = async (r: (typeof rows)[number]) => {
     const c = customers.get(r.customerId);
     if (!c || !ok.has(r.customerId)) {
       await db.siteKlaviyoEvent.update({ where: { id: r.id }, data: { status: "SKIPPED", error: "no marketing consent" } });
-      continue;
+      return;
     }
     const claim = await db.siteKlaviyoEvent.updateMany({ where: { id: r.id, attempts: r.attempts, status: r.status }, data: { attempts: { increment: 1 } } });
-    if (claim.count !== 1) continue;
+    if (claim.count !== 1) return;
     const firstName = (c.name || "").trim().split(/\s+/)[0] || undefined;
     try {
       await call(deps, cfg, "POST", "/events", {
@@ -636,8 +666,12 @@ export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = 200) {
       });
       failed++;
     }
-  }
-  return { sent, failed };
+  };
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, rows.length) }, async () => {
+    while (next < rows.length) await sendOne(rows[next++]);
+  }));
+  return { sent, failed, stale: stale.count };
 }
 
 // ---- audience size (Dec 5 2026) ---------------------------------------------------------------
