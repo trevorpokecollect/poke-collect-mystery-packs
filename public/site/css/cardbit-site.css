@@ -1023,7 +1023,14 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbcr-pause:focus-visible{outline:2px solid #7fe7f2;outline-offset:2px}
 #cardbit-store .cbcr-view{position:relative;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent)}
 #cardbit-store .cbcr-track{display:flex;width:max-content;margin:0;padding:12px 0;list-style:none;animation:cbcr-roll var(--cbcr-dur,120s) linear infinite;will-change:transform}
-#cardbit-store .cbcr:hover .cbcr-track,#cardbit-store .cbcr:focus-within .cbcr-track,#cardbit-store .cbcr.is-paused .cbcr-track{animation-play-state:paused}
+/* Hover pauses only where a real mouse hovers (a tap on a phone leaves :hover stuck and froze the roll). */
+@media (hover:hover){#cardbit-store .cbcr:hover .cbcr-track{animation-play-state:paused}}
+#cardbit-store .cbcr:focus-within .cbcr-track,#cardbit-store .cbcr.is-paused .cbcr-track{animation-play-state:paused}
+/* Swipe (Dec 11 2026): sideways drags move the bar, up/down still scroll the page. */
+#cardbit-store .cbcr-view{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#cardbit-store .cbcr-view img,#cardbit-store .cbcr-view a{-webkit-user-drag:none}
+#cardbit-store .cbcr.is-dragging .cbcr-view{cursor:grabbing}
+#cardbit-store .cbcr.is-dragging .cbcr-stop{pointer-events:none}
 #cardbit-store .cbcr-stop{--cbcr-tier:#ffb65c;position:relative;display:flex;align-items:center;gap:8px;margin-right:10px;padding:7px 9px 7px 8px;border:1.5px solid var(--cbcr-tier);border-radius:12px;
   background:linear-gradient(120deg,color-mix(in srgb,var(--cbcr-tier) 20%,transparent),color-mix(in srgb,var(--cbcr-tier) 4%,transparent) 55%),#0d171a;
   box-shadow:0 0 10px color-mix(in srgb,var(--cbcr-tier) 45%,transparent),inset 0 0 12px color-mix(in srgb,var(--cbcr-tier) 16%,transparent)}
@@ -1082,7 +1089,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 }
 @media (prefers-reduced-motion:reduce){
   #cardbit-store .cbcr-track{animation:none;transform:none}
-  #cardbit-store .cbcr-view{overflow-x:auto;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none}
+  #cardbit-store .cbcr-view{overflow-x:auto;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none;touch-action:auto}
   #cardbit-store .cbcr-track{padding-left:12px}
   #cardbit-store .cbcr-stop{scroll-snap-align:start}
   #cardbit-store .cbcr-stop[inert]{display:none}

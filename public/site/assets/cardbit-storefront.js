@@ -1038,7 +1038,7 @@
      Each stop shows the card on the left, then the pack it is still in and an Open Pack button (the same one-tap buy as the
      pack card's Buy pill: enough Cardbits buys and opens, short opens Buy & Open / Buy Cardbits). Only unclaimed copies in
      packs that are on sale count; packs take turns so one pack never fills the bar. The loop pauses on hover, keyboard
-     focus or the pause button; reduced motion shows a still row you can scroll. Amounts = Card Shop Cardbits (no retail). */
+     focus or the pause button, and swipes left/right (reelSwipe); reduced motion shows a still row you can scroll. Amounts = Card Shop Cardbits (no retail). */
   /* Phones and tablets hold 12 (Dec 11 2026, banner lag on iPhone): half as wide a moving layer next to the banner canvas. */
   const REEL_MAX_WIDE = 24, REEL_MAX_TOUCH = 12;
   const reelMax = () => (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ? REEL_MAX_TOUCH : REEL_MAX_WIDE);
@@ -1099,6 +1099,77 @@
       btn.setAttribute('aria-label', paused ? 'Play Big Chases' : 'Pause Big Chases');
       btn.innerHTML = icon(paused ? 'play' : 'pause', 14);
     }, {signal});
+    reelSwipe(signal);
+  }
+  /* SITE: swipe the Big Chases bar left and right (Trevor, Dec 11 2026: "I cannot swipe left and right on mobile").
+     The roll stays a CSS animation on the compositor (smooth next to the home banner). A sideways drag reads where the
+     roll is, hands the track to the finger (one transform per move), glides a little on release, holds a beat, then
+     restarts the CSS roll from that exact spot with a negative animation-delay. Up/down drags still scroll the page
+     (touch-action: pan-y), taps still open the card or the pack, and the tap that ends a swipe opens nothing.
+     Reduced motion keeps the plain scrollable row. */
+  function reelSwipe(signal) {
+    const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const half = t => t.scrollWidth / 2;
+    const wrap = (x, h) => h > 0 ? ((x % h) + h) % h : 0;
+    const place = (t, x) => { t.style.transform = 'translate3d(' + (-x).toFixed(1) + 'px,0,0)'; };
+    const offsetOf = t => { try { return -new DOMMatrixReadOnly(getComputedStyle(t).transform).m41 || 0; } catch { return 0; } };
+    let drag = null, swipedAt = 0;
+    root.addEventListener('pointerdown', e => {
+      const view = e.target.closest?.('[data-cbcr] .cbcr-view');
+      if (!view || (e.pointerType === 'mouse' && e.button !== 0) || still()) return;
+      const track = view.querySelector('.cbcr-track');
+      if (!track) return;
+      clearTimeout(track._cbcrHold); cancelAnimationFrame(track._cbcrGlide || 0);
+      drag = {view, track, id:e.pointerId, x0:e.clientX, y0:e.clientY, start:offsetOf(track), off:null, moved:false, last:e.clientX, t:e.timeStamp, v:0};
+    }, {signal});
+    root.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.moved) {
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+        drag.moved = true;
+        try { drag.view.setPointerCapture(e.pointerId); } catch {}
+        drag.track.style.animation = 'none';
+        drag.track.closest('[data-cbcr]')?.classList.add('is-dragging');
+      }
+      const dt = Math.max(8, e.timeStamp - drag.t);
+      drag.v = 0.7 * drag.v + 0.3 * ((e.clientX - drag.last) / dt);
+      drag.last = e.clientX; drag.t = e.timeStamp;
+      drag.off = wrap(drag.start - dx, half(drag.track));
+      place(drag.track, drag.off);
+    }, {signal});
+    const resume = (track, off) => {
+      track.closest('[data-cbcr]')?.classList.remove('is-dragging');
+      const h = half(track), dur = parseFloat(track.style.getPropertyValue('--cbcr-dur')) || 120;
+      track.style.transform = '';
+      track.style.animation = '';
+      track.style.animationDelay = h > 0 ? (-(wrap(off, h) / h) * dur).toFixed(3) + 's' : '';
+    };
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      if (!d.moved) return;
+      swipedAt = performance.now();
+      const track = d.track, h = half(track);
+      let off = d.off ?? d.start, v = -d.v * 1000, prev = performance.now();
+      if (e.type === 'pointercancel') v = 0;
+      const glide = now => {
+        const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+        v *= Math.pow(0.03, dt);
+        off = wrap(off + v * dt, h);
+        place(track, off);
+        if (Math.abs(v) > 25 && track.isConnected) track._cbcrGlide = requestAnimationFrame(glide);
+        else track._cbcrHold = setTimeout(() => { if (track.isConnected && drag?.track !== track) resume(track, off); }, 900);
+      };
+      track._cbcrGlide = requestAnimationFrame(glide);
+    };
+    root.addEventListener('pointerup', end, {signal});
+    root.addEventListener('pointercancel', end, {signal});
+    root.addEventListener('click', e => {
+      if (performance.now() - swipedAt < 400 && e.target.closest?.('[data-cbcr] .cbcr-view')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, {capture:true, signal});
+    root.addEventListener('dragstart', e => { if (e.target.closest?.('[data-cbcr] .cbcr-view')) e.preventDefault(); }, {signal});
   }
   /* Polls refresh the reel only when its cards change (a hit pulled, a restock), keeping the pause choice. */
   function refreshReel() {
