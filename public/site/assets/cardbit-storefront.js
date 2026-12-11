@@ -10,7 +10,7 @@
     /* SITE: limited Chase Pack (Trevor, Dec 3 2026): one high-value English or Japanese single. */
     chase: { name: 'Chase Edition', slug: 'chase', hue: '#ff4d6a', line: 'One Chase English or Japanese Single', detail: 'Latch Clamps a Ruby Card Overhead in a Red Spotlight on Crimson and Black Foil.' },
     /* SITE: limited Grail Pack (Trevor, Dec 10 2026): replaces the Chase Pack Dec 11-25 with bigger grails. */
-    grail: { name: 'Grail Edition', slug: 'grail', hue: '#b58cff', line: 'One Grail English or Japanese Single', detail: 'Latch Hoists a Glowing Card Case Overhead on a Summit of Violet and White-Gold Foil.' },
+    grail: { name: 'Grail Edition', slug: 'grail', hue: '#b58cff', line: 'One Grail English or Japanese Single', detail: 'Latch Holds a Glowing Card Overhead on a Violet Crystal Summit in White-Gold Light.' },
     /* SITE: Collector + Bit packs (Trevor, Dec 3 2026), built from Card Shop singles no pack took. */
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
     bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },

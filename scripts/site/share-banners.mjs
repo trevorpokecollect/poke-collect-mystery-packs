@@ -68,6 +68,9 @@ for (const p of PACKS.filter(p => want(p.id)))
 // Holiday Mystery Box (Dec 2026): the box product art alone (Trevor took Latch off the box art, Dec 7).
 if (want('holiday-box'))
   await shot('cardbit-share-holiday-box.png', page({ glow: '#ff5a5f', title: 'Holiday<br><span>Mystery Box</span>', sub: 'One Graded Slab, Sealed Product or Single per Box. Open It Online, Then Vault, Ship or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-holiday-box.webp')}" alt="" style="width:340px;right:140px;top:40px">` }));
+// Grail Pack (Dec 11 2026): limited one-card pack replacing the Chase Pack.
+if (want('grail'))
+  await shot('cardbit-share-grail.png', page({ glow: '#b58cff', title: 'Grail<br><span>Edition Pack</span>', sub: 'One Grail Card per Pack, for a Limited Time. Open It Online, Then Vault, Ship or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-grail.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
 // Slab Pack (Dec 8 2026): one graded slab per pack.
 if (want('slab'))
   await shot('cardbit-share-slab.png', page({ glow: '#8fd8ff', title: 'Slab<br><span>Edition Pack</span>', sub: 'One Graded Slab per Pack. Open It Online and Watch It Spin in 3D.', stage: `<img class="hero" src="${data('cardbit-latch-pack-slab.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
