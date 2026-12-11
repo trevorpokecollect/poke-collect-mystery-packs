@@ -146,6 +146,20 @@
       : '<li><div class="cb-lr-tile tier-' + esc(id) + ' ' + cls + '" role="img" aria-label="' + aria + '">' + inner + '</div></li>';
   }
 
+  // Desktop declutter (Trevor, Dec 11 2026, item 3): the floating Daily Giveaway pill is hidden on wider screens and
+  // its entry lives here instead, at the top of the Daily Rewards panel (phones already reach it from the Rewards orb).
+  // It clicks the giveaway's own (hidden) button, so the entry flow is unchanged.
+  const gwBtn = () => { const s = document.querySelector('.cbg-shortcut'); return s && !s.hidden ? s.querySelector('[data-giveaway-open]') : null; };
+  const gwDesk = () => window.matchMedia('(min-width: 641px)').matches && !!gwBtn();
+  window.addEventListener('cardbit:gw-needs', () => { if (rw) render(); });
+  function giveawayRow() {
+    if (!gwDesk()) return '';
+    const need = window.cbGwNeeds === true;
+    return '<button type="button" class="cb-lr-gw' + (need ? ' is-due' : '') + '" data-launch-giveaway>' +
+      '<img alt="" width="40" height="40" src="' + esc(document.querySelector('.cbg-shortcut img')?.getAttribute('src') || asset('giveaway-prize.webp')) + '">' +
+      '<span><b>Daily Giveaway</b><small>' + (need ? 'Enter Free Today' : 'Free Daily Entry') + '</small></span>' +
+      (need ? '<em aria-label="Not Entered Today">!</em>' : '') + '</button>';
+  }
   function drawerHtml() {
     const paused = window.CardbitPlay.state && window.CardbitPlay.state.paused;
     const rules = '<p class="cb-lr-fine">No purchase necessary \u00b7 <a href="/official-rules">Official Rules</a></p>';
@@ -158,7 +172,7 @@
       const preview = [['basic', 'Sprout'], ['bronze', 'Ember'], ['silver', 'Frost'], ['gold', 'Gold Rush'], ['cobalt', 'Dragon'], ['holo', 'Prism']].map(([id, n], i) =>
         spinTile({ id, name: n + ' Spin', minLevel: [1, 5, 10, 20, 30, 40][i], unlocked: false })).join('');
       return hero('Check In, Build A Streak And Spin For Free Prizes.') +
-        '<div class="cb-lr-body"><h3 class="cb-lr-h">Daily Spins</h3><ul class="cb-lr-tiles is-preview">' + preview + '</ul>' +
+        '<div class="cb-lr-body">' + giveawayRow() + '<h3 class="cb-lr-h">Daily Spins</h3><ul class="cb-lr-tiles is-preview">' + preview + '</ul>' +
         '</div><div class="cb-lr-foot"><a class="cb-lr-cta" href="/sign-in?return_to=' + encodeURIComponent(location.pathname + location.search) + '"><span>Sign Up Free</span></a>' + rules + '</div>';
     }
     const pct = rw.nextLevelXp ? Math.min(100, Math.round((rw.levelXp / rw.nextLevelXp) * 100)) : 100;
@@ -187,7 +201,7 @@
       ? '<a class="cb-lr-cta" href="/rewards"><span>Spin Now</span><small>' + ready + ' Ready</small></a>'
       : '<a class="cb-lr-cta is-quiet" href="/rewards"><span>Open Rewards</span></a>';
     return hero('', '<div class="cb-lr-clock"><span>New Rewards In</span><b data-launch-clock>' + hms(nextResetMs()) + '</b></div>') +
-      '<div class="cb-lr-body">' + level + stats + check +
+      '<div class="cb-lr-body">' + giveawayRow() + level + stats + check +
       (spins ? '<h3 class="cb-lr-h">Daily Spins' + (ready ? ' <em>' + ready + ' Ready</em>' : '') + '</h3><ul class="cb-lr-tiles">' + spins + '</ul>' : '') +
       '</div><div class="cb-lr-foot">' + cta + rules + '</div>';
   }
@@ -225,8 +239,9 @@
       root.addEventListener('click', onClick);
     }
     const n = pending(rw), badge = root.querySelector('.cb-launch-badge'), btn = root.querySelector('.cb-launch-btn');
-    badge.hidden = !n && rw.signedIn !== false;
-    badge.textContent = rw.signedIn === false ? '!' : String(n);
+    const gwDue = gwDesk() && window.cbGwNeeds === true;
+    badge.hidden = !n && !gwDue && rw.signedIn !== false;
+    badge.textContent = rw.signedIn === false || !n ? '!' : String(n);
     root.querySelector('.cb-launch-sub').textContent = rw.signedIn === false ? 'Free Spins Daily' : n ? n + ' Ready To Claim' : 'All Claimed Today';
     btn.setAttribute('aria-label', 'Daily Rewards' + (n ? ', ' + n + ' ready' : ''));
     btn.classList.toggle('is-ready', n > 0);
@@ -259,6 +274,7 @@
 
   async function onClick(e) {
     if (e.target.closest('[data-launch-close]')) { toggle(false); return; }
+    if (e.target.closest('[data-launch-giveaway]')) { const g = gwBtn(); toggle(false); if (g) setTimeout(() => g.click(), 0); return; }
     const b = e.target.closest('[data-launch-checkin]');
     if (!b) return;
     b.disabled = true; b.innerHTML = '<span>Checking In\u2026</span>';

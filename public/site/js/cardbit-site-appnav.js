@@ -176,7 +176,7 @@
   // entry is in, while the giveaway is paused, or when the account is on hold. Signed-out visitors see it too.
   let gwNeeds = false, gwLoading = false, gwLoaded = false;
   async function loadGiveaway() {
-    if (gwLoading || !PHONE.matches) return;
+    if (gwLoading || !(PHONE.matches || window.matchMedia('(min-width: 641px)').matches)) return;
     gwLoading = true;
     try {
       // The light "prompt" view: today's window + whether this account's entry is in (signed out = not entered).
@@ -194,6 +194,8 @@
     let dot = s.querySelector('.cb-gw-dot');
     if (!dot) { dot = document.createElement('span'); dot.className = 'cb-gw-dot'; dot.setAttribute('aria-hidden', 'true'); dot.textContent = '!'; s.append(dot); }
     dot.hidden = !gwNeeds;
+    // Desktop's Daily Rewards panel shows its Daily Giveaway row with "!" from this (cardbit-site-play.js).
+    if (window.cbGwNeeds !== gwNeeds) { window.cbGwNeeds = gwNeeds; window.dispatchEvent(new Event('cardbit:gw-needs')); }
     if (!btn.dataset.cbBaseLabel) btn.dataset.cbBaseLabel = btn.getAttribute('aria-label') || (btn.textContent || '').trim() || 'Daily Giveaway';
     btn.setAttribute('aria-label', btn.dataset.cbBaseLabel + (gwNeeds ? ', Not Entered Today' : ''));
     syncPlayer();
@@ -280,8 +282,11 @@
     document.body.append(m);
     return (menus[name] = m);
   }
+  // Desktop (Trevor, Dec 11 2026 declutter, item 3): the same bubble sits bottom-left on wider screens too, so Chat and
+  // Ask Latch share one button; Daily Rewards stays bottom-right and carries the Daily Giveaway inside its panel.
+  const DESK = window.matchMedia('(min-width: 641px)');
   function mountSocial() {
-    if (!PHONE.matches || !(chatBtn() || helpBtn())) { if (social) { social.remove(); social = null; } return null; }
+    if (!(PHONE.matches || DESK.matches) || !(chatBtn() || helpBtn())) { if (social) { social.remove(); social = null; } return null; }
     if (!(social && social.isConnected)) {
       social = document.createElement('button');
       social.type = 'button';
@@ -378,7 +383,8 @@
       for (const p of ['left', 'right', 'top', 'bottom', 'transform', 'translate']) el.style.removeProperty(p);
       el.classList.remove('cb-dock-item');
     }
-    if (on) { mountSocial(); syncSocial(); watchWidgets(); }
+    html.classList.toggle('cb-desk-social', !on && DESK.matches && !!(chatBtn() || helpBtn()));
+    if (on || DESK.matches) { mountSocial(); syncSocial(); watchWidgets(); }
     else { closeMenus(); }
   }
 
@@ -430,7 +436,7 @@
       syncAccount();
       syncPlayer();
       layout();
-      if (PHONE.matches && !gwLoaded) loadGiveaway(); else markGiveaway();
+      if (!gwLoaded) loadGiveaway(); else markGiveaway();
       backButton();
     });
   }
