@@ -1264,6 +1264,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 @media (max-width:760px){
   #cardbit-store .cbx-lp.cbx-lp-top .cb-feed-items{grid-auto-columns:104px;gap:8px;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}
   #cardbit-store .cbx-lp.cbx-lp-top .cbx-potw-go{display:none}
+  /* Dec 11 2026 4:08 PM CT (Trevor): no Pull of the Week bar on phones (it's on Rewards and in chat) and no Cardbits
+     amount on Live Pulls tiles (too much height); the time stays. */
+  #cardbit-store .cbx-lp.cbx-lp-top .cbx-potw{display:none}
+  #cardbit-store .cbx-lp.cbx-lp-top .cb-pull-amount,#cardbit-store .cbx-lp.cbx-lp-top .cb-pull-quote br{display:none}
 }
 
 /* Phone pack page, round 3 (Trevor, Dec 11 2026 3:29 PM CT: "condense the tier odds in mobile and show it under the

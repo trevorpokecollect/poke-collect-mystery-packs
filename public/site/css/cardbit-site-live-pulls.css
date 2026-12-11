@@ -243,3 +243,23 @@
 @keyframes cbx-mythic{50%{box-shadow:0 0 0 1px rgba(255,43,214,.8),0 0 38px rgba(255,43,214,.8)}}
 @keyframes cbx-mythic-badge{50%{box-shadow:0 0 22px rgba(255,43,214,1)}}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card,#cardbit-store .cbx-badge.is-mythic{animation:none}}
+/* Phones, condensed (Trevor, Dec 11 2026 4:08 PM CT): smaller tiles so about 3 show, rank + value sit on the card picture,
+   name and "Tier · Pack" are one line each, the collector sits inside the tile, no time line. */
+@media (max-width:760px){
+  #cardbit-store .cbx-bht-head{margin-bottom:4px}
+  #cardbit-store .cbx-bht-list{grid-auto-columns:112px;gap:8px;padding:4px 3px 4px;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}
+  #cardbit-store .cbx-bht-item{gap:0;padding:6px 6px 4px;border:1px solid color-mix(in srgb,var(--cbx-tc) 45%,#2c3f45);border-radius:12px;background:linear-gradient(170deg,#16252b,#0f191d 80%)}
+  #cardbit-store .cbx-bht-card{gap:2px;padding:0;border:0;border-radius:0;background:none}
+  #cardbit-store .cbx-bht-card:hover{transform:none}
+  #cardbit-store .cbx-bht-pic{max-width:none;margin:0 0 3px}
+  #cardbit-store .cbx-bht-rank{top:4px;left:4px;min-width:0;padding:3px 6px;font-size:.66rem}
+  #cardbit-store .cbx-bht-bits{position:absolute;left:4px;right:4px;top:calc((112px - 14px) * 1.4 - 24px);z-index:2;display:flex;align-items:center;justify-content:center;gap:3px;height:20px;border-radius:7px;background:rgba(5,12,14,.82);font-size:.78rem;white-space:nowrap;overflow:hidden}
+  #cardbit-store .cbx-bht-item.is-top .cbx-bht-bits{font-size:.8rem}
+  #cardbit-store .cbx-bht-bits img{width:13px;height:13px}
+  #cardbit-store .cbx-bht-name{font-size:.8rem}
+  #cardbit-store .cbx-bht-meta{font-size:.66rem}
+  #cardbit-store .cbx-bht-ed,#cardbit-store .cbx-bht-when{display:none}
+  #cardbit-store .cbx-bht-item>.cbx-who{margin:3px 0 0;min-height:22px;padding:0;justify-content:flex-start;gap:4px;font-size:.66rem}
+  #cardbit-store .cbx-bht-item>.cbx-who :is(img,.cbx-who-av){width:18px;height:18px;font-size:.55rem}
+  #cardbit-store .cbx-bht-item>.cbx-who .cbx-who-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

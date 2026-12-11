@@ -372,7 +372,8 @@
           '<span class="cbx-bht-pic"><img src="' + esc(safeSrc(p.image)) + '" alt="" width="120" height="167" loading="lazy" decoding="async"></span>' +
           '<strong class="cbx-bht-name">' + esc(p.name) + '</strong>' +
           '<span class="cbx-bht-bits">' + esc(bits) + '</span>' +
-          '<span class="cbx-bht-meta">' + esc([NAMES[r] || p.tier || '', pack].filter(Boolean).join(' · ')) + '</span>' +
+          // Phones hide the trailing " Edition" so tier + pack fit one line (Trevor, Dec 11 2026: condense Biggest Hits).
+          '<span class="cbx-bht-meta">' + [esc(NAMES[r] || p.tier || ''), pack ? esc(pack.replace(/ Edition$/, '')) + (/ Edition$/.test(pack) ? '<span class="cbx-bht-ed"> Edition</span>' : '') : ''].filter(Boolean).join(' · ') + '</span>' +
           (when ? '<span class="cbx-bht-when">' + esc(when) + '</span>' : '') + '</a>' + whoHtml(p.collector) + '</li>';
       }).join('');
       if (todayList.dataset.html === html) return;
