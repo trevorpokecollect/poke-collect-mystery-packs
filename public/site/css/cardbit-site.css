@@ -1309,3 +1309,27 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store [data-fixture-odds] .cbpp:has(.cbpp-level) .cbpp-xp{grid-column:2 / -1;grid-row:3;margin:0;font-size:11.5px;line-height:1.3}
   #cardbit-store [data-fixture-odds] .cbpp:has(.cbpp-level) :is(.cbpp-note,.cbpp-pass){display:none}
 }
+
+/* Phone home banner, slim (Trevor, Dec 11 2026 3:31 PM CT: "redesign the animated banners to be much slimmer, and the
+   text and button can be condensed into a line under the banner"). The moving scene keeps its normal size and frame
+   cost (same canvas, same lite mode) and is shown through a shorter window that keeps the art; the slide's headline
+   and main button sit on one line under it; the carousel controls shrink into the top-left corner. 378px -> 236px.
+   Also (3:37 PM CT): no "Welcome back" member strip above the banner on phones. */
+@media (max-width:760px){
+  #cardbit-store .cbm-strip:has(+ .cbh){display:none}
+  #cardbit-store .cbh{height:236px!important}
+  #cardbit-store .cbh .cbh-track{height:236px}
+  #cardbit-store .cbh .cbh-slide{height:236px;overflow:hidden}
+  #cardbit-store .cbh .cbh-scene,#cardbit-store .cbh .cbh-slide > canvas{top:-118px;bottom:auto;height:329px!important}
+  #cardbit-store .cbh .cbh-inner{position:absolute;left:0;right:0;top:174px;height:62px;display:flex;align-items:center;padding:0 14px 0 16px;margin:0;max-width:none;background:linear-gradient(180deg,#0e1b1e,#0b1517);border-top:1px solid #23383b}
+  #cardbit-store .cbh .cbh-copy{display:flex;align-items:center;gap:10px;width:100%;max-width:none;margin:0;padding:0;transform:none}
+  #cardbit-store .cbh .cbh-copy > :not(h1,h2,.cb-actions){display:none}
+  #cardbit-store .cbh .cbh-copy :is(h1,h2){flex:1 1 auto;min-width:0;margin:0;font-size:17px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-shadow:none}
+  #cardbit-store .cbh .cbh-copy :is(h1,h2) br{display:none}
+  #cardbit-store .cbh .cbh-copy :is(h1,h2) :is(em,span){display:inline;font-size:inherit;line-height:inherit;margin:0 0 0 .25em;padding:0;background:none}
+  #cardbit-store .cbh .cbh-copy .cb-actions{flex:none;margin:0;gap:6px}
+  #cardbit-store .cbh .cbh-copy .cb-actions > :not(:first-child){display:none}
+  #cardbit-store .cbh .cbh-copy .cb-actions .cb-primary{min-height:38px;padding:0 14px;font-size:14px;white-space:nowrap}
+  #cardbit-store .cbh .cbh-controls{top:6px;bottom:auto;left:6px;right:auto;transform:scale(.72);transform-origin:0 0}
+  #cardbit-store .cbh .cbh-hint{display:none}
+}
