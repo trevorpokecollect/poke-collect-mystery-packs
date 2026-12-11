@@ -674,6 +674,7 @@
     const updateFeed = mountSampleFeed(root.querySelector('[data-feed-items]'),signal);
     mountTicker(signal);
     mountHero(signal);
+    /* SITE */ if (site()) mountReel(signal);
     function signature(pack) {
       return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
     }
@@ -685,6 +686,7 @@
         if (working || dialog || signal.aborted) return;
         state = next;
         updateFeed(next.packs || []);
+        /* SITE */ if (site()) refreshReel();
         for (const panel of panels) {
           const pack = known(next.packs, panel.dataset.editionInfo);
           const key = pack ? signature(pack) : null;
@@ -1032,6 +1034,85 @@
       return '<li class="cbx-promo cbx-promo-'+kind+'">'+(p.href ? '<a href="'+esc(p.href)+'">'+art+copy+tail+'</a>' : '<div>'+art+copy+tail+'</div>')+'</li>';
     }).join('')+'</ul>'+gw+'</section>';
   }
+  /* SITE: Chase Reel (Trevor, Dec 11 2026): "a constantly moving bar of legendaries or higher in packs" above Shop Packs.
+     Each stop shows the card on the left, then the pack it is still in and an Open Pack button (the same one-tap buy as the
+     pack card's Buy pill: enough Cardbits buys and opens, short opens Buy & Open / Buy Cardbits). Only unclaimed copies in
+     packs that are on sale count; packs take turns so one pack never fills the bar. The loop pauses on hover, keyboard
+     focus or the pause button; reduced motion shows a still row you can scroll. Amounts = Card Shop Cardbits (no retail). */
+  const REEL_MAX = 24;
+  function reelItems() {
+    const rank = n => tierRanks.indexOf(n), floor = rank('Legendary');
+    const lists = shelfOrder().filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0).map(pack => {
+      const seen = new Set(), list = [];
+      for (const card of pack.cards || []) {
+        if (!(card.remaining > 0)) continue;
+        const tier = tierName(card);
+        if (rank(tier) < floor) continue;
+        const key = window.CardbitCollectorRules.printingKey(card);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({pack, card, key, tier, value: poolValue(card) ?? 0});
+      }
+      return list.sort((a,b) => rank(b.tier) - rank(a.tier) || b.value - a.value || a.key.localeCompare(b.key));
+    }).filter(l => l.length);
+    const out = [];
+    for (let i = 0; out.length < REEL_MAX && lists.some(l => l[i]); i++) for (const l of lists) if (l[i] && out.length < REEL_MAX) out.push(l[i]);
+    return out;
+  }
+  const reelSignature = items => items.map(x => x.pack.id+'|'+x.key+'|'+x.value+'|'+x.pack.priceBits).join(',');
+  function reelStop({pack, card, tier, value}, copy) {
+    const color = tierColor(tier), src = safeImage(card.thumbnail) || artURL(card);
+    const name = displayName(card), packName = packTitle(pack), price = Number(pack.priceBits);
+    const hide = copy ? ' tabindex="-1"' : '';
+    const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async" src="'+esc(src)+'">' : icon('single',24))+'</span>'+
+      '<span class="cbcr-card-copy"><em>'+esc(tier)+'</em><strong>'+esc(name)+'</strong>'+(value ? '<span class="cbcr-value">'+money(value)+'</span>' : '')+'</span>';
+    const label = esc(name+', '+tier+(value ? ', '+number(value)+' Cardbits' : '')+', in the '+packName);
+    const cardLink = card.kind === 'slab' ?
+      '<button type="button" class="cbcr-card" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+label+'"'+hide+'>'+art+'</button>' :
+      link(printingRoute(card), art, 'cbcr-card', 'aria-label="'+label+'"'+hide);
+    const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async" src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
+    const buy = '<span class="cbcr-buy"><small>'+esc(packName)+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Open '+packName+(price > 0 ? ' for '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button>'+
+      (price > 0 ? '<span class="cbcr-price">'+money(price)+'</span>' : '')+'</span>';
+    return '<li class="cbcr-stop"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
+  }
+  function chaseReel(items = reelItems()) {
+    if (!site() || !items.length) return '';
+    /* The loop scrolls one full set, then shows the copy, so a short list repeats until a set is wide enough. */
+    let set = items;
+    while (set.length < 8) set = set.concat(items);
+    const stops = set.map(x => reelStop(x, false)).join(''), copy = set.map(x => reelStop(x, true)).join('');
+    const legend = items.some(x => x.tier === 'Mythic') ? 'Legendary &amp; Mythic Cards Still in Packs' : 'Legendary Cards Still in Packs';
+    return '<section class="cbcr" aria-labelledby="cbcr-title" data-cbcr data-cbcr-sig="'+esc(reelSignature(items))+'">'+
+      '<div class="cbcr-head"><h2 id="cbcr-title"><span class="cbcr-live" aria-hidden="true"></span>Big Chases</h2><p>'+legend+'</p>'+
+      '<button type="button" class="cbcr-pause" data-cbcr-pause aria-pressed="false" aria-label="Pause Big Chases">'+icon('pause',14)+'</button></div>'+
+      '<div class="cbcr-view"><ul class="cbcr-track" style="--cbcr-dur:'+(set.length * 7)+'s">'+stops+copy+'</ul></div></section>';
+  }
+  function mountReel(signal) {
+    root.addEventListener('click', event => {
+      const btn = event.target.closest?.('[data-cbcr-pause]');
+      if (!btn) return;
+      const reel = btn.closest('[data-cbcr]'), paused = !reel.classList.contains('is-paused');
+      reel.classList.toggle('is-paused', paused);
+      btn.setAttribute('aria-pressed', String(paused));
+      btn.setAttribute('aria-label', paused ? 'Play Big Chases' : 'Pause Big Chases');
+      btn.innerHTML = icon(paused ? 'play' : 'pause', 14);
+    }, {signal});
+  }
+  /* Polls refresh the reel only when its cards change (a hit pulled, a restock), keeping the pause choice. */
+  function refreshReel() {
+    const old = root.querySelector('[data-cbcr]');
+    const items = reelItems();
+    if (old && old.dataset.cbcrSig === reelSignature(items)) return;
+    if (!old) return;
+    if (old.contains(document.activeElement)) return;
+    const paused = old.classList.contains('is-paused');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = chaseReel(items);
+    const next = tmp.firstElementChild;
+    if (!next) { old.remove(); return; }
+    if (paused) { next.classList.add('is-paused'); const b = next.querySelector('[data-cbcr-pause]'); b.setAttribute('aria-pressed','true'); b.setAttribute('aria-label','Play Big Chases'); b.innerHTML = icon('play',14); }
+    old.replaceWith(next);
+  }
   function giveawayBar() {
     return '<div class="cbx-gw" data-cbx-gw><button type="button" class="cbx-gw-in" data-giveaway-open aria-controls="cb-daily-giveaway">'+
       '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img data-cbx-gw-img src="/site/assets/cardbit-bits-card-emblem.png" alt="" decoding="async" data-kind="bits"></span></span>'+
@@ -1044,7 +1125,7 @@
     const counter = /* SITE: featured box sits above the shelf */ shelfPacks();
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
-    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+
+    return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
       '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
