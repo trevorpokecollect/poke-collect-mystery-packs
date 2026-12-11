@@ -407,7 +407,9 @@
   function spotlightNote(pack, compact=false) {
     const s = setSpotlight(pack);
     if (!s) return '';
-    return '<p class="cb-spotlight'+(compact?' cb-spotlight-tile':'')+'"><b>Best Odds For '+esc(s.set)+'</b>'+(compact?'':'<span> · 1 In '+number(s.oneIn)+' Cards</span>')+'</p>';
+    /* Tile: a pill on the pack art (Trevor: under the name it pushed the Top Chases down). */
+    if (compact) return '<span class="cb-spotlight cb-spotlight-tile"><b>Best Odds For '+esc(s.set)+'</b></span>';
+    return '<p class="cb-spotlight"><b>Best Odds For '+esc(s.set)+'</b><span> · 1 In '+number(s.oneIn)+' Cards</span></p>';
   }
   function packInfo(pack) {
     const name = packTitle(pack);
@@ -416,7 +418,7 @@
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
       '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
-    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+spotlightNote(pack,true)+list;
+    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
@@ -448,7 +450,7 @@
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
-      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
+      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
