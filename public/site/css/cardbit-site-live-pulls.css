@@ -203,3 +203,9 @@
 /* Mythic pulls (Dec 10 2026): "Mythic Hit" badge with a soft neon pink glow. */
 #cardbit-store .cbx-badge.is-mythic{color:#fff;text-shadow:0 0 6px rgba(120,0,90,.8);box-shadow:0 0 12px rgba(255,43,214,.85)}
 #cardbit-store .cbx-lp li.cbx-r5 .cb-mini-scan{box-shadow:0 0 0 2px #ff2bd6,0 0 22px rgba(255,43,214,.7)}
+/* Mythic tiles move (Dec 11 2026): pink breathing glow on Live Pulls tiles (no overflow clip: the Mythic Hit badge sits above the tile). */
+#cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card{border-color:#ff2bd6;box-shadow:0 0 0 1px rgba(255,43,214,.45),0 0 22px rgba(255,43,214,.5);animation:cbx-mythic 2.2s ease-in-out infinite}
+#cardbit-store .cbx-badge.is-mythic{animation:cbx-mythic-badge 2.2s ease-in-out infinite}
+@keyframes cbx-mythic{50%{box-shadow:0 0 0 1px rgba(255,43,214,.8),0 0 38px rgba(255,43,214,.8)}}
+@keyframes cbx-mythic-badge{50%{box-shadow:0 0 22px rgba(255,43,214,1)}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card,#cardbit-store .cbx-badge.is-mythic{animation:none}}
