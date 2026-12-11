@@ -1130,7 +1130,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge > svg:last-child{display:none}
   /* Buy first, then odds, then the XP panel. Pack Size / Price drop out (price is on the button) unless stock is low. */
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-actions{order:1;gap:8px;margin:0}
-  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-spotlight{order:1;grid-column:1 / -1;justify-self:start;margin:0}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-spotlight{order:1;grid-column:1 / -1;justify-self:start;margin:0 0 4px}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-actions > :is(.cb-primary,.cb-secondary){min-height:48px;font-size:16px;border-radius:12px}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-actions > .cb-primary{min-height:52px;font-size:17px}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-facts{order:2;margin:16px 0 0}
@@ -1181,7 +1181,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-home-packs .cb-pack-tile .cb-tile-buy{width:100%;min-height:38px;margin:0;padding:6px 10px;justify-content:center;font-size:15px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){position:absolute;inset:8px auto auto 8px;margin:0;z-index:5;max-width:calc(100% - 16px);padding:3px 8px;font-size:11px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:34px}
-  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight-tile{order:2;margin:6px 10px 0;font-size:10.5px;padding:2px 7px;white-space:nowrap;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;display:block}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile{position:relative}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight-tile{position:absolute;left:8px;right:8px;top:136px;z-index:5;width:auto;max-width:none;margin:0;padding:3px 6px;justify-content:center;text-align:center;font-size:10.5px;line-height:1.2;background:#0b2a2ce6}
 }
 
 /* Desktop declutter (Trevor, Dec 11 2026: "1. is good 3. Okay 4-8. Okay"; item 2 not wanted).
