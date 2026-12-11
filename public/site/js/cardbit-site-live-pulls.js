@@ -325,14 +325,24 @@
         (o ? '<span class="cbx-potw-go">Vote This Week</span>' : '');
     }
     /* Biggest Hits Today (Trevor, Dec 11 2026: "a Biggest Hits Today above the live feed"): today's most valuable real
-       pulls since midnight Central, best first, in a strip above the Live Pulls heading. Same card tiles as Live Pulls:
+       pulls since midnight Central, best first, in a strip right under the Big Chases bar. Same card tiles as Live Pulls:
        tier glow, Card Shop value in Cardbits, the pack, who pulled it and when. A tile opens that pack's page. The list
        comes with the minute read below (&today=1); with nothing pulled yet today the strip stays hidden. */
     const today = document.createElement('section');
     today.className = 'cbx-bht'; today.hidden = true;
     today.setAttribute('aria-labelledby', 'cbx-bht-title');
     today.innerHTML = '<div class="cbx-bht-head"><h2 id="cbx-bht-title">Biggest Hits Today</h2><span class="cbx-bht-sub">Top Pulls Since Midnight CT</span></div><ol class="cbx-bht-list" tabindex="0" aria-label="Biggest Hits Today, best first"></ol>';
-    section.insertBefore(today, section.firstChild);
+    // Placement (Trevor, Dec 11 2026, 1:59 PM CT: "move biggest hits under the new chase banner"): right under the Big
+    // Chases bar, else above Shop Packs, else at the top of Live Pulls. A re-rendered home drops any older copy first.
+    const stack = section.closest('.cb-home-stack');
+    stack?.querySelectorAll(':scope > .cbx-bht').forEach(el => el.remove());
+    const placeToday = () => {
+      const reel = stack?.querySelector(':scope > [data-cbcr]'), shop = stack?.querySelector(':scope > #cb-pack-counter');
+      if (reel) { if (reel.nextElementSibling !== today) reel.after(today); }
+      else if (shop) { if (shop.previousElementSibling !== today) shop.before(today); }
+      else if (today.parentElement !== section) section.insertBefore(today, section.firstChild);
+    };
+    placeToday();
     const todayList = today.querySelector('ol');
     let todayIds = null;
     const packLink = id => {
@@ -363,6 +373,7 @@
       const before = todayIds;
       todayList.innerHTML = html;
       todayIds = new Set(list.map(p => p.id));
+      placeToday(); // the Big Chases bar can appear or leave between reads
       today.hidden = false;
       // A pull that just made the list slides in (not on the first draw, never with reduced motion).
       if (before && !reduced()) todayList.querySelectorAll(':scope > li').forEach(li => {

@@ -201,8 +201,10 @@
 @media (max-width:560px){.cbx-potw{gap:12px;padding:11px 12px 11px 14px}.cbx-potw-go{display:none}.cbx-potw-n{font-size:1.04rem}.cbx-potw-card img{width:44px;height:61px}}
 @media (prefers-reduced-motion:reduce){.cbx-potw-rays{animation:none}}
 
-/* Biggest Hits Today (Dec 11 2026): today's most valuable pulls, best first, above the Live Pulls heading. */
-#cardbit-store .cbx-bht{margin:0 0 22px;--cbx-tc:#f4f7ff}
+/* Biggest Hits Today (Dec 11 2026): today's most valuable pulls, best first, right under the Big Chases bar (tucked
+   closer than the home stack's normal section gap so it reads as part of the same chase area). */
+#cardbit-store .cbx-bht{margin:0;--cbx-tc:#f4f7ff;min-width:0}
+#cardbit-store .cb-home-stack>[data-cbcr]+.cbx-bht{margin-top:calc(-1 * clamp(1.2rem,2vw,2.25rem))}
 #cardbit-store .cbx-bht-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 0 10px}
 #cardbit-store .cbx-bht-head h2{font:800 clamp(1.35rem,2vw,1.85rem)/1.1 "Outfit",system-ui,sans-serif;margin:0;letter-spacing:0;color:#fff}
 #cardbit-store .cbx-bht-sub{font:600 .8rem/1.2 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;color:#8fa2a4}
@@ -217,7 +219,9 @@
 #cardbit-store .cbx-bht-pic{position:relative;display:block;width:100%;max-width:150px;margin:0 auto 4px;aspect-ratio:5/7;border-radius:7px;overflow:hidden;background:#1c2b2f;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--cbx-tc) 80%,transparent),0 0 16px -2px var(--cbx-tc)}
 #cardbit-store .cbx-bht-pic img{display:block;width:100%;height:100%;object-fit:cover}
 #cardbit-store .cbx-bht-item.cbx-r3 .cbx-bht-pic,#cardbit-store .cbx-bht-item.cbx-r4 .cbx-bht-pic,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic{box-shadow:0 0 0 2px var(--cbx-tc),0 0 24px var(--cbx-tc)}
-#cardbit-store .cbx-bht-item.cbx-r3 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r4 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.4) 46%,transparent 60%) 130% 0/250% 100% no-repeat;animation:cbx-sheen 4.5s ease-in-out infinite;pointer-events:none}
+/* Sheen moves with transform (compositor only), not background-position, which repainted the card every frame. */
+#cardbit-store .cbx-bht-item.cbx-r3 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r4 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.4) 46%,transparent 60%);transform:translateX(-130%);animation:cbx-bht-sheen 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes cbx-bht-sheen{0%{transform:translateX(-130%)}60%,100%{transform:translateX(130%)}}
 #cardbit-store .cbx-bht-name{font:800 .95rem/1.15 "Outfit",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cardbit-store .cbx-bht-bits{font:800 1rem/1.1 "Outfit",system-ui,sans-serif;color:#2EE6F0;font-variant-numeric:tabular-nums}
 #cardbit-store .cbx-bht-item.is-top .cbx-bht-bits{font-size:1.08rem}
