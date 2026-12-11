@@ -9,7 +9,7 @@ import { giveDemoPacks, wipeDemo } from "../core/demo.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { setLimit, startCoolOff } from "../play/limits.server";
 import { distinctDraw, fairView, packProof, rotateSeed, setClientSeed, sha256 } from "../play/fair.server";
-import { DEFAULT_TIERS, demoPackPulls, drawCopies, recentPulls, singleKey, storeAction, storeState, StoreError, tierFor, tierRules } from "./store.server";
+import { biggestHitsToday, DEFAULT_TIERS, demoPackPulls, drawCopies, recentPulls, singleKey, storeAction, storeState, StoreError, tierFor, tierRules } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -100,6 +100,40 @@ describe.skipIf(!url)("site store", () => {
     expect(state.singles[0].available).toBe(1);
     expect(await db.siteCopy.findUniqueOrThrow({ where: { id: String(r.copyId) } })).toMatchObject({ status: "DRAFT", ownerId: null, autoRestock: true });
     expect(state.binder).toHaveLength(0);
+  });
+
+  it("Biggest Hits Today: today's real pulls since midnight Central, best value first, Commons and test accounts left out (Dec 11 2026)", async () => {
+    for (const [i, name] of ["Charizard", "Mew", "Pidgey", "Lugia", "Zapdos"].entries())
+      await receiveSiteIntake(db, { ...card(`st:bht${i}`, 1, name), title: `${name} - ${i + 1}/100`, number: `${i + 1}/100` });
+    const copies = await db.siteCopy.findMany();
+    const by = (n: string) => copies.find((c) => c.name === n)!;
+    const price = async (n: string, retailBits: number) => db.sitePrice.create({ data: { printingKey: priceKey(by(n).printingKey, by(n).condition), retailBits, buybackBits: Math.round(retailBits * 0.9) } });
+    await price("Charizard", 25000); await price("Mew", 6000); await price("Pidgey", 50); await price("Lugia", 90000); await price("Zapdos", 12000);
+    const staff = await db.siteCustomer.create({ data: { email: "trevor@poke-collect.com" } });
+    const now = new Date("2026-12-11T20:00:00Z"); // 2:00 PM Central; midnight Central = 06:00 UTC
+    const open = (customerId: string, revealedAt: Date | null, extra: Record<string, unknown> = {}) =>
+      db.siteOpening.create({ data: { customerId, packId: "cobalt", priceBits: 1000, revealedAt, ...extra } });
+    const give = (n: string, openingId: string, pulledTier: string) => db.siteCopy.update({ where: { id: by(n).id }, data: { status: "VAULTED", ownerId: customer.id, openingId, pulledTier, image: `https://img.test/${n}.png` } });
+    try {
+      await give("Charizard", (await open(customer.id, new Date("2026-12-11T15:00:00Z"))).id, "Legendary");
+      await give("Mew", (await open(customer.id, new Date("2026-12-11T19:30:00Z"))).id, "Epic");
+      await give("Pidgey", (await open(customer.id, new Date("2026-12-11T19:40:00Z"))).id, "Common");
+      await give("Lugia", (await open(customer.id, new Date("2026-12-11T05:00:00Z"))).id, "Legendary"); // 11 PM Central yesterday
+      await give("Zapdos", (await open(staff.id, new Date("2026-12-11T18:00:00Z"))).id, "Epic"); // staff/test account
+      const rows = await biggestHitsToday(db, 8, now);
+      expect(rows.map((r) => r.name)).toEqual(["Charizard", "Mew"]);
+      expect(rows[0]).toMatchObject({ value: 25000, tier: "Legendary", packId: "cobalt", at: "2026-12-11T15:00:00.000Z" });
+      expect(Object.keys(rows[0])).not.toContain("email");
+      // A reversed or demo opening drops out.
+      const charOpening = (await db.siteCopy.findUniqueOrThrow({ where: { id: by("Charizard").id } })).openingId!;
+      await db.siteOpening.update({ where: { id: charOpening }, data: { reversedAt: now } });
+      expect((await biggestHitsToday(db, 8, now)).map((r) => r.name)).toEqual(["Mew"]);
+      // Nothing yet today: empty list.
+      expect(await biggestHitsToday(db, 8, new Date("2026-12-12T06:30:00Z"))).toEqual([]);
+    } finally {
+      await db.siteOpening.deleteMany({ where: { customerId: staff.id } });
+      await db.siteCustomer.deleteMany({ where: { id: staff.id } }).catch(() => undefined);
+    }
   });
 
   it("sells several copies back at once: exact total, all or nothing, idempotent, shipment wins", async () => {

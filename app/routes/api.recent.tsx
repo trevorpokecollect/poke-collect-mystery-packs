@@ -1,4 +1,4 @@
-// GET /api/recent?limit=12[&hit=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
+// GET /api/recent?limit=12[&hit=1][&today=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
 // never sealed or unopened packs. Each pull carries the anonymous "Collector XXXX" badge (icon, frame, profile link)
 // for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails or real names; value = Cardbits (shown, Dec 4 2026), never retail.
 // Staff only (Dec 1 2026): &demo=1 with &pack= returns pretend pulls ({ demo: true }) so the pack page's Recent Pulls
@@ -9,7 +9,7 @@ import { currentStaffCandidate } from "../site/core/auth.server";
 import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
 import { memo } from "../site/core/memo.server";
-import { demoPackPulls, latestHit, latestMythic, recentPulls } from "../site/store/store.server";
+import { biggestHitsToday, demoPackPulls, latestHit, latestMythic, recentPulls } from "../site/store/store.server";
 import { potwShoutout } from "../site/engage/pull-of-week.server";
 
 /** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
@@ -56,7 +56,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   ]);
   // ?hit=1 or &potw=1 (Dec 6 2026): last week's Pull of the Week winner for the home strip and the chat card.
   const potw = wantHit || params.get("potw") === "1" ? await memo("recent/potw", { ttlMs: 60_000, maxStaleMs: 300_000 }, () => potwShoutout(db)).catch(() => null) : undefined;
+  // &today=1 (Dec 11 2026): Biggest Hits Today, the home strip above Live Pulls. One shared read every 30 s per copy of the site.
+  const today = params.get("today") === "1" ? await memo("recent/biggest-today", { ttlMs: 30_000, maxStaleMs: 120_000 }, () => biggestHitsToday(db)).catch(() => null) : undefined;
   const out: Record<string, unknown> = { pulls };
+  if (today !== undefined) out.today = today;
   if (hit !== undefined) out.latestHit = hit;
   if (potw !== undefined) out.potw = potw;
   return new Response(JSON.stringify(out), {

@@ -117,6 +117,7 @@
     return color === '#ffb65c' ? 4 : i;
   }
 
+  let todayCache = null; // last Biggest Hits Today list, so a re-rendered feed shows it at once
   function mount(section) {
     if (section.dataset.cbxLive) return;
     const list = section.querySelector('[data-feed-items]');
@@ -323,16 +324,67 @@
           : '<span class="cbx-potw-n">Vote for Last Week\u2019s Best Hit</span><span class="cbx-potw-s">' + esc(String(o.count)) + (o.count === 1 ? ' Hit' : ' Hits') + ' Up for a Vote</span></span>') +
         (o ? '<span class="cbx-potw-go">Vote This Week</span>' : '');
     }
+    /* Biggest Hits Today (Trevor, Dec 11 2026: "a Biggest Hits Today above the live feed"): today's most valuable real
+       pulls since midnight Central, best first, in a strip above the Live Pulls heading. Same card tiles as Live Pulls:
+       tier glow, Card Shop value in Cardbits, the pack, who pulled it and when. A tile opens that pack's page. The list
+       comes with the minute read below (&today=1); with nothing pulled yet today the strip stays hidden. */
+    const today = document.createElement('section');
+    today.className = 'cbx-bht'; today.hidden = true;
+    today.setAttribute('aria-labelledby', 'cbx-bht-title');
+    today.innerHTML = '<div class="cbx-bht-head"><h2 id="cbx-bht-title">Biggest Hits Today</h2><span class="cbx-bht-sub">Top Pulls Since Midnight CT</span></div><ol class="cbx-bht-list" tabindex="0" aria-label="Biggest Hits Today, best first"></ol>';
+    section.insertBefore(today, section.firstChild);
+    const todayList = today.querySelector('ol');
+    let todayIds = null;
+    const packLink = id => {
+      const a = document.querySelector('#cardbit-store a[data-cb-route="packs/' + CSS.escape(String(id)) + '"]');
+      return a?.getAttribute('href') || '/packs/' + encodeURIComponent(id);
+    };
+    const packName = (id, fallback) => document.querySelector('[data-edition-info="' + CSS.escape(String(id || '')) + '"] h3')?.textContent || fallback || '';
+    function drawToday(rows) {
+      const list = (Array.isArray(rows) ? rows : []).filter(p => p && typeof p.id === 'string' && safeSrc(p.image) && Number(p.value) > 0).slice(0, 6);
+      if (!list.length) { today.hidden = true; todayIds = new Set(); todayList.textContent = ''; return; }
+      const html = list.map((p, i) => {
+        const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
+        const bits = Math.round(Number(p.value)).toLocaleString('en-US') + ' Cardbits';
+        const pack = packName(p.packId, p.packName), when = ago(p.at);
+        const who = p.collector ? String(p.collector.name || 'Collector') : 'Private Collector';
+        const label = ['Number ' + (i + 1), p.name, NAMES[r] || p.tier || '', bits, pack, 'Pulled by ' + who, when].filter(Boolean).join(', ');
+        return '<li class="cbx-bht-item' + (i === 0 ? ' is-top' : '') + (r >= 0 ? ' cbx-r' + r : '') + '" data-bht="' + esc(p.id) + '" style="--cbx-tc:' + color + '">' +
+          '<a class="cbx-bht-card" data-cb-route="packs/' + esc(p.packId) + '" href="' + esc(packLink(p.packId)) + '" aria-label="' + esc(label) + '">' +
+          '<span class="cbx-bht-rank" aria-hidden="true">#' + (i + 1) + '</span>' +
+          '<span class="cbx-bht-pic"><img src="' + esc(safeSrc(p.image)) + '" alt="" width="120" height="167" loading="lazy" decoding="async"></span>' +
+          '<strong class="cbx-bht-name">' + esc(p.name) + '</strong>' +
+          '<span class="cbx-bht-bits">' + esc(bits) + '</span>' +
+          '<span class="cbx-bht-meta">' + esc([NAMES[r] || p.tier || '', pack].filter(Boolean).join(' · ')) + '</span>' +
+          (when ? '<span class="cbx-bht-when">' + esc(when) + '</span>' : '') + '</a>' + whoHtml(p.collector) + '</li>';
+      }).join('');
+      if (todayList.dataset.html === html) return;
+      todayList.dataset.html = html;
+      const before = todayIds;
+      todayList.innerHTML = html;
+      todayIds = new Set(list.map(p => p.id));
+      today.hidden = false;
+      // A pull that just made the list slides in (not on the first draw, never with reduced motion).
+      if (before && !reduced()) todayList.querySelectorAll(':scope > li').forEach(li => {
+        if (before.has(li.dataset.bht)) return;
+        li.classList.add('cbx-bht-new');
+        li.addEventListener('animationend', e => { if (e.target === li) li.classList.remove('cbx-bht-new'); }, { once: true });
+      });
+    }
+
+    if (todayCache) drawToday(todayCache);
+
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
-        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1&hits=1') : '/api/recent?limit=24&hit=1&hits=1';
+        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1&hits=1&today=1') : '/api/recent?limit=24&hit=1&hits=1&today=1';
         const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
         list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); });
         drawPotw(data?.potw);
+        if ('today' in (data || {})) { todayCache = data.today; drawToday(data.today); }
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }

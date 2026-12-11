@@ -32,6 +32,7 @@ import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus 
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
+import { centralMidnight } from "../engage/live-counter.server";
 import { lockedBits, spinLockOn, splitOffer, unlocked } from "../promos/unlock.server";
 import { welcomeBuybackFor } from "../promos/welcome-buyback.server";
 
@@ -804,6 +805,51 @@ export async function latestHit(db: PrismaClient) {
   const prices = await pricesFor(db, [pk(c)]);
   const v = cardView(c, prices.get(pk(c)), c.id, pack ? tierRules(pack.tierRules) : DEFAULT_TIERS);
   return { id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: c.pulledTier, packId: o.packId, at: o.revealedAt!.toISOString() };
+}
+
+/** Home page "Biggest Hits Today" (Trevor, Dec 11 2026: "a Biggest Hits Today above the live feed"): today's most
+ *  valuable pulls, best first, from revealed, paid, non-demo, non-reversed openings since midnight Central. Test and
+ *  staff accounts never count (same rule as Live Pulls). Ranked by the card's Card Shop price in Cardbits (the amount
+ *  Live Pulls already shows), ties go to the newer pull. Commons and Uncommons are skipped up front so the read stays
+ *  small on busy days. Card fields, the pack, the anonymous collector badge (public profiles only) and the time only;
+ *  never emails, real names or retail dollars. Empty list = nothing pulled yet today (the strip hides). */
+export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Date()) {
+  const take = Math.min(Math.max(Math.floor(limit) || 8, 1), 12);
+  const since = centralMidnight(now);
+  const testIds = await testCustomerIds(db);
+  const openings = await db.siteOpening.findMany({
+    where: { sealed: false, demo: false, revealedAt: { gte: since }, reversedAt: null, ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
+    select: { id: true, packId: true, revealedAt: true, customerId: true },
+  });
+  if (!openings.length) return [];
+  const byId = new Map(openings.map((o) => [o.id, o]));
+  const ids = openings.map((o) => o.id);
+  const copies: SiteCopy[] = [];
+  // Chunked so a record day never builds one huge IN list.
+  for (let i = 0; i < ids.length; i += 1000) {
+    copies.push(...(await db.siteCopy.findMany({
+      where: { openingId: { in: ids.slice(i, i + 1000) }, demo: false, OR: [{ pulledTier: null }, { pulledTier: { notIn: ["Common", "Uncommon"] } }] },
+    })));
+  }
+  if (!copies.length) return [];
+  const [prices, packs] = await Promise.all([
+    pricesFor(db, copies.map(pk)),
+    db.sitePack.findMany({ where: { id: { in: [...new Set(openings.map((o) => o.packId))] } }, select: { id: true, title: true, tierRules: true } }),
+  ]);
+  const packById = new Map(packs.map((p) => [p.id, p]));
+  const ranked = copies.map((c) => {
+    const o = byId.get(c.openingId!)!;
+    const p = packById.get(o.packId);
+    const v = cardView(c, prices.get(pk(c)), c.id, p ? tierRules(p.tierRules) : DEFAULT_TIERS);
+    return { c, o, v, value: v.priceBits ?? v.cardbitValue ?? 0 };
+  }).filter((r) => r.value > 0 && r.v.image);
+  ranked.sort((a, b) => b.value - a.value || b.o.revealedAt!.getTime() - a.o.revealedAt!.getTime());
+  const top = ranked.slice(0, take);
+  const collectors = await pullCollectors(db, top.map((r) => r.o.customerId)).catch(() => new Map<string, PullCollector>());
+  return top.map(({ c, o, v, value }) => ({
+    id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, kind: v.kind, tier: v.tier, value,
+    packId: o.packId, packName: packById.get(o.packId)?.title ?? null, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null,
+  }));
 }
 
 /**
