@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { isTestPhone } from "../core/test-accounts.server";
-import type { PrismaClient, SiteCustomer, SiteMarketing } from "@prisma/client";
+import { Prisma, type PrismaClient, type SiteCustomer, type SiteMarketing } from "@prisma/client";
 import { trustpilotConfig } from "../engage/review-ask.server";
 import { onceAcrossCopies } from "../core/lease.server";
 import { confirmSms } from "../promos/promos.server";
@@ -618,15 +618,39 @@ async function hitWaitingEvents(db: PrismaClient, cfg: Config, now: Date): Promi
   }));
 }
 
+/** Rows marked per statement, and how long one pass may spend marking. One UPDATE over ~700,000 backed-up rows took
+ *  over a minute and was rolled back whenever a deploy restarted app-site (Dec 11 2026: several deploys an hour), so
+ *  the skip runs in small committed batches and a cut-off pass simply continues next time. */
+const STALE_BATCH = 5000;
+const STALE_BUDGET_MS = 90_000;
+
+/** Marks open flow triggers older than STALE_TRIGGER_MS (and every restock event while they are off) SKIPPED. */
+async function skipStale(db: PrismaClient, cfg: Config, now: Date) {
+  const cut = new Date(now.getTime() - STALE_TRIGGER_MS);
+  // Restock events while KLAVIYO_RESTOCK_EVENTS is off are skipped whatever their age. "" matches no metric.
+  const always = cfg.restockEvents ? [""] : [METRICS.restocked];
+  const started = Date.now();
+  let total = 0;
+  for (;;) {
+    const n = await db.$executeRaw`
+      UPDATE "SiteKlaviyoEvent" SET "status" = 'SKIPPED', "error" = 'stale trigger (not sent late)'
+      WHERE "id" IN (
+        SELECT "id" FROM "SiteKlaviyoEvent"
+        WHERE "status" IN ('PENDING', 'FAILED')
+          AND (("metric" IN (${Prisma.join(TRIGGER_METRICS)}) AND "time" < ${cut}) OR "metric" IN (${Prisma.join(always)}))
+        LIMIT ${STALE_BATCH}
+      )`;
+    total += n;
+    if (n < STALE_BATCH || Date.now() - started > STALE_BUDGET_MS) return total;
+  }
+}
+
 /** Sends queued events (oldest first). 429/5xx retry with backoff; other 4xx are rejected. */
 export async function sendEvents(deps: KlaviyoDeps, cfg: Config, limit = SEND_LIMIT) {
   const db = deps.db;
   const now = deps.now?.() ?? new Date();
   const open = { status: { in: ["PENDING", "FAILED"] as ("PENDING" | "FAILED")[] } };
-  const stale = await db.siteKlaviyoEvent.updateMany({
-    where: { ...open, OR: [{ metric: { in: TRIGGER_METRICS }, time: { lt: new Date(now.getTime() - STALE_TRIGGER_MS) } }, ...(cfg.restockEvents ? [] : [{ metric: METRICS.restocked }])] },
-    data: { status: "SKIPPED", error: "stale trigger (not sent late)" },
-  });
+  const stale = { count: await skipStale(db, cfg, now) };
   const rows = await db.siteKlaviyoEvent.findMany({ where: { ...open, nextAt: { lte: now } }, orderBy: { createdAt: "asc" }, take: limit });
   if (!rows.length) return { sent: 0, failed: 0, stale: stale.count };
   const customers = new Map((await db.siteCustomer.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.customerId))] } } })).map((c) => [c.id, c]));
