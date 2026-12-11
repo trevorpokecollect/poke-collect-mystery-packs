@@ -1044,6 +1044,18 @@ type RebalancePack = RulePack & { targetEvPct: number | null; evBandPct: number;
  * time (Dec 10 2026: raising the box's Target sent the EV fix for a $846 Team Rocket 1st Edition pack instead of more hits). */
 export const mythicOnlyByRefill = (pack: { tierMix?: unknown; topTierMin?: number | null }, v: number) =>
   Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null && v >= pack.topTierMin;
+/**
+ * Packs whose Mythic a Reshuffle (staff or the automatic one) never takes out (Trevor, Dec 11 2026: "for gold yes to
+ * keep a mythic"). SITE_KEEP_MYTHIC_PACKS = comma list of pack ids (default "gold"; "off" or empty = none). A Mythic
+ * the pack's Pool Rules now block still comes out. Priority Swaps only swap within a tier, so a Mythic there is only
+ * ever replaced by another Mythic.
+ */
+export function keepsMythic(packId: string | undefined, env: NodeJS.ProcessEnv = process.env) {
+  if (!packId) return false;
+  const raw = env.SITE_KEEP_MYTHIC_PACKS ?? "gold";
+  if (raw.trim().toLowerCase() === "off") return false;
+  return raw.split(",").map((x) => x.trim()).filter(Boolean).includes(packId);
+}
 
 /**
  * Plan the smallest set of moves that brings a pool's EV into its band and close to its aim (pure; no writes).
@@ -1072,6 +1084,9 @@ export function planRebalance(
   const perKey = new Map<string, number>();
   for (const c of pool) perKey.set(c.key, (perKey.get(c.key) ?? 0) + 1);
   const inPool = new Map(pool.map((c) => [c.id, c]));
+  // Gold keeps its Mythic through any Reshuffle (Dec 11 2026), unless the Pool Rules now block it.
+  const keep = new Set(opts.keep ?? []);
+  if (opts.allowRemove && keepsMythic(pack.id)) for (const c of pool) if (c.v > 0 && mythicOnlyByRefill(pack, c.v) && !ruleBreak(pack, c, c.v)) keep.add(c.id);
   const free = drafts.filter((c) => c.v > 0 && !ruleBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v));
   const used = new Set<string>();
   /** True when one more copy of this product would break the pricey sealed limit (copyCap). */
@@ -1095,7 +1110,7 @@ export function planRebalance(
   // a Reshuffle first takes out every priced pooled card the pack's rules now block, then rebalances EV.
   if (opts.allowRemove)
     for (const c of pool) {
-      if (opts.keep?.has(c.id) || !(c.v > 0) || !ruleBreak(pack, c, c.v)) continue;
+      if (keep.has(c.id) || !(c.v > 0) || !ruleBreak(pack, c, c.v)) continue;
       if (cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
       takeOut(c);
       out.ruleRemoves++;
@@ -1103,7 +1118,7 @@ export function planRebalance(
   // Pricey sealed products over their copy limit (Dec 10 2026: at most 2 of any product over $50) come out the same way.
   if (opts.allowRemove && sealedOnly(pack))
     for (const c of [...inPool.values()]) {
-      if (opts.keep?.has(c.id) || (perKey.get(c.key) ?? 0) <= copyCap(pack, c.v)) continue;
+      if (keep.has(c.id) || (perKey.get(c.key) ?? 0) <= copyCap(pack, c.v)) continue;
       if (cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
       takeOut(c);
       out.ruleRemoves++;
@@ -1154,7 +1169,7 @@ export function planRebalance(
     let rem: RebalanceCard | null = null;
     let remGap = gap;
     for (const c of inPool.values()) {
-      if (opts.keep?.has(c.id)) continue;
+      if (keep.has(c.id)) continue;
       const t = isTop(c);
       if (t && pack.minTopPer100 != null && top - 1 < Math.ceil(((cards - 1) * pack.minTopPer100) / 100)) continue;
       if (t && top - 1 < 1) continue; // keep at least one top-tier card
@@ -1173,7 +1188,7 @@ export function planRebalance(
   if (opts.allowRemove && sealedOnly(pack)) {
     for (let step = 0; step < max; step++) {
       const byKey = new Map<string, RebalanceCard[]>();
-      for (const c of inPool.values()) if (!opts.keep?.has(c.id)) (byKey.get(c.key) ?? byKey.set(c.key, []).get(c.key)!).push(c);
+      for (const c of inPool.values()) if (!keep.has(c.id)) (byKey.get(c.key) ?? byKey.set(c.key, []).get(c.key)!).push(c);
       const draftBy = new Map<string, RebalanceCard>();
       for (const c of free) if (!used.has(c.id) && !draftBy.has(c.key)) draftBy.set(c.key, c);
       let pick: { rem: RebalanceCard; add: RebalanceCard; diff: number; dv: number } | null = null;

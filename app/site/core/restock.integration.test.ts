@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
+import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
 import { listingGuide } from "./listing-guide.server";
 import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
 import { prioritySets, savePrioritySets } from "./priority.server";
@@ -203,6 +203,23 @@ describe("buyback-loop margin", () => {
     expect(evBand({ targetEvPct: 105, evBandPct: 3 })).toEqual({ lo: 95, hi: EV_CEILING, aim: 98, capped: true });
     expect(evBand({ targetEvPct: 109, evBandPct: 5 })).toEqual({ lo: 93, hi: EV_CEILING, aim: 98, capped: true });
     expect(evBand({ targetEvPct: null, evBandPct: 5 })).toBeNull();
+  });
+  it("a Reshuffle never takes Gold's Mythic out (Dec 11 2026); other packs and rule-blocked Mythics still can", () => {
+    // EV 105 with no Drafts: removing the Mythic (topTierMin 3,000) is the best fix. Gold keeps it; a cheaper card goes.
+    const mythicMix = [{ name: "Common", pct: 40 }, { name: "Uncommon", pct: 30, min: 1100 }, { name: "Rare", pct: 20, min: 1300 }, { name: "Epic", pct: 7, min: 1500 }, { name: "Legendary", pct: 2.5, min: 2000 }, { name: "Mythic", pct: 0.5 }];
+    const pool = [...Array.from({ length: 18 }, (_, i) => rc(`g${i}`, 1000 + (i % 3) * 100)), rc("leg", 2200), rc("myth", 3200)];
+    const mk = (id: string, extra = {}) => pk({ id, tierMix: mythicMix, topTierMin: 3000, ...extra });
+    const other = planRebalance(mk("p"), pool, [], { allowRemove: true });
+    expect(other.removes.map((c) => c.id)).toContain("myth");
+    const gold = planRebalance(mk("gold"), pool, [], { allowRemove: true });
+    expect(gold.removes.map((c) => c.id)).not.toContain("myth");
+    expect(gold.removes.length).toBeGreaterThan(0);
+    // A Mythic the Pool Rules now block still comes out; SITE_KEEP_MYTHIC_PACKS=off turns the guard off.
+    expect(planRebalance(mk("gold", { maxValueBits: 3000 }), pool, [], { allowRemove: true }).removes.map((c) => c.id)).toContain("myth");
+    expect(keepsMythic("gold", {})).toBe(true);
+    expect(keepsMythic("gold", { SITE_KEEP_MYTHIC_PACKS: "off" })).toBe(false);
+    expect(keepsMythic("bit", { SITE_KEEP_MYTHIC_PACKS: "gold, bit" })).toBe(true);
+    expect(keepsMythic("collector", {})).toBe(false);
   });
   it("plans adds first, removes only when adding can't help, and keeps the top tier", () => {
     // 10 cards worth 10,500 → EV 105 (margin 5.5% at 90% buyback). Cheap Drafts bring it down without removing anything.
