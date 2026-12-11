@@ -61,7 +61,7 @@ html.cb-app-immersive .cbb-tip { display:none; }
 @media (min-width:721px) { .cbb-offer { left:auto; right:16px; bottom:16px; width:min(420px, calc(100vw - 32px)); } }
 
 /* Account menu: Sell Your Cards + Partners rows with the site's art icons (Dec 11 2026). */
-.cbb-mi-art img { flex:none; width:22px; height:22px; object-fit:contain; }
+.cbb-mi-art img { flex:none; width:22px; height:22px; margin:0 -2px; object-fit:contain; }
 .cbb-mi-art small { display:block; margin-top:2px; color:#b6c4c5; font:400 12px/1.25 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 /* Card Shop "Have Cards to Sell?" strip (Dec 11 2026). */
 .cbb-sell { box-sizing:border-box; display:flex; align-items:center; gap:12px; margin:6px 0 14px; padding:9px 12px; border:1px solid #344145; border-radius:12px; background:#161e21; color:#f6faf9 !important; text-decoration:none !important; }
