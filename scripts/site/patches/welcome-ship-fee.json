@@ -1,0 +1,40 @@
+{
+ "how-it-works.html": [
+  [
+   "        <p class=\"hiw-free\"><b>Free Shipping</b> on Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value.</p>\n",
+   "        <p class=\"hiw-free\"><b>Free Shipping</b> on Vault shipments of 30 or more cards, or 10,000 Cardbits or more in card value.</p>\n        <p class=\"hiw-free\"><b>Free Welcome Pack Cards</b> ship free only after your first Cardbits top-up (or a paid Pack Pass month). Until then, a shipment with a Welcome Pack card costs $6 or 600 Cardbits, and no free shipping applies to it.</p>\n"
+  ],
+  [
+   "ship free. Once you’ve spent $25 on Cardbits or Pack Pass, your first shipment that would otherwise cost $6 ships free too (one per account). You can combine cards",
+   "ship free. Once you’ve spent $25 on Cardbits or Pack Pass, your first shipment that would otherwise cost $6 ships free too (one per account). Cards from your free Welcome Pack ship free only after your first Cardbits top-up or a paid Pack Pass month; until then a shipment with one costs $6 or 600 Cardbits. You can combine cards"
+  ]
+ ],
+ "policies.html": [
+  [
+   "After you have spent $25 on Cardbits purchases and Pack Pass payments, one shipment ships free, as described in the Shipping Policy.",
+   "After you have spent $25 on Cardbits purchases and Pack Pass payments, one shipment ships free, as described in the Shipping Policy. A shipment that includes a card from a free Welcome Pack never ships free until the account has made a Cardbits purchase or paid for a Pack Pass month; until then it costs the $6.00 or 600 Cardbits fee."
+  ],
+  [
+   "<li><strong>Free shipping</strong> for any single shipment of 30 or more cards, or of cards worth 10,000 Cardbits or more in total.</li>\n",
+   "<li><strong>Free shipping</strong> for any single shipment of 30 or more cards, or of cards worth 10,000 Cardbits or more in total.</li>\n<li><strong>Welcome Pack cards.</strong> A shipment that includes a card from a free Welcome Pack pays the $6.00 or 600 Cardbits fee, and none of the free shipping rules or offers in this section apply to it, until the account has made a Cardbits purchase (credited top-up; gift cards, bonus and reward Cardbits do not count) or paid for a Pack Pass month. After that, the usual rules apply.</li>\n"
+  ],
+  [
+   "          <div class=\"is-free\"><b>Free</b><span>First shipment after $25 spent</span></div>\n        </div>\n",
+   "          <div class=\"is-free\"><b>Free</b><span>First shipment after $25 spent</span></div>\n        </div>\n        <p>Free Welcome Pack cards ship free only after your first Cardbits top-up or a paid Pack Pass month. Until then, a shipment with one costs $6 or 600 Cardbits.</p>\n"
+  ],
+  [
+   "<p><strong>Last Updated: December 10, 2026</strong></p>\n<p>This Shippin",
+   "<p><strong>Last Updated: December 11, 2026</strong></p>\n<p>This Shippin"
+  ]
+ ],
+ "cardbit-collector-tools.js": [
+  [
+   "    const fee = (n, v) => freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;\n",
+   "    // Free Welcome Pack cards from accounts that never topped up never ship free (Dec 11 2026; server re-checks).\n    const welcomeShip = () => { const ids = get().account?.welcomeShipFee?.copyIds || []; return ids.some(id => selected.has(id)); };\n    const fee = (n, v) => welcomeShip() ? SHIP_FEE_BITS : freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;\n"
+  ],
+  [
+   "      const free = n > 0 && freeShip(n, v);\n",
+   "      if (n > 0 && welcomeShip()) return '<div class=\"ct-free\"><p class=\"ct-free-head\">'+icon('ship',16)+'Free Pack Cards Ship Free After Your First Top-Up</p><p class=\"cb-micro\">This Shipment Has a Card From Your Free Welcome Pack, So Shipping Is '+bits(SHIP_FEE_BITS)+'. Once You Top Up, the Usual Free Shipping Rules Apply.</p></div>';\n      const free = n > 0 && freeShip(n, v);\n"
+  ]
+ ]
+}

@@ -2,6 +2,7 @@
 // fee payer once at startup with registerSiteShipping(); routes call siteShippingDeps().
 
 import { claimHolidayShip, holidayShipFor } from "../promos/holiday-ship.server";
+import { welcomeShipFeeCopyIds } from "../promos/welcome-buyback.server";
 import prisma from "../../db.server";
 import { defaultGeoLookup } from "../region.server";
 import { claimFreeShip, passFreeShip } from "../play/pass-perks.server";
@@ -68,6 +69,8 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
     },
     // Free Shipping Day (Dec 10 2026): buyers only, one free ship request per customer per event.
     holidayShip: { available: (customer, now) => holidayShipFor(prisma, customer, now, { fresh: true }), claim: claimHolidayShip },
+    // Welcome Pack cards of never-paid accounts ship for the regular fee (Dec 11 2026).
+    welcomeFee: (customer, copyIds) => welcomeShipFeeCopyIds(prisma, customer, copyIds, env),
     hold: (input, now) => shipHoldFor(prisma, input, now),
   };
 }

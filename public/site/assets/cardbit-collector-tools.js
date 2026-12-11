@@ -431,9 +431,12 @@
     const firstShipProgress = () => { const f = firstShip(); return f && f.status === 'progress' ? '<p class="cb-micro ct-first-ship">'+icon('ship',14)+' Spend '+usd(f.needCents)+' More on Cardbits or Pack Pass and Your First Shipment Ships Free.</p>' : ''; };
     // Daily Giveaway prize cards ship free with anything else in the box (Dec 8 2026; server re-checks).
     const prizeShip = () => (get().binder || []).some(c => c.giveawayPrize && selected.has(c.id));
-    const fee = (n, v) => freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
+    // Free Welcome Pack cards from accounts that never topped up never ship free (Dec 11 2026; server re-checks).
+    const welcomeShip = () => { const ids = get().account?.welcomeShipFee?.copyIds || []; return ids.some(id => selected.has(id)); };
+    const fee = (n, v) => welcomeShip() ? SHIP_FEE_BITS : freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
+      if (n > 0 && welcomeShip()) return '<div class="ct-free"><p class="ct-free-head">'+icon('ship',16)+'Free Pack Cards Ship Free After Your First Top-Up</p><p class="cb-micro">This Shipment Has a Card From Your Free Welcome Pack, So Shipping Is '+bits(SHIP_FEE_BITS)+'. Once You Top Up, the Usual Free Shipping Rules Apply.</p></div>';
       const free = n > 0 && freeShip(n, v);
       if (!free && n > 0 && prizeShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Giveaway Prizes Ship Free</p></div>';
       if (!free && firstReady() && !holidayShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Free First Shipment Unlocked: You’ve Spent $25 With Cardbit</p></div>';

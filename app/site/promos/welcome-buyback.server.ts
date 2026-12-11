@@ -84,3 +84,23 @@ export async function welcomeBuybackFor(db: Db, customer: Customer, now = new Da
   return { at: soonest.toISOString(), when: ctWhen(soonest), cards };
 }
 
+
+/**
+ * Welcome Pack shipping rule (Trevor, Dec 11 2026): free Welcome Pack cards from an account that has never topped up
+ * (no credited Cardbits top-up or paid Pack Pass month; staff exempt) never ship free. Any shipment holding one pays
+ * the regular shipping fee, and no free-shipping rule or perk applies to it. Returns the ids of such cards among
+ * `copyIds` (or, with none given, every such card the customer holds in the vault). Empty once the account has paid.
+ * SITE_WELCOME_SHIP_FEE=off turns the rule off.
+ */
+export async function welcomeShipFeeCopyIds(db: Db, customer: { id: string; email: string }, copyIds?: string[], env: NodeJS.ProcessEnv = process.env) {
+  if (env.SITE_WELCOME_SHIP_FEE === "off") return [];
+  const openings = await db.siteOpening.findMany({ where: { customerId: customer.id, priceBits: 0, demo: false, reversedAt: null }, select: { id: true } });
+  if (!openings.length) return [];
+  const copies = await db.siteCopy.findMany({
+    where: { ownerId: customer.id, openingId: { in: openings.map((o) => o.id) }, ...(copyIds ? { id: { in: copyIds } } : { status: "VAULTED" }) },
+    select: { id: true },
+  });
+  if (!copies.length) return [];
+  if (await keepsWelcomeCards(db, customer)) return [];
+  return copies.map((c) => c.id);
+}

@@ -165,6 +165,25 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(mailer.sent.map((m) => m.subject)).toEqual(["Shipment Requested: 2 Cards"]);
   });
 
+  it("Welcome Pack cards of a never-paid account pay the fee: no free-shipping rule or perk applies (Dec 11 2026)", async () => {
+    const used: string[] = [];
+    const wDeps: ShippingDeps = {
+      ...deps,
+      welcomeFee: async (_c, ids) => ids.filter((id) => id === "c5"),
+      passShip: { available: async () => ({ kind: "monthly", tier: "pro", left: 1 }), claim: async (_t, _c, id) => { used.push(id); return true; } },
+    };
+    // 30 cards incl. the Welcome Pack card c5: would ship free by count, but pays 600 and keeps the Pack Pass perk.
+    const ids = Array.from({ length: 30 }, (_, i) => `c${i + 5}`);
+    const r = await createShipment(wDeps, base({ idempotencyKey: "welcome-1", copyIds: ids }));
+    expect(r.shipment).toMatchObject({ feeKind: "CARDBITS", feeBits: 600, cardCount: 30 });
+    expect(balances.get("u1")).toBe(400);
+    expect(used).toEqual([]);
+    // Without a Welcome Pack card the usual rules apply (Pack Pass perk used).
+    const r2 = await createShipment(wDeps, base({ idempotencyKey: "welcome-2", copyIds: ["c1"] }));
+    expect(r2.shipment).toMatchObject({ feeKind: "FREE", feeBits: 0 });
+    expect(used).toEqual([r2.shipment.id]);
+  });
+
   it("Pack Pass: monthly free shipments (Pro 1, Ultimate 2) and the claim is recorded", async () => {
     let perk: "monthly" | null = "monthly";
     const claimed: string[] = [];

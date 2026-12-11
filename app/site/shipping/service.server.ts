@@ -90,6 +90,8 @@ export type ShippingDeps = {
     available(customer: { id: string; email: string; staff: boolean }, now: Date): Promise<HolidayShip>;
     claim(tx: Prisma.TransactionClient, customer: { id: string; email: string; staff: boolean }, eventId: string, shipmentId: string, now: Date): Promise<boolean>;
   };
+  /** Welcome Pack cards from a never-paid account among copyIds (promos/welcome-buyback.server.ts). Left out, no gate. */
+  welcomeFee?: (customer: { id: string; email: string }, copyIds: string[]) => Promise<string[]>;
   /** Targeted shipping hold (hold.server.ts). Left out, shipments are never held. */
   hold?: (input: { customerId: string; valueBits: number; staff: boolean }, now: Date) => Promise<ShipHold>;
 };
@@ -193,15 +195,19 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     throw new ShippingError("A card was picked twice.", "DUPLICATE_COPY");
   const valueBits = await shipmentValueBits(db, input.customerId, copyIds);
   let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
+  // Welcome Pack rule (Trevor, Dec 11 2026): a shipment with a free Welcome Pack card from an account that has never
+  // topped up pays the regular fee; the 30-card/10,000-value rule and every free-shipping perk below are skipped.
+  const welcomeFee = deps.welcomeFee ? (await deps.welcomeFee({ id: input.customerId, email: input.customerEmail }, copyIds)).length > 0 : false;
+  if (welcomeFee) fee = shippingFee(1, input.method, 0);
   // Daily Giveaway prize cards ship free (Official Rules B, Dec 8 2026), whatever else is in the box. Checked before
   // the other free-shipping perks so none of them is used up.
-  if (fee.kind !== "FREE" && (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } }))) fee = { kind: "FREE", bits: 0, cents: 0 };
+  if (!welcomeFee && fee.kind !== "FREE" && (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } }))) fee = { kind: "FREE", bits: 0, cents: 0 };
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
   // 12 Days of Cardbit "Free Shipping Day" (Trevor, Dec 10 2026): one free ship request per customer, only for accounts
   // that bought Cardbits (promos/holiday-ship.server.ts); no Pack Pass or first free shipment is used. Without the
   // dep wired (tests), the event applies to every ship request as before.
   let holidayShip: { eventId: string } | null = null;
-  if (fee.kind !== "FREE") {
+  if (!welcomeFee && fee.kind !== "FREE") {
     const at = deps.now?.() ?? new Date();
     if (deps.holidayShip) {
       const h = await deps.holidayShip.available({ id: input.customerId, email: input.customerEmail, staff: !!input.staffTest }, at);
@@ -209,9 +215,9 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     } else if (await liveEvent(db, "free_shipping", at, { fresh: true })) fee = { kind: "FREE", bits: 0, cents: 0 };
   }
   // Free First Shipment ($25 spent): used before a Pack Pass monthly free shipment, so members keep theirs.
-  const firstShip = fee.kind !== "FREE" && deps.firstShip ? (await deps.firstShip.available(input.customerId))?.status === "ready" : false;
+  const firstShip = !welcomeFee && fee.kind !== "FREE" && deps.firstShip ? (await deps.firstShip.available(input.customerId))?.status === "ready" : false;
   if (firstShip) fee = { kind: "FREE", bits: 0, cents: 0 };
-  const passPerk = fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
+  const passPerk = !welcomeFee && fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
   if (passPerk) fee = { kind: "FREE", bits: 0, cents: 0 };
 
   const billing = input.billing ?? { country: input.address.country, state: input.address.state };
