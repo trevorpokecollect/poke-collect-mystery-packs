@@ -1863,7 +1863,7 @@
     let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
     /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
        quantity picker keeps it equal to the order total. */
-    if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total> · ' + Number(pack.priceBits).toLocaleString('en-US') + ' Cardbits</span>$1</button>');
+    if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total>' + money(pack.priceBits) + '</span>$1</button>');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
