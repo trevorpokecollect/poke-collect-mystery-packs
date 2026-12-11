@@ -12,6 +12,8 @@
 //                     "Coming Soon" tile that links nowhere. SITE_PROMO_HOLIDAY=off hides it.
 // SITE_PROMOS=off hides the whole strip.
 import manifest from "../assets-manifest.json";
+import { fastUrl } from "../fast-assets";
+import { NEW_PACKS } from "../engage/new-packs";
 
 const WELCOME_ART = `/site/assets/cardbit-bits-card-emblem.png?v=${(manifest as Record<string, string>)["cardbit-bits-card-emblem.png"]}`;
 const WHATNOT_ART = `/site/assets/cardbit-giveaway-whatnot.png?v=${(manifest as Record<string, string>)["cardbit-giveaway-whatnot.png"]}`;
@@ -38,9 +40,22 @@ export const PROMO_ART = {
   holiday: "/site/img/holiday/v2/gift-pile.webp?v=46dee570e0", // ChatGPT art (Dec 7 2026, icon rule)
 };
 
-export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH): Promo[] {
+export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH, now: Date = new Date()): Promo[] {
   if (env.SITE_PROMOS === "off") return [];
   const list: Promo[] = [];
+  // Grail Pack launch (Trevor, Dec 11 2026: "make an announcement on cardbit website for the new pack"): first tile
+  // while the pack's NEW badge is up (app/site/engage/new-packs.ts). SITE_PROMO_GRAIL=off hides it.
+  if (env.SITE_PROMO_GRAIL !== "off" && NEW_PACKS.grail && now.getTime() < Date.parse(NEW_PACKS.grail))
+    list.push({
+      kind: "grail",
+      kicker: "New Pack · Limited",
+      title: "The Grail Pack Is Here",
+      short: "New Grail Pack",
+      text: "One grail card per pack. Ends Dec 25.",
+      href: "/packs/grail",
+      cta: "Open Grail",
+      art: fastUrl("pack-grail.webp"),
+    });
   // Welcome Rewards tile (Dec 5 2026) is OFF by default since Trevor, Dec 9 2026: a fourth tile squeezed the bar on
   // phones and the free Welcome Pack now leads sign-ups. SITE_PROMO_WELCOME=on puts it back first in the strip;
   // cardbit-welcome.js still hides it once a signed-in collector has claimed both.

@@ -181,11 +181,33 @@
       }
     }
   }
+  // NEW badge on brand-new packs (Trevor, Dec 11 2026: "a small animated NEW icon on the pack"). /api/events lists them
+  // in `fresh` until their end time. The badge art is ChatGPT-made (icon rule, Dec 6 2026); CSS only floats and shines it.
+  const NEW_IMG = '/site/img/badges/new-v1.webp';
+  const newBadge = tag => { const b = document.createElement(tag); b.className = 'cbe-new'; b.innerHTML = '<img src="' + NEW_IMG + '" alt="New" width="120" height="37" decoding="async">'; return b; };
+  function newBadges() {
+    const ids = new Set((data?.fresh || []).filter(f => Date.parse(f.until) > now()).map(f => f.id));
+    for (const b of document.querySelectorAll('.cbe-new')) {
+      const id = b.dataset.pack;
+      if (!ids.has(id)) b.remove();
+    }
+    for (const id of ids) {
+      for (const a of document.querySelectorAll('a[href$="/packs/' + CSS.escape(id) + '"]')) {
+        const tile = a.closest('.cb-pack-tile');
+        if (!tile || tile.querySelector('.cbe-new')) continue;
+        const b = newBadge('span'); b.dataset.pack = id; (tile.querySelector('.cb-pack-art') || tile).append(b);
+      }
+      if (location.pathname.replace(/\/+$/, '') === '/packs/' + id) {
+        const h1 = document.querySelector('.cb-detail-copy h1');
+        if (h1 && !h1.querySelector('.cbe-new')) { const b = newBadge('span'); b.dataset.pack = id; b.classList.add('cbe-new-page'); h1.append(b); }
+      }
+    }
+  }
   let queued = false;
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; stockChips(); if (data) { banner(); badges(); } });
+    requestAnimationFrame(() => { queued = false; stockChips(); if (data) { banner(); badges(); newBadges(); } });
   }
   // Layout-shift pass (Dec 5 2026): the banner sits under the header, so drawing it only after /api/events answered
   // pushed every page down a moment after it appeared. The last answer (up to 10 minutes old) draws it right away;

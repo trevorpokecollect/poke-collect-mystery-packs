@@ -97,3 +97,28 @@
 /* Speed + layout pass (Dec 8 2026): space for the bar from the first frame (html.cbe-reserve comes from the early script
    when the last page showed a bar), so the page doesn't jump when the bar is drawn under the header. */
 html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display: block; height: var(--cbe-h, 44px); }
+
+/* NEW badge on brand-new packs (Dec 11 2026). Art = ChatGPT (img/badges/new-v1.webp); it bobs and a light sweeps across it. */
+.cbe-new { position:absolute; z-index:4; top:8px; right:8px; width:clamp(54px,26%,84px); pointer-events:none; animation:cbe-new-bob 2.6s ease-in-out infinite; filter:drop-shadow(0 3px 8px rgba(0,0,0,.45)) drop-shadow(0 0 10px rgba(181,140,255,.45)); }
+#cardbit-store .cb-pack-tile .cb-pack-art:has(.cbe-new) { position:relative; }
+.cbe-new img { display:block; width:100%; height:auto; }
+.cbe-new::after { content:''; position:absolute; inset:0; background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.85) 50%,transparent 65%) no-repeat; background-size:250% 100%; background-position:150% 0; -webkit-mask:url(/site/img/badges/new-v1.webp) center/100% 100% no-repeat; mask:url(/site/img/badges/new-v1.webp) center/100% 100% no-repeat; animation:cbe-new-shine 3.2s ease-in-out infinite; mix-blend-mode:screen; }
+.cbe-new.cbe-new-page { position:relative; top:auto; right:auto; display:inline-block; vertical-align:middle; width:78px; margin-left:12px; }
+@keyframes cbe-new-bob { 0%,100% { transform:translateY(0) rotate(-4deg) scale(1); } 50% { transform:translateY(-3px) rotate(-1deg) scale(1.06); } }
+@keyframes cbe-new-shine { 0%,55% { background-position:150% 0; } 85%,100% { background-position:-60% 0; } }
+@media (max-width:640px) { .cbe-new { top:6px; right:6px; width:clamp(44px,24%,64px); } .cbe-new.cbe-new-page { width:60px; margin-left:8px; } }
+@media (prefers-reduced-motion:reduce) { .cbe-new, .cbe-new::after { animation:none !important; } .cbe-new::after { display:none; } }
+
+/* Grail Pack launch tile in the home promotions strip (Dec 11 2026). Pack art is tall, so its box is narrow; a NEW badge
+   from the same ChatGPT art sits on it. Phones keep three tiles: the Gift Cards tile steps aside while Grail is up. */
+#cardbit-store .cbx-promo-grail { --cbx-tint:#b58cff33; --cbx-edge:#cdb4ff; }
+#cardbit-store .cbx-promo-grail .cbx-promo-art { width:34px; height:58px; margin:-6px 6px -6px 4px; }
+#cardbit-store .cbx-promo-grail .cbx-promo-art img { filter:drop-shadow(0 3px 8px #0009) drop-shadow(0 0 8px #b58cff80); animation:cbe-new-bob 2.6s ease-in-out infinite; }
+#cardbit-store .cbx-promo-grail .cbx-promo-art::after { content:''; position:absolute; right:-14px; top:-4px; width:38px; height:12px; background:url(/site/img/badges/new-v1.webp) center/contain no-repeat; filter:drop-shadow(0 1px 3px #0009); }
+@media (max-width:900px) { #cardbit-store .cbx-promo-grail .cbx-promo-art { width:28px; height:48px; margin:-5px 4px -5px 2px; } }
+@media (max-width:640px) {
+  #cardbit-store .cbx-promo-list:has(.cbx-promo-grail) .cbx-promo-gift { display:none; }
+  #cardbit-store .cbx-promo-grail .cbx-promo-art { width:22px; height:38px; margin:-4px 3px -4px 2px; }
+  #cardbit-store .cbx-promo-grail .cbx-promo-art::after { right:-12px; top:-5px; width:28px; height:9px; }
+}
+@media (prefers-reduced-motion:reduce) { #cardbit-store .cbx-promo-grail .cbx-promo-art img { animation:none; } }

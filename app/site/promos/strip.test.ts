@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { PROMO_ART, homePromos, homePromosAttr } from "./strip";
+import { PROMO_ART, homePromos as allPromos, homePromosAttr, HOLIDAY_PATH } from "./strip";
+
+// After the Grail launch tile comes off (Dec 18 2026), so these checks see the standing tiles.
+const LATER = new Date("2026-12-20T12:00:00Z");
+const homePromos = (env: NodeJS.ProcessEnv, path: string = HOLIDAY_PATH) => allPromos(env, path, LATER);
 
 describe("home promotions strip", () => {
   it("shows Gift Cards, the 2,000 bonus, then the Holiday Event (Welcome Rewards off by default, Dec 9 2026)", () => {
@@ -27,6 +31,15 @@ describe("home promotions strip", () => {
     expect(teaser.title).toBe("Holiday Event"); // "Christmas" only for dates (Trevor, Dec 4 2026)
     const live = homePromos({}, "/holiday").find((p) => p.kind === "holiday")!;
     expect(live).toMatchObject({ href: "/holiday", cta: "See the Event" });
+  });
+
+  it("leads with the Grail Pack launch tile until its NEW badge comes off (Dec 11 2026)", () => {
+    const launch = allPromos({}, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z"));
+    expect(launch.map((p) => p.kind)).toEqual(["grail", "gift", "whatnot", "holiday"]);
+    expect(launch[0]).toMatchObject({ href: "/packs/grail", cta: "Open Grail" });
+    expect(launch[0].text.length).toBeLessThanOrEqual(42);
+    expect(launch[0].art).toMatch(/^\/site\/fast\/pack-grail\.webp\?v=/);
+    expect(allPromos({ SITE_PROMO_GRAIL: "off" }, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z")).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
   });
 
   it("versions the promo art by content", () => {
