@@ -37,6 +37,11 @@ describe("Partners page (Dec 4 2026)", () => {
     expect(store).toContain('href="/partners"><span class="cb-nav-icon cb-nav-partners"');
     expect(store).toContain('<a href="/partners">Partners</a>');
     const bell = readFileSync(new URL("../../public/site/js/cardbit-site-bell.js", import.meta.url), "utf8");
-    expect(bell).toContain("item('partners', '/partners', 'Partners')");
+    expect(bell).toContain("art('/site/img/nav/sm/partners.webp?v=r3', 'Partners'");
+    // Sell Your Cards sits right above Partners near the top of the account menu (Dec 11 2026).
+    expect(bell.indexOf("'Sell Your Cards'")).toBeGreaterThan(bell.indexOf("'My Account &amp; Vault'"));
+    expect(bell.indexOf("'Sell Your Cards'")).toBeLessThan(bell.indexOf("'Friends &amp; Trades'"));
+    expect(bell).toContain("https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=account-menu");
+    expect(bell).toContain("'cardbit:storefront-rendered', ensureShopStrip");
   });
 });

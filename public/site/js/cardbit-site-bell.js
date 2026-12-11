@@ -93,9 +93,16 @@
     // Free Welcome Pack (Trevor, Dec 5 2026: "If someone never wants to claim their free pack, can they dismiss the
     // notification... can it show up elsewhere?"): while it's unclaimed it always waits here, even after the banner's X.
     const freePack = window.CardbitStoreContext?.state?.()?.account?.welcomePack ? '<a class="cbb-mi cbb-mi-free" href="/packs?free-pack=1">' + mi('pack') + '<span>Free Pack</span><b class="cbb-mi-n">1</b></a>' : '';
+    // Sell Your Cards + Partners near the top (Trevor, Dec 11 2026: easier to find on phones, where the Account tab opens
+    // this menu). Both wear the site's ChatGPT-made art: the Sell Back badge and the Partners nav icon.
+    const SELL = 'https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=account-menu';
+    const art = (src, label, sub, h, ext) => '<a class="cbb-mi cbb-mi-art" href="' + h + '"' + (ext ? ' target="_blank" rel="noopener"' : (location.pathname === h ? ' aria-current="page"' : '')) + '>' +
+      '<img src="' + src + '" alt="" width="22" height="22" decoding="async"><span>' + label + '<small>' + sub + (ext ? '<span class="cb-sr"> (opens in a new tab)</span>' : '') + '</small></span></a>';
     return '<nav class="cbb-menu" aria-label="Account">' + freePack + item('vault', href, 'My Account &amp; Vault') +
+      art('/site/img/badges/sellback-10.webp', 'Sell Your Cards', 'Poke-Collect Buylist', SELL, true) +
+      art('/site/img/nav/sm/partners.webp?v=r3', 'Partners', 'Sealed Product + $25 on Whatnot', '/partners', false) +
       item('friends', '/friends', 'Friends &amp; Trades', friendReqs ? '<b class="cbb-mi-n">' + (friendReqs > 9 ? '9+' : friendReqs) + '</b>' : '') +
-      item('rewards', '/rewards', 'Rewards') + item('limits', '/account/limits', 'Limits &amp; Breaks') + item('gift', '/gift-cards', 'Gift Cards') + item('partners', '/partners', 'Partners') +
+      item('rewards', '/rewards', 'Rewards') + item('limits', '/account/limits', 'Limits &amp; Breaks') + item('gift', '/gift-cards', 'Gift Cards') +
       '<form method="post" action="/sign-out" class="cbb-out"><button type="submit" class="cbb-mi">' + mi('out') + '<span>Sign Out</span></button></form></nav>';
   }
   async function loadFriendReqs() {
@@ -276,8 +283,32 @@
     } catch (e) { /* try next visit */ }
   }
 
+  // Card Shop "Have Cards to Sell?" strip (Trevor, Dec 11 2026): a slim bar at the top of /shop that sends cards people
+  // already own to Poke-Collect's buylist. Everyone sees it (guests too); the storefront redraws the page on every
+  // route and filter change, so it is put back whenever it goes missing.
+  const SHOP_SELL = 'https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=shop-strip';
+  function ensureShopStrip() {
+    if (location.pathname.replace(/\/+$/, '') !== '/shop') return;
+    const main = document.querySelector('#cb-stage');
+    if (!main || main.querySelector('.cbb-sell')) return;
+    const page = main.querySelector(':scope > .cb-page, :scope > .cb-wrap');
+    if (!page) return;
+    const bar = document.createElement('a');
+    bar.className = 'cbb-sell';
+    bar.href = SHOP_SELL.replace(/&amp;/g, '&');
+    bar.target = '_blank';
+    bar.rel = 'noopener';
+    bar.innerHTML = '<img src="/site/img/badges/sellback-10.webp" alt="" width="34" height="34" decoding="async">' +
+      '<span class="cbb-sell-tx"><b>Have Cards to Sell?</b><small>Poke-Collect Buylist. Cash or Credit</small></span>' +
+      '<span class="cbb-sell-go">Sell to Poke-Collect<span class="cb-sr"> (opens in a new tab)</span></span>';
+    const head = page.querySelector(':scope > .cb-bread, :scope > nav[aria-label="Breadcrumb"]');
+    if (head) head.after(bar); else page.prepend(bar);
+  }
+
   function start() {
     rememberRef();
+    window.addEventListener('cardbit:storefront-rendered', ensureShopStrip);
+    ensureShopStrip();
     ensureManifest();
     let counted = true;
     try { counted = !!sessionStorage.getItem('cbVisitCounted'); sessionStorage.setItem('cbVisitCounted', '1'); } catch (e) { /* private mode */ }
@@ -286,7 +317,7 @@
     setInterval(() => { if (!document.hidden && data.signedIn) refresh(); }, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && data.signedIn) refresh(); });
     // The storefront redraws its header on every route; put the bell back when it does.
-    new MutationObserver(() => { if (data.signedIn && !(btn && btn.isConnected)) mountButton(); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { if (data.signedIn && !(btn && btn.isConnected)) mountButton(); ensureShopStrip(); }).observe(document.body, { childList: true, subtree: true });
     if (isIos()) setTimeout(maybeTip, 2500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
