@@ -306,3 +306,13 @@ html.cb-chat-open .cb-chat-peek{display:none}
   @keyframes cb-chat-peek-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 }
 @media (prefers-reduced-motion:reduce){.cb-chat-peek{animation:none}}
+/* Mythic pulls in chat (Trevor, Dec 11 2026: "a bigger event. It needs to glow pink, be animated"): neon pink card with a
+   breathing glow, a light sweep and the ChatGPT Mythic gem. Reduced motion keeps the pink, drops the movement. */
+.cb-chat-pull-mythic{position:relative;overflow:hidden;isolation:isolate;border:1.5px solid #ff2bd6;background:radial-gradient(120% 120% at 0% 0%,rgba(255,43,214,.34),rgba(255,43,214,.08) 55%,transparent 75%),linear-gradient(110deg,#2a0f2a,#141f22 75%);box-shadow:0 0 0 1px rgba(255,43,214,.35),0 0 22px rgba(255,43,214,.45);animation:cb-chat-mythic 2.2s ease-in-out infinite}
+.cb-chat-pull-mythic::before{content:'';position:absolute;top:-30%;bottom:-30%;left:-60%;width:40%;z-index:-1;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,170,240,.3),transparent);animation:cb-chat-mythic-sweep 3s ease-in-out infinite}
+.cb-chat-pull-mythic .cb-chat-pull-k{display:flex;align-items:center;gap:5px;color:#ff8fe9;text-shadow:0 0 10px rgba(255,43,214,.9)}
+.cb-chat-pull .cb-chat-gem{flex:none;width:16px;height:16px;object-fit:contain;border-radius:0;box-shadow:none;transform:none;filter:drop-shadow(0 0 4px rgba(255,43,214,.9))}
+.cb-chat-pull-mythic>img{box-shadow:0 0 0 2px #ff2bd6,0 0 16px rgba(255,43,214,.8)}
+@keyframes cb-chat-mythic{50%{box-shadow:0 0 0 1px rgba(255,43,214,.75),0 0 36px rgba(255,43,214,.75)}}
+@keyframes cb-chat-mythic-sweep{0%,55%{left:-60%}100%{left:130%}}
+@media (prefers-reduced-motion:reduce){.cb-chat-pull-mythic,.cb-chat-pull-mythic::before{animation:none}.cb-chat-pull-mythic::before{display:none}}

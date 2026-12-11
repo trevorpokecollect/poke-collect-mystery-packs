@@ -755,6 +755,30 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
   );
 }
 
+/** Mythic announcement (Trevor, Dec 11 2026: "create a small announcement for everyone on the website when a mythic is
+ *  hit"): the newest Mythic pull from a revealed, paid, non-demo, non-reversed opening in the last `minutes` minutes, or
+ *  null. Same rules as Latest Hit, so the site only announces real pulls; card fields and the pack title only. */
+export async function latestMythic(db: PrismaClient, minutes = 30) {
+  const since = new Date(Date.now() - minutes * 60_000);
+  const testIds = await testCustomerIds(db);
+  const openings = await db.siteOpening.findMany({
+    where: { sealed: false, demo: false, revealedAt: { gte: since }, reversedAt: null, ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
+    orderBy: { revealedAt: "desc" },
+    take: 500,
+    select: { id: true, packId: true, revealedAt: true },
+  });
+  if (!openings.length) return null;
+  const hits = await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: "Mythic" } });
+  if (!hits.length) return null;
+  const order = new Map(openings.map((o, i) => [o.id, i]));
+  hits.sort((a, b) => order.get(a.openingId!)! - order.get(b.openingId!)!);
+  const c = hits[0], o = openings[order.get(c.openingId!)!];
+  const pack = await db.sitePack.findUnique({ where: { id: o.packId }, select: { title: true, tierRules: true } });
+  const prices = await pricesFor(db, [pk(c)]);
+  const v = cardView(c, prices.get(pk(c)), c.id, pack ? tierRules(pack.tierRules) : DEFAULT_TIERS);
+  return { id: c.id, name: v.name, set: v.set, number: v.number, image: v.image, tier: "Mythic", packId: o.packId, packName: pack?.title ?? null, at: o.revealedAt!.toISOString() };
+}
+
 /** Home page "Latest Hit" (Trevor, Dec 1 2026): the most recent Epic or Legendary pull from a revealed, paid,
  *  non-demo, non-reversed opening. Uses the tier the card had when it was pulled. Card fields only. */
 export async function latestHit(db: PrismaClient) {

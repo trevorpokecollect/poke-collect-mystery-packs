@@ -159,7 +159,7 @@
   }
   function pullHtml(p) {
     const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
-    return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + esc(p.tier) + ' Pull!</p>' +
+    return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + (String(p.tier) === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(p.tier) + ' Pull!</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + '</p>' +
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';

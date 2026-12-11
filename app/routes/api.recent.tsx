@@ -9,7 +9,7 @@ import { currentStaffCandidate } from "../site/core/auth.server";
 import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
 import { memo } from "../site/core/memo.server";
-import { demoPackPulls, latestHit, recentPulls } from "../site/store/store.server";
+import { demoPackPulls, latestHit, latestMythic, recentPulls } from "../site/store/store.server";
 import { potwShoutout } from "../site/engage/pull-of-week.server";
 
 /** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
@@ -24,6 +24,12 @@ async function isStaff(request: Request) {
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   const params = new URL(request.url).searchParams;
+  // ?mythic=1 (Dec 11 2026): only the newest real Mythic pull from the last 30 minutes, for the site-wide Mythic
+  // announcement (public/site/js/cardbit-site-mythic-alert.js, every page). One shared cached read for everyone.
+  if (params.get("mythic") === "1") {
+    const mythic = await memo("recent/mythic", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => latestMythic(db));
+    return new Response(JSON.stringify({ mythic }), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=10" } });
+  }
   const limit = Number(params.get("limit") || 12);
   // F9: ?pack=<id> narrows the feed to one pack (the pack page's Recent Pulls).
   const pack = (params.get("pack") || "").slice(0, 80) || undefined;
