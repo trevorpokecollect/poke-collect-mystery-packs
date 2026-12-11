@@ -1102,7 +1102,7 @@
       '<button type="button" class="cbcr-card" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+label+'"'+hide+'>'+art+'</button>' :
       link(printingRoute(card), art, 'cbcr-card', 'aria-label="'+label+'"'+hide);
     const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async" src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
-    const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Open '+packName+(price > 0 ? ' for '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
+    const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
   function chaseReel(items = reelItems()) {
@@ -2459,6 +2459,12 @@
         box.querySelectorAll('.cb-slab-pane').forEach(p=>{p.hidden=!p.classList.contains('is-'+view);});
         box.querySelectorAll('.cb-slab-tab').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
         const v=box.querySelector('video');if(v){if(view==='spin'){v.loop=true;try{v.playbackRate=1;}catch{}v.play()?.catch?.(()=>{});}else v.pause();}break;}
+      /* SITE: Big Chases Open Pack never opens on the spot (Trevor, Dec 11 2026: stop accidental openings). Enough
+         Cardbits (or signed out) goes to the pack page; short opens Buy Cardbits for the difference, nothing opens. */
+      /* SITE */ case 'chase-open':{const p=known(state?.packs,el.dataset.id);if(!p)break;const need=Number(p.priceBits)-Number(account()?.bits||0);
+        if(account()&&need>0&&window.CardbitSiteAuth?.buy){window.CardbitSiteAuth.buy(need,{need});break;}
+        if(account()&&need>0){navigate('cardbits');break;}
+        navigate('packs/'+enc(p.id));break;}
       /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
       case 'review':review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;
