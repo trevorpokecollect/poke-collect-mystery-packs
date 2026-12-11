@@ -1051,7 +1051,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbcr-buy{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:90px}
 #cardbit-store .cbcr-buy small{display:flex;flex-direction:column;gap:1px;font-size:11px;line-height:1.2;color:#9fb3b7;white-space:nowrap}
 #cardbit-store .cbcr-buy small b{font-weight:700;color:#dbe9eb;overflow:hidden;text-overflow:ellipsis}
-#cardbit-store .cbcr-open{min-height:28px;padding:0 8px;font-size:12px;white-space:nowrap;justify-content:center}
+#cardbit-store button.cbcr-open{min-height:28px;padding:0 8px;font-size:12px;white-space:nowrap;justify-content:center}
 @keyframes cbcr-roll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes cbcr-live{0%{box-shadow:0 0 0 0 #45e3ec88}100%{box-shadow:0 0 0 9px #45e3ec00}}
 @keyframes cbcr-glow{0%,100%{opacity:.35}50%{opacity:1}}
@@ -1068,7 +1068,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbcr-card-copy strong{font-size:13px}
   #cardbit-store .cbcr-pack-art{width:36px;height:58px;padding-left:6px}
   #cardbit-store .cbcr-buy{width:80px}
-  #cardbit-store .cbcr-open{min-height:27px;padding:0 6px;font-size:11.5px}
+  #cardbit-store button.cbcr-open{min-height:27px;padding:0 6px;font-size:11.5px}
   #cardbit-store .cbcr-value{font-size:14.5px}
 }
 /* Phones and tablets (Trevor, Dec 11 2026: "the banner on iPhone definitely seems laggy again"). The bar sits on the
