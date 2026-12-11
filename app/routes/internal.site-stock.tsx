@@ -29,8 +29,9 @@
 //      {intent:"slot", copyId, slot, pocket?} moves one copy to a chosen slot (10001+) and pocket
 //      {intent:"relink", copyId, product:{game,setName,number,finish,language,name,title,tcgplayerId,image}, priceBits?, buybackBits?}
 //      switches an unsold Draft/Active copy to the right TCGplayer product (same set/number/finish/language), logged
-//      {intent:"stock-counts", cards:[{key, game, setName, number, finish, language, tcgplayerId?}] (max 60)} → {counts:{[key]:
-//        {active, draft, pools, vaults, shipping, giveaway, total}}} raw singles held per printing, all conditions, no demo
+//      {intent:"stock-counts", cards:[{key, game, setName, number, finish, language, tcgplayerId?, condition?, valueBits?}]
+//        (max 60)} → {counts:{[key]:{active, draft, pools, vaults, shipping, giveaway, total, room?, packs?}}} raw singles held
+//        per printing, all conditions, no demo; room/packs (with condition + valueBits) = more copies pools could take
 //        (Card Broker List Cards search, Trevor Dec 11 2026)
 //      {intent:"boxes"} cards and slots used per box, plus slabs per slab-shelf row (Card Broker box claiming)
 //      {intent:"unlimited-images", images:[{tcgplayerId, image}]} points Unlimited copies of those cards at Card Broker's

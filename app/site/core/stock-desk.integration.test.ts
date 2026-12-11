@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { DeskError, boxSummary, listStock, moveToSlot, movePool, removeCopies, setListing, setPrice, stockCounts } from "./stock-desk.server";
+import { DeskError, boxSummary, listStock, moveToSlot, movePool, packRoom, removeCopies, setListing, setPrice, stockCounts } from "./stock-desk.server";
 import { publishRestock } from "./restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -53,6 +53,51 @@ describe.skipIf(!url)("stock desk", () => {
     expect(counts.c).toMatchObject({ total: 0 });
     expect(counts.bad).toBeUndefined();
     expect(await stockCounts(db, "nope")).toEqual({});
+  });
+
+  it("works out the room left for a card from Pool Rules and the 5-copy cap (listing guide)", async () => {
+    await db.sitePack.upsert({
+      where: { id: "room-test" },
+      create: { id: "room-test", title: "Room Test", priceBits: 500, active: true, languages: ["English"], conditions: ["Near Mint"], minValueBits: 100, maxValueBits: 1000 },
+      update: { active: true },
+    });
+    try {
+      await receiveSiteIntake(db, { ...card("room:1", 3, "Eevee"), tcgplayerId: 444 });
+      const q = { key: "e", game: "pokemon", setName: "Desk Set", number: "2/100", finish: "Normal", language: "English", tcgplayerId: 444 };
+      const nm = (await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e;
+      expect(nm.packs).toContain("Room Test");
+      expect(nm.active).toBe(3);
+      // No condition/value sent: counts only.
+      expect((await stockCounts(db, [q])).e.room).toBeUndefined();
+      // Pooling 2 Active copies into Room Test uses 2 of its 5 but frees 2 Active: room for new listings is the same.
+      const ids = (await db.siteCopy.findMany({ where: { tcgplayerId: 444 }, select: { id: true } })).map((c) => c.id);
+      await db.siteCopy.updateMany({ where: { id: { in: ids.slice(0, 2) } }, data: { status: "POOLED", packId: "room-test" } });
+      expect((await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e.room).toBe(nm.room);
+      // One more listed copy takes one place.
+      await receiveSiteIntake(db, { ...card("room:2", 1, "Eevee"), tcgplayerId: 444 });
+      expect((await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e.room).toBe(Math.max(0, nm.room! - 1));
+      // Pool Rules: over the value range, or a condition the pool doesn't take, and Room Test isn't counted.
+      expect((await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 5000 }])).e.packs).not.toContain("Room Test");
+      expect((await stockCounts(db, [{ ...q, condition: "Damaged", valueBits: 300 }])).e.packs).not.toContain("Room Test");
+    } finally {
+      await db.siteCopy.updateMany({ where: { packId: "room-test" }, data: { packId: null, status: "REMOVED" } });
+      await db.sitePack.delete({ where: { id: "room-test" } });
+    }
+  });
+
+  it("room per pool: rules, copy cap, mix caps", () => {
+    const pack = { languages: ["English"], eras: null, conditions: ["Near Mint"], minValueBits: 100, maxValueBits: 1000, typeCaps: { Japanese: 40 } };
+    const en = { language: "English", era: null, setName: "Desk Set", condition: "Near Mint", kind: "card" };
+    expect(packRoom(pack, en, 300, 0)).toBe(5);
+    expect(packRoom(pack, en, 300, 4)).toBe(1);
+    expect(packRoom(pack, en, 300, 7)).toBe(0);
+    expect(packRoom(pack, en, null, 0)).toBe(0); // no price: can't check the value range
+    expect(packRoom(pack, { ...en, language: "Japanese" }, 300, 0)).toBe(0);
+    const jpPack = { ...pack, languages: null };
+    const jp = { ...en, language: "Japanese" };
+    // A pool of 100 already 40% Japanese can't take another Japanese card.
+    expect(packRoom(jpPack, jp, 300, 0, { mix: { English: 60, Japanese: 40, Modern: 100, Vintage: 0 }, total: 100 })).toBe(0);
+    expect(packRoom(jpPack, en, 300, 0, { mix: { English: 60, Japanese: 40, Modern: 100, Vintage: 0 }, total: 100 })).toBe(5);
   });
 
   it("lists with totals and cursor, prices printings, moves pools", async () => {

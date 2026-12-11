@@ -2,7 +2,7 @@
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLABS_PER_ROW, isSlabSlot, slabAddress } from "./slab-shelf";
 import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
-import { RestockError, applyRestock, ensureBaseline, lockPack, stageRestock } from "./restock.server";
+import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, hasCaps, lockPack, ruleBreak, stageRestock, typeCounts } from "./restock.server";
 import { cardImage } from "./card-image";
 
 export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"] as const; // PRIZE = held for a Daily Giveaway
@@ -365,12 +365,22 @@ export async function savePack(db: PrismaClient, id: string, price: unknown, car
  * left out, every condition together. `cards` are Card Broker catalog printings, each with the caller's own `key`; a copy
  * matches by its printing key (product id + set/number/finish/language), or the older key when it has no product id.
  * Sold-and-shipped and removed copies aren't stock, so they are not counted. Read-only.
+ *
+ * Room (Trevor, Dec 11 2026: "calculate the caps, and which pools a card can go into, to create a maximum listing
+ * amount"): when the caller sends the card's `condition` and `valueBits` (its Cardbit price in that condition), `room` is
+ * how many more copies packs could still take: for every pool that takes it by its Pool Rules (kind, language/era,
+ * condition, value range, spin prize cap, and a mix cap it wouldn't break), the per-pool copy cap minus copies of this
+ * printing already pooled there; plus SHOP_ROOM for the Card Shop; minus copies already Active or in Draft (they fill that
+ * room first). `packs` names the pools with room. A guide for staff only: listing is never blocked.
  */
-export type StockCount = { active: number; draft: number; pools: number; vaults: number; shipping: number; giveaway: number; total: number };
-export async function stockCounts(db: PrismaClient, cards: unknown): Promise<Record<string, StockCount>> {
+export const SHOP_ROOM = 2;
+export type StockCount = { active: number; draft: number; pools: number; vaults: number; shipping: number; giveaway: number; total: number; room?: number; packs?: string[] };
+type Want = { key: string; condition: string | null; value: number | null; card: { game: string; setName: string; number: string; finish: string; language: string; tcgplayerId: number | null } };
+export async function stockCounts(db: PrismaClient, cards: unknown, now = new Date()): Promise<Record<string, StockCount>> {
   const list = (Array.isArray(cards) ? cards : []).slice(0, 60);
   const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
   const wanted = new Map<string, string[]>(); // copy printing key -> caller keys
+  const wants: Want[] = [];
   for (const raw of list) {
     if (!raw || typeof raw !== "object") continue;
     const c = raw as Record<string, unknown>;
@@ -378,6 +388,8 @@ export async function stockCounts(db: PrismaClient, cards: unknown): Promise<Rec
     const r = { game: str(c.game), setName: str(c.setName), number: str(c.number), finish: str(c.finish), language: str(c.language) };
     if (!key || !r.game || !r.setName || !r.finish || !r.language) continue;
     const tcg = Number.isSafeInteger(c.tcgplayerId) && (c.tcgplayerId as number) > 0 ? (c.tcgplayerId as number) : null;
+    const value = Number.isSafeInteger(c.valueBits) && (c.valueBits as number) > 0 ? (c.valueBits as number) : null;
+    wants.push({ key, condition: str(c.condition, 60) || null, value, card: { ...r, tcgplayerId: tcg } });
     for (const pk of new Set([printingKey({ ...r, tcgplayerId: tcg }), legacyPrintingKey(r)])) wanted.set(pk, [...(wanted.get(pk) ?? []), key]);
   }
   const out: Record<string, StockCount> = {};
@@ -396,11 +408,67 @@ export async function stockCounts(db: PrismaClient, cards: unknown): Promise<Rec
     for (const k of wanted.get(g.printingKey) ?? []) {
       const own = out[k];
       if (!own) continue;
-      own[f] += g._count._all;
+      (own[f] as number) += g._count._all;
       own.total += g._count._all;
     }
   }
+  const priced = wants.filter((w) => w.value != null && w.condition);
+  if (priced.length) await addRoom(db, priced, out, now);
   return out;
+}
+
+/**
+ * Copies of one card a pool could still take: 0 when its Pool Rules refuse the card or one more would break a mix cap,
+ * else the pool's copy cap minus the copies of that printing it holds. Pure.
+ */
+export function packRoom(
+  pack: Parameters<typeof ruleBreak>[0],
+  card: Parameters<typeof ruleBreak>[1] & { era: string | null },
+  value: number | null,
+  pooledHere: number,
+  mix?: { mix: ReturnType<typeof typeCounts>; total: number },
+) {
+  if (ruleBreak(pack, card, value)) return 0;
+  if (mix && hasCaps(pack) && capBreak(pack, addType(mix.mix, card), mix.total + 1, card)) return 0;
+  return Math.max(0, copyCap(pack, value) - pooledHere);
+}
+
+/** Fills `room` and `packs` on `out` for the cards that came with a condition and value (see stockCounts). */
+async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, StockCount>, now: Date) {
+  // Pools that take restocks now: packs on sale (not past a limited end), Daily Spin pools and the Spark Shop.
+  const packs = (await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } })).filter((p) =>
+    p.kind === "pack" ? p.active && !(p.limitedEnds && p.limitedUntil && p.limitedUntil <= now) : p.kind === "spin" || p.kind === "sparks",
+  );
+  if (!packs.length) return;
+  const keyOf = (w: Want) => printingKey(w.card);
+  const keys = [...new Set(wants.map(keyOf))];
+  const [pooledHere, mixRows] = await Promise.all([
+    db.siteCopy.groupBy({ by: ["packId", "printingKey"], where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, printingKey: { in: keys } }, _count: { _all: true } }),
+    packs.some(hasCaps)
+      ? db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: packs.filter(hasCaps).map((p) => p.id) } }, select: { packId: true, language: true, era: true, setName: true } })
+      : Promise.resolve([]),
+  ]);
+  const have = new Map(pooledHere.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
+  const mixes = new Map<string, { mix: ReturnType<typeof typeCounts>; total: number }>();
+  for (const p of packs.filter(hasCaps)) {
+    const pool = mixRows.filter((r) => r.packId === p.id);
+    mixes.set(p.id, { mix: typeCounts(pool), total: pool.length });
+  }
+  for (const w of wants) {
+    const own = out[w.key];
+    if (!own) continue;
+    const card = { language: w.card.language, era: null, setName: w.card.setName, condition: w.condition, kind: "card" };
+    let poolRoom = 0;
+    const names: string[] = [];
+    for (const p of packs) {
+      const free = packRoom(p, card, w.value, have.get(`${p.id}|${keyOf(w)}`) ?? 0, mixes.get(p.id));
+      if (!free) continue;
+      poolRoom += free;
+      names.push(p.title);
+    }
+    own.room = Math.max(0, poolRoom + SHOP_ROOM - own.active - own.draft);
+    own.packs = names;
+  }
 }
 
 export type StockQuery = { status?: string; q?: string; cursor?: string; limit?: number; slot?: number; kind?: string };
