@@ -68,6 +68,7 @@ export const METRICS = {
 
 /** Tiers that count as a "hit" for the Ship Your Hit email, best first. */
 export const HIT_TIERS = ["Mythic", "Legendary", "Epic"];
+const PULL_TIERS = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
 const API = "https://a.klaviyo.com/api";
 const REVISION = "2024-10-15";
@@ -456,9 +457,22 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   for (const v of views) if (v.path.startsWith("/packs/")) packIds.add(v.path.split("/")[2] || "");
 
   const packs = new Map((await db.sitePack.findMany({ where: { id: { in: [...packIds].filter(Boolean) } }, select: { id: true, title: true, active: true } })).map((p) => [p.id, p]));
+  // Each opening carries its best pull (name + picture, never a value) so emails can show "the card you pulled"
+  // (free Welcome Pack follow-up, Dec 11 2026). welcome = the free Welcome Pack (0 Cardbits).
+  const pulled = openings.length
+    ? await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false }, select: { openingId: true, pulledTier: true, retailBits: true, title: true, name: true, setName: true, image: true } })
+    : [];
+  const rank = (t: string | null) => { const i = PULL_TIERS.indexOf(t ?? ""); return i < 0 ? PULL_TIERS.length : i; };
+  const bestPull = new Map<string, (typeof pulled)[number]>();
+  for (const c of pulled) {
+    const b = c.openingId ? bestPull.get(c.openingId) : undefined;
+    if (c.openingId && (!b || rank(c.pulledTier) < rank(b.pulledTier) || (rank(c.pulledTier) === rank(b.pulledTier) && (c.retailBits ?? 0) > (b.retailBits ?? 0)))) bestPull.set(c.openingId, c);
+  }
   for (const o of openings) {
     const p = packs.get(o.packId);
-    events.push({ dedupeKey: `opened:${o.id}`, customerId: o.customerId, metric: METRICS.opened, properties: { ...(p ? packProps(cfg.origin, p) : { edition_key: o.packId }), cardbits: o.priceBits }, time: o.createdAt });
+    const top = bestPull.get(o.id);
+    const pull = top ? { pulled_card_name: top.title || top.name, pulled_card_set: top.setName, pulled_card_image: top.image, pulled_card_tier: top.pulledTier } : {};
+    events.push({ dedupeKey: `opened:${o.id}`, customerId: o.customerId, metric: METRICS.opened, properties: { ...(p ? packProps(cfg.origin, p) : { edition_key: o.packId }), cardbits: o.priceBits, welcome: o.priceBits === 0, ...pull }, time: o.createdAt });
   }
 
   const shopViews = views.filter((v) => v.path.startsWith("/shop/") && visitCustomer.has(v.visitId));

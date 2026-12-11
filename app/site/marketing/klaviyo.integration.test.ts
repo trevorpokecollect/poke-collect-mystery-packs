@@ -252,6 +252,18 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     expect(await db.siteKlaviyoEvent.count({ where: { status: "SKIPPED", error: { startsWith: "stale" } } })).toBe(3);
   });
 
+  it("Opened Pack carries the best pull's name and picture, and flags the free Welcome Pack (Dec 11 2026)", async () => {
+    const o = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 0 } });
+    const base = { game: "Pokemon", number: "1", finish: "Holo", language: "English", condition: "NM", status: "VAULTED" as const, openingId: o.id };
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:p1", printingKey: "pk-a", title: "Pidgey", setName: "Base", name: "Pidgey", lookKey: "a", faceKey: "a", pulledTier: "Common", image: "https://img/pidgey.png" } });
+    await db.siteCopy.create({ data: { ...base, receiptKey: "kl-test:p2", printingKey: "pk-b", title: "Charizard ex", setName: "Obsidian Flames", name: "Charizard ex", lookKey: "b", faceKey: "b", pulledTier: "Epic", image: "https://img/zard.png" } });
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k.fetch });
+    const ev = k.calls.find((c) => c.path === "/events" && c.body.data.attributes.unique_id === `opened:${o.id}`)!;
+    expect(ev.body.data.attributes.properties).toMatchObject({ cardbits: 0, welcome: true, pulled_card_name: "Charizard ex", pulled_card_image: "https://img/zard.png", pulled_card_tier: "Epic" });
+    expect(JSON.stringify(ev.body.data.attributes.properties)).not.toMatch(/retail/i);
+  });
+
   it("sends a large backlog in one pass", async () => {
     await db.siteKlaviyoEvent.createMany({ data: Array.from({ length: 600 }, (_, i) => ({ dedupeKey: `bulk:${i}`, customerId: fan.id, metric: METRICS.opened, properties: {}, time: new Date() })) });
     const k = fakeKlaviyo();
