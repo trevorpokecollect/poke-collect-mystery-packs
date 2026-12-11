@@ -2377,11 +2377,11 @@
     }
   }
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
-  // anything is spent); Another Demo Opening is free and awards nothing. Both are hidden once the edition sells out.
+  // anything is spent); hidden once the edition sells out. Demo Openings start only from the pack page (Dec 11 2026).
   function nextOpening(p){
     const live=known(state?.packs,p?.id);
     if(!live||!(Number(live.remaining)>0))return {};
-    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits,onAnotherDemo:()=>navigate('demo/'+enc(live.id))};
+    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits};
   }
   // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back
   // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.

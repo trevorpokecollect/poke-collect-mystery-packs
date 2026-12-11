@@ -478,3 +478,28 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 @keyframes cb-mythic-breathe{50%{box-shadow:inset 0 0 0 1px rgba(255,43,214,.8),inset 0 0 26px rgba(255,43,214,.65),0 0 34px -2px rgba(255,43,214,.95)}}
 @keyframes cb-mythic-sweep{0%,55%{left:-60%}100%{left:130%}}
 @media (prefers-reduced-motion:reduce){.cbd-overload::after,.cbd-card.is-mythic .cbd-face,.cbd-card.is-mythic .cbd-sheen,:is(#cardbit-store,html) .cbd-pulls>:is(.cbd-cell,.cbd-pull).is-mythic.in,:is(#cardbit-store,html) .cbd-pulls>:is(.cbd-cell,.cbd-pull).is-mythic::before{animation:none}:is(#cardbit-store,html) .cbd-pulls>:is(.cbd-cell,.cbd-pull).is-mythic::before{display:none}}
+/* Results buttons, Dec 11 2026 (Trevor: Watch Again top right, "View Vault", clean up the buttons, no demo button).
+   Watch Again is a small pill in the stage's top bar where Skip was. The bottom bar is one tidy set: the lead button
+   (Open Another / Open a Real Pack / Buy Cardbits) first, then View Vault and Share at the same height. */
+:is(#cardbit-store,html) .cbd-btn.cbd-mini.cbd-replay{margin-left:auto}
+.cbd-fit .cbd-actbar{align-items:stretch;gap:8px}
+:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;font-size:14.5px;border-radius:10px}
+:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{order:-2;padding:0 20px;font-size:15.5px}
+:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-again{order:-2}
+@media (max-width:600px){
+  .cbd-fit .cbd-actbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:row;width:100%;gap:6px}
+  .cbd-fit .cbd-actbar>.cbd-nudge{grid-column:1/-1}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{min-height:38px;padding:0 8px;font-size:13px;border-radius:9px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{grid-column:1/-1;min-height:42px;font-size:15px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary~.cbd-btn.cbd-primary{grid-column:auto}
+}
+/* Booster on phones (Trevor, Dec 11 2026: "small images and you cannot read the sell back numbers"): 4+ cards stay big
+   in one row that slides sideways, snapping per card, and the Sell amount gets a full readable line. */
+.cbd-fit .cbd-pulls.cbd-swipe{flex-wrap:nowrap;justify-content:flex-start;align-self:stretch;max-width:none;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 8% 4px;scroll-padding:0 8%;overscroll-behavior-x:contain}
+.cbd-fit .cbd-pulls.cbd-swipe::-webkit-scrollbar{display:none}
+:is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-pulls.cbd-swipe>:is(.cbd-cell,.cbd-pull){flex:0 0 var(--cbd-cw);scroll-snap-align:center}
+:is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-cell .cbd-sell{flex-direction:row;gap:4px;min-height:32px;font-size:14px;white-space:nowrap}
+:is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-cell .cbd-sell img{width:14px;height:14px}
+:is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull>span:last-child{font-size:13px}
+:is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull b{font-size:9.5px}
+.cbd-swipe-hint{flex:none;margin:-4px 0 0;font:700 11px/1 var(--cbd-display);letter-spacing:.06em;color:#8fb3b6;text-align:center}

@@ -963,9 +963,9 @@
         sb.onChange?.(paint); paint('');
       }
       const acts = box.querySelector('.cbd-acts');
-      const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'cbd-btn cbd-primary'; primary.textContent = options.finishLabel || 'View My Vault';
-      // Phones: a short label so the extra buttons share one row (Trevor, Dec 5 2026: smaller info, bigger card).
-      if (/^View These \d+ in My Vault$/.test(primary.textContent) && matchMedia('(max-width:600px)').matches) { primary.setAttribute('aria-label', primary.textContent); primary.textContent = 'View in My Vault'; }
+      const primary = document.createElement('button'); primary.type = 'button'; primary.className = 'cbd-btn cbd-primary'; primary.textContent = options.finishLabel || 'View Vault';
+      // Short label everywhere (Trevor, Dec 11 2026: "Change the vault button to just View Vault"); the long one stays for screen readers.
+      if (/in My Vault$/.test(primary.textContent)) { primary.setAttribute('aria-label', primary.textContent); primary.textContent = 'View Vault'; }
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
       if (options.onShare) {
         // Big pulls (Trevor, Dec 7 2026): an Epic or Legendary hit from a real pack gets a highlighted "Share Your Hit"
@@ -974,26 +974,23 @@
         const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn' + (hit ? ' cbd-share-hit' : ''); sh.textContent = hit ? 'Share Your Hit' : 'Share';
         on(sh, 'click', () => options.onShare()); acts.append(sh);
       }
-      const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn'; again.textContent = 'Watch Again';
-      on(again, 'click', () => { box.remove(); done = false; skipBtn.hidden = false; if (skipAllBtn) skipAllBtn.hidden = false; stageInView(); start(); }); acts.append(again);
+      // Watch Again sits top right of the stage where Skip was (Trevor, Dec 11 2026), not in the bottom button row.
+      const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn cbd-mini cbd-replay'; again.textContent = 'Watch Again';
+      on(again, 'click', () => { again.remove(); box.remove(); done = false; skipBtn.hidden = false; if (skipAllBtn) skipAllBtn.hidden = false; stageInView(); start(); });
+      skipBtn.parentElement.querySelector('.cbd-replay')?.remove(); skipBtn.after(again);
       if (seqMore) { const all = document.createElement('button'); all.type = 'button'; all.className = 'cbd-btn cbd-skipall'; all.textContent = 'Skip All'; all.setAttribute('aria-label', 'Skip the Rest and See All ' + Number(seq.total) + ' Packs'); on(all, 'click', () => seq.onSkipAll()); acts.insertBefore(all, primary.nextSibling); }
-      // Open Another goes through the site's normal purchase confirmation; Another Demo Opening is free and awards nothing.
-      // Neither changes this opening: its cards were already stored, and Watch Again only replays them.
-      // Labels follow what was just opened (Trevor, Nov 30): after a paid opening "Open Another" + "Try a Demo Opening";
-      // after a demo "Another Demo Opening" leads and "Open a Real Pack" shows its price.
+      // Open Another goes through the site's normal purchase confirmation. It doesn't change this opening: its cards were
+      // already stored, and Watch Again only replays them. No demo button here (Trevor, Dec 11 2026: "Demo opening should
+      // only exist on the pack page"); after a demo, "Open a Real Pack" leads with its price.
       const extra = [];
-      let paidBtn = null, demoBtn = null;
+      let paidBtn = null;
       if (options.onOpenAnother) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-again' + (sample ? '' : ' cbd-primary');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-again cbd-primary';
         const price = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
         const label = sample ? 'Open a Real Pack' : 'Open Another';
         b.innerHTML = label + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
         b.setAttribute('aria-label', (sample ? 'Open a Real ' : 'Open Another ') + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
         on(b, 'click', () => options.onOpenAnother()); paidBtn = b;
-      }
-      if (options.onAnotherDemo) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-demo-again' + (sample ? ' cbd-primary' : ''); b.textContent = sample ? 'Another Demo Opening' : 'Try a Demo Opening';
-        on(b, 'click', () => options.onAnotherDemo()); demoBtn = b;
       }
       // Out of Cardbits after a real opening (Trevor, Dec 5 2026): most new collectors open one pack with their free
       // Welcome Cardbits and stop. When the balance can't cover the next pack, "Buy Cardbits" leads and opens the Buy
@@ -1036,9 +1033,8 @@
           buyBtn.setAttribute('aria-label', 'Buy Cardbits. Plus ' + Number(ft.pct) + ' Percent Bonus Cardbits on Your First Top-Up.');
         } else nudge.innerHTML = '<b>First Pack Guarantee</b> ' + guarantee;
       }
-      if (sample) { if (demoBtn) extra.push(demoBtn); if (paidBtn) extra.push(paidBtn); }
-      else if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); if (demoBtn) extra.push(demoBtn); }
-      else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); if (demoBtn) extra.push(demoBtn); }
+      if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); }
+      else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); }
       if (extra.length) {
         // The new buttons lead; the page's own button steps down to a secondary style.
         primary.classList.remove('cbd-primary');
@@ -1063,19 +1059,31 @@
       const rows = box.querySelectorAll(':scope > .cbd-acts');
       if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); }
       const pulls = box.querySelector('.cbd-pulls');
+      // Phones with 4+ cards (Booster, Trevor Dec 11 2026: "small images and you cannot read the sell back numbers"):
+      // the cards stay big in one row that slides sideways (snap per card) instead of shrinking to fit the width.
+      const SWIPE = window.matchMedia('(max-width: 600px)');
+      let swipe = false;
       const fits = w => {
         box.style.setProperty('--cbd-cw', w + 'px');
         box.classList.toggle('cbd-tight', w < 116);
-        return box.scrollHeight <= box.clientHeight + 1 && pulls.scrollWidth <= pulls.clientWidth + 1;
+        return box.scrollHeight <= box.clientHeight + 1 && (swipe || pulls.scrollWidth <= pulls.clientWidth + 1);
       };
       let queued = false;
       const fit = () => {
         queued = false;
         if (S.destroyed || !box.isConnected || !box.clientHeight) return;
-        const cap = pulls.children.length === 1 ? 300 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
-        const n = pulls.children.length, gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
+        const n = pulls.children.length;
+        swipe = n >= 4 && SWIPE.matches;
+        pulls.classList.toggle('cbd-swipe', swipe);
+        box.classList.toggle('cbd-has-swipe', swipe);
+        let hint = box.querySelector(':scope > .cbd-swipe-hint');
+        if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' Cards'; pulls.after(hint); }
+        else if (!swipe && hint) hint.remove();
+        const cap = n === 1 ? 300 : swipe ? 150 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
+        const gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
         // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
-        let lo = Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
+        // A sliding row starts at 112px so the picture and the Sell amount stay readable.
+        let lo = swipe ? 112 : Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
         if (fits(hi)) return;
         if (!fits(lo)) return; // a very short window: the smallest size, and the results scroll as a last resort
         while (hi - lo > 2) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
