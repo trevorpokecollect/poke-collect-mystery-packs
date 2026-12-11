@@ -408,7 +408,8 @@
     const s = setSpotlight(pack);
     if (!s) return '';
     /* Tile: a pill on the pack art (Trevor: under the name it pushed the Top Chases down). */
-    if (compact) return '<span class="cb-spotlight cb-spotlight-tile"><b>Best Odds For '+esc(s.set)+'</b></span>';
+    /* Short so it fits on phones (Trevor, Dec 11 2026: "NEW Aura Seeker"); the pack page keeps the full Best Odds line. */
+    if (compact) return '<span class="cb-spotlight cb-spotlight-tile" title="Best Odds For '+esc(s.set)+'"><b>NEW '+esc(s.set)+'</b></span>';
     return '<p class="cb-spotlight"><b>Best Odds For '+esc(s.set)+'</b><span> · 1 In '+number(s.oneIn)+' Cards</span></p>';
   }
   function packInfo(pack) {
