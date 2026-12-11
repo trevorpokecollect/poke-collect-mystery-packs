@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { newSeed } from "./draw";
-import { shareEntriesFor } from "./site-rates.server";
+import { discordEntriesFor, shareEntriesFor } from "./site-rates.server";
 import { drawWindow, giveawayRegionOk, isSocial, paidEntries, SOCIAL } from "./rules";
 
 export type Tx = Prisma.TransactionClient;
@@ -203,7 +203,7 @@ export async function enterOrBonus(
         customerId,
         key: network + ":" + customerId,
         kind: network,
-        entries: SOCIAL[network].entries,
+        entries: network === "discord" ? discordEntriesFor(day) : SOCIAL[network].entries,
       }, store);
       return;
     }

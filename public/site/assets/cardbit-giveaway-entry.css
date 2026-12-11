@@ -250,3 +250,13 @@ a.cbg-method { text-decoration:none; }
 /* Trevor, Dec 8 2026: buying Cardbits is the biggest way in, so it leads the bonus list with a cyan edge. */
 .cbg-method.cbg-purchase { order:-1; border-color:rgba(69,227,236,.6)!important; background:linear-gradient(135deg,rgba(69,227,236,.16),#172225 62%)!important; }
 .cbg-method.cbg-purchase [data-cbg-rate] { color:#45e3ec; }
+
+/* Join Our Discord limited-time double entries (Trevor, Dec 11 2026) */
+.cbg-method.cbg-discord[data-limited] { border-color:rgba(255,92,170,.55)!important; background:linear-gradient(90deg,rgba(255,92,170,.13),rgba(255,92,170,0) 70%),#172225!important; }
+.cbg-discord[data-limited] .cbg-rate { background:linear-gradient(135deg,#ff5caa,#ff9f5c); border-color:transparent; color:#160a10!important; box-shadow:0 0 0 0 rgba(255,92,170,.55); animation:cbg-limited-pulse 2.4s ease-out infinite; }
+.cbg-discord[data-limited] [data-cbg-rate] { color:#160a10!important; font-weight:800; }
+.cbg-limited { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; background:rgba(255,92,170,.16); border:1px solid rgba(255,92,170,.5); color:#ff9cc9; font-size:11px; font-weight:700; letter-spacing:.3px; vertical-align:2px; white-space:nowrap; }
+.cbg-limited[hidden] { display:none!important; }
+@keyframes cbg-limited-pulse { 0% { box-shadow:0 0 0 0 rgba(255,92,170,.55); } 70%,100% { box-shadow:0 0 0 9px rgba(255,92,170,0); } }
+@media (prefers-reduced-motion: reduce) { .cbg-discord[data-limited] .cbg-rate { animation:none; } }
+@media (max-width: 480px) { .cbg-limited { display:table; margin:3px 0 1px; } }

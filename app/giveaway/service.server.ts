@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { activeRound, lockDesk, post } from "./entries.server";
-import { SITE_GIVEAWAY_SHOP, shareEntriesFor, siteRates } from "./site-rates.server";
+import { SITE_GIVEAWAY_SHOP, discordBoostUntil, discordEntriesFor, shareEntriesFor, siteRates } from "./site-rates.server";
 import { drawWindow, rulesLink, entryRate, PRIZE } from "./rules";
 
 export const configDefaults = {
@@ -115,6 +115,8 @@ export async function customerView(
     referralEntries: config.referralEntries,
     shareEntries: shareEntriesFor(store, day, config.shareEntries),
     purchaseEntries: store === SITE_GIVEAWAY_SHOP ? siteRates(day).paidPer100 : 1,
+    discordEntries: discordEntriesFor(day),
+    discordBoostUntil: day <= discordBoostUntil() ? discordBoostUntil() : null,
     signedIn: !!customerId,
     subscribed,
     whatnotDone: !!person?.whatnotAt,

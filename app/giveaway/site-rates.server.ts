@@ -15,6 +15,14 @@ export const SITE_RATES = {
 /** The rates for the Entry Period whose drawing is `day` (YYYY-MM-DD). */
 export const siteRates = (day: string) => (day >= rotatingFrom() ? SITE_RATES.after : SITE_RATES.before);
 
+/** Join Our Discord (Trevor, Dec 11 2026): limited-time double entries, 100 instead of 50, through the
+ *  Dec 31 2026 drawing's Entry Period (SITE_DISCORD_BOOST_UNTIL, YYYY-MM-DD drawing day); later Entry Periods get 50. */
+export const discordBoostUntil = (env: NodeJS.ProcessEnv = process.env) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(env.SITE_DISCORD_BOOST_UNTIL ?? "") ? env.SITE_DISCORD_BOOST_UNTIL! : "2026-12-31";
+export const DISCORD_ENTRIES = { boost: 100, base: 50 } as const;
+export const discordEntriesFor = (day: string) =>
+  day <= discordBoostUntil() ? DISCORD_ENTRIES.boost : DISCORD_ENTRIES.base;
+
 /** Share entries for one store's Entry Period: the site caps the Card Broker setting at that period's share maximum. */
 export const shareEntriesFor = (store: string, day: string, configured: number) =>
   store === SITE_GIVEAWAY_SHOP ? Math.min(configured, siteRates(day).shareMax) : configured;
