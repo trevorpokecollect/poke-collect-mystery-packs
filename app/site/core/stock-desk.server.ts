@@ -2,7 +2,7 @@
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLABS_PER_ROW, isSlabSlot, slabAddress } from "./slab-shelf";
 import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
-import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, hasCaps, lockPack, ruleBreak, stageRestock, typeCounts } from "./restock.server";
+import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, fillTargets, hasCaps, inRange, isPrizePool, lockPack, retailOf, ruleBreak, stageRestock, typeCounts } from "./restock.server";
 import { cardImage } from "./card-image";
 
 export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"] as const; // PRIZE = held for a Daily Giveaway
@@ -370,7 +370,8 @@ export async function savePack(db: PrismaClient, id: string, price: unknown, car
  * amount"): when the caller sends the card's `condition` and `valueBits` (its Cardbit price in that condition), `room` is
  * how many more copies packs could still take: for every pool that takes it by its Pool Rules (kind, language/era,
  * condition, value range, spin prize cap, and a mix cap it wouldn't break), the per-pool copy cap minus copies of this
- * printing already pooled there; plus SHOP_ROOM for the Card Shop; minus copies already Active or in Draft (they fill that
+ * printing already pooled there (a Daily Spin pool or the Spark Shop counts only while its Auto-Fill is on, and only up to
+ * what its Fill Rule for the card's value range still needs); plus SHOP_ROOM for the Card Shop; minus copies already Active or in Draft (they fill that
  * room first). `packs` names the pools with room. A guide for staff only: listing is never blocked.
  */
 export const SHOP_ROOM = 2;
@@ -449,6 +450,16 @@ async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, Stoc
       : Promise.resolve([]),
   ]);
   const have = new Map(pooledHere.map((r) => [`${r.packId}|${r.printingKey}`, r._count._all]));
+  // Prize pools fill only to their Fill Rules (about N cards per value range), so their room is what each range still needs.
+  const prize = packs.filter((p) => isPrizePool(p) && p.autoDrafts && fillTargets(p.fillTargets).length);
+  const prizeCopies = prize.length ? await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: prize.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } }) : [];
+  const prizeVals = await retailOf(db, prizeCopies);
+  const prizeNeed = (p: (typeof packs)[number], v: number) => {
+    const t = fillTargets(p.fillTargets).find((x) => inRange(v, x));
+    if (!t) return 0;
+    const now = prizeCopies.filter((c, i) => c.packId === p.id && prizeVals[i] != null && inRange(prizeVals[i]!, t)).length;
+    return Math.max(0, t.count - now);
+  };
   const mixes = new Map<string, { mix: ReturnType<typeof typeCounts>; total: number }>();
   for (const p of packs.filter(hasCaps)) {
     const pool = mixRows.filter((r) => r.packId === p.id);
@@ -461,7 +472,8 @@ async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, Stoc
     let poolRoom = 0;
     const names: string[] = [];
     for (const p of packs) {
-      const free = packRoom(p, card, w.value, have.get(`${p.id}|${keyOf(w)}`) ?? 0, mixes.get(p.id));
+      let free = packRoom(p, card, w.value, have.get(`${p.id}|${keyOf(w)}`) ?? 0, mixes.get(p.id));
+      if (free && isPrizePool(p)) free = prize.includes(p) ? Math.min(free, prizeNeed(p, w.value!)) : 0;
       if (!free) continue;
       poolRoom += free;
       names.push(p.title);

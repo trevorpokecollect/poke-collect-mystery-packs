@@ -79,7 +79,20 @@ describe.skipIf(!url)("stock desk", () => {
       // Pool Rules: over the value range, or a condition the pool doesn't take, and Room Test isn't counted.
       expect((await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 5000 }])).e.packs).not.toContain("Room Test");
       expect((await stockCounts(db, [{ ...q, condition: "Damaged", valueBits: 300 }])).e.packs).not.toContain("Room Test");
+      // A prize pool counts only with Auto-Fill on, and only up to what its Fill Rule still needs.
+      await db.sitePack.create({ data: { id: "room-spin", title: "Room Spin", priceBits: 0, kind: "spin", autoDrafts: false, fillTargets: [{ minBits: 100, maxBits: 500, count: 2 }] } });
+      expect((await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e.packs).not.toContain("Room Spin");
+      await db.sitePack.update({ where: { id: "room-spin" }, data: { autoDrafts: true } });
+      const withSpin = (await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e;
+      expect(withSpin.packs).toContain("Room Spin");
+      await receiveSiteIntake(db, { ...card("room:3", 2, "Ditto"), tcgplayerId: 555 });
+      await db.siteCopy.updateMany({ where: { tcgplayerId: 555 }, data: { status: "POOLED", packId: "room-spin", retailBits: 200 } });
+      const full = (await stockCounts(db, [{ ...q, condition: "Near Mint", valueBits: 300 }])).e;
+      expect(full.packs).not.toContain("Room Spin"); // its 100-500 range already has 2
+      expect(full.room).toBe(withSpin.room! - 2);
     } finally {
+      await db.siteCopy.updateMany({ where: { packId: "room-spin" }, data: { packId: null, status: "REMOVED" } });
+      await db.sitePack.deleteMany({ where: { id: "room-spin" } });
       await db.siteCopy.updateMany({ where: { packId: "room-test" }, data: { packId: null, status: "REMOVED" } });
       await db.sitePack.delete({ where: { id: "room-test" } });
     }
