@@ -1181,3 +1181,110 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip){position:absolute;inset:8px auto auto 8px;margin:0;z-index:5;max-width:calc(100% - 16px);padding:3px 8px;font-size:11px}
   #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-name:has(.cbe-limited-inrow) .cbs-stockchip{top:34px}
 }
+
+/* Desktop declutter (Trevor, Dec 11 2026: "1. is good 3. Okay 4-8. Okay"; item 2 not wanted).
+   1  Free Welcome Pack: one slim bar right under the Advent bar instead of a big card.
+   3  Floating buttons: Chat + Ask Latch share one bubble at the bottom left (cardbit-site-appnav.js sets
+      html.cb-desk-social); Daily Rewards keeps the bottom right and its "!" badge, and the Daily Giveaway pill moves
+      into its panel (cardbit-site-play.js).
+   4-5 Home Shop Packs: compact tiles, top 3 chases as small pictures in one row, Booster Mystery Box as a tile.
+   6-8 Pack page: smaller art with the top chase under it, smaller title, one info line, Quantity + Buy (price on the
+      button) right under it, then odds and pack facts. */
+@media (min-width:761px){
+  /* 1 */
+  #cardbit-store .cbw-pack{flex-wrap:nowrap;gap:16px;margin:10px auto 0;padding:8px 52px 8px 16px;border-radius:12px;min-height:0}
+  #cardbit-store .cbw-pack-copy{display:flex;align-items:baseline;gap:12px;flex:1 1 auto;min-width:0}
+  #cardbit-store .cbw-pack-kicker{margin:0;flex:none}
+  #cardbit-store .cbw-pack h2{margin:0;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #cardbit-store .cbw-pack-copy > p:not(.cbw-pack-kicker):not(.cbw-pack-err){display:none}
+  #cardbit-store .cbw-pack .cb-primary{min-height:38px!important;padding:6px 16px;font-size:14px;flex:none}
+  #cardbit-store .cbw-pack-x{top:50%;margin-top:-16px;width:32px;height:32px;font-size:20px}
+
+  /* 3 */
+  html.cb-desk-social .cb-chat-btn,html.cb-desk-social .cb-help .cb-help-btn,html.cb-desk-social .cb-help .cb-help-hint,html.cb-desk-social .cbg-shortcut{display:none!important}
+  html.cb-desk-social .cb-help:not(.is-open){pointer-events:none}
+  html.cb-desk-social .cb-social-btn{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:calc(16px + var(--cb-foot-lift,0px));z-index:870;display:grid;place-items:center;width:60px;height:60px;padding:0;box-sizing:border-box;
+    border-radius:50%;border:2px solid #00e6e1;background:linear-gradient(135deg,#123236,#0d1517);color:#00e6e1;box-shadow:0 10px 26px #000c,0 0 16px #00e6e144;cursor:pointer;transition:transform .2s}
+  html.cb-desk-social .cb-social-btn:hover{transform:translateY(-2px)}
+  html.cb-desk-social .cb-social-btn[aria-expanded="true"]{background:#00e6e1;color:#062022}
+  html.cb-desk-social .cb-social-btn:focus-visible{outline:2px solid #FFB65C;outline-offset:3px}
+  html.cb-desk-social .cb-social-n{position:absolute;top:-4px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
+  html.cb-desk-social .cb-social-n[hidden],html.cb-desk-social .cb-pop-menu[hidden]{display:none}
+  html.cb-desk-social .cb-pop-menu.cb-social-menu{position:fixed;z-index:875;left:max(16px,env(safe-area-inset-left));bottom:calc(86px + var(--cb-foot-lift,0px));width:260px;padding:6px;box-sizing:border-box;border-radius:16px;
+    border:1px solid #2c4a4e;background:#0f1d1f;box-shadow:0 14px 34px #000d;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"]{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:6px 12px;box-sizing:border-box;border:0;border-radius:10px;background:none;color:#eaf7f7;
+    font:800 15px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"] svg{color:#00e6e1;flex:none}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
+  html.cb-desk-social .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
+  html.cb-desk-social .cb-chat-open .cb-social-btn,html.cb-chat-open .cb-social-btn{display:none}
+  .cb-lr-gw{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;box-sizing:border-box;border-radius:14px;border:1px solid #6b5432;background:linear-gradient(120deg,#2a1f12,#14201f);color:#f3faf9;
+    font:800 15px/1.15 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:left;cursor:pointer}
+  .cb-lr-gw:is(:hover,:focus-visible){border-color:#FFB65C;outline:none}
+  .cb-lr-gw img{width:40px;height:40px;object-fit:contain;flex:none}
+  .cb-lr-gw span{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .cb-lr-gw small{font:700 12.5px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#d7c3a3}
+  .cb-lr-gw em{margin-left:auto;min-width:22px;height:22px;border-radius:999px;background:#ff5d73;color:#fff;font:800 12px/22px "Cardbit Outfit",system-ui,sans-serif;font-style:normal;text-align:center;flex:none}
+
+  /* 4-5 */
+  #cardbit-store .cb-home-packs .cb-feature-box{display:none}
+  #cardbit-store .cb-home-packs .cb-home-box-tile{display:block}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-shelf{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-niche{height:190px;min-height:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-shelf-wrapper{height:168px;width:auto;margin:11px auto 0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-shelf-wrapper img{height:100%;width:auto;margin:0 auto}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pack-info{padding:10px 12px 12px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-edition-buy{gap:8px;margin:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-tile-head h3{font-size:17px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-heading{margin:10px 0 6px;font-size:11px;letter-spacing:.06em}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-list li{min-width:0}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-link{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 5px;min-height:0;height:auto}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-link .cb-mini-scan{width:100%;max-width:64px;height:auto;aspect-ratio:5/7}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-chase-link .cb-mini-scan img{width:100%;height:100%;object-fit:cover}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-copy{width:100%;text-align:center}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-copy :is(.cb-pull-name,.cb-pull-meta){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-quote{display:flex;justify-content:center;font-size:12.5px}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-pull-quote .cb-unit{display:none}
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-pack-tile .cb-spotlight{margin:8px 0 0}
+}
+@media (min-width:1200px){
+  #cardbit-store #cb-pack-counter.cb-home-packs .cb-shelf{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media (min-width:761px){
+  /* 6-8 */
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds{grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:20px 44px;align-items:start}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy{grid-column:2;grid-row:1 / span 4;display:flex;flex-direction:column;gap:12px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage{grid-column:1;grid-row:1;height:auto;min-height:0;max-height:360px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage .cb-pack-portrait,#cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-stage .cbf-holo{max-height:330px;width:auto}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-topchase{grid-column:1;grid-row:2}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cbr-pack-pulls{grid-column:1;grid-row:3}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > *{margin:0;order:5}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > h1{order:0;font-size:44px;line-height:1.05}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > :is(.cb-count-line,.cbe-limited-chip,.cbs-stockchip){order:1}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats{order:1}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge{order:1;align-self:flex-start}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-spotlight{order:2}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-actions{order:3}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-tier-odds{order:4}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-facts{order:4}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cbpp{order:6}
+  /* one info line: tags as muted text with dots, Provably Fair as a link at its end */
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats{display:flex;flex-wrap:wrap;gap:0;font-size:14px;color:#a9bdbf}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats li{padding:0;border:0;background:none;min-height:0;font-size:14px;color:#a9bdbf}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats li + li::before{content:"·";margin:0 8px;color:#5f7779}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-cats li :is(img,svg){display:none}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge{padding:0;border:0;background:none;min-height:0;font-size:14px;color:#00e6e1;text-decoration:underline;text-underline-offset:3px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-fair-badge > svg:last-child{display:none}
+  /* Quantity + Buy: one row of quantity, Buy carries the price, the guarantee is one short line */
+  #cardbit-store [data-fixture-odds] .cb-actions .cb-primary .cb-buy-total{display:inline-flex;align-items:center;gap:5px;margin-left:10px;padding-left:12px;border-left:1px solid #06202266}
+  #cardbit-store [data-fixture-odds] .cb-actions .cb-primary .cb-buy-total[hidden]{display:none}
+  #cardbit-store [data-fixture-odds] .cb-actions .cb-primary .cb-buy-total .cb-unit{display:none}
+  #cardbit-store [data-fixture-odds] .cbm-qty{padding:10px 12px}
+  #cardbit-store [data-fixture-odds] .cbm-total:not(:has(small)){display:none}
+  #cardbit-store [data-fixture-odds] .cbm-guarantee{font-size:13px;padding:6px 10px}
+  #cardbit-store [data-fixture-odds] .cbm-guarantee .cbm-g-long{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #cardbit-store [data-fixture-odds] .cbm-guarantee .cbm-g-short{display:inline}
+  #cardbit-store [data-fixture-odds] .cb-facts{min-height:0}
+}
