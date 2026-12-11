@@ -301,7 +301,7 @@
     bar.innerHTML = '<img src="/site/img/badges/sellback-10.webp" alt="" width="34" height="34" decoding="async">' +
       '<span class="cbb-sell-tx"><b>Have Cards to Sell?</b><small>Poke-Collect Buylist. Cash or Credit</small></span>' +
       '<span class="cbb-sell-go">Sell to Poke-Collect<span class="cb-sr"> (opens in a new tab)</span></span>';
-    const head = page.querySelector(':scope > .cb-bread, :scope > nav[aria-label="Breadcrumb"]');
+    const head = page.querySelector(':scope > h1'); // "Shop Singles", above the filters
     if (head) head.after(bar); else page.prepend(bar);
   }
 
