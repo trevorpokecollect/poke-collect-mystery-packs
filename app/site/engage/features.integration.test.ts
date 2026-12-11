@@ -12,7 +12,7 @@ import { claimMission, missionsView } from "./missions.server";
 import { dexView, syncDex } from "./dex.server";
 import { listNotices, markNoticesRead } from "./notices.server";
 import { checkWantAlerts, wantKeyParts } from "./wants.server";
-import { awardReferralFriend, clawReferralFriend, claimReferral, referralCode, referralFriendAmount, referralView, runReferrals } from "./referrals.server";
+import { CheckoutCodeError, inviteCodeAtCheckout, awardReferralFriend, clawReferralFriend, claimReferral, referralCode, referralFriendAmount, referralView, runReferrals } from "./referrals.server";
 import { claimShareReward, shareRewardToday } from "./share-reward.server";
 import { clearEventCache, createEvent } from "./events.server";
 import { collectorProfile, ensureSlug, profileLinks, setProfilePublic } from "./profiles.server";
@@ -241,6 +241,36 @@ describe.skipIf(!url)("pre-launch features", () => {
     await Promise.all([checkWantAlerts(deps), checkWantAlerts(deps), checkWantAlerts(deps)]);
     expect((await listNotices(db, me.id)).notices.filter((x) => x.kind === "want")).toHaveLength(1);
     expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
+  });
+
+  it("invite code typed into the checkout Promo Code box (Dec 11 2026)", async () => {
+    process.env.SITE_REFERRALS = "on";
+    const inviter = await db.siteCustomer.create({ data: { email: "invc@feat.test" } });
+    const code = await referralCode(db, inviter.id);
+    // not an invite code: left to the promo check
+    expect(await inviteCodeAtCheckout(db, me, "NOTACODE1", 2000)).toBe(false);
+    // own code, too small a first top-up, then attached (and idempotent)
+    await expect(inviteCodeAtCheckout(db, inviter, code, 2000)).rejects.toThrow(/your own invite code/);
+    await expect(inviteCodeAtCheckout(db, me, code, 1000)).rejects.toThrow(/\$20 or more/);
+    expect(await db.siteReferral.count()).toBe(0);
+    expect(await inviteCodeAtCheckout(db, me, ` ${code.toLowerCase()} `, 2000)).toBe(true);
+    expect(await inviteCodeAtCheckout(db, me, code, 5000)).toBe(true);
+    expect(await db.siteReferral.count({ where: { refereeId: me.id, referrerId: inviter.id } })).toBe(1);
+    // a second, different invite code on the same account
+    const other = await db.siteCustomer.create({ data: { email: "invc2@feat.test" } });
+    await expect(inviteCodeAtCheckout(db, me, await referralCode(db, other.id), 2000)).rejects.toThrow(/already used a friend/);
+    // already bought before typing the code (the support case): clear reason, nothing attached
+    const late = await db.siteCustomer.create({ data: { email: "late@feat.test" } });
+    await postLedger(db, { customerId: late.id, delta: 1000, kind: "TOPUP", idempotencyKey: `tu:${late.id}` });
+    const err = await inviteCodeAtCheckout(db, late, code, 5000).catch((e) => e);
+    expect(err).toBeInstanceOf(CheckoutCodeError);
+    expect(String(err.message)).toMatch(/before its first top-up/);
+    expect(await db.siteReferral.count({ where: { refereeId: late.id } })).toBe(0);
+    // a real promo code with the same text wins
+    await db.sitePromoCode.create({ data: { code: "CLASH77", kind: "FLAT", value: 100 } });
+    await db.siteReferralCode.update({ where: { customerId: other.id }, data: { code: "CLASH77" } });
+    expect(await inviteCodeAtCheckout(db, late, "CLASH77", 5000)).toBe(false);
+    await db.sitePromoCode.deleteMany({ where: { code: "CLASH77" } });
   });
 
   it("F6 referrals: claim rules, payout after the hold, void on chargeback", async () => {

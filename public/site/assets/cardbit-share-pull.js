@@ -184,7 +184,7 @@
        collectors get their invite link on the image, in the share text and behind Copy Invite Link. */
     const copyBtn=dialog.querySelector('[data-copy-invite]'),inviteNote=dialog.querySelector('[data-share-invite]');
     const inviteText=()=>{const c=cards[index],p=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0);
-      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'Use code '+ref.code+' for +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'Use code '+ref.code+' when you join: ')+ref.link;};
+      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'New to Cardbit? Sign up with my code '+ref.code+' and get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'New to Cardbit? Sign up with my code '+ref.code+': ')+ref.link;};
     function syncInvite(){
       if(!ref)return;const plain=mode==='plain',v=ref,p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
       copyBtn.hidden=plain;

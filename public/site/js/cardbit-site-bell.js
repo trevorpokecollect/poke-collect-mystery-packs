@@ -270,7 +270,8 @@
     if (!saved || !saved.code) return;
     if (Date.now() - Number(saved.at || 0) > 30 * 86400000) { try { localStorage.removeItem('cbRef'); } catch (e) { /* */ } return; }
     try {
-      const r = await fetch('/api/referral', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', code: saved.code }) });
+      const r = await fetch('/api/referral', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', code: saved.code, auto: true }) });
+      if (r.status === 400 || r.status === 409) setTimeout(refresh, 800); // shows the "Invite Code Not Added" notice
       if (r.status < 500) { try { localStorage.removeItem('cbRef'); } catch (e) { /* */ } }
     } catch (e) { /* try next visit */ }
   }

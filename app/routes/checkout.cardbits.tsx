@@ -12,6 +12,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from ".
 import { createStripeCheckout, embeddedCheckout, openTopupSession, siteStripe, siteStripeConfig, topupProvider, updateStripeTopupSession } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
+import { CheckoutCodeError, inviteCodeAtCheckout, referralFriendAmount } from "../site/engage/referrals.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
 import { topupMaxBits } from "../site/core/ledger.server";
 import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState } from "../site/payments/sales-tax.server";
@@ -126,7 +127,8 @@ async function startCheckout({ request }: ActionFunctionArgs) {
   let state = String(fd.get("state") || "").trim().toUpperCase();
   let zip = String(fd.get("zip") || "").trim();
   const deviceId = String(fd.get("device_id") || "").slice(0, 200) || null;
-  const promoRaw = String(fd.get("promo") || "").slice(0, 64);
+  let promoRaw = String(fd.get("promo") || "").slice(0, 64);
+  let invite: { code: string; bits: number } | null = null; // a friend's invite code from the Promo Code box (paid with the top-up)
   const again = (error: string, status = 400, code?: string) =>
     asJson ? json({ error, ...(code ? { code } : {}) }, status) : htmlResponse(form({ amount: g.amount, returnTo, state, zip, promo: promoRaw, error }), status);
   const go = (location: string) => (asJson ? json({ redirect: location }) : new Response(null, { status: 303, headers: { Location: location } }));
@@ -168,6 +170,13 @@ async function startCheckout({ request }: ActionFunctionArgs) {
   }
   if (!ip) return again("We couldn't confirm your connection. Please try again.");
   const pkg = topupPackage(g.amount)!;
+  // A friend's invite code typed into the Promo Code box (Dec 11 2026): attach it, or say clearly why it can't be used.
+  try {
+    if (await inviteCodeAtCheckout(db, g.customer, promoRaw, pkg.baseBits)) { invite = { code: normalizeCode(promoRaw), bits: referralFriendAmount(pkg.baseBits) }; promoRaw = ""; }
+  } catch (e) {
+    if (e instanceof CheckoutCodeError) return again(e.message, 400, "promo");
+    throw e;
+  }
   // A promo code adds bonus Cardbits (checked here for a quick answer, and again under the lock).
   try {
     await quotePromo(db, { code: promoRaw, customerId: g.customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
@@ -232,9 +241,9 @@ async function startCheckout({ request }: ActionFunctionArgs) {
             subtotalCents: p.cents,
             taxCents: start.taxCents ?? 0,
             taxLabel: start.taxCents ? `${STATE_NAMES[state] ?? state} Sales Tax` : null,
-            bits: p.baseBits + p.bonusBits,
+            bits: p.baseBits + p.bonusBits + (invite?.bits ?? 0),
             amount: p.baseBits,
-            promo: topup.promoCode,
+            promo: topup.promoCode ?? invite?.code ?? null,
             state,
             stateFromIp,
           },
@@ -264,7 +273,8 @@ async function startCheckout({ request }: ActionFunctionArgs) {
 async function changeAmount(request: Request, fd: FormData, customer: { id: string; email: string; createdAt: Date }, amount: number) {
   const topupId = String(fd.get("topup") || "");
   const sessionId = String(fd.get("session") || "");
-  const promoRaw = String(fd.get("promo") || "").slice(0, 64);
+  let promoRaw = String(fd.get("promo") || "").slice(0, 64);
+  let invite: { code: string; bits: number } | null = null; // a friend's invite code from the Promo Code box (paid with the top-up)
   const restart = () => json({ restart: true });
   const config = siteStripeConfig();
   if (!config || topupProvider() !== "stripe" || !embeddedCheckout(config) || !topupId) return restart();
@@ -280,6 +290,12 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
   const open = await openTopupSession(stripe, sessionId, current.id).catch(() => null);
   if (!open || open.threeDS !== (await threeDSecureFor(db, customer, amount))) return restart();
   const pkg = topupPackage(amount)!;
+  try {
+    if (await inviteCodeAtCheckout(db, customer, promoRaw, pkg.baseBits)) { invite = { code: normalizeCode(promoRaw), bits: referralFriendAmount(pkg.baseBits) }; promoRaw = ""; }
+  } catch (e) {
+    if (e instanceof CheckoutCodeError) return json({ error: e.message, code: "promo" }, 400);
+    throw e;
+  }
   try {
     await quotePromo(db, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
   } catch (e) {
@@ -322,9 +338,9 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
         subtotalCents: updated.cents,
         taxCents: totals.taxCents,
         taxLabel: totals.taxCents ? `${STATE_NAMES[updated.billingState] ?? updated.billingState} Sales Tax` : null,
-        bits: updated.baseBits + updated.bonusBits,
+        bits: updated.baseBits + updated.bonusBits + (invite?.bits ?? 0),
         amount: updated.baseBits,
-        promo: updated.promoCode,
+        promo: updated.promoCode ?? invite?.code ?? null,
       },
     });
   } catch (e) {

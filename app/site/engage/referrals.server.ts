@@ -72,8 +72,9 @@ export async function referralCode(db: PrismaClient, customerId: string) {
   throw new Error("Could not create a referral code.");
 }
 
-/** A newly signed-up customer claims a friend's code (from the ?ref= link). Idempotent. */
-export async function claimReferral(db: PrismaClient, customer: { id: string; createdAt: Date }, rawCode: string, now = new Date()) {
+/** A newly signed-up customer claims a friend's code (from the ?ref= link). Idempotent. `dryRun` runs every check
+ *  without saving (checkout uses it to refuse a too-small first top-up before the code is attached). */
+export async function claimReferral(db: PrismaClient, customer: { id: string; createdAt: Date }, rawCode: string, now = new Date(), opts: { dryRun?: boolean } = {}) {
   if (!referralsOn()) throw new ReferralError("off", "Referrals aren't open yet.", 404);
   const code = String(rawCode || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{5,10}$/.test(code)) throw new ReferralError("invalid", "That invite code isn't valid.", 400);
@@ -86,12 +87,47 @@ export async function claimReferral(db: PrismaClient, customer: { id: string; cr
   if (await db.siteLedger.count({ where: { customerId: customer.id, kind: "TOPUP" } })) throw new ReferralError("too_late", "Invite links work before your first purchase only.");
   const referrer = await db.siteCustomer.findUnique({ where: { id: owner.customerId }, select: { closedAt: true, frozenAt: true } });
   if (!referrer || referrer.closedAt || referrer.frozenAt) throw new ReferralError("invalid", "That invite code isn't valid.", 400);
+  if (opts.dryRun) return { already: false, status: "PENDING", referrerId: owner.customerId };
   try {
     await db.siteReferral.create({ data: { referrerId: owner.customerId, refereeId: customer.id } });
   } catch (err) {
     if ((err as { code?: string }).code !== "P2002") throw err;
   }
-  return { already: false, status: "PENDING" };
+  return { already: false, status: "PENDING", referrerId: owner.customerId };
+}
+
+/**
+ * Dec 11 2026 (support case: a friend typed an invite code into the checkout Promo Code box and was told "That promo
+ * code isn't valid"; Trevor: "Let's do the fix"). Share text says "Use code XXXX", so the Promo Code box now takes
+ * invite codes too. Returns true when `raw` is an invite code that is now (or already) attached to this account, so
+ * the caller drops it from the promo check; false when it isn't an invite code (a real promo code wins on a clash);
+ * throws `CheckoutCodeError` with a clear reason otherwise. The friend's +20% extra is then paid with this top-up as
+ * usual (awardReferralFriend), only when it is the first top-up and $20 or more.
+ */
+export class CheckoutCodeError extends Error {}
+export async function inviteCodeAtCheckout(db: PrismaClient, customer: { id: string; createdAt: Date }, raw: unknown, baseBits: number, now = new Date()) {
+  const code = String(raw ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^[A-Z0-9]{5,10}$/.test(code) || !referralsOn()) return false;
+  if (await db.sitePromoCode.findUnique({ where: { code }, select: { code: true } })) return false;
+  const owner = await db.siteReferralCode.findUnique({ where: { code } });
+  if (!owner) return false;
+  const existing = await db.siteReferral.findUnique({ where: { refereeId: customer.id } });
+  if (existing) {
+    if (existing.referrerId === owner.customerId) return true;
+    throw new CheckoutCodeError("You've already used a friend's invite code on this account. Only one can be used.");
+  }
+  const min = REFERRAL_TERMS[CURRENT_TERMS].minTopupBits;
+  try {
+    await claimReferral(db, customer, code, now, { dryRun: true });
+    if (baseBits < min) throw new CheckoutCodeError(`That's a friend's invite code. Its +${REFERRAL_TERMS[CURRENT_TERMS].friendPct}% extra needs a first top-up of ${usd(min)} or more. Choose ${usd(min)} or more to use it.`);
+    await claimReferral(db, customer, code, now);
+  } catch (e) {
+    if (!(e instanceof ReferralError)) throw e;
+    if (e.code === "self") throw new CheckoutCodeError("That's your own invite code. Share it with friends who are new to Cardbit.");
+    if (e.code === "too_late") throw new CheckoutCodeError("That's a friend's invite code. Invite codes only work on a new account, within 7 days of signing up and before its first top-up.");
+    throw new CheckoutCodeError(e.message);
+  }
+  return true;
 }
 
 /** The customer's invite link and their referrals (friends shown only as counts). */
