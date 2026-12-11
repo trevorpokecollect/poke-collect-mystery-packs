@@ -2177,6 +2177,14 @@
   }
   function itemFor(a,id){return a==='open'?known(state.packs,id):a==='buy'?known(state.singles,id):known(state.binder,id);}
   let afterLogin=null;
+  /* SITE: home page buy buttons (Big Chases Open Pack, Shop Packs + featured box Buy pills) go to the pack page, or
+     Buy Cardbits for the difference when the balance is short; they never open a pack (Trevor, Dec 11 2026). */
+  function homeOpen(id){
+    const p=known(state?.packs,id);if(!p)return;
+    const need=Number(p.priceBits)-Number(account()?.bits||0);
+    if(account()&&need>0){if(window.CardbitSiteAuth?.buy)window.CardbitSiteAuth.buy(need,{need});else navigate('cardbits');return;}
+    navigate('packs/'+enc(p.id));
+  }
   function review(action,id,amount){
     if(!account()){afterLogin={action,id,amount};modal(loginForm('Sign In to Continue'));return;}
     /* SITE */ if (site() && action==='open' && window.CardbitMultiPack?.wants(id)) { window.CardbitMultiPack.review(context,id); return; }
@@ -2459,15 +2467,12 @@
         box.querySelectorAll('.cb-slab-pane').forEach(p=>{p.hidden=!p.classList.contains('is-'+view);});
         box.querySelectorAll('.cb-slab-tab').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
         const v=box.querySelector('video');if(v){if(view==='spin'){v.loop=true;try{v.playbackRate=1;}catch{}v.play()?.catch?.(()=>{});}else v.pause();}break;}
-      /* SITE: Big Chases Open Pack never opens on the spot (Trevor, Dec 11 2026: stop accidental openings). Enough
-         Cardbits (or signed out) goes to the pack page; short opens Buy Cardbits for the difference, nothing opens. */
-      /* SITE */ case 'chase-open':{const p=known(state?.packs,el.dataset.id);if(!p)break;const need=Number(p.priceBits)-Number(account()?.bits||0);
-        if(account()&&need>0&&window.CardbitSiteAuth?.buy){window.CardbitSiteAuth.buy(need,{need});break;}
-        if(account()&&need>0){navigate('cardbits');break;}
-        navigate('packs/'+enc(p.id));break;}
+      /* SITE: home page Open Pack / Buy buttons never open on the spot (Trevor, Dec 11 2026: stop accidental openings).
+         Enough Cardbits (or signed out) goes to the pack page; short opens Buy Cardbits for the difference, nothing opens. */
+      /* SITE */ case 'chase-open':homeOpen(el.dataset.id);break;
       /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
-      case 'review':review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;
+      case 'review':/* SITE: home Buy pills (Dec 11 2026) */if(site()&&el.dataset.action==='open'&&el.closest('.cb-home-stack')){homeOpen(el.dataset.id);break;}review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;
       case 'close':case 'cancel':closeDialog();pendingAction=null;afterLogin=null;break;
       case 'confirm':submitAction();break;
       case 'replay':navigate('openings/'+enc(el.dataset.id)+'/reveal');break;
