@@ -5,7 +5,7 @@ import { klaviyoConfig, METRICS, noteShortfall, resetKlaviyoAccountCheck, runKla
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const env = { KLAVIYO_PRIVATE_KEY: "pk_test", KLAVIYO_EMAIL_LIST_ID: "LIST1", SITE_ORIGIN: "https://cardbit.com" } as NodeJS.ProcessEnv;
+const env = { KLAVIYO_PRIVATE_KEY: "pk_test", KLAVIYO_EMAIL_LIST_ID: "LIST1", SITE_ORIGIN: "https://cardbit.com", KLAVIYO_RESTOCK_EVENTS: "on" } as NodeJS.ProcessEnv;
 
 type Call = { method: string; path: string; body: any };
 function fakeKlaviyo(org = "Cardbit", fail?: (c: Call) => number | null) {
@@ -229,6 +229,35 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     await db.siteOpening.deleteMany({ where: { packId: "kl-pack" } });
     await db.siteWallet.deleteMany({ where: { customerId: fan.id } });
     await db.sitePack.deleteMany({ where: { id: { in: ["kl-cheap", "kl-gone"] } } });
+  });
+
+  it("backlog: no restock events by default, stale triggers skipped, history still sent (Dec 11 2026)", async () => {
+    await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 3899, createdAt: new Date(Date.now() - 5 * 86400_000) } });
+    await db.siteRestock.create({ data: { packId: "kl-pack", status: "LIVE", version: 2, poolHash: "h2", liveAt: new Date() } });
+    const old = new Date(Date.now() - 30 * 3600_000);
+    const mk = (key: string, metric: string, time: Date) => db.siteKlaviyoEvent.create({ data: { dedupeKey: key, customerId: fan.id, metric, properties: {}, time } });
+    await mk("bk:started-old", METRICS.topupStarted, old);
+    await mk("bk:low-old", METRICS.lowBalance, old);
+    await mk("bk:restock-old", METRICS.restocked, old);
+    await mk("bk:topped-old", METRICS.toppedUp, old);
+    await mk("bk:opened-old", METRICS.opened, old);
+    await mk("bk:started-new", METRICS.topupStarted, new Date());
+    const offEnv = { ...env, KLAVIYO_RESTOCK_EVENTS: undefined } as NodeJS.ProcessEnv;
+    const k = fakeKlaviyo();
+    const r = await runKlaviyoSync({ db, env: offEnv, fetch: k.fetch });
+    expect(r).toMatchObject({ enabled: true, stale: 3 });
+    const sentKeys = k.calls.filter((c) => c.path === "/events").map((c) => c.body.data.attributes.unique_id).sort();
+    expect(sentKeys).toEqual(["bk:opened-old", "bk:started-new", "bk:topped-old"].concat(sentKeys.filter((x: string) => x.startsWith("opened:"))).sort());
+    expect(await db.siteKlaviyoEvent.count({ where: { metric: METRICS.restocked, dedupeKey: { startsWith: "restocked:" } } })).toBe(0);
+    expect(await db.siteKlaviyoEvent.count({ where: { status: "SKIPPED", error: { startsWith: "stale" } } })).toBe(3);
+  });
+
+  it("sends a large backlog in one pass", async () => {
+    await db.siteKlaviyoEvent.createMany({ data: Array.from({ length: 600 }, (_, i) => ({ dedupeKey: `bulk:${i}`, customerId: fan.id, metric: METRICS.opened, properties: {}, time: new Date() })) });
+    const k = fakeKlaviyo();
+    const r = await runKlaviyoSync({ db, env, fetch: k.fetch });
+    expect(r).toMatchObject({ sent: 600, failed: 0 });
+    expect(await db.siteKlaviyoEvent.count({ where: { status: "PENDING" } })).toBe(0);
   });
 
   it("records a Not Enough Cardbits event and retries Klaviyo outages", async () => {
