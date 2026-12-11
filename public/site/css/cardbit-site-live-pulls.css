@@ -266,3 +266,9 @@
   #cardbit-store .cbx-bht-item>.cbx-who :is(img,.cbx-who-av){width:18px;height:18px;font-size:.55rem}
   #cardbit-store .cbx-bht-item>.cbx-who .cbx-who-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+/* /packs on phones (Dec 11 2026): the counter gets its own row under "Shop Packs" + Compare Editions instead of overflowing. */
+@media (max-width:640px){
+  #cardbit-store .cb-pack-page-head:has(.cbx-count){flex-wrap:wrap;row-gap:8px}
+  #cardbit-store .cb-pack-page-head:has(.cbx-count) h1{white-space:nowrap}
+  #cardbit-store .cb-pack-page-head>.cbx-count{order:3;margin:0}
+}
