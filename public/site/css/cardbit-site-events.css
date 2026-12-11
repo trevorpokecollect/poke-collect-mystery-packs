@@ -110,14 +110,18 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 @media (prefers-reduced-motion:reduce) { .cbe-new, .cbe-new::after { animation:none !important; } .cbe-new::after { display:none; } }
 
 /* Grail Pack launch tile in the home promotions strip (Dec 11 2026). Pack art is tall, so its box is narrow; a NEW badge
-   from the same ChatGPT art sits on it. Phones keep three tiles: the Gift Cards tile steps aside while Grail is up. */
+   from the same ChatGPT art sits on it. On phones four tiles sit in two rows. */
 #cardbit-store .cbx-promo-grail { --cbx-tint:#b58cff33; --cbx-edge:#cdb4ff; }
 #cardbit-store .cbx-promo-grail .cbx-promo-art { width:34px; height:58px; margin:-6px 6px -6px 4px; }
 #cardbit-store .cbx-promo-grail .cbx-promo-art img { filter:drop-shadow(0 3px 8px #0009) drop-shadow(0 0 8px #b58cff80); animation:cbe-new-bob 2.6s ease-in-out infinite; }
 #cardbit-store .cbx-promo-grail .cbx-promo-art::after { content:''; position:absolute; right:-14px; top:-4px; width:38px; height:12px; background:url(/site/img/badges/new-v1.webp) center/contain no-repeat; filter:drop-shadow(0 1px 3px #0009); }
 @media (max-width:900px) { #cardbit-store .cbx-promo-grail .cbx-promo-art { width:28px; height:48px; margin:-5px 4px -5px 2px; } }
 @media (max-width:640px) {
-  #cardbit-store .cbx-promo-list:has(.cbx-promo-grail) .cbx-promo-gift { display:none; }
+  /* Four tiles on phones (Trevor, Dec 11 2026: "keep gift cards there"): two rows of two so none get squished. */
+  #cardbit-store .cbx-promo-list:has(> .cbx-promo:nth-child(4)) { flex-wrap:wrap; }
+  #cardbit-store .cbx-promo-list:has(> .cbx-promo:nth-child(4)) > .cbx-promo { flex:0 0 50%; }
+  #cardbit-store .cbx-promo-list:has(> .cbx-promo:nth-child(4)) > .cbx-promo:nth-child(odd) { border-left:0; }
+  #cardbit-store .cbx-promo-list:has(> .cbx-promo:nth-child(4)) > .cbx-promo:nth-child(n+3) { border-top:1px solid #1d3034; }
   #cardbit-store .cbx-promo-grail .cbx-promo-art { width:22px; height:38px; margin:-4px 3px -4px 2px; }
   #cardbit-store .cbx-promo-grail .cbx-promo-art::after { right:-12px; top:-5px; width:28px; height:9px; }
 }
