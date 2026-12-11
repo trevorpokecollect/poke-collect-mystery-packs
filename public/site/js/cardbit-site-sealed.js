@@ -94,21 +94,35 @@
     return out;
   }
 
+  // Speed (Trevor, Dec 11 2026 home speed pass): every card picture on a page is a "tall" TCGplayer image, and each one used
+  // to be downloaded again at 1000px through /api/card-image and pixel-scanned on the main thread just to learn it's a card
+  // (home: ~23 extra downloads, ~4 MB, plus long tasks). Now a 200px copy decides first (frame() only uses proportions, so
+  // the answer is the same); only real pack shots load the 1000px picture. "Not a pack" answers are remembered.
+  const small = src => src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/200x200/').replace(/_in_\d+x\d+\.jpg$/, '_in_200x200.jpg');
+  const NOPE_KEY = 'cbSealedNo';
+  const nope = (() => { try { return new Set(JSON.parse(localStorage.getItem(NOPE_KEY) || '[]')); } catch { return new Set(); } })();
+  const idOf = src => (String(src).match(/(\d{3,10})(?:_in_\d+x\d+)?\.jpg/) || [])[1] || '';
+  function remember(src) {
+    const id = idOf(src); if (!id || nope.has(id)) return;
+    nope.add(id);
+    try { localStorage.setItem(NOPE_KEY, JSON.stringify([...nope].slice(-600))); } catch { /* storage full or off */ }
+  }
+  const load = url => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
   function framedUrl(src, mode) {
     const key = (mode || 'card') + '|' + src;
-    if (!cache.has(key)) cache.set(key, new Promise(res => {
-      const im = new Image();
-      im.crossOrigin = 'anonymous'; im.decoding = 'async';
-      im.onload = () => {
-        try {
-          const c = frame(im, mode);
-          if (!c) return res('');
-          c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .95);
-        } catch { res(''); } // host without CORS
-      };
-      im.onerror = () => res('');
-      im.src = readable(src);
-    }));
+    if (!cache.has(key)) cache.set(key, (async () => {
+      try {
+        if (TCG.test(src)) {
+          if (nope.has(idOf(src))) return '';
+          const probe = await load('/api/card-image?u=' + encodeURIComponent(small(src)));
+          if (!probe || !frame(probe, mode)) { if (probe) remember(src); return ''; }
+        }
+        const im = await load(readable(src));
+        const c = im && frame(im, mode);
+        if (!c) return '';
+        return await new Promise(res => c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .95));
+      } catch { return ''; } // host without CORS
+    })());
     return cache.get(key);
   }
 
