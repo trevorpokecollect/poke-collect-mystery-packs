@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { DeskError, boxSummary, listStock, moveToSlot, movePool, removeCopies, setListing, setPrice } from "./stock-desk.server";
+import { DeskError, boxSummary, listStock, moveToSlot, movePool, removeCopies, setListing, setPrice, stockCounts } from "./stock-desk.server";
 import { publishRestock } from "./restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -24,6 +24,36 @@ describe.skipIf(!url)("stock desk", () => {
     await db.siteIntakeReceipt.deleteMany();
   });
   afterAll(() => db.$disconnect());
+
+  it("counts held copies per printing by where they are (List Cards search)", async () => {
+    const pika = { ...card("cnt:1", 7, "Pikachu"), tcgplayerId: 111 };
+    await receiveSiteIntake(db, pika);
+    await receiveSiteIntake(db, { ...card("cnt:2", 1, "Pikachu"), tcgplayerId: 111, condition: "Lightly Played" });
+    // A stamped twin: same set, number, finish and language, its own product id. Not the same card.
+    await receiveSiteIntake(db, { ...card("cnt:3", 2, "Pikachu Stamped"), tcgplayerId: 222 });
+    const ids = (await db.siteCopy.findMany({ where: { tcgplayerId: 111 }, orderBy: { id: "asc" }, select: { id: true } })).map((c) => c.id);
+    const set = (i: number, status: string, extra = {}) => db.siteCopy.update({ where: { id: ids[i] }, data: { status, ...extra } });
+    await set(0, "DRAFT");
+    await set(1, "POOLED");
+    await set(2, "POOLED");
+    await set(3, "VAULTED");
+    await set(4, "SHIP_LOCKED");
+    await set(5, "SHIPPED"); // gone to the customer: not stock
+    await set(6, "FOR_SALE", { demo: true }); // demo stock isn't real
+    // ids[7] stays Active (the Lightly Played copy: every condition counts)
+    const q = { game: "pokemon", setName: "Desk Set", number: "2/100", finish: "Normal", language: "English" };
+    const counts = await stockCounts(db, [
+      { key: "a", ...q, tcgplayerId: 111 },
+      { key: "b", ...q, tcgplayerId: 222 },
+      { key: "c", ...q, tcgplayerId: 333 },
+      { key: "bad" },
+    ]);
+    expect(counts.a).toEqual({ active: 1, draft: 1, pools: 2, vaults: 1, shipping: 1, giveaway: 0, total: 6 });
+    expect(counts.b).toMatchObject({ active: 2, total: 2 });
+    expect(counts.c).toMatchObject({ total: 0 });
+    expect(counts.bad).toBeUndefined();
+    expect(await stockCounts(db, "nope")).toEqual({});
+  });
 
   it("lists with totals and cursor, prices printings, moves pools", async () => {
     await receiveSiteIntake(db, card("desk:1", 3, "Oddish"));

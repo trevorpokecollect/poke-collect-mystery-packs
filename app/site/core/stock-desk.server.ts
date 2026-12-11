@@ -359,6 +359,50 @@ export async function savePack(db: PrismaClient, id: string, price: unknown, car
   return db.sitePack.update({ where: { id }, data: { priceBits, cardsPerPack: n, active } });
 }
 
+/**
+ * How many copies of each printing cardbit.com holds, by where they are (Trevor, Dec 11 2026: when staff search a card to
+ * list, show how many are Active, in Draft, in pools, in vaults and shipping, plus a total). Raw singles only, demo stock
+ * left out, every condition together. `cards` are Card Broker catalog printings, each with the caller's own `key`; a copy
+ * matches by its printing key (product id + set/number/finish/language), or the older key when it has no product id.
+ * Sold-and-shipped and removed copies aren't stock, so they are not counted. Read-only.
+ */
+export type StockCount = { active: number; draft: number; pools: number; vaults: number; shipping: number; giveaway: number; total: number };
+export async function stockCounts(db: PrismaClient, cards: unknown): Promise<Record<string, StockCount>> {
+  const list = (Array.isArray(cards) ? cards : []).slice(0, 60);
+  const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
+  const wanted = new Map<string, string[]>(); // copy printing key -> caller keys
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object") continue;
+    const c = raw as Record<string, unknown>;
+    const key = str(c.key, 100);
+    const r = { game: str(c.game), setName: str(c.setName), number: str(c.number), finish: str(c.finish), language: str(c.language) };
+    if (!key || !r.game || !r.setName || !r.finish || !r.language) continue;
+    const tcg = Number.isSafeInteger(c.tcgplayerId) && (c.tcgplayerId as number) > 0 ? (c.tcgplayerId as number) : null;
+    for (const pk of new Set([printingKey({ ...r, tcgplayerId: tcg }), legacyPrintingKey(r)])) wanted.set(pk, [...(wanted.get(pk) ?? []), key]);
+  }
+  const out: Record<string, StockCount> = {};
+  for (const keys of wanted.values()) for (const k of keys) out[k] ??= { active: 0, draft: 0, pools: 0, vaults: 0, shipping: 0, giveaway: 0, total: 0 };
+  if (!wanted.size) return out;
+  const rows = await db.siteCopy.groupBy({
+    by: ["printingKey", "status"],
+    where: { printingKey: { in: [...wanted.keys()] }, kind: "card", demo: false, status: { in: ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "PRIZE"] } },
+    _count: { _all: true },
+  });
+  const field: Record<string, keyof StockCount> = { DRAFT: "draft", FOR_SALE: "active", POOLED: "pools", VAULTED: "vaults", SHIP_LOCKED: "shipping", PRIZE: "giveaway" };
+  for (const g of rows) {
+    const f = field[g.status];
+    if (!f) continue;
+    // A copy with a product id always has the id in its key, so the older key only ever matches copies without one.
+    for (const k of wanted.get(g.printingKey) ?? []) {
+      const own = out[k];
+      if (!own) continue;
+      own[f] += g._count._all;
+      own.total += g._count._all;
+    }
+  }
+  return out;
+}
+
 export type StockQuery = { status?: string; q?: string; cursor?: string; limit?: number; slot?: number; kind?: string };
 
 export async function listStock(db: PrismaClient, query: StockQuery) {

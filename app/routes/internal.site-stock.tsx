@@ -29,6 +29,9 @@
 //      {intent:"slot", copyId, slot, pocket?} moves one copy to a chosen slot (10001+) and pocket
 //      {intent:"relink", copyId, product:{game,setName,number,finish,language,name,title,tcgplayerId,image}, priceBits?, buybackBits?}
 //      switches an unsold Draft/Active copy to the right TCGplayer product (same set/number/finish/language), logged
+//      {intent:"stock-counts", cards:[{key, game, setName, number, finish, language, tcgplayerId?}] (max 60)} → {counts:{[key]:
+//        {active, draft, pools, vaults, shipping, giveaway, total}}} raw singles held per printing, all conditions, no demo
+//        (Card Broker List Cards search, Trevor Dec 11 2026)
 //      {intent:"boxes"} cards and slots used per box, plus slabs per slab-shelf row (Card Broker box claiming)
 //      {intent:"unlimited-images", images:[{tcgplayerId, image}]} points Unlimited copies of those cards at Card Broker's
 //        stamp-free picture (Trevor, Nov 30 2026: Unlimited listings showed the 1st Edition stamp) → {updated}
@@ -41,7 +44,7 @@ import { priorityNewHours, prioritySets, savePrioritySets } from "../site/core/p
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
-import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, regradeSlabs, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages } from "../site/core/stock-desk.server";
+import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, regradeSlabs, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages, stockCounts } from "../site/core/stock-desk.server";
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
@@ -147,6 +150,8 @@ export async function action({ request }: ActionFunctionArgs) {
         return Response.json({ ok: true, ...(await removeCopies(db, actor, b.copyIds, b.reason)) });
       case "unlimited-images":
         return Response.json({ ok: true, ...(await setUnlimitedImages(db, b.images)) });
+      case "stock-counts":
+        return Response.json({ counts: await stockCounts(db, b.cards) }, { headers: { "Cache-Control": "no-store" } });
       case "boxes":
         return Response.json({ ok: true, boxes: await boxSummary(db), slabBoxes: await slabBoxSummary(db) }, { headers: { "Cache-Control": "no-store" } });
       case "slot":
