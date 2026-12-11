@@ -47,6 +47,11 @@ startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startWelcomeExpiryClock } from "./promos/welcome-expiry.server";
 startWelcomeExpiryClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
+// Early Buyback (Trevor, Dec 11 2026): one pass per SITE_EARLY_BUYBACK run id buys back free Welcome Pack cards under $4
+// at 100% from accounts that never paid and were inactive 3+ days, with a bell notice only. Unset or "off" = nothing.
+import { startEarlyBuyback } from "./promos/early-buyback.server";
+startEarlyBuyback(db);
+
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
 import { startFoundingBackfillClock } from "./waitlist/waitlist.server";
