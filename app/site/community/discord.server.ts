@@ -19,6 +19,7 @@ import { siteOrigin } from "../core/auth.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { adventDiscordConfigured, runAdventDiscord } from "./advent-discord.server";
 import { onceAcrossCopies } from "../core/lease.server";
+import { dropsDiscordConfigured, giveawayDiscordConfigured, runDropsDiscord, runGiveawayDiscord } from "./drops-discord.server";
 
 type Env = NodeJS.ProcessEnv;
 const API = "https://discord.com/api/v10";
@@ -413,7 +414,8 @@ export async function sendTestPost(fetcher: typeof fetch = fetch, env: Env = pro
 let roleTimer: NodeJS.Timeout | null = null;
 let feedTimer: NodeJS.Timeout | null = null;
 let adventTimer: NodeJS.Timeout | null = null;
-let roleRunning = false, feedRunning = false, adventRunning = false;
+let dropsTimer: NodeJS.Timeout | null = null;
+let roleRunning = false, feedRunning = false, adventRunning = false, dropsRunning = false;
 
 export function startDiscordClocks(db: PrismaClient) {
   if (process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production") return;
@@ -450,5 +452,21 @@ export function startDiscordClocks(db: PrismaClient) {
     };
     adventTimer = setInterval(tick, 5 * 60_000);
     adventTimer.unref();
+  }
+  // Daily Giveaway → #giveaways and new packs / Mythic restocks / events → #drops (Trevor, Dec 11 2026).
+  if (!dropsTimer && (giveawayDiscordConfigured() || dropsDiscordConfigured())) {
+    const tick = () => {
+      if (dropsRunning) return;
+      dropsRunning = true;
+      void onceAcrossCopies(db, "discord-drops", 90_000, async () => {
+        await runGiveawayDiscord(db).catch((e) => console.error("[site-discord] giveaway post failed", (e as Error).message));
+        await runDropsDiscord(db).catch((e) => console.error("[site-discord] drops post failed", (e as Error).message));
+      })
+        .catch((e) => console.error("[site-discord] drops clock failed", (e as Error).message))
+        .finally(() => (dropsRunning = false));
+    };
+    setTimeout(tick, 30_000).unref();
+    dropsTimer = setInterval(tick, 2 * 60_000);
+    dropsTimer.unref();
   }
 }
