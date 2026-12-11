@@ -487,11 +487,9 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{order:-2;padding:0 20px;font-size:15.5px}
 :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-again{order:-2}
 @media (max-width:600px){
-  .cbd-fit .cbd-actbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:row;width:100%;gap:6px}
-  .cbd-fit .cbd-actbar>.cbd-nudge{grid-column:1/-1}
-  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{min-height:38px;padding:0 8px;font-size:13px;border-radius:9px}
-  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{grid-column:1/-1;min-height:42px;font-size:15px}
-  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary~.cbd-btn.cbd-primary{grid-column:auto}
+  .cbd-fit .cbd-actbar{flex-wrap:wrap;width:100%;gap:6px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{flex:1 1 0;min-width:0;min-height:38px;padding:0 8px;font-size:13px;border-radius:9px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{flex:1 1 100%;min-height:42px;font-size:15px}
 }
 /* Booster on phones (Trevor, Dec 11 2026: "small images and you cannot read the sell back numbers"): 4+ cards stay big
    in one row that slides sideways, snapping per card, and the Sell amount gets a full readable line. */

@@ -1079,7 +1079,7 @@
         let hint = box.querySelector(':scope > .cbd-swipe-hint');
         if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' Cards'; pulls.after(hint); }
         else if (!swipe && hint) hint.remove();
-        const cap = n === 1 ? 300 : swipe ? 150 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
+        const cap = n === 1 ? 300 : swipe ? 186 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
         const gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
         // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
         // A sliding row starts at 112px so the picture and the Sell amount stay readable.
