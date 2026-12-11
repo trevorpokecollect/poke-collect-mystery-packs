@@ -1336,6 +1336,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbh .cbh-copy .cb-actions .cb-primary svg{width:14px;height:14px}
   #cardbit-store .cbh .cbh-controls{top:6px;bottom:auto;left:6px;right:auto;transform:scale(.72);transform-origin:0 0}
   #cardbit-store .cbh .cbh-hint{display:none}
+  #cardbit-store .cbh .cbh-prize-worth{display:none}
   /* How It Works keeps its 4 step buttons as the line */
   #cardbit-store .cbh .cbh-how .cbh-copy{display:none}
   #cardbit-store .cbh .cbh-how .cbh-how-steps{position:static;inset:auto;width:100%;margin:0;justify-content:space-between}

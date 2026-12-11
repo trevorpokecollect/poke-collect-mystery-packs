@@ -433,7 +433,7 @@
     reset(0);
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
-      if (slimOf(W, H)) return { m, slim: true, bx: W * .42, by: H * .5, ph: H * .6, ch: H * .7, lx: W * .78, lh: H * .74, floor: H * .96 };
+      if (slimOf(W, H)) return { m, slim: true, bx: W * .44, by: H * .55, ph: H * .54, ch: H * .62, lx: W * .79, lh: H * .74, floor: H * .96 };
       return m ? { m, bx: W * .77, by: H * .55, ph: H * .32, ch: H * .4, lx: W * .5, lh: H * .3, floor: H * .975 }
         : { m, bx: cL + cW * .66, by: H * .46, ph: H * .5, ch: H * .58, lx: cL + cW * .875, lh: H * .62, floor: H * .935 };
     }
@@ -687,9 +687,9 @@
     function lay(W, H, ctx) {
       const m = W < 560, cL = m ? 0 : ctx.colL, cW = m ? W : ctx.colR - ctx.colL;
       const sl = slimOf(W, H);
-      const x0 = sl ? W * .09 : m ? W * .1 : cL + cW * .47, x1 = sl ? W * .91 : m ? W * .9 : cL + cW * .955, y0 = sl ? H * .9 : m ? H * .93 : H * .9, y1 = sl ? H * .6 : m ? H * .74 : H * .58;
+      const x0 = sl ? W * .09 : m ? W * .1 : cL + cW * .47, x1 = sl ? W * .91 : m ? W * .9 : cL + cW * .955, y0 = sl ? H * .9 : m ? H * .93 : H * .9, y1 = sl ? H * .7 : m ? H * .74 : H * .58;
       const pads = LEVELS.map((_, i) => ({ x: mix(x0, x1, i / (N - 1)), y: mix(y0, y1, Math.pow(i / (N - 1), .9)) }));
-      if (sl) return { m, slim: true, pads, lh: H * .34, pw: W * .085, bo: H * .4, br: H * .065 };
+      if (sl) return { m, slim: true, pads, lh: H * .36, pw: W * .085, bo: H * .27, br: H * .058 };
       return { m, pads, lh: m ? H * .17 : H * .27, pw: m ? W * .1 : Math.min(W * .075, 100), bo: m ? H * .26 : H * .4, br: m ? H * .045 : H * .062 };
     }
     const colOf = (c, T, j = 0) => c === 'holo' ? `hsl(${(T * 120 + j * 60) % 360},90%,65%)` : c;
