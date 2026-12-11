@@ -549,9 +549,10 @@
     // Only touch the DOM when the words change: this runs from the page's MutationObserver too.
     const short = narrow.matches, words = lcText(short), label = lcText(false);
     document.querySelectorAll('#cardbit-store .cb-feed-heading .cbx-live').forEach(pill => {
-      const want = words ? 'Live · ' + words : 'Live';
+      // One counter per page (Trevor, Dec 11 2026): the big one beside Shop Packs carries the number, so this pill just says Live.
+      const want = 'Live';
       if (pill.textContent !== want) pill.textContent = want;
-      const aria = words ? 'Live: ' + label : '';
+      const aria = '';
       if ((pill.getAttribute('aria-label') || '') !== aria) aria ? pill.setAttribute('aria-label', aria) : pill.removeAttribute('aria-label');
     });
     document.querySelectorAll('#cardbit-store .cbr-pp-head').forEach(head => {
@@ -563,8 +564,8 @@
         head.querySelector('.cbr-pp-title')?.after(pill);
         if (!pill.isConnected) return;
       }
-      // Site-wide tally, so the pack page says so (it sits beside this pack's own Recent Hits).
-      const site = Number(lc.today).toLocaleString('en-US') + ' Opened Site-Wide Today';
+      // Same wording as every other counter (Trevor, Dec 11 2026: "should just say X packs opened today").
+      const site = label;
       if (pill.textContent !== site) pill.textContent = site;
       if (pill.getAttribute('aria-label') !== 'Live: ' + site) pill.setAttribute('aria-label', 'Live: ' + site);
     });
@@ -610,7 +611,8 @@
   }
   async function lcRead() {
     if (lcBusy || document.visibilityState !== 'visible') return;
-    if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cbr-pp-head')) return;
+    // /packs has no Live Pulls feed, only its Shop Packs heading (Trevor, Dec 11 2026: "add the live pack counter to the packs page").
+    if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cbr-pp-head, #cardbit-store .cb-pack-page-head')) return;
     lcBusy = true;
     lcAsked = true;
     try {
