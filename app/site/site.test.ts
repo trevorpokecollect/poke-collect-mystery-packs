@@ -90,6 +90,14 @@ describe("Cardbit site pages", () => {
     expect(readFileSync(new URL("../../public/site/css/cardbit-site.css", import.meta.url), "utf8")).toContain(".cb-fair-badge");
   });
 
+  it("shows the Aura Seeker spotlight note on the pack with the best odds for the set", () => {
+    const sf = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    const patch = JSON.parse(readFileSync(new URL("../../scripts/site/patches/set-spotlight.json", import.meta.url), "utf8"));
+    for (const [, to] of patch["cardbit-storefront.js"]) expect(sf).toContain(to);
+    expect(sf).toContain("const SPOTLIGHT_SET = 'Aura Seeker', SPOTLIGHT_MIN = 0.15;");
+    expect(readFileSync(new URL("../../public/site/assets/cardbit-polish.css", import.meta.url), "utf8")).toContain(".cb-spotlight");
+  });
+
   it("keeps the site patches in the vendored storefront", () => {
     const js = readFileSync("public/site/assets/cardbit-storefront.js", "utf8");
     expect(js).toContain("/* SITE */ const site =");
