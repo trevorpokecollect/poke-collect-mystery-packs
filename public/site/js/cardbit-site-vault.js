@@ -5,6 +5,7 @@
  * Selling goes through window.CardbitSellBack (server buyback rules, exact offer, confirmation,
  * reconfirm on a changed offer, one request reference per confirmation).
  * The theme's collector pages call results() from vaultCards() on the site only.
+ *   - Track Your Vault in Collectr: a CSV download for Collectr and other trackers (Dec 12 2026).
  */
 (() => {
   'use strict';
@@ -169,8 +170,51 @@
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
-    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) +
+      (openingId ? '' : exportPanel());
   }
+
+  // Export for Collectr (Trevor, Dec 12 2026): Collectr has no way for another site to add cards, so My Vault offers a
+  // TCGplayer-format CSV (GET /api/vault-export) the collector emails to Collectr's import address. Other trackers that
+  // take TCGplayer or Collectr CSVs read the same file. Counts come from /api/vault-export?summary=1 when opened.
+  let exportInfo = null, exportAsked = false, exportOpen = false;
+  function exportCount() {
+    const d = exportInfo;
+    if (!d) return 'Counting Your Cards…';
+    if (d.error) return 'Your Card Count Could Not Be Loaded. The Download Still Works.';
+    const left = [];
+    if (d.skipped?.slabs) left.push(d.skipped.slabs + (d.skipped.slabs === 1 ? ' Slab' : ' Slabs'));
+    if (d.skipped?.noId) left.push(d.skipped.noId + (d.skipped.noId === 1 ? ' Card' : ' Cards') + ' Without a TCGplayer Match');
+    return fmt(d.included) + (d.included === 1 ? ' Card' : ' Cards') + ' Ready to Export' + (left.length ? ' · Not Included: ' + left.join(', ') : '') + '.';
+  }
+  function loadExportCount() {
+    if (exportAsked) return;
+    exportAsked = true;
+    fetch('/api/vault-export?summary=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : { error: true })).catch(() => ({ error: true }))
+      .then(j => { exportInfo = j; document.querySelectorAll('[data-sv-export-count]').forEach(el => { el.textContent = exportCount(); }); });
+  }
+  function exportPanel() {
+    return '<details class="sv-export"' + (exportOpen ? ' open' : '') + ' data-sv-export>' +
+      '<summary><strong>Track Your Vault in Collectr</strong><span>Download Your Cards as a File Collectr Can Import</span></summary>' +
+      '<div class="sv-export-body">' +
+      '<p class="sv-export-count" data-sv-export-count role="status" aria-live="polite">' + dexEsc(exportCount()) + '</p>' +
+      '<ol class="sv-export-steps">' +
+      '<li>Download Your Vault File Below.</li>' +
+      '<li>Email It to <a href="mailto:import@getcollectr.com">import@getcollectr.com</a> From the Email on Your Collectr Account.</li>' +
+      '<li>Collectr Adds the Cards to Your Portfolio, Usually in 2 to 3 Business Days.</li>' +
+      '</ol>' +
+      '<a class="cb-primary sv-btn sv-export-get" href="/api/vault-export" download>Download Vault File (CSV)</a>' +
+      '<p class="sv-export-note">The File Lists Each Card\'s TCGplayer Product, Printing, Condition and Language. Graded Slabs Aren\'t Included. ' +
+      'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. Export Again Any Time After New Pulls.</p>' +
+      '</div></details>';
+  }
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!(d instanceof HTMLElement) || !d.matches('[data-sv-export]')) return;
+    exportOpen = d.open;
+    if (d.open) loadExportCount();
+  }, true);
 
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
   // Data: GET /api/missions?summary=1 (fetched once per page view). Our own art only, never official Pokémon imagery.
