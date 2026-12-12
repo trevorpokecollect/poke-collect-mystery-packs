@@ -26,7 +26,9 @@
   const icon = id => '<img class="cb-ic cb-ic-' + id + '" src="/site/img/nav/sm/' + id + '.webp?v=' + ICON_V + '" alt="" width="24" height="24" decoding="async">';
   // Rewards orb glyph (Dec 4 2026: a clean gift on apricot instead of the busy Latch art).
   const ORB_GIFT = '<svg class="cb-orb-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5M12 9c-1.6-3.4-6-4.4-6-1.6C6 9 9.2 9 12 9zm0 0c1.6-3.4 6-4.4 6-1.6C18 9 14.8 9 12 9z"/></svg>';
-  const ME = '<svg class="cb-ic cb-ic-me" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
+  // Account tab icon (Trevor, Dec 12 2026: "draw these in code but better"): neon line art like the BitBots,
+  // tinted glass fill + glow (CSS), instead of the plain outline person.
+  const ME = '<svg class="cb-ic cb-ic-me cb-neon" width="27" height="27" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="8.6" r="3.6" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1"/><path d="M4.8 20.2c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6z" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1"/></svg>';
   // Phone tabs (Trevor, Dec 3 2026): Packs, Pokédex, Card Shop, Account, then the player's icon at the bottom right.
   // Chase moved to My Account (and out of the desktop header) the same day.
   // Dec 4 2026 "One Clean Bar": Rewards became a big raised orb in the middle of the bar (it merges the player tab
@@ -230,7 +232,6 @@
   const I_CHAT = '<path d="M4 5h16v11H9l-5 4z"/>';
   const I_FRIENDS = '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>';
   const I_HELP = '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>';
-  const I_GIFT = '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/>';
   let friendsN = 0, friendsAsked = false;
   function askFriends() {
     if (friendsAsked || !document.querySelector('.cbb-me')) return;
@@ -246,10 +247,57 @@
   }
   let social = null, level = '', rewardsReady = 0;
   const menus = {};
-  const SVG_ROW = (k, icon, label, sub, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-item="' + k + '">' + SVG(icon) +
+  // icon: SVG path data (plain line icon), { svg } (full neon SVG) or { bot: true } (the player's own BitBot).
+  const SVG_ROW = (k, icon, label, sub, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-item="' + k + '">' +
+    (icon && icon.svg ? icon.svg : icon && icon.bot ? myBot() : SVG(icon)) +
     '<span class="cb-mi-t"><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + (extra || '') + (href ? '</a>' : '</button>');
-  const I_STAR = '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>';
-  const I_USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/>';
+  // Rewards menu icons (Trevor, Dec 12 2026: "draw these in code but better"): neon line art in the BitBots' style,
+  // apricot + Latch cyan, tinted glass fill, glow from CSS (.cb-neon). My BitBots shows a real BitBot.
+  const I_STAR = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M11.2 3.8l2.3 4.6 5.1.75-3.7 3.6.88 5.1-4.58-2.4-4.58 2.4.88-5.1-3.7-3.6 5.1-.75z" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M19.6 2.6l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45-1.45-.55 1.45-.55z" fill="#00E6E1" stroke="#00E6E1" stroke-width=".9"/><circle cx="19.8" cy="18.6" r=".95" fill="#00E6E1" stroke="none"/></svg>' };
+  const I_GIFT_N = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4.6" y="11.2" width="14.8" height="9.3" rx="1.6" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><rect x="3.3" y="7.8" width="17.4" height="3.6" rx="1.2" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M12 7.8v12.7" stroke="#00E6E1"/><path d="M12 7.6c-1-2.7-4.7-3.7-5-1.5-.2 1.7 2.7 1.7 5 1.5zM12 7.6c1-2.7 4.7-3.7 5-1.5.2 1.7-2.7 1.7-5 1.5z" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/></svg>' };
+  const I_MEDAL = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8.6 14.4l-2 6.4 2.7-.9 1.6 2 1.1-4.6M15.4 14.4l2 6.4-2.7-.9-1.6 2-1.1-4.6" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/><circle cx="12" cy="9.4" r="6.5" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M9.3 10.6L12 7.9l2.7 2.7" stroke="#FFB65C" stroke-width="2"/></svg>' };
+  const I_BOT = { bot: true };
+  // My BitBots row (Trevor, Dec 12 2026: "an actual bitbot", then "get rid of the circle around the bitbot and make it
+  // bigger"): the player's equipped BitBot (header Rewards badge picture), else Latch, drawn inline from its idle SVG
+  // with the round backdrop, grid and floor shadow taken out and the view cropped to the bot. An idle pick keeps its
+  // animation; a still pick (or Latch fallback) stays still.
+  const botCache = {};
+  function botSource() {
+    const img = document.querySelector('#cardbit-store .cbr-nav img.cbr-mini');
+    const src = (img && img.getAttribute('src')) || '';
+    let m = src.match(/\/site\/img\/idles\/([\w-]+)\.svg/);
+    if (m) return { url: '/site/img/idles/' + m[1] + '.svg', still: false };
+    m = src.match(/\/cardbit-icon-([\w-]+)\.(?:svg|webp)/);
+    return { url: '/site/img/idles/' + (m ? m[1] : 'latch') + '-aura.svg', still: true };
+  }
+  function myBot() {
+    const b = botSource(), c = botCache[b.url];
+    return '<span class="cb-mi-bot' + (b.still ? ' is-still' : '') + '" data-bot="' + b.url + '" aria-hidden="true">' + (c && c.svg ? c.svg : '') + '</span>';
+  }
+  function hydrateBot(menu) {
+    const box = menu && menu.querySelector('.cb-mi-bot[data-bot]');
+    if (!box || box.firstChild) return;
+    const url = box.getAttribute('data-bot'), c = botCache[url] || (botCache[url] = {});
+    if (!c.req) c.req = fetch(url, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : '')).catch(() => '');
+    c.req.then(text => {
+      if (!text || !box.isConnected) return;
+      if (!c.svg) {
+        const bare = text
+          .replace(/<rect width="256" height="256" fill="url\(#(?:bg|grid)-[\w-]+\)"\/>/g, '')
+          .replace(/<ellipse cx="128" cy="226" rx="60" ry="9" fill="#000" opacity="\.3"\/>/, '')
+          .replace(/ width="256" height="256"/, ' width="30" height="30"')
+          .replace(/ role="img"/, '').replace(/ aria-label="[^"]*"/, '');
+        box.innerHTML = bare;
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        try {
+          const bb = svg.getBBox(), side = Math.max(bb.width, bb.height) * 1.04;
+          if (side > 20) svg.setAttribute('viewBox', [bb.x + bb.width / 2 - side / 2, bb.y + bb.height / 2 - side / 2, side, side].map(n => Math.round(n)).join(' '));
+        } catch (e) { /* not laid out yet: keep the full view */ }
+        c.svg = box.innerHTML;
+      } else box.innerHTML = c.svg;
+    });
+  }
   function menuEl(name) {
     if (menus[name] && menus[name].isConnected) return menus[name];
     const m = document.createElement('div');
@@ -328,9 +376,10 @@
       const launch = document.querySelector('.cb-launch .cb-launch-btn'), gw = giveawayButton();
       m.innerHTML =
         SVG_ROW('daily', I_STAR, 'Daily Rewards', rewardsReady ? 'Ready to Claim' : 'Check In & Spin', rewardsReady ? pill(rewardsReady, true) : '', launch ? '' : '/rewards') +
-        SVG_ROW('giveaway', I_GIFT, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
-        SVG_ROW('profile', I_USER, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
-        SVG_ROW('bitbots', I_USER, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
+        SVG_ROW('giveaway', I_GIFT_N, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
+        SVG_ROW('profile', I_MEDAL, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
+        SVG_ROW('bitbots', I_BOT, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
+      requestAnimationFrame(() => hydrateBot(m));
     }
   }
   function toggleMenu(name) {
