@@ -53,7 +53,7 @@
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbrp-art img{animation:none}}
 /* Opening player: "Opened by …" under the Rip Replay kicker. */
-.cbd .cbd-replay-by{text-transform:none}
+.cbd .cbd-replay-by{font:600 13px/1.3 var(--cb-sans,'Cardbit Atkinson',system-ui,sans-serif);letter-spacing:0;text-transform:none;color:var(--cbd-muted,#8fa9ae)}
 /* Share This Pull dialog: replay row. */
 .cb-share-replay{margin:10px 0 0;padding:10px 12px;border:1px solid var(--cb-border,#344145);border-radius:12px;background:#0f1619}
 .cb-share-replay p{margin:0 0 8px;font-size:.88rem;color:var(--cb-muted,#b6c4c5)}
