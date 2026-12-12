@@ -159,12 +159,12 @@
     const pickedTotal = [...selected].reduce((s, id) => s + (offer({ id }).amount || 0), 0);
     const allTotal = sellableAll.reduce((s, c) => s + offer(c).amount, 0);
     const pageAllPicked = sellablePage.length > 0 && sellablePage.every(c => selected.has(String(c.id)));
-    // Export to Collectr (Dec 12 2026, Trevor couldn't find the panel under the grid): a button on the count row opens it
-    // right here, on phones and desktop.
-    const exportBtn = openingId ? '' : '<button type="button" class="cb-secondary sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
-      (exportOpen ? 'Hide Collectr Export' : 'Export to Collectr') + '</button>';
-    const head = '<div class="sv-head"><p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>' + exportBtn + '</div>' +
-      (!openingId && exportOpen ? exportPanel() : '');
+    // Export to Collectr (Dec 12 2026): Trevor missed the old closed bar, then asked for it at the bottom. A visible row
+    // under the cards (above Vault Portfolio) with an Export to Collectr button that opens the panel in place.
+    const exportRow = openingId ? '' : '<div class="sv-export-row"><span><strong>Track Your Vault in Collectr</strong><small>Get Your Cards as a File Collectr Can Import</small></span>' +
+      '<button type="button" class="' + (exportOpen ? 'cb-secondary' : 'cb-primary') + ' sv-btn sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
+      (exportOpen ? 'Hide' : 'Export to Collectr') + '</button></div>' + (exportOpen ? exportPanel() : '');
+    const head = '<p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>';
     const sellBar = seller && sellableAll.length ? '<div class="sv-sellbar">' +
       '<label class="sv-pageall"><input type="checkbox" data-sv-pageall' + (pageAllPicked ? ' checked' : '') + '> Select This Page</label>' +
       '<span class="sv-picked">' + (selected.size ? selected.size + ' Selected · ' + fmt(pickedTotal) + ' Cardbits' : 'Tick Cards to Sell Them Together') + '</span>' +
@@ -199,7 +199,7 @@
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
     setTimeout(() => askBinders(shown.filter(c => c.status === 'held').map(c => String(c.id))), 0);
-    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages);
+    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) + exportRow;
   }
 
   // Export for Collectr (Trevor, Dec 12 2026): Collectr has no way for another site to add cards, so My Vault offers a
@@ -238,9 +238,8 @@
     const e = dexEsc;
     loadExportCount();
     return '<section class="sv-export" id="sv-export" aria-labelledby="sv-export-h">' +
-      '<div class="sv-export-top"><strong id="sv-export-h" tabindex="-1">Track Your Vault in Collectr</strong><span>Get Your Cards as a File Collectr Can Import</span></div>' +
       '<div class="sv-export-body">' +
-      '<p class="sv-export-count" data-sv-export-count role="status" aria-live="polite">' + e(exportCount()) + '</p>' +
+      '<p class="sv-export-count" id="sv-export-h" tabindex="-1" data-sv-export-count role="status" aria-live="polite">' + e(exportCount()) + '</p>' +
       '<ol class="sv-export-steps">' +
       '<li>Tap Email Me My Vault File. It Goes to the Email on Your Cardbit Account.</li>' +
       '<li>Forward That Email to <a href="mailto:import@getcollectr.com">import@getcollectr.com</a> From the Email on Your Collectr Account.</li>' +
