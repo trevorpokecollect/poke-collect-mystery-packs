@@ -143,7 +143,7 @@
         strip.setAttribute('aria-label', 'Grail Escape: ' + d.card.name + ' is in this pack');
         strip.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-strip-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
           '<span class="cbdr-strip-t"><span class="cbdr-strip-k"><span class="cbdr-dot" aria-hidden="true"></span>Grail Escape</span>' +
-          '<span class="cbdr-strip-n">' + esc(d.card.name) + '</span>' + val(d.card, 'cbdr-strip-v') + '</span>' +
+          '<span class="cbdr-strip-n">' + esc(d.card.name) + '</span></span>' + val(d.card, 'cbdr-strip-v') +
           '<b data-cbdr-clock></b>';
         t.append(strip);
       }

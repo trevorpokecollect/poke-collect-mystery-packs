@@ -120,7 +120,7 @@
 .cbdr-strip { display:none; }
 @media (max-width:600px) {
   #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-tag, #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peek { display:none; }
-  #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip { display:flex; grid-column:2; grid-row:3; align-items:center; gap:8px; margin:0 12px 12px; padding:7px 8px; border-radius:12px; text-decoration:none; color:#f6faf9;
+  #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip { display:flex; grid-column:1 / -1; grid-row:3; align-items:center; gap:8px; margin:0 12px 12px; padding:7px 8px; border-radius:12px; text-decoration:none; color:#f6faf9;
     background:radial-gradient(120% 160% at 0% 0%, rgba(0,230,225,.22), rgba(0,230,225,.05) 60%, transparent 80%), #0c1a1d; border:1.5px solid #00e6e1; box-shadow:0 0 18px rgba(0,230,225,.3); }
   .cbdr-strip-card { flex:none; position:relative; width:28px; aspect-ratio:287/400; border-radius:4px; overflow:hidden; box-shadow:0 0 0 1.5px rgba(160,255,252,.9), 0 0 12px rgba(0,230,225,.6); }
   #cardbit-store .cbdr-strip-card img { position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; transform:none; filter:none; margin:0; }
@@ -215,3 +215,10 @@
 @media (max-width:760px) { #cardbit-store .cbdr-oddrow .cbdr-oddrow-v { display:inline-flex; flex:none; align-items:center; gap:3px; font:800 .78rem/1 'Cardbit Outfit',system-ui,sans-serif; color:#7ff7f2; font-variant-numeric:tabular-nums; } }
 @media (max-width:600px) { #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peekval { display:none; } }
 @media (prefers-reduced-motion:reduce) { .cbdr-stage.end .cbdr-cardval { opacity:1; } }
+/* Phone row (Trevor, Dec 11 2026: no empty space): the strip runs the full width under the art and chases, one compact row,
+   and the art's Limited badge sits above it instead of on it. */
+@media (max-width:600px) {
+  #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip { box-sizing:border-box; height:56px; padding:6px 8px; gap:9px; }
+  #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip .cbdr-strip-v { flex:none; font-size:.95rem; color:#fff; }
+  #cardbit-store .cb-pack-tile.cbdr-tile .cbe-limited-inrow { bottom:77px !important; }
+}
