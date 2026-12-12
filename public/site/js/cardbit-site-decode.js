@@ -981,7 +981,8 @@
       if (seqMore) { const all = document.createElement('button'); all.type = 'button'; all.className = 'cbd-btn cbd-skipall'; all.textContent = 'Skip All'; all.setAttribute('aria-label', 'Skip the Rest and See All ' + Number(seq.total) + ' Packs'); on(all, 'click', () => seq.onSkipAll()); acts.insertBefore(all, primary.nextSibling); }
       // Open Another goes through the site's normal purchase confirmation. It doesn't change this opening: its cards were
       // already stored, and Watch Again only replays them. No demo button here (Trevor, Dec 11 2026: "Demo opening should
-      // only exist on the pack page"); after a demo, "Open a Real Pack" leads with its price.
+      // only exist on the pack page"); after a demo, "Open a Real Pack" leads with its price and goes to the pack page
+      // (storefront nextOpening), never buying on one tap.
       const extra = [];
       let paidBtn = null;
       if (options.onOpenAnother) {
@@ -989,7 +990,7 @@
         const price = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
         const label = sample ? 'Open a Real Pack' : 'Open Another';
         b.innerHTML = label + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
-        b.setAttribute('aria-label', (sample ? 'Open a Real ' : 'Open Another ') + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
+        b.setAttribute('aria-label', (sample ? 'Go to the Pack Page to Open a Real ' : 'Open Another ') + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
         on(b, 'click', () => options.onOpenAnother()); paidBtn = b;
       }
       // Out of Cardbits after a real opening (Trevor, Dec 5 2026): most new collectors open one pack with their free

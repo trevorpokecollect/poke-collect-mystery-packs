@@ -264,6 +264,21 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     expect(JSON.stringify(ev.body.data.attributes.properties)).not.toMatch(/retail/i);
   });
 
+  it("Opened Pack leaves out the best pull for a saved (unrevealed) or reversed opening, and falls back to the TCGplayer image (Dec 11 2026 fix)", async () => {
+    const sealed = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 0, sealed: true } });
+    const reversed = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 0, reversedAt: new Date() } });
+    const shown = await db.siteOpening.create({ data: { customerId: fan.id, packId: "kl-pack", priceBits: 0 } });
+    const base = { game: "Pokemon", number: "1", finish: "Holo", language: "English", condition: "NM", status: "VAULTED" as const, pulledTier: "Epic", setName: "Obsidian Flames" };
+    for (const [i, o] of [sealed, reversed, shown].entries())
+      await db.siteCopy.create({ data: { ...base, openingId: o.id, receiptKey: "kl-test:h" + i, printingKey: "pk-h" + i, title: "Mew ex " + i, name: "Mew ex", lookKey: "h" + i, faceKey: "h" + i, image: null, tcgplayerId: 500100 + i } });
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k.fetch });
+    const props = (id: string) => k.calls.find((c) => c.path === "/events" && c.body.data.attributes.unique_id === `opened:${id}`)!.body.data.attributes.properties;
+    expect(props(sealed.id).pulled_card_name).toBeUndefined();
+    expect(props(reversed.id).pulled_card_name).toBeUndefined();
+    expect(props(shown.id)).toMatchObject({ pulled_card_name: "Mew ex 2", pulled_card_image: "https://product-images.tcgplayer.com/fit-in/1000x1000/500102.jpg" });
+  });
+
   it("sends a large backlog in one pass", async () => {
     await db.siteKlaviyoEvent.createMany({ data: Array.from({ length: 600 }, (_, i) => ({ dedupeKey: `bulk:${i}`, customerId: fan.id, metric: METRICS.opened, properties: {}, time: new Date() })) });
     const k = fakeKlaviyo();

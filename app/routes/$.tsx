@@ -10,6 +10,8 @@ import { shareFor } from "../site/share.server";
 import { isPublicPath } from "../site/seo.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { linksResponse } from "../site/waitlist/links.server";
+import { endedPackTitle } from "../site/ended-pack.server";
+import db from "../db.server";
 
 // First path segment -> page title before the client app takes over.
 const PAGES: Record<string, string> = {
@@ -49,6 +51,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const title = PAGES[base];
   if (!title) return htmlResponse(storefrontShell({ title: "Page Not Found · cardbit", data: { "data-not-found": "1" } }), 404);
   void request;
+  // A pack that ended (Dec 11 2026): the page says so instead of "Page Unavailable"; it is no longer for sale, so not indexed.
+  const parts = path.split("/");
+  const ended = base === "packs" && parts[1] && parts[1] !== "compare" ? await endedPackTitle(db, parts[1]).catch(() => null) : null;
+  if (ended) return htmlResponse(storefrontShell({ title: `${ended} · cardbit`, data: { "data-pack-ended": ended, "data-pack-ended-id": parts[1] } }));
   return htmlResponse(storefrontShell({ title: `${title} · cardbit`, share: shareFor(path, `${title} · cardbit`), indexPath: isPublicPath(path) ? "/" + path : undefined }));
 };
 

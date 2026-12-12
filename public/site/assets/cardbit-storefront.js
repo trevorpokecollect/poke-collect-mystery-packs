@@ -1147,15 +1147,18 @@
       if (!view || (e.pointerType === 'mouse' && e.button !== 0) || still()) return;
       const track = view.querySelector('.cbcr-track');
       if (!track) return;
+      /* A touch during the glide or the hold stops them; remember that the CSS roll was off so a tap or an up/down
+         scroll restarts it from here instead of leaving the bar frozen (Dec 11 2026 fix). */
+      const frozen = track.style.animationName === 'none'; // style.animation reads back expanded, never 'none'
       clearTimeout(track._cbcrHold); cancelAnimationFrame(track._cbcrGlide || 0);
-      drag = {view, track, id:e.pointerId, x0:e.clientX, y0:e.clientY, start:offsetOf(track), off:null, moved:false, last:e.clientX, t:e.timeStamp, v:0};
+      drag = {view, track, id:e.pointerId, x0:e.clientX, y0:e.clientY, start:offsetOf(track), off:null, moved:false, frozen, last:e.clientX, t:e.timeStamp, v:0};
     }, {signal});
     root.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
       if (!drag.moved) {
         if (Math.abs(dx) < 8) return;
-        if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+        if (Math.abs(dy) > Math.abs(dx)) { const d = drag; drag = null; if (d.frozen) resume(d.track, d.start); return; }
         drag.moved = true;
         try { drag.view.setPointerCapture(e.pointerId); } catch {}
         drag.track.style.animation = 'none';
@@ -1177,7 +1180,7 @@
     const end = e => {
       if (!drag || e.pointerId !== drag.id) return;
       const d = drag; drag = null;
-      if (!d.moved) return;
+      if (!d.moved) { if (d.frozen && d.track.isConnected) resume(d.track, d.start); return; }
       swipedAt = performance.now();
       const track = d.track, h = half(track);
       let off = d.off ?? d.start, v = -d.v * 1000, prev = performance.now();
@@ -1194,6 +1197,7 @@
     };
     root.addEventListener('pointerup', end, {signal});
     root.addEventListener('pointercancel', end, {signal});
+    root.addEventListener('lostpointercapture', e => { if (drag && e.pointerId === drag.id) end({type:'pointercancel', pointerId:e.pointerId}); }, {capture:true, signal});
     root.addEventListener('click', e => {
       if (performance.now() - swipedAt < 400 && e.target.closest?.('[data-cbcr] .cbcr-view')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, {capture:true, signal});
@@ -2317,7 +2321,11 @@
         body=pack?fixturePoolPage(pack,sub==='walkthrough',parts[sub==='walkthrough' ? 4 : 3]):missing();
         title=pack?packTitle(pack)+' Card Pool':'Unavailable Pool';
       }
-      else if(base==='packs'&&id){const p=appSeriesEnabled({id})&&sub!=='walkthrough'?{id}:known(state?.packs,id);body=p?packDetail(p,sub==='walkthrough'):missing();title=p?packTitle(p)+' pack':'Unavailable Pack';}
+      else if(base==='packs'&&id){const p=appSeriesEnabled({id})&&sub!=='walkthrough'?{id}:known(state?.packs,id);
+        /* SITE: a pack that was sold and has ended (server sets data-pack-ended, Dec 11 2026) says so, with Shop Packs. */
+        const ended=!p&&root.dataset.packEnded&&root.dataset.packEndedId===id?root.dataset.packEnded:'';
+        body=p?packDetail(p,sub==='walkthrough'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
+        title=p?packTitle(p)+' pack':ended?'This Pack Has Ended':'Unavailable Pack';}
       else if(base==='demo'&&appSeriesEnabled({id})){
         body='<section class="cb-wrap cb-page" data-series-pool>'+bread('packs/'+id,packTitle({id}))+'<h1>'+esc(packTitle({id}))+' Opening</h1><p class="cb-sub" data-series-source role="status">Loading This Product’s Card Pool…</p><div data-series-opening></div></section>';
         title='Open a '+packTitle({id})+' pack';
@@ -2380,7 +2388,7 @@
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
           onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
-          /* SITE */ ...(site()?nextOpening(p):{})});
+          /* SITE */ ...(site()?nextOpening(p,sample):{})});
         destroyOpening=()=>active?.destroy?.();
         /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
@@ -2388,10 +2396,12 @@
   }
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
   // anything is spent); hidden once the edition sells out. Demo Openings start only from the pack page (Dec 11 2026).
-  function nextOpening(p){
+  // After a Demo Opening, "Open a Real Pack" never buys on one tap (Dec 11 2026 fix): like the home buttons it goes to
+  // the pack page (or Buy Cardbits when short), where Buy shows the price first.
+  function nextOpening(p,sample){
     const live=known(state?.packs,p?.id);
     if(!live||!(Number(live.remaining)>0))return {};
-    return {onOpenAnother:()=>review('open',live.id),openAnotherBits:live.priceBits};
+    return {onOpenAnother:()=>sample?homeOpen(live.id):review('open',live.id),openAnotherBits:live.priceBits};
   }
   // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back
   // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.

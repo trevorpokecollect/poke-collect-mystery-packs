@@ -184,6 +184,19 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(used).toEqual([r2.shipment.id]);
   });
 
+  it("a Daily Giveaway prize ships free even with a never-paid account's Welcome Pack card in the box (Official Rules B4, Dec 11 2026 fix)", async () => {
+    await db.siteCopy.update({ where: { id: "c3" }, data: { acquiredVia: "giveaway" } });
+    const asked: string[][] = [];
+    const wDeps: ShippingDeps = { ...deps, welcomeFee: async (_c, ids) => { asked.push(ids); return ids.filter((id) => id === "c5" || id === "c6"); } };
+    const r = await createShipment(wDeps, base({ idempotencyKey: "prize-welcome", copyIds: ["c3", "c5"] }));
+    expect(r.shipment).toMatchObject({ feeKind: "FREE", feeBits: 0 });
+    expect(balances.get("u1")).toBe(1000);
+    // A prize alone never asks for the Welcome fee; without the prize the Welcome card still pays.
+    const r2 = await createShipment(wDeps, base({ idempotencyKey: "welcome-only", copyIds: ["c6"] }));
+    expect(r2.shipment).toMatchObject({ feeKind: "CARDBITS", feeBits: 600 });
+    expect(asked).toEqual([["c6"]]);
+  });
+
   it("Pack Pass: monthly free shipments (Pro 1, Ultimate 2) and the claim is recorded", async () => {
     let perk: "monthly" | null = "monthly";
     const claimed: string[] = [];

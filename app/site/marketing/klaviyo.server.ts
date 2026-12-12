@@ -7,6 +7,7 @@
 // account name is checked before anything is sent, so a Poke-Collect key can never receive Cardbit data.
 // Only customers who currently have marketing consent get events. Transactional email stays on Resend.
 
+import { cardImage } from "../core/card-image";
 import { createHash } from "node:crypto";
 import { isTestPhone } from "../core/test-accounts.server";
 import { Prisma, type PrismaClient, type SiteCustomer, type SiteMarketing } from "@prisma/client";
@@ -443,7 +444,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
     events.push({ dedupeKey: `pass-started:${s.id}`, customerId: s.customerId, metric: METRICS.passStarted, properties: { tier: s.tier, pass_url: `${cfg.origin}/pass` }, time: s.createdAt });
 
   // Pack openings (paid only).
-  const openings = await db.siteOpening.findMany({ where: { createdAt: { gte: since }, demo: false }, select: { id: true, customerId: true, packId: true, priceBits: true, createdAt: true } });
+  const openings = await db.siteOpening.findMany({ where: { createdAt: { gte: since }, demo: false }, select: { id: true, customerId: true, packId: true, priceBits: true, createdAt: true, sealed: true, revealedAt: true, reversedAt: true } });
   const packIds = new Set(openings.map((o) => o.packId));
 
   // Manual restocks going live (hourly automatic buyback restocks are skipped so nobody gets an email every hour).
@@ -460,7 +461,7 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   // Each opening carries its best pull (name + picture, never a value) so emails can show "the card you pulled"
   // (free Welcome Pack follow-up, Dec 11 2026). welcome = the free Welcome Pack (0 Cardbits).
   const pulled = openings.length
-    ? await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false }, select: { openingId: true, pulledTier: true, retailBits: true, title: true, name: true, setName: true, image: true } })
+    ? await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false }, select: { openingId: true, pulledTier: true, retailBits: true, title: true, name: true, setName: true, image: true, tcgplayerId: true } })
     : [];
   const rank = (t: string | null) => { const i = PULL_TIERS.indexOf(t ?? ""); return i < 0 ? PULL_TIERS.length : i; };
   const bestPull = new Map<string, (typeof pulled)[number]>();
@@ -470,8 +471,9 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
   }
   for (const o of openings) {
     const p = packs.get(o.packId);
-    const top = bestPull.get(o.id);
-    const pull = top ? { pulled_card_name: top.title || top.name, pulled_card_set: top.setName, pulled_card_image: top.image, pulled_card_tier: top.pulledTier } : {};
+    // Never name a card the collector hasn't seen yet (a saved, unrevealed pack) or one staff reversed (Dec 11 2026 fix).
+    const top = o.reversedAt || (o.sealed && !o.revealedAt) ? undefined : bestPull.get(o.id);
+    const pull = top ? { pulled_card_name: top.title || top.name, pulled_card_set: top.setName, pulled_card_image: cardImage(top), pulled_card_tier: top.pulledTier } : {};
     events.push({ dedupeKey: `opened:${o.id}`, customerId: o.customerId, metric: METRICS.opened, properties: { ...(p ? packProps(cfg.origin, p) : { edition_key: o.packId }), cardbits: o.priceBits, welcome: o.priceBits === 0, ...pull }, time: o.createdAt });
   }
 

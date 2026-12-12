@@ -203,17 +203,26 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
   const floor = new Date(Math.max(since.getTime(), now.getTime() - 24 * 60 * 60_000));
   const restocks = await db.siteRestock.findMany({
     where: { status: "LIVE", liveAt: { gt: floor } },
-    select: { id: true, packId: true, addIds: true, tiers: true, tierRules: true },
+    select: { id: true, packId: true, version: true, note: true, liveAt: true, addIds: true, tiers: true, tierRules: true },
     orderBy: { liveAt: "asc" },
   });
-  const withMythic = restocks.filter((r) => Number((r.tiers as Record<string, number> | null)?.[MYTHIC] ?? 0) > 0);
+  // A pack's Starting Pool (version 1, recorded lazily by ensureBaseline, even for packs on sale for weeks) is not a
+  // restock, so it never posts (Dec 11 2026 fix).
+  const withMythic = restocks.filter((r) => r.version !== 1 && r.note !== "Starting Pool" && Number((r.tiers as Record<string, number> | null)?.[MYTHIC] ?? 0) > 0);
   if (!withMythic.length) return [];
   const posted = new Set((await db.appValue.findMany({ where: { key: { in: withMythic.map((r) => KEY + "restock:" + r.id) } }, select: { key: true } })).map((r) => r.key));
+  // When each pack's launch was posted (or seeded). A restock that went live before that is part of the launch pool:
+  // the "New pack" post covers it, so no Mythic restock post as well (Dec 11 2026 fix).
+  const launched = new Map((await db.appValue.findMany({ where: { key: { in: [...new Set(withMythic.map((r) => KEY + "pack:" + r.packId))] } }, select: { key: true, value: true } }))
+    .map((row) => { let at = NaN; try { at = new Date(JSON.parse(row.value).at).getTime(); } catch { /* bad row */ } return [row.key.slice((KEY + "pack:").length), at]; }));
   const packs = new Map((await db.sitePack.findMany({ where: { id: { in: [...new Set(withMythic.map((r) => r.packId))] }, ...livePackWhere(now) }, select: { id: true, title: true } })).map((p) => [p.id, p]));
   const out: { restockId: string; pack: { id: string; title: string }; cards: { name: string; setName: string; image: string | null }[] }[] = [];
   for (const r of withMythic) {
     const pack = packs.get(r.packId);
     if (!pack || posted.has(KEY + "restock:" + r.id)) continue;
+    const launchAt = launched.get(r.packId);
+    if (launchAt === undefined) continue; // launch not posted yet: decide after it is
+    if (!Number.isFinite(launchAt) || !r.liveAt || r.liveAt.getTime() <= launchAt) { out.push({ restockId: r.id, pack, cards: [] }); continue; }
     const ids = Array.isArray(r.addIds) ? (r.addIds as string[]) : [];
     const copies = await db.siteCopy.findMany({
       where: { id: { in: ids }, status: "POOLED", packId: r.packId },
@@ -226,7 +235,7 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
     // Only cards entering a pack for the first time: a card that was pooled before (shuffle, reset, sell-back) isn't new.
     const pooled = await db.siteCopyEvent.groupBy({ by: ["copyId"], where: { copyId: { in: mythic.map((c) => c.id) }, toStatus: "POOLED" }, _count: { _all: true } });
     const times = new Map(pooled.map((g) => [g.copyId, g._count._all]));
-    const fresh = mythic.filter((c) => (times.get(c.id) ?? 0) <= 1);
+    const fresh = mythic.filter((c) => times.get(c.id) === 1); // no POOLED event at all = pooled by an older path, not new
     out.push({ restockId: r.id, pack, cards: fresh.map((c) => ({ name: c.name, setName: c.setName, image: cardImage(c) })) });
   }
   return out;

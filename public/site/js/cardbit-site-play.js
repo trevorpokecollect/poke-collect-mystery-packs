@@ -150,7 +150,7 @@
   // its entry lives here instead, at the top of the Daily Rewards panel (phones already reach it from the Rewards orb).
   // It clicks the giveaway's own (hidden) button, so the entry flow is unchanged.
   const gwBtn = () => { const s = document.querySelector('.cbg-shortcut'); return s && !s.hidden ? s.querySelector('[data-giveaway-open]') : null; };
-  const gwDesk = () => window.matchMedia('(min-width: 641px)').matches && !!gwBtn();
+  const gwDesk = () => window.matchMedia('(min-width: 761px)').matches && !!gwBtn(); // matches html.cb-desk-social (appnav DESK)
   window.addEventListener('cardbit:gw-needs', () => { if (rw) render(); });
   function giveawayRow() {
     if (!gwDesk()) return '';

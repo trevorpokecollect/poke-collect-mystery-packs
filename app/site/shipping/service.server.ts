@@ -197,11 +197,13 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
   // Welcome Pack rule (Trevor, Dec 11 2026): a shipment with a free Welcome Pack card from an account that has never
   // topped up pays the regular fee; the 30-card/10,000-value rule and every free-shipping perk below are skipped.
-  const welcomeFee = deps.welcomeFee ? (await deps.welcomeFee({ id: input.customerId, email: input.customerEmail }, copyIds)).length > 0 : false;
+  // Daily Giveaway prize cards ship free (Official Rules B4, Dec 8 2026), "even with other cards in the same shipment",
+  // so a prize in the box also beats the Welcome Pack fee below (Dec 11 2026 fix). Checked before the other
+  // free-shipping perks so none of them is used up.
+  const hasPrize = (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } })) > 0;
+  const welcomeFee = !hasPrize && deps.welcomeFee ? (await deps.welcomeFee({ id: input.customerId, email: input.customerEmail }, copyIds)).length > 0 : false;
   if (welcomeFee) fee = shippingFee(1, input.method, 0);
-  // Daily Giveaway prize cards ship free (Official Rules B, Dec 8 2026), whatever else is in the box. Checked before
-  // the other free-shipping perks so none of them is used up.
-  if (!welcomeFee && fee.kind !== "FREE" && (await db.siteCopy.count({ where: { id: { in: copyIds }, ownerId: input.customerId, acquiredVia: "giveaway" } }))) fee = { kind: "FREE", bits: 0, cents: 0 };
+  if (hasPrize) fee = { kind: "FREE", bits: 0, cents: 0 };
   // Pack Pass: free shipments each month (Pro 1, Ultimate 2).
   // 12 Days of Cardbit "Free Shipping Day" (Trevor, Dec 10 2026): one free ship request per customer, only for accounts
   // that bought Cardbits (promos/holiday-ship.server.ts); no Pack Pass or first free shipment is used. Without the

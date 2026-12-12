@@ -54,7 +54,9 @@ describe("home promotions strip", () => {
     const sf = readFileSync(new URL("../../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     const patch = JSON.parse(readFileSync(new URL("../../../scripts/site/patches/promo-strip.json", import.meta.url), "utf8"));
     // The home-order line was later rewritten by home-chases.json (Top Chases first, Live Pulls under the packs, Dec 5 2026).
-    for (const [, to] of patch["cardbit-storefront.js"]) if (!to.includes("pullFeed()+promoStrip()")) expect(sf).toContain(to);
+    // Big Chases (Dec 11 2026) sits between promoStrip() and giveawayBar(), so each function is checked on its own.
+    for (const [, to] of patch["cardbit-storefront.js"])
+      if (!to.includes("pullFeed()+promoStrip()")) for (const part of (to as string).split(/(?=\n  function giveawayBar\(\))/)) expect(sf).toContain(part);
     expect(sf).toContain("site() ? promoStrip() : ''");
   });
 });

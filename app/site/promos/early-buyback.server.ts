@@ -13,7 +13,9 @@
 //   - Sold back for 100% of the card's Cardbit price (rounded per copy). The normal Sell Back offer is a BUYBACK ledger
 //     row; the extra up to 100% is its own BONUS row (promotional credit stays identifiable). All of it goes to the
 //     wallet now: Locked Cardbits do not apply to this promotion, so they can spend it right away.
-//   - One bell notice per account (no email, no text).
+//   - One bell notice per account (no email, no text), written in the same transaction as that account's sell backs, so
+//     nobody is paid without a bell (Dec 11 2026 fix). Each run first sends a bell to anyone an earlier, interrupted
+//     pass bought back without one (owedBells).
 // The run id is recorded in SiteSharedValue "early-buyback:<id>" with the counts, so redeploys never run it again.
 // Ledger keys "early-buyback:<copy id>" make every copy pay at most once even if two processes raced.
 import type { PrismaClient } from "@prisma/client";
@@ -99,20 +101,54 @@ export async function runEarlyBuyback(db: PrismaClient, runId: string, now = new
           res.skipped++;
         }
       }
+      if (out.length && !(await tx.siteNotice.findUnique({ where: { dedupeKey: noticeKey(t.customerId, runId) }, select: { id: true } })))
+        await addNotice(tx, t.customerId, bell(out.map((x) => x.title), out.reduce((s, x) => s + x.bits, 0), runId));
       return out;
     }, { timeout: 20_000 });
     if (!done.length) continue;
     const total = done.reduce((s, x) => s + x.bits, 0);
     res.accounts++; res.cards += done.length; res.paid += total; res.bonus += done.reduce((s, x) => s + x.bonus, 0);
-    await addNotice(db, t.customerId, {
-      kind: "sellback",
-      title: `We Bought Back Your ${done.length === 1 ? "Card" : "Cards"} at 100%`,
-      body: `${done.map((x) => x.title).join(", ")} sold back for ${total.toLocaleString("en-US")} Cardbits, the full card price. They're in your balance now. Open a pack with them.`,
-      href: "/packs",
-      dedupeKey: `early-buyback:${runId}`,
-    }).catch(() => null);
   }
   return res;
+}
+
+const NOTICE_PREFIX = "early-buyback:";
+const noticeKey = (customerId: string, runId: string) => `${customerId}:${NOTICE_PREFIX}${runId}`.slice(0, 190);
+function bell(titles: string[], total: number, runId: string) {
+  return {
+    kind: "sellback",
+    title: `We Bought Back Your ${titles.length === 1 ? "Card" : "Cards"} at 100%`,
+    body: `${titles.join(", ")} sold back for ${total.toLocaleString("en-US")} Cardbits, the full card price. They're in your balance now. Open a pack with them.`,
+    href: "/packs",
+    dedupeKey: NOTICE_PREFIX + runId,
+  };
+}
+
+/**
+ * Bells owed from an interrupted pass: accounts with Early Buyback ledger rows (keys "early-buyback:<copy id>", plus
+ * "...:sbb" for the bonus) in the last 14 days and no Early Buyback bell at all. Sends one bell each, under this run id
+ * (addNotice dedupes on it, so a repeat sends nothing). Pays nothing.
+ */
+export async function owedBells(db: PrismaClient, runId: string, now = new Date()) {
+  const rows = await db.siteLedger.findMany({
+    where: { idempotencyKey: { startsWith: "early-buyback:" }, createdAt: { gte: new Date(now.getTime() - 14 * DAY) } },
+    select: { customerId: true, idempotencyKey: true, delta: true, note: true },
+  });
+  const by = new Map<string, { titles: string[]; total: number }>();
+  for (const r of rows) {
+    const b = by.get(r.customerId) ?? { titles: [], total: 0 };
+    b.total += r.delta;
+    if (!r.idempotencyKey.endsWith(":sbb")) b.titles.push((r.note ?? "").replace(/^Early Buyback at 100% of Welcome Pack card: /, "") || "Welcome Pack card");
+    by.set(r.customerId, b);
+  }
+  let sent = 0;
+  for (const [customerId, b] of by) {
+    if (!b.titles.length || b.total <= 0) continue;
+    const has = await db.siteNotice.findFirst({ where: { customerId, dedupeKey: { startsWith: `${customerId}:${NOTICE_PREFIX}` } }, select: { id: true } });
+    if (has) continue;
+    if (await addNotice(db, customerId, bell(b.titles, b.total, runId)).catch(() => null)) sent++;
+  }
+  return sent;
 }
 
 const runKey = (id: string) => `early-buyback:${id}`;
@@ -125,6 +161,8 @@ export function startEarlyBuyback(db: PrismaClient, env: NodeJS.ProcessEnv = pro
     void onceAcrossCopies(db, runKey(runId), 30 * 60_000, async () => {
       if (await db.siteSharedValue.findUnique({ where: { key: runKey(runId) } })) return; // already ran
       const startedAt = new Date();
+      const bells = await owedBells(db, runId, startedAt);
+      if (bells) console.log("[early-buyback] " + JSON.stringify({ runId, owedBells: bells }));
       const r = await runEarlyBuyback(db, runId, startedAt);
       await db.siteSharedValue.create({ data: { key: runKey(runId), value: r, at: startedAt } });
       console.log("[early-buyback] " + JSON.stringify({ runId, ...r }));

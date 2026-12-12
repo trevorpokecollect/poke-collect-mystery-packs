@@ -284,7 +284,7 @@
   }
   // Desktop (Trevor, Dec 11 2026 declutter, item 3): the same bubble sits bottom-left on wider screens too, so Chat and
   // Ask Latch share one button; Daily Rewards stays bottom-right and carries the Daily Giveaway inside its panel.
-  const DESK = window.matchMedia('(min-width: 641px)');
+  const DESK = window.matchMedia('(min-width: 761px)'); // same breakpoint as the cardbit-site.css desktop declutter block (Dec 11 2026 fix: 641-760px got an unstyled button)
   function mountSocial() {
     if (!(PHONE.matches || DESK.matches) || !(chatBtn() || helpBtn())) { if (social) { social.remove(); social = null; } return null; }
     if (!(social && social.isConnected)) {

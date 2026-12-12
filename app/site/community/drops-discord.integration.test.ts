@@ -118,6 +118,12 @@ describe.skipIf(!url)("discord giveaway + drops posts", () => {
       data: { packId: "dd-new", status: "LIVE", version: 2, poolHash: "x", addIds: [fresh.id, moved.id, cheap.id], tiers: { Mythic: 2, Common: 1 }, tierRules: ladder, liveAt: new Date(t1.getTime() + 1000) },
     });
     await db.siteEvent.create({ data: { kind: "double_xp", title: "DD Double XP Weekend", startsAt: new Date(t1.getTime() + 1000), endsAt: new Date(t1.getTime() + 86_400_000) } });
+    // The old pack (on sale before seeding) gets its Starting Pool baseline later, with a Mythic in it: not a restock.
+    const oldMythic = await copy(50000, { packId: "dd-old" });
+    await db.siteCopyEvent.create({ data: { copyId: oldMythic.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: "staff", reason: "old intake" } });
+    await db.siteRestock.create({
+      data: { packId: "dd-old", status: "LIVE", version: 1, note: "Starting Pool", poolHash: "y", addIds: [oldMythic.id], tiers: { Mythic: 1 }, tierRules: ladder, liveAt: new Date(t1.getTime() + 1000) },
+    });
 
     const t2 = new Date(t1.getTime() + 120_000);
     r = recorder();
@@ -127,14 +133,28 @@ describe.skipIf(!url)("discord giveaway + drops posts", () => {
     const pack = mine.find((s) => s.body.content.includes("**DD Grail Pack** is live"));
     expect(pack?.body.content.startsWith("<@&1234567890>")).toBe(true);
     expect(pack?.body.allowed_mentions).toEqual({ parse: [], roles: ["1234567890"] });
-    const mythic = mine.find((s) => s.body.content.includes("Mythic restock"));
-    expect(mythic?.body.embeds[0].title).toBe("1 New Mythic Card in the DD Grail Pack"); // the shuffled card isn't new
+    // A brand-new pack posts only "New pack": its launch pool is not also a Mythic restock (Dec 11 2026 fix).
+    expect(mine.find((s) => s.body.content.includes("Mythic restock"))).toBeUndefined();
     expect(mine.find((s) => s.body.content.includes("DD Double XP Weekend"))).toBeTruthy();
     expect(mine.find((s) => s.body.content.includes("DD Old Pack"))).toBeUndefined();
-    expect(mine).toHaveLength(3);
+    expect(mine).toHaveLength(2);
 
     r = recorder();
     await runDropsDiscord(db, r.f, env, new Date(t2.getTime() + 120_000));
     expect(r.sent.filter((s) => JSON.stringify(s.body).includes("DD "))).toHaveLength(0);
+
+    // A real restock after the launch: only first-time Mythics count (the shuffled one isn't new).
+    const t3 = new Date(t2.getTime() + 300_000);
+    const later = await copy(35000, { packId: "dd-new" });
+    await db.siteCopyEvent.create({ data: { copyId: later.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: "staff", reason: "restock" } });
+    await db.siteRestock.create({
+      data: { packId: "dd-new", status: "LIVE", version: 3, poolHash: "z", addIds: [later.id, moved.id], tiers: { Mythic: 2 }, tierRules: ladder, liveAt: new Date(t3.getTime() - 1000) },
+    });
+    r = recorder();
+    await runDropsDiscord(db, r.f, env, t3);
+    const third = r.sent.filter((s) => JSON.stringify(s.body).includes("DD "));
+    expect(third).toHaveLength(1);
+    expect(third[0].body.content).toContain("Mythic restock");
+    expect(third[0].body.embeds[0].title).toBe("1 New Mythic Card in the DD Grail Pack");
   });
 });
