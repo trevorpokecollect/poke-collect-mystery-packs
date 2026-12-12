@@ -210,7 +210,7 @@
     el.innerHTML = (img ? '<div class="cbdr-toast-card"><img src="' + esc(img) + '" alt="" decoding="async"></div>' : '<div></div>') +
       '<div><p class="cbdr-toast-k">' + (found ? 'FOUND!' : 'It Got Away') + '</p>' +
       '<p class="cbdr-toast-n">' + (found ? esc(d.foundBy || 'A collector') + ' caught the Grail' : 'Nobody caught ' + esc(d.card.name)) + '</p>' +
-      '<p class="cbdr-toast-s">' + (found ? esc(d.card.name) + (d.card.valueBits ? ', worth ' + fmt(d.card.valueBits) + ' Cardbits,' : '') + ' from the ' + esc(d.pack.title) + '. ' : 'It left the ' + esc(d.pack.title) + '. ') + 'Next Grail Escape ' + esc(d.next || 'tomorrow at 9 PM CT') + '.</p></div>' +
+      '<p class="cbdr-toast-s">' + (found ? esc(d.card.name) + (d.card.valueBits ? ', worth ' + fmt(d.card.valueBits) + ' Cardbits,' : '') + ' from the ' + esc(d.pack.title) + '. ' : (d.card.valueBits ? 'Worth ' + fmt(d.card.valueBits) + ' Cardbits. ' : '') + 'It left the ' + esc(d.pack.title) + '. ') + 'Next Grail Escape ' + esc(d.next || 'tomorrow at 9 PM CT') + '.</p></div>' +
       '<button type="button" class="cbdr-toast-x" aria-label="Close">&times;</button>' + (found && !reduced() ? sparks(12) : '');
     document.body.append(el);
     requestAnimationFrame(() => el.classList.add('in'));

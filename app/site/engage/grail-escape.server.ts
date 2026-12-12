@@ -306,7 +306,7 @@ export async function grailEscapeView(db: Db, now = new Date(), env: Env = proce
   return {
     id: s.id,
     state: s.status === "LIVE" ? "live" : s.status === "FOUND" ? "found" : "escaped",
-    pack: { id: pack.id, slug, title: pack.title.replace(/ Edition$/, "") + " Pack", art: `/site/fast/pack-${slug}.webp` },
+    pack: { id: pack.id, slug, title: pack.title.replace(/ (Edition|Pack)$/, "") + " Pack", art: `/site/fast/pack-${slug}.webp` },
     card: { name: s.card.name, set: [s.card.set, s.card.number].filter(Boolean).join(" · "), condition: s.card.condition, language: s.card.language, image: s.card.image, valueBits: s.card.valueBits },
     endsAt: s.endsAt,
     odds,
