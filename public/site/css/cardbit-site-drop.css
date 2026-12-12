@@ -118,6 +118,8 @@
 .cbdr-pill-t b { color:#7ff7f2; font-variant-numeric:tabular-nums; }
 .cbdr-pill-x { position:absolute; top:50%; right:4px; transform:translateY(-50%); width:32px; height:32px; border:0; border-radius:50%; background:transparent; color:#b6c4c5; font-size:20px; line-height:1; cursor:pointer; }
 .cbdr-pill-x:hover { background:rgba(255,255,255,.08); color:#fff; }
+/* Pack page on phones (<=760px): the site puts Buy right under the tier odds (order 1), so the panel sits just above it. */
+@media (max-width:760px) { .cb-detail-copy > .cbdr-panel { order:1; margin:0 0 4px; } }
 /* Phones: Shop Packs tiles are rows (pack art left, chases right), so the Drop shows as one strip across the row. */
 .cbdr-strip { display:none; }
 @media (max-width:600px) {
