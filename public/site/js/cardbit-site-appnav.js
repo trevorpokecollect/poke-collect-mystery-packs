@@ -102,7 +102,8 @@
     const src = document.querySelector('#cardbit-store .cbr-nav');
     let html = '', label = 'Rewards';
     if (src) {
-      html = src.innerHTML; label = src.getAttribute('aria-label') || label;
+      const cl = src.cloneNode(true); cl.querySelector('.cbr-nav-n')?.remove(); // desktop count pip isn't part of the face
+      html = cl.innerHTML; label = src.getAttribute('aria-label') || label;
       try { sessionStorage.setItem(FACE_KEY, JSON.stringify({ html, label })); } catch (e) { /* private mode */ }
     } else if (document.querySelector('.cbb-me') || !document.getElementById('cardbit-store')) {
       try { const saved = JSON.parse(sessionStorage.getItem(FACE_KEY) || 'null'); if (saved) { html = saved.html; label = saved.label; } } catch (e) { /* none */ }
