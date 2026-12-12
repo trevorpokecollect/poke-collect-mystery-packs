@@ -427,7 +427,9 @@
     const BOT_SRC = (() => { let u = ''; try { u = safeUrl(window.CardbitRewardsNav?.bot?.() || ''); } catch { u = ''; } return u || '/site/img/idles/latch-aura.svg'; })();
     const bot = document.createElement('div');
     bot.className = 'cbd-bot'; bot.setAttribute('aria-hidden', 'true');
-    bot.innerHTML = '<div class="cbd-bot-body"><img alt="" draggable="false"></div><div class="cbd-bot-fx"></div>';
+    // Layers (Dec 12 2026 v2, Trevor: "can the bitbot be bigger? And the animations can be a little better"): .cbd-bot-move
+    // carries jumps, leans and spins; .cbd-bot-squash squashes and stretches from the feet; .cbd-bot-land is the landing ring.
+    bot.innerHTML = '<i class="cbd-bot-land"></i><div class="cbd-bot-move"><div class="cbd-bot-squash"><img alt="" draggable="false"></div></div><div class="cbd-bot-fx"></div>';
     const botImg = bot.querySelector('img');
     // On stage the bot stands free: its icon's round backdrop is cut away (botCutout). The plain icon shows if that fails.
     botCutout(BOT_SRC).then(u => { if (!S.destroyed) { botImg.src = u || BOT_SRC; bot.classList.toggle('is-cut', !!u); } });
@@ -450,10 +452,12 @@
     }).catch(() => {});
     for (let i = 0; i < 46; i++) W.dust.push({ x: Math.random(), y: Math.random(), z: .3 + Math.random() * .7, p: Math.random() * 6 });
     function layout() { const narrow = Wd < 560; L.cx = Wd / 2; L.cy = Ht * (narrow ? .42 : .44); L.ph = Math.min(Ht * .52, Wd * .62 * 1520 / 842); L.pw = L.ph * 842 / 1520; L.ch = Math.min(Ht * (narrow ? .42 : .5), Wd * .62 * 7 / 5); L.cw = L.ch * 5 / 7; fitCard(); L.R = Math.min(L.ch * .4, Wd * .34); L.floor = Ht * .73; placeBot(); }
-    // The buddy stands left of the card, feet level with the card's bottom edge, sized to fit the gap beside it.
+    // The buddy stands left of the card with its feet level with the card's bottom edge. Phones: about a third of the
+    // stage width, stepping a little in front of the card's corner; wider stages: about a quarter of the stage height.
     function placeBot() {
-      const gap = L.cx - L.cw / 2, s = clamp(Math.min(Ht * .17, gap + 6), 56, 132);
-      L.bs = s; L.bx = Math.max(0, gap - s - Math.min(24, gap * .1) + 6); L.by = L.cy + L.ch / 2 - s * .96;
+      const gap = L.cx - L.cw / 2, narrow = Wd < 560;
+      const s = narrow ? clamp(Math.min(Wd * .39, Ht * .25), 90, 170) : clamp(Math.min(Ht * .3, gap / .62), 110, 240);
+      L.bs = s; L.bx = Math.max(-s * .1, gap - s * (narrow ? .7 : .8)); L.by = L.cy + L.ch / 2 - s * .95;
       bot.style.cssText = 'left:' + L.bx + 'px;top:' + L.by + 'px;width:' + s + 'px;height:' + s + 'px';
     }
     // Keep the card, its tier/Cardbits/name tag and the hint pill from overlapping on short stages.
@@ -618,9 +622,66 @@
     const sparks = (x, y, c, n, spd = 1, gy = .06) => { if (S.reduced) return; for (let i = 0; i < n && W.sparks.length < 240; i++) { const a = Math.random() * Math.PI * 2, v = (1 + Math.random() * 5) * spd; W.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gy, life: 0, max: 30 + Math.random() * 45, s: 2 + Math.random() * 3, c: Math.random() < .3 ? '#fff' : c }); } };
     const wave = (x, y, c, max) => { if (!S.reduced) W.waves.push({ x, y, r: 8, max: max || Math.max(Wd, Ht) * .6, c, a: 1 }); };
     /* ---------- BitBot buddy ---------- */
-    const BOT_MOODS = ['shrug', 'nod', 'hop', 'cheer', 'freak'];
+    // Motion is built as keyframe timelines (Web Animations): wind-up squash, stretch on take-off, ease up, gravity down,
+    // landing squash and a little overshoot, so every move has weight. A new move cancels the one before it.
+    const bMove = bot.querySelector('.cbd-bot-move'), bSquash = bot.querySelector('.cbd-bot-squash'), bLand = bot.querySelector('.cbd-bot-land');
+    const UP = 'cubic-bezier(.18,.7,.35,1)', DOWN = 'cubic-bezier(.6,0,.85,.35)', SOFT = 'cubic-bezier(.35,0,.25,1)';
+    // A pose: y = height (% of the bot), x = sideways %, r = lean/spin deg, sx/sy = squash.
+    const P = (o = {}) => ({ y: 0, x: 0, r: 0, sx: 1, sy: 1, ...o });
+    let botSeq = 0;
+    function botStop() { botSeq++; for (const n of [bMove, bSquash]) n.getAnimations().forEach(a => a.cancel()); }
+    // segs: [{d (ms), to: pose, e: easing into it, land: true for a ring + thump at the end}]
+    function botPlay(segs, hold = false) {
+      if (S.reduced || !bot.isConnected) return Promise.resolve();
+      botStop(); const id = botSeq;
+      const total = segs.reduce((a, g) => a + g.d, 0) || 1;
+      let t = 0, last = P(); const M = [{ offset: 0, transform: 'none' }], Q = [{ offset: 0, transform: 'none' }];
+      for (const g of segs) {
+        M[M.length - 1].easing = Q[Q.length - 1].easing = g.e || SOFT; t += g.d; const p = last = P({ ...last, ...g.to }), o = Math.min(1, t / total);
+        M.push({ offset: o, transform: `translate(${p.x}%,${-p.y}%) rotate(${p.r}deg)` }); Q.push({ offset: o, transform: `scale(${p.sx},${p.sy})` });
+        if (g.land) { const at = t; setTimeout(() => { if (id === botSeq && !S.destroyed) botRing(g.land === 2); }, at); }
+      }
+      const fill = hold ? 'forwards' : 'none';
+      const a = bMove.animate(M, { duration: total, fill }); bSquash.animate(Q, { duration: total, fill });
+      return a.finished.catch(() => {});
+    }
+    function botRing(big) { if (S.reduced) return; bLand.classList.remove('on', 'big'); void bLand.offsetWidth; bLand.classList.add('on'); if (big) bLand.classList.add('big'); }
+    // Building blocks
+    const crouch = (d = 110, k = 1) => ({ d, to: { y: 0, sx: 1 + .16 * k, sy: 1 - .16 * k }, e: 'ease-out' });
+    const hop = (h, { spin = 0, r = 0, x = 0, air = 0, big = false } = {}) => {
+      const up = air || 160 + h * 4.5, r0 = r, rEnd = spin ? r + spin : 0;
+      return [
+        { d: up, to: { y: h, x, r: spin ? r + spin / 2 : r0, sx: .9, sy: 1.12 }, e: UP },
+        { d: up * .85, to: { y: 0, x: 0, r: rEnd, sx: .97, sy: 1.04 }, e: DOWN, land: big ? 2 : 1 },
+        { d: 70, to: { sx: 1.2, sy: .8 }, e: 'ease-out' },
+        { d: 150, to: { sx: .95, sy: 1.06 }, e: 'ease-in-out' },
+        { d: 130, to: { sx: 1, sy: 1, r: rEnd }, e: 'ease-out' }
+      ];
+    };
+    const settle = (d = 220) => ({ d, to: P(), e: SOFT });
+    const MOVES = {
+      enter: () => [{ d: 0, to: { y: 160, sx: .9, sy: 1.1 } }, { d: 380, to: { y: 0, sx: .95, sy: 1.06 }, e: DOWN, land: 1 }, { d: 80, to: { sx: 1.24, sy: .78 }, e: 'ease-out' }, { d: 170, to: { sx: .94, sy: 1.07 }, e: 'ease-in-out' }, { d: 160, to: { sx: 1, sy: 1 }, e: 'ease-out' }],
+      // Common: a slow shrug, lean one way, then the other, and a little slump.
+      shrug: () => [{ d: 260, to: { r: -9, x: -3, sx: 1.06, sy: .93 } }, { d: 300, to: { r: 8, x: 3, sx: 1.05, sy: .95 } }, { d: 260, to: { r: -2, x: 0, sx: 1.08, sy: .9 } }, settle(300)],
+      // Uncommon: a happy bounce.
+      nod: () => [crouch(100, .7), ...hop(14)],
+      // Rare: two hops, leaning each way.
+      hop: () => [crouch(110), ...hop(26, { r: -8 }), crouch(70, .6), ...hop(18, { r: 8 })],
+      // Epic: deep wind-up, big jump with a full flip, then a bounce.
+      cheer: () => [crouch(170, 1.4), ...hop(58, { spin: 360, big: true }), crouch(60, .5), ...hop(14)],
+      // Legendary and Mythic: freak-out. Two jumps, a fast happy shake, a huge spin jump, and a last bounce.
+      freak: () => [crouch(150, 1.3), ...hop(44, { r: -14, x: -6, big: true }), crouch(60, .8), ...hop(44, { r: 14, x: 6, big: true }),
+        ...[-1, 1, -1, 1, -1, 1].map(k => ({ d: 55, to: { x: k * 6, r: k * 7, y: 4, sx: 1.04, sy: .97 }, e: 'linear' })), settle(80),
+        crouch(140, 1.4), ...hop(72, { spin: -360, big: true, air: 360 }), crouch(60, .6), ...hop(16)],
+      // While the signal locks onto each tier the bot bobs a little more each time.
+      lock: k => k < 3 ? [crouch(70, .35 + k * .15), ...hop(5 + k * 5, { air: 120 })] : [crouch(90, .9), ...hop(16 + k * 4, { r: k % 2 ? 6 : -6, air: 150 })],
+      shake: () => [...[-1, 1, -1, 1, -1, 1, -1, 1].map(k => ({ d: 65, to: { x: k * 4, r: k * 4, sx: 1.03, sy: .98 }, e: 'linear' })), settle(80)],
+      peek: () => [{ d: 240, to: { x: 10, r: 12, y: 3, sx: 1.04, sy: .98 }, e: SOFT }],
+      gasp: () => [{ d: 90, to: { x: 6, r: 6, sx: 1.12, sy: .88 }, e: 'ease-out' }, { d: 170, to: { y: 26, x: 0, r: -6, sx: .9, sy: 1.16 }, e: UP }, { d: 150, to: { y: 0, r: -4, sx: 1.12, sy: .9 }, e: DOWN, land: 1 }, { d: 140, to: { r: -4, sx: 1, sy: 1 }, e: 'ease-out' }],
+      toss: () => [{ d: 150, to: { x: -8, r: -16, sx: .96, sy: 1.04 }, e: SOFT }, { d: 130, to: { x: 14, r: 14, sx: 1.1, sy: .92 }, e: 'cubic-bezier(.3,0,.2,1)' }, { d: 260, to: P(), e: SOFT }]
+    };
     const botAt = () => ({ x: L.bx + L.bs / 2, y: L.by + L.bs * .45 });
-    function botMood(m) { bot.classList.remove('is-shrug', 'is-nod', 'is-hop', 'is-cheer', 'is-freak', 'is-mythic', 'is-shake', 'is-peek', 'is-gasp', 'is-toss'); if (m) { void bot.offsetWidth; bot.classList.add(...m.split(' ')); } }
+    function botMood(m) { bot.classList.remove('is-mythic', 'is-hot'); if (m) for (const k of m.split(' ')) bot.classList.add(k); }
     function botConfetti(colors, n) {
       if (S.reduced) return;
       const fx = bot.querySelector('.cbd-bot-fx');
@@ -631,22 +692,26 @@
       }
       setTimeout(() => fx.replaceChildren(), 2600);
     }
+    function botLock(k) { if (!S.reduced && bot.classList.contains('on')) botPlay(MOVES.lock(k)); }
     // Idea 2: a reaction to every reveal, scaled by tier. It runs alongside the reveal, so it never adds waiting.
+    const BOT_MOODS = ['shrug', 'nod', 'hop', 'cheer', 'freak'];
     function botReact(c) {
       const rk = clamp(c.rank, 0, 4), col = tc(c.tier || 'Common');
       bot.style.setProperty('--tc', col);
-      botMood('is-' + BOT_MOODS[rk] + (c.mythic ? ' is-mythic' : ''));
+      botMood((rk >= 3 ? 'is-hot' : '') + (c.mythic ? ' is-mythic' : ''));
+      botPlay(MOVES[BOT_MOODS[rk]]());
       if (S.reduced) return;
       const p = botAt();
       if (rk >= 2) sparks(p.x, p.y, col, [0, 0, 8, 18, 30][rk] + (c.mythic ? 20 : 0), .7, .04);
-      if (rk >= 4) { botConfetti(c.mythic ? [col, '#ffffff', CY, tc('Legendary')] : [col, '#ffffff', CY], c.mythic ? 44 : 30); setTimeout(() => { if (!S.destroyed && !done) botConfetti([col, '#ffffff', CY], 18); }, 700); }
+      if (rk >= 3) setTimeout(() => { if (!S.destroyed && !done) botConfetti([col, '#ffffff', CY], rk >= 4 ? 34 : 14); }, 420);
+      if (rk >= 4) { setTimeout(() => { if (!S.destroyed && !done) botConfetti(c.mythic ? [col, '#ffffff', CY, tc('Legendary')] : [col, '#ffffff', CY], c.mythic ? 44 : 30); }, 1100); }
     }
     // Idea 3: on an Epic, Legendary or Mythic card the bot holds the card face down, shakes, peeks at it, gasps and flips
     // it toward you; the card lands edge-on in the middle and prints. Cards only (slabs and sealed items have their own reveal).
     async function botHype(ctx, c) {
       if (S.reduced || c.rank < 3 || c.kind === 'sealed' || isSlab(c)) return;
-      const col = tc(c.tier || 'Common'), hw = L.bs * .58, hh = hw * 7 / 5;
-      const hx = L.bx + L.bs * .62, hy = L.by + L.bs * .5 - hh / 2;
+      const col = tc(c.tier || 'Common'), hw = L.bs * .46, hh = hw * 7 / 5;
+      const hx = L.bx + L.bs * .6, hy = L.by + L.bs * .52 - hh / 2;
       const card = document.createElement('div'); card.className = 'cbd-bot-card'; card.setAttribute('aria-hidden', 'true');
       card.style.cssText = 'left:' + hx + 'px;top:' + hy + 'px;width:' + hw + 'px;height:' + hh + 'px;--tc:' + col;
       card.innerHTML = '<img alt="" src="/site/fast/card-back-' + (/^japanese$/i.test(c.language || '') ? 'ja-modern' : 'en') + '.webp">';
@@ -654,18 +719,19 @@
       const step = async a => { await a.finished.catch(() => {}); if (!ctx.alive()) { card.remove(); throw ABORT; } };
       try {
         readout('BITBOT PEEKING'); sfx.whoosh();
-        await step(card.animate([{ transform: 'translateY(30%) scale(.3) rotate(-20deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'forwards' }));
-        botMood('is-shake'); for (let b = 0; b < 4; b++) setTimeout(() => { if (ctx.alive()) { sfx.tick(b * 2); vib(8); } }, b * 140);
-        await step(card.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-7deg)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 560, fill: 'forwards' }));
-        botMood('is-peek');
-        await step(card.animate([{ transform: 'none' }, { transform: 'perspective(400px) rotateY(-62deg) translateX(-12%)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }));
-        sparks(hx + hw / 2, hy + hh * .3, col, 14, .7, .02); await ctx.wait(c.rank >= 4 ? 340 : 220);
-        botMood('is-gasp'); sfx.lock(Math.min(3, c.rank)); vib(25); wave(hx + hw / 2, hy + hh / 2, col, L.bs * 1.4);
-        await step(card.animate([{ transform: 'perspective(400px) rotateY(-62deg) translateX(-12%)' }, { transform: 'none' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
-        await ctx.wait(c.rank >= 4 ? 260 : 140);
-        botMood('is-toss'); sfx.whoosh();
+        await step(card.animate([{ transform: 'translate(-30%,40%) scale(.2) rotate(-40deg)', opacity: 0 }, { transform: 'translate(0,-8%) scale(1.08) rotate(6deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }));
+        botPlay(MOVES.shake()); for (let b = 0; b < 4; b++) setTimeout(() => { if (ctx.alive()) { sfx.tick(b * 2); vib(8); } }, b * 130);
+        await step(card.animate([0, -7, 6, -6, 5, -4, 3, 0].map(r => ({ transform: `translateX(${r * .4}%) rotate(${r}deg)` })), { duration: 600, easing: 'linear', fill: 'forwards' }));
+        botPlay(MOVES.peek(), true);
+        await step(card.animate([{ transform: 'none' }, { transform: 'perspective(500px) translateX(-6%) rotateY(-68deg) rotate(-3deg)' }], { duration: 280, easing: SOFT, fill: 'forwards' }));
+        sparks(hx + hw / 2, hy + hh * .3, col, 14, .7, .02); await ctx.wait(c.rank >= 4 ? 380 : 260);
+        botMood('is-hot'); botPlay(MOVES.gasp()); sfx.lock(Math.min(3, c.rank)); vib(25); wave(hx + hw / 2, hy + hh / 2, col, L.bs * 1.4);
+        await step(card.animate([{ transform: 'perspective(500px) translateX(-6%) rotateY(-68deg) rotate(-3deg)' }, { transform: 'translateY(-22%) rotate(-6deg)', offset: .55 }, { transform: 'none' }], { duration: 520, easing: SOFT, fill: 'forwards' }));
+        await ctx.wait(c.rank >= 4 ? 160 : 60);
+        botPlay(MOVES.toss()); sfx.whoosh();
+        await ctx.wait(140);
         const dx = L.cx - (hx + hw / 2), dy = L.cy - (hy + hh / 2), sc = L.ch / hh;
-        await step(card.animate([{ transform: 'none' }, { transform: `translate(${dx * .55}px,${dy * .55 - L.ch * .18}px) scale(${1 + (sc - 1) * .6}) rotateY(-120deg) rotate(-8deg)`, offset: .6 }, { transform: `translate(${dx}px,${dy}px) scale(${sc}) rotateY(-270deg)` }], { duration: 460, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }));
+        await step(card.animate([{ transform: 'rotate(-10deg)' }, { transform: `translate(${dx * .5}px,${dy * .5 - L.ch * .22}px) scale(${1 + (sc - 1) * .55}) rotateY(-150deg) rotate(-6deg)`, offset: .55, easing: DOWN }, { transform: `translate(${dx}px,${dy}px) scale(${sc}) rotateY(-270deg)` }], { duration: 520, easing: 'cubic-bezier(.3,.1,.4,1)', fill: 'forwards' }));
       } finally { card.remove(); }
       if (!ctx.alive()) throw ABORT;
     }
@@ -719,7 +785,7 @@
       const im = await loadImg(packSrc);
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
-      botMood(''); bot.classList.add('on');
+      botMood(''); botStop(); bot.classList.add('on'); botPlay(MOVES.enter());
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
       readout(boxed ? (sample ? 'DEMO BOX OPENED' : 'BOX OPENED') : sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
       if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
@@ -787,7 +853,7 @@
       for (let k = 0; k <= rk; k++) {
         let target = segA(k); while (target < R.seek) target += Math.PI * 2; if (target - R.seek > Math.PI * 1.2) target -= Math.PI * 2;
         await ctx.tween(R, 'seek', Math.max(target, R.seek), k < 2 ? 220 : 300 + k * 110, easeIO);
-        R.locked = k + 1; const col = tc(TIERS[k]); W.core.color = col; sfx.lock(k); vib(12 + k * 10);
+        R.locked = k + 1; const col = tc(TIERS[k]); W.core.color = col; sfx.lock(k); vib(12 + k * 10); botLock(k);
         tierlab.style.setProperty('--tc', col); scramble(tierTxt, TIERS[k].toUpperCase(), 220);
         sparks(L.cx + Math.cos(R.seek) * L.R, L.cy + Math.sin(R.seek) * L.R, col, 8 + k * 6, .8, 0);
         if (k >= 2) W.core.r *= 1.1;
@@ -978,7 +1044,7 @@
     function finish(instant) {
       if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload');
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
-      stage.querySelectorAll('.cbd-card,.cbd-hold,.cbd-bot-card').forEach(n => n.remove()); botMood(''); bot.classList.remove('on'); bot.querySelector('.cbd-bot-fx').replaceChildren(); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
+      stage.querySelectorAll('.cbd-card,.cbd-hold,.cbd-bot-card').forEach(n => n.remove()); botMood(''); botStop(); bot.classList.remove('on'); bot.querySelector('.cbd-bot-fx').replaceChildren(); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
       const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
