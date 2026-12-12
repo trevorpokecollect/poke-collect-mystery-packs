@@ -64,6 +64,20 @@
   const condTag = c => { const k = String(c.condition || '').trim(); const s = COND[k.toLowerCase()]; return s ? '<em class="cbd-cond" title="' + esc(k) + '">' + s + '</em>' : ''; };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hexA = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a)})`; };
+  // BitBot buddy art (Dec 12 2026): the idle icons are round badges (backdrop + grid clipped to a circle). For the
+  // opening stage the same file is loaded once, the clip and the full-square backdrop layers are removed, and the free-
+  // standing BitBot (with its idle animation and effects) is shown from a blob URL. Same-origin /site/ files only.
+  const cutouts = new Map();
+  function botCutout(url) {
+    let u = null; try { u = new URL(url, location.href); } catch { return Promise.resolve(''); }
+    if (u.origin !== location.origin || !/^\/site\/.+\.svg$/.test(u.pathname)) return Promise.resolve('');
+    if (!cutouts.has(u.href)) cutouts.set(u.href, fetch(u.href, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : '')).then(t => {
+      if (!/^\s*<svg[\s>]/.test(t) || !t.includes('clip-path="url(#emote-clip)"')) return '';
+      t = t.replace(' clip-path="url(#emote-clip)"', '').replace(/<rect width="256" height="256"[^>]*\/>/g, '');
+      return URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' }));
+    }).catch(() => ''));
+    return cutouts.get(u.href);
+  }
   const safeUrl = v => { if (!v) return ''; try { const u = new URL(String(v || ''), location.href); return /^(https?|blob):$/.test(u.protocol) || /^data:image\//.test(String(v)) ? u.href : ''; } catch { return ''; } };
   const GLY = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@';
   // Graded slabs (Slab Pack, Dec 8 2026): a slab holder is narrower than a card (about 0.6 wide per 1 tall).
@@ -405,6 +419,19 @@
     on(skipBtn, 'click', () => finish(true));
     const skipAllBtn = root.querySelector('[data-cbd=skipall]');
     if (skipAllBtn) on(skipAllBtn, 'click', () => seq.onSkipAll());
+    // BitBot buddy (Trevor, Dec 12 2026: "Let's try 2 and 3 for the bots"). The collector's own BitBot (its picked idle
+    // animation) stands beside the card: it reacts to every reveal by tier (shrug for a Common up to a confetti freak-out
+    // for a Legendary or Mythic), and on an Epic or better card it shakes, peeks at the face-down card, then flips it
+    // toward you before the card prints. Guests and members showing initials get Latch. Looks only: it reads the same
+    // stored cards as the rest of the opening, and Skip / Skip All / Reduce Motion work as before.
+    const BOT_SRC = (() => { let u = ''; try { u = safeUrl(window.CardbitRewardsNav?.bot?.() || ''); } catch { u = ''; } return u || '/site/img/idles/latch-aura.svg'; })();
+    const bot = document.createElement('div');
+    bot.className = 'cbd-bot'; bot.setAttribute('aria-hidden', 'true');
+    bot.innerHTML = '<div class="cbd-bot-body"><img alt="" draggable="false"></div><div class="cbd-bot-fx"></div>';
+    const botImg = bot.querySelector('img');
+    // On stage the bot stands free: its icon's round backdrop is cut away (botCutout). The plain icon shows if that fails.
+    botCutout(BOT_SRC).then(u => { if (!S.destroyed) { botImg.src = u || BOT_SRC; bot.classList.toggle('is-cut', !!u); } });
+    stage.append(bot);
 
     /* ---------- world + renderer ---------- */
     let Wd = 0, Ht = 0;
@@ -422,7 +449,13 @@
       const url = safeUrl(d.sleeve), u = url ? new URL(url) : null; if (u && u.origin === location.origin && u.pathname.startsWith('/site/img/pass/sleeves/')) { style.sleeve = url; loadImg(url).then(im => { style.sleeveIm = im; }); sleeveSlots(); }
     }).catch(() => {});
     for (let i = 0; i < 46; i++) W.dust.push({ x: Math.random(), y: Math.random(), z: .3 + Math.random() * .7, p: Math.random() * 6 });
-    function layout() { const narrow = Wd < 560; L.cx = Wd / 2; L.cy = Ht * (narrow ? .42 : .44); L.ph = Math.min(Ht * .52, Wd * .62 * 1520 / 842); L.pw = L.ph * 842 / 1520; L.ch = Math.min(Ht * (narrow ? .42 : .5), Wd * .62 * 7 / 5); L.cw = L.ch * 5 / 7; fitCard(); L.R = Math.min(L.ch * .4, Wd * .34); L.floor = Ht * .73; }
+    function layout() { const narrow = Wd < 560; L.cx = Wd / 2; L.cy = Ht * (narrow ? .42 : .44); L.ph = Math.min(Ht * .52, Wd * .62 * 1520 / 842); L.pw = L.ph * 842 / 1520; L.ch = Math.min(Ht * (narrow ? .42 : .5), Wd * .62 * 7 / 5); L.cw = L.ch * 5 / 7; fitCard(); L.R = Math.min(L.ch * .4, Wd * .34); L.floor = Ht * .73; placeBot(); }
+    // The buddy stands left of the card, feet level with the card's bottom edge, sized to fit the gap beside it.
+    function placeBot() {
+      const gap = L.cx - L.cw / 2, s = clamp(Math.min(Ht * .17, gap + 6), 56, 132);
+      L.bs = s; L.bx = Math.max(0, gap - s - Math.min(24, gap * .1) + 6); L.by = L.cy + L.ch / 2 - s * .96;
+      bot.style.cssText = 'left:' + L.bx + 'px;top:' + L.by + 'px;width:' + s + 'px;height:' + s + 'px';
+    }
     // Keep the card, its tier/Cardbits/name tag and the hint pill from overlapping on short stages.
     function fitCard() {
       const hintTop = Ht - (Ht * .11 + 24) - 42, tagH = Ht * .014 + 62, top = 50;
@@ -584,6 +617,58 @@
 
     const sparks = (x, y, c, n, spd = 1, gy = .06) => { if (S.reduced) return; for (let i = 0; i < n && W.sparks.length < 240; i++) { const a = Math.random() * Math.PI * 2, v = (1 + Math.random() * 5) * spd; W.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gy, life: 0, max: 30 + Math.random() * 45, s: 2 + Math.random() * 3, c: Math.random() < .3 ? '#fff' : c }); } };
     const wave = (x, y, c, max) => { if (!S.reduced) W.waves.push({ x, y, r: 8, max: max || Math.max(Wd, Ht) * .6, c, a: 1 }); };
+    /* ---------- BitBot buddy ---------- */
+    const BOT_MOODS = ['shrug', 'nod', 'hop', 'cheer', 'freak'];
+    const botAt = () => ({ x: L.bx + L.bs / 2, y: L.by + L.bs * .45 });
+    function botMood(m) { bot.classList.remove('is-shrug', 'is-nod', 'is-hop', 'is-cheer', 'is-freak', 'is-mythic', 'is-shake', 'is-peek', 'is-gasp', 'is-toss'); if (m) { void bot.offsetWidth; bot.classList.add(...m.split(' ')); } }
+    function botConfetti(colors, n) {
+      if (S.reduced) return;
+      const fx = bot.querySelector('.cbd-bot-fx');
+      for (let i = 0; i < n; i++) {
+        const p = document.createElement('i'), a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = L.bs * (1.1 + Math.random() * 1.5);
+        p.style.cssText = '--dx:' + (Math.cos(a) * v).toFixed(1) + 'px;--dy:' + (Math.sin(a) * v).toFixed(1) + 'px;--fall:' + (L.bs * (1 + Math.random())).toFixed(1) + 'px;--r:' + Math.round((Math.random() - .5) * 1440) + 'deg;--c:' + colors[i % colors.length] + ';animation-delay:' + Math.round(Math.random() * 160) + 'ms';
+        p.addEventListener('animationend', () => p.remove(), { once: true }); fx.append(p);
+      }
+      setTimeout(() => fx.replaceChildren(), 2600);
+    }
+    // Idea 2: a reaction to every reveal, scaled by tier. It runs alongside the reveal, so it never adds waiting.
+    function botReact(c) {
+      const rk = clamp(c.rank, 0, 4), col = tc(c.tier || 'Common');
+      bot.style.setProperty('--tc', col);
+      botMood('is-' + BOT_MOODS[rk] + (c.mythic ? ' is-mythic' : ''));
+      if (S.reduced) return;
+      const p = botAt();
+      if (rk >= 2) sparks(p.x, p.y, col, [0, 0, 8, 18, 30][rk] + (c.mythic ? 20 : 0), .7, .04);
+      if (rk >= 4) { botConfetti(c.mythic ? [col, '#ffffff', CY, tc('Legendary')] : [col, '#ffffff', CY], c.mythic ? 44 : 30); setTimeout(() => { if (!S.destroyed && !done) botConfetti([col, '#ffffff', CY], 18); }, 700); }
+    }
+    // Idea 3: on an Epic, Legendary or Mythic card the bot holds the card face down, shakes, peeks at it, gasps and flips
+    // it toward you; the card lands edge-on in the middle and prints. Cards only (slabs and sealed items have their own reveal).
+    async function botHype(ctx, c) {
+      if (S.reduced || c.rank < 3 || c.kind === 'sealed' || isSlab(c)) return;
+      const col = tc(c.tier || 'Common'), hw = L.bs * .58, hh = hw * 7 / 5;
+      const hx = L.bx + L.bs * .62, hy = L.by + L.bs * .5 - hh / 2;
+      const card = document.createElement('div'); card.className = 'cbd-bot-card'; card.setAttribute('aria-hidden', 'true');
+      card.style.cssText = 'left:' + hx + 'px;top:' + hy + 'px;width:' + hw + 'px;height:' + hh + 'px;--tc:' + col;
+      card.innerHTML = '<img alt="" src="/site/fast/card-back-' + (/^japanese$/i.test(c.language || '') ? 'ja-modern' : 'en') + '.webp">';
+      stage.append(card); bot.style.setProperty('--tc', col);
+      const step = async a => { await a.finished.catch(() => {}); if (!ctx.alive()) { card.remove(); throw ABORT; } };
+      try {
+        readout('BITBOT PEEKING'); sfx.whoosh();
+        await step(card.animate([{ transform: 'translateY(30%) scale(.3) rotate(-20deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'forwards' }));
+        botMood('is-shake'); for (let b = 0; b < 4; b++) setTimeout(() => { if (ctx.alive()) { sfx.tick(b * 2); vib(8); } }, b * 140);
+        await step(card.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-7deg)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 560, fill: 'forwards' }));
+        botMood('is-peek');
+        await step(card.animate([{ transform: 'none' }, { transform: 'perspective(400px) rotateY(-62deg) translateX(-12%)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }));
+        sparks(hx + hw / 2, hy + hh * .3, col, 14, .7, .02); await ctx.wait(c.rank >= 4 ? 340 : 220);
+        botMood('is-gasp'); sfx.lock(Math.min(3, c.rank)); vib(25); wave(hx + hw / 2, hy + hh / 2, col, L.bs * 1.4);
+        await step(card.animate([{ transform: 'perspective(400px) rotateY(-62deg) translateX(-12%)' }, { transform: 'none' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }));
+        await ctx.wait(c.rank >= 4 ? 260 : 140);
+        botMood('is-toss'); sfx.whoosh();
+        const dx = L.cx - (hx + hw / 2), dy = L.cy - (hy + hh / 2), sc = L.ch / hh;
+        await step(card.animate([{ transform: 'none' }, { transform: `translate(${dx * .55}px,${dy * .55 - L.ch * .18}px) scale(${1 + (sc - 1) * .6}) rotateY(-120deg) rotate(-8deg)`, offset: .6 }, { transform: `translate(${dx}px,${dy}px) scale(${sc}) rotateY(-270deg)` }], { duration: 460, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }));
+      } finally { card.remove(); }
+      if (!ctx.alive()) throw ABORT;
+    }
 
     /* ---------- run control ---------- */
     let RUN = 0, tapRes = null, holdAction = null, done = false;
@@ -634,6 +719,7 @@
       const im = await loadImg(packSrc);
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
+      botMood(''); bot.classList.add('on');
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
       readout(boxed ? (sample ? 'DEMO BOX OPENED' : 'BOX OPENED') : sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
       if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
@@ -866,7 +952,7 @@
       n.remove(); s.classList.remove('sleeved'); s.style.backgroundImage = ''; s.classList.add('filled'); s.style.setProperty('--tc', tc(c.tier || 'Common')); s.innerHTML = c.image ? '<img alt="" src="' + esc(c.image) + '">' : ''; sfx.tick(i);
     }
     async function reform(ctx) {
-      readout('RE-SYNC'); W.core.a = 1; W.core.r = 3; W.core.color = CY;
+      readout('RE-SYNC'); botMood(''); W.core.a = 1; W.core.r = 3; W.core.color = CY;
       if (!S.reduced) for (let i = 0; i < 70; i++) { const a = Math.random() * Math.PI * 2, r = Math.max(Wd, Ht) * .6; W.flies.push({ sx: L.cx + Math.cos(a) * r, sy: L.cy + Math.sin(a) * r, tx: L.cx, ty: L.cy, dur: 26 + Math.random() * 10, delay: Math.random() * 8, curve: (Math.random() - .5) * 80, s: 3, c: i % 3 ? CY : '#fff', life: 0 }); }
       sfx.whoosh(); await ctx.tween(W.core, 'r', L.R * .14, 520, easeOut);
     }
@@ -879,7 +965,7 @@
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
         if (i > 0) { setHint(`<i>Tap</i> to Decode · ${i + 1} of ${cards.length}`); await ctx.tap(); setHint(''); await reform(ctx); }
-        await signal(ctx, c, i); const n = await print(ctx, c);
+        await signal(ctx, c, i); await botHype(ctx, c); const n = await print(ctx, c); botReact(c);
         await ctx.wait(c.mythic ? 2400 : c.rank >= 3 ? 1500 : 650);
         setHint(i < cards.length - 1 ? '<i>Tap</i> for Next ' + Unit : '<i>Tap</i> for Results'); await ctx.tap(); setHint('');
         ctx.tween(W, 'dim', 0, 400).catch(() => {}); ctx.tween(W, 'beams', 0, 400).catch(() => {});
@@ -892,7 +978,7 @@
     function finish(instant) {
       if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload');
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
-      stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
+      stage.querySelectorAll('.cbd-card,.cbd-hold,.cbd-bot-card').forEach(n => n.remove()); botMood(''); bot.classList.remove('on'); bot.querySelector('.cbd-bot-fx').replaceChildren(); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
       const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
