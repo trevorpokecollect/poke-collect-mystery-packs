@@ -377,7 +377,10 @@
 #cardbit-store .sv-export-steps a{color:var(--cb-accent);overflow-wrap:anywhere}
 #cardbit-store .sv-export-get{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 #cardbit-store .sv-export-note{margin:0;color:var(--cb-muted);font-size:.84rem}
-@media (max-width:640px){ #cardbit-store .sv-export-get{width:100%} }
+#cardbit-store .sv-export-acts{display:flex;flex-wrap:wrap;gap:10px}
+#cardbit-store .sv-export-sent{margin:0;color:#9ff3b0;font-weight:700}
+#cardbit-store .sv-export-sent:empty{display:none}
+@media (max-width:640px){ #cardbit-store .sv-export-acts{width:100%;flex-direction:column} #cardbit-store .sv-export-get{width:100%} }
 @media (max-width:640px){
   #cardbit-store .sv-field{flex:1 1 calc(50% - 6px);max-width:none}
   #cardbit-store .sv-sellbar .sv-btn{flex:1 1 100%}

@@ -32,3 +32,14 @@ describe("Vault export for Collectr", () => {
     expect(row).toContain("'=HYPERLINK()");
   });
 });
+
+describe("Vault export email", () => {
+  it("attaches the CSV and tells the collector to forward it to Collectr", async () => {
+    const { renderEmail } = await import("../email/templates");
+    const r = renderEmail("vault_export", { cards: 3, slabs: 1, noId: 0, filename: "cardbit-vault-2026-12-12.csv", csv: "Quantity\r\n1\r\n" }, { SITE_ORIGIN: "https://cardbit.com" } as never);
+    expect(r.subject).toBe("Your Vault File for Collectr (3 Cards)");
+    expect(r.text).toContain("import@getcollectr.com");
+    expect(r.html).toContain("1 graded slab");
+    expect(r.attachments).toEqual([{ filename: "cardbit-vault-2026-12-12.csv", content: Buffer.from("Quantity\r\n1\r\n").toString("base64"), contentType: "text/csv" }]);
+  });
+});

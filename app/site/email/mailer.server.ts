@@ -13,6 +13,8 @@ export type OutgoingMail = {
   /** Provider-side dedupe so a retry after a timeout can't send twice. */
   idempotencyKey: string;
   tags?: Record<string, string>;
+  /** Base64 content (Resend attachments). */
+  attachments?: { filename: string; content: string; contentType?: string }[];
 };
 
 export type SendResult = { id: string | null };
@@ -77,6 +79,9 @@ export class ResendMailer implements Mailer {
         subject: mail.subject,
         html: mail.html,
         text: mail.text,
+        ...(mail.attachments?.length
+          ? { attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.content, ...(a.contentType ? { content_type: a.contentType } : {}) })) }
+          : {}),
         tags: Object.entries(mail.tags ?? {}).map(([name, value]) => ({
           name,
           value: value.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 256),

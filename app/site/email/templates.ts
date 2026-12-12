@@ -91,6 +91,8 @@ export type EmailData = {
   gift_card: { code: string; bits: number; fromName: string; recipientName: string | null; message: string | null; design: string };
   /** Gift Pack (Dec 12 2026) to the friend. Holds the private open link, so it's sent directly, never stored. */
   pack_gift: { fromName: string; recipientName: string | null; packName: string; slug: string; message: string | null; link: string; days: number };
+  /** My Vault file for Collectr (Dec 12 2026): the TCGplayer-format CSV as an attachment, to forward to Collectr. */
+  vault_export: { cards: number; slabs: number; noId: number; filename: string; csv: string };
   /** Gift card receipt to the buyer (no code: the card goes to the recipient). */
   gift_receipt: {
     orderId: string;
@@ -108,7 +110,8 @@ export type EmailData = {
 
 export type EmailKind = keyof EmailData;
 
-export type Rendered = { subject: string; preheader: string; html: string; text: string };
+export type MailAttachment = { filename: string; content: string; contentType?: string };
+export type Rendered = { subject: string; preheader: string; html: string; text: string; attachments?: MailAttachment[] };
 
 // ---------- layout ----------
 // Same structure as the restyled Klaviyo emails: logo row, hero panel (art, kicker chip, heading,
@@ -785,6 +788,37 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
         }),
         text: `${intro}\nBalance: ${bits(d.balanceBits)}${tf}`,
+      };
+    }
+    case "vault_export": {
+      const d = data as EmailData["vault_export"];
+      const n = `${d.cards.toLocaleString("en-US")} ${d.cards === 1 ? "Card" : "Cards"}`;
+      const left = [d.slabs ? `${d.slabs} graded ${d.slabs === 1 ? "slab" : "slabs"}` : "", d.noId ? `${d.noId} ${d.noId === 1 ? "card" : "cards"} without a TCGplayer match` : ""].filter(Boolean).join(" and ");
+      const preheader = `Forward this email to import@getcollectr.com to add your Vault to Collectr.`;
+      const steps = [
+        "Forward this email, with the file attached, to import@getcollectr.com.",
+        "Send it from the email address on your Collectr account. If that's a different address, download the file and send it from there.",
+        "Collectr adds the cards to your portfolio, usually in 2 to 3 business days.",
+      ];
+      return {
+        subject: `Your Vault File for Collectr (${n})`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          kicker: "My Vault",
+          heading: "Your Vault File Is Attached",
+          intro: `${esc(d.filename)} lists the ${esc(n.toLowerCase())} in your Vault with each card's TCGplayer product, printing, condition and language.`,
+          body:
+            `<ol style="margin:0;padding-left:22px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.ink}">` +
+            steps.map((t) => `<li style="margin:0 0 8px">${esc(t)}</li>`).join("") +
+            `</ol>` +
+            small(`${left ? `Not in the file: ${esc(left)}. ` : ""}Other collection trackers that import TCGplayer or Collectr files can use it too. It's a snapshot, so ask for a new one from My Vault after new pulls. Collectr is a separate app with its own terms.`),
+          cta: { label: "Go To My Vault", href: `${base}/vault` },
+          footnote: "You asked for this file from My Vault on cardbit.com. Didn't ask for it? You can ignore this email.",
+        }),
+        text: `Your Vault file for Collectr is attached (${d.filename}, ${n}).\n\n1. ${steps[0]}\n2. ${steps[1]}\n3. ${steps[2]}\n\n${left ? `Not in the file: ${left}. ` : ""}Other trackers that import TCGplayer or Collectr files can use it too. Ask for a new one from My Vault after new pulls: ${base}/vault${tf}`,
+        attachments: [{ filename: d.filename, content: Buffer.from(d.csv, "utf8").toString("base64"), contentType: "text/csv" }],
       };
     }
     case "gift_card": {

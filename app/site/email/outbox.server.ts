@@ -52,6 +52,7 @@ async function deliver(deps: EmailDeps, row: SiteEmail, rendered: ReturnType<typ
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      attachments: rendered.attachments,
       idempotencyKey: row.dedupeKey,
       tags: { kind: row.kind },
     });

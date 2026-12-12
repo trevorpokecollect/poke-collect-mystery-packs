@@ -199,13 +199,15 @@
   }
 
   // Export for Collectr (Trevor, Dec 12 2026): Collectr has no way for another site to add cards, so My Vault offers a
-  // TCGplayer-format CSV (GET /api/vault-export) the collector emails to Collectr's import address. Other trackers that
-  // take TCGplayer or Collectr CSVs read the same file. Counts come from /api/vault-export?summary=1 when opened.
-  let exportInfo = null, exportAsked = false, exportOpen = false;
+  // TCGplayer-format CSV the collector sends to Collectr's import address. Email Me (POST /api/vault-export) is the main
+  // option because most collectors are on phones, where forwarding an email beats attaching a downloaded file;
+  // Download (GET /api/vault-export) stays as the backup. Other trackers that take TCGplayer or Collectr CSVs read the
+  // same file. Counts come from /api/vault-export?summary=1 when the panel opens.
+  let exportInfo = null, exportAsked = false, exportOpen = false, exportNote = '', exportBusy = false;
   function exportCount() {
     const d = exportInfo;
     if (!d) return 'Counting Your Cards…';
-    if (d.error) return 'Your Card Count Could Not Be Loaded. The Download Still Works.';
+    if (d.error) return 'Your Card Count Could Not Be Loaded. The File Still Works.';
     const left = [];
     if (d.skipped?.slabs) left.push(d.skipped.slabs + (d.skipped.slabs === 1 ? ' Slab' : ' Slabs'));
     if (d.skipped?.noId) left.push(d.skipped.noId + (d.skipped.noId === 1 ? ' Card' : ' Cards') + ' Without a TCGplayer Match');
@@ -218,19 +220,34 @@
       .then(r => (r.ok ? r.json() : { error: true })).catch(() => ({ error: true }))
       .then(j => { exportInfo = j; document.querySelectorAll('[data-sv-export-count]').forEach(el => { el.textContent = exportCount(); }); });
   }
+  function sendExportEmail(btn) {
+    if (exportBusy) return;
+    exportBusy = true; btn.disabled = true; btn.textContent = 'Sending…';
+    const say = msg => { exportNote = msg; document.querySelectorAll('[data-sv-export-note]').forEach(el => { el.textContent = msg; }); };
+    fetch('/api/vault-export', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{}' })
+      .then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => say(ok ? 'Sent to ' + (j.to || 'Your Email') + '. Forward It to import@getcollectr.com.' : (j.error || 'The Email Could Not Be Sent. Try Again or Use Download.')))
+      .catch(() => say('The Email Could Not Be Sent. Try Again or Use Download.'))
+      .finally(() => { exportBusy = false; btn.disabled = false; btn.textContent = 'Email Me My Vault File'; });
+  }
   function exportPanel() {
+    const e = dexEsc;
     return '<details class="sv-export"' + (exportOpen ? ' open' : '') + ' data-sv-export>' +
-      '<summary><strong>Track Your Vault in Collectr</strong><span>Download Your Cards as a File Collectr Can Import</span></summary>' +
+      '<summary><strong>Track Your Vault in Collectr</strong><span>Get Your Cards as a File Collectr Can Import</span></summary>' +
       '<div class="sv-export-body">' +
-      '<p class="sv-export-count" data-sv-export-count role="status" aria-live="polite">' + dexEsc(exportCount()) + '</p>' +
+      '<p class="sv-export-count" data-sv-export-count role="status" aria-live="polite">' + e(exportCount()) + '</p>' +
       '<ol class="sv-export-steps">' +
-      '<li>Download Your Vault File Below.</li>' +
-      '<li>Email It to <a href="mailto:import@getcollectr.com">import@getcollectr.com</a> From the Email on Your Collectr Account.</li>' +
+      '<li>Tap Email Me My Vault File. It Goes to the Email on Your Cardbit Account.</li>' +
+      '<li>Forward That Email to <a href="mailto:import@getcollectr.com">import@getcollectr.com</a> From the Email on Your Collectr Account.</li>' +
       '<li>Collectr Adds the Cards to Your Portfolio, Usually in 2 to 3 Business Days.</li>' +
       '</ol>' +
-      '<a class="cb-primary sv-btn sv-export-get" href="/api/vault-export" download>Download Vault File (CSV)</a>' +
+      '<div class="sv-export-acts">' +
+      '<button type="button" class="cb-primary sv-btn sv-export-get" data-sv="export-email">Email Me My Vault File</button>' +
+      '<a class="cb-secondary sv-btn sv-export-get" href="/api/vault-export" download>Download File (CSV)</a>' +
+      '</div>' +
+      '<p class="sv-export-sent" data-sv-export-note role="status" aria-live="polite">' + e(exportNote) + '</p>' +
       '<p class="sv-export-note">The File Lists Each Card\'s TCGplayer Product, Printing, Condition and Language. Graded Slabs Aren\'t Included. ' +
-      'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. Export Again Any Time After New Pulls.</p>' +
+      'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. Send a New One Any Time After New Pulls.</p>' +
       '</div></details>';
   }
   document.addEventListener('toggle', e => {
@@ -307,6 +324,7 @@
       case 'sell-stack': seller?.sellMany(String(el.dataset.ids || '').split(',').filter(Boolean).map(id => ({ id }))); break;
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;
+      case 'export-email': sendExportEmail(el); break;
     }
   });
 
