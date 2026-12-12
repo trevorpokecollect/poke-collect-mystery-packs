@@ -149,7 +149,9 @@
       if (a.getAttribute('aria-label') !== al) a.setAttribute('aria-label', al);
       let b = a.querySelector('.cbr-nav-n');
       if (!b) { b = document.createElement('b'); b.className = 'cbr-nav-n'; b.setAttribute('aria-hidden', 'true'); a.append(b); }
-      b.hidden = !n; if (b.textContent !== nt) b.textContent = nt;
+      // Only touch what changed: the store's MutationObserver re-runs this on any attribute write inside the header.
+      if (b.hidden !== !n) b.hidden = !n;
+      if (b.textContent !== nt) b.textContent = nt;
     }
   }
   const headBadge = () => [...document.querySelectorAll('#cardbit-store .cbr-nav')].find(a => a.offsetParent) || null;
