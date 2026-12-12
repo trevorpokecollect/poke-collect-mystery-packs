@@ -50,6 +50,12 @@
     const t = data.ring || (data.pass && data.pass.tier);
     return window.CardbitPass ? window.CardbitPass.wrap(f, t, px < 48, data.noScarf) : f;
   },
+  /** The member's BitBot (animated idle when they picked one) for the pack opening buddy (Dec 12 2026). Null for guests
+   *  and members showing initials; the opening falls back to Latch then. */
+  bot() {
+    if (!data || data === START || !data.avatar || !data.avatar.iconId) return null;
+    return idleUrl(data.avatar) || null;
+  },
   update(next) {
     if (!data || !next) return;
     const up = Number.isFinite(next.level) && next.level > data.level;
