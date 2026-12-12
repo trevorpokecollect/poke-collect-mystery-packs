@@ -121,6 +121,38 @@ export async function runGiveawayDiscord(db: PrismaClient, fetcher: typeof fetch
   return (await postOnce(db, fetcher, env.DISCORD_GIVEAWAY_WEBHOOK_URL!, "giveaway:" + win.day, msg, now)) ? "posted" : "already-posted-or-failed";
 }
 
+// ---------- Grail Escape → #drops (Trevor, Dec 11 2026) ----------
+// One post when tonight's card goes into its pack, one when someone pulls it. No card values (same rule as #drops).
+type EscapePost = { id: string; state: "live" | "found" | "escaped"; pack: { slug: string; title: string }; card: { name: string; set: string; image: string | null }; endsAt: string; foundBy: string | null };
+export function grailEscapeMessage(v: EscapePost, origin = siteOrigin(), role: string | null = null) {
+  const url = `${origin}/packs/${v.pack.slug}?utm_source=discord&utm_medium=social&utm_campaign=grail_escape`;
+  const ends = new Date(v.endsAt);
+  const found = v.state === "found";
+  const pic = abs(v.card.image, origin);
+  const embed: Record<string, unknown> = {
+    title: (found ? `Caught: ${v.card.name}` : `Grail Escape: ${v.card.name}`).slice(0, 250), url, color: CYAN,
+    description: (found
+      ? [`**${v.foundBy ?? "A collector"}** pulled it from the **${v.pack.title}**.`, "", "Next Grail Escape tomorrow night."]
+      : [`${v.card.set}`, `Hiding in the **${v.pack.title}** until <t:${unix(ends)}:t> (<t:${unix(ends)}:R>). Nobody pulls it in time and it escapes.`, "", `**[Open the ${v.pack.title}](${url})**`]
+    ).join("\n").slice(0, 4000),
+    ...(pic ? { image: { url: pic } } : {}),
+  };
+  return withPing({
+    username: "Cardbit Drops",
+    avatar_url: `${origin}/site/img/app/icon-192.png`,
+    content: found ? `🏆 **${v.foundBy ?? "A collector"}** caught tonight's Grail Escape!` : `🚨 **Grail Escape!** A grail broke loose and is hiding in the **${v.pack.title}** for one hour.`,
+    embeds: [embed],
+    allowed_mentions: { parse: [] as string[] },
+  }, found ? null : role);
+}
+
+/** Posts the start (live) or the catch (found) once each. Escaped nights aren't posted. */
+export async function postGrailEscape(db: PrismaClient, v: EscapePost, fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date()) {
+  if (!dropsDiscordConfigured(env) || v.state === "escaped") return false;
+  const msg = grailEscapeMessage(v, siteOrigin(), roleId(env.DISCORD_DROPS_ROLE_ID));
+  return postOnce(db, fetcher, env.DISCORD_DROPS_WEBHOOK_URL!, `grail-escape:${v.id}:${v.state}`, msg, now);
+}
+
 // ---------- Drops → #drops ----------
 
 type LivePack = { id: string; title: string; priceBits: number; cardsPerPack: number; style: string; limitedUntil: Date | null; limitedLabel: string | null };
@@ -208,7 +240,8 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
   });
   // A pack's Starting Pool (version 1, recorded lazily by ensureBaseline, even for packs on sale for weeks) is not a
   // restock, so it never posts (Dec 11 2026 fix).
-  const withMythic = restocks.filter((r) => r.version !== 1 && r.note !== "Starting Pool" && Number((r.tiers as Record<string, number> | null)?.[MYTHIC] ?? 0) > 0);
+  // Grail Escape adds/removes its one card on top of a pack for an hour: that has its own post (Dec 11 2026).
+  const withMythic = restocks.filter((r) => r.version !== 1 && r.note !== "Starting Pool" && !(r.note ?? "").startsWith("Grail Escape") && Number((r.tiers as Record<string, number> | null)?.[MYTHIC] ?? 0) > 0);
   if (!withMythic.length) return [];
   const posted = new Set((await db.appValue.findMany({ where: { key: { in: withMythic.map((r) => KEY + "restock:" + r.id) } }, select: { key: true } })).map((r) => r.key));
   // When each pack's launch was posted (or seeded). A restock that went live before that is part of the launch pool:

@@ -247,7 +247,7 @@ export function capBreak(pack: RulePack, m: Mix, total: number, added?: Pick<Sit
 export async function recomputeTiers(tx: Tx, packId: string) {
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack) return null;
-  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { printingKey: true, condition: true, retailBits: true } });
+  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED", ...notEscapeLocked() }, select: { printingKey: true, condition: true, retailBits: true } });
   const auto = autoTierRules(await retailOf(tx, pool), tierMix(pack.tierMix), pack.topTierMin);
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
@@ -270,6 +270,13 @@ export async function recomputeTiers(tx: Tx, packId: string) {
  * but is hidden from the market and can't be bought (restockId set), so a copy is never sold twice.
  */
 export const UNPOOLED_STATUSES = ["DRAFT", "FOR_SALE"];
+
+/** Grail Escape (engage/grail-escape.server.ts, Dec 11 2026): its one card sits on top of a pool for an hour, locked with
+ *  restockId "grail-escape:<day>". Planners (pool states, auto tiers, Fresh Shuffle) leave it out so the pool is balanced
+ *  as if it weren't there; removal paths only move copies with no restockId, so nothing takes it out early. */
+export const ESCAPE_LOCK = "grail-escape:";
+export const isEscapeLock = (restockId: string | null | undefined) => typeof restockId === "string" && restockId.startsWith(ESCAPE_LOCK);
+export const notEscapeLocked = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }] });
 /** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
 export const unpooledFree = (): Prisma.SiteCopyWhereInput => ({ status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null });
 const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
@@ -705,7 +712,7 @@ export async function poolStates(db: Db) {
   await refreshDrawFactors(db);
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
-    where: { status: "POOLED", packId: { not: null } },
+    where: { status: "POOLED", packId: { not: null }, ...notEscapeLocked() },
     select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
   });
   const values = await retailOf(db, pooled);
@@ -1989,7 +1996,7 @@ export async function emptyPool(db: PrismaClient, actor: string, packId: string)
       const open = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
       const unstaged = open ? (await tx.siteCopy.updateMany({ where: { restockId: open.id, status: { in: UNPOOLED_STATUSES } }, data: { restockId: null } })).count : 0;
       const restock = await stagedRestock(tx, packId);
-      await tx.siteCopy.updateMany({ where: { packId, status: "POOLED", ownerId: null }, data: { restockId: restock.id } });
+      await tx.siteCopy.updateMany({ where: { packId, status: "POOLED", ownerId: null, ...notEscapeLocked() }, data: { restockId: restock.id } });
       const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
       if (!staged.some((c) => c.status === "POOLED")) throw new RestockError("This pool is already empty.");
       const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: "Pool Reset", auto: false });

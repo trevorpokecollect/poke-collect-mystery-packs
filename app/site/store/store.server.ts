@@ -19,7 +19,8 @@ import { forget, memo } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, packEnded, restockHistory } from "../core/restock.server";
+import { recentEscapeCopyIds } from "../engage/grail-escape.server";
+import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
@@ -665,7 +666,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
           if (!p) { skip.add(picked); continue; }
           await lockKey(tx, `site-pack:${p.id}`);
-          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, orderBy: { id: "asc" } });
+          // The free Welcome Pack never draws tonight's Grail Escape card (paid openings only, Dec 11 2026).
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() }, orderBy: { id: "asc" } });
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
@@ -770,7 +772,9 @@ export async function latestMythic(db: PrismaClient, minutes = 30) {
     select: { id: true, packId: true, revealedAt: true },
   });
   if (!openings.length) return null;
-  const hits = await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: "Mythic" } });
+  // A pulled Grail Escape card gets its own FOUND banner (cardbit-site-drop.js), not the Mythic alert as well.
+  const escapes = await recentEscapeCopyIds(db);
+  const hits = await db.siteCopy.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: "Mythic", ...(escapes.length ? { id: { notIn: escapes } } : {}) } });
   if (!hits.length) return null;
   const order = new Map(openings.map((o, i) => [o.id, i]));
   hits.sort((a, b) => order.get(a.openingId!)! - order.get(b.openingId!)!);

@@ -74,6 +74,8 @@ import siteReviewCssSource from "../../public/site/css/cardbit-site-review.css?r
 import siteUnlocksSource from "../../public/site/js/cardbit-site-unlocks.js?raw";
 import siteMythicAlertSource from "../../public/site/js/cardbit-site-mythic-alert.js?raw";
 import siteMythicAlertCssSource from "../../public/site/css/cardbit-site-mythic-alert.css?raw";
+import siteDropSource from "../../public/site/js/cardbit-site-drop.js?raw";
+import siteDropCssSource from "../../public/site/css/cardbit-site-drop.css?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
 import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
@@ -169,6 +171,7 @@ const SITE_EXCHANGE_V = version(siteExchangeSource); // F8 One-step Exchange on 
 const SITE_REVIEW_V = version(siteReviewSource + siteReviewCssSource);
 const SITE_UNLOCKS_V = version(siteUnlocksSource + siteUnlocksCssSource); // reward unlock toasts (Dec 4 2026)
 const SITE_MYTHIC_ALERT_V = version(siteMythicAlertSource + siteMythicAlertCssSource); // site-wide Mythic pull announcement (Dec 11 2026)
+const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape nightly event (Dec 11 2026)
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
@@ -194,7 +197,9 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-review.css?v=${SITE_REVIEW_V}"><script src="/site/js/cardbit-site-review.js?v=${SITE_REVIEW_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-unlocked.css?v=${SITE_UNLOCKED_V}"><script src="/site/js/cardbit-site-unlocked.js?v=${SITE_UNLOCKED_V}" defer></script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-mythic-alert.css?v=${SITE_MYTHIC_ALERT_V}"><script src="/site/js/cardbit-site-mythic-alert.js?v=${SITE_MYTHIC_ALERT_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-mythic-alert.css?v=${SITE_MYTHIC_ALERT_V}"><script src="/site/js/cardbit-site-mythic-alert.js?v=${SITE_MYTHIC_ALERT_V}" defer></script>` +
+  // Grail Escape (engage/grail-escape.server.ts): only loaded while SITE_GRAIL_ESCAPE=on.
+  (process.env.SITE_GRAIL_ESCAPE === "on" ? `<link rel="stylesheet" href="/site/css/cardbit-site-drop.css?v=${SITE_DROP_V}"><script src="/site/js/cardbit-site-drop.js?v=${SITE_DROP_V}" defer></script>` : "");
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {

@@ -1,0 +1,405 @@
+// Grail Escape (Trevor, Dec 11 2026; first called "The Drop"): a nightly one-hour chase card event.
+//
+// "A limited time window where a crazy chase card is added to a pool for like an hour that is just added to the EV" and
+// "an event that happens and wouldn't be able to be missed ... a card appears on screen and then hides into one of the
+// packs ... that card will have a timer by it". Trevor's picks (Dec 11 2026, 9:45-10:13 PM CT):
+// - card: a Card Shop (For Sale) single worth 7,500-15,000 Cardbits ($75-150), picked automatically; staff can override;
+// - pack: rotates nightly through the everyday packs (Bit, Wildcard, Mystery, Japanese, Collector);
+// - "Grail Escape": the intro shows the card bursting out of the Grail Pack wrapper and jumping into tonight's pack.
+//   That is STORY ONLY (Trevor chose "Story only"): the card comes from Card Shop stock and the Grail pool is untouched.
+//
+// How it runs (all times Central): at 9 PM (SITE_GRAIL_ESCAPE_HOUR) one card is added ON TOP of the pack's pool as a
+// published pool version (note "Grail Escape"), so the pack's EV rises for the hour. The copy is locked in the pool with
+// restockId "grail-escape:<day>": every automatic and staff path that takes cards out of a pool only moves copies with
+// no restockId (hourly restock, Reshuffle, priority swaps, Fresh Shuffle, prize borrowing, Move, Stage remove), and the
+// planners don't count it (poolStates / Fresh Shuffle / auto tiers skip it), so the pool is balanced as if it weren't
+// there. Pack openings draw from every POOLED copy, so paid openings can pull it; the free Welcome Pack can't.
+// - Pulled in a paid opening -> FOUND (who pulled it is shown site-wide, #drops and chat).
+// - Still in the pool at the end of the hour -> removed back to the Card Shop as a published pool version
+//   ("Grail Escape Ended") -> ESCAPED. A removal that loses the race to an opening counts as found.
+// - Moved out some other way (staff) -> CANCELED (nothing shown).
+// The chance per pack shown on the site is exact: 1 card in a 1-card pack of N pooled copies = 1 in N.
+// Off unless SITE_GRAIL_ESCAPE=on (Trevor: "build it out but don't push it live yet").
+// Client: public/site/js/cardbit-site-drop.js (+ css, prefix cbdr-), fed by GET /api/drop (grailEscapeView).
+import { randomInt } from "node:crypto";
+import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
+import { onceAcrossCopies } from "../core/lease.server";
+import {
+  ESCAPE_LOCK, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
+} from "../core/restock.server";
+import { cardImage } from "../core/card-image";
+import { PACK_SLUGS } from "../share.server";
+import { displayName } from "./social/usernames.server";
+import { postGrailEscape } from "../community/drops-discord.server";
+import { endAnnouncement, postAnnouncement } from "../play/chat-announce.server";
+
+type Db = PrismaClient;
+type Env = NodeJS.ProcessEnv;
+const KEY = "cardbit-site:grail-escape:";
+export const ESCAPE_NOTE = "Grail Escape";
+export const ESCAPE_END_NOTE = "Grail Escape Ended";
+/** Nightly rotation (everyday 1-card packs), starting point moves one pack per Central day. */
+export const ESCAPE_ROTATION = ["bit", "amethyst", "cobalt", "ember", "collector"] as const;
+export const ESCAPE_MIN_BITS = 7_500;
+export const ESCAPE_MAX_BITS = 15_000;
+export const ESCAPE_MINUTES = 60;
+/** A pack this low on packs is skipped for the night. */
+const MIN_PACKS_LEFT = 100;
+/** How long FOUND / ESCAPED stays in the public view, so people on the site see how it ended. */
+const SHOW_ENDED_MS = 2 * 60 * 60_000;
+
+export type EscapeStatus = "LIVE" | "FOUND" | "ESCAPED" | "CANCELED";
+export type EscapeState = {
+  id: string; // Central day, YYYY-MM-DD
+  status: EscapeStatus;
+  packId: string;
+  copyId: string;
+  startsAt: string;
+  endsAt: string;
+  addVersion: number | null;
+  endedAt?: string;
+  removeVersion?: number | null;
+  foundBy?: string | null; // customer id
+  openingId?: string | null;
+  actor: string;
+  card: { name: string; set: string; number: string; condition: string; language: string; image: string | null; valueBits: number; printingKey: string };
+};
+
+export { ESCAPE_LOCK, isEscapeLock, notEscapeLocked } from "../core/restock.server";
+
+export const grailEscapeOn = (env: Env = process.env) => env.SITE_GRAIL_ESCAPE === "on";
+const startHour = (env: Env = process.env) => {
+  const h = Number(env.SITE_GRAIL_ESCAPE_HOUR ?? 21);
+  return Number.isInteger(h) && h >= 0 && h <= 22 ? h : 21;
+};
+
+// ---------- Central time ----------
+export const centralDay = (at = new Date()) => at.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+const centralHour = (at: Date) => Number(at.toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" }));
+/** The instant `hour`:00 Central on `day` (YYYY-MM-DD), daylight saving included. */
+export function centralAt(day: string, hour: number) {
+  const [y, m, d] = day.split("-").map(Number);
+  let t = Date.UTC(y, m - 1, d, hour + 6); // CST guess
+  for (let i = 0; i < 2; i++) {
+    const at = new Date(t);
+    const diff = (centralDay(at) === day ? 0 : centralDay(at) < day ? 24 : -24) + hour - centralHour(at);
+    if (!diff) break;
+    t += diff * 3_600_000;
+  }
+  return new Date(t);
+}
+const dayNumber = (day: string) => Math.floor(Date.parse(day + "T12:00:00Z") / 86_400_000);
+const prevDay = (day: string) => new Date(Date.parse(day + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
+
+// ---------- state ----------
+async function readState(db: Pick<Db, "appValue">, day: string): Promise<EscapeState | null> {
+  const row = await db.appValue.findUnique({ where: { key: KEY + day } });
+  if (!row) return null;
+  try { return JSON.parse(row.value) as EscapeState; } catch { return null; }
+}
+const writeState = (db: Pick<Db, "appValue">, s: EscapeState) =>
+  db.appValue.upsert({ where: { key: KEY + s.id }, create: { key: KEY + s.id, value: JSON.stringify(s) }, update: { value: JSON.stringify(s) } });
+
+/** Staff override for a night: { packId?, copyId?, skip? }. Stored per Central day; used when that night starts. */
+export type EscapeOverride = { packId?: string | null; copyId?: string | null; skip?: boolean; by?: string; at?: string };
+const overrideKey = (day: string) => KEY + "override:" + day;
+export async function readOverride(db: Pick<Db, "appValue">, day: string): Promise<EscapeOverride | null> {
+  const row = await db.appValue.findUnique({ where: { key: overrideKey(day) } });
+  if (!row) return null;
+  try { return JSON.parse(row.value) as EscapeOverride; } catch { return null; }
+}
+
+export class EscapeError extends Error {
+  constructor(message: string, public status = 422) { super(message); }
+}
+
+// ---------- picking ----------
+type PackRow = Awaited<ReturnType<Db["sitePack"]["findMany"]>>[number];
+
+async function packOk(db: Db, pack: PackRow | null, now: Date) {
+  if (!pack || !pack.active || pack.kind !== "pack" || pack.cardsPerPack !== 1 || packEnded(pack, now)) return false;
+  const left = await db.siteCopy.count({ where: { packId: pack.id, status: "POOLED" } });
+  return left >= MIN_PACKS_LEFT;
+}
+
+/** Tonight's pack: the rotation's pack for this day, else the next one in the rotation that can run. */
+export async function pickPack(db: Db, day: string, now: Date, want?: string | null) {
+  const packs = new Map((await db.sitePack.findMany({ where: { id: { in: [...ESCAPE_ROTATION, ...(want ? [want] : [])] } } })).map((p) => [p.id, p]));
+  if (want) {
+    const p = packs.get(want) ?? null;
+    if (!(await packOk(db, p, now))) throw new EscapeError("That pack can't run Grail Escape right now (inactive, ended, more than one card per pack, or under 100 packs left).");
+    return p!;
+  }
+  const start = dayNumber(day) % ESCAPE_ROTATION.length;
+  for (let i = 0; i < ESCAPE_ROTATION.length; i++) {
+    const p = packs.get(ESCAPE_ROTATION[(start + i) % ESCAPE_ROTATION.length]) ?? null;
+    if (await packOk(db, p, now)) return p!;
+  }
+  return null;
+}
+
+const freeForSale = (): Prisma.SiteCopyWhereInput => ({ status: "FOR_SALE", ownerId: null, restockId: null, packId: null, orderId: null, demo: false, kind: "card" });
+
+/** Card Shop singles that fit tonight's pack (language, era, condition, kind) and the $75-150 range, not already in its pool. */
+export async function escapeCandidates(db: Db, pack: PackRow, opts: { min?: number; max?: number } = {}) {
+  const min = opts.min ?? ESCAPE_MIN_BITS, max = opts.max ?? ESCAPE_MAX_BITS;
+  const [copies, pooled] = await Promise.all([
+    db.siteCopy.findMany({ where: freeForSale(), orderBy: { createdAt: "asc" }, take: 5000 }),
+    db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, select: { printingKey: true } }),
+  ]);
+  const inPool = new Set(pooled.map((c) => c.printingKey));
+  const values = await retailOf(db, copies);
+  const out: { copy: SiteCopy; value: number }[] = [];
+  copies.forEach((c, i) => {
+    const v = values[i] ?? 0;
+    if (v < min || v > max || inPool.has(c.printingKey) || !cardImage(c)) return;
+    if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) return;
+    out.push({ copy: c, value: v });
+  });
+  return out;
+}
+
+async function recentPrintings(db: Pick<Db, "appValue">, day: string, nights = 14) {
+  const keys: string[] = [];
+  let d = day;
+  for (let i = 0; i < nights; i++) { d = prevDay(d); keys.push(KEY + d); }
+  const rows = await db.appValue.findMany({ where: { key: { in: keys } } });
+  const out = new Set<string>();
+  for (const r of rows) { try { out.add((JSON.parse(r.value) as EscapeState).card.printingKey); } catch { /* bad row */ } }
+  return out;
+}
+
+// ---------- start / check / end ----------
+
+/** Start tonight's Grail Escape (clock at the start hour, or staff "start now"). One per Central day. */
+export async function startEscape(db: Db, opts: { now?: Date; actor?: string; packId?: string | null; copyId?: string | null; minutes?: number } = {}) {
+  const now = opts.now ?? new Date();
+  const day = centralDay(now);
+  const actor = opts.actor ?? "system:grail-escape";
+  if (await readState(db, day)) throw new EscapeError("Tonight's Grail Escape already ran.", 409);
+  const pack = await pickPack(db, day, now, opts.packId);
+  if (!pack) throw new EscapeError("No rotation pack can run Grail Escape tonight.");
+  let pick: { copy: SiteCopy; value: number } | undefined;
+  if (opts.copyId) {
+    const c = await db.siteCopy.findFirst({ where: { id: opts.copyId, ...freeForSale() } });
+    if (!c) throw new EscapeError("That copy isn't a free Card Shop single.");
+    if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) throw new EscapeError(`That card doesn't fit the ${pack.title} rules (language, era or condition).`);
+    pick = { copy: c, value: (await retailOf(db, [c]))[0] ?? 0 };
+  } else {
+    const cands = await escapeCandidates(db, pack);
+    const recent = await recentPrintings(db, day);
+    const fresh = cands.filter((x) => !recent.has(x.copy.printingKey));
+    const from = fresh.length ? fresh : cands;
+    pick = from.length ? from[randomInt(from.length)] : undefined;
+  }
+  if (!pick) throw new EscapeError(`No Card Shop single worth ${ESCAPE_MIN_BITS.toLocaleString("en-US")}-${ESCAPE_MAX_BITS.toLocaleString("en-US")} Cardbits fits the ${pack.title}.`);
+  const c = pick.copy;
+  const endsAt = new Date(now.getTime() + (opts.minutes ?? ESCAPE_MINUTES) * 60_000);
+  const state = await db.$transaction(async (tx) => {
+    await lockPack(tx, pack.id);
+    // The day's row is the "once" guard: a second start (another copy, a double click) fails here.
+    await tx.appValue.create({ data: { key: KEY + day, value: JSON.stringify({ id: day, status: "STARTING" }) } }).catch(() => {
+      throw new EscapeError("Tonight's Grail Escape already ran.", 409);
+    });
+    const prev = await ensureBaseline(tx, pack.id, actor);
+    const n = await tx.siteCopy.updateMany({ where: { id: c.id, ...freeForSale() }, data: { status: "POOLED", packId: pack.id, restockId: ESCAPE_LOCK + day, autoRestock: false } });
+    if (n.count !== 1) throw new EscapeError("That card was just bought or moved. Try again.", 409);
+    const version = prev.version! + 1;
+    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "FOR_SALE", toStatus: "POOLED", actor, reason: `restock v${version}: Grail Escape added to ${pack.id} pool until ${endsAt.toISOString()}` } });
+    const out = await recordVersion(tx, pack, version, [c], [], null, { actor, note: ESCAPE_NOTE, auto: actor.startsWith("system:") });
+    const s: EscapeState = {
+      id: day, status: "LIVE", packId: pack.id, copyId: c.id, startsAt: now.toISOString(), endsAt: endsAt.toISOString(), addVersion: out.version, actor,
+      card: { name: c.name, set: c.setName, number: c.number, condition: c.condition, language: c.language, image: cardImage(c), valueBits: pick!.value, printingKey: c.printingKey },
+    };
+    await tx.appValue.update({ where: { key: KEY + day }, data: { value: JSON.stringify(s) } });
+    return s;
+  }, { timeout: 20_000 });
+  return state;
+}
+
+/** The night that may still be running or just ended (today's, else last night's for an after-midnight end). */
+async function currentState(db: Pick<Db, "appValue">, now: Date) {
+  const day = centralDay(now);
+  return (await readState(db, day)) ?? (await readState(db, prevDay(day)));
+}
+
+/** Moves a live Grail Escape on: found (pulled), escaped (timer ran out, card back to the Card Shop) or canceled. */
+export async function checkEscape(db: Db, now = new Date()): Promise<EscapeState | null> {
+  const s = await currentState(db, now);
+  if (!s || s.status !== "LIVE") return s;
+  const copy = await db.siteCopy.findUnique({ where: { id: s.copyId } });
+  const stillIn = copy && copy.status === "POOLED" && copy.packId === s.packId && copy.restockId === ESCAPE_LOCK + s.id;
+  if (stillIn) return Date.parse(s.endsAt) <= now.getTime() ? endEscape(db, s, now) : s;
+  return settleGone(db, s, copy, now);
+}
+
+async function settleGone(db: Db, s: EscapeState, copy: SiteCopy | null, now: Date) {
+  const opening = copy?.openingId ? await db.siteOpening.findUnique({ where: { id: copy.openingId }, select: { id: true, customerId: true, demo: true, packId: true } }) : null;
+  const next: EscapeState = opening && !opening.demo && opening.packId === s.packId
+    ? { ...s, status: "FOUND", foundBy: opening.customerId, openingId: opening.id, endedAt: now.toISOString() }
+    : { ...s, status: "CANCELED", endedAt: now.toISOString() };
+  await writeState(db, next);
+  return next;
+}
+
+async function endEscape(db: Db, s: EscapeState, now: Date) {
+  const pack = await db.sitePack.findUnique({ where: { id: s.packId } });
+  if (!pack) return settleGone(db, s, null, now);
+  const actor = "system:grail-escape";
+  const removed = await db.$transaction(async (tx) => {
+    await lockPack(tx, pack.id);
+    const prev = await ensureBaseline(tx, pack.id, actor);
+    const c = await tx.siteCopy.findUnique({ where: { id: s.copyId } });
+    if (!c) return null;
+    const to = removedTo(c);
+    // Conditional: an opening that drew it a moment ago wins, and this does nothing.
+    const n = await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId: pack.id, restockId: ESCAPE_LOCK + s.id }, data: { status: to, packId: null, restockId: null } });
+    if (n.count !== 1) return null;
+    const version = prev.version! + 1;
+    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: to, actor, reason: `restock v${version}: Grail Escape ended, removed from ${pack.id} pool` } });
+    return recordVersion(tx, pack, version, [], [c.id], null, { actor, note: ESCAPE_END_NOTE, auto: true });
+  }, { timeout: 20_000 });
+  if (!removed) return settleGone(db, s, await db.siteCopy.findUnique({ where: { id: s.copyId } }), now);
+  const next: EscapeState = { ...s, status: "ESCAPED", endedAt: now.toISOString(), removeVersion: removed.version };
+  await writeState(db, next);
+  return next;
+}
+
+/** Staff: end the live Grail Escape now (card back to the Card Shop). */
+export async function endEscapeNow(db: Db, now = new Date()) {
+  const s = await currentState(db, now);
+  if (!s || s.status !== "LIVE") throw new EscapeError("No Grail Escape is running.");
+  return endEscape(db, { ...s, endsAt: now.toISOString() }, now);
+}
+
+/** Copy ids of recent Grail Escape cards (so the Mythic alert doesn't announce a FOUND a second time). */
+export async function recentEscapeCopyIds(db: Pick<Db, "appValue">, now = new Date()) {
+  const day = centralDay(now);
+  const rows = await db.appValue.findMany({ where: { key: { in: [KEY + day, KEY + prevDay(day)] } } });
+  const out: string[] = [];
+  for (const r of rows) { try { const s = JSON.parse(r.value) as EscapeState; if (s.copyId) out.push(s.copyId); } catch { /* bad row */ } }
+  return out;
+}
+
+// ---------- public view (GET /api/drop) ----------
+export type EscapeView = {
+  id: string; state: "live" | "found" | "escaped";
+  pack: { id: string; slug: string; title: string; art: string };
+  card: { name: string; set: string; condition: string; language: string; image: string | null; valueBits: number };
+  endsAt: string; odds: { oneIn: number } | null; foundBy: string | null; next: string;
+};
+
+export async function grailEscapeView(db: Db, now = new Date(), env: Env = process.env): Promise<EscapeView | null> {
+  if (!grailEscapeOn(env)) return null;
+  const s = await currentState(db, now);
+  if (!s || !s.packId || !s.card) return null;
+  if (s.status === "CANCELED") return null;
+  if (s.status !== "LIVE" && (!s.endedAt || now.getTime() - Date.parse(s.endedAt) > SHOW_ENDED_MS)) return null;
+  const pack = await db.sitePack.findUnique({ where: { id: s.packId }, select: { id: true, title: true, cardsPerPack: true } });
+  if (!pack) return null;
+  const slug = Object.entries(PACK_SLUGS).find(([, id]) => id === pack.id)?.[0] ?? pack.id;
+  let odds: EscapeView["odds"] = null;
+  if (s.status === "LIVE") {
+    const pool = await db.siteCopy.count({ where: { packId: pack.id, status: "POOLED" } });
+    if (pool > 0) odds = { oneIn: Math.max(1, Math.round(pool / Math.max(1, pack.cardsPerPack))) };
+  }
+  return {
+    id: s.id,
+    state: s.status === "LIVE" ? "live" : s.status === "FOUND" ? "found" : "escaped",
+    pack: { id: pack.id, slug, title: pack.title.replace(/ Edition$/, "") + " Pack", art: `/site/fast/pack-${slug}.webp` },
+    card: { name: s.card.name, set: [s.card.set, s.card.number].filter(Boolean).join(" · "), condition: s.card.condition, language: s.card.language, image: s.card.image, valueBits: s.card.valueBits },
+    endsAt: s.endsAt,
+    odds,
+    foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
+    next: `tomorrow at ${((startHour(env) + 11) % 12) + 1} ${startHour(env) < 12 ? "AM" : "PM"} CT`,
+  };
+}
+
+// ---------- staff (internal.site-admin) ----------
+export async function escapeStaffView(db: Db, now = new Date(), env: Env = process.env) {
+  const day = centralDay(now);
+  const [tonight, last, override] = await Promise.all([readState(db, day), readState(db, prevDay(day)), readOverride(db, day)]);
+  const pack = await pickPack(db, day, now, override?.packId ?? null).catch(() => null);
+  const cands = pack ? await escapeCandidates(db, pack) : [];
+  return {
+    on: grailEscapeOn(env),
+    startsAt: centralAt(day, startHour(env)).toISOString(),
+    tonight, last, override,
+    plannedPack: pack ? { id: pack.id, title: pack.title } : null,
+    candidates: cands.sort((a, b) => b.value - a.value).slice(0, 60).map((x) => ({ id: x.copy.id, title: x.copy.title, condition: x.copy.condition, valueBits: x.value })),
+  };
+}
+
+export async function setEscapeOverride(db: Db, actor: string, b: { day?: unknown; packId?: unknown; copyId?: unknown; skip?: unknown }, now = new Date()) {
+  const day = typeof b.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.day) ? b.day : centralDay(now);
+  const packId = typeof b.packId === "string" && b.packId ? b.packId : null;
+  const copyId = typeof b.copyId === "string" && b.copyId ? b.copyId : null;
+  if (packId && !(ESCAPE_ROTATION as readonly string[]).includes(packId)) throw new EscapeError("Pick one of the everyday packs.");
+  const o: EscapeOverride = { packId, copyId, skip: b.skip === true, by: actor, at: now.toISOString() };
+  if (!packId && !copyId && !o.skip) { await db.appValue.deleteMany({ where: { key: overrideKey(day) } }); return { day, override: null }; }
+  await db.appValue.upsert({ where: { key: overrideKey(day) }, create: { key: overrideKey(day), value: JSON.stringify(o) }, update: { value: JSON.stringify(o) } });
+  return { day, override: o };
+}
+
+// ---------- clock ----------
+/** One tick: start tonight's at the start hour (unless staff skipped it), then move a live one on. */
+export async function escapeTick(db: Db, now = new Date(), env: Env = process.env, fetcher: typeof fetch = fetch) {
+  if (!grailEscapeOn(env)) return null;
+  const day = centralDay(now);
+  const startAt = centralAt(day, startHour(env));
+  let started: EscapeState | null = null;
+  if (now >= startAt && now.getTime() < startAt.getTime() + 30 * 60_000 && !(await readState(db, day))) {
+    const o = await readOverride(db, day);
+    if (!o?.skip) {
+      try {
+        started = await startEscape(db, { now, packId: o?.packId ?? null, copyId: o?.copyId ?? null, minutes: Math.max(10, ESCAPE_MINUTES - Math.floor((now.getTime() - startAt.getTime()) / 60_000)) });
+      } catch (e) {
+        // An override that no longer fits (card sold, pack ended) falls back to the automatic pick.
+        if (e instanceof EscapeError && (o?.packId || o?.copyId)) started = await startEscape(db, { now }).catch(() => null);
+        else if (!(e instanceof EscapeError)) throw e;
+        else console.warn("[grail-escape] not started:", e.message);
+      }
+      if (started) console.log(`[grail-escape] ${day} live in ${started.packId}: ${started.card.name} (${started.copyId})`);
+    }
+  }
+  const before = started ?? (await currentState(db, now));
+  const after = await checkEscape(db, now);
+  if (after && (started || (before && before.status === "LIVE" && after.status !== "LIVE"))) await announce(db, after, env, fetcher, now);
+  return after;
+}
+
+async function announce(db: Db, s: EscapeState, env: Env, fetcher: typeof fetch, now: Date) {
+  const view = await grailEscapeView(db, now, env).catch(() => null);
+  if (!view) return;
+  await postGrailEscape(db, view, fetcher, env, now).catch((e) => console.error("[grail-escape] discord", (e as Error).message));
+  // Chat: one pinned line in the main room (start and catch), only when staff have nothing pinned there right now.
+  if (env.SITE_GRAIL_ESCAPE_CHAT === "off") return;
+  const pinned = await db.siteChatAnnouncement.findFirst({ where: { endedAt: null, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }], rooms: { has: "main" } } });
+  if (view.state === "escaped") {
+    // Take tonight's "hiding in the ... pack" pin down once the card is gone.
+    if (pinned?.createdBy === "system:grail-escape") await endAnnouncement(db, pinned.id, "system:grail-escape", now).catch(() => undefined);
+    return;
+  }
+  if (pinned && !pinned.createdBy?.startsWith("system:grail-escape")) return;
+  const body = view.state === "found"
+    ? `🏆 ${view.foundBy ?? "A collector"} caught tonight's Grail Escape: ${view.card.name}!`
+    : `🚨 Grail Escape! ${view.card.name} broke loose and is hiding in the ${view.pack.title} for one hour.`;
+  await postAnnouncement(db, { body, rooms: "main", hours: 1, linkLabel: view.state === "found" ? "" : `Open ${view.pack.title}`.slice(0, 24), link: view.state === "found" ? "" : `/packs/${view.pack.slug}` }, "system:grail-escape", now)
+    .catch((e) => console.error("[grail-escape] chat", (e as Error).message));
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+let running = false;
+export function startGrailEscapeClock(db: Db) {
+  if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || !grailEscapeOn()) return;
+  const tick = () => {
+    if (running) return;
+    running = true;
+    void onceAcrossCopies(db, "grail-escape", 30_000, () => escapeTick(db))
+      .catch((e) => console.error("[grail-escape] tick failed", (e as Error).message))
+      .finally(() => (running = false));
+  };
+  setTimeout(tick, 45_000).unref?.();
+  timer = setInterval(tick, 30_000);
+  timer.unref?.();
+}

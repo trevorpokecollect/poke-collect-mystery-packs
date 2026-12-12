@@ -14,6 +14,7 @@
 // - Optional schedule: every N days at a set Central Time hour (AppValue cardbit-site:rotation), off by default.
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import {
+  notEscapeLocked,
   DRAFT_HOLD_MIN,
   MAX_COPIES_PER_POOL,
   copyCap,
@@ -444,7 +445,8 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: packs.map((p) => p.id) } }, select: { id: true, packId: true } });
   const busy = new Set<string>();
   for (const r of open) if (await db.siteCopy.count({ where: { restockId: r.id, status: { in: [...UNPOOLED_STATUSES, "POOLED"] } } })) busy.add(r.packId);
-  const pooledRows = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, ownerId: null } });
+  // A Grail Escape card is on top of its pool for the hour: plan as if it weren't there.
+  const pooledRows = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, ownerId: null, ...notEscapeLocked() } });
   const listedBefore = new Date(now.getTime() - DRAFT_HOLD_MIN * 60_000);
   const freeRows = await db.siteCopy.findMany({
     where: { ...unpooledFree(), demo: false, OR: [{ autoRestock: true }, { createdAt: { lte: listedBefore } }] },

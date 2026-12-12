@@ -30,6 +30,10 @@
 // POST {op:"holiday-12days-load"}                                            → creates the 12 Days of Cardbit deals once
 // POST {op:"mega-hold", customerId, held}                                    → hold or release one Mega Giveaway entrant
 // POST {op:"mega-settle"}                                                    → runs the Mega drawing if it's due (also runs on its own)
+// POST {op:"grail-escape"}                                                   → Grail Escape: on/off, tonight, last night, override, planned pack, card choices
+// POST {op:"grail-escape-set", day?, packId?, copyId?, skip?}                → staff pick for a night (empty clears it; skip = no Grail Escape that night)
+// POST {op:"grail-escape-start", packId?, copyId?, minutes?}                 → start tonight's now (once per Central day)
+// POST {op:"grail-escape-end"}                                               → end the live one now (card back to the Card Shop)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -47,6 +51,7 @@ import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/supp
 import { WhatnotClaimError, approveClaim, billClaims, denyClaim, listClaims, suggestClaim } from "../site/promos/whatnot-bonus.server";
 import { HolidayError, adventStats, holdMegaEntrant, holidaySettings, megaStats, setHolidaySettings, settleMega } from "../site/promos/holiday.server";
 import { loadTwelveDays, seriesView } from "../site/engage/events.server";
+import { EscapeError, endEscapeNow, escapeStaffView, setEscapeOverride, startEscape } from "../site/engage/grail-escape.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -131,6 +136,17 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await holdMegaEntrant(db, actor, String(b.customerId ?? ""), b.held === true));
       case "mega-settle":
         return ok({ drawn: await settleMega(db), mega: await megaStats(db) });
+      case "grail-escape":
+        return ok(await escapeStaffView(db));
+      case "grail-escape-set":
+        return ok(await setEscapeOverride(db, actor, b));
+      case "grail-escape-start": {
+        const minutes = Number(b.minutes ?? 60);
+        if (!Number.isInteger(minutes) || minutes < 5 || minutes > 180) return Response.json({ error: "Minutes must be 5-180." }, { status: 422, headers });
+        return ok(await startEscape(db, { actor, packId: typeof b.packId === "string" ? b.packId : null, copyId: typeof b.copyId === "string" ? b.copyId : null, minutes }));
+      }
+      case "grail-escape-end":
+        return ok(await endEscapeNow(db));
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });
@@ -143,6 +159,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (e instanceof EmailTaskError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof WhatnotClaimError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof HolidayError) return Response.json({ error: e.message }, { status: e.status, headers });
+    if (e instanceof EscapeError) return Response.json({ error: e.message }, { status: e.status, headers });
     throw e;
   }
   return Response.json({ error: "Unknown op." }, { status: 422, headers });
