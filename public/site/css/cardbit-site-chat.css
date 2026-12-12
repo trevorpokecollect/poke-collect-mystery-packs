@@ -316,3 +316,15 @@ html.cb-chat-open .cb-chat-peek{display:none}
 @keyframes cb-chat-mythic{50%{box-shadow:0 0 0 1px rgba(255,43,214,.75),0 0 36px rgba(255,43,214,.75)}}
 @keyframes cb-chat-mythic-sweep{0%,55%{left:-60%}100%{left:130%}}
 @media (prefers-reduced-motion:reduce){.cb-chat-pull-mythic,.cb-chat-pull-mythic::before{animation:none}.cb-chat-pull-mythic::before{display:none}}
+/* Phone announcement pop-up (Trevor Dec 12 2026): it covered the first pack tile and its Buy button on /packs.
+   Phones get a compact strip: two lines of text, the announcement's own button only (the Chat bubble sits right
+   beside it), tighter padding. Tapping X or the button still marks it seen, same as before. */
+@media (max-width:640px){
+  .cb-chat-peek{gap:8px;padding:8px;border-radius:12px;max-width:calc(100vw - 88px)}
+  .cb-chat-peek .cb-chat-ann-logo{width:22px;height:22px}
+  .cb-chat-peek .cb-chat-ann-k{font-size:10px;margin-bottom:2px}
+  .cb-chat-peek .cb-chat-ann-t{-webkit-line-clamp:2;font-size:12.5px;line-height:1.3}
+  .cb-chat-peek .cb-chat-peek-open{display:none}
+  .cb-chat-peek .cb-chat-peek-link{min-height:36px;margin-top:6px;padding:4px 12px}
+  .cb-chat-peek-acts:not(:has(.cb-chat-peek-link)) .cb-chat-peek-open{display:inline-flex;min-height:36px;margin-top:6px}
+}

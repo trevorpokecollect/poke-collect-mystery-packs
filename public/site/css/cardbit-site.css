@@ -1469,3 +1469,15 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbcp-dexrow li { flex:0 0 27%; font-size:12px; }
   #cardbit-store .cbcp-colls { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; }
 }
+/* Phone Free Welcome Pack bar (Trevor Dec 12 2026, before the newsletter): the card was ~300px tall on Home and Packs
+   and pushed the first pack under the fold. Desktop already uses a slim one-line bar; phones get a slim two-row
+   version: title (wraps for the longer signed-out line), full-width 44px button. The long explainer stays in the spin window. */
+@media (max-width:760px){
+  html #cardbit-store .cbw-pack{gap:8px;margin:8px 12px 0;padding:10px 12px;border-radius:12px}
+  html #cardbit-store .cbw-pack-copy{flex:1 1 100%;min-width:0;padding-right:40px}
+  html #cardbit-store .cbw-pack-kicker{margin:0 0 2px;font-size:10.5px}
+  html #cardbit-store .cbw-pack h2{margin:0;font-size:17px;line-height:1.2;white-space:normal}
+  html #cardbit-store .cbw-pack-copy > p:not(.cbw-pack-kicker):not(.cbw-pack-err){display:none}
+  html #cardbit-store .cbw-pack .cb-primary{width:100%;min-height:44px;padding:8px 14px;font-size:15px}
+  html #cardbit-store .cbw-pack-x{top:6px;right:6px;width:36px;height:36px;font-size:20px}
+}
