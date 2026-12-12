@@ -8,7 +8,9 @@
 //   Card Shop price is SHARE_HIT_MIN_BITS (2,000) or more. Accounts still before their first top-up (the "locked"
 //   rule) don't earn it, like every other share reward.
 // - One reward per opening, SHARE_HIT_BITS (200) Bonus Cardbits, ledger kind BONUS with key "share-hit:<openingId>",
-//   so retries, a second tab or a refresh pay once. At most SHARE_HIT_DAILY_CAP (5) per collector per Central day.
+//   so retries, a second tab or a refresh pay once. The bonus pays once per collector per Central day
+//   (SHARE_HIT_DAILY_CAP, default 1; Trevor Dec 12 2026: "only available once per day for the bonus but they can share
+//   as many times as they want"). Sharing itself is never limited; later shares that day just carry no bonus.
 // - SHARE_HIT_PAY=visit (default): the opening gets its own link, cardbit.com/h/<token>. It pays when someone else
 //   opens it: a real browser (bots and link previews skipped, and the pay call only comes from page script), a
 //   different visitor cookie that has never been signed in to the sharer's account, a different connection from the
@@ -39,7 +41,7 @@ export function shareHitConfig(env: Env = process.env) {
     bits: int(env.SHARE_HIT_BITS, 200, 5000),
     minBits: int(env.SHARE_HIT_MIN_BITS, 2000, 10_000_000),
     mode: (env.SHARE_HIT_PAY === "tap" ? "tap" : "visit") as "visit" | "tap",
-    dailyCap: int(env.SHARE_HIT_DAILY_CAP, 5, 100),
+    dailyCap: int(env.SHARE_HIT_DAILY_CAP, 1, 100),
     days: int(env.SHARE_HIT_DAYS, 7, 60),
   };
 }
@@ -75,7 +77,7 @@ export async function qualifyingCard(db: Db, openingId: string, packId: string, 
 }
 
 type Customer = { id: string; email: string; frozenAt?: Date | null; closedAt?: Date | null };
-type Why = "off" | "not_found" | "not_paid" | "too_old" | "no_hit" | "locked" | "on_hold";
+type Why = "off" | "not_found" | "not_paid" | "too_old" | "no_hit" | "locked" | "on_hold" | "daily_done";
 
 async function check(db: PrismaClient, customer: Customer, openingId: string, env: Env, now: Date) {
   const cfg = shareHitConfig(env);
@@ -106,7 +108,9 @@ export async function shareHitInfo(db: PrismaClient, customer: Customer, opening
   const base = { on: r.cfg.on, bits: r.cfg.bits, minBits: r.cfg.minBits, mode: r.cfg.mode };
   if (r.why && r.why !== "locked" && r.why !== "on_hold") return { ...base, hit: false, eligible: false, reason: r.why };
   const row = await db.siteShareHit.findUnique({ where: { openingId } });
-  return { ...base, hit: true, card: r.card, eligible: !r.why, reason: r.why, ...view(r.cfg, row, origin) };
+  // Today's bonus already paid (by another opening): the button still lights up, the share is free, no +200 promised.
+  const why: Why | null = r.why ?? (!row?.paidAt && (await paidToday(db, customer.id, now)) >= r.cfg.dailyCap ? "daily_done" : null);
+  return { ...base, hit: true, card: r.card, eligible: !why, reason: why, ...view(r.cfg, row, origin) };
 }
 
 async function paidToday(db: Db, customerId: string, now: Date) {
@@ -138,6 +142,8 @@ export async function startShareHit(db: PrismaClient, customer: Customer, openin
   const visitorId = cookieValue(request, VISITOR_COOKIE)?.slice(0, 40) ?? null;
   const ip = clientIp(request);
   let row = await db.siteShareHit.findUnique({ where: { openingId } });
+  // Today's bonus already paid: the share goes out as normal (the client keeps its plain/invite link), no bonus link.
+  if (!row && (await paidToday(db, customer.id, now)) >= cfg.dailyCap) return { ok: false as const, reason: "daily_done" as Why, bits: cfg.bits, mode: cfg.mode };
   if (!row) {
     try {
       row = await db.siteShareHit.create({ data: { token: randomBytes(9).toString("base64url"), customerId: customer.id, openingId, copyId: card!.copyId, cardName: card!.name, valueBits: card!.valueBits, mode: cfg.mode, sharerVisitorId: visitorId, sharerIp: ip } });

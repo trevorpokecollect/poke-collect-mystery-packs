@@ -110,6 +110,15 @@ describe.skipIf(!url)("Shared Hit reward", () => {
     const report = await shareHitReport(db, new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 86_400_000));
     expect(report).toMatchObject({ shared: 1, paid: 1, paidBits: 200 });
     expect(report.linkOpens).toBeGreaterThanOrEqual(9);
+
+    // once per day (Trevor, Dec 12 2026): a second big hit the same day can still be shared, but promises and pays nothing
+    const second = await opening({ tier: "Epic", retail: 7000 });
+    expect(await shareHitInfo(db, me, second.id, ORIGIN, env, now)).toMatchObject({ hit: true, eligible: false, reason: "daily_done" });
+    const l2 = await startShareHit(db, me, second.id, req("vid-sharer-000000001", "9.9.9.9"), ORIGIN, env, now, true);
+    expect(l2).toMatchObject({ ok: false, reason: "daily_done" });
+    // the next Central day the bonus is open again
+    const tomorrow = new Date(now.getTime() + 86_400_000);
+    expect(await shareHitInfo(db, me, second.id, ORIGIN, env, tomorrow)).toMatchObject({ eligible: true, reason: null });
   });
 
   it("tap mode: pays on the Share tap once per opening, capped per Central day", async () => {
@@ -120,7 +129,7 @@ describe.skipIf(!url)("Shared Hit reward", () => {
     const r = await Promise.all([1, 2, 3].map(() => startShareHit(db, me, ops[0].id, req("v-aaaaaaaaaaaaaaaa", "1.1.1.1"), ORIGIN, tap, now, true)));
     expect(r.filter((x) => x.ok && x.paidNow === 200)).toHaveLength(1);
     expect(await startShareHit(db, me, ops[1].id, req("v-aaaaaaaaaaaaaaaa", "1.1.1.1"), ORIGIN, tap, now, true)).toMatchObject({ paidNow: 200 });
-    expect(await startShareHit(db, me, ops[2].id, req("v-aaaaaaaaaaaaaaaa", "1.1.1.1"), ORIGIN, tap, now, true)).toMatchObject({ paidNow: 0, capped: true });
+    expect(await startShareHit(db, me, ops[2].id, req("v-aaaaaaaaaaaaaaaa", "1.1.1.1"), ORIGIN, tap, now, true)).toMatchObject({ ok: false, reason: "daily_done" });
     expect(await balanceOf(db, me.id)).toBe(400);
   });
 

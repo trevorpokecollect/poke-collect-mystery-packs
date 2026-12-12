@@ -207,8 +207,9 @@
     function paintHit(v,justPaid){
       if(!hitNote||!dialog.isConnected)return;hitInfo=v;
       if(v.status==='paid'){hitNote.textContent=(justPaid?'Shared Hit Reward Added: +':'Shared Hit Reward Earned: +')+fmt(v.paidBits||v.bits)+' Bonus Cardbits.';hitNote.classList.add('is-earned');}
-      else if(v.capped){hitNote.textContent='Shared Hit Rewards Are Capped for Today. This One Won’t Pay.';}
+      else if(v.capped){hitNote.textContent='Today’s Shared Hit Bonus Is Earned. Share All You Like; the Next Bonus Opens Tomorrow.';}
       else if(v.reason==='locked'){hitNote.textContent='Shared Hit Rewards Unlock With Your First Top-Up.';}
+      else if(v.reason==='daily_done'){hitNote.textContent='Today’s Shared Hit Bonus Is Earned. Share All You Like; the Next Bonus Opens Tomorrow.';}
       else if(!v.eligible){hitNote.hidden=true;return;}
       else if(v.mode==='tap'){hitNote.textContent='Big Hit! Share or Save It for +'+hitBits(v)+'.';}
       else{hitNote.textContent=(v.status==='pending'&&hitAsked?'Shared! You’ll Get +'+hitBits(v)+' When a Friend Opens Your Link.':'Big Hit! Share It for +'+hitBits(v)+'. They’re Added When a Friend Opens Your Link.');}
