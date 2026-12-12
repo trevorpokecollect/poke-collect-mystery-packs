@@ -74,6 +74,17 @@
     if (!cutouts.has(u.href)) cutouts.set(u.href, fetch(u.href, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : '')).then(t => {
       if (!/^\s*<svg[\s>]/.test(t) || !t.includes('clip-path="url(#emote-clip)"')) return '';
       t = t.replace(' clip-path="url(#emote-clip)"', '').replace(/<rect width="256" height="256"[^>]*\/>/g, '');
+      // Trevor, Dec 12 2026: the floor shadow and foot glow under the feet, and the bits orbiting the bot (Latch's little
+      // card read as a floating line and dot), look wrong once the bot jumps around, so the stage copy leaves them out.
+      try {
+        const doc = new DOMParser().parseFromString(t, 'image/svg+xml'), svg = doc.documentElement;
+        if (svg.nodeName === 'svg' && !doc.querySelector('parsererror')) {
+          svg.querySelectorAll('ellipse.glowp').forEach(n => n.remove());
+          svg.querySelectorAll('ellipse[fill="#000"]').forEach(n => { if (+n.getAttribute('cy') >= 200) n.remove(); });
+          svg.querySelectorAll('g.ox').forEach(n => (n.parentNode.nodeName === 'g' && n.parentNode.children.length === 1 ? n.parentNode : n).remove());
+          t = new XMLSerializer().serializeToString(svg);
+        }
+      } catch {}
       return URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' }));
     }).catch(() => ''));
     return cutouts.get(u.href);
@@ -429,7 +440,8 @@
     bot.className = 'cbd-bot'; bot.setAttribute('aria-hidden', 'true');
     // Layers (Dec 12 2026 v2, Trevor: "can the bitbot be bigger? And the animations can be a little better"): .cbd-bot-move
     // carries jumps, leans and spins; .cbd-bot-squash squashes and stretches from the feet; .cbd-bot-land is the landing ring.
-    bot.innerHTML = '<i class="cbd-bot-land"></i><div class="cbd-bot-move"><div class="cbd-bot-squash"><img alt="" draggable="false"></div></div><div class="cbd-bot-fx"></div>';
+    bot.innerHTML = '<div class="cbd-bot-clip"><div class="cbd-bot-lift"><i class="cbd-bot-land"></i><div class="cbd-bot-move"><div class="cbd-bot-squash"><img alt="" draggable="false"></div></div></div></div><div class="cbd-bot-fx"></div>';
+    bot.dataset.lift = 'hide';
     const botImg = bot.querySelector('img');
     // On stage the bot stands free: its icon's round backdrop is cut away (botCutout). The plain icon shows if that fails.
     botCutout(BOT_SRC).then(u => { if (!S.destroyed) { botImg.src = u || BOT_SRC; bot.classList.toggle('is-cut', !!u); } });
@@ -452,12 +464,18 @@
     }).catch(() => {});
     for (let i = 0; i < 46; i++) W.dust.push({ x: Math.random(), y: Math.random(), z: .3 + Math.random() * .7, p: Math.random() * 6 });
     function layout() { const narrow = Wd < 560; L.cx = Wd / 2; L.cy = Ht * (narrow ? .42 : .44); L.ph = Math.min(Ht * .52, Wd * .62 * 1520 / 842); L.pw = L.ph * 842 / 1520; L.ch = Math.min(Ht * (narrow ? .42 : .5), Wd * .62 * 7 / 5); L.cw = L.ch * 5 / 7; fitCard(); L.R = Math.min(L.ch * .4, Wd * .34); L.floor = Ht * .73; placeBot(); }
-    // The buddy stands left of the card with its feet level with the card's bottom edge. Phones: about a third of the
-    // stage width, stepping a little in front of the card's corner; wider stages: about a quarter of the stage height.
+    // The buddy lives in the bottom-left corner of the stage (Trevor, Dec 12 2026: "The bitbot blocks too much", picked
+    // "Pop up from the bottom corner"). Its feet sit on the stage's bottom edge; most of the time only its head peeks up,
+    // and it pops up for big tier locks, its reaction and the peek-and-flip, then ducks back down. Wide stages: it stands
+    // clear of the card to its left. Phones: in the corner, standing on the slot row (it ducks behind the row).
     function placeBot() {
       const gap = L.cx - L.cw / 2, narrow = Wd < 560;
-      const s = narrow ? clamp(Math.min(Wd * .39, Ht * .25), 90, 170) : clamp(Math.min(Ht * .3, gap / .62), 110, 240);
-      L.bs = s; L.bx = Math.max(-s * .1, gap - s * (narrow ? .7 : .8)); L.by = L.cy + L.ch / 2 - s * .95;
+      const s = narrow ? clamp(Math.min(Wd * .33, Ht * .2), 90, 150) : clamp(Math.min(Ht * .3, gap - 32), 100, 230);
+      L.bs = s; L.bx = narrow ? -s * .08 : clamp(Wd * .05, 8, Math.max(8, gap - s - 20));
+      // The slot row (.cbd-row: 11% of the stage tall, 12px up, centered). If it reaches under the bot, the bot stands on it.
+      const n = cards.length, sh = Ht * .11, rw = Math.min(Wd - 16, n * sh * 5 / 7 + (n - 1) * 8), rl = (Wd - rw) / 2;
+      const under = n > 0 && rl < L.bx + s * .85 && rl + rw > L.bx + s * .15;
+      L.by = (under ? Ht - 12 - sh + s * .04 : Ht) - s;
       bot.style.cssText = 'left:' + L.bx + 'px;top:' + L.by + 'px;width:' + s + 'px;height:' + s + 'px';
     }
     // Keep the card, its tier/Cardbits/name tag and the hint pill from overlapping on short stages.
@@ -681,6 +699,12 @@
       toss: () => [{ d: 150, to: { x: -8, r: -16, sx: .96, sy: 1.04 }, e: SOFT }, { d: 130, to: { x: 14, r: 14, sx: 1.1, sy: .92 }, e: 'cubic-bezier(.3,0,.2,1)' }, { d: 260, to: P(), e: SOFT }]
     };
     const botAt = () => ({ x: L.bx + L.bs / 2, y: L.by + L.bs * .45 });
+    // Lift: hide (out of sight), down (head peeking over the bottom edge), peek (half up), up (whole bot).
+    let liftSeq = 0;
+    function botLift(v, thenDown = 0) {
+      const id = ++liftSeq; bot.dataset.lift = v;
+      if (thenDown) setTimeout(() => { if (id === liftSeq && !S.destroyed && bot.classList.contains('on')) bot.dataset.lift = 'down'; }, thenDown);
+    }
     function botMood(m) { bot.classList.remove('is-mythic', 'is-hot'); if (m) for (const k of m.split(' ')) bot.classList.add(k); }
     function botConfetti(colors, n) {
       if (S.reduced) return;
@@ -692,14 +716,17 @@
       }
       setTimeout(() => fx.replaceChildren(), 2600);
     }
-    function botLock(k) { if (!S.reduced && bot.classList.contains('on')) botPlay(MOVES.lock(k)); }
+    function botLock(k) { if (!bot.classList.contains('on')) return; if (k >= 2) botLift(k >= 3 ? 'up' : 'peek'); if (!S.reduced) botPlay(MOVES.lock(k)); }
     // Idea 2: a reaction to every reveal, scaled by tier. It runs alongside the reveal, so it never adds waiting.
     const BOT_MOODS = ['shrug', 'nod', 'hop', 'cheer', 'freak'];
     function botReact(c) {
       const rk = clamp(c.rank, 0, 4), col = tc(c.tier || 'Common');
       bot.style.setProperty('--tc', col);
       botMood((rk >= 3 ? 'is-hot' : '') + (c.mythic ? ' is-mythic' : ''));
-      botPlay(MOVES[BOT_MOODS[rk]]());
+      // Pops up for the reaction (higher for better tiers), then ducks back down once it's done.
+      botLift(rk >= 2 ? 'up' : rk ? 'peek' : 'down');
+      const lift = liftSeq;
+      botPlay(MOVES[BOT_MOODS[rk]]()).then(() => { if (lift === liftSeq && !S.destroyed && !done && rk) botLift(bot.dataset.lift, S.reduced ? 1600 : 450); });
       if (S.reduced) return;
       const p = botAt();
       if (rk >= 2) sparks(p.x, p.y, col, [0, 0, 8, 18, 30][rk] + (c.mythic ? 20 : 0), .7, .04);
@@ -715,10 +742,10 @@
       const card = document.createElement('div'); card.className = 'cbd-bot-card'; card.setAttribute('aria-hidden', 'true');
       card.style.cssText = 'left:' + hx + 'px;top:' + hy + 'px;width:' + hw + 'px;height:' + hh + 'px;--tc:' + col;
       card.innerHTML = '<img alt="" src="/site/fast/card-back-' + (/^japanese$/i.test(c.language || '') ? 'ja-modern' : 'en') + '.webp">';
-      stage.append(card); bot.style.setProperty('--tc', col);
+      stage.append(card); bot.style.setProperty('--tc', col); botLift('up');
       const step = async a => { await a.finished.catch(() => {}); if (!ctx.alive()) { card.remove(); throw ABORT; } };
       try {
-        readout('BITBOT PEEKING'); sfx.whoosh();
+        readout('BITBOT PEEKING'); sfx.whoosh(); await ctx.wait(180);
         await step(card.animate([{ transform: 'translate(-30%,40%) scale(.2) rotate(-40deg)', opacity: 0 }, { transform: 'translate(0,-8%) scale(1.08) rotate(6deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }));
         botPlay(MOVES.shake()); for (let b = 0; b < 4; b++) setTimeout(() => { if (ctx.alive()) { sfx.tick(b * 2); vib(8); } }, b * 130);
         await step(card.animate([0, -7, 6, -6, 5, -4, 3, 0].map(r => ({ transform: `translateX(${r * .4}%) rotate(${r}deg)` })), { duration: 600, easing: 'linear', fill: 'forwards' }));
@@ -785,7 +812,7 @@
       const im = await loadImg(packSrc);
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
-      botMood(''); botStop(); bot.classList.add('on'); botPlay(MOVES.enter());
+      botMood(''); botStop(); botLift('hide'); void bot.offsetWidth; bot.classList.add('on'); requestAnimationFrame(() => { if (bot.classList.contains('on')) botLift('down'); });
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
       readout(boxed ? (sample ? 'DEMO BOX OPENED' : 'BOX OPENED') : sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
       if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
@@ -1044,7 +1071,7 @@
     function finish(instant) {
       if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload');
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
-      stage.querySelectorAll('.cbd-card,.cbd-hold,.cbd-bot-card').forEach(n => n.remove()); botMood(''); botStop(); bot.classList.remove('on'); bot.querySelector('.cbd-bot-fx').replaceChildren(); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
+      stage.querySelectorAll('.cbd-card,.cbd-hold,.cbd-bot-card').forEach(n => n.remove()); botMood(''); botStop(); bot.classList.remove('on'); botLift('hide'); bot.querySelector('.cbd-bot-fx').replaceChildren(); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
       const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
