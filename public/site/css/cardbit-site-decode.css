@@ -508,19 +508,15 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 :is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull>span:last-child{font-size:13px}
 :is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull b{font-size:9.5px}
 .cbd-swipe-hint{flex:none;margin:-4px 0 0;font:700 11px/1 var(--cbd-display);letter-spacing:.06em;color:#8fb3b6;text-align:center}
-/* BitBot reaction emote (Trevor, Dec 12 2026): the member's BitBot pops up beside the tier label with an emote picked
-   by tier (Common Think, Uncommon Cool, Rare Hype, Epic Shock, Legendary/Mythic Legend). The emote art carries its own
-   animation; this only pops it in, gives it a speech-bubble tail and a tier-colored ring. */
-.cbd-emo{position:relative;flex:none;align-self:flex-end;width:46px;height:46px;margin:-18px 0 -2px;border-radius:50%;box-shadow:0 0 0 2px var(--tc),0 4px 10px rgba(0,0,0,.55);background:#0b1416;opacity:0;transform:translateY(8px) scale(.2) rotate(-25deg)}
-.cbd-emo img{width:100%;height:100%;display:block;border-radius:50%;-webkit-user-drag:none}
-.cbd-emo::after{content:"";position:absolute;right:-5px;top:50%;width:8px;height:8px;margin-top:-4px;background:var(--tc);clip-path:polygon(0 0,100% 50%,0 100%)}
-.cbd-emo.on{opacity:1;transform:none;transition:opacity .15s ease-out,transform .5s cubic-bezier(.25,1.7,.45,1);animation:cbd-emo-bob 1.6s .6s ease-in-out infinite}
-.cbd-emo.is-big{width:60px;height:60px;margin:-30px 2px -2px 0;box-shadow:0 0 0 2.5px var(--tc),0 0 16px var(--tc),0 4px 12px rgba(0,0,0,.6)}
-.cbd-emo.is-big.on::before{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--tc);animation:cbd-emo-ring 1s .25s ease-out 2 both;pointer-events:none}
-.cbd-emo.is-mythic{box-shadow:0 0 0 2.5px var(--tc),0 0 22px var(--tc),0 0 6px #fff}
-@keyframes cbd-emo-bob{0%,100%{transform:none}50%{transform:translateY(-3px) rotate(-4deg)}}
-@keyframes cbd-emo-ring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.8)}}
-@container (max-width:560px){.cbd-emo{width:42px;height:42px;margin-top:-16px}.cbd-emo.is-big{width:52px;height:52px;margin-top:-24px}}
-@media (prefers-reduced-motion:reduce){.cbd-emo,.cbd-emo.on{transform:none;transition:opacity .2s;animation:none}.cbd-emo.on::before{display:none}}
-.cbd.cbd-calm .cbd-emo,.cbd.cbd-calm .cbd-emo.on{transform:none;transition:opacity .2s;animation:none}
-.cbd.cbd-calm .cbd-emo.on::before{display:none}
+/* BitBot reactions (Trevor, Dec 12 2026): the member's BitBot stands at the card's lower-left corner, beside the tier
+   label, and plays a rigged reaction picked by tier (public/site/img/reactions, made by scripts/site/emotes/
+   make-reactions.mjs). The SVG keeps room around the bot for jumps, raised arms and effects (the bot is about 44% of its
+   width, feet 7% above its bottom), so the box is big and hangs off the card's corner. */
+.cbd-rx{--w:clamp(200px,52cqw,300px);position:absolute;z-index:3;width:var(--w);aspect-ratio:344/300;left:calc(var(--w) * -.66);bottom:calc(-1 * (2.4cqh + 18px));opacity:0;transform:translateY(12px) scale(.5);transform-origin:50% 90%;pointer-events:none}
+.cbd-rx::before{content:"";position:absolute;left:33%;right:33%;bottom:3%;height:8%;border-radius:50%;background:radial-gradient(closest-side,var(--tc),transparent);opacity:.5}
+.cbd-rx img{position:relative;width:100%;height:100%;display:block;-webkit-user-drag:none}
+.cbd-rx.on{opacity:1;transform:none;transition:opacity .12s ease-out,transform .35s cubic-bezier(.25,1.5,.45,1)}
+.cbd-rx.is-big::before{opacity:.8}
+@media (prefers-reduced-motion:reduce){.cbd-rx,.cbd-rx.on{transform:none;transition:opacity .2s}}
+.cbd.cbd-calm .cbd-rx,.cbd.cbd-calm .cbd-rx.on{transform:none;transition:opacity .2s}
+@container (min-width:561px){.cbd-rx{left:calc(var(--w) * -.8)}}

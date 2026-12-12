@@ -278,13 +278,17 @@
       .map((c, i) => ({ ...c, order: i })).sort((a, b) => a.rank - b.rank || a.order - b.order);
     if (!cards.length) return original(host, options);
     const packColor = /^#[0-9a-f]{6}$/i.test(edition.color || '') ? edition.color : '#55a9ff';
-    // BitBot reaction emote (Trevor, Dec 12 2026, picked "Emote pop-up by the tier label" after a standing BitBot buddy
-    // looked too static): when a card prints, the member's own BitBot pops up beside the tier label with an animated
-    // emote picked by tier. Guests and members showing initials get Latch. Display only: it never changes the pull.
-    const EMO_BOT = (() => { let id = ''; try { id = (String(window.CardbitRewardsNav?.bot?.() || '').match(/\/idles\/(?:hat\/)?([a-z][a-z-]{1,40}?)-(?:aura|play|hype|still)\.svg/) || [])[1] || ''; } catch { id = ''; } return id || 'latch'; })();
-    const EMO_BY_RANK = ['think', 'cool', 'hype', 'shock', 'legend'];
-    const emoUrl = c => '/site/img/pass/emotes/' + EMO_BOT + '-' + EMO_BY_RANK[clamp(c.rank, 0, 4)] + '.svg';
-    for (const u of new Set(cards.map(emoUrl))) { const im = new Image(); im.decoding = 'async'; im.src = u; }
+    // BitBot reactions (Trevor, Dec 12 2026: picked "Emote pop-up by the tier label", then "the animations aren't good ...
+    // just adding shakes"): when a card prints, the member's own BitBot pops up beside the tier label and plays a rigged
+    // reaction picked by tier (scripts/site/emotes/make-reactions.mjs): shrug, fist pump, jump, whoa, victory dance.
+    // Guests and members showing initials get Latch. Display only: it never changes the pull.
+    const RX_BOT = (() => { let id = ''; try { id = (String(window.CardbitRewardsNav?.bot?.() || '').match(/\/idles\/(?:hat\/)?([a-z][a-z-]{1,40}?)-(?:aura|play|hype|still)\.svg/) || [])[1] || ''; } catch { id = ''; } return id || 'latch'; })();
+    const RX_TIER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+    const rxKey = c => (c.mythic ? 'mythic' : RX_TIER[clamp(c.rank, 0, 4)]);
+    // Each reaction plays once from the moment it's shown, so every showing gets its own blob copy of the SVG (an <img>
+    // of a URL the page already loaded would share that copy's clock and show the end pose).
+    const rxSvg = new Map();
+    for (const k of new Set(cards.map(rxKey))) rxSvg.set(k, fetch('/site/img/reactions/' + RX_BOT + '-' + k + '.svg', { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : '')).then(x => (/^\s*<svg[\s>]/.test(x) ? x : '')).catch(() => ''));
     // GPU stage graphics (cardbit-site-stage.js): nebula background, floor-camera platform and shader reveal effects.
     // Each turns itself off for this opening if WebGL2 fails, and the 2D drawing below takes over.
     const SX = window.CardbitStage || null; let gpuBg = !!SX, gpuFx = !!SX;
@@ -856,11 +860,14 @@
       } finally { clearInterval(lineFx); }
       const n = cardNode(c, true); W.raster = null;
       if (c.mythic) { n.classList.add('is-mythic'); if (!S.reduced) { const fl = document.createElement('div'); fl.className = 'cbd-mflash'; fl.setAttribute('aria-hidden', 'true'); stage.append(fl); fl.addEventListener('animationend', () => fl.remove(), { once: true }); setTimeout(() => fl.remove(), 2000); } sfx.mythic(); }
-      const emo = document.createElement('span'), row = n.querySelector('.cbd-tagrow');
-      emo.className = 'cbd-emo' + (rk >= 3 ? ' is-big' : '') + (c.mythic ? ' is-mythic' : ''); emo.setAttribute('aria-hidden', 'true'); emo.style.setProperty('--tc', col);
-      emo.innerHTML = '<img alt="" draggable="false" src="' + esc(emoUrl(c)) + '">';
-      emo.querySelector('img').addEventListener('error', () => emo.remove(), { once: true });
-      if (row) { row.prepend(emo); setTimeout(() => { if (!S.destroyed && emo.isConnected) emo.classList.add('on'); }, rk >= 3 ? 320 : 180); }
+      const rxText = await (rxSvg.get(rxKey(c)) || '');
+      if (rxText && !S.destroyed && n.isConnected) {
+        const rx = document.createElement('span'), url = URL.createObjectURL(new Blob([S.reduced ? rxText.replace('@media (prefers-reduced-motion:reduce){', '@media all{') : rxText], { type: 'image/svg+xml' }));
+        rx.className = 'cbd-rx' + (rk >= 3 ? ' is-big' : ''); rx.setAttribute('aria-hidden', 'true'); rx.style.setProperty('--tc', col);
+        rx.innerHTML = '<img alt="" draggable="false" src="' + url + '">';
+        const img = rx.querySelector('img'); img.addEventListener('load', () => setTimeout(() => URL.revokeObjectURL(url), 1000), { once: true }); img.addEventListener('error', () => { URL.revokeObjectURL(url); rx.remove(); }, { once: true });
+        n.append(rx); requestAnimationFrame(() => rx.classList.add('on'));
+      }
       scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
       revealBurst(rk); sfx.stinger(rk); if (c.mythic && !S.reduced) { sparks(L.cx, L.cy, '#ffffff', 90, 2.1); setTimeout(() => { if (!S.destroyed) { wave(L.cx, L.cy, col, L.ch * 1.8); sparks(L.cx, L.cy, col, 120, 2); } }, 260); } sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
       if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
