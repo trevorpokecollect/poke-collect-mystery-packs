@@ -63,17 +63,29 @@
           (card.set ? '<p class="cbdr-set">' + esc(card.set) + (card.condition ? ' · ' + esc(card.condition) : '') + '</p>' : '') +
           (card.valueBits ? '<p class="cbdr-worth"><img src="/site/fast/bits-card-emblem.webp" alt="" width="18" height="18">' + fmt(card.valueBits) + ' Cardbits</p>' : '') + '</div>' +
       '</div>' +
-      '<div class="cbdr-packwrap" aria-hidden="true">' + (safeImg(pack.art) ? '<img src="' + esc(pack.art) + '" alt="">' : '') + '</div>' +
-      '<div class="cbdr-hidden" aria-live="polite"><h2>It\'s Hiding in the <span>' + esc(pack.title) + '</span></h2>' +
-        '<p>One hour to pull it. Every ' + esc(pack.title) + ' opened has a real shot.</p>' +
-        '<p class="cbdr-clock"><small>Ends In</small><span data-cbdr-clock>' + clock(left(d)) + '</span></p></div>' +
-      '<div class="cbdr-actions"><a class="cbdr-btn cbdr-go" href="' + esc(packUrl(d)) + '">Open ' + esc(pack.title) + '</a><button type="button" class="cbdr-btn cbdr-ghost" data-cbdr-close>Keep Browsing</button></div>';
+      '<div class="cbdr-endcol">' +
+        '<h2 class="cbdr-fade">It\'s Hiding in the <span>' + esc(pack.title) + '</span></h2>' +
+        '<p class="cbdr-fade">One hour to pull it. Every ' + esc(pack.title) + ' opened has a real shot.</p>' +
+        '<div class="cbdr-slot"><span class="cbdr-glow" aria-hidden="true"></span><div class="cbdr-pack" aria-hidden="true">' + (safeImg(pack.art) ? '<img src="' + esc(pack.art) + '" alt="">' : '') + '</div></div>' +
+        '<p class="cbdr-clock cbdr-fade low" aria-live="off"><small>Ends In</small><span data-cbdr-clock>' + clock(left(d)) + '</span></p>' +
+        '<div class="cbdr-actions cbdr-fade low"><a class="cbdr-btn cbdr-go" href="' + esc(packUrl(d)) + '">Open ' + esc(pack.title) + '</a><button type="button" class="cbdr-btn cbdr-ghost" data-cbdr-close>Keep Browsing</button></div>' +
+      '</div>';
     document.body.append(el);
     document.documentElement.classList.add('cbdr-on');
     stage = el;
     const at = [];
     const later = (ms, fn) => at.push(setTimeout(fn, ms));
-    const toEnd = () => { at.forEach(clearTimeout); el.classList.add('in', 't1', 't2', 'show', 'dive', 'gulp', 'end'); el.querySelector('.cbdr-go')?.focus({ preventScroll: true }); };
+    // Where the card ends up: slid into the top of the pack wrapper, about half of it still showing above the crimp.
+    const aim = () => {
+      const slot = el.querySelector('.cbdr-slot').getBoundingClientRect(), wrap = el.querySelector('.cbdr-cardwrap').getBoundingClientRect();
+      if (!wrap.width) return;
+      const ds = (slot.width * .7) / wrap.width, ch = wrap.height * ds;
+      const c = el.querySelector('.cbdr-card');
+      c.style.setProperty('--ds', ds.toFixed(3));
+      c.style.setProperty('--dx', Math.round(slot.left + slot.width / 2 - (wrap.left + wrap.width / 2)) + 'px');
+      c.style.setProperty('--dy', Math.round(slot.top + ch * .02 - (wrap.top + wrap.height / 2)) + 'px');
+    };
+    const toEnd = () => { at.forEach(clearTimeout); aim(); el.classList.add('in', 't1', 't2', 'show', 'dive', 'gulp', 'end'); el.querySelector('.cbdr-go')?.focus({ preventScroll: true }); };
     const close = () => {
       if (!el.isConnected) return;
       at.forEach(clearTimeout); document.removeEventListener('keydown', onKey);
@@ -86,6 +98,7 @@
     el.querySelector('[data-cbdr-close]').addEventListener('click', close);
     el.querySelector('.cbdr-go').addEventListener('click', () => { if (onPackPage(d)) close(); });
     el.querySelector('.cbdr-skip').focus({ preventScroll: true });
+    addEventListener('resize', () => { if (el.classList.contains('dive')) aim(); });
     if (reduced()) { requestAnimationFrame(toEnd); return; }
     requestAnimationFrame(() => el.classList.add('in', 'beam'));
     later(150, () => el.classList.add('drop'));
@@ -93,8 +106,8 @@
     later(1000, () => el.classList.add('t1'));
     later(1250, () => { el.classList.add('show'); el.classList.remove('drop'); });
     later(1450, () => el.classList.add('t2'));
-    later(4300, () => el.classList.add('dive'));
-    later(5600, () => el.classList.add('gulp', 'end'));
+    later(4200, () => { aim(); el.classList.add('dive'); });
+    later(5650, () => el.classList.add('gulp', 'end'));
   }
 
   // ---------- live state on the page ----------
