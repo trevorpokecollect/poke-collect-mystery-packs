@@ -7,10 +7,11 @@
 //   in Railway, so nobody types the secret anywhere. Never logs the token.
 // - syncOpenShipments: hourly safety net that re-reads tracking for every shipment with a label that isn't finished
 //   yet, so a missed webhook can't strand an order. Same code path as the webhook (dedupe keys, forward-only).
-// Runs in every copy; the webhook check holds a Postgres advisory lock so only one copy can add it.
+// The webhook check holds a Postgres advisory lock so only one copy can add it; the sync takes a job lease (one copy per hour).
 // SITE_TRACKING_SYNC=off stops both. Production + CARDBIT_SITE=on only.
 import type { PrismaClient } from "@prisma/client";
-import { ShippoClient } from "./shippo.server";
+import { ShippoClient, ShippoError } from "./shippo.server";
+import { onceAcrossCopies } from "../core/lease.server";
 import { refreshTracking, type ShippingDeps } from "./service.server";
 
 const LOCK_KEY = "cardbit:shippo-webhook";
@@ -52,6 +53,11 @@ export async function syncOpenShipments(deps: ShippingDeps, limit = 200) {
       const r = await refreshTracking(deps, s.trackingNumber!, s.carrier || "usps", "tracking-sync");
       if ("status" in r && r.status && r.status !== s.status) changed++;
     } catch (e) {
+      // Shippo rate limit: stop this run (the rest wait for the next hour) instead of hitting every shipment into a 429.
+      if (e instanceof ShippoError && e.status === 429) {
+        console.error(`[site-shipping] tracking sync paused: Shippo rate limit after ${open.indexOf(s)} of ${open.length}`);
+        break;
+      }
       console.error("[site-shipping] tracking sync failed for", s.id, e instanceof Error ? e.message : e);
     }
     await new Promise((res) => setTimeout(res, 300));
@@ -76,7 +82,12 @@ export function startTrackingClock(db: PrismaClient, deps: () => ShippingDeps, e
       )
       .then((r) => console.log(`[site-shipping] shippo webhook ${r.ok ? (r.created ? "ADDED" : "ok") : r.reason}${r.ok ? ` (${r.isTest ? "test" : "live"}, ${r.id ?? "?"})` : ""}`))
       .catch((e) => console.error("[site-shipping] shippo webhook check failed", e instanceof Error ? e.message : e));
-  const sync = () => syncOpenShipments(deps()).catch((e) => console.error("[site-shipping] tracking sync run failed", e));
+  // One copy per hour (Dec 12 2026 nightly check): every copy and worker ran this sync at the same moment, so together
+  // they hit Shippo's rate limit (429) and the track_updated webhooks arriving then failed too.
+  const sync = () =>
+    onceAcrossCopies(db, "shippo-tracking-sync", 60 * 60_000, () => syncOpenShipments(deps())).catch((e) =>
+      console.error("[site-shipping] tracking sync run failed", e),
+    );
   setTimeout(() => { hook().finally(sync); }, 60_000).unref?.();
   timer = setInterval(sync, 60 * 60_000);
   timer.unref?.();
