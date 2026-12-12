@@ -956,19 +956,19 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 .cbr .cbr-next-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #FFB65C, #FFD88A); box-shadow: 0 0 10px rgba(255,182,92,.6); }
 @media (max-width: 760px) { .cbr .cbr-next { margin-left: 0; flex-basis: 100%; max-width: none; min-width: 0; padding: 10px 14px 10px 10px; } .cbr .cbr-next-art { width: 60px; height: 60px; } .cbr .cbr-next-art img { width: 54px; height: 54px; } .cbr .cbr-next-art.is-icon img { width: 46px; height: 46px; } .cbr .cbr-next-n { font-size: 17px; } }
 /* Mystery boxes (Booster Mystery Box) are boxes, not foil wrappers: no shine sweep on the shelf tile (Trevor, Dec 8 2026). */
-#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."])>i{display:none}
+#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."], img[data-cb-box-orig])>i{display:none}
 /* Mystery Box product pictures stand straight and fill the shelf (Trevor, Dec 8 2026: "crooked, needs to take up more space") */
-#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]){transform:none!important;height:100%;max-width:96%}
-#cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."]){width:96%}
-#cardbit-store :is(.cb-niche img,.cb-pack-portrait,.cb-hero-center,.cc-pack-art img):is([src*="-box."],[src*="-box-side."]){transform:none!important}
-#cardbit-store .cb-niche img:is([src*="-box."],[src*="-box-side."]){height:96%;width:92%}
-#cardbit-store .cb-pack-portrait:is([src*="-box."],[src*="-box-side."]){height:94%;width:84%}
+#cardbit-store .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."], img[data-cb-box-orig]){transform:none!important;height:100%;max-width:96%}
+#cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-shelf-wrapper:has(img[src*="-box."], img[src*="-box-side."], img[data-cb-box-orig]){width:96%}
+#cardbit-store :is(.cb-niche img,.cb-pack-portrait,.cb-hero-center,.cc-pack-art img):is([src*="-box."],[src*="-box-side."],[data-cb-box-orig]){transform:none!important}
+#cardbit-store .cb-niche img:is([src*="-box."],[src*="-box-side."],[data-cb-box-orig]){height:96%;width:92%}
+#cardbit-store .cb-pack-portrait:is([src*="-box."],[src*="-box-side."],[data-cb-box-orig]){height:94%;width:84%}
 /* Booster Mystery Box (Trevor, Dec 9 2026: "The product image needs to be much larger to fill in the space"): the box art only
    fills rows 353-1167 of its 842x1520 frame, so on the shelf and the pack page the picture is cropped to an 842x940 window
    (cover, rows ~270-1210, room above for the hover lift) and that window fills the space. */
-#cardbit-store .cb-niche .cb-shelf-wrapper:has(img[src*="booster-box."], img[src*="booster-box-side."]){height:92%;width:auto!important;max-width:100%;aspect-ratio:842/940}
-#cardbit-store .cb-niche .cb-shelf-wrapper img:is([src*="booster-box."],[src*="booster-box-side."]){object-fit:cover;object-position:50% 46.5%}
-#cardbit-store .cb-pack-portrait:is([src*="booster-box."],[src*="booster-box-side."]){height:100%;width:auto;max-width:100%;aspect-ratio:842/940;object-fit:cover;object-position:50% 46.5%}
+#cardbit-store .cb-niche .cb-shelf-wrapper:has(img[src*="booster-box."], img[src*="booster-box-side."], img[data-cb-box-orig]){height:92%;width:auto!important;max-width:100%;aspect-ratio:842/940}
+#cardbit-store .cb-niche .cb-shelf-wrapper img:is([src*="booster-box."],[src*="booster-box-side."],[data-cb-box-orig]){object-fit:cover;object-position:50% 46.5%}
+#cardbit-store .cb-pack-portrait:is([src*="booster-box."],[src*="booster-box-side."],[data-cb-box-orig]){height:100%;width:auto;max-width:100%;aspect-ratio:842/940;object-fit:cover;object-position:50% 46.5%}
 /* Sealed product page (Dec 8 2026): the pack itself, still and large; no card frame, tilt or Show Back */
 #cardbit-store .cb-sealed-view{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
 #cardbit-store .cb-sealed-stage{position:relative;width:100%;aspect-ratio:4/5;max-height:min(70vh,660px);display:grid;place-items:center;border-radius:18px;background:radial-gradient(ellipse 60% 55% at 50% 46%,rgba(69,227,236,.16),transparent 70%)}
