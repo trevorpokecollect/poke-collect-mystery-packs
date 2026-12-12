@@ -145,21 +145,27 @@
       }
     }
   }
+  // Pack page (Trevor, Dec 11 2026: "take up much less space and show the percentage odds like the other cards"):
+  // one more tile at the front of Tier Pull Odds, same shape as the tier tiles: the card, its true chance per pack
+  // as a percentage (1 card in a pool of N = 100/N %), and the countdown.
+  const pct = n => { const v = 100 / n; return v < 0.01 ? '<0.01%' : (v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') + '%'; };
   function panel(d) {
-    const old = document.querySelector('.cbdr-panel');
+    const old = document.querySelector('.cbdr-odds');
     if (!live(d) || !onPackPage(d)) { old?.remove(); return; }
-    if (old) return;
-    const host = document.querySelector('.cb-detail-copy');
-    if (!host) return;
-    const p = document.createElement('section');
-    p.className = 'cbdr-panel'; p.setAttribute('aria-label', 'Grail Escape');
+    const grid = document.querySelector('.cb-tier-odds .cb-odds-grid');
+    if (!grid) return;
+    if (old && old.parentElement === grid && grid.firstElementChild === old) return;
+    old?.remove();
     const n = d.odds && d.odds.oneIn;
-    p.innerHTML = (safeImg(d.card.image) ? '<div class="cbdr-panel-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></div>' : '<div></div>') +
-      '<div><p class="cbdr-panel-k"><span class="cbdr-dot" aria-hidden="true"></span>A Grail Escaped Into This Pack<b data-cbdr-clock></b></p>' +
-      '<p class="cbdr-panel-n">' + esc(d.card.name) + (d.card.valueBits ? ' · ' + fmt(d.card.valueBits) + ' Cardbits' : '') + '</p>' +
-      '<p class="cbdr-panel-s">' + (n ? 'Chance per pack right now: <strong>1 in ' + fmt(n) + '</strong>. ' : '') + 'If nobody pulls it by the timer, it leaves the pack.</p></div>';
-    const h1 = host.querySelector('h1');
-    (h1 ? h1.nextElementSibling ? h1.nextElementSibling : h1 : host).insertAdjacentElement(h1 ? 'afterend' : 'afterbegin', p);
+    const el = document.createElement('span');
+    el.className = 'cb-odds-link cbdr-odds'; el.title = 'Grail Escape';
+    el.setAttribute('role', 'note');
+    el.setAttribute('aria-label', 'Grail Escape: ' + d.card.name + (n ? ', ' + pct(n) + ' chance per pack' : '') + ', leaves the pack when the timer ends');
+    el.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-odds-card" aria-hidden="true"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
+      '<strong>' + (n ? pct(n) : '') + '</strong>' +
+      '<span class="cg-tier-label"><span class="cg-tier-full">Grail Escape</span><abbr class="cg-tier-short" title="Grail Escape">Grail</abbr></span>' +
+      '<b class="cbdr-odds-clock" data-cbdr-clock></b>';
+    grid.prepend(el);
   }
   function pill(d) {
     let el = document.querySelector('.cbdr-pill');
