@@ -533,14 +533,12 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-bot-card img{width:100%;height:100%;object-fit:cover;display:block}
 @media (prefers-reduced-motion:reduce){.cbd-bot-land,.cbd-bot-fx{display:none}.cbd-bot.is-mythic .cbd-bot-squash img{animation:none}}
 .cbd.cbd-calm .cbd-bot-fx,.cbd.cbd-calm .cbd-bot-land{display:none}
-/* Corner pop-up (Trevor, Dec 12 2026: "The bitbot blocks too much"): the bot's feet sit on the stage's bottom edge and
-   .cbd-bot-lift slides it up and down: hide (gone), down (head peeking up), peek (half), up (whole bot). Popping up
-   overshoots a little; ducking eases in. It sits behind the slot row (z-index 7). */
-.cbd-bot-clip{position:absolute;inset:0;clip-path:inset(-300% -300% 0 -300%)}
-.cbd-bot-lift{position:absolute;inset:0;transform:translateY(105%);transition:transform .32s cubic-bezier(.5,0,.75,.35)}
-.cbd-bot[data-lift=down] .cbd-bot-lift{transform:translateY(64%);transition:transform .36s cubic-bezier(.45,0,.7,.4)}
-.cbd-bot[data-lift=peek] .cbd-bot-lift{transform:translateY(34%);transition:transform .4s cubic-bezier(.3,1.5,.55,1)}
-.cbd-bot[data-lift=up] .cbd-bot-lift{transform:none;transition:transform .42s cubic-bezier(.3,1.45,.5,1)}
+/* Corner BitBot (Trevor, Dec 12 2026: "The bitbot blocks too much", then the half-hidden peek "looks unintentional"):
+   the bot stands fully visible in the bottom-left corner, clear of the card. .cbd-bot-lift only pops it in and out
+   (hide = shrunk to its feet and faded); down/peek/up all show the whole bot. */
+.cbd-bot-clip{position:absolute;inset:0}
+.cbd-bot-lift{position:absolute;inset:0;transform-origin:50% 92%;transform:scale(.3);opacity:0;transition:transform .25s ease-in,opacity .2s ease-in}
+.cbd-bot:not([data-lift=hide]) .cbd-bot-lift{transform:none;opacity:1;transition:transform .45s cubic-bezier(.3,1.5,.55,1),opacity .15s ease-out}
 .cbd-bot .cbd-bot-squash img{filter:drop-shadow(0 3px 5px rgba(0,0,0,.4))}
 .cbd-bot.is-hot .cbd-bot-squash img{filter:drop-shadow(0 0 12px var(--tc)) drop-shadow(0 3px 5px rgba(0,0,0,.4))}
 @media (prefers-reduced-motion:reduce){.cbd-bot .cbd-bot-lift{transition:none}}

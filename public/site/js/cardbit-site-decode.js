@@ -464,10 +464,9 @@
     }).catch(() => {});
     for (let i = 0; i < 46; i++) W.dust.push({ x: Math.random(), y: Math.random(), z: .3 + Math.random() * .7, p: Math.random() * 6 });
     function layout() { const narrow = Wd < 560; L.cx = Wd / 2; L.cy = Ht * (narrow ? .42 : .44); L.ph = Math.min(Ht * .52, Wd * .62 * 1520 / 842); L.pw = L.ph * 842 / 1520; L.ch = Math.min(Ht * (narrow ? .42 : .5), Wd * .62 * 7 / 5); L.cw = L.ch * 5 / 7; fitCard(); L.R = Math.min(L.ch * .4, Wd * .34); L.floor = Ht * .73; placeBot(); }
-    // The buddy lives in the bottom-left corner of the stage (Trevor, Dec 12 2026: "The bitbot blocks too much", picked
-    // "Pop up from the bottom corner"). Its feet sit on the stage's bottom edge; most of the time only its head peeks up,
-    // and it pops up for big tier locks, its reaction and the peek-and-flip, then ducks back down. Wide stages: it stands
-    // clear of the card to its left. Phones: in the corner, standing on the slot row (it ducks behind the row).
+    // The buddy stands in the bottom-left corner of the stage, clear of the card (Trevor, Dec 12 2026: "The bitbot
+    // blocks too much" -> "Pop up from the bottom corner"; a half-hidden peek "looks unintentional", so it's always shown
+    // whole). Wide stages: left of the card. Phones: standing on the slot row's left end.
     function placeBot() {
       const gap = L.cx - L.cw / 2, narrow = Wd < 560;
       const s = narrow ? clamp(Math.min(Wd * .33, Ht * .2), 90, 150) : clamp(Math.min(Ht * .3, gap - 32), 100, 230);
@@ -699,7 +698,7 @@
       toss: () => [{ d: 150, to: { x: -8, r: -16, sx: .96, sy: 1.04 }, e: SOFT }, { d: 130, to: { x: 14, r: 14, sx: 1.1, sy: .92 }, e: 'cubic-bezier(.3,0,.2,1)' }, { d: 260, to: P(), e: SOFT }]
     };
     const botAt = () => ({ x: L.bx + L.bs / 2, y: L.by + L.bs * .45 });
-    // Lift: hide (out of sight), down (head peeking over the bottom edge), peek (half up), up (whole bot).
+    // Lift: hide pops the bot out (shrunk to its feet); down, peek and up all show the whole bot (kept for timing hooks).
     let liftSeq = 0;
     function botLift(v, thenDown = 0) {
       const id = ++liftSeq; bot.dataset.lift = v;
@@ -723,7 +722,6 @@
       const rk = clamp(c.rank, 0, 4), col = tc(c.tier || 'Common');
       bot.style.setProperty('--tc', col);
       botMood((rk >= 3 ? 'is-hot' : '') + (c.mythic ? ' is-mythic' : ''));
-      // Pops up for the reaction (higher for better tiers), then ducks back down once it's done.
       botLift(rk >= 2 ? 'up' : rk ? 'peek' : 'down');
       const lift = liftSeq;
       botPlay(MOVES[BOT_MOODS[rk]]()).then(() => { if (lift === liftSeq && !S.destroyed && !done && rk) botLift(bot.dataset.lift, S.reduced ? 1600 : 450); });
@@ -812,7 +810,7 @@
       const im = await loadImg(packSrc);
       if (!ctx.alive()) throw ABORT;
       W.pack = { im, xr: xray(im, packSrc) };
-      botMood(''); botStop(); botLift('hide'); void bot.offsetWidth; bot.classList.add('on'); requestAnimationFrame(() => { if (bot.classList.contains('on')) botLift('down'); });
+      botMood(''); botStop(); botLift('hide'); bot.classList.remove('on');
       ctx.tween(W, 'packAlpha', 1, 500, easeOut);
       readout(boxed ? (sample ? 'DEMO BOX OPENED' : 'BOX OPENED') : sample ? 'DEMO PACK IN BAY' : 'PACK IN BAY');
       if (boxed) { audio(S.sound); sfx.musicOn(); await ctx.tween(W, 'platform', 1, 600); return; }
@@ -848,6 +846,8 @@
       await ctx.tween(W, 'platform', 1, 900);
     }
     async function scanAndCompress(ctx) {
+      // The BitBot pops in once the pack is opened (in the bay it would crowd the Tap or Hold to Open button).
+      bot.classList.add('on'); requestAnimationFrame(() => { if (bot.classList.contains('on')) botLift('down'); });
       const n = cards.length;
       readout('SCANNING'); W.scanOn = true; sfx.scan(1.15);
       let shown = 0; const counter = setInterval(() => { const c = Math.min(n, Math.floor(W.scan * n + .2)); if (c > shown) { shown = c; ro.textContent = `SCANNING · ${c} ${UNIT}${c > 1 ? 'S' : ''} FOUND`; sfx.tick(c * 2); } }, 40);
