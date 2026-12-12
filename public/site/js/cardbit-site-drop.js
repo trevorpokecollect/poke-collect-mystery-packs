@@ -1,0 +1,224 @@
+/*
+ * Cardbit standalone site: The Drop (Trevor, Dec 11 2026: a nightly one-hour event "that happens and wouldn't be able to
+ * be missed. Like when you load the website, a card appears on screen and then hides into one of the packs, and then
+ * that card will have a timer by it").
+ *
+ * - Every page with the site header asks GET /api/drop (one shared, cached server read) on load, every 30 s while the
+ *   tab is visible, and right away when it comes back. The server answers tonight's Drop: the real card it put into the
+ *   pack's pool (a published pool version), the pack, when it ends, the true 1-in-N chance per pack right now, and how
+ *   it ended (found / got away). Nothing here awards or changes anything.
+ * - Intro: the first time a browser sees a live Drop it plays once (card falls in, flips, then dives into the pack's
+ *   wrapper; countdown + Open Pack). Skip / Escape / Keep Browsing close it. It waits while a pack opening is on screen.
+ *   Reduced motion: no fall, flip, dive or sparkles; the same text and buttons show at once.
+ * - While live: the pack's tile glows with a countdown and the card peeking out, the pack page shows a panel with the
+ *   odds, and a small pill follows you around the site (its X hides it for this Drop).
+ * - Ending: a banner for everyone on the site: FOUND (who pulled it) or It Got Away. Each shown once per browser.
+ * - window.CardbitDrop.preview(data) draws a sample (staff/design preview); it never calls the server.
+ * Styles: public/site/css/cardbit-site-drop.css (prefix cbdr-). Loaded with the app nav (shell.server.ts).
+ */
+(function () {
+  'use strict';
+  if (window.CardbitDrop) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const safeImg = u => (typeof u === 'string' && /^(https:\/\/|\/(?!\/))/.test(u) ? u : '');
+  const safeSlug = s => (typeof s === 'string' && /^[a-z0-9-]{1,60}$/i.test(s) ? s : '');
+  const fmt = n => Number(n || 0).toLocaleString('en-US');
+  const POLL_MS = 30000;
+  const SEEN = 'cardbit.drop.seen'; // { intro:[ids], end:[ids], hide:[ids] }
+  const store = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch (e) { return {}; } };
+  const has = (k, id) => (store()[k] || []).includes(id);
+  const mark = (k, id) => { try { const s = store(); s[k] = [id, ...(s[k] || []).filter(x => x !== id)].slice(0, 10); localStorage.setItem(SEEN, JSON.stringify(s)); } catch (e) { /* private mode */ } };
+  const opening = () => !!document.querySelector('.cb-gbx') || (!!document.querySelector('.cbd') && !document.querySelector('.cbd-summary.on'));
+  let data = null, skew = 0, preview = false, stage = null, tick = 0;
+  const shown = new Set(); // this page view
+  const now = () => Date.now() + skew;
+  const left = d => Math.max(0, Date.parse(d.endsAt) - now());
+  const clock = ms => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const live = d => d && d.state === 'live' && left(d) > 0;
+  const packUrl = d => '/packs/' + safeSlug(d.pack.slug || d.pack.id);
+  const onPackPage = d => location.pathname.replace(/\/+$/, '') === packUrl(d);
+  const sparks = n => '<span class="cbdr-sparks" aria-hidden="true">' + Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + (i % 2 ? .2 : 0), r = 90 + (i % 3) * 55;
+    return '<b style="--x:' + Math.round(Math.cos(a) * r) + 'px;--y:' + Math.round(Math.sin(a) * r) + 'px;animation-delay:' + (i % 4) * 40 + 'ms"></b>';
+  }).join('') + '</span>';
+
+  // ---------- intro ----------
+  function intro(d) {
+    if (stage) return;
+    const card = d.card, img = safeImg(card.image), pack = d.pack;
+    const el = document.createElement('div');
+    el.className = 'cbdr-stage';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'The Drop: ' + card.name + ' is hiding in the ' + pack.title);
+    el.innerHTML =
+      '<div class="cbdr-rays" aria-hidden="true"></div><div class="cbdr-beam" aria-hidden="true"></div>' +
+      '<button type="button" class="cbdr-skip">Skip</button>' +
+      '<div class="cbdr-inner">' +
+        '<p class="cbdr-kicker">Tonight\'s Chase Card</p>' +
+        '<h2 class="cbdr-title">The Drop</h2>' +
+        '<div class="cbdr-cardwrap"><span class="cbdr-ring" aria-hidden="true"></span>' + sparks(14) +
+          '<div class="cbdr-card"><div class="cbdr-face">' + (img ? '<img src="' + esc(img) + '" alt="' + esc(card.name) + '" decoding="async">' : '') + '<i aria-hidden="true"></i></div>' +
+          '<div class="cbdr-back" aria-hidden="true"><img src="/site/fast/card-back-' + (card.language === 'Japanese' ? 'ja-modern' : 'en') + '.webp" alt=""></div></div></div>' +
+        '<div class="cbdr-meta"><p class="cbdr-name">' + esc(card.name) + '</p>' +
+          (card.set ? '<p class="cbdr-set">' + esc(card.set) + (card.condition ? ' · ' + esc(card.condition) : '') + '</p>' : '') +
+          (card.valueBits ? '<p class="cbdr-worth"><img src="/site/fast/bits-card-emblem.webp" alt="" width="18" height="18">' + fmt(card.valueBits) + ' Cardbits</p>' : '') + '</div>' +
+      '</div>' +
+      '<div class="cbdr-packwrap" aria-hidden="true">' + (safeImg(pack.art) ? '<img src="' + esc(pack.art) + '" alt="">' : '') + '</div>' +
+      '<div class="cbdr-hidden" aria-live="polite"><h2>It\'s Hiding in the <span>' + esc(pack.title) + '</span></h2>' +
+        '<p>One hour to pull it. Every ' + esc(pack.title) + ' opened has a real shot.</p>' +
+        '<p class="cbdr-clock"><small>Ends In</small><span data-cbdr-clock>' + clock(left(d)) + '</span></p></div>' +
+      '<div class="cbdr-actions"><a class="cbdr-btn cbdr-go" href="' + esc(packUrl(d)) + '">Open ' + esc(pack.title) + '</a><button type="button" class="cbdr-btn cbdr-ghost" data-cbdr-close>Keep Browsing</button></div>';
+    document.body.append(el);
+    document.documentElement.classList.add('cbdr-on');
+    stage = el;
+    const at = [];
+    const later = (ms, fn) => at.push(setTimeout(fn, ms));
+    const toEnd = () => { at.forEach(clearTimeout); el.classList.add('in', 't1', 't2', 'show', 'dive', 'gulp', 'end'); el.querySelector('.cbdr-go')?.focus({ preventScroll: true }); };
+    const close = () => {
+      if (!el.isConnected) return;
+      at.forEach(clearTimeout); document.removeEventListener('keydown', onKey);
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); stage = null; document.documentElement.classList.remove('cbdr-on'); draw(); }, reduced() ? 0 : 480);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    el.querySelector('.cbdr-skip').addEventListener('click', toEnd);
+    el.querySelector('[data-cbdr-close]').addEventListener('click', close);
+    el.querySelector('.cbdr-go').addEventListener('click', () => { if (onPackPage(d)) close(); });
+    el.querySelector('.cbdr-skip').focus({ preventScroll: true });
+    if (reduced()) { requestAnimationFrame(toEnd); return; }
+    requestAnimationFrame(() => el.classList.add('in', 'beam'));
+    later(150, () => el.classList.add('drop'));
+    later(880, () => el.classList.add('impact', 'lit'));
+    later(1000, () => el.classList.add('t1'));
+    later(1250, () => { el.classList.add('show'); el.classList.remove('drop'); });
+    later(1450, () => el.classList.add('t2'));
+    later(4300, () => el.classList.add('dive'));
+    later(5600, () => el.classList.add('gulp', 'end'));
+  }
+
+  // ---------- live state on the page ----------
+  function tiles(d) {
+    const on = live(d);
+    for (const t of document.querySelectorAll('.cb-pack-tile.cbdr-tile')) {
+      if (on && t.dataset.cbdrPack === d.pack.id) continue;
+      t.classList.remove('cbdr-tile'); t.querySelectorAll('.cbdr-peek,.cbdr-tag').forEach(x => x.remove()); delete t.dataset.cbdrPack;
+    }
+    if (!on) return;
+    for (const a of document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]')) {
+      const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
+      if (href !== packUrl(d)) continue;
+      const t = a.closest('.cb-pack-tile');
+      if (!t.classList.contains('cbdr-tile')) {
+        t.classList.add('cbdr-tile'); t.dataset.cbdrPack = d.pack.id;
+        const peek = document.createElement('span'); peek.className = 'cbdr-peek';
+        peek.innerHTML = safeImg(d.card.image) ? '<img src="' + esc(d.card.image) + '" alt="" decoding="async">' : '';
+        (a.querySelector('.cb-niche') || a).append(peek);
+        const tag = document.createElement('span'); tag.className = 'cbdr-tag';
+        tag.innerHTML = '<span class="cbdr-dot" aria-hidden="true"></span>The Drop <b data-cbdr-clock></b>';
+        a.append(tag);
+      }
+    }
+  }
+  function panel(d) {
+    const old = document.querySelector('.cbdr-panel');
+    if (!live(d) || !onPackPage(d)) { old?.remove(); return; }
+    if (old) return;
+    const host = document.querySelector('.cb-detail-copy');
+    if (!host) return;
+    const p = document.createElement('section');
+    p.className = 'cbdr-panel'; p.setAttribute('aria-label', 'The Drop');
+    const n = d.odds && d.odds.oneIn;
+    p.innerHTML = (safeImg(d.card.image) ? '<div class="cbdr-panel-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></div>' : '<div></div>') +
+      '<div><p class="cbdr-panel-k"><span class="cbdr-dot" aria-hidden="true"></span>The Drop Is in This Pack<b data-cbdr-clock></b></p>' +
+      '<p class="cbdr-panel-n">' + esc(d.card.name) + (d.card.valueBits ? ' · ' + fmt(d.card.valueBits) + ' Cardbits' : '') + '</p>' +
+      '<p class="cbdr-panel-s">' + (n ? 'Chance per pack right now: <strong>1 in ' + fmt(n) + '</strong>. ' : '') + 'If nobody pulls it by the timer, it leaves the pack.</p></div>';
+    const h1 = host.querySelector('h1');
+    (h1 ? h1.nextElementSibling ? h1.nextElementSibling : h1 : host).insertAdjacentElement(h1 ? 'afterend' : 'afterbegin', p);
+  }
+  function pill(d) {
+    let el = document.querySelector('.cbdr-pill');
+    if (!live(d) || has('hide', d.id) || onPackPage(d) || stage) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('a');
+    el.className = 'cbdr-pill'; el.href = packUrl(d);
+    el.setAttribute('aria-label', 'The Drop is in the ' + d.pack.title + '. Open it.');
+    el.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-pill-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
+      '<span><p class="cbdr-pill-k">The Drop</p><p class="cbdr-pill-t">In the ' + esc(d.pack.title) + ' · <b data-cbdr-clock></b></p></span>' +
+      '<button type="button" class="cbdr-pill-x" aria-label="Hide">&times;</button>';
+    el.querySelector('.cbdr-pill-x').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); mark('hide', d.id); el.remove(); });
+    document.body.append(el);
+    requestAnimationFrame(() => el.classList.add('in'));
+  }
+  function clocks(d) {
+    if (!live(d)) return;
+    const t = clock(left(d));
+    for (const c of document.querySelectorAll('[data-cbdr-clock]')) if (c.textContent !== t) c.textContent = t;
+    if (left(d) <= 0) load();
+  }
+
+  // ---------- ending ----------
+  function result(d) {
+    if (document.querySelector('.cbdr-toast')) return;
+    const found = d.state === 'found', img = safeImg(d.card.image);
+    const el = document.createElement('aside');
+    el.className = 'cbdr-toast' + (found ? '' : ' miss');
+    el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+    el.innerHTML = (img ? '<div class="cbdr-toast-card"><img src="' + esc(img) + '" alt="" decoding="async"></div>' : '<div></div>') +
+      '<div><p class="cbdr-toast-k">' + (found ? 'FOUND!' : 'It Got Away') + '</p>' +
+      '<p class="cbdr-toast-n">' + (found ? esc(d.foundBy || 'A collector') + ' pulled The Drop' : 'Nobody pulled ' + esc(d.card.name)) + '</p>' +
+      '<p class="cbdr-toast-s">' + (found ? esc(d.card.name) + ' from the ' + esc(d.pack.title) + '. ' : 'It left the ' + esc(d.pack.title) + '. ') + 'Next Drop ' + esc(d.next || 'tomorrow at 9 PM CT') + '.</p></div>' +
+      '<button type="button" class="cbdr-toast-x" aria-label="Close">&times;</button>' + (found && !reduced() ? sparks(12) : '');
+    document.body.append(el);
+    requestAnimationFrame(() => el.classList.add('in'));
+    let timer = 0;
+    const close = () => { clearTimeout(timer); el.classList.remove('in'); setTimeout(() => el.remove(), reduced() ? 0 : 450); };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(close, 12000); };
+    el.querySelector('.cbdr-toast-x').addEventListener('click', close);
+    el.addEventListener('mouseenter', () => clearTimeout(timer)); el.addEventListener('mouseleave', arm);
+    arm();
+  }
+
+  function draw() {
+    const d = data && data.drop;
+    if (!d || !d.card || !d.pack) { tiles({}); panel({}); pill({}); return; }
+    tiles(d); panel(d); pill(d); clocks(d);
+    if (stage) return;
+    if (live(d) && !shown.has('i' + d.id) && (preview || !has('intro', d.id))) {
+      if (opening() || document.hidden) return; // retried on the next tick
+      shown.add('i' + d.id); if (!preview) mark('intro', d.id);
+      intro(d);
+    } else if ((d.state === 'found' || d.state === 'escaped') && !shown.has('e' + d.id) && (preview || !has('end', d.id))) {
+      if (opening() || document.hidden) return;
+      shown.add('e' + d.id); if (!preview) mark('end', d.id);
+      result(d);
+    }
+  }
+
+  async function load() {
+    if (preview || document.hidden) return;
+    try {
+      const r = await fetch('/api/drop', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j.now) skew = Date.parse(j.now) - Date.now();
+      data = j; draw();
+    } catch (e) { /* next time */ }
+  }
+
+  function start() {
+    load();
+    setInterval(load, POLL_MS);
+    tick = setInterval(() => { if (data) { clocks(data.drop || {}); if (!stage) draw(); } }, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+    let q = false;
+    new MutationObserver(() => { if (q || !data) return; q = true; requestAnimationFrame(() => { q = false; const d = data.drop; if (d && d.card) { tiles(d); panel(d); } }); }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.CardbitDrop = Object.freeze({
+    reload: load,
+    /** Draw sample data (design preview). state: 'live' | 'found' | 'escaped'. Replays the intro each call. */
+    preview(d) { preview = true; shown.clear(); data = { drop: d }; document.querySelector('.cbdr-toast')?.remove(); draw(); },
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
