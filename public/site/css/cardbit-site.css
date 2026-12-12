@@ -363,14 +363,13 @@
 #cardbit-store .sv-gap{color:var(--cb-muted);padding:0 2px}
 #cardbit-store .sv-portfolio{display:block;margin-top:36px}
 /* Track Your Vault in Collectr (Dec 12 2026): a closed panel under the Vault grid, same on phone and desktop. */
-#cardbit-store .sv-export{margin:22px 0 0;border:1px solid var(--cb-border);border-radius:12px;background:var(--cb-panel)}
-#cardbit-store .sv-export>summary{display:flex;flex-direction:column;gap:2px;padding:12px 44px 12px 14px;min-height:44px;cursor:pointer;list-style:none;position:relative}
-#cardbit-store .sv-export>summary::-webkit-details-marker{display:none}
-#cardbit-store .sv-export>summary::after{content:"";position:absolute;right:18px;top:50%;width:9px;height:9px;border:solid var(--cb-accent);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg)}
-#cardbit-store .sv-export[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
-#cardbit-store .sv-export>summary:focus-visible{outline:2px solid var(--cb-accent);outline-offset:2px;border-radius:12px}
-#cardbit-store .sv-export>summary strong{font-family:var(--cb-display,inherit);font-weight:800}
-#cardbit-store .sv-export>summary span{color:var(--cb-muted);font-size:.86rem}
+#cardbit-store .sv-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#cardbit-store .sv-head .ct-count{margin:0}
+#cardbit-store .sv-export-open{min-height:40px;padding:0 14px;font-size:.88rem}
+#cardbit-store .sv-export{margin:10px 0 14px;border:1px solid var(--cb-accent);border-radius:12px;background:var(--cb-panel)}
+#cardbit-store .sv-export-top{display:flex;flex-direction:column;gap:2px;padding:12px 14px 10px}
+#cardbit-store .sv-export-top strong{font-family:var(--cb-display,inherit);font-weight:800;outline:none}
+#cardbit-store .sv-export-top span{color:var(--cb-muted);font-size:.86rem}
 #cardbit-store .sv-export-body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 #cardbit-store .sv-export-count{margin:0;font-weight:700}
 #cardbit-store .sv-export-steps{margin:0;padding-left:20px;display:grid;gap:4px;color:var(--cb-text)}

@@ -159,7 +159,12 @@
     const pickedTotal = [...selected].reduce((s, id) => s + (offer({ id }).amount || 0), 0);
     const allTotal = sellableAll.reduce((s, c) => s + offer(c).amount, 0);
     const pageAllPicked = sellablePage.length > 0 && sellablePage.every(c => selected.has(String(c.id)));
-    const head = '<p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>';
+    // Export to Collectr (Dec 12 2026, Trevor couldn't find the panel under the grid): a button on the count row opens it
+    // right here, on phones and desktop.
+    const exportBtn = openingId ? '' : '<button type="button" class="cb-secondary sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
+      (exportOpen ? 'Hide Collectr Export' : 'Export to Collectr') + '</button>';
+    const head = '<div class="sv-head"><p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>' + exportBtn + '</div>' +
+      (!openingId && exportOpen ? exportPanel() : '');
     const sellBar = seller && sellableAll.length ? '<div class="sv-sellbar">' +
       '<label class="sv-pageall"><input type="checkbox" data-sv-pageall' + (pageAllPicked ? ' checked' : '') + '> Select This Page</label>' +
       '<span class="sv-picked">' + (selected.size ? selected.size + ' Selected · ' + fmt(pickedTotal) + ' Cardbits' : 'Tick Cards to Sell Them Together') + '</span>' +
@@ -194,8 +199,7 @@
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
     setTimeout(() => askBinders(shown.filter(c => c.status === 'held').map(c => String(c.id))), 0);
-    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) +
-      (openingId ? '' : exportPanel());
+    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages);
   }
 
   // Export for Collectr (Trevor, Dec 12 2026): Collectr has no way for another site to add cards, so My Vault offers a
@@ -232,8 +236,9 @@
   }
   function exportPanel() {
     const e = dexEsc;
-    return '<details class="sv-export"' + (exportOpen ? ' open' : '') + ' data-sv-export>' +
-      '<summary><strong>Track Your Vault in Collectr</strong><span>Get Your Cards as a File Collectr Can Import</span></summary>' +
+    loadExportCount();
+    return '<section class="sv-export" id="sv-export" aria-labelledby="sv-export-h">' +
+      '<div class="sv-export-top"><strong id="sv-export-h" tabindex="-1">Track Your Vault in Collectr</strong><span>Get Your Cards as a File Collectr Can Import</span></div>' +
       '<div class="sv-export-body">' +
       '<p class="sv-export-count" data-sv-export-count role="status" aria-live="polite">' + e(exportCount()) + '</p>' +
       '<ol class="sv-export-steps">' +
@@ -248,14 +253,8 @@
       '<p class="sv-export-sent" data-sv-export-note role="status" aria-live="polite">' + e(exportNote) + '</p>' +
       '<p class="sv-export-note">The File Lists Each Card\'s TCGplayer Product, Printing, Condition and Language. Graded Slabs Aren\'t Included. ' +
       'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. Send a New One Any Time After New Pulls.</p>' +
-      '</div></details>';
+      '</div></section>';
   }
-  document.addEventListener('toggle', e => {
-    const d = e.target;
-    if (!(d instanceof HTMLElement) || !d.matches('[data-sv-export]')) return;
-    exportOpen = d.open;
-    if (d.open) loadExportCount();
-  }, true);
 
   // My Pokédex entry tile (Trevor, Dec 1 2026): big, themed, with live progress and the collector's newest card scans.
   // Data: GET /api/missions?summary=1 (fetched once per page view). Our own art only, never official Pokémon imagery.
@@ -325,6 +324,7 @@
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;
       case 'export-email': sendExportEmail(el); break;
+      case 'export-toggle': exportOpen = !exportOpen; api.refresh(); refocus(exportOpen ? '#sv-export-h' : '[data-sv="export-toggle"]'); break;
     }
   });
 
