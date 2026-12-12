@@ -81,3 +81,22 @@ html.cb-app-immersive .cbb-tip { display:none; }
   .cbb-sell-go { padding:8px 11px; font-size:12px; }
 }
 @media (max-width:380px) { .cbb-sell-tx small { display:none; } }
+
+/* Account menu declutter (Trevor, Dec 12 2026): one full row for My Account & Vault, a two-across tile grid for the
+   rest, slim Sign Out footer. Phone (Account tab) and desktop (header button) use the same layout. */
+.cbb-menu { gap:6px; padding:8px 8px 4px; }
+.cbb-mi-main { padding:11px 12px; border:1px solid #24434a; background:#132227; font-size:15px; }
+.cbb-mi-main:hover, .cbb-mi-main[aria-current="page"] { background:#183038; border-color:#00e6e1; }
+.cbb-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.cbb-grid .cbb-mi { position:relative; min-height:46px; gap:8px; padding:8px 9px; border:1px solid #232e3c; background:#18202b; font-size:13.5px; line-height:1.15; }
+.cbb-grid .cbb-mi:hover, .cbb-grid .cbb-mi[aria-current="page"] { background:#1f2a37; border-color:#3a4a60; }
+.cbb-grid .cbb-mi svg { width:17px; height:17px; }
+.cbb-grid .cbb-mi-art img { width:20px; height:20px; margin:0 -1px; }
+.cbb-grid .cbb-mi-n { position:absolute; top:-6px; right:-4px; min-width:18px; padding:0 5px; font-size:11px; line-height:17px; box-shadow:0 0 0 2px #141a22; }
+.cbb-ext { margin-left:3px; color:#8fa1b5; font-size:12px; }
+.cbb-out .cbb-mi { justify-content:center; min-height:38px; padding:7px 10px; color:#aab6c6 !important; font-weight:700; font-size:13px; }
+.cbb-out .cbb-mi span { flex:none; }
+.cbb-out .cbb-mi svg { width:15px; height:15px; color:#aab6c6; }
+.cbb-out .cbb-mi:hover { color:#fff !important; }
+@media (min-width:721px) { .cbb-panel { width:min(380px, calc(100vw - 16px)); } }
+@media (max-width:360px) { .cbb-grid .cbb-mi { font-size:12.5px; padding:8px 7px; gap:6px; } }
