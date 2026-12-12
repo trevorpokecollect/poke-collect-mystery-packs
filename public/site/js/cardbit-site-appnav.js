@@ -257,11 +257,46 @@
   const I_GIFT_N = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4.6" y="11.2" width="14.8" height="9.3" rx="1.6" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><rect x="3.3" y="7.8" width="17.4" height="3.6" rx="1.2" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M12 7.8v12.7" stroke="#00E6E1"/><path d="M12 7.6c-1-2.7-4.7-3.7-5-1.5-.2 1.7 2.7 1.7 5 1.5zM12 7.6c1-2.7 4.7-3.7 5-1.5.2 1.7-2.7 1.7-5 1.5z" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/></svg>' };
   const I_MEDAL = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8.6 14.4l-2 6.4 2.7-.9 1.6 2 1.1-4.6M15.4 14.4l2 6.4-2.7-.9-1.6 2-1.1-4.6" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/><circle cx="12" cy="9.4" r="6.5" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M9.3 10.6L12 7.9l2.7 2.7" stroke="#FFB65C" stroke-width="2"/></svg>' };
   const I_BOT = { bot: true };
-  // The player's equipped BitBot (the header Rewards badge picture, still or idle-animated) when it is one, else Latch.
-  function myBot() {
+  // My BitBots row (Trevor, Dec 12 2026: "an actual bitbot", then "get rid of the circle around the bitbot and make it
+  // bigger"): the player's equipped BitBot (header Rewards badge picture), else Latch, drawn inline from its idle SVG
+  // with the round backdrop, grid and floor shadow taken out and the view cropped to the bot. An idle pick keeps its
+  // animation; a still pick (or Latch fallback) stays still.
+  const botCache = {};
+  function botSource() {
     const img = document.querySelector('#cardbit-store .cbr-nav img.cbr-mini');
-    const src = img && /\/cardbit-icon-[\w-]+\.(svg|webp)|\/site\/img\/idles\/[\w-]+\.svg/.test(img.getAttribute('src') || '') ? img.getAttribute('src') : '/site/assets/cardbit-icon-latch.webp';
-    return '<img class="cb-mi-bot" src="' + src.replace(/"/g, '&quot;') + '" alt="" width="30" height="30" decoding="async">';
+    const src = (img && img.getAttribute('src')) || '';
+    let m = src.match(/\/site\/img\/idles\/([\w-]+)\.svg/);
+    if (m) return { url: '/site/img/idles/' + m[1] + '.svg', still: false };
+    m = src.match(/\/cardbit-icon-([\w-]+)\.(?:svg|webp)/);
+    return { url: '/site/img/idles/' + (m ? m[1] : 'latch') + '-aura.svg', still: true };
+  }
+  function myBot() {
+    const b = botSource(), c = botCache[b.url];
+    return '<span class="cb-mi-bot' + (b.still ? ' is-still' : '') + '" data-bot="' + b.url + '" aria-hidden="true">' + (c && c.svg ? c.svg : '') + '</span>';
+  }
+  function hydrateBot(menu) {
+    const box = menu && menu.querySelector('.cb-mi-bot[data-bot]');
+    if (!box || box.firstChild) return;
+    const url = box.getAttribute('data-bot'), c = botCache[url] || (botCache[url] = {});
+    if (!c.req) c.req = fetch(url, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : '')).catch(() => '');
+    c.req.then(text => {
+      if (!text || !box.isConnected) return;
+      if (!c.svg) {
+        const bare = text
+          .replace(/<rect width="256" height="256" fill="url\(#(?:bg|grid)-[\w-]+\)"\/>/g, '')
+          .replace(/<ellipse cx="128" cy="226" rx="60" ry="9" fill="#000" opacity="\.3"\/>/, '')
+          .replace(/ width="256" height="256"/, ' width="30" height="30"')
+          .replace(/ role="img"/, '').replace(/ aria-label="[^"]*"/, '');
+        box.innerHTML = bare;
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        try {
+          const bb = svg.getBBox(), side = Math.max(bb.width, bb.height) * 1.04;
+          if (side > 20) svg.setAttribute('viewBox', [bb.x + bb.width / 2 - side / 2, bb.y + bb.height / 2 - side / 2, side, side].map(n => Math.round(n)).join(' '));
+        } catch (e) { /* not laid out yet: keep the full view */ }
+        c.svg = box.innerHTML;
+      } else box.innerHTML = c.svg;
+    });
   }
   function menuEl(name) {
     if (menus[name] && menus[name].isConnected) return menus[name];
@@ -344,6 +379,7 @@
         SVG_ROW('giveaway', I_GIFT_N, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
         SVG_ROW('profile', I_MEDAL, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
         SVG_ROW('bitbots', I_BOT, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
+      requestAnimationFrame(() => hydrateBot(m));
     }
   }
   function toggleMenu(name) {

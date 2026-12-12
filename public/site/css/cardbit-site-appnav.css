@@ -161,7 +161,9 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-pop-menu [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134;border-radius:0 0 10px 10px}
   .cb-pop-menu [role="menuitem"] svg{color:#00e6e1;flex:none}
   .cb-pop-menu [role="menuitem"] svg.cb-neon{filter:drop-shadow(0 0 2.5px #ffb65c73)}
-  .cb-pop-menu [role="menuitem"] .cb-mi-bot{width:30px;height:30px;margin:-1px;flex:none;object-fit:contain;border-radius:50%;display:block}
+  .cb-pop-menu [role="menuitem"] .cb-mi-bot{display:grid;place-items:center;width:36px;height:36px;margin:-4px -3px;flex:none}
+  .cb-pop-menu [role="menuitem"] .cb-mi-bot svg{display:block;width:36px;height:36px;overflow:visible}
+  .cb-pop-menu [role="menuitem"] .cb-mi-bot.is-still *{animation:none!important}
   .cb-pop-menu [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
   .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
   .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}
@@ -248,3 +250,5 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
   html.cb-app.cb-member #cardbit-store .cb-head .cb-lockup{width:min(100cqi,130px)}
   html.cb-app.cb-member #cardbit-store .cb-head .cb-logo-exact{content:url("/site/fast/brand-lockup.webp");width:100%!important;height:100%!important;max-width:none}
 }
+
+@media (prefers-reduced-motion:reduce){.cb-mi-bot *{animation:none!important}}
