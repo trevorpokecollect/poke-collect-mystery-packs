@@ -216,7 +216,12 @@
       }
       if (fresh && !reduced()) {
         li.classList.add('cbx-new');
-        li.addEventListener('animationend', e => { if (e.target === li) li.classList.remove('cbx-new'); }, { once: true });
+        // Wait for the card flip (the longest part), not the 0.5 s slide: removing the class early cut the flip short
+        // and snapped the card face up (Dec 12 2026). A timer backs it up when the tab is in the background.
+        const done = () => { li.classList.remove('cbx-new'); li.removeEventListener('animationend', end); };
+        const end = e => { if (e.animationName === 'cbx-flip') done(); };
+        li.addEventListener('animationend', end);
+        setTimeout(done, 1400);
       }
       return r;
     }
@@ -360,13 +365,13 @@
     function drawToday(rows) {
       const list = (Array.isArray(rows) ? rows : []).filter(p => p && typeof p.id === 'string' && safeSrc(p.image) && Number(p.value) > 0).slice(0, 6);
       if (!list.length) { today.hidden = true; todayIds = new Set(); todayList.textContent = ''; return; }
-      const html = list.map((p, i) => {
+      const parts = list.map((p, i) => {
         const r = rankOf(p.tier), color = COLORS[r] || COLORS[0];
         const bits = Math.round(Number(p.value)).toLocaleString('en-US') + ' Cardbits';
         const pack = packName(p.packId, p.packName), when = ago(p.at);
         const who = p.collector ? String(p.collector.name || 'Collector') : 'Private Collector';
         const label = ['Number ' + (i + 1), p.name, NAMES[r] || p.tier || '', bits, pack, 'Pulled by ' + who, when].filter(Boolean).join(', ');
-        return '<li class="cbx-bht-item' + (i === 0 ? ' is-top' : '') + (r >= 0 ? ' cbx-r' + r : '') + '" data-bht="' + esc(p.id) + '" style="--cbx-tc:' + color + '">' +
+        const html = '<li class="cbx-bht-item' + (i === 0 ? ' is-top' : '') + (r >= 0 ? ' cbx-r' + r : '') + '" data-bht="' + esc(p.id) + '" style="--cbx-tc:' + color + '">' +
           '<a class="cbx-bht-card" data-cb-route="packs/' + esc(p.packId) + '" href="' + esc(packLink(p.packId)) + '" aria-label="' + esc(label) + '">' +
           '<span class="cbx-bht-rank" aria-hidden="true">#' + (i + 1) + '</span>' +
           '<span class="cbx-bht-pic"><img src="' + esc(safeSrc(p.image)) + '" alt="" width="120" height="167" loading="lazy" decoding="async"></span>' +
@@ -375,11 +380,30 @@
           // Phones hide the trailing " Edition" so tier + pack fit one line (Trevor, Dec 11 2026: condense Biggest Hits).
           '<span class="cbx-bht-meta">' + [esc(NAMES[r] || p.tier || ''), pack ? esc(pack.replace(/ Edition$/, '')) + (/ Edition$/.test(pack) ? '<span class="cbx-bht-ed"> Edition</span>' : '') : ''].filter(Boolean).join(' · ') + '</span>' +
           (when ? '<span class="cbx-bht-when">' + esc(when) + '</span>' : '') + '</a>' + whoHtml(p.collector) + '</li>';
-      }).join('');
+        // The same tile minus its time ("4m Ago" moves every minute) decides whether a tile on screen can stay.
+        return { id: p.id, html, key: html.replace(/<span class="cbx-bht-when">[^<]*<\/span>/, '').replace(/ aria-label="[^"]*"/, ''), when, label };
+      });
+      const html = parts.map(x => x.html).join('');
       if (todayList.dataset.html === html) return;
       todayList.dataset.html = html;
       const before = todayIds;
-      todayList.innerHTML = html;
+      /* Tiles already on screen stay in place (Trevor, Dec 12 2026: cards blinked out for a frame). Rebuilding the list on
+         every minute read threw each picture away and decoded it again, and restarted every shine at the same moment. */
+      const old = new Map([...todayList.children].map(li => [li.dataset.bht, li]));
+      const want = parts.map(x => {
+        const li = old.get(x.id);
+        if (li && li.dataset.key === x.key) {
+          old.delete(x.id);
+          const a = li.querySelector('.cbx-bht-card'), w = li.querySelector('.cbx-bht-when');
+          if (w && x.when && w.textContent !== x.when) w.textContent = x.when;
+          if (a && a.getAttribute('aria-label') !== x.label) a.setAttribute('aria-label', x.label);
+          return li;
+        }
+        const t = document.createElement('template'); t.innerHTML = x.html;
+        const n = t.content.firstElementChild; n.dataset.key = x.key; return n;
+      });
+      old.forEach(li => li.remove());
+      want.forEach((li, i) => { if (todayList.children[i] !== li) todayList.insertBefore(li, todayList.children[i] || null); });
       todayIds = new Set(list.map(p => p.id));
       placeToday(); // the Big Chases bar can appear or leave between reads
       today.hidden = false;
@@ -621,9 +645,41 @@
     if (lc.on) lcPaint();
     else if (lcTimer && document.querySelector('#cardbit-store .cbr-pp-head .cbx-live')) lcPaint();
   }
+  /* Card shine, one card at a time (Trevor, Dec 12 2026: "they all shine at the same time"). Every ~2 s one on-screen
+     Big Hit in Live Pulls or one Biggest Hits Today card gets a single sweep of light (.cbg-on, CSS in
+     cardbit-site-live-pulls.css). Order is shuffled, the last two cards sit out, and Mythic (x3) and Legendary (x2) come
+     up more often. Nothing runs while the tab is hidden, and never with reduced motion. */
+  const GLINT = '#cardbit-store .cbx-lp li:is(.cbx-r3,.cbx-r4,.cbx-r5):not(.cbx-new) .cb-mini-scan,#cardbit-store .cbx-bht-item .cbx-bht-pic';
+  const glintRecent = [];
+  function glint() {
+    setTimeout(glint, 1700 + Math.random() * 900);
+    if (document.hidden || reduced()) return;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const hosts = [...document.querySelectorAll(GLINT)].filter(el => {
+      if (el.classList.contains('cbg-on') || !el.querySelector('img')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    });
+    if (!hosts.length) return;
+    const fresh = hosts.filter(el => !glintRecent.includes(el));
+    const pool = [];
+    (fresh.length ? fresh : hosts).forEach(el => {
+      const li = el.closest('li'), w = li?.classList.contains('cbx-r5') ? 3 : li?.classList.contains('cbx-r4') ? 2 : 1;
+      for (let i = 0; i < w; i++) pool.push(el);
+    });
+    const el = pool[Math.floor(Math.random() * pool.length)];
+    glintRecent.push(el); if (glintRecent.length > Math.min(2, hosts.length - 1)) glintRecent.shift();
+    const off = () => { el.classList.remove('cbg-on'); el.removeEventListener('animationend', end); };
+    const end = e => { if (e.animationName === 'cbg-sweep') off(); };
+    el.addEventListener('animationend', end);
+    el.classList.add('cbg-on');
+    setTimeout(off, 1600);
+  }
+
   const start = () => {
     scan();
     lcStart();
+    setTimeout(glint, 1200);
     const root = document.getElementById('cardbit-store') || document.body;
     new MutationObserver(scan).observe(root, { childList: true, subtree: true });
   };

@@ -43,7 +43,20 @@
 #cardbit-store .cbx-lp li.cbx-r1 .cb-mini-scan,#cardbit-store .cbx-lp li.cbx-r2 .cb-mini-scan{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--cbx-tc) 75%,transparent),0 0 12px -2px var(--cbx-tc)}
 #cardbit-store .cbx-lp li.cbx-r3 .cb-feed-card,#cardbit-store .cbx-lp li.cbx-r4 .cb-feed-card,#cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card{border-color:color-mix(in srgb,var(--cbx-tc) 55%,#2c3f45)}
 #cardbit-store .cbx-lp li.cbx-r3 .cb-mini-scan,#cardbit-store .cbx-lp li.cbx-r4 .cb-mini-scan,#cardbit-store .cbx-lp li.cbx-r5 .cb-mini-scan{box-shadow:0 0 0 2px var(--cbx-tc),0 0 22px var(--cbx-tc)}
-#cardbit-store .cbx-lp li.cbx-r3 .cb-mini-scan::after,#cardbit-store .cbx-lp li.cbx-r4 .cb-mini-scan::after,#cardbit-store .cbx-lp li.cbx-r5 .cb-mini-scan::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.45) 46%,transparent 62%);background-size:260% 100%;mix-blend-mode:overlay;animation:cbx-sheen 2.4s linear infinite;pointer-events:none}
+/* Card shine (Trevor, Dec 12 2026: "cards disappear for a frame", "they all shine at the same time").
+   - One card at a time: cardbit-site-live-pulls.js (glint) lights one on-screen card every ~2 s, in a shuffled order,
+     Mythic and Legendary a little more often. Nothing loops in CSS any more, so cards never shine in sync.
+   - The light is a soft diagonal band (white core, tier-colored edges) that moves with transform only (no blend mode,
+     no background-position repaint). The old overlay sheen sat on the same 3D plane as the card picture inside the
+     flip's preserve-3d box, and iPhone Safari z-fought the two: the picture dropped out for a frame.
+   - The flip box is only 3D while a new pull is turning over; the rest of the time it is flat and clips the light. */
+#cardbit-store .cbx-lp li:not(.cbx-new) .cb-mini-scan{transform-style:flat;overflow:hidden}
+#cardbit-store .cbx-lp li:not(.cbx-new) .cbx-back{visibility:hidden}
+#cardbit-store :is(.cbx-lp .cb-mini-scan,.cbx-bht-pic)::after{content:"";position:absolute;z-index:2;top:-14%;bottom:-14%;left:0;width:64%;pointer-events:none;opacity:0;transform:translateX(-125%) skewX(-16deg);
+  background:linear-gradient(90deg,rgba(255,255,255,0) 0%,color-mix(in srgb,var(--cbx-tc,#fff) 22%,transparent) 24%,rgba(255,255,255,.38) 43%,rgba(255,255,255,.72) 50%,rgba(255,255,255,.38) 57%,color-mix(in srgb,var(--cbx-tc,#fff) 22%,transparent) 76%,rgba(255,255,255,0) 100%)}
+#cardbit-store :is(.cbx-lp .cb-mini-scan,.cbx-bht-pic).cbg-on::after{animation:cbg-sweep 1s cubic-bezier(.4,.1,.35,1) forwards}
+@keyframes cbg-sweep{0%{opacity:0;transform:translateX(-125%) skewX(-16deg)}14%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translateX(190%) skewX(-16deg)}}
+@media (prefers-reduced-motion:reduce){#cardbit-store :is(.cbx-lp .cb-mini-scan,.cbx-bht-pic)::after{display:none}}
 @keyframes cbx-sheen{from{background-position:130% 0}to{background-position:-130% 0}}
 #cardbit-store .cbx-badge{position:absolute;top:-9px;left:50%;translate:-50% 0;z-index:3;font:800 .62rem/1 "Outfit",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;background:var(--cbx-tc);color:#120a02;padding:5px 8px;border-radius:999px;white-space:nowrap}
 
@@ -217,9 +230,7 @@
 #cardbit-store .cbx-bht-pic{position:relative;display:block;width:100%;max-width:150px;margin:0 auto 4px;aspect-ratio:5/7;border-radius:7px;overflow:hidden;background:#1c2b2f;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--cbx-tc) 80%,transparent),0 0 16px -2px var(--cbx-tc)}
 #cardbit-store .cbx-bht-pic img{display:block;width:100%;height:100%;object-fit:cover}
 #cardbit-store .cbx-bht-item.cbx-r3 .cbx-bht-pic,#cardbit-store .cbx-bht-item.cbx-r4 .cbx-bht-pic,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic{box-shadow:0 0 0 2px var(--cbx-tc),0 0 24px var(--cbx-tc)}
-/* Sheen moves with transform (compositor only), not background-position, which repainted the card every frame. */
-#cardbit-store .cbx-bht-item.cbx-r3 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r4 .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.4) 46%,transparent 60%);transform:translateX(-130%);animation:cbx-bht-sheen 4.5s ease-in-out infinite;pointer-events:none}
-@keyframes cbx-bht-sheen{0%{transform:translateX(-130%)}60%,100%{transform:translateX(130%)}}
+/* Card shine: the one-at-a-time glint above (.cbg-on), shared with Live Pulls. */
 #cardbit-store .cbx-bht-name{font:800 .95rem/1.15 "Outfit",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cardbit-store .cbx-bht-bits{font:800 1rem/1.1 "Outfit",system-ui,sans-serif;color:#2EE6F0;font-variant-numeric:tabular-nums}
 #cardbit-store .cbx-bht-item.is-top .cbx-bht-bits{font-size:1.08rem}
@@ -229,9 +240,9 @@
 #cardbit-store .cbx-bht-item.cbx-bht-new{animation:cbx-enter .5s cubic-bezier(.2,1,.3,1) both}
 @media (max-width:1100px){#cardbit-store .cbx-bht-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin}#cardbit-store .cbx-bht-item{scroll-snap-align:start}}
 @media (max-width:560px){#cardbit-store .cbx-bht-list{grid-auto-columns:138px;gap:10px}#cardbit-store .cbx-bht-name{font-size:.88rem}}
-/* Phones and tablets: the strip sits right under Big Chases near the banner, so its card sheen stays still there. */
-@media (hover:none),(pointer:coarse){#cardbit-store .cbx-bht-pic::after{animation:none!important;opacity:0}}
-@media (prefers-reduced-motion:reduce){#cardbit-store .cbx-bht-pic::after,#cardbit-store .cbx-bht-item.cbx-bht-new{animation:none!important}#cardbit-store .cbx-bht-card{transition:none}}
+/* Phones and tablets get the glint too now: only one card moves at a time (a single transform), so it costs far less than
+   the old always-on sheens that were switched off here for banner speed on Dec 11. */
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbx-bht-item.cbx-bht-new{animation:none!important}#cardbit-store .cbx-bht-card{transition:none}}
 /* Mythic pulls (Dec 10 2026): "Mythic Hit" badge with a soft neon pink glow. */
 #cardbit-store .cbx-badge.is-mythic{color:#fff;text-shadow:0 0 6px rgba(120,0,90,.8);box-shadow:0 0 12px rgba(255,43,214,.85)}
 #cardbit-store .cbx-lp li.cbx-r5 .cb-mini-scan{box-shadow:0 0 0 2px #ff2bd6,0 0 22px rgba(255,43,214,.7)}

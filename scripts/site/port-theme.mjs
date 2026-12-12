@@ -377,6 +377,9 @@ for (const name of Object.keys(SET_SPOTLIGHT)) (PATCHES[name] ||= []).push(...SE
 // Search titles (Dec 11 2026): the page the server served keeps its search title (window.cardbitSeoTitle, seo-content.server.ts).
 const SEO_TITLE = JSON.parse(readFileSync(join(here, 'patches/seo-title.json'), 'utf8'));
 for (const name of Object.keys(SEO_TITLE)) (PATCHES[name] ||= []).push(...SEO_TITLE[name]);
+// Card shine (Dec 12 2026): Live Pulls keeps rows already on screen (no picture reload, no shine restart on every read).
+const SHINE_DEC12 = JSON.parse(readFileSync(join(here, 'patches/shine-dec12.json'), 'utf8'));
+for (const name of Object.keys(SHINE_DEC12)) (PATCHES[name] ||= []).push(...SHINE_DEC12[name]);
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
 mkdirSync(outAssets, { recursive: true });

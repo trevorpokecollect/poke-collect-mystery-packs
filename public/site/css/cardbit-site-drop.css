@@ -36,7 +36,8 @@
 .cbdr-face, .cbdr-back { position:absolute; inset:0; border-radius:4.6% / 3.3%; overflow:hidden; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
 .cbdr-face img, .cbdr-back img { width:100%; height:100%; object-fit:cover; display:block; }
 .cbdr-face { box-shadow:0 0 0 2px rgba(160,255,252,.9), 0 0 38px rgba(0,230,225,.75), 0 0 90px rgba(0,230,225,.35), 0 30px 60px rgba(0,0,0,.7); }
-.cbdr-face i { position:absolute; inset:0; background:linear-gradient(115deg, transparent 32%, rgba(255,255,255,.55) 45%, rgba(120,255,250,.35) 52%, transparent 64%); background-size:280% 100%; mix-blend-mode:overlay; animation:cbdr-sheen 2.4s linear infinite; }
+/* Card shine (Dec 12 2026): one soft band of light every ~3.4 s, transform only, no blend mode (see cardbit-site-live-pulls.css). */
+.cbdr-face i { position:absolute; top:-14%; bottom:-14%; left:0; width:62%; pointer-events:none; opacity:0; transform:translateX(-125%) skewX(-16deg); --tc:#7ff7f2; background:linear-gradient(90deg,rgba(255,255,255,0) 0%,color-mix(in srgb,var(--tc,#fff) 24%,transparent) 24%,rgba(255,255,255,.36) 43%,rgba(255,255,255,.62) 50%,rgba(255,255,255,.36) 57%,color-mix(in srgb,var(--tc,#fff) 24%,transparent) 76%,rgba(255,255,255,0) 100%); animation:cbdr-sheen 3.4s cubic-bezier(.45,.05,.25,1) .8s infinite; }
 .cbdr-back { transform:rotateY(180deg); box-shadow:0 0 30px rgba(0,230,225,.5); }
 .cbdr-stage.show .cbdr-card { transform:none; animation:cbdr-float 3.2s ease-in-out infinite; }
 .cbdr-ring { position:absolute; left:50%; top:50%; width:150%; aspect-ratio:1; transform:translate(-50%,-50%) scale(.2); border-radius:50%; border:2px solid rgba(127,247,242,.9); box-shadow:0 0 30px rgba(0,230,225,.8), inset 0 0 30px rgba(0,230,225,.5); opacity:0; pointer-events:none; }
@@ -159,7 +160,7 @@
 @keyframes cbdr-float { 50% { transform:translateY(-8px) rotate(-1.2deg); } }
 @keyframes cbdr-ring { 0% { opacity:1; transform:translate(-50%,-50%) scale(.3); } 100% { opacity:0; transform:translate(-50%,-50%) scale(1.25); } }
 @keyframes cbdr-spark { 0% { opacity:1; transform:translate(0,0) scale(1); } 100% { opacity:0; transform:translate(var(--x),var(--y)) scale(.2); } }
-@keyframes cbdr-sheen { from { background-position:140% 0; } to { background-position:-140% 0; } }
+@keyframes cbdr-sheen { 0% { opacity:0; transform:translateX(-125%) skewX(-16deg); } 6% { opacity:1; } 29% { opacity:1; } 35%, 100% { opacity:0; transform:translateX(205%) skewX(-16deg); } }
 @keyframes cbdr-packup { to { transform:none; } }
 @keyframes cbdr-dive { 0% { transform:none; } 30% { transform:translateY(-9%) rotate(-3deg) scale(1.04); } 100% { transform:translate(var(--dx,0),var(--dy,0)) rotate(-7deg) scale(var(--ds,.5)); } }
 @keyframes cbdr-gulp { 0% { transform:scale(1); } 30% { transform:scale(1.07,.95); } 60% { transform:scale(.97,1.03); } 100% { transform:scale(1); } }

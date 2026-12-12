@@ -654,9 +654,33 @@
     }
     function drawLive(){
       /* SITE (Trevor, Dec 11 2026: smaller Live Pulls that shows more cards): up to 12 of the newest pulls (the read asks for 12). */
-      const markup=live.slice(0,site()?12:5).map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');
+      const rows=live.slice(0,site()?12:5);
+      const markup=rows.map(p=>'<li data-feed-ref="'+esc(p.id)+'">'+livePullLink(p)+'</li>').join('');
       if(markup===previousMarkup)return;
-      feed.innerHTML=markup;previousMarkup=markup;
+      previousMarkup=markup;
+      /* SITE (Trevor, Dec 12 2026: cards blinked out for a frame): every read used to rebuild the whole row, so each card
+         picture was thrown away and decoded again (a blank frame) and every shine restarted together. Rows already on
+         screen now stay put: only their "4m Ago" text is updated, new pulls are slotted in and old ones removed. */
+      const old=new Map([...feed.children].filter(li=>li.dataset.feedRef).map(li=>[li.dataset.feedRef,li]));
+      if(!old.size){feed.innerHTML=markup;[...feed.children].forEach((li,i)=>{if(rows[i])li.dataset.feedHtml=livePullLink(rows[i]);});return;}
+      const stable=h=>h.replace(/<span class="cb-offer-unavailable">[^<]*<\/span>/,'').replace(/ aria-label="[^"]*"/,'');
+      const want=rows.map(p=>{
+        const html=livePullLink(p),li=old.get(p.id);
+        if(li&&li.dataset.feedHtml&&stable(li.dataset.feedHtml)===stable(html)){
+          const t=document.createElement('template');t.innerHTML=html;
+          const fresh=t.content.firstElementChild,a=li.querySelector('.cb-feed-card');
+          const when=fresh?.querySelector('.cb-offer-unavailable')?.textContent,label=fresh?.getAttribute('aria-label');
+          const w=a?.querySelector('.cb-offer-unavailable');
+          if(w&&when!=null&&w.textContent!==when)w.textContent=when;
+          if(a&&label!=null&&a.getAttribute('aria-label')!==label)a.setAttribute('aria-label',label);
+          li.dataset.feedHtml=html;old.delete(p.id);return li;
+        }
+        const t=document.createElement('template');t.innerHTML='<li data-feed-ref="'+esc(p.id)+'">'+html+'</li>';
+        const n=t.content.firstElementChild;n.dataset.feedHtml=html;return n;
+      });
+      old.forEach(li=>li.remove());
+      [...feed.children].forEach(li=>{if(!want.includes(li))li.remove();});
+      want.forEach((li,i)=>{if(feed.children[i]!==li)feed.insertBefore(li,feed.children[i]||null);});
     }
     if(site()){
       const title=root.querySelector('#cb-feed-title');
