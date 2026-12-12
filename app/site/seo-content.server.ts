@@ -23,12 +23,14 @@ export const packSlug = (id: string) => SLUG_OF[id] ?? id;
 const packIdOf = (slug: string) => PACK_SLUGS[slug.toLowerCase().replace(/-edition$/, "")] ?? slug.toLowerCase();
 
 const BOXES = new Set(["holiday-box", "slab", "booster-box"]);
-/** Customer-facing pack name, as the shelf shows it. */
+/** Customer-facing pack name, as the live shelf shows it ("Mystery Edition", "Booster Mystery Box"). */
 export function packName(p: Pick<PackView, "id" | "title">) {
   const known = PACK_SHARE[p.id]?.name;
-  if (known) return BOXES.has(p.id) ? known : `${known} Pack`;
-  return /pack|box/i.test(p.title) ? p.title : `${p.title} Pack`;
+  if (known) return BOXES.has(p.id) ? known : `${known} Edition`;
+  return p.title;
 }
+/** Search title wording: "Mystery Edition Pack" (as the link previews say), boxes as they are. */
+const packNoun = (p: Pick<PackView, "id" | "title">) => (BOXES.has(p.id) || /pack|box/i.test(packName(p)) ? packName(p) : `${packName(p)} Pack`);
 const packLine = (p: PackView) => PACK_SHARE[p.id]?.line ?? (p.cardsPerPack > 1 ? `${p.cardsPerPack} Pokémon cards per pack` : "One Pokémon card per pack");
 
 /** Packs on sale to everyone (Staff Test packs never). */
@@ -95,10 +97,10 @@ function packPage(packs: PackView[], slug: string): PageSeo {
   if (!p) return { html: "" };
   const name = packName(p);
   const names = cardNames(p.cards as CardLike[], 24);
-  const description = `${packLine(p)}. Open the ${name} online on Cardbit for ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}), then keep, ship or sell back the real Pokémon card${p.cardsPerPack > 1 ? "s" : ""} you pull.`;
+  const description = `${packLine(p)}. Open the ${packNoun(p)} online on Cardbit for ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}), then keep, ship or sell back the real Pokémon card${p.cardsPerPack > 1 ? "s" : ""} you pull.`;
   const others = packs.filter((x) => x.id !== p.id);
   return {
-    title: `${name}: Open Real Pokémon Cards Online · cardbit`,
+    title: `${packNoun(p)}: Open Real Pokémon Cards Online · cardbit`,
     description,
     html:
       `<h1>${esc(name)}</h1><p>${esc(description)}</p>` +

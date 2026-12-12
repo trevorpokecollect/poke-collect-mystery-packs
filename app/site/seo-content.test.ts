@@ -22,15 +22,15 @@ describe("search-readable page content", () => {
   it("home lists every public pack as a real link, never Staff Test packs", async () => {
     const { html } = await pageSeo(db, "");
     expect(html).toContain("<h1>Open Real Pokémon Packs Online</h1>");
-    expect(html).toContain('<a href="/packs/mystery">Mystery Pack</a>');
-    expect(html).toContain('<a href="/packs/booster">Booster Pack</a>: Five Pokémon cards per pack. 1,200 Cardbits ($12).');
+    expect(html).toContain('<a href="/packs/mystery">Mystery Edition</a>');
+    expect(html).toContain('<a href="/packs/booster">Booster Edition</a>: Five Pokémon cards per pack. 1,200 Cardbits ($12).');
     expect(html).not.toContain("Staff Test");
   });
   it("pack pages get their own title, description and card names, without card values", async () => {
     const seo = await pageSeo(db, "packs/mystery");
-    expect(seo.title).toBe("Mystery Pack: Open Real Pokémon Cards Online · cardbit");
+    expect(seo.title).toBe("Mystery Edition Pack: Open Real Pokémon Cards Online · cardbit");
     expect(seo.description).toContain("1,000 Cardbits ($10)");
-    expect(seo.html).toContain("<h1>Mystery Pack</h1>");
+    expect(seo.html).toContain("<h1>Mystery Edition</h1>");
     expect(seo.html.match(/Charizard ex · Obsidian Flames/g)).toHaveLength(1);
     expect(seo.html).toContain("Pikachu · Aura Seeker (Japanese)");
     expect(seo.html).not.toMatch(/99999|99,999/);
