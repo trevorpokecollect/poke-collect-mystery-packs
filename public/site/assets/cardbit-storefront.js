@@ -2386,7 +2386,7 @@
       const cards=sample?(lastSample={id:p.id,cards:demoCards(p)}).cards:o.cards.map(c=>({...c,copyId:c.id,image:artURL(c)}));
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
-        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
+        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
           onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
           /* SITE */ ...(site()?nextOpening(p,sample):{})});
         destroyOpening=()=>active?.destroy?.();
@@ -2410,7 +2410,7 @@
     const edition={...p,...skin(p.id),id:p.id,presentation:'storefront',image:wrapper(p),color:skin(p.id).hue};
     const cards=(o.cards||[]).map(c=>({...c,copyId:c.id,image:artURL(c)}));
     if(!window.CardbitOpening?.mount||!cards.length)return null;
-    return window.CardbitOpening.mount(host,{edition,cards,demo:false,sample:false,asset,onShare:()=>collectors.share(edition.name,cards,edition.image),
+    return window.CardbitOpening.mount(host,{edition,cards,demo:false,sample:false,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,o.id),/* SITE */ shareOpening:site()?o.id:null,
       onSpread:()=>window.CardbitRevealRewards?.node(o),sellBack:window.CardbitSellBack?window.CardbitSellBack.create(context,o.id):null,
       onInspect:c=>{/* SITE */ window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},...extra});
   }
@@ -2469,7 +2469,7 @@
     const el=e.target.closest('[data-cb-do]');if(!el||working)return;
     if(singlesFilters.click(el)||pages.click(el)||collectors.click(el))return;
     switch(el.dataset.cbDo){
-      case 'share-saved':{const o=known(state.openings,el.dataset.id);if(o)collectors.share(packTitle({id:o.packId}),o.cards,wrapper({id:o.packId}));break;}
+      case 'share-saved':{const o=known(state.openings,el.dataset.id);if(o)collectors.share(packTitle({id:o.packId}),o.cards,wrapper({id:o.packId}),o.id);break;}
       case 'share-sample':{const p=known(state.packs,el.dataset.id);if(p)collectors.share(packTitle(p),lastSample?.id===p.id?lastSample.cards:demoCards(p),wrapper(p));break;}
       /* SITE */ case 'share-copy':{const c=known(state.binder,el.dataset.id);if(!c)break;const o=c.openingId?known(state.openings,c.openingId):null;const id=o?.packId||c.editionId;if(id)collectors.share(packTitle({id}),[c],wrapper({id}));break;}
       case 'flip-copy':flipCopy(el);break;

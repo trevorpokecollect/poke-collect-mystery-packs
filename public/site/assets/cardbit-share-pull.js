@@ -125,7 +125,7 @@
     }
     return canvas;
   }
-  function open(ctx, edition, input, wrapper) {
+  function open(ctx, edition, input, wrapper, opts) {
     const cards=input.map(c=>({name:c.name||c.title||'Card',number:c.number||'',set:c.set||c.setName||'',tier:c.tier||c.tierLabel||'',condition:c.condition||'',
       src:c.faceURL||(c.file?ctx.asset(c.file):ctx.artURL(c))}));
     if(!cards.length)return;
@@ -133,7 +133,7 @@
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
       cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
-      '</fieldset><fieldset class="cb-picks" data-share-style hidden><legend>Image Style</legend><label><input type="radio" name="share-style" value="code" checked><span>With My Bonus Code</span></label><label><input type="radio" name="share-style" value="plain"><span>Just My Pull</span></label></fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Invite Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
+      '</fieldset><fieldset class="cb-picks" data-share-style hidden><legend>Image Style</legend><label><input type="radio" name="share-style" value="code" checked><span>With My Bonus Code</span></label><label><input type="radio" name="share-style" value="plain"><span>Just My Pull</span></label></fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward cb-share-hit" data-share-hit role="status" hidden></p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
     let index=best,token=0,file=null,pictures=null,ref=null,mode='code';
@@ -178,23 +178,57 @@
         if(out&&!out.already)root.CardbitStore?.state?.().catch?.(()=>{});
       }catch{rewardOpen=true;}
     }
-    save.onclick=()=>{if(!file)return;claimReward();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
-    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull',...(ref&&mode!=='plain'?{text:inviteText()}:{text:'I just pulled '+cards[index].name+' on Cardbit! cardbit.com'})});claimReward();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
+    save.onclick=()=>{if(!file)return;claimReward();claimHit();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
+    send.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:'My Cardbit Pull',text:shareText()});claimReward();claimHit();}catch(e){if(e.name!=='AbortError')note.textContent='Sharing Is Unavailable Here. Use Save PNG.';}};
     /* SITE Dec 7 2026 (Trevor: put a share button on every big pull with the referral link built in): signed-in
        collectors get their invite link on the image, in the share text and behind Copy Invite Link. */
     const copyBtn=dialog.querySelector('[data-copy-invite]'),inviteNote=dialog.querySelector('[data-share-invite]');
     const inviteText=()=>{const c=cards[index],p=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0);
-      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'New to Cardbit? Sign up with my code '+ref.code+' and get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'New to Cardbit? Sign up with my code '+ref.code+': ')+ref.link;};
+      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'New to Cardbit? Sign up with my code '+ref.code+' and get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'New to Cardbit? Sign up with my code '+ref.code+': ')+(hitLink||ref.link);};
+    // Share text: the invite version when it's on, else the plain line. A Shared Hit link (it carries the invite code
+    // too) replaces the bare cardbit.com so the visit can be counted.
+    const shareText=()=>ref&&mode!=='plain'?inviteText():'I just pulled '+cards[index].name+' on Cardbit! '+(hitLink||'cardbit.com');
     function syncInvite(){
+      copyBtn.hidden=!(hitLink||(ref&&mode!=='plain'));
       if(!ref)return;const plain=mode==='plain',v=ref,p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
-      copyBtn.hidden=plain;
       inviteNote.textContent=plain?'No Offer on This One. Switch to With My Bonus Code to Earn '+fmt(v.bits)+' Cardbits per Friend Who Buys.':'Your Code '+v.code+' Is on the Image. Friends Get +'+p+'% on a First Top-Up of $'+fmt(v.minTopupBits/100)+'+, and You Get '+fmt(v.bits)+' Cardbits for Each One.';
     }
     if(signedIn())referral().then(v=>{
       if(!v||!dialog.isConnected)return;ref=v;
       dialog.querySelector('[data-share-style]').hidden=false;inviteNote.hidden=false;syncInvite();draw();
     });
-    copyBtn.onclick=async()=>{if(!ref)return;try{await navigator.clipboard.writeText(inviteText());inviteNote.textContent='Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.textContent=ref.link;}};
+    copyBtn.onclick=async()=>{if(!ref&&!hitLink)return;claimHit();try{await navigator.clipboard.writeText(shareText());inviteNote.hidden=false;inviteNote.textContent=hitLink?'Message and Link Copied. Paste It With Your Image, or Add the Link as a Story Link Sticker.':'Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.hidden=false;inviteNote.textContent=hitLink||ref.link;}};
+    /* SITE Shared Hit (Trevor, Dec 12 2026): a paid opening with a Rare-or-better card worth 2,000+ Cardbits earns
+       200 Bonus Cardbits once for sharing it. The server says whether this opening qualifies and makes its own link
+       (cardbit.com/h/...); in the default mode it pays when someone else opens that link, else on the Share tap. */
+    const hitNote=dialog.querySelector('[data-share-hit]');
+    let hitLink=null,hitInfo=null,hitAsked=false;
+    const hitBits=v=>fmt(v.bits)+' Bonus Cardbits';
+    function paintHit(v,justPaid){
+      if(!hitNote||!dialog.isConnected)return;hitInfo=v;
+      if(v.status==='paid'){hitNote.textContent=(justPaid?'Shared Hit Reward Added: +':'Shared Hit Reward Earned: +')+fmt(v.paidBits||v.bits)+' Bonus Cardbits.';hitNote.classList.add('is-earned');}
+      else if(v.capped){hitNote.textContent='Shared Hit Rewards Are Capped for Today. This One Won’t Pay.';}
+      else if(v.reason==='locked'){hitNote.textContent='Shared Hit Rewards Unlock With Your First Top-Up.';}
+      else if(!v.eligible){hitNote.hidden=true;return;}
+      else if(v.mode==='tap'){hitNote.textContent='Big Hit! Share or Save It for +'+hitBits(v)+'.';}
+      else{hitNote.textContent=(v.status==='pending'&&hitAsked?'Shared! You’ll Get +'+hitBits(v)+' When a Friend Opens Your Link.':'Big Hit! Share It for +'+hitBits(v)+'. They’re Added When a Friend Opens Your Link.');}
+      hitNote.hidden=false;
+    }
+    async function hitPost(action){
+      const r=await fetch('/api/share-hit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action,opening:opts.openingId})});
+      return r.ok?r.json():null;
+    }
+    async function claimHit(){
+      if(!hitInfo||!hitInfo.eligible||hitInfo.status==='paid'||hitAsked)return;hitAsked=true;
+      try{const out=await hitPost('start');if(out&&out.ok){if(out.link)hitLink=out.link;paintHit({...hitInfo,...out},out.paidNow>0);if(out.paidNow>0)root.CardbitStore?.state?.().catch?.(()=>{});}}catch{hitAsked=false;}
+    }
+    if(signedIn()&&opts&&opts.openingId)fetch('/api/share-hit?opening='+encodeURIComponent(opts.openingId),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).then(async v=>{
+      if(!v||!v.hit||!dialog.isConnected)return;
+      if(v.link)hitLink=v.link;paintHit(v);
+      // The link exists before the Share tap, so the share sheet opens straight away (no wait inside the tap).
+      if(v.eligible&&!v.link&&v.mode!=='tap'){const out=await hitPost('link').catch(()=>null);if(out&&out.ok&&out.link&&dialog.isConnected){hitLink=out.link;}}
+      syncInvite();
+    }).catch(()=>{});
     pictures=fetchPictures();draw();
   }
   let referralAsk=null;

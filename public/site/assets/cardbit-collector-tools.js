@@ -578,7 +578,7 @@
       if(el.hasAttribute('data-parcel-destination')){if(Object.hasOwn(rules.destinations,el.value))destination=el.value;updateSummary();return true;}
       return false;
     }
-    function share(edition,cards,wrapper){root.CardbitSharePull.open(ctx,edition,cards,wrapper);}
+    function share(edition,cards,wrapper,openingId){root.CardbitSharePull.open(ctx,edition,cards,wrapper,openingId?{openingId}:null);}
     return {chasePage,shipLink,shipPage,parcelList,share,click,input};
   }
   root.CardbitCollectors=Object.freeze({create,buildIndex});

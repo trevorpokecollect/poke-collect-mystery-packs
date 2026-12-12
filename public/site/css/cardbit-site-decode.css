@@ -106,7 +106,7 @@
 .cbd-rewards:empty{display:none}
 .cbd-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
-@media (max-width:560px){
+@media (max-width:600px){
   .cbd{padding-top:10px}
   .cbd-top{align-items:flex-start}
   :is(#cardbit-store,html) .cbd-btn{font-size:14px;padding:9px 12px}
@@ -131,7 +131,7 @@
 :is(#cardbit-store,html) .cbd-np-dl:hover{filter:brightness(1.1)}
 :is(#cardbit-store,html) .cbd-np-dl:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @keyframes cbd-np-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (max-width:560px){.cbd-np{flex-direction:column;align-items:stretch;padding:9px;text-align:center}.cbd-np-now{justify-content:center}:is(#cardbit-store,html) .cbd-np-dl{white-space:normal;text-align:center;padding:9px 11px}}
+@media (max-width:600px){.cbd-np{flex-direction:column;align-items:stretch;padding:9px;text-align:center}.cbd-np-now{justify-content:center}:is(#cardbit-store,html) .cbd-np-dl{white-space:normal;text-align:center;padding:9px 11px}}
 @media (prefers-reduced-motion:reduce){.cbd-np{animation:none}}
 
 
@@ -154,7 +154,7 @@
 :is(#cardbit-store,html) .cbd-btn.cbd-demo-again{font-size:16px;padding:12px 18px}
 .cbd-price{display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 4px;border-radius:999px;background:rgba(3,38,42,.16);font-variant-numeric:tabular-nums}
 .cbd-price img{width:16px;height:16px}
-@media (max-width:560px){
+@media (max-width:600px){
   .cbd-ctl{inset:10px 10px auto}
   :is(#cardbit-store,html) .cbd-btn.cbd-mini{font-size:12.5px;padding:6px 10px}
   .cbd-mini[data-cbd=sound] span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -317,7 +317,7 @@
   .cbd-actbar .cbd-btn.cbd-primary:not(.cbd-again){order:-1}
 }
 /* Pack Rewards icon (cardbit-site-store.js): a little smaller on phones so the XP bar and Sparks keep their room. */
-@media (max-width:560px){
+@media (max-width:600px){
   .cbd-fit .cbpr-xp.has-face{gap:6px}
   .cbd-fit .cbpr-face .cbpf-mini{margin:3px}
   .cbd-fit .cbpr-face .cbpf-mini>:first-child,.cbd-fit .cbpr-face>img,.cbd-fit .cbpr-face>span{width:30px!important;height:30px!important;font-size:11px!important}
@@ -338,7 +338,7 @@
 .cbd-vol:focus{outline:none}
 .cbd-vol:focus-visible{outline:2px solid var(--cbd-cy);outline-offset:3px;border-radius:6px}
 .cbd-stage:has(.cbd-summary.on) .cbd-ctl .cbd-snd{opacity:.75}
-@media (max-width:560px){
+@media (max-width:600px){
   .cbd-snd{padding-right:9px}
   .cbd-vol{width:70px;height:32px}
   .cbd-vol::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px}
@@ -415,8 +415,19 @@
 .cbd-nudge-sub{display:block;margin-top:2px;opacity:.85}
 @media (max-width:600px){.cbd-nudge-top b{font-size:12.5px}.cbd-nudge-sub{font-size:11px}}
 /* Share Your Hit on Epic/Legendary real pulls (Dec 7 2026) */
-:is(#cardbit-store,html) .cbd-btn.cbd-share-hit{border-color:#ffb65c;color:#ffd9a6;background:rgba(255,182,92,.12)}
-:is(#cardbit-store,html) .cbd-btn.cbd-share-hit:hover{background:rgba(255,182,92,.2)}
+/* Shared Hit (Dec 12 2026): Latch cyan, soft glow pulse (none with reduced motion). */
+:is(#cardbit-store,html) .cbd-btn.cbd-share-hit{border-color:#00e6e1;color:#e9fffe;background:rgba(0,230,225,.14);box-shadow:0 0 0 1px rgba(0,230,225,.35),0 0 18px rgba(0,230,225,.28);animation:cbdShareGlow 2.4s ease-in-out infinite}
+:is(#cardbit-store,html) .cbd-btn.cbd-share-hit:hover{background:rgba(0,230,225,.24)}
+:is(#cardbit-store,html) .cbd-btn.cbd-share-hit .cbd-price{color:#00e6e1}
+@keyframes cbdShareGlow{0%,100%{box-shadow:0 0 0 1px rgba(0,230,225,.35),0 0 12px rgba(0,230,225,.18)}50%{box-shadow:0 0 0 1px rgba(0,230,225,.6),0 0 24px rgba(0,230,225,.42)}}
+@media (prefers-reduced-motion:reduce){:is(#cardbit-store,html) .cbd-btn.cbd-share-hit{animation:none}}
+/* Phones: the four result buttons share one row, so the highlighted one stacks "Share" over a small +200 pill. */
+@media (max-width:600px){
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-share-hit{flex-direction:column;gap:1px;line-height:1.05;padding:3px 6px}
+  :is(#cardbit-store,html) .cbd-btn.cbd-share-hit .cbd-share-long{display:none}
+  :is(#cardbit-store,html) .cbd-btn.cbd-share-hit .cbd-price{padding:1px 6px 1px 3px;font-size:11.5px}
+  :is(#cardbit-store,html) .cbd-btn.cbd-share-hit .cbd-price img{width:13px;height:13px}
+}
 /* Slab Pack (Dec 8 2026): a pulled graded slab spins in 3D. Live slab from its photos, or its 360° turntable video. */
 .cbd-card.is-slab .cbd-face.cbd-slab{overflow:visible;background:none;box-shadow:none;border-radius:0;perspective:1200px}
 .cbd-slab3d{position:absolute;inset:0;transform-style:preserve-3d;animation:cbd-slab-whip 1.9s cubic-bezier(.12,.7,.22,1) both,cbd-slab-turn 12s ease-in-out 1.9s infinite;transition:opacity .4s}

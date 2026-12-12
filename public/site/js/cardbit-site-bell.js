@@ -268,6 +268,22 @@
       if (code && /^[A-Za-z0-9]{5,10}$/.test(code)) store('cbRef', JSON.stringify({ code: code.toUpperCase(), at: Date.now() }));
     } catch (e) { /* bad URL */ }
   }
+  // ---- Shared Hit links (Trevor, Dec 12 2026): cardbit.com/h/<token> lands here with ?hit=<token>. After a few seconds
+  // on a visible page (the visitor cookie is set by then; bots and link previews never run this), report the visit
+  // once so the sharer can earn their reward. The server decides whether it counts.
+  function reportHit() {
+    let token = null;
+    try { token = new URL(location.href).searchParams.get('hit'); } catch (e) { return; }
+    if (!token || !/^[A-Za-z0-9_-]{10,40}$/.test(token)) return;
+    try { if (sessionStorage.getItem('cbHit:' + token)) return; } catch (e) { /* private mode */ }
+    const send = () => {
+      if (document.hidden) { document.addEventListener('visibilitychange', send, { once: true }); return; }
+      try { sessionStorage.setItem('cbHit:' + token, '1'); } catch (e) { /* */ }
+      fetch('/api/share-hit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'visit', token }) }).catch(() => {});
+      try { const u = new URL(location.href); u.searchParams.delete('hit'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* */ }
+    };
+    setTimeout(send, 4000);
+  }
   let refTried = false;
   async function claimRef() {
     if (refTried || !data.signedIn) return;
@@ -307,6 +323,7 @@
 
   function start() {
     rememberRef();
+    reportHit();
     window.addEventListener('cardbit:storefront-rendered', ensureShopStrip);
     ensureShopStrip();
     ensureManifest();
