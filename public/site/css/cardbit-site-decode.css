@@ -519,3 +519,8 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 :is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull>span:last-child{font-size:13px}
 :is(#cardbit-store,html) .cbd-fit .cbd-pulls.cbd-swipe .cbd-pull b{font-size:9.5px}
 .cbd-swipe-hint{flex:none;margin:-4px 0 0;font:700 11px/1 var(--cbd-display);letter-spacing:.06em;color:#8fb3b6;text-align:center}
+/* Add to Binder pill under the pulls (Dec 12 2026). */
+.cbd-binderrow{display:flex;justify-content:center;margin:2px 0 4px}
+.cbd-binderrow .cbd-binder{min-height:36px;padding:7px 14px;border:1px solid #00e6e166;color:#e8f1f2;font-weight:800;cursor:pointer}
+.cbd-binderrow .cbd-binder span{color:#00e6e1;font-size:16px;line-height:1}
+.cbd-binderrow .cbd-binder:hover{border-color:#00e6e1}

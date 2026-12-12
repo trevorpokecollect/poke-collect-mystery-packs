@@ -109,6 +109,11 @@
     "w": 162,
     "h": 48
   },
+  "Open My Gift Pack": {
+    "slug": "open-my-gift-pack",
+    "w": 200,
+    "h": 48
+  },
   "Visit Cardbit": {
     "slug": "visit-cardbit",
     "w": 108,

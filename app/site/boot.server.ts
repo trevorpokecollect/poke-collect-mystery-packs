@@ -76,6 +76,12 @@ startChatWelcomeClock(db);
 import { startGiftCardClock } from "./promos/gift-cards.server";
 import { giftCardMailer } from "./payments/receipts.server";
 startGiftCardClock(db, () => giftCardMailer());
+// Gift Packs (Trevor, Dec 12 2026): every 10 minutes, unopened gifts past 30 days go back to their senders and failed
+// gift emails are retried (SITE_GIFT_PACKS_CLOCK=off stops it).
+import { startPackGiftClock } from "./promos/pack-gifts.server";
+import { packGiftMailer } from "./promos/pack-gift-mail.server";
+import { siteOrigin as packGiftOrigin } from "./core/auth.server";
+startPackGiftClock(db, packGiftOrigin, () => packGiftMailer());
 // Slab 360° videos (Trevor, Dec 8 2026): listed slabs are queued for the PC render worker every 2 minutes, and a slab
 // is marked ready for packs once its video lands. SITE_SLAB_AUTO_RENDER=off stops it.
 import { startSlabRenderClock } from "./slabs/renders.server";

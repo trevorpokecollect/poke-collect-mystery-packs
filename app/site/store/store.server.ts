@@ -143,7 +143,7 @@ const packsLeft = (pool: readonly { printingKey: string; language?: string | nul
   const c = packCap(pool, pack);
   return maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max);
 };
-const anyPack = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
+export const anyPack = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
   const c = packCap(pool, pack);
   return distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max) > 0n;
 };
@@ -243,7 +243,7 @@ async function loadShopCatalog(db: PrismaClient) {
 }
 
 /** A pack this customer may buy: switched on, or a Staff Test pack and they are a test account (Dec 8 2026). */
-async function openablePack(tx: Pick<PrismaClient, "sitePack">, id: string | undefined, email: string | null | undefined) {
+export async function openablePack(tx: Pick<PrismaClient, "sitePack">, id: string | undefined, email: string | null | undefined) {
   const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
   if (!pack || (!pack.active && !isTestEmail(email))) return null;
   return pack;
@@ -510,13 +510,16 @@ type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: num
 
 /** One paid pack: opening row, ledger debit, fair draw, copies to the vault with frozen tiers, XP and Sparks.
  *  Runs inside the caller's transaction (which holds the customer and pack locks). */
-async function openOnePack(
+export async function openOnePack(
   tx: Tx,
   customerId: string,
   pack: PackRow,
   pool: SiteCopy[],
   openLater: boolean,
   debit: (bits: number, ref: string, note: string) => Promise<void>,
+  /** Gift Packs (Dec 12 2026): the friend didn't pay, so the opener's First Pack Guarantee and holiday Cardbits Back
+   *  don't apply (XP and Sparks still do). */
+  opts: { gift?: boolean } = {},
 ) {
   const opening = await tx.siteOpening.create({
     data: { customerId, packId: pack.id, priceBits: pack.priceBits, sealed: openLater, revealedAt: openLater ? null : new Date() },
@@ -554,9 +557,9 @@ async function openOnePack(
   // Cardbit Club: +XP% and +Sparks% on top (no-op unless SITE_SUBSCRIPTIONS=on and the plan is paid up).
   const club = await subscriberBonusForOpening(tx, SITE_REWARDS_SHOP_KEY, customerId, opening.id, rewards, { xp: (i) => awardXp(tx, i) });
   // 12 Days of Cardbit: Bonus Cardbits Back and Mega Giveaway entries while a deal is live (no-op otherwise).
-  const holiday = await holidayForOpening(tx, customerId, opening.id, pack);
+  const holiday = opts.gift ? { bitsBack: 0, megaEntries: 0 } : await holidayForOpening(tx, customerId, opening.id, pack);
   // First Pack Guarantee (Dec 5 2026): the first pack after a first purchase gets the gap back as Bonus Cardbits.
-  const guarantee = await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
+  const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
   return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 

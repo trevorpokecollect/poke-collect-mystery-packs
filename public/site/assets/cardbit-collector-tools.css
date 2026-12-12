@@ -136,3 +136,12 @@
   #cardbit-store .cf-list :is(.cb-card-grid,.ct-chase-grid) {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
   #cardbit-store .cf-options label,#cardbit-store .cf-wanted {min-height:42px;}
 }
+
+/* SITE Dec 12 2026: Want List explainer under the Chase title (one line + collapsed steps). */
+#cardbit-store .cf-how{margin:6px 0 0;max-width:760px}
+#cardbit-store .cf-how .cb-lead{margin:0 0 8px;color:var(--cb-muted);font-size:15px;line-height:1.45}
+#cardbit-store .cf-how details{border:1px solid var(--cb-border);border-radius:10px;background:var(--cb-panel);padding:0 14px}
+#cardbit-store .cf-how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-family:var(--cb-display,inherit);font-weight:800;font-size:15px}
+#cardbit-store .cf-how ol{margin:0 0 12px;padding-left:20px;display:grid;gap:8px;color:var(--cb-muted);font-size:14px;line-height:1.45}
+#cardbit-store .cf-how ol b{color:var(--cb-text)}
+#cardbit-store .cf-how a{color:var(--cb-accent)}

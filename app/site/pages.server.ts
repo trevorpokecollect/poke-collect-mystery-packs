@@ -89,7 +89,7 @@ const DISCORD_LINK = '<div class="cb-foot-socials"><a class="cb-foot-social" hre
  *  footer() in cardbit-storefront.js (scripts/site/patches/ui-polish.json). */
 export function siteFooter(): string {
   return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" loading="lazy" src="${fastUrl("brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
-    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a><a href="/holiday">Holiday Event</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
+    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/gift-packs">Gift a Pack</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a><a href="/holiday">Holiday Event</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
@@ -154,9 +154,53 @@ export function friendsPage(): string {
 }
 
 type CollectorView = NonNullable<Awaited<ReturnType<typeof collectorProfile>>>;
+
+/** Showcase binders on a collector profile (Dec 12 2026): 9-pocket pages, swipe on phones, two-page spread on
+ *  desktop. Cards on the viewer's Want List wear a ribbon; For Trade binders link to a trade (friends) or Add Friend.
+ *  Never values. Paging buttons are wired in cardbit-site-friends.js; without JS the pages still scroll. */
+function bindersHtml(p: CollectorView, openId?: string | null): string {
+  const e = escapeHtml;
+  const bd = p.binders;
+  if (!bd) return "";
+  if (!bd.binders.length) return p.own ? `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2></div><p class="cbcp-muted">Show off your best cards or open a binder to trades.</p><p><a class="cb-secondary" href="/friends?tab=binders">Make a Binder</a></p></section>` : "";
+  const name = e(p.name);
+  const wantedIds = bd.binders.filter((b) => b.forTrade).flatMap((b) => b.cards.filter((c) => c.wanted && c.id).map((c) => c.id as string));
+  const banner = !p.own && bd.forTradeWanted
+    ? `<div class="cbbd-match"><p><b>${bd.forTradeWanted} Card${bd.forTradeWanted === 1 ? "" : "s"} From Your Want List</b> ${bd.forTradeWanted === 1 ? "is" : "are"} in ${name}'s Open To Trades binders.</p>` +
+      (p.friend === "friends" && p.friendId
+        ? `<a class="cb-primary" href="/friends?tab=trades&amp;with=${encodeURIComponent(p.friendId)}${wantedIds.length ? "&amp;get=" + encodeURIComponent(wantedIds.slice(0, 10).join(",")) : ""}">Offer a Trade</a>`
+        : p.friend === "none" || p.friend === "signed_out" || p.friend === "no_username" ? `<span class="cbcp-muted">Trades are between friends. Add ${name} as a friend to offer one.</span>` : p.friend === "outgoing" ? `<span class="cbcp-muted">Friend request sent. You can trade once ${name} accepts.</span>` : "") +
+      `</div>`
+    : "";
+  const pocket = (c: (typeof bd.binders)[number]["cards"][number] | undefined) =>
+    c
+      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
+        `<span class="cbbd-cap"><b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}${c.condition ? " · " + e(c.condition) : ""}</small></span>${c.wanted ? `<span class="cbbd-want">Your Want List</span>` : ""}</li>`
+      : `<li class="cbbd-pocket is-empty" aria-hidden="true"></li>`;
+  const book = (b: (typeof bd.binders)[number], i: number) => {
+    const pages: string[] = [];
+    const per = 9;
+    const n = Math.max(1, Math.ceil(b.cards.length / per));
+    for (let k = 0; k < n; k++) {
+      const cards = b.cards.slice(k * per, k * per + per);
+      pages.push(`<ol class="cbbd-page" aria-label="Page ${k + 1} of ${n}">${Array.from({ length: per }, (_, j) => pocket(cards[j])).join("")}</ol>`);
+    }
+    const cover = b.cards.find((c) => c.image);
+    const isOpen = openId ? b.id === openId : i === 0;
+    // Share Binder (Dec 12 2026): link to this binder + a picture of its first page. Never values.
+    const shareData = { url: `/collector/${p.slug}?binder=${b.id}`, title: b.title, owner: p.name, forTrade: b.forTrade, theme: b.theme, private: p.own && !b.public, friendsOnly: p.own && !p.public,
+      cards: b.cards.slice(0, 9).map((c) => ({ name: c.name, image: c.image, tier: c.tier })), count: b.cards.length };
+    const share = b.cards.length ? `<p class="cbbd-share"><button type="button" class="cb-ghost" data-bshare="${e(JSON.stringify(shareData))}">Share Binder</button></p>` : "";
+    return `<details class="cbbd" id="binder-${e(b.id)}" data-theme="${e(b.theme)}"${isOpen ? " open" : ""}><summary><span class="cbbd-cover">${cover ? `<img src="${e(cover.image ?? "")}" alt="" loading="lazy" decoding="async">` : ""}</span>` +
+      `<span class="cbbd-sum"><b>${e(b.title)}</b><small>${b.forTrade ? `<i class="cbbd-tag is-trade">Open To Trades</i>` : `<i class="cbbd-tag">Showcase</i>`}${b.cards.length} Card${b.cards.length === 1 ? "" : "s"}${p.own && !b.public ? " · Only You" : ""}</small></span></summary>` +
+      `<div class="cbbd-book" data-binder-book><div class="cbbd-pages" tabindex="0" role="group" aria-label="${e(b.title)} pages">${pages.join("")}</div>` +
+      (n > 1 ? `<div class="cbbd-nav"><button type="button" class="cb-ghost" data-bpage="-1" aria-label="Previous Page">‹</button><span data-bpage-n aria-live="polite">Page 1 of ${n}</span><button type="button" class="cb-ghost" data-bpage="1" aria-label="Next Page">›</button></div>` : "") + share + `</div></details>`;
+  };
+  return `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2><p class="cbcp-muted"><b>${bd.binders.length}</b> Binder${bd.binders.length === 1 ? "" : "s"}${p.own ? ` · <a href="/friends?tab=binders">Edit Binders</a>` : ""}</p></div>${banner}${bd.binders.map(book).join("")}</section>`;
+}
 const TIER_COLOR: Record<string, string> = { Mythic: "#FF2BD6", Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
 /** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
-export function collectorPage(p: CollectorView | null): string {
+export function collectorPage(p: CollectorView | null, opts: { binder?: string | null } = {}): string {
   const e = escapeHtml;
   let main: string;
   if (!p) {
@@ -207,6 +251,7 @@ export function collectorPage(p: CollectorView | null): string {
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
+      bindersHtml(p, opts.binder) +
       (p.vault
         ? `<section><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
           (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t">${c.tier ? `<i style="--t:${TIER_COLOR[c.tier] ?? "#9aa7b3"}">${e(c.tier)}</i>` : ""}<b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +
@@ -222,6 +267,9 @@ export function collectorPage(p: CollectorView | null): string {
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
     passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(a&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t||null,{noScarf:a.dataset.noscarf==='1'})}if(document.readyState==='complete')f();else addEventListener('load',f);` +
     `var b=document.querySelector('[data-profile-public]');if(b)b.addEventListener('click',function(){b.disabled=true;fetch('/api/profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({public:b.dataset.profilePublic==='1'})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'');location.reload()})}).catch(function(e){b.disabled=false;document.querySelector('[data-profile-status]').textContent=e.message||'Something Went Wrong. Try Again.'})})})()</script>`;
+  // A shared binder link (?binder=<id>) names the binder in the link preview and opens it.
+  const shared = p && opts.binder ? p.binders?.binders.find((b) => b.id === opts.binder && b.public && b.cards.length) : null;
+  if (p && shared) return page(`${shared.title.replace(/[<>&"]/g, "")} · ${p.name.replace(/[<>&"]/g, "")}'s Binder`, `${shared.cards.length} card${shared.cards.length === 1 ? "" : "s"} in ${p.name}'s ${shared.forTrade ? "Open To Trades" : "showcase"} binder on Cardbit.`, body, [...STYLES, "cardbit-rewards.css"], "");
   return page(p ? p.name : "Collector", "A Cardbit collector's profile: level, badges, best pulls and Pokédex.", body, [...STYLES, "cardbit-rewards.css"], "");
 }
 

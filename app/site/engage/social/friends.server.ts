@@ -65,7 +65,7 @@ async function assertSocial(db: Db, v: Viewer, env: NodeJS.ProcessEnv) {
 }
 
 /** Card for a person in friends lists: name, icon, frame, level, online, profile link. Never ids or emails. */
-async function people(db: Db, ids: string[]) {
+export async function people(db: Db, ids: string[]) {
   const [customers, profiles, tiers, links] = await Promise.all([
     db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, closedAt: true } }),
     db.cardbitProfile.findMany({ where: { shop: SITE_SHOP, customerId: { in: ids } }, select: { customerId: true, iconId: true, iconColor: true, iconIdle: true, ringId: true, xp: true } }),

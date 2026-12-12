@@ -38,6 +38,7 @@ LABELS = [
     "Ship My Prize", "Today's Giveaway",
     "Invite More Friends",
     "Redeem Gift Card", "See How It Works", "My Gift Cards",
+    "Open My Gift Pack",
 ]
 
 HEAD = f"""<!doctype html><html><head><meta charset="utf-8"><style>

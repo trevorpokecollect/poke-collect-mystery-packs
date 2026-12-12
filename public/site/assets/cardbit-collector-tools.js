@@ -124,7 +124,14 @@
       const range='<details class="cf-group" open><summary>'+priceLabel+' <small>Cardbits</small></summary><div class="cf-range">'+
         ['min','max'].map((k,i)=>'<label>'+(i?'Maximum':'Minimum')+'<input inputmode="numeric" type="text" data-cf-bound="'+k+'" value="'+esc(state[k])+'" placeholder="'+(i?'Any':'0')+'"></label>').join('')+
         '</div><div class="cf-bands">'+bands.map(([label,min,max])=>cmd('band',label,attr('min',min)+attr('max',max)+' aria-pressed="'+(state.min===min&&state.max===max)+'"')).join('')+'</div></details>';
-      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1><div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
+      /* SITE Dec 12 2026 (Trevor: "unclear how the want list ... works"): one plain line plus a short How It Works under the Chase title. */
+      const how=chase?'<div class="cf-how"><p class="cb-lead">Save the cards you&rsquo;re hunting to your Want List. We alert you when one is in a pack or the Card Shop'+(root.CardbitBinders?', and show you collectors who have it to trade':'')+'.</p>'+
+        '<details><summary>How Your Want List Works</summary><ol>'+
+        '<li><b>Save a Card.</b> Open any card here and tap <b>Save to Want List</b>. It saves that exact printing.</li>'+
+        '<li><b>Get Alerts.</b> When a saved card goes into a pack or the Card Shop, you get a notice in the bell and an email.</li>'+
+        (root.CardbitBinders?'<li><b>Find Trades.</b> Collectors who put your saved cards in an Open To Trades binder show up in <a href="/friends?tab=matches">Trade Matches</a>.</li>':'')+
+        '<li><b>See Your List.</b> Tick <b>My Want List</b> in Filters to see only your saved cards.</li></ol></details></div>':'';
+      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1>'+how+'<div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
         '<input type="search" data-cf-query aria-label="Search cards" placeholder="Search cards, numbers, or sets" value="'+esc(state.q)+'"></label>'+
         cmd('toggle','Filters'+(count?' ('+count+')':''),' aria-controls="cf-sidebar" aria-expanded="'+expanded+'"','cf-toggle')+
         '<label class="cf-sort">Sort<select data-cf-sort>'+/* SITE */(chase?[['high','Cardbits: High to Low'],['low','Cardbits: Low to High'],['featured','Featured'],['az','Name A–Z']]:[['featured','Featured'],['az','Name A–Z'],['low','Price: Low to High'],['high','Price: High to Low']]).map(([k,v])=>'<option value="'+k+'"'+(state.sort===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
@@ -293,6 +300,7 @@
       return '<div class="cb-wrap cb-page cb-collector">'+bread('chase','Chase')+'<div class="ct-print"><div class="ct-print-art">'+art(c,true)+'</div><div><p class="cb-kicker">Exact Printing</p><h1>'+esc(c.name)+'</h1><p class="cb-lead">'+esc(metadata(c))+'</p>'+
         btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'<p data-want-status role="status" class="cb-sub"></p><h2>Where to Find It</h2>'+
         (active+singles||'<p class="cb-sub">This Printing Has No Pack or Single Listing.</p>')+
+        (saved?'<div class="ct-reference"><strong>Trade for It</strong><p>Collectors Can Put This Printing in an Open To Trades Binder. Matches Show Up in Friends &amp; Trades.</p><a class="cb-textlink" href="/friends?tab=matches">See Trade Matches '+icon('arrow',15)+'</a></div>':'')+
         (r.recorded?'<div class="ct-reference"><strong>Mystery Edition Reference Pool</strong><p>This Printing Appears in the Archived Mystery Edition Pool.</p>'+link('latch/mystery','Try Mystery Edition '+icon('arrow',15),'cb-textlink')+'</div>':'')+(samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Printing in the Opening Sequence.</p>'+samples+'</div>':'')+'</div></div></div>';
     }
     /* SITE */ // Card page (Trevor, Nov 30 2026): reached from Chase or any pool card. Everything a collector needs about one

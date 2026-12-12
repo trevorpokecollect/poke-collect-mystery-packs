@@ -13,7 +13,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   if (gated) return gated;
   const viewer = await currentCustomer(db, request);
   const profile = await collectorProfile(db, String(params.slug ?? "").toLowerCase(), viewer?.id ?? null);
-  const res = htmlResponse(collectorPage(profile));
+  const binder = new URL(request.url).searchParams.get("binder");
+  const res = htmlResponse(collectorPage(profile, { binder: binder && /^[a-z0-9]{8,40}$/i.test(binder) ? binder : null }));
   if (!profile) return new Response(res.body, { status: 404, headers: res.headers });
   return res;
 };

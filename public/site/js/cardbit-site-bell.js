@@ -97,14 +97,17 @@
     // Sell Your Cards + Partners near the top (Trevor, Dec 11 2026: easier to find on phones, where the Account tab opens
     // this menu). Both wear the site's ChatGPT-made art: the Sell Back badge and the Partners nav icon.
     const SELL = 'https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=account-menu';
-    const art = (src, label, sub, h, ext) => '<a class="cbb-mi cbb-mi-art" href="' + h + '"' + (ext ? ' target="_blank" rel="noopener"' : (location.pathname === h ? ' aria-current="page"' : '')) + '>' +
-      '<img src="' + src + '" alt="" width="22" height="22" decoding="async"><span>' + label + '<small>' + sub + (ext ? '<span class="cb-sr"> (opens in a new tab)</span>' : '') + '</small></span></a>';
-    return '<nav class="cbb-menu" aria-label="Account">' + freePack + item('vault', href, 'My Account &amp; Vault') +
-      art('/site/img/badges/sellback-10.webp', 'Sell Your Cards', 'Poke-Collect Buylist', SELL, true) +
-      art('/site/img/nav/sm/partners.webp?v=r3', 'Partners', 'Sealed Product + $25 on Whatnot', '/partners', false) +
+    // Declutter (Trevor, Dec 12 2026: "starting to get cluttered"): My Account & Vault stays a full row, every other
+    // destination is a two-across tile (same on phones and desktop), and Sign Out is a slim footer row.
+    const art = (src, label, h, ext) => '<a class="cbb-mi cbb-mi-art" href="' + h + '"' + (ext ? ' target="_blank" rel="noopener"' : (location.pathname === h ? ' aria-current="page"' : '')) + '>' +
+      '<img src="' + src + '" alt="" width="22" height="22" decoding="async"><span>' + label + (ext ? '<span class="cbb-ext" aria-hidden="true">↗</span><span class="cb-sr"> (opens Poke-Collect in a new tab)</span>' : '') + '</span></a>';
+    return '<nav class="cbb-menu" aria-label="Account">' + freePack + item('vault', href, 'My Account &amp; Vault').replace('class="cbb-mi"', 'class="cbb-mi cbb-mi-main"') +
+      '<div class="cbb-grid">' +
+      art('/site/img/badges/sellback-10.webp', 'Sell Your Cards', SELL, true) +
+      art('/site/img/nav/sm/partners.webp?v=r3', 'Partners', '/partners', false) +
       item('friends', '/friends', 'Friends &amp; Trades', friendReqs ? '<b class="cbb-mi-n">' + (friendReqs > 9 ? '9+' : friendReqs) + '</b>' : '') +
-      item('rewards', '/rewards', 'Rewards') + item('bot', '/bitbots', 'My BitBots') + item('limits', '/account/limits', 'Limits &amp; Breaks') + item('gift', '/gift-cards', 'Gift Cards') +
-      '<form method="post" action="/sign-out" class="cbb-out"><button type="submit" class="cbb-mi">' + mi('out') + '<span>Sign Out</span></button></form></nav>';
+      item('rewards', '/rewards', 'Rewards') + item('bot', '/bitbots', 'My BitBots') + item('gift', '/gift-packs', 'Gift a Pack') + item('gift', '/gift-cards', 'Gift Cards') + item('limits', '/account/limits', 'Limits &amp; Breaks') +
+      '</div><form method="post" action="/sign-out" class="cbb-out"><button type="submit" class="cbb-mi">' + mi('out') + '<span>Sign Out</span></button></form></nav>';
   }
   async function loadFriendReqs() {
     try {
@@ -164,7 +167,9 @@
       }).join('') + '</ul>'
       : '<p class="cbb-empty">' + (loaded ? 'No Updates Yet. Restock alerts, shipments and rewards show up here.' : 'Loading…') + '</p>';
     const add = canInstall() ? '<button type="button" class="cbb-add" data-cbb-add><img src="/site/img/app/icon-192.png" alt="" width="28" height="28"><span><strong>Add Cardbit to Your Home Screen</strong><span>Open packs in one tap, like an app.</span></span></button>' : '';
-    panel.innerHTML = menuHtml() + '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2><button type="button" class="cbb-x" data-cbb-close aria-label="Close">×</button></div>' + list + add +
+    // Clear close (Trevor, Dec 12 2026): a labeled Close button at the very top, plus a dimmed backdrop (tap to close).
+    panel.innerHTML = '<div class="cbb-top"><strong>Account</strong><button type="button" class="cbb-close" data-cbb-close aria-label="Close Account Menu"><span aria-hidden="true">×</span> Close</button></div>' +
+      menuHtml() + '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2></div>' + list + add +
       '<a class="cbb-foot" href="/chase">Manage Your Want List on Chase</a>';
   }
 

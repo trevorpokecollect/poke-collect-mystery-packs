@@ -1366,6 +1366,7 @@ model SiteCustomer {
   usernameLocked  Boolean   @default(false)
   friendRequests  Boolean   @default(true) // false = nobody can send this customer friend requests
   vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
+  wantsShared     Boolean   @default(true) // Trade Matches (Dec 12 2026): collectors with an open For Trade binder see that you want their cards
   welcomeHiddenAt DateTime? // free Welcome Pack banner dismissed: no banner or auto spin popup (Account menu still has Free Pack)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2103,6 +2104,39 @@ model SiteGiftCard {
   @@index([redeemedBy])
 }
 
+// Gift Packs (Trevor, Dec 12 2026: "We can do gift packs"). A member buys one pack for a friend with Cardbits; the
+// friend opens it from a private link (/gift/<token>). One paid unit = one gift row = at most one opening. The pack is
+// drawn from the live pool when the friend opens it. Rules: app/site/promos/pack-gifts.server.ts.
+model SitePackGift {
+  id             String    @id @default(cuid())
+  token          String    @unique // the private claim link's secret
+  requestKey     String    @unique // buyer id + the buyer's request id (a replayed Send never charges twice)
+  buyerId        String // SiteCustomer.id (paid the Cardbits)
+  packId         String
+  priceBits      Int // Cardbits the buyer paid (PACK ledger row, ref = this id)
+  status         String    @default("ACTIVE") // ACTIVE | OPENED | CANCELED | EXPIRED
+  fromName       String
+  recipientName  String?
+  recipientEmail String? // optional: we email the link; the buyer can also share it themselves
+  message        String?
+  expiresAt      DateTime // unopened by then: the Cardbits go back to the buyer
+  sentAt         DateTime?
+  sendAttempts   Int       @default(0)
+  sendError      String?
+  claimedBy      String? // SiteCustomer.id that opened it
+  openedAt       DateTime?
+  openingId      String?   @unique
+  openedPackId   String? // the pack actually opened (another pack at or under the price when the gifted one sold out)
+  returnedBits   Int       @default(0) // given back to the buyer (cancel, expiry, or a cheaper pack opened)
+  endedAt        DateTime?
+  endReason      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  @@index([buyerId, createdAt])
+  @@index([status, expiresAt])
+  @@index([claimedBy])
+}
+
 // Staff notes on one order (Card Broker order page), Shopify-style. orderType + orderRef match the Orders feed row.
 model SiteOrderNote {
   id         String   @id @default(cuid())
@@ -2328,6 +2362,32 @@ model SiteTrade {
   @@index([toId, status])
   @@index([fromId, status])
   @@index([status, expiresAt])
+}
+
+// Showcase binders + Trade Matches (Trevor, Dec 12 2026). See app/site/engage/social/binders.server.ts.
+// A binder holds cards from its owner's vault (no values ever). forTrade = "Open To Trades": its cards are matched
+// against other collectors' Want Lists. A card sits in at most one binder; it drops out when it leaves the vault.
+model SiteBinder {
+  id         String   @id @default(cuid())
+  customerId String
+  title      String
+  theme      String   @default("cyan")
+  forTrade   Boolean  @default(false)
+  public     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  cards      SiteBinderCard[]
+  @@index([customerId, sortOrder])
+}
+
+model SiteBinderCard {
+  copyId    String   @id // one binder per card
+  binderId  String
+  binder    SiteBinder @relation(fields: [binderId], references: [id], onDelete: Cascade)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  @@index([binderId, position])
 }
 
 // Emotes as reactions (Trevor, Dec 1 2026). Characters stay idle; emotes are used in chat and on pulls.

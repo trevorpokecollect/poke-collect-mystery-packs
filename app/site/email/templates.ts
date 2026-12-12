@@ -89,6 +89,8 @@ export type EmailData = {
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
   /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
   gift_card: { code: string; bits: number; fromName: string; recipientName: string | null; message: string | null; design: string };
+  /** Gift Pack (Dec 12 2026) to the friend. Holds the private open link, so it's sent directly, never stored. */
+  pack_gift: { fromName: string; recipientName: string | null; packName: string; slug: string; message: string | null; link: string; days: number };
   /** Gift card receipt to the buyer (no code: the card goes to the recipient). */
   gift_receipt: {
     orderId: string;
@@ -815,6 +817,33 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "Cardbit is for collectors 18 and older in the US (not available in HI, ID, NV, UT or WA). Gift card Cardbits are store credit: no cash value, not refundable to the recipient. Gift Card Terms are in our Policies.",
         }),
         text: `${hi}${d.fromName} sent you a Cardbits gift card worth ${bits(d.bits)}.${d.message ? `\n\n"${d.message}"\n— ${d.fromName}` : ""}\n\nYour code: ${d.code}\nRedeem: ${redeem}\n\nSign in or create a free account and the Cardbits land in your balance. The code never expires. Keep it private: anyone with the code can redeem it.\n\nCardbit is for collectors 18+ in the US (not available in HI, ID, NV, UT or WA).${tf}`,
+      };
+    }
+    case "pack_gift": {
+      const d = data as EmailData["pack_gift"];
+      const hi = d.recipientName ? `${d.recipientName}, ` : "";
+      const preheader = `${d.fromName} sent you a ${d.packName} of real Pokémon cards to open on Cardbit.`;
+      const note = d.message
+        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
+        : "";
+      return {
+        subject: `${d.fromName} Sent You a ${d.packName}`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          hero: { src: img(base, `cb-gift-${esc(d.slug)}.jpg`), alt: d.packName, href: d.link },
+          kicker: "Gift Pack",
+          heading: `A ${d.packName} For You`,
+          intro: `${esc(hi)}${esc(d.fromName)} bought you a ${esc(d.packName)} on Cardbit. Open it online to see what real Pokémon ${d.slug === "booster" ? "cards" : d.slug.endsWith("box") ? "items" : "card"} you get. Keep what you pull in your Vault, sell it back for Cardbits, or have it shipped to you.`,
+          body:
+            note +
+            small(`Tap Open My Gift Pack, then sign in or create a free account. It's already paid for. Open it within ${d.days} days; after that the Cardbits go back to ${esc(d.fromName)}. Keep this email private: anyone with the link can open the pack.`),
+          cta: { label: "Open My Gift Pack", href: d.link },
+          cta2: { label: "See How It Works", href: `${base}/help` },
+          footnote: "Cardbit is for collectors 18 and older in the US (not available in HI, ID, NV, UT or WA). Gift Pack Terms are in our Policies.",
+        }),
+        text: `${hi}${d.fromName} bought you a ${d.packName} on Cardbit.${d.message ? `\n\n"${d.message}"\n— ${d.fromName}` : ""}\n\nOpen it here: ${d.link}\n\nSign in or create a free account. It's already paid for. Open it within ${d.days} days; after that the Cardbits go back to ${d.fromName}. Keep this link private: anyone with it can open the pack.\n\nCardbit is for collectors 18+ in the US (not available in HI, ID, NV, UT or WA).${tf}`,
       };
     }
     case "gift_receipt": {

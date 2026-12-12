@@ -139,6 +139,11 @@ const ICONS = {
   moon: `<path fill="#fff" d="M66 30a28 28 0 1 0 22 44 22 22 0 1 1-22-44z"/><path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M72 34h12l-12 12h12M82 52h8l-8 8h8"/>`,
   paw: `<g ${W}><ellipse cx="60" cy="72" rx="16" ry="13"/><ellipse cx="40" cy="54" rx="7" ry="9"/><ellipse cx="52" cy="40" rx="7" ry="9"/><ellipse cx="68" cy="40" rx="7" ry="9"/><ellipse cx="80" cy="54" rx="7" ry="9"/></g><path fill="none" stroke="#7fe9f0" stroke-width="3" stroke-linecap="round" d="M30 40a34 34 0 0 1 10-12M90 40a34 34 0 0 0-10-12"/>`,
   "heart-gem": `<path ${W} d="M60 90L34 64a15 15 0 0 1 26-20 15 15 0 0 1 26 20z"/><path fill="#ff6b98" d="M60 56l9 9-9 12-9-12z"/>`,
+  // Binders (Dec 12 2026): a ring binder with a 3x3 pocket page; Open For Trades adds the swap arrows; Wish Granted =
+  // Want List heart with a sparkle.
+  binder: `<rect x="34" y="28" width="54" height="64" rx="6" ${W}/><g fill="#0006">${[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${44 + c * 14}" y="${36 + r * 18}" width="11" height="15" rx="1.5"/>`)).join("")}</g><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M28 40h10M28 60h10M28 80h10"/></g>`,
+  "binder-trade": `<rect x="38" y="34" width="44" height="54" rx="5" ${W}/><g fill="#0006">${[0, 1].flatMap((r) => [0, 1].map((c) => `<rect x="${46 + c * 16}" y="${42 + r * 22}" width="12" height="17" rx="1.5"/>`)).join("")}</g><path ${St("#fff", 4)} d="M30 30c8-8 22-10 32-4"/><path fill="#fff" d="M66 22l-1 12-10-6z"/><path ${St("#fff", 4)} d="M90 92c-8 8-22 10-32 4"/><path fill="#fff" d="M54 100l1-12 10 6z"/>`,
+  wish: `<path ${W} d="M56 92L30 66a15 15 0 0 1 26-20 15 15 0 0 1 26 20z"/><path fill="#ffd84a" d="M84 26c1.6 8 4 10.4 12 12-8 1.6-10.4 4-12 12-1.6-8-4-10.4-12-12 8-1.6 10.4-4 12-12z"/><path fill="#fff" d="M92 58c1 4 2 5 6 6-4 1-5 2-6 6-1-4-2-5-6-6 4-1 5-2 6-6z"/>`,
 };
 
 function pack(glyph) {
@@ -236,6 +241,10 @@ function EXPANSION() {
   add("friends-5", "Daily", "silver", SOCIAL, "squad", "5");
   add("trade-1", "Daily", "bronze", SOCIAL, "swap");
   add("trades-10", "Daily", "gold", SOCIAL, "swap", "10");
+  add("binder-9", "Daily", "bronze", SOCIAL, "binder", "9");
+  add("binder-54", "Daily", "gold", SOCIAL, "binder", "54");
+  add("trade-binder", "Daily", "silver", SOCIAL, "binder-trade");
+  add("wish-trade", "Daily", "gold", WANT, "wish");
   add("chat-10", "Daily", "bronze", SOCIAL, "bubble", "10");
   add("chat-100", "Daily", "silver", SOCIAL, "bubble", "100");
   add("react-10", "Daily", "bronze", SOCIAL, "smile", "10");

@@ -1,4 +1,5 @@
 import { ICONS, iconFile } from "../lib/cardbit-levels";
+import { bindersOn } from "./engage/social/flags";
 import { robotsTags } from "./seo.server";
 /**
  * Cardbit standalone site: HTML shell for the storefront pages.
@@ -51,6 +52,8 @@ import siteCard3dSource from "../../public/site/js/cardbit-site-card3d.js?raw";
 import siteAlphaVidSource from "../../public/site/js/cardbit-site-alphavid.js?raw";
 import siteCard3dCssSource from "../../public/site/css/cardbit-site-card3d.css?raw";
 import siteVaultSource from "../../public/site/js/cardbit-site-vault.js?raw";
+import siteBinderKitSource from "../../public/site/js/cardbit-site-binder-kit.js?raw";
+import siteBinderKitCssSource from "../../public/site/css/cardbit-site-binder-kit.css?raw";
 import siteMultiSource from "../../public/site/js/cardbit-site-multi.js?raw";
 import siteMultiCssSource from "../../public/site/css/cardbit-site-multi.css?raw";
 import { turnstileSiteKey } from "./promos/turnstile.server";
@@ -153,6 +156,10 @@ const SITE_CARD3D_V = version(siteCard3dSource + siteCard3dCssSource);
 // Transparent slab turntables in every browser: stacked-alpha MP4 drawn through WebGL (Dec 8 2026).
 const SITE_ALPHAVID_V = version(siteAlphaVidSource);
 const SITE_VAULT_V = version(siteVaultSource);
+// Add to Binder sheet + Share Binder (Dec 12 2026): My Vault, pack results, profiles and the Friends page.
+const SITE_BINDER_KIT_V = version(siteBinderKitSource + siteBinderKitCssSource);
+export const binderKitTags = () =>
+  bindersOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-binder-kit.css?v=${SITE_BINDER_KIT_V}"><script src="/site/js/cardbit-site-binder-kit.js?v=${SITE_BINDER_KIT_V}" defer></script>` : "";
 // Multi-pack buying + back-to-back openings (Nov 30 2026).
 const SITE_MULTI_V = version(siteMultiSource);
 const SITE_MULTI_CSS_V = version(siteMultiCssSource);
@@ -357,7 +364,7 @@ const SITE_FRIENDS_V = version(siteFriendsSource + siteFriendsCssSource);
  *  icon map, and the chat rail (friend chat opens in it). */
 export const communityTags = () =>
   `<script>window.CardbitRewardIcons=${rewardIcons()}</script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-friends.css?v=${SITE_FRIENDS_V}"><script src="/site/js/cardbit-site-friends.js?v=${SITE_FRIENDS_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-friends.css?v=${SITE_FRIENDS_V}"><script src="/site/js/cardbit-site-friends.js?v=${SITE_FRIENDS_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}"${bindersOn() ? "" : ` data-binders="off"`} defer></script>` + binderKitTags() +
   (chatOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-chat.css?v=${SITE_CHAT_CSS_V}"><script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "");
 export function rewardIcons(): string {
   // Latch & the BitBots icons for the header Rewards badge (same files as the Rewards page).
@@ -472,6 +479,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-alphavid.js?v=${SITE_ALPHAVID_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-vault.js?v=${SITE_VAULT_V}" defer></script>` +
+    (binderKitTags() ? `\n    ${binderKitTags()}` : "") +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}"${spinV2On() ? ` data-spin="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}"` : ""} defer></script>` +
     (gameMusicOn() ? `\n    <script src="/site/js/cardbit-site-music.js?v=${SITE_MUSIC_V}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +

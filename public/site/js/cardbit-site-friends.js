@@ -1,7 +1,7 @@
 /*
  * Cardbit standalone site: Friends & Trades page (cardbit.com/friends, Dec 1 2026) and the Add Friend / Message /
  * Trade buttons on collector profiles.
- * Tabs: Friends, Requests, Trades, Find Collectors, Settings. Data: GET/POST /api/social and /api/trades.
+ * Tabs: Friends, Requests, Trades, Binders, Matches, Find Collectors, Settings (Binders + Matches: Dec 12 2026). Data: GET/POST /api/social and /api/trades.
  * The server enforces every rule (usernames, friends only, blocks, trade hold, card-for-card, atomic swap);
  * this script only draws and asks. Trade screens show each card's current Cardbits sell-back value as a
  * reference (always with the Cardbits logo); profiles never show values.
@@ -12,7 +12,8 @@
   const icons = () => window.CardbitRewardIcons || {};
   const PASS = { plus: 1, pro: 1, ultimate: 1 };
   const TIER = { Mythic: '#FF2BD6', Legendary: '#FFB65C', Epic: '#c77dff', Rare: '#4f8bff', Uncommon: '#3ad29f', Common: '#9aa7b3' };
-  const TABS = [['friends', 'Friends'], ['requests', 'Requests'], ['trades', 'Trades'], ['find', 'Find Collectors'], ['settings', 'Settings']];
+  const TABS = [['friends', 'Friends'], ['requests', 'Requests'], ['trades', 'Trades'], ['binders', 'Binders'], ['matches', 'Matches'], ['find', 'Find Collectors'], ['settings', 'Settings']];
+  const BINDERS_ON = document.currentScript?.dataset.binders !== 'off';
   const date = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const bits = n => Number(n || 0).toLocaleString('en-US');
   // Each card's current Cardbits sell-back value, as a reference on trade screens (never retail or market).
@@ -64,12 +65,14 @@
   let S = null, T = null, B = null; // social state, trades, open builder
   let tab = new URLSearchParams(location.search).get('tab') || 'friends';
   let picked = { give: new Set(), get: new Set() }, filter = { give: '', get: '' }, confirmOpen = false, msg = '', err = '', busy = false;
-  if (!TABS.some(([k]) => k === tab)) tab = 'friends';
+  if (!TABS.some(([k]) => k === tab) || (!BINDERS_ON && (tab === 'binders' || tab === 'matches'))) tab = 'friends';
+  let BD = null, M = null, edit = null, adding = false, addPicked = new Set(), addFilter = '', newOpen = false, delArm = false; // binders + matches
 
   function setTab(t, push = true) {
     tab = t; msg = ''; err = '';
     if (push) { const u = new URL(location.href); u.searchParams.set('tab', t); if (t !== 'trades') u.searchParams.delete('with'); history.replaceState(null, '', u); }
-    if (t === 'trades' && !T) loadTrades(); else draw();
+    if (t !== 'binders') { edit = null; adding = false; }
+    if (t === 'trades' && !T) loadTrades(); else if (t === 'binders' && !BD) loadBinders(); else if (t === 'matches') loadMatches(); else draw();
   }
   function status(text, isErr) { msg = isErr ? '' : text; err = isErr ? text : ''; draw(); }
 
@@ -169,19 +172,141 @@
       '<div class="cbfr-bar"><div class="cbfr-bar-t"><span>You Give <b>' + g + '</b> ' + cb(gv) + ' <i aria-hidden="true">⇄</i> You Get <b>' + r + '</b> ' + cb(rv) + '</span>' + delta(gv, rv, true) + '</div><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>Review Offer</button></div>' + confirm + '</div>';
   }
 
+
+  // ---------- Binders + Trade Matches (Trevor, Dec 12 2026) ----------
+  // Showcase binders hold cards from your vault (never values). "Open To Trades" binders are matched against other
+  // collectors' Want Lists. The server enforces ownership, limits and privacy; trades still go through the builder.
+  const THEME_LABEL = { cyan: 'Cyan', mythic: 'Mythic Pink', legendary: 'Legendary Orange', epic: 'Epic Purple', rare: 'Rare Blue', uncommon: 'Uncommon Green' };
+  function bcard(c, opts = {}) {
+    const color = TIER[c.tier] || '#2a3b40';
+    const img = c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbfr-noimg" aria-hidden="true"></span>';
+    const inner = img + '<span class="cbfr-card-t">' + (c.tier ? '<i style="--t:' + color + '">' + esc(c.tier) + '</i>' : '') + '<b>' + esc(c.name) + '</b><small>' + esc(c.set || '') + (c.number ? ' · #' + esc(c.number) : '') + '</small>' +
+      (c.condition ? '<em>' + esc(c.condition) + '</em>' : '') + (opts.note ? '<span class="cbfr-hold">' + esc(opts.note) + '</span>' : '') + '</span>';
+    if (opts.pick) return '<li class="cbfr-card' + (opts.picked ? ' is-picked' : '') + '" style="--t:' + color + '"><button type="button" data-bpick="' + esc(c.id) + '" aria-pressed="' + !!opts.picked + '" aria-label="' + esc(c.name + (c.condition ? ', ' + c.condition : '')) + '">' + inner + '<span class="cbfr-check" aria-hidden="true"></span></button></li>';
+    if (opts.tools) return '<li class="cbfr-card cbbd-edit" style="--t:' + color + '">' + inner + '<span class="cbbd-tools">' +
+      '<button type="button" data-bmove="' + esc(c.id) + ':-1" aria-label="Move ' + esc(c.name) + ' Earlier"' + (opts.first ? ' disabled' : '') + '>‹</button>' +
+      '<button type="button" data-bremove="' + esc(c.id) + '" aria-label="Remove ' + esc(c.name) + ' From Binder">×</button>' +
+      '<button type="button" data-bmove="' + esc(c.id) + ':1" aria-label="Move ' + esc(c.name) + ' Later"' + (opts.last ? ' disabled' : '') + '>›</button></span></li>';
+    return '<li class="cbfr-card" style="--t:' + color + '">' + inner + '</li>';
+  }
+  function binderForm(b) {
+    const L = BD.limits;
+    const themes = L.themes.map(t => '<label class="cbbd-swatch" data-theme="' + t + '"><input type="radio" name="theme" value="' + t + '"' + ((b ? b.theme : 'cyan') === t ? ' checked' : '') + '><i aria-hidden="true"></i><span class="cb-sr">' + esc(THEME_LABEL[t] || t) + '</span></label>').join('');
+    const kind = b ? b.forTrade : false;
+    return '<form class="cbbd-form" data-bform="' + (b ? esc(b.id) : 'new') + '">' +
+      '<label for="cbbd-title-' + (b ? 'e' : 'n') + '"><b>Binder Name</b></label><input id="cbbd-title-' + (b ? 'e' : 'n') + '" name="title" maxlength="40" required value="' + esc(b ? b.title : '') + '" placeholder="My Best Pulls">' +
+      '<fieldset><legend><b>Cover Color</b></legend><div class="cbbd-swatches">' + themes + '</div></fieldset>' +
+      '<fieldset><legend><b>Binder Type</b></legend><div class="cbbd-kinds">' +
+      '<label><input type="radio" name="kind" value="show"' + (kind ? '' : ' checked') + '><span><b>Showcase</b><small>Show off your cards on your profile.</small></span></label>' +
+      '<label><input type="radio" name="kind" value="trade"' + (kind ? ' checked' : '') + '><span><b>Open To Trades</b><small>Collectors who have these cards on their Want List can find them and ask to trade.</small></span></label></div></fieldset>' +
+      '<label class="cbfr-switch"><span><b>Show on My Profile</b><small>Off: only you can see this binder, and it isn’t matched for trades.</small></span><input type="checkbox" name="public"' + (!b || b.public ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '<div class="cbfr-acts"><button class="cb-primary" type="submit">' + (b ? 'Save Changes' : 'Create Binder') + '</button>' + (b ? '' : '<button type="button" class="cb-secondary" data-bnew-close>Cancel</button>') + '</div></form>';
+  }
+  function bindersTab() {
+    if (!BD) return '<p class="cbfr-muted">Loading Binders…</p>';
+    if (edit) { const b = BD.binders.find(x => x.id === edit); if (b) return adding ? binderPicker(b) : binderEditor(b); edit = null; }
+    const L = BD.limits;
+    /* SITE Dec 12 2026 (Trevor: binders unclear): three short steps, open until you have a binder, then tucked away. */
+    const intro = '<p class="cbfr-lead">Binders are pages of cards from your vault that you show on your profile. Cards stay in your vault, and binders never show card values.</p>' +
+      '<details class="cbfr-how cbbd-how"' + (BD.binders.length ? '' : ' open') + '><summary>How Binders Work</summary><ol>' +
+      '<li><b>Make a Binder.</b> Pick <b>Showcase</b> to show off cards, or <b>Open To Trades</b> to offer them for trades.</li>' +
+      '<li><b>Add Cards.</b> Tap <b>Add Cards</b> here, or <b>+ Binder</b> on a card in My Vault or after you open a pack.</li>' +
+      '<li><b>Get Found.</b> Your binders show on your profile. Collectors with your Open To Trades cards on their Want List see you in <button type="button" class="cb-link" data-tab="matches">Trade Matches</button>.</li></ol></details>';
+    const list = BD.binders.length
+      ? '<ul class="cbbd-list">' + BD.binders.map(b => {
+        const cover = b.cards.find(c => c.image);
+        return '<li class="cbbd-item" data-theme="' + esc(b.theme) + '"><span class="cbbd-cover">' + (cover ? '<img src="' + esc(cover.image) + '" alt="" loading="lazy" decoding="async">' : '') + '</span>' +
+          '<span class="cbbd-sum"><b>' + esc(b.title) + '</b><small>' + (b.forTrade ? '<i class="cbbd-tag is-trade">Open To Trades</i>' : '<i class="cbbd-tag">Showcase</i>') + b.cards.length + ' Card' + (b.cards.length === 1 ? '' : 's') + (b.public ? '' : ' · Only You') + '</small></span>' +
+          '<span class="cbfr-acts"><button type="button" class="cb-primary" data-bedit="' + esc(b.id) + '">Open</button></span></li>';
+      }).join('') + '</ul>'
+      : '';
+    const make = newOpen || !BD.binders.length
+      ? '<h2>' + (BD.binders.length ? 'New Binder' : 'Make Your First Binder') + '</h2>' + binderForm(null)
+      : (BD.binders.length < L.binders ? '<p><button type="button" class="cb-secondary" data-bnew>+ New Binder</button></p>' : '<p class="cbfr-muted">You have the most binders (' + L.binders + ').</p>');
+    return intro + list + make + '<p class="cbfr-muted">Your binders are on <a href="' + esc(BD.settings.profile) + '">your profile</a>' + (BD.settings.profilePublic ? '.' : ', which is private: only friends can see them.') + '</p>';
+  }
+  function binderEditor(b) {
+    const cards = b.cards;
+    const pages = [];
+    for (let i = 0; i < Math.max(1, Math.ceil(cards.length / 9)); i++) pages.push(cards.slice(i * 9, i * 9 + 9));
+    const del = '<button type="button" class="cb-ghost cbbd-del" data-bdelete="' + esc(b.id) + '">' + (delArm ? 'Tap Again to Delete' : 'Delete Binder') + '</button>';
+    return '<div class="cbbd-editor" data-theme="' + esc(b.theme) + '"><p class="cbfr-back"><button type="button" class="cb-ghost" data-bclose>← All Binders</button></p>' +
+      '<h2>' + esc(b.title) + ' <small>' + cards.length + ' / ' + BD.limits.cards + '</small></h2>' +
+      '<div class="cbfr-acts"><button type="button" class="cb-primary" data-badd>Add Cards</button><a class="cb-secondary" href="' + esc(BD.settings.profile) + '?binder=' + encodeURIComponent(b.id) + '">View on Profile</a>' +
+      (cards.length && window.CardbitBinders ? '<button type="button" class="cb-secondary" data-bshare-own>Share</button>' : '') + '</div>' +
+      (cards.length ? pages.map((pg, i) => '<h3 class="cbbd-pg">Page ' + (i + 1) + '</h3><ul class="cbfr-cards cbbd-grid">' + pg.map((c, j) => bcard(c, { tools: true, first: i === 0 && j === 0, last: i * 9 + j === cards.length - 1 })).join('') + '</ul>').join('')
+        : '<div class="cbfr-empty"><p>This binder is empty. Add cards from your vault.</p></div>') +
+      '<details class="cbfr-how"><summary>Binder Settings</summary>' + binderForm(b) + del + '<p class="cbfr-muted">Deleting a binder never removes cards from your vault.</p></details></div>';
+  }
+  function binderPicker(b) {
+    const q = addFilter.toLowerCase();
+    const names = new Map(BD.binders.map(x => [x.id, x.title]));
+    const list = BD.vault.filter(c => c.binderId !== b.id && (!q || (c.name + ' ' + c.set).toLowerCase().includes(q)));
+    const room = BD.limits.cards - b.cards.length;
+    return '<div class="cbbd-editor"><p class="cbfr-back"><button type="button" class="cb-ghost" data-bpick-close>← Back to ' + esc(b.title) + '</button></p><h2>Add Cards to ' + esc(b.title) + '</h2>' +
+      '<p class="cbfr-muted">Pick cards from your vault. A card can be in one binder at a time; picking one from another binder moves it here. ' + room + ' pocket' + (room === 1 ? '' : 's') + ' left.</p>' +
+      '<input type="search" class="cbbd-search" data-bfilter value="' + esc(addFilter) + '" placeholder="Search Your Vault" aria-label="Search Your Vault">' +
+      (list.length ? '<ul class="cbfr-cards">' + list.map(c => bcard(c, { pick: true, picked: addPicked.has(c.id), note: c.binderId ? 'In ' + (names.get(c.binderId) || 'Another Binder') : '' })).join('') + '</ul>'
+        : '<p class="cbfr-muted">' + (BD.vault.length ? 'No cards match.' : 'Your vault is empty. Open a pack to get cards.') + '</p>') +
+      '<div class="cbfr-bar"><div class="cbfr-bar-t"><span><b>' + addPicked.size + '</b> Picked</span></div><button type="button" class="cb-primary" data-badd-go' + (addPicked.size && addPicked.size <= room ? '' : ' disabled') + '>Add ' + (addPicked.size || '') + ' Card' + (addPicked.size === 1 ? '' : 's') + '</button></div></div>';
+  }
+  function matchesTab() {
+    if (!M) return '<p class="cbfr-muted">Finding Trade Matches…</p>';
+    const sw = '<label class="cbfr-switch"><span><b>Show My Want List in Trade Matches</b><small>When you have an Open To Trades binder, collectors see which of their cards you want (never your whole list).</small></span><input type="checkbox" data-wants-shared' + (M.wantsShared !== false ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
+    const tip = !M.hasTradeBinder ? '<div class="cbbd-tip"><p><b>Get found by traders.</b> Open a binder to trades and collectors who want your cards will see them here.</p><button type="button" class="cb-secondary" data-tab="binders">Open a Binder to Trades</button></div>' : '';
+    if (!M.wants && !M.matches.length) return '<div class="cbfr-empty"><h2>Build Your Want List</h2><p>Save cards you’re chasing with the heart on Chase, the Card Shop and card pages. We’ll show you collectors with those cards in their trade binders.</p><a class="cb-primary" href="/chase">Go to Chase &amp; Want List</a></div>' + tip;
+    const side = (label, list) => list.length ? '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + '</small></h4><ul class="cbfr-cards is-small">' + list.map(c => bcard(c)).join('') + '</ul></div>' : '';
+    const row = m => {
+      const act = m.friend === 'friends' && m.friendId
+        ? '<button type="button" class="cb-primary" data-match-trade="' + esc(m.friendId) + '" data-get="' + esc(m.theyHave.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '" data-give="' + esc(m.theyWant.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '">Offer a Trade</button>'
+        : m.friend === 'incoming' && m.friendId ? '<button type="button" class="cb-primary" data-accept="' + esc(m.friendId) + '">Accept Friend Request</button>'
+          : m.friend === 'outgoing' ? '<button type="button" class="cb-secondary" disabled>Request Sent</button>'
+            : m.canAdd ? '<button type="button" class="cb-primary" data-add-profile="' + esc(m.slug) + '">Add Friend to Trade</button>' : '';
+      return '<li class="cbfr-offer cbbd-mrow"><header>' + face(m, 40) + '<div class="cbfr-who"><b>' + esc(m.name) + (m.twoWay ? ' <span class="cbbd-two">Two-Way Match</span>' : '') + '</b><small>Level ' + esc(m.level) + (m.online ? ' · <i class="cbfr-dot"></i>Online' : '') + '</small></div></header>' +
+        '<div class="cbfr-sides">' + side('Has From Your Want List', m.theyHave) + side('Wants From Your Vault', m.theyWant) + '</div>' +
+        '<div class="cbfr-acts">' + act + '<a class="cb-secondary" href="' + esc(m.profile) + '">View Binders</a></div></li>';
+    };
+    const how = '<details class="cbfr-how cbbd-how"><summary>How Trade Matches Work</summary><ol>' +
+      '<li><b>Save Cards You Want.</b> Tap the heart or <b>Save to Want List</b> on <a href="/chase">Chase</a>, the Card Shop or a card page.</li>' +
+      '<li><b>We Find Collectors.</b> Anyone with one of those cards in an Open To Trades binder shows up here, plus anyone who wants a card you hold.</li>' +
+      '<li><b>Trade With Friends.</b> Add them as a friend, then tap <b>Offer a Trade</b>. The cards are picked for you. Trades are cards for cards.</li></ol></details>';
+    return '<p class="cbfr-lead">Collectors who have cards from your Want List, and collectors who want cards you hold. Two-way matches come first.</p>' + how + tip +
+      (M.matches.length ? '<ul class="cbfr-offers">' + M.matches.map(row).join('') + '</ul>' : '<div class="cbfr-empty"><p>No matches yet. Matches show up when collectors open binders to trades. Check back soon.</p></div>') + '<h2>Matching</h2>' + sw;
+  }
+  async function loadBinders() {
+    try { BD = await api('/api/binders'); } catch (e) { err = e.message; BD = BD || null; }
+    draw();
+  }
+  async function loadMatches() {
+    draw();
+    try { M = await api('/api/binders?matches=1'); if (!BD) BD = await api('/api/binders'); M.wantsShared = BD.settings.wantsShared; } catch (e) { err = e.message; M = M || { matches: [], wants: 0, hasTradeBinder: true, counts: { people: 0 } }; }
+    draw();
+  }
+  async function bact(body, okText) {
+    if (busy) return null;
+    busy = true;
+    try { const d = await api('/api/binders', body); BD = d; msg = okText || ''; err = ''; return d; }
+    catch (e) { err = e.message; msg = ''; return null; }
+    finally { busy = false; draw(); }
+  }
+  function formBody(f) {
+    return { title: f.querySelector('[name=title]').value.trim(), theme: (f.querySelector('[name=theme]:checked') || {}).value || 'cyan', forTrade: (f.querySelector('[name=kind]:checked') || {}).value === 'trade', public: f.querySelector('[name=public]').checked };
+  }
+
   function draw() {
     if (!root) return;
     if (!S) return;
-    const counts = { friends: S.friends.friends.length, requests: S.friends.incoming.length, trades: S.trades.open };
+    const counts = { friends: S.friends.friends.length, requests: S.friends.incoming.length, trades: S.trades.open, matches: M ? M.counts.people : 0 };
     const head = '<div class="cbfr-me">' + (S.me.username ? '<span>Signed In As <b>' + esc(S.me.username) + '</b></span><a class="cb-secondary" href="' + esc(S.me.profile) + '">My Profile</a>' : '') + '</div>';
     if (!S.me.username) {
       root.innerHTML = '<p class="cb-kicker">Community</p><h1>Friends &amp; Trades</h1><p class="cbfr-lead">Pick a username to add friends, message them and trade cards.</p>' + note() + unameForm(true);
       return;
     }
-    const tabs = '<div class="cbfr-tabs" role="tablist">' + TABS.map(([k, label]) => '<button type="button" role="tab" aria-selected="' + (tab === k) + '" data-tab="' + k + '">' + label + (counts[k] && k !== 'friends' ? ' <b class="cbfr-pill">' + counts[k] + '</b>' : counts[k] ? ' <small>' + counts[k] + '</small>' : '') + '</button>').join('') + '</div>';
-    const body = tab === 'friends' ? friendsTab() : tab === 'requests' ? requestsTab() : tab === 'trades' ? tradesTab() : tab === 'find' ? findTab() : settingsTab();
+    const tabs = '<div class="cbfr-tabs" role="tablist">' + TABS.filter(([k]) => BINDERS_ON || (k !== 'binders' && k !== 'matches')).map(([k, label]) => '<button type="button" role="tab" aria-selected="' + (tab === k) + '" data-tab="' + k + '">' + label + (counts[k] && k !== 'friends' ? ' <b class="cbfr-pill">' + counts[k] + '</b>' : counts[k] ? ' <small>' + counts[k] + '</small>' : '') + '</button>').join('') + '</div>';
+    const body = tab === 'friends' ? friendsTab() : tab === 'requests' ? requestsTab() : tab === 'trades' ? tradesTab() : tab === 'binders' ? bindersTab() : tab === 'matches' ? matchesTab() : tab === 'find' ? findTab() : settingsTab();
     const focusId = document.activeElement && document.activeElement.id;
     root.innerHTML = '<p class="cb-kicker">Community</p><h1>Friends &amp; Trades</h1>' + head + tabs + note() + '<div class="cbfr-panel" role="tabpanel">' + body + '</div>';
+    { const bar = root.querySelector('.cbfr-tabs'), on = bar && bar.querySelector('[aria-selected="true"]'); if (on && (on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth || on.offsetLeft < bar.scrollLeft)) bar.scrollLeft = on.offsetLeft - 12; } // keep the open tab visible on phones
     if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (el.setSelectionRange && el.value) el.setSelectionRange(el.value.length, el.value.length); } }
   }
   const note = () => (err ? '<p class="cbfr-err" role="alert">' + esc(err) + '</p>' : msg ? '<p class="cbfr-ok" role="status">' + esc(msg) + '</p>' : '');
@@ -199,11 +324,14 @@
     try { T = await api('/api/trades'); } catch (e) { err = e.message; T = { incoming: [], outgoing: [], history: [] }; }
     draw();
   }
-  async function openBuilder(id) {
+  async function openBuilder(id, pre) {
     tab = 'trades'; picked = { give: new Set(), get: new Set() }; filter = { give: '', get: '' }; confirmOpen = false; msg = ''; err = '';
     const u = new URL(location.href); u.searchParams.set('tab', 'trades'); u.searchParams.set('with', id); history.replaceState(null, '', u);
     root.querySelector('.cbfr-panel') && (root.querySelector('.cbfr-panel').innerHTML = '<p class="cbfr-muted">Loading Cards…</p>');
     try { B = await api('/api/trades?with=' + encodeURIComponent(id)); } catch (e) { B = null; err = e.message; if (!T) await loadTrades(); }
+    // Pre-picked cards from a Trade Match or a profile binder (Dec 12 2026): only cards that can be traded now.
+    if (B && pre) for (const [side, list, ids] of [['get', B.theirs, pre.get], ['give', B.mine, pre.give]])
+      for (const cid of ids || []) if (picked[side].size < B.maxPerSide && list.some(c => c.id === cid && c.tradable)) picked[side].add(cid);
     draw();
   }
   function closeBuilder() { B = null; confirmOpen = false; const u = new URL(location.href); u.searchParams.delete('with'); history.replaceState(null, '', u); if (!T) loadTrades(); else draw(); }
@@ -231,6 +359,8 @@
   if (root) {
     let hintTimer = 0;
     root.addEventListener('input', e => {
+      const bf = e.target.closest('[data-bfilter]');
+      if (bf) { addFilter = bf.value; const pos = bf.selectionStart; draw(); const n = root.querySelector('[data-bfilter]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
       const f = e.target.closest('[data-filter]');
       if (f) { filter[f.dataset.filter] = f.value; const pos = f.selectionStart; draw(); const n = root.querySelector('[data-filter="' + f.dataset.filter + '"]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
       if (e.target.id === 'cbfr-uname') {
@@ -244,6 +374,8 @@
       }
     });
     root.addEventListener('change', async e => {
+      const ws = e.target.closest('[data-wants-shared]');
+      if (ws) { if (await bact({ action: 'settings', wantsShared: ws.checked }, 'Saved.')) { if (M) M.wantsShared = BD.settings.wantsShared; draw(); } return; }
       const s = e.target.closest('[data-setting]');
       if (s) await act({ action: 'settings', [s.dataset.setting]: s.checked }, 'Saved.');
     });
@@ -258,6 +390,12 @@
         return;
       }
       if (f.matches('[data-newtrade]')) return openBuilder(f.querySelector('select').value);
+      if (f.matches('[data-bform]')) {
+        const id = f.dataset.bform;
+        if (id === 'new') { const d = await bact({ action: 'create', ...formBody(f) }, 'Binder created. Add some cards!'); if (d) { newOpen = false; edit = d.created; adding = true; addPicked = new Set(); addFilter = ''; draw(); } }
+        else await bact({ action: 'update', id, ...formBody(f) }, 'Saved.');
+        return;
+      }
     });
     root.addEventListener('click', async e => {
       const t = e.target;
@@ -268,7 +406,37 @@
       for (const [attr, action, ok] of map) { const b = t.closest('[' + attr + ']'); if (b) return act({ action, id: b.getAttribute(attr) }, ok); }
       const bf = t.closest('[data-block-friend]'); if (bf) return act({ action: 'block', friendId: bf.dataset.blockFriend }, 'Blocked. They can’t message you, send requests or trade with you.');
       const ub = t.closest('[data-unblock]'); if (ub) return act({ action: 'unblock', ref: ub.dataset.unblock }, 'Unblocked.');
-      const ap = t.closest('[data-add-profile]'); if (ap) { const d = await act({ action: 'request', profile: ap.dataset.addProfile }); if (d) status(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.'); return; }
+      const ap = t.closest('[data-add-profile]'); if (ap) { const d = await act({ action: 'request', profile: ap.dataset.addProfile }); if (d) { status(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.'); if (tab === 'matches') loadMatches(); } return; }
+      if (t.closest('[data-bnew]')) { newOpen = true; draw(); const i = root.querySelector('#cbbd-title-n'); if (i) i.focus(); return; }
+      if (t.closest('[data-bnew-close]')) { newOpen = false; return draw(); }
+      const be = t.closest('[data-bedit]'); if (be) { edit = be.dataset.bedit; adding = false; delArm = false; msg = ''; err = ''; draw(); scrollTo(0, 0); return; }
+      if (t.closest('[data-bclose]')) { edit = null; adding = false; delArm = false; return draw(); }
+      if (t.closest('[data-bshare-own]') && edit) {
+        const b = BD.binders.find(x => x.id === edit); if (!b) return;
+        window.CardbitBinders?.share({ url: BD.settings.profile + '?binder=' + encodeURIComponent(b.id), title: b.title, owner: S?.me?.username || '', forTrade: b.forTrade, theme: b.theme,
+          private: !b.public, friendsOnly: !BD.settings.profilePublic, cards: b.cards.slice(0, 9).map(c => ({ name: c.name, image: c.image, tier: c.tier })), count: b.cards.length });
+        return;
+      }
+      if (t.closest('[data-badd]')) { adding = true; addPicked = new Set(); addFilter = ''; draw(); scrollTo(0, 0); return; }
+      if (t.closest('[data-bpick-close]')) { adding = false; return draw(); }
+      const bp = t.closest('[data-bpick]');
+      if (bp) { const id = bp.dataset.bpick; if (addPicked.has(id)) addPicked.delete(id); else addPicked.add(id); const y = scrollY; draw(); scrollTo(0, y); const again = root.querySelector('[data-bpick="' + id + '"]'); if (again) again.focus({ preventScroll: true }); return; }
+      if (t.closest('[data-badd-go]') && edit) { const n = addPicked.size; if (await bact({ action: 'add', id: edit, copyIds: [...addPicked] }, n + ' Card' + (n === 1 ? '' : 's') + ' Added.')) { adding = false; addPicked = new Set(); draw(); } return; }
+      const br = t.closest('[data-bremove]'); if (br) return bact({ action: 'remove', copyIds: [br.dataset.bremove] }, 'Removed. The card is still in your vault.');
+      const bm = t.closest('[data-bmove]');
+      if (bm && edit) {
+        const [cid, dir] = bm.dataset.bmove.split(':'); const b = BD.binders.find(x => x.id === edit); if (!b) return;
+        const ids = b.cards.map(c => c.id), i = ids.indexOf(cid), j = i + Number(dir);
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        const y = scrollY; await bact({ action: 'order', id: edit, copyIds: ids }); scrollTo(0, y);
+        const again = root.querySelector('[data-bmove="' + cid + ':' + dir + '"]'); if (again && !again.disabled) again.focus({ preventScroll: true });
+        return;
+      }
+      const bd = t.closest('[data-bdelete]');
+      if (bd) { if (!delArm) { delArm = true; return draw(); } delArm = false; if (await bact({ action: 'delete', id: bd.dataset.bdelete }, 'Binder deleted. Its cards are still in your vault.')) { edit = null; draw(); } return; }
+      const mt = t.closest('[data-match-trade]');
+      if (mt) return openBuilder(mt.dataset.matchTrade, { get: (mt.dataset.get || '').split(',').filter(Boolean), give: (mt.dataset.give || '').split(',').filter(Boolean) });
       const pk = t.closest('[data-pick]');
       if (pk && B) {
         const [side, id] = pk.dataset.pick.split(':');
@@ -295,11 +463,43 @@
     (async () => {
       await loadSocial();
       const w = new URLSearchParams(location.search).get('with');
-      if (S && S.me.username && tab === 'trades') { if (w) await openBuilder(w); else await loadTrades(); }
+      const qs = new URLSearchParams(location.search), ids = k => (qs.get(k) || '').split(',').filter(Boolean).slice(0, 10);
+      if (S && S.me.username && tab === 'trades') { if (w) await openBuilder(w, { get: ids('get'), give: ids('give') }); else await loadTrades(); }
+      if (S && S.me.username && tab === 'binders') await loadBinders();
+      if (S && S.me.username && tab === 'matches') await loadMatches();
     })();
     // Keep online dots, unread counts and requests fresh while the page is open.
-    setInterval(() => { if (!document.hidden && S && !B && !busy && !root.contains(document.activeElement)) loadSocial(); }, 30000);
+    setInterval(() => { if (!document.hidden && S && !B && !busy && tab !== 'binders' && !root.contains(document.activeElement)) loadSocial(); }, 30000);
   }
+
+  // ---------- Profile binders: page buttons (swipe works on its own) ----------
+  for (const book of document.querySelectorAll('[data-binder-book]')) {
+    const pages = book.querySelector('.cbbd-pages'), label = book.querySelector('[data-bpage-n]');
+    if (!pages) continue;
+    const step = () => { const p = pages.querySelector('.cbbd-page'); return p ? p.getBoundingClientRect().width + parseFloat(getComputedStyle(pages).columnGap || '0') : pages.clientWidth; };
+    const total = pages.querySelectorAll('.cbbd-page').length;
+    const sync = () => {
+      const st = step(), per = Math.max(1, Math.round(pages.clientWidth / st)), at = Math.round(pages.scrollLeft / st);
+      if (label) label.textContent = per > 1 && at + 1 < total ? 'Pages ' + (at + 1) + '–' + Math.min(total, at + per) + ' of ' + total : 'Page ' + Math.min(total, at + 1) + ' of ' + total;
+      const [prev, next] = book.querySelectorAll('[data-bpage]');
+      if (prev) prev.disabled = at <= 0;
+      if (next) next.disabled = at + per >= total;
+    };
+    const go = d => { const per = Math.max(1, Math.round(pages.clientWidth / step())); pages.scrollBy({ left: d * per * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+    book.addEventListener('click', e => { const b = e.target.closest('[data-bpage]'); if (b) go(Number(b.dataset.bpage)); });
+    pages.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); go(e.key === 'ArrowRight' ? 1 : -1); } });
+    let raf = 0; pages.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); }, { passive: true });
+    addEventListener('resize', sync); book.closest('details')?.addEventListener('toggle', sync); sync();
+  }
+
+  // ---------- Profile binders: Share Binder, and a shared link (?binder=<id>) scrolls to its binder ----------
+  document.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-bshare]') : null;
+    if (!b || !window.CardbitBinders) return;
+    try { window.CardbitBinders.share(JSON.parse(b.dataset.bshare)); } catch { /* bad data */ }
+  });
+  { const id = new URLSearchParams(location.search).get('binder'); const el = id && document.getElementById('binder-' + id);
+    if (el) setTimeout(() => el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 120); }
 
   // ---------- Collector profile buttons (Add Friend / Message / Trade) ----------
   const prof = document.querySelector('[data-profile-social]');
