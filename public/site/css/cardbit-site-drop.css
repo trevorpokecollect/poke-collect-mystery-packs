@@ -84,9 +84,9 @@
 /* Pack tile while the Drop is inside */
 #cardbit-store .cb-pack-tile.cbdr-tile { position:relative; isolation:isolate; border-color:transparent !important; box-shadow:0 0 0 2px #00e6e1, 0 0 26px rgba(0,230,225,.55), 0 0 60px rgba(0,230,225,.22); animation:cbdr-tile 2.6s ease-in-out infinite; }
 #cardbit-store .cbdr-tile .cb-pack-art { position:relative; overflow:visible; }
-.cbdr-peek { position:absolute; z-index:0; top:7%; right:9%; width:31%; aspect-ratio:5/7; border-radius:5px; transform:rotate(14deg); pointer-events:none;
+.cbdr-peek { position:absolute; z-index:0; top:7%; right:12%; width:40%; aspect-ratio:287/400; border-radius:6px; overflow:hidden; background:#0c1a1d; transform:rotate(14deg); pointer-events:none;
   box-shadow:0 0 0 2px rgba(160,255,252,.95), 0 0 22px rgba(0,230,225,.8); animation:cbdr-peek 3.2s ease-in-out infinite; }
-.cbdr-peek img { width:100%; height:100%; object-fit:cover; border-radius:5px; display:block; }
+#cardbit-store .cbdr-peek img, .cbdr-peek img { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; object-fit:cover !important; transform:none !important; filter:none !important; border-radius:6px; display:block; }
 #cardbit-store .cbdr-tile .cb-shelf-wrapper { position:relative; z-index:1; }
 .cbdr-tag { position:absolute; z-index:3; left:50%; bottom:10px; transform:translateX(-50%); display:inline-flex; align-items:center; gap:7px; white-space:nowrap; padding:7px 12px 7px 10px; border-radius:999px;
   background:#04161a; border:1.5px solid #00e6e1; box-shadow:0 0 16px rgba(0,230,225,.6); color:#fff; font:800 .78rem/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
