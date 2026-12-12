@@ -66,7 +66,7 @@
   let tab = new URLSearchParams(location.search).get('tab') || 'friends';
   let picked = { give: new Set(), get: new Set() }, filter = { give: '', get: '' }, confirmOpen = false, msg = '', err = '', busy = false;
   if (!TABS.some(([k]) => k === tab) || (!BINDERS_ON && (tab === 'binders' || tab === 'matches'))) tab = 'friends';
-  let BD = null, M = null, edit = null, adding = false, addPicked = new Set(), addFilter = '', newOpen = false, delArm = false; // binders + matches
+  let bsel = null, BD = null, M = null, edit = null, adding = false, addPicked = new Set(), addFilter = '', newOpen = false, delArm = false; // binders + matches
 
   function setTab(t, push = true) {
     tab = t; msg = ''; err = '';
@@ -202,41 +202,58 @@
       '<label class="cbfr-switch"><span><b>Show on My Profile</b><small>Off: only you can see this binder, and it isn’t matched for trades.</small></span><input type="checkbox" name="public"' + (!b || b.public ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
       '<div class="cbfr-acts"><button class="cb-primary" type="submit">' + (b ? 'Save Changes' : 'Create Binder') + '</button>' + (b ? '' : '<button type="button" class="cb-secondary" data-bnew-close>Cancel</button>') + '</div></form>';
   }
+  // Binder covers (Trevor, Dec 12 2026: "still a bit confusing... doesn't look great"): each binder shows as a small
+  // binder page (its first 9 cards in a 3x3 grid) so the shelf explains itself.
+  function binderMini(b) {
+    const cards = b.cards.slice(0, 9);
+    return '<span class="cbbd-mini" aria-hidden="true">' + Array.from({ length: 9 }, (_, i) => { const c = cards[i]; return c && c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<i></i>'; }).join('') + '</span>';
+  }
+  const binderSteps = '<ol class="cbbd-steps">' +
+    '<li><b>1</b><span><strong>Make a Binder</strong>Showcase, or Open To Trades</span></li>' +
+    '<li><b>2</b><span><strong>Add Cards</strong>From your vault. They stay in it.</span></li>' +
+    '<li><b>3</b><span><strong>Show It Off</strong>On your profile, or share the link</span></li></ol>';
   function bindersTab() {
     if (!BD) return '<p class="cbfr-muted">Loading Binders…</p>';
     if (edit) { const b = BD.binders.find(x => x.id === edit); if (b) return adding ? binderPicker(b) : binderEditor(b); edit = null; }
     const L = BD.limits;
-    /* SITE Dec 12 2026 (Trevor: binders unclear): three short steps, open until you have a binder, then tucked away. */
-    const intro = '<p class="cbfr-lead">Binders are pages of cards from your vault that you show on your profile. Cards stay in your vault, and binders never show card values.</p>' +
-      '<details class="cbfr-how cbbd-how"' + (BD.binders.length ? '' : ' open') + '><summary>How Binders Work</summary><ol>' +
-      '<li><b>Make a Binder.</b> Pick <b>Showcase</b> to show off cards, or <b>Open To Trades</b> to offer them for trades.</li>' +
-      '<li><b>Add Cards.</b> Tap <b>Add Cards</b> here, or <b>+ Binder</b> on a card in My Vault or after you open a pack.</li>' +
-      '<li><b>Get Found.</b> Your binders show on your profile. Collectors with your Open To Trades cards on their Want List see you in <button type="button" class="cb-link" data-tab="matches">Trade Matches</button>.</li></ol></details>';
-    const list = BD.binders.length
-      ? '<ul class="cbbd-list">' + BD.binders.map(b => {
-        const cover = b.cards.find(c => c.image);
-        return '<li class="cbbd-item" data-theme="' + esc(b.theme) + '"><span class="cbbd-cover">' + (cover ? '<img src="' + esc(cover.image) + '" alt="" loading="lazy" decoding="async">' : '') + '</span>' +
-          '<span class="cbbd-sum"><b>' + esc(b.title) + '</b><small>' + (b.forTrade ? '<i class="cbbd-tag is-trade">Open To Trades</i>' : '<i class="cbbd-tag">Showcase</i>') + b.cards.length + ' Card' + (b.cards.length === 1 ? '' : 's') + (b.public ? '' : ' · Only You') + '</small></span>' +
-          '<span class="cbfr-acts"><button type="button" class="cb-primary" data-bedit="' + esc(b.id) + '">Open</button></span></li>';
-      }).join('') + '</ul>'
-      : '';
-    const make = newOpen || !BD.binders.length
-      ? '<h2>' + (BD.binders.length ? 'New Binder' : 'Make Your First Binder') + '</h2>' + binderForm(null)
-      : (BD.binders.length < L.binders ? '<p><button type="button" class="cb-secondary" data-bnew>+ New Binder</button></p>' : '<p class="cbfr-muted">You have the most binders (' + L.binders + ').</p>');
-    return intro + list + make + '<p class="cbfr-muted">Your binders are on <a href="' + esc(BD.settings.profile) + '">your profile</a>' + (BD.settings.profilePublic ? '.' : ', which is private: only friends can see them.') + '</p>';
+    if (!BD.binders.length) {
+      return '<div class="cbbd-hero"><h2>Make Your First Binder</h2><p class="cbfr-muted">Pick your best cards from your vault and show them on your profile. Never any card values.</p>' + binderSteps + '</div>' + binderForm(null);
+    }
+    const tile = b => '<li data-theme="' + esc(b.theme) + '"><button type="button" class="cbbd-cv" data-bedit="' + esc(b.id) + '">' + binderMini(b) +
+      '<span class="cbbd-cv-t"><b>' + esc(b.title) + '</b><small>' + (b.forTrade ? '<i class="cbbd-tag is-trade">Trades</i>' : '<i class="cbbd-tag">Showcase</i>') + b.cards.length + ' Card' + (b.cards.length === 1 ? '' : 's') + (b.public ? '' : ' · Hidden') + '</small></span></button></li>';
+    const room = BD.binders.length < L.binders;
+    const addTile = room && !newOpen ? '<p><button type="button" class="cbbd-newrow" data-bnew><b aria-hidden="true">+</b> New Binder</button></p>' : '';
+    return '<p class="cbfr-lead cbbd-lead">Tap a binder to add cards, arrange or share it.</p>' +
+      '<ul class="cbbd-shelf">' + BD.binders.map(tile).join('') + '</ul>' + addTile +
+      (newOpen ? '<h2>New Binder</h2>' + binderForm(null) : '') +
+      (room ? '' : '<p class="cbfr-muted">You have the most binders (' + L.binders + ').</p>') +
+      '<p class="cbfr-muted cbbd-foot">Your binders show on <a href="' + esc(BD.settings.profile) + '">your profile</a>' + (BD.settings.profilePublic ? '' : ' (private: friends only)') + '. <button type="button" class="cb-link" data-tab="matches">See Trade Matches</button></p>';
   }
   function binderEditor(b) {
     const cards = b.cards;
-    const pages = [];
-    for (let i = 0; i < Math.max(1, Math.ceil(cards.length / 9)); i++) pages.push(cards.slice(i * 9, i * 9 + 9));
+    const n = Math.max(1, Math.ceil(cards.length / 9));
+    const pocket = (c, i) => {
+      if (!c) return '<li class="cbbd-pocket is-empty" aria-hidden="true"></li>';
+      const on = bsel === c.id;
+      return '<li class="cbbd-pocket' + (on ? ' is-sel' : '') + '" style="--t:' + (TIER[c.tier] || '#2a3b40') + '"><button type="button" data-bsel="' + esc(c.id) + '" aria-pressed="' + on + '" aria-label="' + esc(c.name + (c.condition ? ', ' + c.condition : '') + ', pocket ' + (i + 1)) + '">' +
+        (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbfr-noimg" aria-hidden="true"></span>') + '</button></li>';
+    };
+    let pages = '';
+    for (let k = 0; k < n; k++) pages += '<p class="cbbd-pg">Page ' + (k + 1) + '</p><ol class="cbbd-page">' + Array.from({ length: 9 }, (_, j) => pocket(cards[k * 9 + j], k * 9 + j)).join('') + '</ol>';
+    const si = cards.findIndex(c => c.id === bsel), sc = cards[si];
+    const bar = sc ? '<div class="cbfr-bar cbbd-selbar"><div class="cbfr-bar-t"><span><b>' + esc(sc.name) + '</b></span></div>' +
+      '<button type="button" class="cb-secondary" data-bmove="' + esc(sc.id) + ':-1" aria-label="Move Earlier"' + (si === 0 ? ' disabled' : '') + '>‹</button>' +
+      '<button type="button" class="cb-secondary" data-bmove="' + esc(sc.id) + ':1" aria-label="Move Later"' + (si === cards.length - 1 ? ' disabled' : '') + '>›</button>' +
+      '<button type="button" class="cb-secondary cbbd-rm" data-bremove="' + esc(sc.id) + '">Remove</button><button type="button" class="cb-primary" data-bsel-done>Done</button></div>' : '';
     const del = '<button type="button" class="cb-ghost cbbd-del" data-bdelete="' + esc(b.id) + '">' + (delArm ? 'Tap Again to Delete' : 'Delete Binder') + '</button>';
-    return '<div class="cbbd-editor" data-theme="' + esc(b.theme) + '"><p class="cbfr-back"><button type="button" class="cb-ghost" data-bclose>← All Binders</button></p>' +
-      '<h2>' + esc(b.title) + ' <small>' + cards.length + ' / ' + BD.limits.cards + '</small></h2>' +
-      '<div class="cbfr-acts"><button type="button" class="cb-primary" data-badd>Add Cards</button><a class="cb-secondary" href="' + esc(BD.settings.profile) + '?binder=' + encodeURIComponent(b.id) + '">View on Profile</a>' +
-      (cards.length && window.CardbitBinders ? '<button type="button" class="cb-secondary" data-bshare-own>Share</button>' : '') + '</div>' +
-      (cards.length ? pages.map((pg, i) => '<h3 class="cbbd-pg">Page ' + (i + 1) + '</h3><ul class="cbfr-cards cbbd-grid">' + pg.map((c, j) => bcard(c, { tools: true, first: i === 0 && j === 0, last: i * 9 + j === cards.length - 1 })).join('') + '</ul>').join('')
-        : '<div class="cbfr-empty"><p>This binder is empty. Add cards from your vault.</p></div>') +
-      '<details class="cbfr-how"><summary>Binder Settings</summary>' + binderForm(b) + del + '<p class="cbfr-muted">Deleting a binder never removes cards from your vault.</p></details></div>';
+    return '<div class="cbbd-editor" data-theme="' + esc(b.theme) + '"><p class="cbfr-back"><button type="button" class="cb-ghost" data-bclose>‹ All Binders</button></p>' +
+      '<div class="cbbd-ehead"><h2>' + esc(b.title) + '</h2><small>' + (b.forTrade ? '<i class="cbbd-tag is-trade">Open To Trades</i>' : '<i class="cbbd-tag">Showcase</i>') + cards.length + ' / ' + BD.limits.cards + (b.public ? '' : ' · Only You') + '</small></div>' +
+      '<div class="cbfr-acts cbbd-eacts"><button type="button" class="cb-primary" data-badd>+ Add Cards</button>' +
+      (cards.length && window.CardbitBinders ? '<button type="button" class="cb-secondary" data-bshare-own>Share</button>' : '') +
+      '<a class="cb-secondary" href="' + esc(BD.settings.profile) + '?binder=' + encodeURIComponent(b.id) + '">View</a></div>' +
+      (cards.length ? '<p class="cbfr-muted cbbd-hint">Tap a card to move or remove it.</p>' + pages
+        : '<div class="cbfr-empty"><p>This binder is empty.</p><button type="button" class="cb-primary" data-badd>+ Add Cards From Your Vault</button></div>') +
+      '<details class="cbfr-how"><summary>Binder Settings</summary>' + binderForm(b) + del + '<p class="cbfr-muted">Deleting a binder never removes cards from your vault.</p></details>' + bar + '</div>';
   }
   function binderPicker(b) {
     const q = addFilter.toLowerCase();
@@ -253,8 +270,13 @@
   function matchesTab() {
     if (!M) return '<p class="cbfr-muted">Finding Trade Matches…</p>';
     const sw = '<label class="cbfr-switch"><span><b>Show My Want List in Trade Matches</b><small>When you have an Open To Trades binder, collectors see which of their cards you want (never your whole list).</small></span><input type="checkbox" data-wants-shared' + (M.wantsShared !== false ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
-    const tip = !M.hasTradeBinder ? '<div class="cbbd-tip"><p><b>Get found by traders.</b> Open a binder to trades and collectors who want your cards will see them here.</p><button type="button" class="cb-secondary" data-tab="binders">Open a Binder to Trades</button></div>' : '';
-    if (!M.wants && !M.matches.length) return '<div class="cbfr-empty"><h2>Build Your Want List</h2><p>Save cards you’re chasing with the heart on Chase, the Card Shop and card pages. We’ll show you collectors with those cards in their trade binders.</p><a class="cb-primary" href="/chase">Go to Chase &amp; Want List</a></div>' + tip;
+    // Setup card (Dec 12 2026): the two things that make matches work, checked off when done.
+    const step = (done, title, text, act) => '<li class="' + (done ? 'is-done' : '') + '"><b aria-hidden="true">' + (done ? '✓' : '') + '</b><span><strong>' + title + '</strong>' + text + '</span>' + (done ? '' : act) + '</li>';
+    const setup = !M.wants || !M.hasTradeBinder ? '<div class="cbbd-setup"><h2>Get Trade Matches</h2><ol>' +
+      step(M.wants > 0, 'Save Cards You Want', M.wants ? M.wants + ' on your Want List' : 'Tap Save to Want List on Chase or any card', '<a class="cb-primary" href="/chase">Chase</a>') +
+      step(M.hasTradeBinder, 'Open a Binder to Trades', M.hasTradeBinder ? 'Collectors can find your cards' : 'So collectors who want your cards find you', '<button type="button" class="cb-secondary" data-tab="binders">Binders</button>') +
+      '</ol><p class="cbfr-muted">Matches show collectors who have cards you want, or want cards you have. Trades are cards for cards between friends.</p></div>' : '';
+    if (!M.wants && !M.matches.length) return setup;
     const side = (label, list) => list.length ? '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + '</small></h4><ul class="cbfr-cards is-small">' + list.map(c => bcard(c)).join('') + '</ul></div>' : '';
     const row = m => {
       const act = m.friend === 'friends' && m.friendId
@@ -266,12 +288,8 @@
         '<div class="cbfr-sides">' + side('Has From Your Want List', m.theyHave) + side('Wants From Your Vault', m.theyWant) + '</div>' +
         '<div class="cbfr-acts">' + act + '<a class="cb-secondary" href="' + esc(m.profile) + '">View Binders</a></div></li>';
     };
-    const how = '<details class="cbfr-how cbbd-how"><summary>How Trade Matches Work</summary><ol>' +
-      '<li><b>Save Cards You Want.</b> Tap the heart or <b>Save to Want List</b> on <a href="/chase">Chase</a>, the Card Shop or a card page.</li>' +
-      '<li><b>We Find Collectors.</b> Anyone with one of those cards in an Open To Trades binder shows up here, plus anyone who wants a card you hold.</li>' +
-      '<li><b>Trade With Friends.</b> Add them as a friend, then tap <b>Offer a Trade</b>. The cards are picked for you. Trades are cards for cards.</li></ol></details>';
-    return '<p class="cbfr-lead">Collectors who have cards from your Want List, and collectors who want cards you hold. Two-way matches come first.</p>' + how + tip +
-      (M.matches.length ? '<ul class="cbfr-offers">' + M.matches.map(row).join('') + '</ul>' : '<div class="cbfr-empty"><p>No matches yet. Matches show up when collectors open binders to trades. Check back soon.</p></div>') + '<h2>Matching</h2>' + sw;
+    return (setup || '<p class="cbfr-lead">Collectors who have cards you want, or want cards you have. Two-way matches first.</p>') +
+      (M.matches.length ? '<ul class="cbfr-offers">' + M.matches.map(row).join('') + '</ul>' : '<div class="cbfr-empty"><p>No matches yet. They show up as collectors open binders to trades.</p></div>') + '<details class="cbfr-how"><summary>Matching Settings</summary>' + sw + '</details>';
   }
   async function loadBinders() {
     try { BD = await api('/api/binders'); } catch (e) { err = e.message; BD = BD || null; }
@@ -409,8 +427,10 @@
       const ap = t.closest('[data-add-profile]'); if (ap) { const d = await act({ action: 'request', profile: ap.dataset.addProfile }); if (d) { status(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.'); if (tab === 'matches') loadMatches(); } return; }
       if (t.closest('[data-bnew]')) { newOpen = true; draw(); const i = root.querySelector('#cbbd-title-n'); if (i) i.focus(); return; }
       if (t.closest('[data-bnew-close]')) { newOpen = false; return draw(); }
-      const be = t.closest('[data-bedit]'); if (be) { edit = be.dataset.bedit; adding = false; delArm = false; msg = ''; err = ''; draw(); scrollTo(0, 0); return; }
-      if (t.closest('[data-bclose]')) { edit = null; adding = false; delArm = false; return draw(); }
+      const bs = t.closest('[data-bsel]'); if (bs) { bsel = bsel === bs.dataset.bsel ? null : bs.dataset.bsel; const y = scrollY; draw(); scrollTo(0, y); root.querySelector('[data-bsel="' + bs.dataset.bsel + '"]')?.focus({ preventScroll: true }); return; }
+      if (t.closest('[data-bsel-done]')) { const id = bsel; bsel = null; const y = scrollY; draw(); scrollTo(0, y); root.querySelector('[data-bsel="' + id + '"]')?.focus({ preventScroll: true }); return; }
+      const be = t.closest('[data-bedit]'); if (be) { edit = be.dataset.bedit; bsel = null; adding = false; delArm = false; msg = ''; err = ''; draw(); scrollTo(0, 0); return; }
+      if (t.closest('[data-bclose]')) { edit = null; bsel = null; adding = false; delArm = false; return draw(); }
       if (t.closest('[data-bshare-own]') && edit) {
         const b = BD.binders.find(x => x.id === edit); if (!b) return;
         window.CardbitBinders?.share({ url: BD.settings.profile + '?binder=' + encodeURIComponent(b.id), title: b.title, owner: S?.me?.username || '', forTrade: b.forTrade, theme: b.theme,
@@ -422,7 +442,7 @@
       const bp = t.closest('[data-bpick]');
       if (bp) { const id = bp.dataset.bpick; if (addPicked.has(id)) addPicked.delete(id); else addPicked.add(id); const y = scrollY; draw(); scrollTo(0, y); const again = root.querySelector('[data-bpick="' + id + '"]'); if (again) again.focus({ preventScroll: true }); return; }
       if (t.closest('[data-badd-go]') && edit) { const n = addPicked.size; if (await bact({ action: 'add', id: edit, copyIds: [...addPicked] }, n + ' Card' + (n === 1 ? '' : 's') + ' Added.')) { adding = false; addPicked = new Set(); draw(); } return; }
-      const br = t.closest('[data-bremove]'); if (br) return bact({ action: 'remove', copyIds: [br.dataset.bremove] }, 'Removed. The card is still in your vault.');
+      const br = t.closest('[data-bremove]'); if (br) { bsel = null; return bact({ action: 'remove', copyIds: [br.dataset.bremove] }, 'Removed. The card is still in your vault.'); }
       const bm = t.closest('[data-bmove]');
       if (bm && edit) {
         const [cid, dir] = bm.dataset.bmove.split(':'); const b = BD.binders.find(x => x.id === edit); if (!b) return;
@@ -492,6 +512,19 @@
     addEventListener('resize', sync); book.closest('details')?.addEventListener('toggle', sync); sync();
   }
 
+  // ---------- Profile binder shelf: tap a cover to show that binder (links still work without JS) ----------
+  document.addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest('[data-bshow]') : null;
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const el = document.getElementById('binder-' + a.dataset.bshow); if (!el) return;
+    e.preventDefault();
+    for (const b of document.querySelectorAll('.cbbd-sec .cbbd[id^="binder-"]')) b.hidden = b !== el;
+    for (const c of document.querySelectorAll('[data-bshow]')) c.toggleAttribute('aria-current', c === a);
+    if (a.getAttribute('aria-current') !== null) a.setAttribute('aria-current', 'true');
+    const u = new URL(location.href); u.searchParams.set('binder', a.dataset.bshow); u.hash = ''; history.replaceState(null, '', u);
+    dispatchEvent(new Event('resize'));
+    const r = el.getBoundingClientRect(); if (r.top > innerHeight * .7) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
   // ---------- Profile binders: Share Binder, and a shared link (?binder=<id>) scrolls to its binder ----------
   document.addEventListener('click', e => {
     const b = e.target instanceof Element ? e.target.closest('[data-bshare]') : null;

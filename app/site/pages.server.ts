@@ -162,7 +162,7 @@ function bindersHtml(p: CollectorView, openId?: string | null): string {
   const e = escapeHtml;
   const bd = p.binders;
   if (!bd) return "";
-  if (!bd.binders.length) return p.own ? `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2></div><p class="cbcp-muted">Show off your best cards or open a binder to trades.</p><p><a class="cb-secondary" href="/friends?tab=binders">Make a Binder</a></p></section>` : "";
+  if (!bd.binders.length) return p.own ? `<section class="cbbd-sec" id="binders"><div class="bcase-head"><h2>Binders</h2></div><p class="cbcp-muted">Show off your best cards or open a binder to trades.</p><p><a class="cb-secondary" href="/friends?tab=binders">Make a Binder</a></p></section>` : "";
   const name = e(p.name);
   const wantedIds = bd.binders.filter((b) => b.forTrade).flatMap((b) => b.cards.filter((c) => c.wanted && c.id).map((c) => c.id as string));
   const banner = !p.own && bd.forTradeWanted
@@ -174,7 +174,7 @@ function bindersHtml(p: CollectorView, openId?: string | null): string {
     : "";
   const pocket = (c: (typeof bd.binders)[number]["cards"][number] | undefined) =>
     c
-      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
+      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" title="${e(c.name)}" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
         `<span class="cbbd-cap"><b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}${c.condition ? " · " + e(c.condition) : ""}</small></span>${c.wanted ? `<span class="cbbd-want">Your Want List</span>` : ""}</li>`
       : `<li class="cbbd-pocket is-empty" aria-hidden="true"></li>`;
   const book = (b: (typeof bd.binders)[number], i: number) => {
@@ -185,18 +185,22 @@ function bindersHtml(p: CollectorView, openId?: string | null): string {
       const cards = b.cards.slice(k * per, k * per + per);
       pages.push(`<ol class="cbbd-page" aria-label="Page ${k + 1} of ${n}">${Array.from({ length: per }, (_, j) => pocket(cards[j])).join("")}</ol>`);
     }
-    const cover = b.cards.find((c) => c.image);
-    const isOpen = openId ? b.id === openId : i === 0;
+    const isOpen = bd.binders.some((x) => x.id === openId) ? b.id === openId : i === 0;
     // Share Binder (Dec 12 2026): link to this binder + a picture of its first page. Never values.
     const shareData = { url: `/collector/${p.slug}?binder=${b.id}`, title: b.title, owner: p.name, forTrade: b.forTrade, theme: b.theme, private: p.own && !b.public, friendsOnly: p.own && !p.public,
       cards: b.cards.slice(0, 9).map((c) => ({ name: c.name, image: c.image, tier: c.tier })), count: b.cards.length };
     const share = b.cards.length ? `<p class="cbbd-share"><button type="button" class="cb-ghost" data-bshare="${e(JSON.stringify(shareData))}">Share Binder</button></p>` : "";
-    return `<details class="cbbd" id="binder-${e(b.id)}" data-theme="${e(b.theme)}"${isOpen ? " open" : ""}><summary><span class="cbbd-cover">${cover ? `<img src="${e(cover.image ?? "")}" alt="" loading="lazy" decoding="async">` : ""}</span>` +
-      `<span class="cbbd-sum"><b>${e(b.title)}</b><small>${b.forTrade ? `<i class="cbbd-tag is-trade">Open To Trades</i>` : `<i class="cbbd-tag">Showcase</i>`}${b.cards.length} Card${b.cards.length === 1 ? "" : "s"}${p.own && !b.public ? " · Only You" : ""}</small></span></summary>` +
+    return `<div class="cbbd" id="binder-${e(b.id)}" data-theme="${e(b.theme)}"${isOpen ? "" : " hidden"}><div class="cbbd-bhead"><b>${e(b.title)}</b><small>${b.forTrade ? `<i class="cbbd-tag is-trade">Open To Trades</i>` : `<i class="cbbd-tag">Showcase</i>`}${b.cards.length} Card${b.cards.length === 1 ? "" : "s"}${p.own && !b.public ? " · Only You" : ""}</small></div>` +
       `<div class="cbbd-book" data-binder-book><div class="cbbd-pages" tabindex="0" role="group" aria-label="${e(b.title)} pages">${pages.join("")}</div>` +
-      (n > 1 ? `<div class="cbbd-nav"><button type="button" class="cb-ghost" data-bpage="-1" aria-label="Previous Page">‹</button><span data-bpage-n aria-live="polite">Page 1 of ${n}</span><button type="button" class="cb-ghost" data-bpage="1" aria-label="Next Page">›</button></div>` : "") + share + `</div></details>`;
+      (n > 1 ? `<div class="cbbd-nav"><button type="button" class="cb-ghost" data-bpage="-1" aria-label="Previous Page">‹</button><span data-bpage-n aria-live="polite">Page 1 of ${n}</span><button type="button" class="cb-ghost" data-bpage="1" aria-label="Next Page">›</button></div>` : "") + share + `</div></div>`;
   };
-  return `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2><p class="cbcp-muted"><b>${bd.binders.length}</b> Binder${bd.binders.length === 1 ? "" : "s"}${p.own ? ` · <a href="/friends?tab=binders">Edit Binders</a>` : ""}</p></div>${banner}${bd.binders.map(book).join("")}</section>`;
+  // Binder shelf (Dec 12 2026): covers on top, one binder open below. Covers are links (?binder=) so they work without JS.
+  const sel = bd.binders.some((x) => x.id === openId) ? openId : bd.binders[0]?.id;
+  const mini = (b: (typeof bd.binders)[number]) => `<span class="cbbd-mini" aria-hidden="true">${Array.from({ length: 9 }, (_, j) => { const c = b.cards[j]; return c?.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : "<i></i>"; }).join("")}</span>`;
+  const shelf = bd.binders.length > 1
+    ? `<ul class="cbbd-shelf is-profile">${bd.binders.map((b) => `<li data-theme="${e(b.theme)}"><a class="cbbd-cv" href="?binder=${e(b.id)}#binders" data-bshow="${e(b.id)}"${b.id === sel ? ' aria-current="true"' : ""}>${mini(b)}<span class="cbbd-cv-t"><b>${e(b.title)}</b><small>${b.forTrade ? `<i class="cbbd-tag is-trade">Trades</i>` : `<i class="cbbd-tag">Showcase</i>`}${b.cards.length}</small></span></a></li>`).join("")}</ul>`
+    : "";
+  return `<section class="cbbd-sec" id="binders"><div class="bcase-head"><h2>Binders</h2><p class="cbcp-muted"><b>${bd.binders.length}</b> Binder${bd.binders.length === 1 ? "" : "s"}${p.own ? ` · <a href="/friends?tab=binders">Edit</a>` : ""}</p></div>${banner}${shelf}${bd.binders.map(book).join("")}</section>`;
 }
 const TIER_COLOR: Record<string, string> = { Mythic: "#FF2BD6", Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
 /** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
@@ -209,9 +213,10 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
     const icon = (p.hat && HAT_ICON_URLS[withHat(withIdle(p.iconId, p.iconIdle), true) ?? ""]) || (idleIconPath(p.iconId, p.iconIdle) ?? rewardIconUrl(p.iconId)); // Santa Hat on the BitBot (Dec 2026), else the animated BitBot (Dec 4 2026), else still
     const initials = /^Collector\s/.test(p.name) ? p.name.replace(/^Collector\s*/, "").slice(0, 2) : p.name.slice(0, 2).toUpperCase();
     const since = new Date(p.since).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "America/Chicago" });
+    // Own-profile bar (Trevor, Dec 12 2026: condense profiles on phones): one slim row instead of a big box.
     const own = p.own
-      ? `<div class="cbcp-own"><p><strong>This Is Your ${p.public ? "Public " : ""}Profile.</strong> ${p.public ? "Anyone can see it from chat, Live Pulls and the Leaderboard. It never shows your name, email, balance or card values." : "It's private right now. Only you and your friends can see it."}${p.hasUsername ? "" : " Pick a username on the Friends page so collectors can find you."}</p>` +
-        `<button type="button" class="cb-secondary" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button> <a class="cb-secondary" href="/friends?tab=settings">Username &amp; Privacy</a><p role="status" class="cbcp-muted" data-profile-status></p></div>`
+      ? `<div class="cbcp-own"><p><span class="cbcp-vis${p.public ? " is-public" : ""}">${p.public ? "Public Profile" : "Private Profile"}</span> <small>${p.public ? "No name, email, balance or values shown." : "Only you and friends can see it."}${p.hasUsername ? "" : " Pick a username on the Friends page."}</small></p>` +
+        `<button type="button" class="cb-ghost" data-profile-public="${p.public ? "0" : "1"}">${p.public ? "Make Private" : "Make Public"}</button><a class="cb-ghost" href="/friends?tab=settings">Privacy</a><p role="status" class="cbcp-muted" data-profile-status></p></div>`
       : "";
     // Community row (Dec 1 2026): Add Friend / Accept / Message / Trade, by friendship state. Handles are the profile slug or friendship id.
     const social =
@@ -240,29 +245,41 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
         `<span class="bcase-name">${e(b.badge)}</span><span class="bcase-sub">${got ? "Earned " + e(when) : "Locked"}</span></li>`;
     };
     const limited = LIMITED_BADGES.filter((b) => earned.has(b.id));
-    const badges = `<div class="bcase" role="group" aria-label="Badge Case">` +
+    const earnedList = [...limited, ...BADGE_CASE.filter((b) => earned.has(b.id))];
+    const badges = (earnedList.length ? `<ul class="bcase-grid cbcp-earned">${earnedList.map(slot).join("")}</ul>` : `<p class="cbcp-muted">No badges yet.</p>`) +
+      `<details class="cbcp-more"><summary>See All ${BADGE_CASE.length} Badges</summary><div class="bcase" role="group" aria-label="Badge Case">` +
       (limited.length ? `<div class="bcase-row"><h3>Limited Edition</h3><ul class="bcase-grid">${limited.map(slot).join("")}</ul></div>` : "") +
-      caseGroups.map(([label, groups]) => { const list = BADGE_CASE.filter((b) => (groups as readonly string[]).includes(b.group)); return list.length ? `<div class="bcase-row"><h3>${label}</h3><ul class="bcase-grid">${list.map(slot).join("")}</ul></div>` : ""; }).join("") + `</div>`;
+      caseGroups.map(([label, groups]) => { const list = BADGE_CASE.filter((b) => (groups as readonly string[]).includes(b.group)); return list.length ? `<div class="bcase-row"><h3>${label}</h3><ul class="bcase-grid">${list.map(slot).join("")}</ul></div>` : ""; }).join("") + `</div></details>`;
     const best = p.best.length
       ? `<ul class="cbcp-pulls">${p.best.map((c) => `<li style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#9aa7b3"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbcp-noimg" aria-hidden="true"></span>`}<span class="cbcp-tier">${e(c.tier ?? "")}</span><strong>${e(c.name)}</strong><span>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</span></li>`).join("")}</ul>`
       : `<p class="cbcp-muted">No big pulls yet.</p>`;
+    // Jump chips (Dec 12 2026): the profile is long on phones, so one row of section links under the stats.
+    const hasBinders = !!p.binders && (p.binders.binders.length > 0 || p.own);
+    const jump = `<nav class="cbcp-jump" aria-label="Profile Sections">${hasBinders ? `<a href="#binders">Binders</a>` : ""}<a href="#pulls">Best Pulls</a>${p.vault ? `<a href="#vault">Vault</a>` : ""}<a href="#dex">Pokédex</a><a href="#badges">Badges</a></nav>`;
     main = own +
       `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.ring ?? p.tier ?? "")}"${p.noScarf ? " data-noscarf=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
-      `<section><h2>Best Pulls</h2>${best}</section>` +
+      jump +
       bindersHtml(p, opts.binder) +
+      `<section id="pulls"><h2>Best Pulls</h2>${best}</section>` +
       (p.vault
-        ? `<section><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
+        ? `<section id="vault"><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
           (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t">${c.tier ? `<i style="--t:${TIER_COLOR[c.tier] ?? "#9aa7b3"}">${e(c.tier)}</i>` : ""}<b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +
           (p.own && !p.vaultPublic ? `<p class="cbcp-muted">Only you can see your vault here. Friends still see your cards when building a trade.</p>` : "") + `</section>`
         : "") +
-      `<section><div class="bcase-head"><h2>Pokédex</h2><p class="cbcp-muted"><b>${p.dex.count.toLocaleString("en-US")}</b> of ${p.dex.size.toLocaleString("en-US")} Species</p></div>` +
+      `<section id="dex"><div class="bcase-head"><h2>Pokédex</h2><p class="cbcp-muted"><b>${p.dex.count.toLocaleString("en-US")}</b> of ${p.dex.size.toLocaleString("en-US")} Species</p></div>` +
         `<div class="cbcp-bar" role="img" aria-label="${p.dex.count} of ${p.dex.size} species"><i style="width:${Math.min(100, Math.round((p.dex.count / Math.max(1, p.dex.size)) * 1000) / 10)}%"></i></div>` +
         (p.dex.recent.length ? `<h3 class="cbcp-sub">Newest Entries</h3><ul class="cbcp-dexrow">${p.dex.recent.map((d) => `<li><img src="${e(d.image ?? "")}" alt="" loading="lazy" decoding="async">#${d.dex} ${e(d.name)}</li>`).join("")}</ul>` : "") +
-        (p.dex.progress.length ? `<h3 class="cbcp-sub">Collections</h3><ul class="cbcp-colls">${p.dex.progress.map((x) => `<li class="${x.have >= x.total ? "is-done" : ""}"><b>${e(x.title)}</b><small>${x.have} of ${x.total}${x.have >= x.total ? " · Complete" : ""}</small><div class="cbcp-bar"><i style="width:${Math.round((x.have / Math.max(1, x.total)) * 100)}%"></i></div></li>`).join("")}</ul>` : "") +
+        (p.dex.progress.length ? (() => {
+          // Collections (Dec 12 2026, condensed): started ones first, 6 shown, the rest behind See All.
+          const coll = (x: (typeof p.dex.progress)[number]) => `<li class="${x.have >= x.total ? "is-done" : ""}"><b>${e(x.title)}</b><small>${x.have} of ${x.total}${x.have >= x.total ? " · Complete" : ""}</small><div class="cbcp-bar"><i style="width:${Math.round((x.have / Math.max(1, x.total)) * 100)}%"></i></div></li>`;
+          const list = [...p.dex.progress].sort((a, b) => b.have / Math.max(1, b.total) - a.have / Math.max(1, a.total));
+          return `<h3 class="cbcp-sub">Collections</h3><ul class="cbcp-colls">${list.slice(0, 6).map(coll).join("")}</ul>` +
+            (list.length > 6 ? `<details class="cbcp-more"><summary>See All ${list.length} Collections</summary><ul class="cbcp-colls">${list.slice(6).map(coll).join("")}</ul></details>` : "");
+        })() : "") +
       `</section>` +
-      `<section><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.filter((b) => !LIMITED_BADGES.some((l) => l.id === b.id)).length}</b> of ${BADGE_CASE.length} Collected${limited.length ? ` · ${limited.length} Limited` : ""}</p></div>${badges}</section>`;
+      `<section id="badges"><div class="bcase-head"><h2>Badge Case</h2><p class="cbcp-muted"><b>${p.badges.filter((b) => !LIMITED_BADGES.some((l) => l.id === b.id)).length}</b> of ${BADGE_CASE.length} Collected${limited.length ? ` · ${limited.length} Limited` : ""}</p></div>${badges}</section>`;
   }
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbcp" tabindex="-1">${main}</main>${siteFooter()}</div>${walletScript}` +
     passTag() + communityTags() + `<script>(function(){var a=document.querySelector('.cbcp-av[data-tier]');var t=a&&a.dataset.tier;function f(){if(a&&window.CardbitPass&&window.CardbitPass.frame)window.CardbitPass.frame(a,t||null,{noScarf:a.dataset.noscarf==='1'})}if(document.readyState==='complete')f();else addEventListener('load',f);` +
