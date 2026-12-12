@@ -100,3 +100,12 @@ html.cb-app-immersive .cbb-tip { display:none; }
 .cbb-out .cbb-mi:hover { color:#fff !important; }
 @media (min-width:721px) { .cbb-panel { width:min(380px, calc(100vw - 16px)); } }
 @media (max-width:360px) { .cbb-grid .cbb-mi { font-size:12.5px; padding:8px 7px; gap:6px; } }
+/* Clear close (Dec 12 2026): labeled Close button pinned at the top + dimmed page behind the open menu. */
+.cbb-panel { box-shadow:0 18px 50px rgba(0,0,0,.55), 0 0 0 100vmax rgba(3,6,8,.55); }
+.cbb-top { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 8px 4px 14px; background:#141a22; }
+.cbb-top strong { font:800 16px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbb-close { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:6px 14px 6px 11px; border:1px solid #3a4a60; border-radius:999px; background:#1f2a37; color:#f6faf9; font:800 13.5px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; cursor:pointer; }
+.cbb-close span { font-size:20px; line-height:16px; color:#00e6e1; }
+.cbb-close:hover { background:#273445; border-color:#00e6e1; }
+.cbb-close:focus-visible { outline:2px solid #FFB65C; outline-offset:2px; }
+.cbb-panel .cbb-menu { padding-top:4px; }

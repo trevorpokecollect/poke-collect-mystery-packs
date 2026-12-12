@@ -167,7 +167,9 @@
       }).join('') + '</ul>'
       : '<p class="cbb-empty">' + (loaded ? 'No Updates Yet. Restock alerts, shipments and rewards show up here.' : 'Loading…') + '</p>';
     const add = canInstall() ? '<button type="button" class="cbb-add" data-cbb-add><img src="/site/img/app/icon-192.png" alt="" width="28" height="28"><span><strong>Add Cardbit to Your Home Screen</strong><span>Open packs in one tap, like an app.</span></span></button>' : '';
-    panel.innerHTML = menuHtml() + '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2><button type="button" class="cbb-x" data-cbb-close aria-label="Close">×</button></div>' + list + add +
+    // Clear close (Trevor, Dec 12 2026): a labeled Close button at the very top, plus a dimmed backdrop (tap to close).
+    panel.innerHTML = '<div class="cbb-top"><strong>Account</strong><button type="button" class="cbb-close" data-cbb-close aria-label="Close Account Menu"><span aria-hidden="true">×</span> Close</button></div>' +
+      menuHtml() + '<div class="cbb-head"><h2 id="cbb-h">Notifications</h2></div>' + list + add +
       '<a class="cbb-foot" href="/chase">Manage Your Want List on Chase</a>';
   }
 
