@@ -1,0 +1,76 @@
+/* Add to Binder sheet + Share Binder (Dec 12 2026). Phones: bottom sheet above the tab bar, big tap rows.
+   Desktop: a small centered dialog. Site colors and fonts only; never card values. */
+html.cbbk-lock{overflow:hidden}
+.cbbk-back{position:fixed;inset:0;z-index:100000;display:flex;align-items:flex-end;justify-content:center;background:#030708b3;opacity:0;transition:opacity .18s ease}
+.cbbk-back.is-in{opacity:1}
+.cbbk{position:relative;width:100%;max-height:min(88vh,88dvh);overflow:auto;overscroll-behavior:contain;background:#121b1f;border:1px solid #ffffff1f;border-bottom:0;border-radius:20px 20px 0 0;
+  padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -18px 50px #0009;color:#e8f1f2;font-family:'Cardbit Atkinson','Cardbit Atkinson Fallback',system-ui,sans-serif;
+  transform:translateY(24px);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.cbbk::before{content:"";display:block;width:40px;height:4px;margin:-6px auto 12px;border-radius:4px;background:#ffffff33}
+.cbbk-back.is-in .cbbk{transform:none}
+.cbbk-back.is-still,.cbbk-back.is-still .cbbk{transition:none}
+.cbbk-x{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#b6c4c5;font-size:28px;line-height:1;cursor:pointer}
+.cbbk-x:hover{background:#ffffff12;color:#fff}
+.cbbk-kicker{margin:0;color:#00e6e1;font:800 12px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.cbbk h2{margin:2px 48px 12px 0;font:800 22px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;overflow-wrap:anywhere}
+.cbbk-muted,.cbbk-foot{color:#b6c4c5;font-size:14px}
+.cbbk-foot{margin:14px 0 0;text-align:center}
+.cbbk-foot a{color:#00e6e1;font-weight:700}
+.cbbk-note{min-height:1.3em;margin:10px 0 0;color:#62e9c8;font-weight:700;font-size:14px;text-align:center}
+.cbbk-note.is-bad{color:#ff8a9a}
+.cbbk-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#00e6e112;font-size:14px}
+.cbbk-in .cb-textlink{min-height:36px;padding:0;border:0;background:none;color:#ff8a9a;font-weight:700;text-decoration:underline;cursor:pointer}
+.cbbk-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.cbbk-row{--bt:#00e6e1;display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 12px 8px 8px;border:1px solid #ffffff1a;border-left:4px solid var(--bt);border-radius:12px;
+  background:#ffffff08;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.cbbk-row:hover:not(:disabled){background:#ffffff12}
+.cbbk-row:disabled{cursor:default;opacity:.75}
+.cbbk-row.is-in{background:#00e6e114}
+.cbbk-plus{margin-top:8px;border-left-color:#ffffff33;border-style:dashed}
+.cbbk-cover{flex:none;display:grid;place-items:center;width:38px;height:52px;border-radius:6px;background:#0b1114;overflow:hidden;color:#00e6e1;font:800 24px 'Cardbit Outfit',system-ui,sans-serif}
+.cbbk-cover img{width:100%;height:100%;object-fit:cover}
+.cbbk-sum{flex:1;min-width:0;display:grid}
+.cbbk-sum b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 16px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbbk-sum small{color:#b6c4c5;font-size:13px}
+.cbbk-go{flex:none;display:grid;place-items:center;min-width:36px;height:36px;padding:0 6px;border-radius:999px;background:var(--bt);color:#062022;font:800 18px 'Cardbit Outfit',system-ui,sans-serif}
+.cbbk-row:disabled .cbbk-go{font-size:13px}
+.cbbk-new{display:grid;gap:8px;margin-top:12px}
+.cbbk-new input[type=text],.cbbk-new input:not([type]){min-height:48px;padding:0 14px;border:1px solid #ffffff2e;border-radius:10px;background:#0b1114;color:#fff;font:inherit;font-size:16px}
+.cbbk-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cbbk-kinds label{position:relative}
+.cbbk-kinds input{position:absolute;opacity:0}
+.cbbk-kinds span{display:grid;place-items:center;min-height:44px;border:1px solid #ffffff26;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer}
+.cbbk-kinds input:checked+span{border-color:#00e6e1;background:#00e6e11c;color:#fff}
+.cbbk-kinds input:focus-visible+span{outline:2px solid #00e6e1;outline-offset:2px}
+.cbbk-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.cbbk-acts [data-bk-send]{grid-column:1/-1}
+.cbbk-acts [data-bk-send][hidden]{display:none}
+.cbbk-poster{display:grid;place-items:center;min-height:200px;border-radius:14px;background:#0b1114;overflow:hidden}
+.cbbk-poster canvas{display:block;width:100%;max-width:300px;height:auto;border-radius:10px}
+.cbbk :focus-visible{outline:2px solid #00e6e1;outline-offset:2px}
+.cbbk h2:focus{outline:none}
+.cbbk :is(.cb-primary,.cb-secondary){display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:10px;font:800 16px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.cbbk .cb-primary{border:1px solid #00e6e1;background:#00e6e1;color:#062022}
+.cbbk .cb-secondary{border:1px solid #ffffff38;background:#ffffff0d;color:#fff}
+.cbbk :is(.cb-primary,.cb-secondary):disabled{opacity:.5;cursor:default}
+.cbbk :is(.cb-primary,.cb-secondary):hover:not(:disabled){filter:brightness(1.08)}
+@media (min-width:641px){
+  .cbbk-back{align-items:center;padding:24px}
+  .cbbk{max-width:440px;border-bottom:1px solid #ffffff1f;border-radius:18px;padding:22px;transform:scale(.97)}
+  .cbbk::before{display:none}
+  .cbbk-poster canvas{max-width:340px}
+}
+@media (prefers-reduced-motion:reduce){.cbbk-back,.cbbk{transition:none}}
+
+/* My Vault: the binder button on each card (top right; filled when the card is in a binder). */
+.sv-tile{position:relative}
+#cardbit-store .sv-binder{position:absolute;top:8px;right:8px;z-index:3;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:30px;height:30px;padding:0 10px 0 8px;border:1px solid #ffffff40;border-radius:999px;
+  background:#0b1114e0;color:#e8f1f2;font:800 12px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;letter-spacing:.02em;cursor:pointer;backdrop-filter:blur(4px);box-shadow:0 2px 8px #0007}
+#cardbit-store .sv-binder span{font-size:15px;line-height:1}
+#cardbit-store .sv-binder i{font-style:normal}
+#cardbit-store .sv-binder::after{content:"";position:absolute;inset:-7px -4px}
+/* In a binder: a small cyan check only (less on the card). */
+#cardbit-store .sv-binder.is-in{padding:0;background:#00e6e1;border-color:#00e6e1;color:#062022}
+#cardbit-store .sv-binder.is-in i{display:none}
+#cardbit-store .sv-binder:hover{border-color:#00e6e1}
+#cardbit-store .sv-binder:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}

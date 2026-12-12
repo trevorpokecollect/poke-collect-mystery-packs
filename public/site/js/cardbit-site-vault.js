@@ -96,7 +96,30 @@
       : (c.status === 'held' && o.status === 'no-offer' ? '<span class="sv-sell-off">No Cardbits Offer Right Now</span>' : '');
     // Slab value (Trevor, Dec 9 2026): a slab shows what it is worth in Cardbits (its listed price = Poke-Collect's graded value).
     const worth = c.kind === 'slab' && Number(c.priceBits) > 0 ? '<span class="sv-worth">Slab Value <b>' + fmt(c.priceBits) + ' Cardbits</b></span>' : '';
-    return '<div class="sv-tile' + (picked ? ' is-picked' : '') + (n > 1 ? ' is-stack' : '') + '">' + box + count + api.tile(c) + worth + sell + sellAll + '</div>';
+    // Add to Binder (Dec 12 2026): one small button on each held card; filled when the card is already in a binder.
+    const inB = binderOf.get(String(c.id));
+    const bind = window.CardbitBinders && c.status === 'held' && c.kind !== 'sealed' && n === 1
+      ? '<button type="button" class="sv-binder' + (inB ? ' is-in' : '') + '" data-sv="binder" data-id="' + e(c.id) + '" aria-label="' + (inB ? 'In a Binder: ' : 'Add to Binder: ') + e(name) + '"><span aria-hidden="true">' + (inB ? '✓' : '+') + '</span><i aria-hidden="true">Binder</i></button>' : '';
+    return '<div class="sv-tile' + (picked ? ' is-picked' : '') + (n > 1 ? ' is-stack' : '') + '">' + box + count + bind + api.tile(c) + worth + sell + sellAll + '</div>';
+  }
+
+  // Which shown cards sit in a binder: asked once per page of cards (GET /api/binders?lite=1&ids=...).
+  const binderOf = new Map();
+  const binderAsked = new Set();
+  function askBinders(ids) {
+    if (!window.CardbitBinders || !window.CardbitSiteSession?.signedIn) return;
+    const want = ids.filter(id => !binderAsked.has(id));
+    if (!want.length) return;
+    want.forEach(id => binderAsked.add(id));
+    fetch('/api/binders?lite=1&ids=' + encodeURIComponent(want.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : null)).then(d => { if (d) paintBinders(d.inBinder || {}, want); }).catch(() => {});
+  }
+  function paintBinders(map, ids) {
+    for (const id of ids) { if (map[id]) binderOf.set(id, map[id]); else binderOf.delete(id); }
+    document.querySelectorAll('[data-vault-results] [data-sv="binder"]').forEach(b => {
+      const on = binderOf.has(b.dataset.id); b.classList.toggle('is-in', on); b.firstElementChild.textContent = on ? '✓' : '+';
+      b.setAttribute('aria-label', b.getAttribute('aria-label').replace(/^(In a Binder|Add to Binder): /, on ? 'In a Binder: ' : 'Add to Binder: '));
+    });
   }
 
   function pager(pages) {
@@ -170,6 +193,7 @@
       return dex + filterBar(all) + status + a.empty('No Matching Cards', 'Try a Different Filter or Search.') +
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
+    setTimeout(() => askBinders(shown.filter(c => c.status === 'held').map(c => String(c.id))), 0);
     return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) +
       (openingId ? '' : exportPanel());
   }
@@ -275,6 +299,11 @@
       case 'bonus-off': F.bonus = false; pageNo = 1; api.refresh(); break;
       case 'pick-bonus': for (const c of visible()) if (Number(c.promoBonusBits) > 0 && offer(c).status === 'sellable') selected.add(String(c.id)); api.refresh(); refocus('[data-sv="sell-selected"]'); break;
       case 'sell': seller?.sell({ id: el.dataset.id }); break;
+      case 'binder': {
+        const c = api.matchesNow().find(x => String(x.id) === el.dataset.id);
+        window.CardbitBinders?.add({ ids: [el.dataset.id], label: c ? c.name : 'This Card', onChange: d => paintBinders(d.inBinder || {}, [el.dataset.id]) });
+        break;
+      }
       case 'sell-stack': seller?.sellMany(String(el.dataset.ids || '').split(',').filter(Boolean).map(id => ({ id }))); break;
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;

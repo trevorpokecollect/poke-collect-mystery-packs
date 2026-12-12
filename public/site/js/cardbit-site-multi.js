@@ -329,10 +329,15 @@
       (seller ? '<div class="cbm-sellrow"><button type="button" class="cb-secondary cbm-sellall" data-cbm-sellall></button><p class="cbm-sellnote" role="status" aria-live="polite"></p></div>' : '') +
       '<div class="cbm-grid' + (ctx.productCard ? ' cbm-pgrid' : '') + '">' + cards.map(tile).join('') + '</div>' +
       '<div class="cbm-acts">' + ctx.link('vault', 'View in My Vault', 'cb-primary') +
+      (window.CardbitBinders && cards.some(c => c.kind !== 'sealed') ? '<button type="button" class="cb-secondary" data-cbm-binder>Add to Binder</button>' : '') +
       (again ? '<button type="button" class="cb-secondary" data-cbm-again-buy>Buy ' + openings.length + ' More · ' + bitsHtml(openings.length * one.priceBits) + '</button>' : '') +
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
     fitGrid(host);
     host.querySelectorAll('[data-cbm-inspect]').forEach(b => b.addEventListener('click', () => ctx.go('binder/' + encodeURIComponent(b.dataset.cbmInspect))));
+    host.querySelector('[data-cbm-binder]')?.addEventListener('click', () => {
+      const ids = cards.filter(c => c.kind !== 'sealed' && (!seller || seller.offer(c).status === 'sellable' || seller.offer(c).status === 'no-offer')).map(c => String(c.id));
+      if (ids.length) window.CardbitBinders.add({ ids, label: 'Your ' + ids.length + (ids.length === 1 ? ' Card' : ' Cards') });
+    });
     host.querySelector('[data-cbm-again-buy]')?.addEventListener('click', () => { setQty(one.id, openings.length); ctx.go('packs/' + encodeURIComponent(one.id)); });
     if (!seller) return;
     const icon = bitsIcon() ? '<img alt="" src="' + esc(bitsIcon()) + '">' : '';

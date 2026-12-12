@@ -227,7 +227,8 @@
     const del = '<button type="button" class="cb-ghost cbbd-del" data-bdelete="' + esc(b.id) + '">' + (delArm ? 'Tap Again to Delete' : 'Delete Binder') + '</button>';
     return '<div class="cbbd-editor" data-theme="' + esc(b.theme) + '"><p class="cbfr-back"><button type="button" class="cb-ghost" data-bclose>← All Binders</button></p>' +
       '<h2>' + esc(b.title) + ' <small>' + cards.length + ' / ' + BD.limits.cards + '</small></h2>' +
-      '<div class="cbfr-acts"><button type="button" class="cb-primary" data-badd>Add Cards</button><a class="cb-secondary" href="' + esc(BD.settings.profile) + '">View on Profile</a></div>' +
+      '<div class="cbfr-acts"><button type="button" class="cb-primary" data-badd>Add Cards</button><a class="cb-secondary" href="' + esc(BD.settings.profile) + '?binder=' + encodeURIComponent(b.id) + '">View on Profile</a>' +
+      (cards.length && window.CardbitBinders ? '<button type="button" class="cb-secondary" data-bshare-own>Share</button>' : '') + '</div>' +
       (cards.length ? pages.map((pg, i) => '<h3 class="cbbd-pg">Page ' + (i + 1) + '</h3><ul class="cbfr-cards cbbd-grid">' + pg.map((c, j) => bcard(c, { tools: true, first: i === 0 && j === 0, last: i * 9 + j === cards.length - 1 })).join('') + '</ul>').join('')
         : '<div class="cbfr-empty"><p>This binder is empty. Add cards from your vault.</p></div>') +
       '<details class="cbfr-how"><summary>Binder Settings</summary>' + binderForm(b) + del + '<p class="cbfr-muted">Deleting a binder never removes cards from your vault.</p></details></div>';
@@ -401,6 +402,12 @@
       if (t.closest('[data-bnew-close]')) { newOpen = false; return draw(); }
       const be = t.closest('[data-bedit]'); if (be) { edit = be.dataset.bedit; adding = false; delArm = false; msg = ''; err = ''; draw(); scrollTo(0, 0); return; }
       if (t.closest('[data-bclose]')) { edit = null; adding = false; delArm = false; return draw(); }
+      if (t.closest('[data-bshare-own]') && edit) {
+        const b = BD.binders.find(x => x.id === edit); if (!b) return;
+        window.CardbitBinders?.share({ url: BD.settings.profile + '?binder=' + encodeURIComponent(b.id), title: b.title, owner: S?.me?.username || '', forTrade: b.forTrade, theme: b.theme,
+          private: !b.public, friendsOnly: !BD.settings.profilePublic, cards: b.cards.slice(0, 9).map(c => ({ name: c.name, image: c.image, tier: c.tier })), count: b.cards.length });
+        return;
+      }
       if (t.closest('[data-badd]')) { adding = true; addPicked = new Set(); addFilter = ''; draw(); scrollTo(0, 0); return; }
       if (t.closest('[data-bpick-close]')) { adding = false; return draw(); }
       const bp = t.closest('[data-bpick]');
@@ -475,6 +482,15 @@
     let raf = 0; pages.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); }, { passive: true });
     addEventListener('resize', sync); book.closest('details')?.addEventListener('toggle', sync); sync();
   }
+
+  // ---------- Profile binders: Share Binder, and a shared link (?binder=<id>) scrolls to its binder ----------
+  document.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-bshare]') : null;
+    if (!b || !window.CardbitBinders) return;
+    try { window.CardbitBinders.share(JSON.parse(b.dataset.bshare)); } catch { /* bad data */ }
+  });
+  { const id = new URLSearchParams(location.search).get('binder'); const el = id && document.getElementById('binder-' + id);
+    if (el) setTimeout(() => el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 120); }
 
   // ---------- Collector profile buttons (Add Friend / Message / Trade) ----------
   const prof = document.querySelector('[data-profile-social]');

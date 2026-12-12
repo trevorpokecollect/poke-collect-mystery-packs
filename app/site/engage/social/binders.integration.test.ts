@@ -6,7 +6,8 @@ import { SITE_SHOP } from "../../rewards/rewards.server";
 import { setUsername } from "./usernames.server";
 import { answerRequest, block, sendRequest } from "./friends.server";
 import { acceptTrade, proposeTrade } from "./trades.server";
-import { binderAction, myBinders, profileBinders, tradeMatches } from "./binders.server";
+import { binderAction, binderMissionStats, binderSummary, myBinders, profileBinders, tradeMatches } from "./binders.server";
+import { missionsView } from "../missions.server";
 import { collectorProfile, ensureSlug } from "../profiles.server";
 import { wantKeyParts } from "../wants.server";
 
@@ -158,6 +159,9 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     expect(m.matches[0].theyHave[0].id).toBe(zard);
     const t = await proposeTrade(db, b, { friendId: m.matches[0].friendId, give: [mew], get: [zard] }, { env });
     await acceptTrade(db, a, t.id, { env });
+    // Wish Granted: both got a card from their Want List in this trade
+    expect((await binderMissionStats(db, b.id)).wishTrades).toBe(1);
+    expect((await binderMissionStats(db, a.id)).wishTrades).toBe(1); // a wanted the Mew b gave
     // the traded card left a's binder; b no longer matches it (b owns it now)
     expect((await myBinders(db, a.id)).binders.find((x) => x.id === tb.created)!.cards).toHaveLength(0);
     expect((await tradeMatches(db, b.id)).matches).toHaveLength(0);
@@ -169,5 +173,49 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     expect((await tradeMatches(db, c.id)).matches).toHaveLength(1);
     await block(db, c, { username: "AshBinder" });
     expect((await tradeMatches(db, c.id)).matches).toHaveLength(0);
+  });
+
+  it("Add to Binder sheet: summary, add/move by id, new binder, and binder missions", async () => {
+    const ids = [] as string[];
+    for (let i = 0; i < 10; i++) ids.push(await card(a.id, "Bulbasaur", String(100 + i)));
+    const other = await card(b.id, "Squirtle", "7");
+    let sum = await binderSummary(db, a.id, ids.slice(0, 2));
+    expect(sum.binders).toEqual([]);
+    expect(sum.inBinder).toEqual({});
+    // create + add with the lite view (what the sheet does)
+    const lite = (d: typeof db, me: string) => binderSummary(d, me, ids);
+    const made = (await binderAction(db, a.id, { action: "create", title: "Grass Types", forTrade: false }, new Date(), lite)) as { created: string } & typeof sum;
+    expect(made.binders).toHaveLength(1);
+    const r = (await binderAction(db, a.id, { action: "add", id: made.created, copyIds: [...ids.slice(0, 9), other] }, new Date(), lite)) as { added: number; skipped: number } & typeof sum;
+    expect(r.added).toBe(9);
+    expect(r.skipped).toBe(1); // someone else's card never goes in
+    expect(r.binders[0]).toMatchObject({ title: "Grass Types", count: 9, forTrade: false, public: true });
+    expect(Object.keys(r.inBinder)).toHaveLength(9);
+    expect(r.inBinder[other]).toBeUndefined();
+    // moving one card to a new Open To Trades binder
+    const tb = await create(a.id, { title: "Trade Bait", forTrade: true });
+    await binderAction(db, a.id, { action: "add", id: tb.created, copyIds: [ids[0]] });
+    sum = await binderSummary(db, a.id, [ids[0]]);
+    expect(sum.inBinder[ids[0]]).toBe(tb.created);
+    expect(sum.binders.map((x) => x.count)).toEqual([8, 1]);
+    expect(JSON.stringify(sum)).not.toMatch(/bits|price|value/i);
+    // b can't see a's summary through its own call
+    expect((await binderSummary(db, b.id, ids)).inBinder).toEqual({});
+    // missions: 9 cards in binders, one card open for trades
+    await binderAction(db, a.id, { action: "add", id: made.created, copyIds: [ids[9]] });
+    expect(await binderMissionStats(db, a.id)).toEqual({ binderCards: 10, openForTrade: 1, wishTrades: 0 });
+    const v = await missionsView(db, a.id);
+    const st = (id: string) => v.missions.find((m) => m.id === id)?.state;
+    expect(st("binder-9")).toBe("ready");
+    expect(st("binder-54")).toBe("open");
+    expect(st("trade-binder")).toBe("ready");
+    expect(st("wish-trade")).toBe("open");
+    expect(v.missions.find((m) => m.id === "binder-9")).toMatchObject({ sparks: 0 });
+    // a private Open To Trades binder doesn't count for Open For Trades
+    await binderAction(db, a.id, { action: "update", id: tb.created, public: false });
+    expect((await binderMissionStats(db, a.id)).openForTrade).toBe(0);
+    // a card that leaves the vault stops counting
+    await db.siteCopy.update({ where: { id: ids[1] }, data: { status: "FOR_SALE", ownerId: null } });
+    expect((await binderMissionStats(db, a.id)).binderCards).toBe(9);
   });
 });

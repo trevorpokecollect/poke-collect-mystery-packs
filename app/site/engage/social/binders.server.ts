@@ -119,6 +119,49 @@ export async function myBinders(db: Db, me: string) {
   };
 }
 
+/** Small view for the Add to Binder sheet (My Vault, pack results): binder list with counts and covers, and which
+ *  binder each asked-about card is in. No vault list. */
+export async function binderSummary(db: Db, me: string, askIds: unknown = []) {
+  await tidy(db, me);
+  const ids = cleanIds(askIds, 60);
+  const [binders, cust, rows] = await Promise.all([
+    db.siteBinder.findMany({ where: { customerId: me }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { cards: { orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 1 }, _count: { select: { cards: true } } } }),
+    db.siteCustomer.findUniqueOrThrow({ where: { id: me }, select: { profileSlug: true } }),
+    ids.length ? db.siteBinderCard.findMany({ where: { copyId: { in: ids }, binder: { customerId: me } }, select: { copyId: true, binderId: true } }) : Promise.resolve([]),
+  ]);
+  const coverIds = binders.map((b) => b.cards[0]?.copyId).filter((x): x is string => !!x);
+  const covers = new Map((coverIds.length ? await db.siteCopy.findMany({ where: { id: { in: coverIds } }, select: { id: true, image: true } }) : []).map((c) => [c.id, c.image]));
+  return {
+    binders: binders.map((b) => ({ id: b.id, title: b.title, theme: b.theme, forTrade: b.forTrade, public: b.public, count: b._count.cards, cover: (b.cards[0] && covers.get(b.cards[0].copyId)) || null })),
+    inBinder: Object.fromEntries(rows.map((r) => [r.copyId, r.binderId])),
+    profile: "/collector/" + (cust.profileSlug ?? (await ensureSlug(db, me))),
+    limits: { binders: MAX_BINDERS, cards: MAX_CARDS, themes: THEMES },
+  };
+}
+
+// ---------- Missions (Dec 12 2026) ----------
+
+/** Binder numbers for Missions: cards in binders, cards in a public Open To Trades binder, and completed trades that
+ *  brought in a card from your Want List ("Wish Granted"). Only cards still in the vault count. */
+export async function binderMissionStats(db: Db, me: string) {
+  const rows = await db.siteBinderCard.findMany({ where: { binder: { customerId: me } }, select: { copyId: true, binder: { select: { forTrade: true, public: true } } } });
+  const live = rows.length ? new Set((await binderable(db, me, rows.map((r) => r.copyId))).map((c) => c.id)) : new Set<string>();
+  const inBinders = rows.filter((r) => live.has(r.copyId));
+  const openForTrade = inBinders.filter((r) => r.binder.forTrade && r.binder.public).length;
+  const trades = await db.siteTrade.findMany({ where: { status: "completed", OR: [{ fromId: me }, { toId: me }] }, select: { fromId: true, fromCopyIds: true, toCopyIds: true }, take: 500 });
+  let wishTrades = 0;
+  if (trades.length) {
+    const wants = await db.siteWant.findMany({ where: { customerId: me }, select: { cardKey: true } });
+    if (wants.length) {
+      const got = trades.map((t) => (t.fromId === me ? t.toCopyIds : t.fromCopyIds));
+      const copies = (await db.siteCopy.findMany({ where: { id: { in: got.flat() } }, select: COPY_SELECT })) as CopyRow[];
+      const byId = new Map(copies.map((c) => [c.id, c]));
+      for (const ids of got) if (ids.some((id) => { const c = byId.get(id); return !!c && wants.some((w) => wantMatches(w.cardKey, c)); })) wishTrades++;
+    }
+  }
+  return { binderCards: inBinders.length, openForTrade, wishTrades };
+}
+
 async function ownBinder(db: Db | Tx, me: string, id: unknown) {
   if (typeof id !== "string" || id.length > 64) throw new SocialError("bad_id", "Choose a binder.");
   const b = await db.siteBinder.findUnique({ where: { id } });
@@ -127,13 +170,13 @@ async function ownBinder(db: Db | Tx, me: string, id: unknown) {
 }
 
 /** Owner actions: create, update, delete, add, remove, order. Returns the fresh myBinders view. */
-export async function binderAction(db: Db, me: string, body: Record<string, unknown>, now = new Date()) {
+export async function binderAction(db: Db, me: string, body: Record<string, unknown>, now = new Date(), view: (db: Db, me: string) => Promise<object> = myBinders) {
   switch (body.action) {
     case "create": {
       const n = await db.siteBinder.count({ where: { customerId: me } });
       if (n >= MAX_BINDERS) throw new SocialError("too_many", `Up to ${MAX_BINDERS} binders.`);
       const b = await db.siteBinder.create({ data: { customerId: me, title: cleanTitle(body.title), theme: cleanTheme(body.theme), forTrade: body.forTrade === true, public: body.public !== false, sortOrder: n } });
-      return { created: b.id, ...(await myBinders(db, me)) };
+      return { created: b.id, ...(await view(db, me)) };
     }
     case "update": {
       const b = await ownBinder(db, me, body.id);
@@ -147,12 +190,12 @@ export async function binderAction(db: Db, me: string, body: Record<string, unkn
         const ids = (await db.siteBinderCard.findMany({ where: { binderId: b.id }, select: { copyId: true } })).map((r) => r.copyId);
         await notifyWanters(db, me, ids, now).catch(() => {});
       }
-      return myBinders(db, me);
+      return view(db, me);
     }
     case "delete": {
       const b = await ownBinder(db, me, body.id);
       await db.siteBinder.delete({ where: { id: b.id } }); // cards cascade out; the cards themselves stay in the vault
-      return myBinders(db, me);
+      return view(db, me);
     }
     case "add": {
       const b = await ownBinder(db, me, body.id);
@@ -172,12 +215,12 @@ export async function binderAction(db: Db, me: string, body: Record<string, unkn
           await tx.siteBinderCard.upsert({ where: { copyId }, create: { copyId, binderId: b.id, position: pos++ }, update: { binderId: b.id, position: pos++ } });
       });
       if (b.forTrade && b.public) await notifyWanters(db, me, usable, now).catch(() => {});
-      return { added: usable.length, skipped: ids.length - usable.length, ...(await myBinders(db, me)) };
+      return { added: usable.length, skipped: ids.length - usable.length, ...(await view(db, me)) };
     }
     case "remove": {
       const ids = cleanIds(body.copyIds);
       await db.siteBinderCard.deleteMany({ where: { copyId: { in: ids }, binder: { customerId: me } } });
-      return myBinders(db, me);
+      return view(db, me);
     }
     case "order": {
       const b = await ownBinder(db, me, body.id);
@@ -186,11 +229,11 @@ export async function binderAction(db: Db, me: string, body: Record<string, unkn
       const rest = rows.map((r) => r.copyId).filter((id) => !ids.includes(id));
       const order = [...ids.filter((id) => rows.some((r) => r.copyId === id)), ...rest];
       await db.$transaction(order.map((copyId, i) => db.siteBinderCard.updateMany({ where: { copyId, binderId: b.id }, data: { position: i } })));
-      return myBinders(db, me);
+      return view(db, me);
     }
     case "settings": {
       if (typeof body.wantsShared === "boolean") await db.siteCustomer.update({ where: { id: me }, data: { wantsShared: body.wantsShared } });
-      return myBinders(db, me);
+      return view(db, me);
     }
     default:
       throw new SocialError("bad_action", "Unknown action.");

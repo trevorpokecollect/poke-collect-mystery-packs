@@ -242,3 +242,5 @@
 .cbbd-two{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#FF2BD622;color:#ff8ae9;font:800 11px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;vertical-align:middle}
 @media (max-width:760px){.cbbd-kinds{grid-template-columns:1fr}.cbbd-mrow .cbfr-sides{grid-template-columns:1fr}.cbbd-list{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.cbbd>summary::after{transition:none}.cbbd-pages{scroll-behavior:auto}}
+.cbbd-share{display:flex;justify-content:flex-end;margin:8px 0 0}
+#cardbit-store .cbbd-share .cb-ghost{min-height:40px;padding:8px 14px;font-size:14px}

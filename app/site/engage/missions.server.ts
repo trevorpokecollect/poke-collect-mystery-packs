@@ -19,11 +19,13 @@ import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 import { SANTA_HAT } from "./santa-hat.server";
 import { HOLIDAY_TREE } from "./ornaments.server";
+import { binderMissionStats } from "./social/binders.server";
+import { bindersOn } from "./social/flags";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
+  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "binderCards" | "openForTrade" | "wishTrades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -149,6 +151,13 @@ export const MISSIONS: Mission[] = [
     ["trade-1", "First Trade", "Complete a card trade with a friend.", 1, 15, 0],
     ["trades-10", "Trade Master", "Complete 10 card trades.", 10, 50, 0],
   ]),
+  // Binders + Trade Matches (Trevor, Dec 12 2026): XP and a badge only (free and repeatable, so no Sparks).
+  ...tiers("Community", "binders", "binderCards", [
+    ["binder-9", "Binder Starter", "Fill a binder page: put 9 cards in your binders.", 9, 10, 0],
+    ["binder-54", "Binder Curator", "Put 54 cards in your binders (6 full pages).", 54, 25, 0],
+  ]),
+  M("Community", "trade-binder", "Open For Trades", "Put a card in a binder that's Open To Trades and shown on your profile.", "openForTrade", 1, 10, 0, "Open For Trades", { go: { href: "/friends?tab=binders", label: "My Binders" } }),
+  M("Community", "wish-trade", "Wish Granted", "Complete a trade that gets you a card from your Want List.", "wishTrades", 1, 25, 0, "Wish Granted", { go: { href: "/friends?tab=matches", label: "Trade Matches" } }),
   ...tiers("Community", "chat", "chat", [
     ["chat-10", "Chatterbox", "Send 10 messages in chat.", 10, 10, 0],
     ["chat-100", "Town Crier", "Send 100 messages in chat.", 100, 25, 0],
@@ -202,6 +211,7 @@ export const MISSIONS: Mission[] = [
   })),
 ];
 
+const BINDER_MISSIONS = new Set(["binder-9", "binder-54", "trade-binder", "wish-trade"]);
 const SHIPPED = ["IN_TRANSIT", "DELIVERED", "LABEL_PURCHASED"];
 
 async function metrics(db: PrismaClient, customerId: string) {
@@ -240,6 +250,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     db.siteDiscordLink.count({ where: { customerId } }),
     db.siteWhatnotClaim.count({ where: { customerId, status: "APPROVED" } }),
   ]);
+  const binders = bindersOn() ? await binderMissionStats(db, customerId) : { binderCards: 0, openForTrade: 0, wishTrades: 0 };
   const value = (m: Metric): number => {
     if (m === "packs") return ids.length;
     if (m === "packTypes") return PACK_TYPES.filter(([id]) => byPack.has(id)).length;
@@ -267,6 +278,9 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "icon") return profile?.iconId || profile?.iconColor ? 1 : 0;
     if (m === "friends") return friends;
     if (m === "trades") return trades;
+    if (m === "binderCards") return binders.binderCards;
+    if (m === "openForTrade") return binders.openForTrade;
+    if (m === "wishTrades") return binders.wishTrades;
     if (m === "chat") return chat;
     if (m === "reactions") return chatReacts + pullReacts;
     if (m === "discord") return discord;
@@ -287,6 +301,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const now = Date.now();
   const missions = MISSIONS.filter((m) => {
+    if (BINDER_MISSIONS.has(m.id) && !bindersOn() && !claimed.has(m.id)) return false; // SITE_BINDERS=off
     // Limited missions show only during their window, or once finished (claim any time) or claimed.
     if (!m.limited || (now >= m.limited.startUtc && now < m.limited.endUtc) || claimed.has(m.id)) return true;
     return value(m.metric) >= m.goal;

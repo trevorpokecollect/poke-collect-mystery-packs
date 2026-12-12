@@ -974,6 +974,15 @@
         const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn' + (hit ? ' cbd-share-hit' : ''); sh.textContent = hit ? 'Share Your Hit' : 'Share';
         on(sh, 'click', () => options.onShare()); acts.append(sh);
       }
+      // Add to Binder (Dec 12 2026): one button for the whole pull (real packs only); the sheet picks the binder.
+      const bindIds = sample || !window.CardbitBinders || !window.CardbitSiteSession?.signedIn ? [] : cards.filter(c => c.kind !== 'sealed' && c.copyId && !/^sample-/.test(String(c.copyId))).map(c => String(c.copyId));
+      if (bindIds.length) {
+        // A small pill right under the pulls (Trevor: no extra clutter), not another button in the busy action row.
+        const bb = document.createElement('button'); bb.type = 'button'; bb.className = 'cbd-btn cbd-mini cbd-binder'; bb.innerHTML = '<span aria-hidden="true">+</span> Add to Binder';
+        bb.setAttribute('aria-label', bindIds.length === 1 ? 'Add ' + (cards.find(c => String(c.copyId) === bindIds[0])?.name || 'This Card') + ' to a Binder' : 'Add These ' + bindIds.length + ' Cards to a Binder');
+        on(bb, 'click', () => window.CardbitBinders.add({ ids: bindIds.filter(id => { const c = cards.find(x => String(x.copyId) === id); return !sb || !c || sb.offer(c).status !== 'sold'; }), label: bindIds.length === 1 ? (cards.find(c => String(c.copyId) === bindIds[0])?.name || 'This Card') : 'Your ' + bindIds.length + ' Cards' }));
+        const row = document.createElement('div'); row.className = 'cbd-binderrow'; row.append(bb); pulls.after(row);
+      }
       // Watch Again sits top right of the stage where Skip was (Trevor, Dec 11 2026), not in the bottom button row.
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn cbd-mini cbd-replay'; again.textContent = 'Watch Again';
       on(again, 'click', () => { again.remove(); box.remove(); done = false; skipBtn.hidden = false; if (skipAllBtn) skipAllBtn.hidden = false; stageInView(); start(); });
