@@ -160,10 +160,24 @@
   // v3 art (Dec 9 2026): six packs fanned from a pivot inside the box, one per rarity (Common far left .. Mythic), each with its
   // rarity glow. Draw order back to front by slot (0 = far left); FX_PIVOT = the fan's pivot as % of the 842x1520 frame
   // (scripts/site/box3d/product-compose-fan.py meta.json). --s = slot offset from the fan's middle.
-  const FX_N = 6, FX_PACKS = [0, 5, 1, 4, 2, 3], FX_PIVOT = '49.87% 62.16%';
+  // Slot 3 (front, drawn last) is the Mythic: no file; the box's current Mythic pack is drawn there live (see mythicLayer).
+  const FX_N = 6, FX_PACKS = [0, 5, 1, 4, 2], FX_MYTHIC_SLOT = 3, FX_PIVOT = '49.87% 62.16%';
+  // The box picture: the files (pack-booster-box*.webp, cardbit-latch-pack-booster-box.webp) or the copy with the Mythic drawn in.
+  // The full-size file's versioned URL from a box picture's srcset (842w), so a new file is never read from an old cache.
+  const boxFullUrl = () => {
+    for (const img of document.querySelectorAll('img')) {
+      if (!isBoxArt(img)) continue;
+      const set = img.dataset.cbBoxSrcset || img.getAttribute('srcset') || '';
+      const big = set.split(',').map(x => x.trim().split(/\s+/)).find(([u, w]) => u && /^842w$/.test(w || ''));
+      if (big) return big[0];
+    }
+    return '/site/assets/cardbit-latch-pack-booster-box.webp';
+  };
+  const isBoxArt = img => img.dataset.cbBoxOrig != null || /(pack-|latch-pack-)booster-box(-side)?\.webp/.test(img.currentSrc || img.src);
+  let mythicNow = null; // { src, layer, full } blob URLs for the current Mythic, or null
   const fxDone = new WeakSet();
   let fxFiles = null;
-  const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', ...FX_PACKS.map((_, i) => i)].map(n => new Promise((ok, no) => {
+  const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', 0, 1, 2, 4, 5].map(n => new Promise((ok, no) => {
     const im = new Image(); im.onload = () => ok(im.src); im.onerror = no; im.src = FX_DIR + (n === 'box' ? 'box' : 'pack-' + n) + '-' + FX_V + '.webp';
   }))));
   // Shelf tile (.cb-shelf-wrapper) and the pack page picture (.cb-pack-portrait inside .cb-detail-stage; Trevor, Dec 9 2026:
@@ -171,13 +185,15 @@
   const fxHost = img => img.closest('.cb-shelf-wrapper') || (img.classList.contains('cb-pack-portrait') && img.closest('.cb-detail-stage'));
   function boxFx(img) {
     const host = fxHost(img);
-    if (!host || fxDone.has(host) || !/booster-box(-side)?\.webp/.test(img.currentSrc || img.src)) return;
+    if (!host || fxDone.has(host) || !isBoxArt(img)) return;
     fxDone.add(host);
-    fxLoad().then(([boxSrc, ...packs]) => {
+    fxLoad().then(([boxSrc, ...files]) => {
+      const packs = { 0: files[0], 1: files[1], 2: files[2], 4: files[3], 5: files[4] };
       const fx = document.createElement('span');
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
       fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' +
-        FX_PACKS.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - (FX_N - 1) / 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('');
+        FX_PACKS.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - (FX_N - 1) / 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('') +
+        '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + (mythicNow ? ';background-image:url(' + mythicNow.layer + ')' : ';display:none') + '"></b>';
       const fit = () => { // the picture's full 842x1520 frame as drawn (contain, or cover when the box picture is cropped to fill)
         const r = img.getBoundingClientRect(), h0 = host.getBoundingClientRect(), W = img.offsetWidth, H = img.offsetHeight;
         if (!W || !H) return;
@@ -214,6 +230,120 @@
     ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within) .cb-shelf-wrapper .cb-boxfx-pack{transform:translateY(-4%) rotate(calc(var(--s) * 3deg))}' +
     '@media (prefers-reduced-motion:reduce){.cb-boxfx>b{transition:none}' + on + ' .cb-boxfx-pack{transform:none}}';
   (document.head || document.documentElement).append(fxCss);
+
+
+  // Current Mythic on the Booster Mystery Box picture (Trevor, Dec 12 2026: "swap the current mythic into the product image,
+  // and have that done whenever the mythic changes"). The box picture files show the box and its five lower-tier packs with
+  // the front Mythic slot empty; the Mythic pack in the box's pool right now (store state, tier Mythic) is trimmed from its
+  // product picture and drawn into that slot the way scripts/site/box3d/product-compose-fan.py drew Generations: tilted
+  // 6.5 degrees, neon pink rarity glow and rim, soft shadow. Every box picture (shelf tile, featured banner, pack page) and
+  // the hover fan use it, and it's redrawn when a new Mythic is pooled. No Mythic in the pool = the slot stays empty.
+  // Slot geometry in the 842x1520 picture frame, measured from the v3 Generations layer (pack-3-v3.webp, 600 px wide).
+  const MY = { cx: 466.35, cy: 535.0, h: 326.6, rot: 6.5, k: 0.3313 }; // k = compose scale (1 compose px = k frame px)
+  const MY_PINK = '#ff2bd6', MY_RIM = '#ff67ff';
+  // Blur by shrinking and growing in halves (canvas filter blur isn't in every Safari; Safari shadowBlur made hard rectangles).
+  function softened(src, sigma) {
+    let c = src, steps = Math.max(1, Math.round(Math.log2(Math.max(2, sigma * 1.2))));
+    const shrink = [];
+    for (let i = 0; i < steps; i++) {
+      const n = document.createElement('canvas'); n.width = Math.max(1, Math.round(c.width / 2)); n.height = Math.max(1, Math.round(c.height / 2));
+      const g = n.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height);
+      shrink.push(c); c = n;
+    }
+    for (let i = shrink.length - 1; i >= 0; i--) {
+      const n = document.createElement('canvas'); n.width = shrink[i].width; n.height = shrink[i].height;
+      const g = n.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height);
+      c = n;
+    }
+    return c;
+  }
+  // A colored copy of the pack's silhouette, `grow` px bigger on every side, on a canvas with `pad` px around it.
+  function silhouette(pk, w, h, pad, color, grow = 0) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(w + pad * 2); c.height = Math.ceil(h + pad * 2);
+    const g = c.getContext('2d');
+    g.drawImage(pk, pad - grow, pad - grow, w + grow * 2, h + grow * 2);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  // The Mythic layer: an 842x1520 transparent canvas with only the tilted, glowing Mythic pack in its slot.
+  function mythicLayer(pk) {
+    const h = MY.h, w = h * pk.width / pk.height, k = MY.k, pad = Math.ceil(70 * k * 3);
+    const tile = document.createElement('canvas'); tile.width = Math.ceil(w + pad * 2); tile.height = Math.ceil(h + pad * 2);
+    const t = tile.getContext('2d');
+    // rarity glow: a wide soft halo and a tighter bright one (compose: blur 55 and 18 at 75% / 90%, boosted 1.4x)
+    for (const [sigma, op] of [[55 * k, 1], [18 * k, 1]]) {
+      const halo = softened(silhouette(pk, w, h, pad, MY_PINK, 4 * k), sigma);
+      t.globalAlpha = op; t.drawImage(halo, 0, 0, tile.width, tile.height);
+      t.drawImage(halo, 0, 0, tile.width, tile.height);
+    }
+    t.globalAlpha = 1;
+    t.drawImage(silhouette(pk, w, h, pad, MY_RIM, 3 * k), 0, 0); // lighter pink rim
+    t.imageSmoothingQuality = 'high'; t.drawImage(pk, pad, pad, w, h);
+    const out = document.createElement('canvas'); out.width = 842; out.height = 1520;
+    const o = out.getContext('2d'), a = MY.rot * Math.PI / 180;
+    // soft drop shadow (compose: 45% black, offset 16,26, blur 20)
+    const sh = softened(silhouette(pk, w, h, pad, 'rgba(0,0,0,.45)'), 20 * k);
+    o.save(); o.translate(MY.cx + 16 * k, MY.cy + 26 * k); o.rotate(a); o.drawImage(sh, -tile.width / 2, -tile.height / 2, tile.width, tile.height); o.restore();
+    o.save(); o.translate(MY.cx, MY.cy); o.rotate(a); o.drawImage(tile, -tile.width / 2, -tile.height / 2); o.restore();
+    return out;
+  }
+  const loadPlain = url => new Promise(res => { const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+  const blobOf = c => new Promise(res => c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .92));
+  const mythicCache = new Map(); // product picture -> Promise<{ src, layer, full } | null>
+  function mythicArt(src) {
+    if (!mythicCache.has(src)) mythicCache.set(src, (async () => {
+      try {
+        const [packUrl, base] = await Promise.all([framedUrl(src, 'trim'), loadPlain(boxFullUrl())]);
+        const pk = packUrl && await loadPlain(packUrl);
+        if (!pk || !base) return null;
+        const layer = mythicLayer(pk);
+        const full = document.createElement('canvas'); full.width = 842; full.height = 1520;
+        const f = full.getContext('2d'); f.drawImage(base, 0, 0, 842, 1520); f.drawImage(layer, 0, 0);
+        const [layerUrl, fullUrl] = await Promise.all([blobOf(layer), blobOf(full)]);
+        return layerUrl && fullUrl ? { src, layer: layerUrl, full: fullUrl } : null;
+      } catch { return null; }
+    })());
+    return mythicCache.get(src);
+  }
+  // The Booster Mystery Box's Mythic right now, from the storefront's state (the same pool the pack page lists).
+  function currentMythic() {
+    let st = null;
+    try { st = window.CardbitStoreContext?.state?.() || null; } catch { /* storefront not mounted */ }
+    if (!st || !Array.isArray(st.packs)) return undefined; // unknown yet
+    const pack = st.packs.find(p => p.id === 'booster-box') || st.packs.find(p => p.boosterOnly && p.style === 'box');
+    if (!pack) return undefined;
+    const c = (pack.cards || []).find(x => x.tier === 'Mythic' && x.image);
+    return c ? c.image : null;
+  }
+  function paintMythic() {
+    const fx = document.querySelectorAll('.cb-boxfx-mythic');
+    fx.forEach(b => { if (mythicNow) { b.style.backgroundImage = 'url(' + mythicNow.layer + ')'; b.style.display = ''; } else b.style.display = 'none'; });
+    document.querySelectorAll('img').forEach(img => {
+      if (!isBoxArt(img)) return;
+      if (!img.dataset.cbBoxOrig) img.dataset.cbBoxOrig = img.getAttribute('src') || '';
+      const want = mythicNow ? mythicNow.full : img.dataset.cbBoxOrig;
+      if (img.getAttribute('src') === want) return;
+      if (mythicNow) { img.dataset.cbBoxSrcset = img.dataset.cbBoxSrcset ?? (img.getAttribute('srcset') || ''); img.removeAttribute('srcset'); }
+      else if (img.dataset.cbBoxSrcset) img.setAttribute('srcset', img.dataset.cbBoxSrcset);
+      img.src = want;
+    });
+  }
+  let mythicWant = null, mythicTimer = 0;
+  async function syncMythic() {
+    const src = currentMythic();
+    if (src === undefined) return; // no storefront state on this page (yet)
+    if (src === mythicWant && (!src || mythicNow?.src === src)) { paintMythic(); return; }
+    mythicWant = src;
+    const art = src ? await mythicArt(src) : null;
+    if (mythicWant !== src) return; // a newer Mythic arrived meanwhile
+    mythicNow = art;
+    paintMythic();
+  }
+  const queueMythic = () => { clearTimeout(mythicTimer); mythicTimer = setTimeout(syncMythic, 60); };
+  window.addEventListener('cardbit:storefront-rendered', queueMythic);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.tagName === 'IMG' ? isBoxArt(n) : n.querySelector?.('img[src*="booster-box"]'))) return queueMythic(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  queueMythic();
 
   window.CardbitSealed = Object.freeze({ frame, isTall });
 })();
