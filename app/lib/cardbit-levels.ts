@@ -129,24 +129,24 @@ export const ICONS: Icon[] = [
   // Round 3 (Trevor, Dec 11 2026: "another round of bitbots", 12 missions + 3 Pack Pass; harder missions per Trevor 11:27 PM CT).
   // Art made in ChatGPT (scripts/site/emotes/bitbot-sheet-slice.py, raster-bitbots.py). Mission BitBots are kept for good
   // once the mission is claimed; Pack Pass BitBots only while that plan (or higher) is active.
-  { id: "ripcord", name: "Ripcord", minLevel: 1, mission: "packs-50", how: "Open 50 Paid Packs" },
-  { id: "stackbot", name: "Stackbot", minLevel: 1, mission: "packs-250", how: "Open 250 Paid Packs" },
-  { id: "overclock", name: "Overclock", minLevel: 1, mission: "packs-1000", how: "Open 1,000 Paid Packs" },
-  { id: "glimmo", name: "Glimmo", minLevel: 1, mission: "epic-10", how: "Pull 10 Epic Cards" },
-  { id: "crownbit", name: "Crownbit", minLevel: 1, mission: "legendary-5", how: "Pull 5 Legendary Cards" },
-  { id: "retrobit", name: "Retrobit", minLevel: 1, mission: "vintage-10", how: "Pull 10 Vintage Cards" },
-  { id: "parcelbot", name: "Parcelbot", minLevel: 1, mission: "ship-5", how: "Get 5 Shipments" },
-  { id: "flipbit", name: "Flipbit", minLevel: 1, mission: "sellback-250", how: "Sell Back 250 Cards" },
-  { id: "tickbit", name: "Tickbit", minLevel: 1, mission: "streak-60", how: "Reach a 60-Day Streak" },
-  { id: "scoutlens", name: "Scoutlens", minLevel: 1, mission: "dex-250", how: "Register 250 Pokémon" },
-  { id: "swapbot", name: "Swapbot", minLevel: 1, mission: "singles-10", how: "Buy 10 Card Shop Singles" },
-  { id: "beaconbit", name: "Beaconbit", minLevel: 1, mission: "referral-5", how: "Invite 5 Friends" },
-  { id: "pulsebit", name: "Pulsebit", minLevel: 1, pass: "plus", how: "Pack Pass Plus and Up" },
-  { id: "circuitron", name: "Circuitron", minLevel: 1, pass: "pro", how: "Pack Pass Pro and Up" },
-  { id: "novabyte", name: "Novabyte", minLevel: 1, pass: "ultimate", how: "Pack Pass Ultimate" },
+  { id: "ripsnap", name: "Ripsnap", minLevel: 1, mission: "packs-50", how: "Open 50 Paid Packs" },
+  { id: "hoardrix", name: "Hoardrix", minLevel: 1, mission: "packs-250", how: "Open 250 Paid Packs" },
+  { id: "blitzrip", name: "Blitzrip", minLevel: 1, mission: "packs-1000", how: "Open 1,000 Paid Packs" },
+  { id: "prismote", name: "Prismote", minLevel: 1, mission: "epic-10", how: "Pull 10 Epic Cards" },
+  { id: "regalith", name: "Regalith", minLevel: 1, mission: "legendary-5", how: "Pull 5 Legendary Cards" },
+  { id: "rewindle", name: "Rewindle", minLevel: 1, mission: "vintage-10", how: "Pull 10 Vintage Cards" },
+  { id: "boxtrot", name: "Boxtrot", minLevel: 1, mission: "ship-5", how: "Get 5 Shipments" },
+  { id: "coinjure", name: "Coinjure", minLevel: 1, mission: "sellback-250", how: "Sell Back 250 Cards" },
+  { id: "chronobble", name: "Chronobble", minLevel: 1, mission: "streak-60", how: "Reach a 60-Day Streak" },
+  { id: "dexplorer", name: "Dexplorer", minLevel: 1, mission: "dex-250", how: "Register 250 Pokémon" },
+  { id: "haggleby", name: "Haggleby", minLevel: 1, mission: "singles-10", how: "Buy 10 Card Shop Singles" },
+  { id: "beckonaut", name: "Beckonaut", minLevel: 1, mission: "referral-5", how: "Invite 5 Friends" },
+  { id: "pulsaroo", name: "Pulsaroo", minLevel: 1, pass: "plus", how: "Pack Pass Plus and Up" },
+  { id: "voltara", name: "Voltara", minLevel: 1, pass: "pro", how: "Pack Pass Pro and Up" },
+  { id: "supernoxx", name: "Supernoxx", minLevel: 1, pass: "ultimate", how: "Pack Pass Ultimate" },
 ];
-/** Still icon file per BitBot: the Latches and the ChatGPT-made round 3 are WebP renders, the rest are SVG. */
-export const iconFile = (id: string) => `cardbit-icon-${id}${id.startsWith("latch") || ICONS.some((i) => i.id === id && (i.mission || i.pass) && i.id !== "baublebit") ? ".webp" : ".svg"}`;
+/** Still icon file per BitBot: the Latches are WebP renders, the rest are SVG. */
+export const iconFile = (id: string) => `cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`;
 /** BitBot idle animations (Dec 4 2026): every BitBot has three; "still" turns motion off. null = the default (Aura). */
 export const IDLE_STYLES = [
   { id: "aura", name: "Aura" },

@@ -158,9 +158,223 @@ const BOTS = {
       `<rect x="104" y="133" width="20" height="16" rx="8" fill="#fff"/><rect x="140" y="133" width="20" height="16" rx="8" fill="#fff"/>` +
       `<path d="M122.0,160 Q132,168 142.0,160" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
+  // ---- Round 3 (Dec 12 2026): mission BitBots + Pack Pass BitBots. Each has its own silhouette. ----
+  // Card: a booster pack with its torn-off top floating above and a card peeking out.
+  ripsnap: (id) => {
+    const rim = "#3DE6B0";
+    return head(id, rim, "#123F38", "#0c1614") +
+      feet(rim) + hands(rim) +
+      `<g transform="rotate(-10 116 96)"><rect x="104" y="74" width="30" height="40" rx="3" fill="${WHITE}"/><rect x="108" y="78" width="22" height="16" rx="2" fill="${rim}" opacity=".7"/></g>` +
+      screen(id, rim, "M84,110 L96,100 L108,110 L120,100 L132,110 L144,100 L156,110 L168,100 L180,108 V200 H84 Z") +
+      `<g transform="rotate(-14 150 62)" filter="url(#glow-${id})"><path d="M108,52 H180 V64 L170,72 L158,64 L146,72 L134,64 L122,72 L110,64 L108,66 Z" fill="${rim}"/><circle cx="174" cy="58" r="3" fill="#fff"/></g>` +
+      `<rect x="84" y="184" width="96" height="10" fill="${rim}" opacity=".35"/><g stroke="${rim}" stroke-width="2" opacity=".7"><path d="M92,184 V194"/><path d="M104,184 V194"/><path d="M116,184 V194"/><path d="M128,184 V194"/><path d="M140,184 V194"/><path d="M152,184 V194"/><path d="M164,184 V194"/><path d="M176,184 V194"/></g>` +
+      `<g fill="#fff" opacity=".9"><path d="M64,70 l3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 7,-3 Z"/><path d="M200,92 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z"/></g>` +
+      `<rect x="104" y="132" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="132" width="20" height="16" rx="4" fill="#fff"/>` +
+      `<path d="M118.0,158 H146 Q146,172 132,172 Q118,172 118,158 Z" fill="#fff"/>` + tail;
+  },
+  // Card: an overstuffed treasure chest, cards fanned out of the lid and a gold lock.
+  hoardrix: (id) => {
+    const rim = "#3D7BFF";
+    const card = (x, r, c) => `<g transform="rotate(${r} ${x + 13} 110)"><rect x="${x}" y="62" width="26" height="36" rx="3" fill="${WHITE}"/><rect x="${x + 4}" y="66" width="18" height="14" rx="2" fill="${c}"/></g>`;
+    return head(id, rim, "#15265C", "#0b1020") +
+      feet(rim) + hands(rim, 72, 192, 172) +
+      card(92, -24, "#FF6FB5") + card(119, -4, "#FFD23D") + card(146, 18, "#3DE6B0") +
+      `<path d="M80,118 Q80,90 132,90 Q184,90 184,118 Z" fill="#1d2433" stroke="${rim}" stroke-width="7" stroke-linejoin="round" filter="url(#glow-${id})"/>` +
+      `<g stroke="${rim}" stroke-width="3" opacity=".55"><path d="M104,94 V116"/><path d="M160,94 V116"/></g>` +
+      screen(id, rim, "M84,120 H180 V192 Q180,200 172,200 H92 Q84,200 84,192 Z") +
+      `<g stroke="${rim}" stroke-width="3" opacity=".4"><path d="M104,124 V196"/><path d="M160,124 V196"/></g>` +
+      `<g filter="url(#glow-${id})"><rect x="122" y="112" width="20" height="18" rx="4" fill="#FFD23D"/></g><circle cx="132" cy="119" r="3" fill="#3F3510"/><rect x="131" y="120" width="2" height="6" fill="#3F3510"/>` +
+      `<g fill="#FFD23D" filter="url(#glow-${id})"><circle cx="70" cy="206" r="6"/><circle cx="196" cy="208" r="5"/></g>` +
+      `<circle cx="114" cy="148" r="9" fill="#fff"/><circle cx="150" cy="148" r="9" fill="#fff"/>` +
+      `<path d="M120.0,170 Q132,178 144.0,170" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Fire: a rocket capsule with fins, exhaust flames and speed lines. A thousand rips at full throttle.
+  blitzrip: (id) => {
+    const rim = "#FF8A2B";
+    return head(id, rim, "#4A2410", "#160c08") +
+      `<g stroke="${rim}" stroke-width="4" stroke-linecap="round" opacity=".5"><path d="M30,100 H62"/><path d="M22,122 H58"/><path d="M36,144 H60"/></g>` +
+      `<path d="M118,198 Q132,236 146,198 Z" fill="#FFC15C" filter="url(#glow-${id})"/><path d="M125,198 Q132,220 139,198 Z" fill="#fff"/>` +
+      feet(rim, 98, 150) +
+      `<g fill="${rim}" filter="url(#glow-${id})"><path d="M88,150 L62,196 L90,186 Z"/><path d="M176,150 L202,196 L174,186 Z"/></g>` +
+      screen(id, rim, "M132,58 C162,74 180,102 180,140 V190 Q180,200 170,200 H94 Q84,200 84,190 V140 C84,102 102,74 132,58 Z") +
+      hands(rim, 72, 192, 160) +
+      `<circle cx="132" cy="84" r="7" fill="#FFC15C" filter="url(#glow-${id})"/><circle cx="132" cy="84" r="3" fill="#fff"/>` +
+      `<path d="M92,108 Q132,96 172,108" stroke="${rim}" stroke-width="3" fill="none" opacity=".6"/>` +
+      `<g fill="${rim}" opacity=".55"><rect x="100" y="180" width="64" height="4" rx="2"/></g>` +
+      `<polygon points="104.0,128.0 124.0,134.0 124.0,146.0 106.0,146.0" fill="#fff"/><polygon points="140.0,134.0 160.0,128.0 158.0,146.0 140.0,146.0" fill="#fff"/>` +
+      `<path d="M118.0,160 Q132,172 146.0,160" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Holo: a cut gem with crown facets and holo sparkles.
+  prismote: (id) => {
+    const rim = "#B45CFF";
+    const sp = (x, y, s, c) => `<path d="M${x},${y - s} Q${x},${y} ${x + s},${y} Q${x},${y} ${x},${y + s} Q${x},${y} ${x - s},${y} Q${x},${y} ${x},${y - s} Z" fill="${c}"/>`;
+    return head(id, rim, "#33175A", "#110a1c") +
+      feet(rim, 106, 142) + hands(rim, 70, 194, 166) +
+      screen(id, rim, "M106,82 H158 L188,114 L170,184 L148,200 H116 L94,184 L76,114 Z") +
+      `<g stroke="${rim}" stroke-width="3" fill="none" opacity=".6" stroke-linejoin="round"><path d="M78,114 H186"/><path d="M106,84 L118,114 L132,84 L146,114 L158,84"/><path d="M98,186 L116,176 H148 L166,186"/></g>` +
+      `<g fill="#FF6FD8" opacity=".35"><path d="M118,114 L132,86 L146,114 Z"/></g>` +
+      `<g filter="url(#glow-${id})">${sp(64, 70, 10, "#7DF3EA")}${sp(204, 84, 8, "#FF6FD8")}${sp(196, 186, 6, "#fff")}${sp(54, 160, 6, "#FF6FD8")}</g>` +
+      `<ellipse cx="114" cy="144" rx="9" ry="12" fill="#fff"/><ellipse cx="150" cy="144" rx="9" ry="12" fill="#fff"/>` +
+      `<path d="M124.0,168 Q132,175 140.0,168" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Gold: a royal crest shield with a crown and a red cape.
+  regalith: (id) => {
+    const rim = "#FFD23D";
+    return head(id, rim, "#3F3510", "#14110a") +
+      `<path d="M86,104 L58,212 H206 L178,104 Z" fill="#B3263A"/><path d="M86,104 L74,212" stroke="#7a1626" stroke-width="3"/><path d="M178,104 L190,212" stroke="#7a1626" stroke-width="3"/>` +
+      feet(rim, 104, 144) + hands(rim, 72, 192, 166) +
+      screen(id, rim, "M84,98 H180 V148 C180,178 160,194 132,206 C104,194 84,178 84,148 Z") +
+      `<g filter="url(#glow-${id})"><path d="M100,98 L98,64 L116,80 L132,56 L148,80 L166,64 L164,98 Z" fill="${rim}"/></g>` +
+      `<circle cx="132" cy="80" r="5" fill="#FF5A5A"/><circle cx="112" cy="88" r="3.5" fill="#3DE6B0"/><circle cx="152" cy="88" r="3.5" fill="#3DE6B0"/>` +
+      `<path d="M114,178 L132,190 L150,178" stroke="${rim}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>` +
+      `<rect x="104" y="130" width="22" height="13" rx="3" fill="#fff"/><rect x="138" y="130" width="22" height="13" rx="3" fill="#fff"/>` +
+      `<path d="M120.0,158 Q134,166 146.0,156" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Vintage: a cassette tape with a rewind label, tape window and spinning reels.
+  rewindle: (id) => {
+    const rim = "#F2B66B";
+    return head(id, rim, "#3D2A14", "#140e08") +
+      feet(rim) + hands(rim, 62, 202, 168) +
+      screen(id, rim, "M78,100 H186 Q194,100 194,108 V192 Q194,200 186,200 H78 Q70,200 70,192 V108 Q70,100 78,100 Z") +
+      `<rect x="84" y="108" width="96" height="14" rx="3" fill="${rim}" opacity=".9"/><g fill="#3D2A14"><path d="M126,110 L116,115 L126,120 Z"/><path d="M136,110 L126,115 L136,120 Z"/></g>` +
+      `<path d="M98,200 L106,180 H158 L166,200" stroke="${rim}" stroke-width="3" fill="none" opacity=".7"/>` +
+      `<g stroke="${rim}" stroke-width="3" fill="none" filter="url(#glow-${id})"><circle r="6" cx="118" cy="190"/><circle r="6" cx="146" cy="190"/></g>` +
+      `<g fill="${rim}" opacity=".6"><circle cx="80" cy="112" r="2.5"/><circle cx="184" cy="112" r="2.5"/><circle cx="80" cy="188" r="2.5"/><circle cx="184" cy="188" r="2.5"/></g>` +
+      `<g filter="url(#glow-${id})" fill="#FFE0B0"><rect x="196" y="62" width="4" height="20"/><ellipse cx="193" cy="82" rx="6" ry="4.5"/><rect x="60" y="74" width="4" height="16"/><ellipse cx="57" cy="90" rx="5" ry="4"/></g>` +
+      `<rect x="104" y="136" width="20" height="16" rx="8" fill="#fff"/><rect x="140" y="136" width="20" height="16" rx="8" fill="#fff"/>` +
+      `<path d="M122.0,164 Q132,172 142.0,164" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Earth / shipping: an open shipping box with flaps up, packing tape and a mailing label.
+  boxtrot: (id) => {
+    const rim = "#D9A66B";
+    return head(id, rim, "#3A2A18", "#120e09") +
+      feet(rim) + hands(rim) +
+      `<g stroke="${rim}" stroke-width="6" stroke-linejoin="round" fill="#2a241e"><path d="M84,104 L56,80 L94,74 L118,104 Z"/><path d="M180,104 L208,80 L170,74 L146,104 Z"/></g>` +
+      screen(id, rim, "M84,102 H180 V200 H84 Z") +
+      `<rect x="84" y="102" width="96" height="10" fill="#C08C55" opacity=".85"/>` +
+      `<rect x="148" y="174" width="24" height="18" rx="2" fill="${WHITE}"/><g stroke="#3A2A18" stroke-width="2"><path d="M152,180 H166"/><path d="M152,186 H162"/></g>` +
+      `<g stroke="${rim}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"><path d="M96,190 V176 M91,181 L96,176 L101,181"/><path d="M108,190 V176 M103,181 L108,176 L113,181"/></g>` +
+      `<g stroke="#7CFF8A" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"><path d="M70,214 Q78,206 86,214"/><path d="M178,216 Q186,208 194,216"/></g>` +
+      `<rect x="104" y="132" width="20" height="16" rx="3" fill="#fff"/><rect x="140" y="132" width="20" height="16" rx="3" fill="#fff"/>` +
+      `<path d="M120.0,158 Q132,168 144.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Gold: a ridged coin in a magician's top hat, waving a star wand.
+  coinjure: (id) => {
+    const rim = "#FFE03D";
+    return head(id, rim, "#3D3412", "#141209") +
+      feet(rim) + hands(rim, 72, 192, 172) +
+      screen(id, rim, gearPath(132, 146, 58, 54, 30)) +
+      `<circle cx="132" cy="146" r="44" fill="none" stroke="${rim}" stroke-width="3" opacity=".45"/>` +
+      `<rect x="106" y="50" width="52" height="40" rx="3" fill="#1e2028" stroke="${rim}" stroke-width="3"/><rect x="106" y="76" width="52" height="9" fill="#B45CFF"/><rect x="94" y="88" width="76" height="9" rx="4.5" fill="#1e2028" stroke="${rim}" stroke-width="3"/>` +
+      `<path d="M196,164 L214,128" stroke="${WHITE}" stroke-width="5" stroke-linecap="round"/>` +
+      `<g filter="url(#glow-${id})" fill="${rim}"><path d="M216,108 l5,10 11,2 -8,8 2,11 -10,-5 -10,5 2,-11 -8,-8 11,-2 Z"/></g>` +
+      `<g fill="#fff" opacity=".85"><rect x="200" y="96" width="4" height="4"/><rect x="232" y="132" width="4" height="4"/><rect x="190" y="118" width="3" height="3"/></g>` +
+      `<circle cx="114" cy="142" r="8" fill="#fff"/><circle cx="150" cy="142" r="8" fill="#fff"/>` +
+      `<path d="M120.0,164 Q132,174 144.0,164" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Electric / time: an hourglass. Face in the top bulb, glowing sand piling up in the bottom.
+  chronobble: (id) => {
+    const rim = "#4CD8FF";
+    return head(id, rim, "#123A4C", "#0a1218") +
+      feet(rim, 102, 146, 206) + hands(rim, 74, 190, 132) +
+      `<g fill="${WHITE}"><rect x="84" y="80" width="6" height="124"/><rect x="174" y="80" width="6" height="124"/></g>` +
+      screen(id, rim, "M94,84 H170 C170,124 144,134 144,146 C144,158 170,168 170,202 H94 C94,168 120,158 120,146 C120,134 94,124 94,84 Z") +
+      `<path d="M102,198 Q132,166 162,198 Z" fill="#FFD23D" opacity=".9"/><path d="M132,146 V184" stroke="#FFD23D" stroke-width="3" stroke-dasharray="4 4"/>` +
+      `<g filter="url(#glow-${id})" fill="${rim}"><rect x="76" y="72" width="112" height="12" rx="4"/><rect x="76" y="200" width="112" height="10" rx="4"/></g>` +
+      `<g filter="url(#glow-${id})"><path d="M204,52 L194,72 H204 L198,90 L214,66 H204 L210,52 Z" fill="#FFE14D"/></g>` +
+      `<rect x="108" y="98" width="16" height="16" rx="8" fill="#fff"/><rect x="140" y="98" width="16" height="16" rx="8" fill="#fff"/>` +
+      `<path d="M124.0,122 Q132,128 140.0,122" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Grass / explorer: binoculars for a body, a pith helmet with a leaf badge.
+  dexplorer: (id) => {
+    const rim = "#6BE03D";
+    return head(id, rim, "#1C3D12", "#0b140a") +
+      feet(rim, 100, 148, 190) + hands(rim, 66, 198, 180) +
+      screen(id, rim, "M132,114 C140,106 150,104 160,104 C186,104 198,124 198,146 C198,168 186,188 160,188 C150,188 140,184 132,178 C124,184 114,188 104,188 C78,188 66,168 66,146 C66,124 78,104 104,104 C114,104 124,106 132,114 Z") +
+      `<g fill="none" stroke="${rim}" stroke-width="3" opacity=".55"><circle r="24" cx="104" cy="146"/><circle r="24" cx="160" cy="146"/></g>` +
+      `<path d="M96,108 Q98,68 132,66 Q166,68 168,108 Z" fill="#C9B27A"/><ellipse cx="132" cy="108" rx="52" ry="8" fill="#A8905A"/><rect x="98" y="94" width="68" height="7" fill="#7a6438"/>` +
+      `<g filter="url(#glow-${id})"><path d="M132,72 C144,74 146,86 134,90 C126,86 124,78 132,72 Z" fill="${rim}"/></g>` +
+      `<circle cx="104" cy="146" r="11" fill="#fff"/><circle cx="160" cy="146" r="11" fill="#fff"/>` +
+      `<path d="M124.0,174 Q132,180 140.0,174" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Wind / shop: a shopping bag with a handle, a swinging price tag and a gust of air.
+  haggleby: (id) => {
+    const rim = "#FF6BC8";
+    return head(id, rim, "#4a1a3c", "#150b14") +
+      feet(rim) + hands(rim, 70, 194, 172) +
+      `<path d="M108,108 C108,64 156,64 156,108" stroke="${WHITE}" stroke-width="7" fill="none" stroke-linecap="round"/>` +
+      screen(id, rim, "M90,104 H174 L186,200 H78 Z") +
+      `<path d="M88,120 H176" stroke="${rim}" stroke-width="3" opacity=".45"/>` +
+      `<path d="M172,110 L194,124" stroke="${WHITE}" stroke-width="2.5"/><g transform="rotate(24 204 132)" filter="url(#glow-${id})"><path d="M192,124 H218 V142 H192 L184,133 Z" fill="${rim}"/><circle cx="191" cy="133" r="2.5" fill="#150b14"/></g>` +
+      `<g stroke="#3DE6E0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"><path d="M34,92 H64 Q74,92 72,82"/><path d="M40,112 H70"/></g>` +
+      `<path d="M104,142 Q114,130 124,142" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M140,142 Q150,130 160,142" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>` +
+      `<path d="M120.0,158 H144 Q144,172 132,172 Q120,172 120,158 Z" fill="#fff"/>` + tail;
+  },
+  // Sound / invite: a little astronaut helmet with an antenna that sends out a beacon signal.
+  beckonaut: (id) => {
+    const rim = "#FF5A5A";
+    return head(id, rim, "#4A1616", "#170a0a") +
+      `<g fill="#2a2e36" stroke="${rim}" stroke-width="4"><rect x="70" y="116" width="18" height="54" rx="8"/><rect x="176" y="116" width="18" height="54" rx="8"/></g>` +
+      feet(rim, 102, 146, 202) + hands(rim, 70, 194, 182) +
+      `<path d="M132,90 V60" stroke="${WHITE}" stroke-width="5"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="132" cy="54" r="8" fill="${rim}"/></g>` +
+      `<g stroke="${rim}" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"><path d="M114,42 Q108,54 114,66"/><path d="M150,42 Q156,54 150,66"/><path d="M102,34 Q92,54 102,74" opacity=".6"/><path d="M162,34 Q172,54 162,74" opacity=".6"/></g>` +
+      `<circle cx="132" cy="146" r="58" fill="url(#face-${id})" stroke="${rim}" stroke-width="7" filter="url(#glow-${id})"/>` +
+      `<path d="M94,118 Q104,100 124,96" stroke="#fff" stroke-width="5" fill="none" opacity=".35" stroke-linecap="round"/>` +
+      `<rect x="98" y="192" width="68" height="12" rx="6" fill="${WHITE}"/><rect x="98" y="198" width="68" height="4" fill="${rim}"/>` +
+      `<rect x="104" y="134" width="20" height="16" rx="8" fill="#fff"/><rect x="140" y="134" width="20" height="16" rx="8" fill="#fff"/>` +
+      `<path d="M122.0,164 Q132,172 142.0,164" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Water / Pack Pass Plus: a heart with a heartbeat line, plus-sign sparkles and droplets.
+  pulsaroo: (id) => {
+    const rim = "#3DE6D0";
+    return head(id, rim, "#123F44", "#0a1416") +
+      feet(rim, 108, 140, 194) + hands(rim, 74, 190, 150) +
+      screen(id, rim, "M132,202 C96,178 72,152 72,120 C72,98 88,82 108,82 C120,82 128,90 132,100 C136,90 144,82 156,82 C176,82 192,98 192,120 C192,152 168,178 132,202 Z") +
+      `<path d="M86,112 H110 L116,100 L124,124 L132,94 L138,118 L144,110 H178" stroke="${rim}" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow-${id})"/>` +
+      `<g fill="${rim}" filter="url(#glow-${id})"><path d="M206,60 h4 v8 h8 v4 h-8 v8 h-4 v-8 h-8 v-4 h8 Z"/></g>` +
+      `<g fill="#A0FFF2" opacity=".8"><path d="M54,92 Q60,102 54,106 Q48,102 54,92 Z"/><path d="M206,170 Q212,180 206,184 Q200,180 206,170 Z"/></g>` +
+      `<circle cx="114" cy="138" r="9" fill="#fff"/><circle cx="150" cy="138" r="9" fill="#fff"/>` +
+      `<path d="M122.0,158 Q132,166 142.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Electric / Pack Pass Pro: a processor chip with pins on every side and a lightning crest.
+  voltara: (id) => {
+    const rim = "#9A5CFF";
+    const pins = [];
+    for (let x = 98; x <= 162; x += 16) pins.push(`<rect x="${x}" y="84" width="6" height="14" rx="1"/>`);
+    for (let y = 112; y <= 176; y += 16) pins.push(`<rect x="70" y="${y}" width="16" height="6" rx="1"/><rect x="178" y="${y}" width="16" height="6" rx="1"/>`);
+    return head(id, rim, "#2A1660", "#0e0a1c") +
+      feet(rim, 104, 144) + `<g fill="${WHITE}">${pins.join("")}</g>` + hands(rim, 70, 194, 182) +
+      screen(id, rim, "M94,96 H170 Q180,96 180,106 V186 Q180,196 170,196 H94 Q84,196 84,186 V106 Q84,96 94,96 Z") +
+      `<rect x="96" y="108" width="72" height="76" rx="6" fill="none" stroke="${rim}" stroke-width="2.5" opacity=".5"/>` +
+      `<g stroke="#4DE8FF" stroke-width="2" opacity=".5" fill="none"><path d="M96,170 H108 L116,178"/><path d="M168,120 H158 L150,112"/></g>` +
+      `<g filter="url(#glow-${id})"><path d="M138,38 L114,70 H130 L122,92 L150,58 H134 L144,38 Z" fill="#4DE8FF"/></g>` +
+      `<rect x="102" y="130" width="24" height="12" rx="3" fill="#fff"/><rect x="138" y="130" width="24" height="12" rx="3" fill="#fff"/>` +
+      `<path d="M120.0,160 Q132,166 144.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
+  // Mythic / Pack Pass Ultimate: a five-point star with a planet ring and a comet.
+  supernoxx: (id) => {
+    const rim = "#FFB84D";
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 40 : 72;
+      pts.push(`${(132 + r * Math.cos(a)).toFixed(1)},${(146 + r * Math.sin(a)).toFixed(1)}`);
+    }
+    return head(id, rim, "#3a1f4a", "#0d0a18") +
+      `<path d="M36,170 A100,24 -14 0 1 224,118" stroke="#FF6F9A" stroke-width="5" fill="none" opacity=".75"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="210" cy="52" r="7" fill="#fff"/><path d="M204,58 L168,90" stroke="#FFB84D" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>` +
+      feet(rim, 92, 156, 196) + hands(rim, 66, 198, 148) +
+      screen(id, rim, `M${pts.join(" L")} Z`) +
+      `<path d="M228,124 A100,24 -14 0 1 40,176" stroke="#FF6F9A" stroke-width="5" fill="none" filter="url(#glow-${id})"/>` +
+      `<g fill="#fff" opacity=".85"><rect x="46" y="70" width="4" height="4"/><rect x="62" y="206" width="3" height="3"/><rect x="214" y="196" width="4" height="4"/></g>` +
+      `<rect x="110" y="136" width="16" height="16" rx="8" fill="#fff"/><rect x="138" y="136" width="16" height="16" rx="8" fill="#fff"/>` +
+      `<path d="M124.0,160 Q132,166 140.0,160" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
 };
 
+const only = process.argv.slice(2);
 for (const [id, draw] of Object.entries(BOTS)) {
+  if (only.length && !only.includes(id)) continue;
   writeFileSync(join(OUT, `cardbit-icon-${id}.svg`), draw(id));
   console.log("wrote", id);
 }

@@ -142,18 +142,18 @@ describe("Streak saver (F10)", async () => {
 describe("BitBots round 3: mission + Pack Pass BitBots (Dec 12 2026)", () => {
   it("unlocks mission BitBots by claim and Pack Pass BitBots by active plan", async () => {
     const { existsSync } = await import("node:fs");
-    const ripcord = ICONS.find((i) => i.id === "ripcord")!;
-    expect(iconUnlocked(ripcord, 50)).toBe(false);
-    expect(iconUnlocked(ripcord, 1, new Set(["packs-50"]))).toBe(true);
-    const circuitron = ICONS.find((i) => i.id === "circuitron")!;
-    expect(iconUnlocked(circuitron, 50)).toBe(false);
-    expect(iconUnlocked(circuitron, 1, undefined, "plus")).toBe(false);
-    expect(iconUnlocked(circuitron, 1, undefined, "pro")).toBe(true);
-    expect(iconUnlocked(circuitron, 1, undefined, "ultimate")).toBe(true);
+    const ripsnap = ICONS.find((i) => i.id === "ripsnap")!;
+    expect(iconUnlocked(ripsnap, 50)).toBe(false);
+    expect(iconUnlocked(ripsnap, 1, new Set(["packs-50"]))).toBe(true);
+    const voltara = ICONS.find((i) => i.id === "voltara")!;
+    expect(iconUnlocked(voltara, 50)).toBe(false);
+    expect(iconUnlocked(voltara, 1, undefined, "plus")).toBe(false);
+    expect(iconUnlocked(voltara, 1, undefined, "pro")).toBe(true);
+    expect(iconUnlocked(voltara, 1, undefined, "ultimate")).toBe(true);
     expect(ICONS.filter((i) => i.pass).map((i) => i.pass)).toEqual(["plus", "pro", "ultimate"]);
     for (const i of ICONS.filter((x) => (x.mission || x.pass) && x.id !== "baublebit")) {
       expect(i.how).toBeTruthy();
-      expect(iconFile(i.id)).toBe(`cardbit-icon-${i.id}.webp`);
+      expect(iconFile(i.id)).toBe(`cardbit-icon-${i.id}.svg`);
       expect(existsSync(`public/site/assets/${iconFile(i.id)}`)).toBe(true);
       for (const s of ["aura", "play", "hype"]) expect(existsSync(`public/site/img/idles/${i.id}-${s}.svg`)).toBe(true);
     }
