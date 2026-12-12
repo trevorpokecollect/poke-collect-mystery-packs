@@ -934,5 +934,31 @@
    "motif": "a holographic medal with ribbons (category button icon)",
    "plaque": ""
   }
+ ],
+ [
+  {
+   "id": "binder-9",
+   "metal": "bronze",
+   "motif": "an open trading-card binder showing a 3x3 grid of glowing foil cards",
+   "plaque": "9"
+  },
+  {
+   "id": "binder-54",
+   "metal": "gold",
+   "motif": "a thick overstuffed card binder bursting with shining foil cards, sparkles",
+   "plaque": "54"
+  },
+  {
+   "id": "trade-binder",
+   "metal": "silver",
+   "motif": "a card binder with two cyan swap arrows around it, cards trading places",
+   "plaque": ""
+  },
+  {
+   "id": "wish-trade",
+   "metal": "gold",
+   "motif": "a glowing pink heart wish card with a golden shooting star",
+   "plaque": ""
+  }
  ]
 ]
