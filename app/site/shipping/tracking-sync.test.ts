@@ -24,3 +24,20 @@ describe("Shippo webhook upkeep", () => {
     expect(await ensureShippoWebhook({} as any, null)).toEqual({ ok: false, reason: "not_configured" });
   });
 });
+
+describe("hourly tracking sync", () => {
+  it("stops at Shippo's rate limit instead of hitting every shipment (Dec 12 2026)", async () => {
+    vi.resetModules();
+    const refresh = vi.fn(async () => {
+      throw new (await import("./shippo.server")).ShippoError("Shippo 429", 429);
+    });
+    vi.doMock("./service.server", () => ({ refreshTracking: refresh }));
+    const { syncOpenShipments } = await import("./tracking-sync.server");
+    const open = [1, 2, 3].map((i) => ({ id: `s${i}`, trackingNumber: `T${i}`, carrier: "usps", status: "IN_TRANSIT" }));
+    const deps = { db: { siteShipment: { findMany: async () => open } } } as never;
+    const r = await syncOpenShipments(deps);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ checked: 3, changed: 0 });
+    vi.doUnmock("./service.server");
+  });
+});
