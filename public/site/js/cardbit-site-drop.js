@@ -150,22 +150,30 @@
   // as a percentage (1 card in a pool of N = 100/N %), and the countdown.
   const pct = n => { const v = 100 / n; return v < 0.01 ? '<0.01%' : (v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') + '%'; };
   function panel(d) {
-    const old = document.querySelector('.cbdr-odds');
-    if (!live(d) || !onPackPage(d)) { old?.remove(); return; }
-    const grid = document.querySelector('.cb-tier-odds .cb-odds-grid');
+    const olds = document.querySelectorAll('.cbdr-odds, .cbdr-oddrow');
+    if (!live(d) || !onPackPage(d)) { olds.forEach(e => e.remove()); return; }
+    const box = document.querySelector('.cb-tier-odds'), grid = box && box.querySelector('.cb-odds-grid');
     if (!grid) return;
-    if (old && old.parentElement === grid && grid.firstElementChild === old) return;
-    old?.remove();
-    const n = d.odds && d.odds.oneIn;
+    const tile = grid.querySelector(':scope > .cbdr-odds'), row = box.querySelector(':scope > .cbdr-oddrow');
+    if (tile && grid.firstElementChild === tile && row) return;
+    olds.forEach(e => e.remove());
+    const n = d.odds && d.odds.oneIn, chance = n ? pct(n) : '';
+    const card = safeImg(d.card.image) ? '<span class="cbdr-odds-card" aria-hidden="true"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '';
+    const label = 'Grail Escape: ' + d.card.name + (chance ? ', ' + chance + ' chance per pack' : '') + ', leaves the pack when the timer ends';
+    // Wider screens: one more tile at the front of the tier tiles.
     const el = document.createElement('span');
-    el.className = 'cb-odds-link cbdr-odds'; el.title = 'Grail Escape';
-    el.setAttribute('role', 'note');
-    el.setAttribute('aria-label', 'Grail Escape: ' + d.card.name + (n ? ', ' + pct(n) + ' chance per pack' : '') + ', leaves the pack when the timer ends');
-    el.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-odds-card" aria-hidden="true"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
-      '<strong>' + (n ? pct(n) : '') + '</strong>' +
+    el.className = 'cb-odds-link cbdr-odds'; el.title = 'Grail Escape'; el.setAttribute('role', 'note'); el.setAttribute('aria-label', label);
+    el.innerHTML = card + '<strong>' + chance + '</strong>' +
       '<span class="cg-tier-label"><span class="cg-tier-full">Grail Escape</span><abbr class="cg-tier-short" title="Grail Escape">Grail</abbr></span>' +
       '<b class="cbdr-odds-clock" data-cbdr-clock></b>';
     grid.prepend(el);
+    // Phones (the six tier tiles already fill the row): one slim row of the same style above them.
+    const r = document.createElement('p');
+    r.className = 'cbdr-oddrow'; r.setAttribute('role', 'note'); r.setAttribute('aria-label', label);
+    r.innerHTML = card + '<span class="cbdr-oddrow-k">Grail Escape</span><span class="cbdr-oddrow-n">' + esc(d.card.name) + '</span>' +
+      '<strong>' + chance + '</strong><b data-cbdr-clock></b>';
+    const after = box.querySelector(':scope > h2');
+    after ? after.after(r) : box.prepend(r);
   }
   function pill(d) {
     let el = document.querySelector('.cbdr-pill');

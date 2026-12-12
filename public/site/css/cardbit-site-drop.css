@@ -184,6 +184,16 @@
 .cbdr-odds-card { flex:none; position:relative; width:18px; aspect-ratio:287/400; border-radius:2px; overflow:hidden; transform:rotate(-6deg); box-shadow:0 0 0 1px rgba(160,255,252,.95), 0 0 8px rgba(0,230,225,.8); }
 #cardbit-store .cbdr-odds-card img { position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; margin:0; transform:none; filter:none; }
 .cbdr-odds-clock { position:absolute; top:3px; right:4px; padding:2px 5px; border-radius:6px; background:#04161a; border:1px solid rgba(0,230,225,.6); font:800 .62rem/1 'Cardbit Outfit',system-ui,sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
-@media (max-width:760px) { .cbdr-odds-clock { display:none; } .cbdr-odds-card { width:12px; } }
+.cbdr-oddrow { display:none; }
+@media (max-width:760px) {
+  #cardbit-store .cb-odds-grid .cbdr-odds { display:none; }
+  #cardbit-store .cb-tier-odds > .cbdr-oddrow { display:flex; align-items:center; gap:7px; margin:0 0 6px; min-height:34px; padding:4px 6px 4px 9px; border-radius:9px; position:relative; overflow:hidden; isolation:isolate;
+    border:1.5px solid #00e6e1; background:radial-gradient(120% 160% at 0% 0%, rgba(0,230,225,.35), rgba(0,230,225,.07) 60%, transparent 85%), #0c1a1d; box-shadow:0 0 14px rgba(0,230,225,.4); color:#f6faf9; }
+  .cbdr-oddrow .cbdr-odds-card { width:14px; }
+  .cbdr-oddrow-k { flex:none; font:800 .66rem/1 'Cardbit Outfit',system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:#7ff7f2; }
+  .cbdr-oddrow-n { flex:1; min-width:0; font:800 .8rem/1.1 'Cardbit Outfit',system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cbdr-oddrow strong { flex:none; font:800 13px/1 'Cardbit Outfit',system-ui,sans-serif; color:#fff; text-shadow:0 0 10px rgba(0,230,225,.9); }
+  .cbdr-oddrow b { flex:none; padding:4px 6px; border-radius:7px; background:#04161a; border:1px solid rgba(0,230,225,.6); font:800 .72rem/1 'Cardbit Outfit',system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+}
 @keyframes cbdr-oddsheen { 0%,55% { transform:translateX(0); } 100% { transform:translateX(420%); } }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cbdr-odds::after { animation:none; display:none; } }
