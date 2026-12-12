@@ -532,22 +532,15 @@
   /* Live pack opening counter (Trevor, Dec 9 2026: on from 4 PM to midnight Central, every day; he picked "Packs
      opened today"). /api/live-counter says { on: false } outside the schedule; then the home "Live" pill stays plain and
      nothing shows on pack pages. In the window, the home pill reads "Live · 1,240 Packs Opened Today" (phones:
-     "Live · 1,240 Opened Today") and the pack page's Recent Pulls heading gets "1,240 Opened Site-Wide Today". Real openings only
+     "Live · 1,240 Opened Today"). Single pack pages show no counter (Dec 12 2026). Real openings only
      (no demo, reversed or staff). Nothing shows while the day's count is still 0.
      Bigger version (Trevor, Dec 9 2026: "a bit more noticeable", Live Pulls sits low on the page): a large glowing counter
      beside the Shop Packs heading (home and /packs), reading every 10 s; when the number goes up it counts up to the new
      number and flashes (no motion with reduced motion). */
   const LC_EVERY = 10000;
-  const narrow = window.matchMedia('(max-width: 480px)');
   let lc = { on: false }, lcTimer = 0, lcBusy = false, lcAsked = false;
-  function lcText(short) {
-    const today = lc.on ? Number(lc.today) || 0 : 0;
-    if (!today) return '';
-    return today.toLocaleString('en-US') + (short ? ' Opened Today' : (today === 1 ? ' Pack Opened Today' : ' Packs Opened Today'));
-  }
   function lcPaint() {
     // Only touch the DOM when the words change: this runs from the page's MutationObserver too.
-    const short = narrow.matches, words = lcText(short), label = lcText(false);
     document.querySelectorAll('#cardbit-store .cb-feed-heading .cbx-live').forEach(pill => {
       // One counter per page (Trevor, Dec 11 2026): the big one beside Shop Packs carries the number, so this pill just says Live.
       const want = 'Live';
@@ -555,20 +548,9 @@
       const aria = '';
       if ((pill.getAttribute('aria-label') || '') !== aria) aria ? pill.setAttribute('aria-label', aria) : pill.removeAttribute('aria-label');
     });
-    document.querySelectorAll('#cardbit-store .cbr-pp-head').forEach(head => {
-      let pill = head.querySelector('.cbx-live');
-      if (!words) { if (pill) pill.remove(); return; }
-      if (!pill) {
-        pill = document.createElement('span');
-        pill.className = 'cbx-live cbx-live-pack';
-        head.querySelector('.cbr-pp-title')?.after(pill);
-        if (!pill.isConnected) return;
-      }
-      // Same wording as every other counter (Trevor, Dec 11 2026: "should just say X packs opened today").
-      const site = label;
-      if (pill.textContent !== site) pill.textContent = site;
-      if (pill.getAttribute('aria-label') !== 'Live: ' + site) pill.setAttribute('aria-label', 'Live: ' + site);
-    });
+    // No counter on single pack pages (Trevor, Dec 12 2026): beside Recent Hits a site-wide number read as if that one
+    // pack had been opened that many times. Home and /packs keep it. Clears a pill left by an older copy of this script.
+    document.querySelectorAll('#cardbit-store .cbr-pp-head .cbx-live').forEach(pill => pill.remove());
     lcBig();
   }
   // Big counter beside "Shop Packs" (home #cb-pack-counter heading and the /packs page heading).
@@ -612,7 +594,7 @@
   async function lcRead() {
     if (lcBusy || document.visibilityState !== 'visible') return;
     // /packs has no Live Pulls feed, only its Shop Packs heading (Trevor, Dec 11 2026: "add the live pack counter to the packs page").
-    if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cbr-pp-head, #cardbit-store .cb-pack-page-head')) return;
+    if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cb-pack-page-head')) return;
     lcBusy = true;
     lcAsked = true;
     try {
@@ -628,7 +610,6 @@
     lcRead();
     lcTimer = setInterval(lcRead, LC_EVERY);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lcRead(); });
-    narrow.addEventListener?.('change', lcPaint);
   }
 
   // The storefront renders client-side and re-renders on navigation, so watch for the feed.

@@ -6,8 +6,6 @@
 #cardbit-store .cbx-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff5d6c}
 #cardbit-store .cbx-live{position:relative}
 #cardbit-store .cbx-live::after{content:"";position:absolute;left:10px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:rgba(255,93,108,.6);animation:cbx-ping 1.4s infinite;pointer-events:none}
-/* Live pack opening counter (Dec 9 2026): the same pill beside the pack page's Recent Pulls title. */
-#cardbit-store .cbr-pp-head .cbx-live-pack{margin-right:auto;font-size:.66rem;padding:5px 9px;white-space:nowrap}
 #cardbit-store .cb-feed-heading .cbx-live{white-space:nowrap}
 /* Big Packs Opened Today counter beside Shop Packs (Dec 9 2026). */
 #cardbit-store .cbx-count{display:inline-flex;align-items:center;gap:10px;flex:none;padding:8px 16px 8px 12px;border-radius:999px;background:linear-gradient(135deg,rgba(255,93,108,.16),rgba(255,93,108,.06));box-shadow:inset 0 0 0 1px rgba(255,107,120,.45),0 0 22px rgba(255,93,108,.18);font-family:"Outfit",system-ui,sans-serif;white-space:nowrap}
@@ -105,7 +103,7 @@
 /* F9 (Nov 30 2026): Recent Pulls on each pack page. */
 #cardbit-store .cbr-pack-pulls{margin:18px 0 0;padding:14px;border:1px solid #1f3337;border-radius:14px;background:#0b1416cc}
 #cardbit-store .cbr-pp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
-@media (max-width:640px){#cardbit-store .cbr-pp-head{row-gap:0}#cardbit-store .cbr-pp-head:has(.cbx-live-pack)::after{content:'';order:2;flex-basis:100%;height:0}#cardbit-store .cbr-pp-head .cbx-live-pack{order:3;margin:8px 0 0;max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:640px){#cardbit-store .cbr-pp-head{row-gap:0}}
 #cardbit-store .cbr-pp-head .cbr-pp-title{margin:0}
 #cardbit-store .cbr-pp-title{margin:0 0 10px;font:800 16px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',var(--cb-sans,sans-serif);color:#fff}
 #cardbit-store .cbr-pp-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
