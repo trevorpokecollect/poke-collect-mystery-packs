@@ -206,7 +206,12 @@
     if (!BD) return '<p class="cbfr-muted">Loading Binders…</p>';
     if (edit) { const b = BD.binders.find(x => x.id === edit); if (b) return adding ? binderPicker(b) : binderEditor(b); edit = null; }
     const L = BD.limits;
-    const intro = '<p class="cbfr-lead">Show off your best cards, or open a binder to trades so collectors who want your cards can find you. Binders never show card values.</p>';
+    /* SITE Dec 12 2026 (Trevor: binders unclear): three short steps, open until you have a binder, then tucked away. */
+    const intro = '<p class="cbfr-lead">Binders are pages of cards from your vault that you show on your profile. Cards stay in your vault, and binders never show card values.</p>' +
+      '<details class="cbfr-how cbbd-how"' + (BD.binders.length ? '' : ' open') + '><summary>How Binders Work</summary><ol>' +
+      '<li><b>Make a Binder.</b> Pick <b>Showcase</b> to show off cards, or <b>Open To Trades</b> to offer them for trades.</li>' +
+      '<li><b>Add Cards.</b> Tap <b>Add Cards</b> here, or <b>+ Binder</b> on a card in My Vault or after you open a pack.</li>' +
+      '<li><b>Get Found.</b> Your binders show on your profile. Collectors with your Open To Trades cards on their Want List see you in <button type="button" class="cb-link" data-tab="matches">Trade Matches</button>.</li></ol></details>';
     const list = BD.binders.length
       ? '<ul class="cbbd-list">' + BD.binders.map(b => {
         const cover = b.cards.find(c => c.image);
@@ -261,7 +266,11 @@
         '<div class="cbfr-sides">' + side('Has From Your Want List', m.theyHave) + side('Wants From Your Vault', m.theyWant) + '</div>' +
         '<div class="cbfr-acts">' + act + '<a class="cb-secondary" href="' + esc(m.profile) + '">View Binders</a></div></li>';
     };
-    return '<p class="cbfr-lead">Collectors whose Open To Trades binders have cards from your Want List, and collectors who want cards you hold. Two-way matches come first. Trades are cards for cards between friends.</p>' + tip +
+    const how = '<details class="cbfr-how cbbd-how"><summary>How Trade Matches Work</summary><ol>' +
+      '<li><b>Save Cards You Want.</b> Tap the heart or <b>Save to Want List</b> on <a href="/chase">Chase</a>, the Card Shop or a card page.</li>' +
+      '<li><b>We Find Collectors.</b> Anyone with one of those cards in an Open To Trades binder shows up here, plus anyone who wants a card you hold.</li>' +
+      '<li><b>Trade With Friends.</b> Add them as a friend, then tap <b>Offer a Trade</b>. The cards are picked for you. Trades are cards for cards.</li></ol></details>';
+    return '<p class="cbfr-lead">Collectors who have cards from your Want List, and collectors who want cards you hold. Two-way matches come first.</p>' + how + tip +
       (M.matches.length ? '<ul class="cbfr-offers">' + M.matches.map(row).join('') + '</ul>' : '<div class="cbfr-empty"><p>No matches yet. Matches show up when collectors open binders to trades. Check back soon.</p></div>') + '<h2>Matching</h2>' + sw;
   }
   async function loadBinders() {

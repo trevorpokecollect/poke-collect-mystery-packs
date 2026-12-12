@@ -244,3 +244,8 @@
 @media (prefers-reduced-motion:reduce){.cbbd>summary::after{transition:none}.cbbd-pages{scroll-behavior:auto}}
 .cbbd-share{display:flex;justify-content:flex-end;margin:8px 0 0}
 #cardbit-store .cbbd-share .cb-ghost{min-height:40px;padding:8px 14px;font-size:14px}
+/* SITE Dec 12 2026: How Binders / Trade Matches Work steps */
+.cbfr-how ol{margin:10px 0 0;padding-left:20px;color:var(--fr-muted);display:grid;gap:8px;line-height:1.45}
+.cbfr-how ol b{color:inherit;color:#fff}
+.cbfr-how summary{min-height:28px;display:flex;align-items:center}
+.cbfr-how a,.cbfr-how .cb-link{color:var(--cb-accent,#3fd8e8);background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
