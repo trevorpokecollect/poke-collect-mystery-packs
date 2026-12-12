@@ -257,10 +257,10 @@
   const I_GIFT_N = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4.6" y="11.2" width="14.8" height="9.3" rx="1.6" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><rect x="3.3" y="7.8" width="17.4" height="3.6" rx="1.2" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M12 7.8v12.7" stroke="#00E6E1"/><path d="M12 7.6c-1-2.7-4.7-3.7-5-1.5-.2 1.7 2.7 1.7 5 1.5zM12 7.6c1-2.7 4.7-3.7 5-1.5.2 1.7-2.7 1.7-5 1.5z" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/></svg>' };
   const I_MEDAL = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8.6 14.4l-2 6.4 2.7-.9 1.6 2 1.1-4.6M15.4 14.4l2 6.4-2.7-.9-1.6 2-1.1-4.6" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/><circle cx="12" cy="9.4" r="6.5" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M9.3 10.6L12 7.9l2.7 2.7" stroke="#FFB65C" stroke-width="2"/></svg>' };
   const I_BOT = { bot: true };
-  // The player's equipped BitBot (the header Rewards badge picture) when it is one, else Latch.
+  // The player's equipped BitBot (the header Rewards badge picture, still or idle-animated) when it is one, else Latch.
   function myBot() {
     const img = document.querySelector('#cardbit-store .cbr-nav img.cbr-mini');
-    const src = img && /\/cardbit-icon-[\w-]+\.(svg|webp)/.test(img.getAttribute('src') || '') ? img.getAttribute('src') : '/site/assets/cardbit-icon-latch.webp';
+    const src = img && /\/cardbit-icon-[\w-]+\.(svg|webp)|\/site\/img\/idles\/[\w-]+\.svg/.test(img.getAttribute('src') || '') ? img.getAttribute('src') : '/site/assets/cardbit-icon-latch.webp';
     return '<img class="cb-mi-bot" src="' + src.replace(/"/g, '&quot;') + '" alt="" width="30" height="30" decoding="async">';
   }
   function menuEl(name) {
