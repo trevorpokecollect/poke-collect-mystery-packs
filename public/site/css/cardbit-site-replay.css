@@ -1,0 +1,61 @@
+/* Rip Replay page (cardbit.com/r/<token>, Dec 12 2026) and the share dialog's replay buttons. Phone first; desktop
+   gets the same blocks in a two-column poster. Colors and fonts are the live site's variables. */
+#cardbit-store .cbrp{display:block;padding:0 0 28px}
+#cardbit-store .cbrp-poster{position:relative;overflow:hidden;padding:18px 0 22px;background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--cbrp-hue,#00e6e1) 22%,transparent),transparent 70%)}
+#cardbit-store .cbrp-grid{display:grid;gap:14px;justify-items:center;text-align:center}
+#cardbit-store .cbrp-art img{display:block;width:clamp(132px,38vw,200px);height:auto;filter:drop-shadow(0 18px 34px rgba(0,0,0,.55)) drop-shadow(0 0 26px color-mix(in srgb,var(--cbrp-hue,#00e6e1) 45%,transparent));animation:cbrp-float 4.5s ease-in-out infinite}
+@keyframes cbrp-float{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
+#cardbit-store .cbrp-copy{max-width:36rem}
+#cardbit-store .cbrp-copy h1{margin:.15em 0 .25em;font-family:var(--cb-display,'Cardbit Outfit','Cardbit Outfit Fallback',sans-serif);font-weight:800;font-size:clamp(1.55rem,6.4vw,2.6rem);line-height:1.08;letter-spacing:-.01em}
+#cardbit-store .cbrp-copy h1 a{color:inherit;text-decoration:underline;text-decoration-color:var(--cb-accent,#00e6e1);text-underline-offset:.14em}
+#cardbit-store .cbrp-sub{margin:0;color:var(--cb-muted,#b6c4c5);font-size:.98rem}
+#cardbit-store .cbrp-acts{display:flex;flex-direction:column;gap:10px;margin:16px 0 0;width:100%}
+#cardbit-store .cbrp-acts>*{width:100%;justify-content:center;min-height:50px}
+#cardbit-store .cbrp-play{display:inline-flex;align-items:center;gap:8px;font-size:1.08rem}
+#cardbit-store .cbrp-note{margin:12px 0 0;color:var(--cb-muted,#b6c4c5);font-size:.84rem}
+#cardbit-store .cbrp-own{margin:14px 0 0;padding:12px 14px;border:1px solid var(--cb-border,#344145);border-radius:14px;background:var(--cb-panel,#161e21);text-align:left;font-size:.9rem}
+#cardbit-store .cbrp-own p{margin:0 0 8px}
+#cardbit-store .cbrp-status{margin:8px 0 0;min-height:1.2em;color:var(--cb-muted,#b6c4c5);font-size:.88rem;overflow-wrap:anywhere}
+#cardbit-store .cbrp-poster.is-playing{padding:10px 0}
+#cardbit-store .cbrp-poster.is-playing .cbrp-grid{grid-template-columns:auto 1fr;justify-items:start;text-align:left;align-items:center;gap:12px}
+#cardbit-store .cbrp-poster.is-playing .cbrp-art img{width:52px;animation:none}
+#cardbit-store .cbrp-poster.is-playing .cbrp-copy h1{font-size:1.1rem;margin:0}
+#cardbit-store .cbrp-poster.is-playing :is(.cbrp-acts,.cbrp-note,.cbrp-own,.cb-kicker,.cbrp-sub){display:none}
+#cardbit-store .cbrp-theater{max-width:80rem;margin:0 auto;padding:0 10px;scroll-margin-top:64px}
+#cardbit-store .cbrp-after{display:grid;gap:14px;margin-top:18px}
+#cardbit-store .cbrp-after h2{margin:0 0 6px;font-family:var(--cb-display,'Cardbit Outfit',sans-serif);font-weight:800;font-size:1.25rem}
+#cardbit-store .cbrp-cta,#cardbit-store .cbrp-share{padding:16px;border:1px solid var(--cb-border,#344145);border-radius:18px;background:var(--cb-panel,#161e21)}
+#cardbit-store .cbrp-cta{display:grid;gap:12px;border-color:color-mix(in srgb,var(--cb-accent,#00e6e1) 45%,var(--cb-border,#344145))}
+#cardbit-store .cbrp-cta p{margin:0;color:var(--cb-muted,#b6c4c5)}
+#cardbit-store .cbrp-cta .cb-primary{min-height:50px;justify-content:center}
+#cardbit-store .cbrp-share-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#cardbit-store .cbrp-share-row>*{min-height:46px;justify-content:center}
+#cardbit-store .cbrp-share-row [data-replay-video]{grid-column:1/-1}
+#cardbit-store .cbrp-missing{padding:48px 16px;text-align:center}
+#cardbit-store .cbrp-missing .cbrp-acts{flex-direction:row;justify-content:center;width:auto}
+#cardbit-store .cbrp-missing .cbrp-acts>*{width:auto}
+#cardbit-store .cbrp-spread ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;padding:0;list-style:none}
+#cardbit-store .cbrp-spread li{display:grid;gap:4px;padding:8px;border:2px solid var(--tc);border-radius:12px}
+#cardbit-store .cbrp-spread img{width:100%;border-radius:8px}
+#cardbit-store .cbrp-spread b{color:var(--tc)}
+/* Desktop: poster in two columns, the buttons side by side; share and CTA side by side under the stage. */
+@media (min-width:761px){
+  #cardbit-store .cbrp-poster{padding:40px 0 36px}
+  #cardbit-store .cbrp-grid{grid-template-columns:auto minmax(0,36rem);justify-content:center;justify-items:start;text-align:left;gap:40px;align-items:center}
+  #cardbit-store .cbrp-art img{width:220px}
+  #cardbit-store .cbrp-acts{flex-direction:row;flex-wrap:wrap;width:auto}
+  #cardbit-store .cbrp-acts>*{width:auto;min-width:200px}
+  #cardbit-store .cbrp-after{grid-template-columns:1.2fr 1fr;align-items:stretch}
+  #cardbit-store .cbrp-cta{grid-template-columns:1fr auto;align-items:center}
+  #cardbit-store .cbrp-share-row{grid-template-columns:repeat(3,auto);justify-content:start}
+  #cardbit-store .cbrp-share-row [data-replay-video]{grid-column:auto}
+  #cardbit-store .cbrp-poster.is-playing .cbrp-art img{width:60px}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbrp-art img{animation:none}}
+/* Opening player: "Opened by …" under the Rip Replay kicker. */
+.cbd .cbd-replay-by{text-transform:none}
+/* Share This Pull dialog: replay row. */
+.cb-share-replay{margin:10px 0 0;padding:10px 12px;border:1px solid var(--cb-border,#344145);border-radius:12px;background:#0f1619}
+.cb-share-replay p{margin:0 0 8px;font-size:.88rem;color:var(--cb-muted,#b6c4c5)}
+.cb-share-replay .cb-actions{margin:0;display:flex;flex-wrap:wrap;gap:8px}
+.cb-share-replay [role=status]{margin:8px 0 0;min-height:1.1em;overflow-wrap:anywhere}

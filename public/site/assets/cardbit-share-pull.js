@@ -133,7 +133,7 @@
     ctx.modal('<h2>Share This Pull</h2><p class="cb-sub">Choose the Card to Feature in Your Image.</p>'+
       '<div class="cb-share-grid"><div class="cb-poster" data-poster aria-busy="true"></div><div><fieldset class="cb-picks"><legend>Featured Card</legend>'+
       cards.map((c,i)=>'<label><input type="radio" name="share-card" value="'+i+'" '+(i===best?'checked':'')+'><span>'+ctx.esc(c.name)+'</span></label>').join('')+
-      '</fieldset><fieldset class="cb-picks" data-share-style hidden><legend>Image Style</legend><label><input type="radio" name="share-style" value="code" checked><span>With My Bonus Code</span></label><label><input type="radio" name="share-style" value="plain"><span>Just My Pull</span></label></fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward cb-share-hit" data-share-hit role="status" hidden></p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p></div></div>');
+      '</fieldset><fieldset class="cb-picks" data-share-style hidden><legend>Image Style</legend><label><input type="radio" name="share-style" value="code" checked><span>With My Bonus Code</span></label><label><input type="radio" name="share-style" value="plain"><span>Just My Pull</span></label></fieldset><p data-export-note role="status">Preparing the Image…</p><p class="cb-share-reward cb-share-hit" data-share-hit role="status" hidden></p><p class="cb-share-reward" data-share-reward role="status" hidden></p><div class="cb-actions"><button type="button" class="cb-primary" data-send hidden>Share Image</button><button type="button" class="cb-secondary" data-save disabled>Save PNG</button><button type="button" class="cb-secondary" data-copy-invite hidden>Copy Link</button></div><p class="cb-share-invite" data-share-invite role="status" hidden></p><div class="cb-share-replay" data-share-replay hidden><p>Share a Replay: Friends Watch This Rip Play Again, Then Open Their Own.</p><div class="cb-actions"><button type="button" class="cb-secondary" data-replay-link>Share Replay Link</button><button type="button" class="cb-secondary" data-replay-video hidden>Save Video</button></div><p data-replay-note role="status"></p></div></div></div>');
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
     let index=best,token=0,file=null,pictures=null,ref=null,mode='code';
@@ -184,12 +184,12 @@
        collectors get their invite link on the image, in the share text and behind Copy Invite Link. */
     const copyBtn=dialog.querySelector('[data-copy-invite]'),inviteNote=dialog.querySelector('[data-share-invite]');
     const inviteText=()=>{const c=cards[index],p=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0);
-      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'New to Cardbit? Sign up with my code '+ref.code+' and get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'New to Cardbit? Sign up with my code '+ref.code+': ')+(hitLink||ref.link);};
+      return 'I just pulled '+c.name+' on Cardbit! '+(ref.friendPct?'New to Cardbit? Sign up with my code '+ref.code+' and get +'+p+'% Bonus Cardbits on your first top-up of $'+fmt(ref.minTopupBits/100)+'+: ':'New to Cardbit? Sign up with my code '+ref.code+': ')+(hitLink||replayLink||ref.link);};
     // Share text: the invite version when it's on, else the plain line. A Shared Hit link (it carries the invite code
     // too) replaces the bare cardbit.com so the visit can be counted.
-    const shareText=()=>ref&&mode!=='plain'?inviteText():'I just pulled '+cards[index].name+' on Cardbit! '+(hitLink||'cardbit.com');
+    const shareText=()=>ref&&mode!=='plain'?inviteText():'I just pulled '+cards[index].name+' on Cardbit! '+(hitLink||replayLink||'cardbit.com');
     function syncInvite(){
-      copyBtn.hidden=!(hitLink||(ref&&mode!=='plain'));
+      copyBtn.hidden=!(hitLink||replayLink||(ref&&mode!=='plain'));
       if(!ref)return;const plain=mode==='plain',v=ref,p=(Number(v.friendPct)||0)+(Number(v.firstTopupPct)||0);
       inviteNote.textContent=plain?'No Offer on This One. Switch to With My Bonus Code to Earn '+fmt(v.bits)+' Cardbits per Friend Who Buys.':'Your Code '+v.code+' Is on the Image. Friends Get +'+p+'% on a First Top-Up of $'+fmt(v.minTopupBits/100)+'+, and You Get '+fmt(v.bits)+' Cardbits for Each One.';
     }
@@ -197,7 +197,7 @@
       if(!v||!dialog.isConnected)return;ref=v;
       dialog.querySelector('[data-share-style]').hidden=false;inviteNote.hidden=false;syncInvite();draw();
     });
-    copyBtn.onclick=async()=>{if(!ref&&!hitLink)return;claimHit();try{await navigator.clipboard.writeText(shareText());inviteNote.hidden=false;inviteNote.textContent=hitLink?'Message and Link Copied. Paste It With Your Image, or Add the Link as a Story Link Sticker.':'Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.hidden=false;inviteNote.textContent=hitLink||ref.link;}};
+    copyBtn.onclick=async()=>{if(!ref&&!hitLink)return;claimHit();try{await navigator.clipboard.writeText(shareText());inviteNote.hidden=false;inviteNote.textContent=hitLink||replayLink?'Message and Link Copied. Paste It With Your Image, or Add the Link as a Story Link Sticker.':'Invite Message Copied. Paste It With Your Image.';}catch{inviteNote.hidden=false;inviteNote.textContent=hitLink||replayLink||ref.link;}};
     /* SITE Shared Hit (Trevor, Dec 12 2026): a paid opening with a Rare-or-better card worth 2,000+ Cardbits earns
        200 Bonus Cardbits once for sharing it. The server says whether this opening qualifies and makes its own link
        (cardbit.com/h/...); in the default mode it pays when someone else opens that link, else on the Share tap. */
@@ -230,6 +230,31 @@
       if(v.eligible&&!v.link&&v.mode!=='tap'){const out=await hitPost('link').catch(()=>null);if(out&&out.ok&&out.link&&dialog.isConnected){hitLink=out.link;}}
       syncInvite();
     }).catch(()=>{});
+    /* SITE Rip Replays (Trevor, Dec 12 2026): every saved opening can be shared as a replay link (cardbit.com/r/...)
+       that plays it again for anyone, plus a short video of the rip. A Shared Hit link lands on the same replay. */
+    const rBox=dialog.querySelector('[data-share-replay]'),rLink=dialog.querySelector('[data-replay-link]'),rVid=dialog.querySelector('[data-replay-video]'),rNote=dialog.querySelector('[data-replay-note]');
+    let replayLink=null,making=false;
+    const R=root.CardbitReplay;
+    if(R&&rBox&&signedIn()&&opts&&opts.openingId){
+      R.link(opts.openingId).then(out=>{if(!dialog.isConnected)return;replayLink=out.link;rBox.hidden=false;rVid.hidden=!R.videoSupported();syncInvite();})
+        .catch(e=>{if(!dialog.isConnected||!e||!e.code||e.code==='off'||e.code==='not_found')return;rBox.hidden=false;rLink.disabled=true;rNote.textContent=e.message;});
+      rLink.onclick=async()=>{
+        const url=hitLink||replayLink;if(!url)return;claimHit();
+        const title='Watch My '+edition+' Rip on Cardbit';
+        try{if(navigator.share){await navigator.share({title,text:'I just pulled '+cards[index].name+' on Cardbit! Watch the rip:',url});rNote.textContent='Replay Shared.';return;}}catch(e){if(e&&e.name==='AbortError')return;}
+        rNote.textContent=await R.copy(url)?'Replay Link Copied: '+url:url;
+      };
+      rVid.onclick=async()=>{
+        if(making)return;making=true;rVid.disabled=true;
+        try{
+          const vc=input.map((c,i)=>({name:cards[i].name,set:cards[i].set,condition:cards[i].condition,tier:cards[i].tier,image:c.image||cards[i].src}));
+          const file=await R.video({edition:{name:edition,image:wrapper,color:opts.color||''},cards:vc,onProgress:(k,m)=>{rNote.textContent=m+(k>0&&k<1?' '+Math.round(k*100)+'%':'');}});
+          const how=await R.deliver(file,'My Cardbit Rip');claimReward();claimHit();
+          rNote.textContent=how==='saved'?'Video Saved. Post It With Your Replay Link'+(hitLink||replayLink?': '+(hitLink||replayLink):'.'):how==='shared'?'Video Shared.':'Video Ready. Tap Save Video Again to Share It.';
+        }catch(e){rNote.textContent=(e&&e.message)||'The Video Couldn’t Be Made. Use Share Replay Link Instead.';}
+        finally{making=false;rVid.disabled=false;}
+      };
+    }
     pictures=fetchPictures();draw();
   }
   let referralAsk=null;

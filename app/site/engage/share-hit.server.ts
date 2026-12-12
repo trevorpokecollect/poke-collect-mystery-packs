@@ -29,6 +29,7 @@ import { centralDay } from "./share-reward.server";
 import { addNotice } from "./notices.server";
 import { unlocked } from "../promos/unlock.server";
 import { packSlug } from "../seo-content.server";
+import { replayPath, replayTokenForOpening } from "./replay.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
@@ -162,7 +163,8 @@ export async function startShareHit(db: PrismaClient, customer: Customer, openin
   return { ok: true as const, bits: cfg.bits, mode: cfg.mode, paidNow: paid, capped, ...view(cfg, row, origin) };
 }
 
-/** /h/<token>: where the link goes. The pack page the hit came from, with the sharer's invite code. */
+/** /h/<token>: where the link goes. The hit's Rip Replay (Dec 12 2026: friends watch the pull, then open their own),
+ *  else the pack page the hit came from; either way with the sharer's invite code. */
 export async function shareHitTarget(db: PrismaClient, token: string, refCode: (customerId: string) => Promise<string | null>) {
   if (!TOKEN_RE.test(token)) return null;
   const row = await db.siteShareHit.findUnique({ where: { token } });
@@ -170,6 +172,8 @@ export async function shareHitTarget(db: PrismaClient, token: string, refCode: (
   const o = await db.siteOpening.findUnique({ where: { id: row.openingId }, select: { packId: true } });
   const ref = await refCode(row.customerId).catch(() => null);
   const q = new URLSearchParams({ hit: token, ...(ref ? { ref } : {}), utm_source: "share", utm_medium: "social", utm_campaign: "shared-hit" });
+  const replay = await replayTokenForOpening(db, row.openingId).catch(() => null);
+  if (replay) return `${replayPath(replay)}?${q}`;
   return `/packs/${encodeURIComponent(packSlug(o?.packId ?? ""))}?${q}`.replace("/packs/?", "/packs?");
 }
 

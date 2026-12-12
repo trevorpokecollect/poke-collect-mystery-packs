@@ -2555,3 +2555,21 @@ model SiteShareHit {
   @@index([customerId, createdAt])
   @@index([paidAt])
 }
+
+// Rip Replays (Trevor, Dec 12 2026: "Let's do the replay share"). One public link per opening, cardbit.com/r/<token>,
+// that plays the opening again from the cards stored here (app/site/engage/replay.server.ts). The cards are copied
+// when the link is first made, so a later Sell Back, restock or price change never changes what the replay shows.
+// Watching a replay only reads this row: it never draws, awards or reserves anything.
+model SiteReplay {
+  token      String    @id
+  openingId  String    @unique
+  customerId String
+  packId     String
+  packName   String
+  cards      Json // [{name, set, number, condition, language, printing, image, kind, tier, priceBits, ...}] in pull order
+  openedAt   DateTime // when the pack was opened
+  views      Int       @default(0) // page opens by people (bots and link previews skipped)
+  stoppedAt  DateTime? // the collector turned the link off; the page then says it isn't available
+  createdAt  DateTime  @default(now())
+  @@index([customerId, createdAt])
+}

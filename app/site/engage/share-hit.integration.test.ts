@@ -18,6 +18,7 @@ const env = { SITE_TOPUP_LOCK: "off" } as Record<string, string | undefined>;
 
 const wipe = async () => {
   await db.siteShareHit.deleteMany();
+  await db.siteReplay.deleteMany();
   await db.siteNotice.deleteMany();
   await db.siteCopyEvent.deleteMany();
   await db.siteCopy.deleteMany();
@@ -88,7 +89,7 @@ describe.skipIf(!url)("Shared Hit reward", () => {
     const again = await startShareHit(db, me, o.id, req("vid-sharer-000000001", "9.9.9.9"), ORIGIN, env, now, true);
     expect(again.ok && again.link).toBe(linked.ok && linked.link);
     const token = (linked.ok ? linked.link! : "").split("/h/")[1];
-    expect(await shareHitTarget(db, token, async () => "ABC2345")).toMatch(/^\/packs\/[^?]+\?hit=.+&ref=ABC2345/);
+    expect(await shareHitTarget(db, token, async () => "ABC2345")).toMatch(/^\/r\/[A-Za-z0-9_-]+\?hit=.+&ref=ABC2345/); // lands on the hit's Rip Replay
 
     // sharer's own browser, connection, other signed-in browser, sign-in IP, a bot and a cookieless hit: no pay
     await db.siteVisit.create({ data: { visitorId: "vid-sharer-laptop-0002", customerId: me.id, landingPath: "/sh-test", exitPath: "/", source: "direct", device: "desktop" } });

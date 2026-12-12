@@ -76,7 +76,7 @@ import { cardImage } from "../core/card-image";
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
-function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
+export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
   const retail = c.retailBits ?? p?.retailBits ?? null;
   const buyback = p?.buybackBits ?? null;
   // A pulled card keeps the tier it was pulled at; pool cards use the pack's current (auto) cutoffs.

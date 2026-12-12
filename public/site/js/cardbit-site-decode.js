@@ -274,6 +274,10 @@
   function mount(host, options = {}) {
     const edition = options.edition || {};
     const sample = options.sample === true || options.demo === true;
+    // Rip Replay (Trevor, Dec 12 2026): someone's saved opening played again from its stored cards, on cardbit.com/r/...
+    // Nothing here is theirs to sell or earn: no Sell Back, rewards, buy buttons, reactions or unlock toasts.
+    const replay = !sample && options.replay && typeof options.replay === 'object' ? options.replay : null;
+    const quiet = sample || !!replay;
     const cards = Array.from(options.cards || [], c => ({ ...c, rank: Math.max(0, rankOf(c.tier)), mythic: isMythic(c.tier), image: safeUrl(c.image) }))
       .map((c, i) => ({ ...c, order: i })).sort((a, b) => a.rank - b.rank || a.order - b.order);
     if (!cards.length) return original(host, options);
@@ -289,7 +293,7 @@
     const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
     const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
-    const seq = !sample && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
+    const seq = !quiet && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
     const seqMore = seq && typeof seq.onSkipAll === 'function' && Number(seq.index) < Number(seq.total);
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const S = { sound: soundPref(), reduced: mq.matches, destroyed: false };
@@ -363,7 +367,7 @@
     host.replaceChildren();
     const root = document.createElement('section');
     root.className = 'cbd' + (seq ? ' cbd-seq' : '');
-    root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : ' Opening'));
+    root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : replay ? ' Rip Replay' : ' Opening'));
     // Layout (Trevor, Nov 29): the stage comes first so the animation is on screen without scrolling.
     // Sound and Skip sit on the stage; the title, Reduce Motion, song banner and demo note go below it.
     const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="cbd-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cbd-mute" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -373,10 +377,10 @@
       '<div class="cbd-readout" aria-hidden="true"></div><div class="cbd-tier" aria-hidden="true"><small>Signal Lock</small><span></span></div>' +
       '<div class="cbd-banner" aria-hidden="true"></div><div class="cbd-row" aria-hidden="true"></div><div class="cbd-hint" aria-live="polite"></div>' +
       '</div>' +
-      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : seq ? 'Pack ' + Number(seq.index) + ' of ' + Number(seq.total) : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
+      '<div class="cbd-top"><div><p class="cbd-kicker">' + (sample ? 'Demo Opening <span class="cbd-demo">Demo — No Purchase.</span>' : replay ? 'Rip Replay <span class="cbd-demo cbd-replay-by">Opened by ' + esc(String(replay.by || 'a Cardbit Collector')) + (replay.when ? ' · ' + esc(String(replay.when)) : '') + '</span>' : seq ? 'Pack ' + Number(seq.index) + ' of ' + Number(seq.total) : 'Pack Opening') + '</p><h1 class="cbd-title">' + esc(name) + '</h1></div>' +
       '<div class="cbd-tools"><button type="button" class="cbd-btn" data-cbd="motion" aria-pressed="false">Reduce Motion</button></div></div>' +
       (songSlug(MUSIC) ? '<p class="cbd-np"><span class="cbd-np-now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18.5a3 3 0 1 1-2-2.83V5l12-2v12.5a3 3 0 1 1-2-2.83V7.1L9 8.6z" fill="currentColor"/></svg><span class="cbd-np-lab">Now Playing</span> <b>' + esc(songTitle(songSlug(MUSIC))) + '</b></span><a class="cbd-np-dl" href="/pass/soundtrack/' + songSlug(MUSIC) + '">Download Full Version with Pack Pass</a></p>' : '') +
-      (sample ? '<p class="cbd-note">A Demo Opening spends zero Cardbits and awards no physical card.</p>' : '');
+      (sample ? '<p class="cbd-note">A Demo Opening spends zero Cardbits and awards no physical card.</p>' : replay ? '<p class="cbd-note">A Replay Plays the Cards This Pack Already Gave. Watching It Never Changes or Adds a Card.</p>' : '');
     host.append(root);
     const stage = root.querySelector('.cbd-stage'), cv = stage.querySelector('canvas'), g = cv.getContext('2d');
     const ro = stage.querySelector('.cbd-readout'), tierlab = stage.querySelector('.cbd-tier'), tierTxt = tierlab.querySelector('span');
@@ -665,7 +669,7 @@
       sfx.musicOn(); sfx.charge(); readout(sample ? 'CHARGING · DEMO' : 'CHARGING');
       // Cardbits stream from the wallet into the bay (a demo spends none, so nothing flies).
       const wallet = document.querySelector('.cb-wallet-link .cb-balance');
-      if (!sample && wallet && !S.reduced) { const s = stage.getBoundingClientRect(), r = wallet.getBoundingClientRect(); const fx = clamp(r.left - s.left + r.width / 2, 0, Wd), fy = Math.max(-40, r.top - s.top + r.height / 2); for (let i = 0; i < 44; i++) W.flies.push({ sx: fx + (Math.random() - .5) * 30, sy: fy, tx: L.cx + (Math.random() - .5) * L.pw * .7, ty: L.cy + (Math.random() - .5) * L.ph * .6, dur: 34 + Math.random() * 12, delay: i * 1.1, curve: (Math.random() - .5) * 140, s: 3 + Math.random() * 3, c: i % 4 ? CY : '#fff', life: 0 }); for (let i = 0; i < 8; i++) setTimeout(() => sfx.coin(i), i * 90); }
+      if (!quiet && wallet && !S.reduced) { const s = stage.getBoundingClientRect(), r = wallet.getBoundingClientRect(); const fx = clamp(r.left - s.left + r.width / 2, 0, Wd), fy = Math.max(-40, r.top - s.top + r.height / 2); for (let i = 0; i < 44; i++) W.flies.push({ sx: fx + (Math.random() - .5) * 30, sy: fy, tx: L.cx + (Math.random() - .5) * L.pw * .7, ty: L.cy + (Math.random() - .5) * L.ph * .6, dur: 34 + Math.random() * 12, delay: i * 1.1, curve: (Math.random() - .5) * 140, s: 3 + Math.random() * 3, c: i % 4 ? CY : '#fff', life: 0 }); for (let i = 0; i < 8; i++) setTimeout(() => sfx.coin(i), i * 90); }
       await ctx.tween(W, 'platform', 1, 900);
     }
     async function scanAndCompress(ctx) {
@@ -894,10 +898,10 @@
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
-      const sb = !sample && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
+      const sb = !quiet && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
       const total = cards.reduce((a, c) => a + bitsOf(c), 0);
-      box.innerHTML = '<h2>Your ' + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
+      box.innerHTML = '<h2>' + (replay ? esc(String(replay.by || 'Their')) + '’s ' : 'Your ') + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
       stage.append(box); void box.offsetWidth; box.classList.add('on');
       const pulls = box.querySelector('.cbd-pulls');
       // Mythic pulls show first (Dec 10 2026); everything else keeps its pull order.
@@ -929,7 +933,7 @@
         }
       }
       // Reward unlock toasts (Dec 4 2026): a real rip that isn't followed by more packs asks what it unlocked.
-      if (!sample && !seqMore) { try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch {} }
+      if (!quiet && !seqMore) { try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch {} }
       // Server-side XP and Sparks for this opening (the site's own component).
       let rewards = null; try { rewards = options.onSpread?.() || null; } catch { rewards = null; }
       if (rewards) {
@@ -1009,7 +1013,7 @@
       let buyBtn = null;
       const nextPrice = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
       const bal = Number(window.CardbitSiteSession?.bits);
-      if (!sample && paidBtn && nextPrice && Number.isFinite(bal) && bal < nextPrice && window.CardbitSiteAuth?.buy) {
+      if (!quiet && paidBtn && nextPrice && Number.isFinite(bal) && bal < nextPrice && window.CardbitSiteAuth?.buy) {
         buyBtn = document.createElement('button'); buyBtn.type = 'button'; buyBtn.className = 'cbd-btn cbd-primary cbd-buy';
         buyBtn.innerHTML = 'Buy Cardbits <span class="cbd-price">From $10</span>';
         buyBtn.setAttribute('aria-label', 'Buy Cardbits to Open Another ' + name + '. You Need ' + fmtBits(nextPrice - bal) + ' More Cardbits.');
@@ -1023,7 +1027,7 @@
       let nudge = null;
       const acct = (() => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } })();
       const fp = acct?.firstPack;
-      if (!sample && acct && fp?.status === 'on_buy' && window.CardbitSiteAuth?.buy) {
+      if (!quiet && acct && fp?.status === 'on_buy' && window.CardbitSiteAuth?.buy) {
         if (!buyBtn) {
           buyBtn = document.createElement('button'); buyBtn.type = 'button'; buyBtn.className = 'cbd-btn cbd-buy';
           buyBtn.innerHTML = 'Buy Cardbits <span class="cbd-price">From $10</span>';
@@ -1055,7 +1059,7 @@
         extra[0].focus({ preventScroll: true });
       } else primary.focus({ preventScroll: true });
       // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
-      try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); }
+      if (!replay) { try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); } }
       fitSummary(box);
     }
 

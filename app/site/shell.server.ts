@@ -82,6 +82,8 @@ import siteDropCssSource from "../../public/site/css/cardbit-site-drop.css?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
 import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
+import siteReplaySource from "../../public/site/js/cardbit-site-replay.js?raw";
+import siteReplayCssSource from "../../public/site/css/cardbit-site-replay.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
 import { createHash } from "node:crypto";
 import { signInProviders } from "./core/oauth.server";
@@ -178,6 +180,26 @@ const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 const SITE_BITBOTS_V = version(siteBitbotsSource + siteBitbotsCssSource);
+// Rip Replays (Dec 12 2026): replay page controller + the share dialog's Replay Link / Save Video (cardbit-site-replay.js).
+const SITE_REPLAY_V = version(siteReplaySource + siteReplayCssSource);
+export const replayTag = () =>
+  process.env.SITE_REPLAY === "off" ? "" : `<link rel="stylesheet" href="/site/css/cardbit-site-replay.css?v=${SITE_REPLAY_V}"><script src="/site/js/cardbit-site-replay.js?v=${SITE_REPLAY_V}" data-music="${OPENING_MUSIC}" data-lockup="${fastUrl("brand-lockup.webp")}" defer></script>`;
+/** The opening player on its own (Signal Decode + GPU stage + card helpers), for pages outside the storefront app:
+ *  the Rip Replay page. Same files and order as the storefront shell. */
+export const openingPlayerTags = () =>
+  [`<link rel="stylesheet" href="${assetUrl("cardbit-opening.css")}">`,
+    ...(decodeOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-decode.css?v=${SITE_DECODE_CSS_V}">`] : []),
+    `<link rel="stylesheet" href="/site/css/cardbit-site-card3d.css?v=${SITE_CARD3D_V}">`,
+    `<script src="${assetUrl("cardbit-card-media.js")}" defer></script>`,
+    `<script src="${assetUrl("cardbit-latch-opening.js")}" defer></script>`,
+    `<script src="${assetUrl("cardbit-opening.js")}" defer></script>`,
+    `<script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>`,
+    `<script src="/site/js/cardbit-site-sealed.js?v=${SITE_SEALED_V}" defer></script>`,
+    `<script src="/site/js/cardbit-site-card3d.js?v=${SITE_CARD3D_V}" defer></script>`,
+    `<script src="/site/js/cardbit-site-alphavid.js?v=${SITE_ALPHAVID_V}" defer></script>`,
+    ...(stageFxOn() ? [`<script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>`] : []),
+    ...(decodeOn() ? [`<script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>`] : []),
+  ].join("");
 /** BitBots collection page (cardbit.com/bitbots, Dec 12 2026). */
 export const bitbotsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-bitbots.css?v=${SITE_BITBOTS_V}"><script src="/site/js/cardbit-site-bitbots.js?v=${SITE_BITBOTS_V}" defer></script>`;
@@ -456,6 +478,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-calm.js?v=${SITE_CALM_V}" defer></script>` : "") +
+    (replayTag() ? `\n    ${replayTag()}` : "") +
     `\n    <script src="/site/js/cardbit-site-giftbox.js?v=${SITE_GIFTBOX_V}" data-box3d="/site/js/cardbit-site-box3d.js?v=${SITE_BOX3D_V}" defer></script>` +
     (chatOn() ? `\n    <script src="/site/js/cardbit-site-chat.js?v=${SITE_CHAT_V}" defer></script>` : "") +
     (chatOn() && process.env.SITE_SOCIAL !== "off" ? `\n    <script>window.cardbitSocial=1</script>` : "") +
