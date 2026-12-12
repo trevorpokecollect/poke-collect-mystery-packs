@@ -1,0 +1,173 @@
+import { execFileSync } from "node:child_process";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { confirmAge } from "../../../lib/cardbit-age.server";
+import { SITE_SHOP } from "../../rewards/rewards.server";
+import { setUsername } from "./usernames.server";
+import { answerRequest, block, sendRequest } from "./friends.server";
+import { acceptTrade, proposeTrade } from "./trades.server";
+import { binderAction, myBinders, profileBinders, tradeMatches } from "./binders.server";
+import { collectorProfile, ensureSlug } from "../profiles.server";
+import { wantKeyParts } from "../wants.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const env = { SITE_CHAT_AI: "off" } as NodeJS.ProcessEnv;
+const allow = async () => ({ allow: true, reason: "" });
+
+describe.skipIf(!url)("showcase binders + trade matches", () => {
+  type V = { id: string; email: string; frozenAt: Date | null };
+  let a: V, b: V, c: V;
+  const wipe = async () => {
+    const ids = (await db.siteCustomer.findMany({ where: { email: { endsWith: "@binder.test" } }, select: { id: true } })).map((x) => x.id);
+    await db.siteBinder.deleteMany({ where: { customerId: { in: ids } } });
+    await db.siteWant.deleteMany({ where: { customerId: { in: ids } } });
+    await db.siteTrade.deleteMany({ where: { OR: [{ fromId: { in: ids } }, { toId: { in: ids } }] } });
+    await db.siteFriend.deleteMany({ where: { OR: [{ aId: { in: ids } }, { bId: { in: ids } }] } });
+    await db.siteBlock.deleteMany({ where: { blockerId: { in: ids } } });
+    await db.siteUsernameChange.deleteMany({ where: { customerId: { in: ids } } });
+    await db.siteNotice.deleteMany({ where: { customerId: { in: ids } } });
+    await db.siteDexEntry.deleteMany({ where: { customerId: { in: ids } } });
+    const copies = (await db.siteCopy.findMany({ where: { receiptKey: { startsWith: "bnd-" } }, select: { id: true } })).map((x) => x.id);
+    await db.siteCopyEvent.deleteMany({ where: { copyId: { in: copies } } });
+    await db.siteCopy.deleteMany({ where: { id: { in: copies } } });
+    await db.cardbitAgeConfirmation.deleteMany({ where: { shop: SITE_SHOP, customerId: { in: ids } } });
+    await db.siteCustomer.deleteMany({ where: { id: { in: ids } } });
+  };
+  const make = async (email: string, username?: string) => {
+    const x = await db.siteCustomer.create({ data: { email } });
+    await confirmAge(db, SITE_SHOP, x.id, "prompt");
+    if (username) await setUsername(db, x.id, username, allow, env);
+    return { id: x.id, email, frozenAt: null };
+  };
+  let n = 0;
+  const create = async (who: string, body: Record<string, unknown>) => (await binderAction(db, who, { action: "create", ...body })) as { created: string };
+  const card = async (owner: string, name: string, number = String(++n)) => {
+    const id = `bnd-${++n}-${Date.now()}`;
+    await db.siteCopy.create({
+      data: { id, receiptKey: id, printingKey: "p" + id, title: name, game: "pokemon", setName: "Binder Set", number, name, finish: "Holofoil", language: "English", condition: "NM", lookKey: "l" + id, faceKey: "f" + id, status: "VAULTED", ownerId: owner, pulledTier: "Epic" },
+    });
+    await db.siteCopyEvent.create({ data: { copyId: id, fromStatus: "POOLED", toStatus: "VAULTED", actor: "test", reason: "pack", createdAt: new Date(Date.now() - 100 * 3_600_000) } });
+    return id;
+  };
+  const want = async (who: string, name: string, number: string) => {
+    const key = JSON.stringify(wantKeyParts({ language: "English", setName: "Binder Set", number, name, finish: "Holofoil" }));
+    await db.siteWant.create({ data: { customerId: who, cardKey: key } });
+  };
+  const befriend = async (x: V, y: V) => {
+    const r = await sendRequest(db, x, { username: (await db.siteCustomer.findUniqueOrThrow({ where: { id: y.id } })).username }, env);
+    await answerRequest(db, y, r.id, "accept", env);
+    return r.id;
+  };
+
+  beforeAll(() => {
+    Object.assign(process.env, { CARDBIT_SITE: "on", SITE_CHAT: "on" });
+    execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+  });
+  beforeEach(async () => {
+    await wipe();
+    a = await make("a@binder.test", "AshBinder");
+    b = await make("b@binder.test", "BrockBinder");
+    c = await make("c@binder.test", "MistyBinder");
+  });
+  afterAll(async () => {
+    await wipe();
+    await db.$disconnect();
+  });
+
+  it("owners build binders only from their own vault cards; one binder per card; limits and names checked", async () => {
+    const mine = await card(a.id, "Pikachu", "25");
+    const theirs = await card(b.id, "Eevee", "133");
+    const r = await create(a.id, { title: "Best Pulls", theme: "mythic" });
+    const r2 = await create(a.id, { title: "Trade Bait", forTrade: true });
+    await expect(binderAction(db, a.id, { action: "create", title: "fuck this" })).rejects.toMatchObject({ code: "title" });
+    // someone else's card is skipped
+    await expect(binderAction(db, a.id, { action: "add", id: r.created, copyIds: [theirs] })).rejects.toMatchObject({ code: "unavailable" });
+    await binderAction(db, a.id, { action: "add", id: r.created, copyIds: [mine, theirs] });
+    // b can't touch a's binder
+    await expect(binderAction(db, b.id, { action: "add", id: r.created, copyIds: [theirs] })).rejects.toMatchObject({ code: "not_found" });
+    // adding to another binder moves it
+    await binderAction(db, a.id, { action: "add", id: r2.created, copyIds: [mine] });
+    const v = await myBinders(db, a.id);
+    expect(v.binders.find((x) => x.id === r.created)!.cards).toHaveLength(0);
+    expect(v.binders.find((x) => x.id === r2.created)!.cards.map((x) => x.id)).toEqual([mine]);
+    expect(v.vault.find((x) => x.id === mine)!.binderId).toBe(r2.created);
+    // deleting a binder leaves the card in the vault
+    await binderAction(db, a.id, { action: "delete", id: r2.created });
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: mine } })).status).toBe("VAULTED");
+    expect(await db.siteBinderCard.count({ where: { copyId: mine } })).toBe(0);
+  });
+
+  it("profiles show only public binders, without values; cards that leave the vault drop out", async () => {
+    const x = await card(a.id, "Charizard", "4");
+    const y = await card(a.id, "Mewtwo", "150");
+    const pub = await create(a.id, { title: "Show" });
+    const priv = await create(a.id, { title: "Secret", public: false });
+    await binderAction(db, a.id, { action: "add", id: pub.created, copyIds: [x] });
+    await binderAction(db, a.id, { action: "add", id: priv.created, copyIds: [y] });
+    const seen = await profileBinders(db, a.id, b.id);
+    expect(seen.binders.map((bb) => bb.title)).toEqual(["Show"]);
+    expect(JSON.stringify(seen)).not.toMatch(/sellBack|retail|buyback|Bits/);
+    expect(seen.binders[0].cards[0].id).toBeUndefined(); // no copy ids for non-friends
+    // the owner sees both
+    expect((await profileBinders(db, a.id, a.id, { own: true })).binders).toHaveLength(2);
+    // sold back: gone from the binder
+    await db.siteCopy.update({ where: { id: x }, data: { status: "REMOVED", ownerId: null } });
+    expect((await profileBinders(db, a.id, b.id)).binders).toHaveLength(0);
+    // collectorProfile carries the binders through
+    const slug = await ensureSlug(db, a.id);
+    await db.siteCopy.update({ where: { id: x }, data: { status: "VAULTED", ownerId: a.id } });
+    const p = await collectorProfile(db, slug, b.id);
+    expect(p?.binders?.binders[0].cards[0].name).toBe("Charizard");
+  });
+
+  it("matches want lists both ways, respects privacy and blocks, and pre-picks a friend trade", async () => {
+    const zard = await card(a.id, "Charizard", "4"); // a has, b wants
+    const mew = await card(b.id, "Mew", "151"); // b has, a wants
+    await want(b.id, "Charizard", "4");
+    await want(a.id, "Mew", "151");
+    // nothing matches until a puts the card in a public For Trade binder
+    expect((await tradeMatches(db, b.id)).matches).toHaveLength(0);
+    const show = await create(a.id, { title: "Show" });
+    await binderAction(db, a.id, { action: "add", id: show.created, copyIds: [zard] });
+    expect((await tradeMatches(db, b.id)).matches).toHaveLength(0); // showcase binders don't match
+    const tb = await create(a.id, { title: "Trades", forTrade: true });
+    await binderAction(db, a.id, { action: "add", id: tb.created, copyIds: [zard] });
+    // b is told (bell notice) and sees the match; b also holds a card a wants -> two-way
+    expect(await db.siteNotice.count({ where: { customerId: b.id, kind: "trade", title: { contains: "Charizard" } } })).toBe(1);
+    let m = await tradeMatches(db, b.id);
+    expect(m.matches).toHaveLength(1);
+    expect(m.matches[0]).toMatchObject({ name: "AshBinder", twoWay: true, friend: "none", canAdd: true });
+    expect(m.matches[0].theyHave[0].id).toBeUndefined(); // not friends yet
+    expect(m.matches[0].theyWant.map((x) => x.id)).toEqual([mew]);
+    // a doesn't see b (b has no For Trade binder, so b's Charizard want isn't exposed... and b holds Mew a wants but not in a binder)
+    expect((await tradeMatches(db, a.id)).matches).toHaveLength(0);
+    // a turns off want sharing: b no longer sees "wants from your vault"
+    await binderAction(db, a.id, { action: "settings", wantsShared: false });
+    m = await tradeMatches(db, b.id);
+    expect(m.matches[0].theyWant).toHaveLength(0);
+    expect(m.matches[0].twoWay).toBe(false);
+    await binderAction(db, a.id, { action: "settings", wantsShared: true });
+    // private profile hides the match from non-friends
+    await db.siteCustomer.update({ where: { id: a.id }, data: { profilePublic: false } });
+    expect((await tradeMatches(db, b.id)).matches).toHaveLength(0);
+    // friends see it again, with copy ids, and the trade goes through the normal builder rules
+    await befriend(b, a);
+    m = await tradeMatches(db, b.id);
+    expect(m.matches[0].friend).toBe("friends");
+    expect(m.matches[0].theyHave[0].id).toBe(zard);
+    const t = await proposeTrade(db, b, { friendId: m.matches[0].friendId, give: [mew], get: [zard] }, { env });
+    await acceptTrade(db, a, t.id, { env });
+    // the traded card left a's binder; b no longer matches it (b owns it now)
+    expect((await myBinders(db, a.id)).binders.find((x) => x.id === tb.created)!.cards).toHaveLength(0);
+    expect((await tradeMatches(db, b.id)).matches).toHaveLength(0);
+    // blocks hide everything
+    await db.siteCustomer.update({ where: { id: a.id }, data: { profilePublic: true } });
+    const z2 = await card(a.id, "Charizard", "4");
+    await binderAction(db, a.id, { action: "add", id: tb.created, copyIds: [z2] });
+    await want(c.id, "Charizard", "4");
+    expect((await tradeMatches(db, c.id)).matches).toHaveLength(1);
+    await block(db, c, { username: "AshBinder" });
+    expect((await tradeMatches(db, c.id)).matches).toHaveLength(0);
+  });
+});

@@ -83,6 +83,13 @@ const parts = (raw: string) =>
 
 export type NameHit = { code: string; message: string };
 
+/** Public free text other than usernames (binder names, Dec 12 2026): same slur and profanity lists, word by word. */
+export function profaneText(raw: string): boolean {
+  const words = [...parts(raw.replace(/[^A-Za-z0-9_\s]+/g, " ")), ...raw.split(/[\s_]+/).map((w) => fold(w.replace(/[^A-Za-z0-9]+/g, ""))).filter(Boolean)];
+  const joined = fold(raw.replace(/[^A-Za-z]+/g, ""));
+  return words.some((w) => SLURS_WHOLE.has(w) || PROFANE_WHOLE.has(w) || PROFANE_INSIDE.some((x) => w.includes(x)) || SLURS_INSIDE.some((x) => w.includes(fold(x)))) || SLURS_INSIDE.some((x) => joined.includes(fold(x)));
+}
+
 /** First rule a proposed username breaks, or null. Pure (no network); the AI check runs after this. */
 export function checkUsername(raw: unknown): NameHit | null {
   const name = String(raw ?? "").trim();

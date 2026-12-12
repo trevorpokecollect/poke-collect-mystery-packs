@@ -293,6 +293,7 @@
       return '<div class="cb-wrap cb-page cb-collector">'+bread('chase','Chase')+'<div class="ct-print"><div class="ct-print-art">'+art(c,true)+'</div><div><p class="cb-kicker">Exact Printing</p><h1>'+esc(c.name)+'</h1><p class="cb-lead">'+esc(metadata(c))+'</p>'+
         btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'<p data-want-status role="status" class="cb-sub"></p><h2>Where to Find It</h2>'+
         (active+singles||'<p class="cb-sub">This Printing Has No Pack or Single Listing.</p>')+
+        (saved?'<div class="ct-reference"><strong>Trade for It</strong><p>Collectors Can Put This Printing in an Open To Trades Binder. Matches Show Up in Friends &amp; Trades.</p><a class="cb-textlink" href="/friends?tab=matches">See Trade Matches '+icon('arrow',15)+'</a></div>':'')+
         (r.recorded?'<div class="ct-reference"><strong>Mystery Edition Reference Pool</strong><p>This Printing Appears in the Archived Mystery Edition Pool.</p>'+link('latch/mystery','Try Mystery Edition '+icon('arrow',15),'cb-textlink')+'</div>':'')+(samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Printing in the Opening Sequence.</p>'+samples+'</div>':'')+'</div></div></div>';
     }
     /* SITE */ // Card page (Trevor, Nov 30 2026): reached from Chase or any pool card. Everything a collector needs about one

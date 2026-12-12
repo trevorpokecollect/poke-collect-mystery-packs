@@ -154,6 +154,45 @@ export function friendsPage(): string {
 }
 
 type CollectorView = NonNullable<Awaited<ReturnType<typeof collectorProfile>>>;
+
+/** Showcase binders on a collector profile (Dec 12 2026): 9-pocket pages, swipe on phones, two-page spread on
+ *  desktop. Cards on the viewer's Want List wear a ribbon; For Trade binders link to a trade (friends) or Add Friend.
+ *  Never values. Paging buttons are wired in cardbit-site-friends.js; without JS the pages still scroll. */
+function bindersHtml(p: CollectorView): string {
+  const e = escapeHtml;
+  const bd = p.binders;
+  if (!bd) return "";
+  if (!bd.binders.length) return p.own ? `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2></div><p class="cbcp-muted">Show off your best cards or open a binder to trades.</p><p><a class="cb-secondary" href="/friends?tab=binders">Make a Binder</a></p></section>` : "";
+  const name = e(p.name);
+  const wantedIds = bd.binders.filter((b) => b.forTrade).flatMap((b) => b.cards.filter((c) => c.wanted && c.id).map((c) => c.id as string));
+  const banner = !p.own && bd.forTradeWanted
+    ? `<div class="cbbd-match"><p><b>${bd.forTradeWanted} Card${bd.forTradeWanted === 1 ? "" : "s"} From Your Want List</b> ${bd.forTradeWanted === 1 ? "is" : "are"} in ${name}'s Open To Trades binders.</p>` +
+      (p.friend === "friends" && p.friendId
+        ? `<a class="cb-primary" href="/friends?tab=trades&amp;with=${encodeURIComponent(p.friendId)}${wantedIds.length ? "&amp;get=" + encodeURIComponent(wantedIds.slice(0, 10).join(",")) : ""}">Offer a Trade</a>`
+        : p.friend === "none" || p.friend === "signed_out" || p.friend === "no_username" ? `<span class="cbcp-muted">Trades are between friends. Add ${name} as a friend to offer one.</span>` : p.friend === "outgoing" ? `<span class="cbcp-muted">Friend request sent. You can trade once ${name} accepts.</span>` : "") +
+      `</div>`
+    : "";
+  const pocket = (c: (typeof bd.binders)[number]["cards"][number] | undefined) =>
+    c
+      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
+        `<span class="cbbd-cap"><b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}${c.condition ? " · " + e(c.condition) : ""}</small></span>${c.wanted ? `<span class="cbbd-want">Your Want List</span>` : ""}</li>`
+      : `<li class="cbbd-pocket is-empty" aria-hidden="true"></li>`;
+  const book = (b: (typeof bd.binders)[number], i: number) => {
+    const pages: string[] = [];
+    const per = 9;
+    const n = Math.max(1, Math.ceil(b.cards.length / per));
+    for (let k = 0; k < n; k++) {
+      const cards = b.cards.slice(k * per, k * per + per);
+      pages.push(`<ol class="cbbd-page" aria-label="Page ${k + 1} of ${n}">${Array.from({ length: per }, (_, j) => pocket(cards[j])).join("")}</ol>`);
+    }
+    const cover = b.cards.find((c) => c.image);
+    return `<details class="cbbd" data-theme="${e(b.theme)}"${i === 0 ? " open" : ""}><summary><span class="cbbd-cover">${cover ? `<img src="${e(cover.image ?? "")}" alt="" loading="lazy" decoding="async">` : ""}</span>` +
+      `<span class="cbbd-sum"><b>${e(b.title)}</b><small>${b.forTrade ? `<i class="cbbd-tag is-trade">Open To Trades</i>` : `<i class="cbbd-tag">Showcase</i>`}${b.cards.length} Card${b.cards.length === 1 ? "" : "s"}${p.own && !b.public ? " · Only You" : ""}</small></span></summary>` +
+      `<div class="cbbd-book" data-binder-book><div class="cbbd-pages" tabindex="0" role="group" aria-label="${e(b.title)} pages">${pages.join("")}</div>` +
+      (n > 1 ? `<div class="cbbd-nav"><button type="button" class="cb-ghost" data-bpage="-1" aria-label="Previous Page">‹</button><span data-bpage-n aria-live="polite">Page 1 of ${n}</span><button type="button" class="cb-ghost" data-bpage="1" aria-label="Next Page">›</button></div>` : "") + `</div></details>`;
+  };
+  return `<section class="cbbd-sec"><div class="bcase-head"><h2>Binders</h2><p class="cbcp-muted"><b>${bd.binders.length}</b> Binder${bd.binders.length === 1 ? "" : "s"}${p.own ? ` · <a href="/friends?tab=binders">Edit Binders</a>` : ""}</p></div>${banner}${bd.binders.map(book).join("")}</section>`;
+}
 const TIER_COLOR: Record<string, string> = { Mythic: "#FF2BD6", Legendary: "#FFB65C", Epic: "#c77dff", Rare: "#4f8bff", Uncommon: "#3ad29f", Common: "#9aa7b3" };
 /** F4 public collector profile (cardbit.com/collector/<slug>). Anonymous name only; never values or account details. */
 export function collectorPage(p: CollectorView | null): string {
@@ -207,6 +246,7 @@ export function collectorPage(p: CollectorView | null): string {
       `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       `<section><h2>Best Pulls</h2>${best}</section>` +
+      bindersHtml(p) +
       (p.vault
         ? `<section><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
           (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t">${c.tier ? `<i style="--t:${TIER_COLOR[c.tier] ?? "#9aa7b3"}">${e(c.tier)}</i>` : ""}<b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +

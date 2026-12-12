@@ -1366,6 +1366,7 @@ model SiteCustomer {
   usernameLocked  Boolean   @default(false)
   friendRequests  Boolean   @default(true) // false = nobody can send this customer friend requests
   vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
+  wantsShared     Boolean   @default(true) // Trade Matches (Dec 12 2026): collectors with an open For Trade binder see that you want their cards
   welcomeHiddenAt DateTime? // free Welcome Pack banner dismissed: no banner or auto spin popup (Account menu still has Free Pack)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2361,6 +2362,32 @@ model SiteTrade {
   @@index([toId, status])
   @@index([fromId, status])
   @@index([status, expiresAt])
+}
+
+// Showcase binders + Trade Matches (Trevor, Dec 12 2026). See app/site/engage/social/binders.server.ts.
+// A binder holds cards from its owner's vault (no values ever). forTrade = "Open To Trades": its cards are matched
+// against other collectors' Want Lists. A card sits in at most one binder; it drops out when it leaves the vault.
+model SiteBinder {
+  id         String   @id @default(cuid())
+  customerId String
+  title      String
+  theme      String   @default("cyan")
+  forTrade   Boolean  @default(false)
+  public     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  cards      SiteBinderCard[]
+  @@index([customerId, sortOrder])
+}
+
+model SiteBinderCard {
+  copyId    String   @id // one binder per card
+  binderId  String
+  binder    SiteBinder @relation(fields: [binderId], references: [id], onDelete: Cascade)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  @@index([binderId, position])
 }
 
 // Emotes as reactions (Trevor, Dec 1 2026). Characters stay idle; emotes are used in chat and on pulls.
