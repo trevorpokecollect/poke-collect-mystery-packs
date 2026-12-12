@@ -179,6 +179,59 @@
     '.cbp-rings .cbp-join{display:inline-block;margin-top:10px}',
     '@media (max-width:560px){.cbp-rings{padding:14px}.cbp-ring-pv{gap:12px;padding:10px}.cbp-ring-big{width:112px;height:112px}.cbp-ring-big .cbp-ring-face{width:72px;height:72px}.cbp-ring-grid{grid-template-columns:repeat(3,1fr);gap:8px}:is(#cardbit-store,body) .cbp-rings button.cbp-ring{min-height:118px;padding:10px 4px 8px}.cbp-ring-art{width:70px;height:68px}.cbp-ring-art .cbp-ring-face{width:44px;height:44px}}',
     '@media (prefers-reduced-motion:reduce){.cbp-shake,.cbp-pv-card.is-shown{animation:none}.cbp-pv-card.is-printing .cbp-pv-sleeve,.cbp-pv-card.is-printing .cbp-pv-line{transition:none}}',
+
+    // Phones (Trevor, Dec 12 2026: "The whole customization area needs to be optimized for mobile"). The tab bar sticks while
+    // scrolling; the nested panels lose their second border and padding; emotes, rings, sleeves and reveal effects become
+    // compact grids (no sideways swiping); the Ring and Opening Style previews stick under the tabs so the pick and the
+    // preview are on screen together. overflow:clip (not hidden) keeps position:sticky working inside the cards.
+    '@media (max-width:760px){' +
+      '#cardbit-store.cbr .cbr-card[data-rw-icon-panel]{overflow:clip!important;--cbp-top:calc(env(safe-area-inset-top,0px) + 6px)}' +
+      '#cardbit-store.cbr [data-rw-icon-panel] .cbp-tabs{position:sticky;top:var(--cbp-top);z-index:6;width:100%;margin:4px 0 12px;box-shadow:0 10px 18px -12px #000,0 0 0 4px var(--cbr-card,#162024)}' +
+      '#cardbit-store.cbr [data-rw-icon-panel] .cbp-tabs button{flex:1;min-width:0;min-height:40px;padding:0 4px;font-size:13.5px}' +
+      '#cardbit-store.cbr .cbp-panel,#cardbit-store.cbr .cbp-rings{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;overflow:visible!important}' +
+      '#cardbit-store.cbr .cbp-panel h3,#cardbit-store.cbr .cbp-rings h3,#cardbit-store.cbr .cbp-st-head h3{font-size:1.08rem!important}' +
+      '#cardbit-store.cbr .cbp-panel>p,#cardbit-store.cbr .cbp-rings>p.cbp-note{margin:2px 0 10px!important;font-size:13.5px!important;line-height:1.4;color:#a8b3c7}' +
+      '#cardbit-store.cbr .cbp-panel>p a{color:#2EE6F0;font-weight:800}' +
+      '#cardbit-store.cbr .cbp-panel .cbp-current{margin:0 0 8px}' +
+      // Emotes: 3 across
+      '#cardbit-store.cbr .cbp-panel .cbp-emotes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;overflow:visible!important;margin:0!important;padding:0!important;scroll-snap-type:none!important}' +
+      '#cardbit-store.cbr .cbp-panel .cbp-emotes>*{width:auto!important}' +
+      '#cardbit-store.cbr .cbp-panel .cbp-emote{gap:3px;padding:8px 4px;font-size:.8rem}' +
+      '#cardbit-store.cbr .cbp-panel .cbp-emote img{width:60px!important;height:60px!important}' +
+      '#cardbit-store.cbr .cbp-panel .cbp-emote .cbp-buy{width:100%;padding:6px 4px;font-size:.68rem;line-height:1.15}' +
+      '#cardbit-store.cbr .cbp-panel>.cbp-note{font-size:12.5px!important}' +
+      // Rings: 4 across, sticky preview
+      '#cardbit-store.cbr .cbp-ring-pv{position:sticky;top:calc(var(--cbp-top) + 54px);z-index:5;gap:12px;margin:0 0 4px;padding:8px 12px;background:#0a1416;box-shadow:0 10px 18px -12px #000}' +
+      '#cardbit-store.cbr .cbp-ring-big{width:78px;height:78px}#cardbit-store.cbr .cbp-ring-big .cbp-ring-face{width:50px;height:50px;font-size:18px}' +
+      '#cardbit-store.cbr .cbp-ring-pv-title{font-size:.95rem;margin:0 0 2px}#cardbit-store.cbr .cbp-ring-status{font-size:.78rem}' +
+      '#cardbit-store.cbr .cbp-rings h4{margin:14px 0 6px;font-size:.88rem}' +
+      '#cardbit-store.cbr .cbp-ring-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}' +
+      '#cardbit-store.cbr .cbp-rings button.cbp-ring{min-height:0!important;gap:1px!important;padding:6px 2px 6px!important;font-size:.7rem!important;line-height:1.1}' +
+      '#cardbit-store.cbr .cbp-ring-art{width:56px!important;height:54px!important}#cardbit-store.cbr .cbp-ring-art .cbp-ring-face{width:36px!important;height:36px!important;font-size:13px!important}' +
+      '#cardbit-store.cbr .cbp-ring small{font-size:.6rem!important;line-height:1.15}' +
+      '#cardbit-store.cbr .cbp-ring .cbp-on,#cardbit-store.cbr .cbp-ring .cbp-lock{top:3px;right:3px;width:18px;height:18px}#cardbit-store.cbr .cbp-ring .cbp-on svg,#cardbit-store.cbr .cbp-ring .cbp-lock svg{width:11px;height:11px}' +
+      // Opening Style (Sleeve + Reveal): short head, compact sticky preview, 4-across tiles
+      '#cardbit-store.cbr .cbp-st-head{margin:0 0 10px;gap:2px}#cardbit-store.cbr .cbp-st-head p{font-size:13.5px!important}#cardbit-store.cbr .cbp-st-head .cbp-st-small{font-size:12px!important}' +
+      '#cardbit-store.cbr .cbp-st-lock{padding:10px 12px;margin-bottom:10px}' +
+      '#cardbit-store.cbr .cbp-pv{position:sticky;top:calc(var(--cbp-top) + 54px);z-index:5;grid-template-columns:1fr!important;gap:8px!important;padding:8px!important;margin:0 0 4px;box-shadow:0 10px 18px -12px #000}' +
+      '#cardbit-store.cbr .cbp-pv-stage{height:178px!important;padding-bottom:40px}' +
+      '#cardbit-store.cbr .cbp-pv-card{width:84px}#cardbit-store.cbr .cbp-pv-face img{width:46px;height:46px}#cardbit-store.cbr .cbp-pv-face b{font-size:.5rem}' +
+      '#cardbit-store.cbr .cbp-pv-cap{padding:12px 8px 7px}#cardbit-store.cbr .cbp-pv-kick{display:none}#cardbit-store.cbr .cbp-pv-title{font-size:.98rem}#cardbit-store.cbr .cbp-pv-sub{font-size:.72rem}' +
+      '#cardbit-store.cbr .cbp-pv-badge{top:8px;left:8px;font-size:.64rem}#cardbit-store.cbr .cbp-pv-tap{top:9px;right:9px;font-size:.64rem}' +
+      '#cardbit-store.cbr .cbp-pv-side{grid-template-columns:1fr;gap:6px}#cardbit-store.cbr .cbp-panel .cbp-pv-play{display:none!important}' +
+      '#cardbit-store.cbr .cbp-pv-steps,#cardbit-store.cbr .cbp-pv-label{display:none!important}' +
+      '#cardbit-store.cbr  .cbp-panel .cbp-pv-rk{padding:3px;gap:2px}#cardbit-store.cbr  .cbp-panel .cbp-pv-rk button{min-height:34px!important;padding:4px 2px!important;font-size:.72rem!important}' +
+      '#cardbit-store.cbr  .cbp-panel .cbp-pv-play{justify-self:end!important;min-height:40px!important;padding:6px 12px!important;font-size:.78rem!important;border-radius:10px!important}' +
+      '#cardbit-store.cbr .cbp-pv-side>.cbp-msg,#cardbit-store.cbr .cbp-pv-side>.cbp-pv-fine{grid-column:1/-1;margin:0}#cardbit-store.cbr .cbp-pv-side>.cbp-msg:empty{display:none}#cardbit-store.cbr .cbp-pv-fine{font-size:.66rem!important;line-height:1.3}' +
+      '#cardbit-store.cbr .cbp-style h4.cbp-st-pick{margin:12px 0 6px!important;font-size:.9rem!important}' +
+      '#cardbit-store.cbr [data-rw-tab="reveal"] .cbp-style .cbp-fxs,#cardbit-store.cbr [data-rw-tab="sleeve"] .cbp-style .cbp-sleeves{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important;overflow:visible!important;margin:0!important;padding:0!important;scroll-snap-type:none!important}' +
+      '#cardbit-store.cbr .cbp-style :is(.cbp-fxs,.cbp-sleeves)>*{width:auto!important;white-space:normal!important}' +
+      '#cardbit-store.cbr  .cbp-panel button.cbp-fxt,#cardbit-store.cbr  .cbp-panel .cbp-style button.cbp-sleeve{min-height:0!important;gap:1px!important;padding:7px 2px 6px!important}' +
+      '#cardbit-store.cbr .cbp-fxt-art{width:42px;height:42px;margin-bottom:2px}#cardbit-store.cbr .cbp-fxt-art img{inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}' +
+      '#cardbit-store.cbr .cbp-fxt b,#cardbit-store.cbr .cbp-style .cbp-sleeve b{font-size:.66rem!important;line-height:1.1}#cardbit-store.cbr .cbp-fxt small{font-size:.58rem!important}' +
+      '#cardbit-store.cbr .cbp-style .cbp-sleeve img,#cardbit-store.cbr .cbp-style .cbp-sleeve .cbp-none{width:44px!important}' +
+      '#cardbit-store.cbr .cbp-style .cbp-tag{font-size:.56rem!important;padding:1px 5px!important}' +
+    '}',
   ].join('');
   document.head.append(css);
 
@@ -254,7 +307,7 @@
     const pass = data.pass || {};
     const all = pass.tier === 'pro' || pass.tier === 'ultimate';
     const n = t.emotes.filter((e) => e.unlocked).length;
-    panel.innerHTML = '<h3 id="cbp-title">Emote Tray</h3><p>Emotes Are Reactions for Chat and Your Pack Results. ' + esc(t.characterName) + ' Performs Them: Change Your Icon to Switch BitBots. Your Icon Stays Still Until You React. Tap an Emote to Preview It.</p>' +
+    panel.innerHTML = '<h3 id="cbp-title">Emote Tray</h3><p>Reactions for Chat and Your Pack Results, Performed by Your BitBot, ' + esc(t.characterName) + '. Tap One to Preview It. <a href="/bitbots">Switch BitBots</a></p>' +
       '<p class="cbp-current">' + CHECK_SVG + '<span><b>' + n + ' of ' + t.emotes.length + '</b> Unlocked' + (t.sparksOn && t.sparks != null ? ' · ' + Number(t.sparks).toLocaleString('en-US') + ' Sparks' : '') + '</span></p>' +
       '<div class="cbp-emotes" role="group" aria-label="Emotes"></div><p class="cbp-status" role="status" aria-live="polite"></p>' +
       '<p class="cbp-note">' + (all ? 'Your ' + esc(p.name) + ' Unlocks Every Emote Right Away' + (pass.tier === 'ultimate' ? ', Legendary Included.' : '. Legendary Is for Ultimate Members.') : esc(p.name) + ' Pro and Ultimate Unlock Every Emote Right Away, and Ultimate Adds Legendary.') + '</p>' +
@@ -381,7 +434,7 @@
       (t.unlocked ? (t.key === savedKey ? '<i class="cbp-on">' + CHECK_SVG + '</i>' : '') : '<i class="cbp-lock">' + LOCK_SVG + '</i>') +
       '<span>' + esc(t.name) + '</span><small>' + esc(t.unlocked && t.tier ? 'With ' + p.short : t.tag) + '</small></button>';
     const all = tier === 'ultimate';
-    box.innerHTML = '<h3 id="cbp-rings-title">Icon Ring</h3><p class="cbp-note">Pick the Ring Around Your Icon in Chat, Live Pulls, the Leaderboard and Your Profile. Free Rings Are for Everyone; Animated Rings Come With ' + esc(p.name) + '. Tap Any Ring to Preview It.</p>' +
+    box.innerHTML = '<h3 id="cbp-rings-title">Icon Ring</h3><p class="cbp-note">The Ring Around Your Icon in Chat, Live Pulls, the Leaderboard and Your Profile. Tap One to Wear It; Locked Ones Preview.</p>' +
       '<div class="cbp-ring-pv"><span class="cbp-ring-big" aria-hidden="true"></span><div><p class="cbp-ring-pv-title"></p><p class="cbp-ring-status" role="status" aria-live="polite"></p></div></div>' +
       '<h4>Free Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Free rings">' + tiles.map(tileHtml).join('') + '</div>' +
       '<h4>Animated ' + esc(p.name) + ' Rings</h4><div class="cbp-ring-grid" role="group" aria-label="Animated rings">' + passTiles.map(tileHtml).join('') + '</div>' +

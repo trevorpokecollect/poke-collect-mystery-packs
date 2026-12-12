@@ -95,7 +95,7 @@
     let set = root.querySelector('.cbr-looks');
     if (!items.length) { if (set) set.hidden = true; return; }
     if (!set) {
-      const after = root.querySelector('.cbr-idles') || root.querySelector('.cbr-icons'); if (!after) return;
+      const after = root.querySelector('.cbr-bb-all') || root.querySelector('.cbr-icons'); if (!after) return;
       set = el('fieldset', 'cbr-icons cbr-looks'); set.append(el('legend', null, 'Holiday Look'), el('div', 'cbr-looks-list'));
       after.after(set);
     }
@@ -142,7 +142,7 @@
       spots + `</svg>`;
     const icon = iconUrls.baublebit;
     let note, cta = null;
-    if (t.claimed) note = 'Baublebit Is Yours. Pick It in Your Icon Below.';
+    if (t.claimed) note = 'Baublebit Is Yours. Pick It in Customize Your Look.';
     else if (t.full) { note = 'Your Tree Is Full! Claim Full Tree in Missions to Unlock Baublebit.'; cta = el('a', 'cb-primary cbr-tree-cta', 'Claim in Missions'); cta.href = '#missions'; }
     else note = 'Every Paid Pack, Any Pack, Hangs the Next Ornament. Next Up: ' + t.next + '. Fill All ' + t.goal + ' to Unlock Baublebit, Only Here.';
     const head = el('div', 'cbr-tree-head');
@@ -164,26 +164,6 @@
     body.append(art, side);
     sec.replaceChildren(head, body);
   }
-  /* SITE */ // Idle Animation picker: shown under the BitBots once a BitBot is the icon. Each choice previews that BitBot.
-  function idlePicker(data) {
-    let set = root.querySelector('.cbr-idles');
-    if (!set) {
-      const icons = root.querySelector('.cbr-icons'); if (!icons) return;
-      set = el('fieldset', 'cbr-icons cbr-idles'); set.append(el('legend', null, 'Idle Animation'), el('div', null)); set.lastChild.setAttribute('data-rw-idles', '');
-      icons.after(set);
-    }
-    const id = data.avatar.iconId;
-    set.hidden = !id || !iconUrls[id];
-    if (set.hidden) return;
-    const cur = data.avatar.idle || 'aura';
-    set.querySelector('[data-rw-idles]').replaceChildren(...(data.idles || START.idles).map((s) => {
-      const b = el('button', 'cbr-icon'); b.type = 'button'; b.setAttribute('aria-pressed', String(cur === s.id));
-      b.append(img(idleUrl(id, s.id, data.hat), 64, 64), el('span', null, s.name), el('small', null, ''));
-      b.addEventListener('click', () => (cur === s.id ? ($('[data-rw-icon-status]').textContent = s.name + ' Is Already On.') : save({ idle: s.id })));
-      return b;
-    }));
-  }
-
   /* ---------- Prize tiles (carousel, odds and reveal) ---------- */
   const RARITY = { common: 'c', uncommon: 'u', rare: 'r', epic: 'e', master: 'l', legendary: 'l', mythic: 'l' };
   const rarityClass = (r) => 'is-' + (RARITY[String(r || '').toLowerCase()] || 'r');
@@ -324,24 +304,25 @@
       b.addEventListener('click', () => save({ color: c.id, iconId: null }));
       return b;
     }));
-    // SITE: Baublebit (Holiday Tree) shows once the tree is on; mission and Pack Pass BitBots (Dec 2026) always show with how to unlock them.
+    // SITE: Icon tab = only the BitBots this account owns (Trevor, Dec 12 2026: the full 38-bot grid with locked bots and the
+    // Idle Animation picker repeated /bitbots, which has Equip, idles and how to unlock each one). Locked bots, unlocking and
+    // idle animations live on /bitbots; this row is a quick switch, ending in a See All tile.
     const tree = (i) => i.mission === 'winter-full-tree-2026' || i.mission === 'tree';
-    const planName = (t) => ((window.cardbitPlan || {}).name || 'Pack Pass') + ' ' + t[0].toUpperCase() + t.slice(1);
-    const lockShort = (i) => tree(i) ? 'Holiday Tree' : i.pass ? i.pass[0].toUpperCase() + i.pass.slice(1) : i.mission ? 'Mission' : i.club ? ((window.cardbitPlan || {}).short || 'Pass') : 'Level ' + i.minLevel;
-    const lockLong = (i) => tree(i) ? 'Fill Your Holiday Tree to Unlock ' + i.name + '. Every Paid Pack Hangs an Ornament.'
-      : i.pass ? i.name + ' Is for ' + planName(i.pass) + (i.pass === 'ultimate' ? '' : ' and Higher') + ' Members.'
-      : i.mission ? 'Unlock ' + i.name + ': ' + (i.how || 'Finish Its Mission') + ', Then Claim the Mission.'
-      : i.club ? i.name + ' Is for ' + ((window.cardbitPlan || {}).name || 'Pack Pass') + ' Members.' : 'Reach Level ' + i.minLevel + ' to Unlock ' + i.name + '. You\'re Level ' + data.level + '.';
-    $('[data-rw-icons]').replaceChildren(...data.icons.filter((i) => /* SITE */ !tree(i) || i.unlocked || data.tree).map((i) => {
-      const b = el('button', 'cbr-icon' + (i.unlocked ? '' : ' is-locked')); b.type = 'button'; /* SITE */ if (!i.unlocked) b.setAttribute('aria-disabled', 'true');
+    const shown = data.icons.filter((i) => /* SITE */ !tree(i) || i.unlocked || data.tree);
+    const owned = shown.filter((i) => i.unlocked);
+    const all = el('a', 'cbr-icon cbr-icon-all'); all.href = '/bitbots';
+    all.append(el('span', 'cbr-icon-plus', '+' + Math.max(0, shown.length - owned.length)), el('span', null, 'See All'), el('small', null, owned.length + ' of ' + shown.length));
+    all.setAttribute('aria-label', 'See All ' + shown.length + ' BitBots and How to Unlock Them');
+    $('[data-rw-icons]').replaceChildren(...owned.map((i) => {
+      const b = el('button', 'cbr-icon'); b.type = 'button';
       b.setAttribute('aria-pressed', String(data.avatar.iconId === i.id));
-      b.append(img(iconUrls[i.id], 64, 64), el('span', null, i.name), el('small', null, i.unlocked ? '' : /* SITE */ lockShort(i)));
-      b.setAttribute('aria-label', i.unlocked ? i.name : i.name + ', ' + lockLong(i));
-      if (i.unlocked) b.addEventListener('click', () => (data.avatar.iconId === i.id ? ($('[data-rw-icon-status]').textContent = i.name + ' Is Already Your Icon.') : save({ iconId: i.id })));
-      /* SITE */ else b.addEventListener('click', () => { $('[data-rw-icon-status]').textContent = lockLong(i); });
+      b.append(img(iconUrls[i.id], 64, 64), el('span', null, i.name), el('small', null, data.avatar.iconId === i.id ? 'Equipped' : ''));
+      b.setAttribute('aria-label', i.name + (data.avatar.iconId === i.id ? ', Equipped' : ''));
+      b.addEventListener('click', () => (data.avatar.iconId === i.id ? ($('[data-rw-icon-status]').textContent = i.name + ' Is Already Your Icon.') : save({ iconId: i.id })));
       return b;
-    }));
-    /* SITE */ idlePicker(data);
+    }), all);
+    const leg = root.querySelector('.cbr-icons:not(.cbr-looks) > legend');
+    if (leg) leg.firstChild.textContent = 'Your BitBots';
     /* SITE */ looksPicker(data);
     /* SITE */ treePanel(data);
     /* SITE */ window.CardbitPass?.picker(root, data, (iconId) => save({ iconId }));
