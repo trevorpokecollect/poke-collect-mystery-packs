@@ -574,7 +574,7 @@
   function caseSlot(m, label) {
     const st = m ? m.state : 'open';
     const sub = st === 'claimed' ? '<span class="bcase-sub">Earned</span>'
-      : st === 'ready' ? claimBtn(m.id, 'Claim Badge', '')
+      : st === 'ready' ? claimBtn(m.id, 'Claim<span class="cb-sr"> ' + esc(label || m.badge || '') + ' Badge</span>', ' bcase-claim')
       : '<span class="bcase-sub">' + fmt(m ? m.progress : 0) + ' / ' + fmt(m ? m.goal : 0) + '</span>';
     return '<li class="bcase-slot is-' + (st === 'claimed' ? 'earned' : st === 'ready' ? 'ready' : 'locked') + '"><span class="bcase-art">' +
       (m && m.art ? '<img src="' + esc(m.art) + '" alt="" width="120" height="120" loading="lazy" decoding="async">' : '') +

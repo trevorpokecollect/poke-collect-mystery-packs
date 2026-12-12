@@ -289,6 +289,16 @@
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce) { #cardbit-store .dx-col-chev { transition:none; } }
 
+/* Badge Case buttons (Trevor, Dec 12 2026: "make sure the buttons are consistent and at the bottom"): each slot is a
+   column, the Claim button (or the progress / Earned line) sits at the bottom, every Claim button is the same size. */
+#cardbit-store .bcase-grid { align-items:stretch; }
+#cardbit-store .bcase-slot { display:flex; flex-direction:column; align-items:center; }
+#cardbit-store .bcase-slot > .bcase-art { flex:none; }
+#cardbit-store .bcase-slot > .bcase-sub, #cardbit-store .bcase-slot > .cbms-claim { margin-top:auto; }
+#cardbit-store .bcase-slot > .bcase-name { margin-bottom:6px; }
+#cardbit-store .bcase-slot > .cbms-claim { box-sizing:border-box; width:100%; min-height:36px; margin-bottom:0; padding:8px 6px; display:inline-flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap; font-size:14px; line-height:1; }
+#cardbit-store .bcase-slot > .cbms-claim.cbms-claim-locked { white-space:normal; font-size:11.5px; line-height:1.1; }
+
 /* Category buttons on Rewards (Trevor, Dec 4 2026): Missions / Achievements / Badges. */
 #cardbit-store .cbms-cats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0 6px; }
 #cardbit-store .cbms-cat { position:relative; font:inherit; appearance:none; box-sizing:border-box; width:100%; display:grid; gap:4px; justify-items:start; min-height:64px; padding:12px 14px; text-align:left; border:1px solid var(--ms-line); border-radius:14px; background:var(--ms-high); color:#f2f7f7; cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
