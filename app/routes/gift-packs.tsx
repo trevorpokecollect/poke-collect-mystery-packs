@@ -72,12 +72,12 @@ async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Re
   const fromDefault = customer?.username ?? "";
   const short = picked && customer ? Math.max(0, picked.priceBits - balance) : 0;
   const button = !sending
-    ? `<button class="btn" disabled>Coming Soon</button>`
+    ? `<button class="btn cta" disabled>Coming Soon</button>`
     : !customer
-      ? `<a class="btn" href="/sign-in?return_to=${encodeURIComponent(PATH + (pickId ? `?pack=${pickId}` : ""))}">Sign In to Send a Gift</a>`
+      ? `<a class="btn cta" href="/sign-in?return_to=${encodeURIComponent(PATH + (pickId ? `?pack=${pickId}` : ""))}">Sign In to Send a Gift</a>`
       : !isUnlocked
-        ? `<a class="btn" href="/cardbits">Buy Cardbits to Unlock Gifting</a><p class="fine">Gift Packs Unlock With Your First Top-Up.</p>`
-        : `<button class="btn" type="submit" id="go"${!picked ? " disabled" : ""}>Send Gift · <span id="gprice">${fmt(picked?.priceBits ?? 0)}</span> Cardbits</button>
+        ? `<a class="btn cta" href="/cardbits">Buy Cardbits to Unlock Gifting</a><p class="fine">Gift Packs Unlock With Your First Top-Up.</p>`
+        : `<button class="btn cta" type="submit" id="go"${!picked ? " disabled" : ""}>Send Gift · <span id="gprice">${fmt(picked?.priceBits ?? 0)}</span> Cardbits</button>
            <p class="fine short" id="short"${short > 0 ? "" : " hidden"}>You Need <b id="shortn">${fmt(short)}</b> More Cardbits. <a href="/cardbits">Buy Cardbits</a></p>`;
   const sent = opts.sent ? sentBox(opts.sent, nameOf(opts.sent.packId)) : "";
 
@@ -201,8 +201,17 @@ textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #3b4a4
 .gi{display:flex;flex-direction:column;gap:2px;min-width:0}.gi span{color:var(--muted);font-size:.88rem;overflow-wrap:anywhere}.gi .st{color:var(--accent);font-weight:700}
 .s-canceled .st,.s-expired .st{color:var(--muted)}
 .acts{display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:340px}.acts details{width:100%}.acts summary{cursor:pointer;color:var(--accent);font-size:.9rem;text-align:right}.acts .share{margin-top:8px}
-@media (max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}.pks{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:560px){.two{grid-template-columns:1fr}.pks{grid-template-columns:repeat(2,minmax(0,1fr))}.gp{grid-template-columns:54px 1fr}.acts{grid-column:1/-1;align-items:stretch;max-width:none}.acts summary{text-align:left}.sent{grid-template-columns:64px 1fr;gap:12px}.sent img{width:64px}}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.col{min-width:0}.side{position:static}.pks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){body{padding:12px 12px 40px}.hero .sub{font-size:.95rem;margin:0 auto 4px}.steps{display:none}.grid{margin-top:14px;gap:12px}
+  fieldset{padding:12px 12px 14px;margin:0 0 12px}
+  .pks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -12px;padding:4px 12px 8px;scrollbar-width:none}.pks::-webkit-scrollbar{display:none}
+  .pk{flex:0 0 108px;scroll-snap-align:start}.pk img{max-width:70px}
+  .pimg{display:none}.preview{padding:10px 12px}.pmeta{margin:0}
+  body:has(#gpform .cta){padding-bottom:calc(var(--cb-tabbar-total,0px) + 96px)}
+  #gpform .cta{position:fixed;left:12px;right:76px;bottom:calc(var(--cb-tabbar-total,0px) + 12px);z-index:860;width:auto;margin:0;min-height:52px;box-shadow:0 10px 28px #000d,0 0 0 1px #00e6e155}
+  #gpform .cta[disabled]{box-shadow:0 10px 28px #000d}
+  #gpform .short:not([hidden]){position:fixed;left:12px;right:76px;bottom:calc(var(--cb-tabbar-total,0px) + 70px);z-index:860;margin:0;padding:8px 10px;border-radius:10px;border:1px solid #3b4a4e;background:#101a1c;text-align:center}}
+@media (max-width:560px){.two{grid-template-columns:1fr}.gp{grid-template-columns:54px 1fr}.acts{grid-column:1/-1;align-items:stretch;max-width:none}.acts summary{text-align:left}.sent{grid-template-columns:64px 1fr;gap:12px}.sent img{width:64px}}
 `;
 
 // Copy / Share / Text for every link box on the page (works without it: the link is in a text box).
@@ -232,6 +241,7 @@ const FORM_JS = `<script>
     var m=$('msg').value.trim();$('pmsg').hidden=!m;$('pmsg').textContent=m?'\\u201c'+m+'\\u201d':'';
     $('msgleft').textContent=String(${GIFT_PACK_MESSAGE_MAX}-$('msg').value.length);
   }
+  var on=f.querySelector('input[name=pack]:checked');if(on){var row=on.closest('.pks'),pk=on.closest('.pk');if(row.scrollWidth>row.clientWidth)row.scrollLeft=Math.max(0,pk.getBoundingClientRect().left-row.getBoundingClientRect().left+row.scrollLeft-(row.clientWidth-pk.clientWidth)/2)}
   f.addEventListener('input',draw);f.addEventListener('change',draw);
   f.addEventListener('submit',function(){var g=$('go');if(g){setTimeout(function(){g.disabled=true;g.textContent='Sending…'},0)}});
   draw();

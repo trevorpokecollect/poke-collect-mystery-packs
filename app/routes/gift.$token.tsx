@@ -112,7 +112,7 @@ main{max-width:860px;background:radial-gradient(600px 300px at 30% -40px,#00e6e1
 .pk{position:relative;margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:12px;border:1px solid #3b4a4e;background:#101a1c;cursor:pointer;text-align:center}
 .pk img{width:100%;max-width:70px;height:auto}.pk input{position:absolute;opacity:0;pointer-events:none}.pn{font:800 .82rem/1.15 'Cardbit Outfit',system-ui,sans-serif}
 .pk:has(input:checked){border-color:var(--accent);background:#00e6e114;box-shadow:0 0 0 2px #00e6e144}.pk:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:640px){.gift{grid-template-columns:1fr;gap:6px;text-align:center}.gstage img{max-width:170px}.gcopy h1,.gcopy p.sub,.fine{text-align:center}}
+@media (max-width:640px){body{padding:12px 12px 40px}.gift{grid-template-columns:1fr;gap:2px;text-align:center}.gstage{padding:2px 0}.gstage img{max-width:104px}.kicker{margin:0 0 6px}.gcopy h1{font-size:1.55rem;margin:0 0 6px}.gcopy p.sub{font-size:.95rem;margin:0 0 10px}.gmsg{margin:0 0 10px;padding:9px 12px}.btn.big{padding:13px}.gcopy h1,.gcopy p.sub,.fine{text-align:center}.pks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -12px 6px;padding:2px 12px 6px}.pk{flex:0 0 96px;scroll-snap-align:start}}
 @media (prefers-reduced-motion:reduce){.gstage img{animation:none}}
 `;
 

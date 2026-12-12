@@ -1407,3 +1407,6 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-gift-line{margin:10px 0 0;font-size:14px}
 #cardbit-store .cb-gift-line a{color:var(--cb-accent,#00e6e1);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){#cardbit-store .cb-gift-line{text-align:center;margin:8px 0 0}}
+/* Gift Packs (Dec 12 2026): keep "Gift This Pack to a Friend" right under the Buy buttons (the pack copy is reordered with CSS order). */
+@media (max-width:760px){#cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-gift-line{order:1;margin:0;grid-column:1 / -1}}
+@media (min-width:761px){#cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-gift-line{order:3;margin:2px 0 0}}
