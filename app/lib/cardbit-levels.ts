@@ -127,7 +127,7 @@ export const ICONS: Icon[] = [
   // Holiday Tree (Dec 2026): exclusive, unlocked only by claiming the Full Tree mission (app/site/engage/ornaments.server.ts).
   { id: "baublebit", name: "Baublebit", minLevel: 1, mission: "winter-full-tree-2026" },
   // Round 3 (Trevor, Dec 11 2026: "another round of bitbots", 12 missions + 3 Pack Pass; harder missions per Trevor 11:27 PM CT).
-  // Art made in ChatGPT (scripts/site/emotes/bitbot-sheet-slice.py, raster-bitbots.py). Mission BitBots are kept for good
+  // Drawn in code (scripts/site/emotes/make-bitbots.mjs) like waves 1-2. Mission BitBots are kept for good
   // once the mission is claimed; Pack Pass BitBots only while that plan (or higher) is active.
   { id: "ripsnap", name: "Ripsnap", minLevel: 1, mission: "packs-50", how: "Open 50 Paid Packs" },
   { id: "hoardrix", name: "Hoardrix", minLevel: 1, mission: "packs-250", how: "Open 250 Paid Packs" },
