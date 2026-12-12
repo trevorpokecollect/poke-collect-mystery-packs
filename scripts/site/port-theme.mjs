@@ -672,6 +672,9 @@ for (const name of ['how-it-works.html', 'policies.html']) PAGE_COPY[name].push(
 // Welcome Pack cards of never-paid accounts never ship free (Trevor, Dec 11 2026): ship window, How It Works, Policies.
 const WELCOME_SHIP_FEE = JSON.parse(readFileSync(join(here, 'patches/welcome-ship-fee.json'), 'utf8'));
 for (const name of Object.keys(WELCOME_SHIP_FEE)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...WELCOME_SHIP_FEE[name]);
+// Gift Packs (Trevor, Dec 12 2026): send a pack paid with Cardbits; app/site/promos/pack-gifts.server.ts. HIW FAQ + Policies 4.10 #gift-packs, footer + pack page links.
+const PACK_GIFTS = JSON.parse(readFileSync(join(here, 'patches/pack-gifts-dec12.json'), 'utf8'));
+for (const name of Object.keys(PACK_GIFTS)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...PACK_GIFTS[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

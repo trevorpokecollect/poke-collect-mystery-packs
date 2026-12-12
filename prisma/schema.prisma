@@ -2103,6 +2103,39 @@ model SiteGiftCard {
   @@index([redeemedBy])
 }
 
+// Gift Packs (Trevor, Dec 12 2026: "We can do gift packs"). A member buys one pack for a friend with Cardbits; the
+// friend opens it from a private link (/gift/<token>). One paid unit = one gift row = at most one opening. The pack is
+// drawn from the live pool when the friend opens it. Rules: app/site/promos/pack-gifts.server.ts.
+model SitePackGift {
+  id             String    @id @default(cuid())
+  token          String    @unique // the private claim link's secret
+  requestKey     String    @unique // buyer id + the buyer's request id (a replayed Send never charges twice)
+  buyerId        String // SiteCustomer.id (paid the Cardbits)
+  packId         String
+  priceBits      Int // Cardbits the buyer paid (PACK ledger row, ref = this id)
+  status         String    @default("ACTIVE") // ACTIVE | OPENED | CANCELED | EXPIRED
+  fromName       String
+  recipientName  String?
+  recipientEmail String? // optional: we email the link; the buyer can also share it themselves
+  message        String?
+  expiresAt      DateTime // unopened by then: the Cardbits go back to the buyer
+  sentAt         DateTime?
+  sendAttempts   Int       @default(0)
+  sendError      String?
+  claimedBy      String? // SiteCustomer.id that opened it
+  openedAt       DateTime?
+  openingId      String?   @unique
+  openedPackId   String? // the pack actually opened (another pack at or under the price when the gifted one sold out)
+  returnedBits   Int       @default(0) // given back to the buyer (cancel, expiry, or a cheaper pack opened)
+  endedAt        DateTime?
+  endReason      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  @@index([buyerId, createdAt])
+  @@index([status, expiresAt])
+  @@index([claimedBy])
+}
+
 // Staff notes on one order (Card Broker order page), Shopify-style. orderType + orderRef match the Orders feed row.
 model SiteOrderNote {
   id         String   @id @default(cuid())

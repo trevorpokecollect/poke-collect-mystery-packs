@@ -1402,3 +1402,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
    gap was applied on both sides of it, so Shop Packs and Shop Singles sat a double gap apart (144px at 1920). It takes
    no space while empty; once it paints a teaser it shows as before. */
 #cardbit-store cardbit-welcome-summary:empty{display:none}
+
+/* Gift Packs (Trevor, Dec 12 2026): a quiet "Gift This Pack to a Friend" line under the pack page buttons, phone and desktop. */
+#cardbit-store .cb-gift-line{margin:10px 0 0;font-size:14px}
+#cardbit-store .cb-gift-line a{color:var(--cb-accent,#00e6e1);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:640px){#cardbit-store .cb-gift-line{text-align:center;margin:8px 0 0}}

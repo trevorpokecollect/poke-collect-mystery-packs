@@ -103,7 +103,7 @@
       art('/site/img/badges/sellback-10.webp', 'Sell Your Cards', 'Poke-Collect Buylist', SELL, true) +
       art('/site/img/nav/sm/partners.webp?v=r3', 'Partners', 'Sealed Product + $25 on Whatnot', '/partners', false) +
       item('friends', '/friends', 'Friends &amp; Trades', friendReqs ? '<b class="cbb-mi-n">' + (friendReqs > 9 ? '9+' : friendReqs) + '</b>' : '') +
-      item('rewards', '/rewards', 'Rewards') + item('bot', '/bitbots', 'My BitBots') + item('limits', '/account/limits', 'Limits &amp; Breaks') + item('gift', '/gift-cards', 'Gift Cards') +
+      item('rewards', '/rewards', 'Rewards') + item('bot', '/bitbots', 'My BitBots') + item('limits', '/account/limits', 'Limits &amp; Breaks') + item('gift', '/gift-cards', 'Gift Cards') + item('gift', '/gift-packs', 'Gift a Pack') +
       '<form method="post" action="/sign-out" class="cbb-out"><button type="submit" class="cbb-mi">' + mi('out') + '<span>Sign Out</span></button></form></nav>';
   }
   async function loadFriendReqs() {
