@@ -109,7 +109,7 @@ async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Re
           <div class="pimg"><img id="pimg" src="${esc(picked ? thumb(picked.id) : "")}" alt="" width="240" height="434"></div>
           <dl class="pmeta"><div><dt>Pack</dt><dd id="pname">${esc(picked ? nameOf(picked.id) : "")}</dd></div><div><dt>To</dt><dd id="pto">Your Friend</dd></div><div><dt>From</dt><dd id="pfrom">${esc(fromDefault || "You")}</dd></div>${customer ? `<div><dt>Your Balance</dt><dd><span id="bal" data-bal="${balance}">${fmt(balance)}</span> Cardbits</dd></div>` : ""}</dl>
           <p class="pmsg" id="pmsg" hidden></p>
-          ${button}
+          <div class="ctabar">${button}</div>
           <p class="fine">Paid From Your Cardbits. Not Opened in ${GIFT_PACK_DAYS} Days? The Cardbits Come Back to You, and You Can Cancel Any Time Before They Open It. For Collectors 18+ in the US. <a href="/policies#gift-packs">Gift Pack Terms</a></p>
         </div>
       </aside>
@@ -207,10 +207,12 @@ textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #3b4a4
   .pks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -12px;padding:4px 12px 8px;scrollbar-width:none}.pks::-webkit-scrollbar{display:none}
   .pk{flex:0 0 108px;scroll-snap-align:start}.pk img{max-width:70px}
   .pimg{display:none}.preview{padding:10px 12px}.pmeta{margin:0}
-  body:has(#gpform .cta){padding-bottom:calc(var(--cb-tabbar-total,0px) + 96px)}
-  #gpform .cta{position:fixed;left:12px;right:76px;bottom:calc(var(--cb-tabbar-total,0px) + 12px);z-index:860;width:auto;margin:0;min-height:52px;box-shadow:0 10px 28px #000d,0 0 0 1px #00e6e155}
-  #gpform .cta[disabled]{box-shadow:0 10px 28px #000d}
-  #gpform .short:not([hidden]){position:fixed;left:12px;right:76px;bottom:calc(var(--cb-tabbar-total,0px) + 70px);z-index:860;margin:0;padding:8px 10px;border-radius:10px;border:1px solid #3b4a4e;background:#101a1c;text-align:center}}
+  body:has(#gpform .ctabar){padding-bottom:calc(var(--cb-tabbar-total,0px) + 120px)}
+  #gpform .ctabar{position:fixed;left:0;right:0;bottom:var(--cb-tabbar-total,0px);z-index:860;display:flex;flex-direction:column;gap:8px;padding:12px max(12px,env(safe-area-inset-right)) 30px max(12px,env(safe-area-inset-left));background:linear-gradient(#101619ee,#101619);border-top:1px solid #22343a;box-shadow:0 -12px 24px #0009;box-sizing:border-box}
+  body:has(.cb-social-btn) #gpform .ctabar{padding-right:76px}
+  #gpform .ctabar .cta{width:100%;margin:0;min-height:50px}
+  #gpform .ctabar .fine,#gpform .ctabar .short{margin:0;text-align:center}
+  #gpform .ctabar .short:not([hidden]){padding:6px 10px;border-radius:10px;border:1px solid #3b4a4e;background:#0b1214}}
 @media (max-width:560px){.two{grid-template-columns:1fr}.gp{grid-template-columns:54px 1fr}.acts{grid-column:1/-1;align-items:stretch;max-width:none}.acts summary{text-align:left}.sent{grid-template-columns:64px 1fr;gap:12px}.sent img{width:64px}}
 `;
 
