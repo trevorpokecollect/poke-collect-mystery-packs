@@ -204,8 +204,7 @@
 /* Pokédex phone condense (Trevor, Dec 12 2026: "far too long ... condensed and easier to understand").
    Phones: slim hero, a section bar (Entries / Collections / Badges) that shows one part at a time, collections as
    slim rows that open on tap, 4-across entries. Desktop (>760px) keeps the full page; the phone-only bits hide there. */
-#cardbit-store .dx-tabs, #cardbit-store .dx-lead-short, #cardbit-store .dx-col-toggle, #cardbit-store .dx-gentab-n,
-#cardbit-store .dx-phone-only, #cardbit-store .dx-col-tag, #cardbit-store .dx-cols-more { display:none; }
+#cardbit-store .dx-lead-short { display:none; }
 @media (max-width:760px) {
   #cardbit-store .cbdx { padding-top:12px; }
   #cardbit-store .dx-hero { padding:14px 14px 14px; border-radius:18px; }
@@ -288,6 +287,53 @@
   #cardbit-store .cbdx .bcase-sub { font-size:10.5px; }
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce) { #cardbit-store .dx-col-chev { transition:none; } }
+
+/* Pokédex on desktop (Trevor, Dec 12 2026: "desktop needs to have the same features and ease of navigation"): the same
+   Entries / Collections / Badges section bar as phones, one part at a time; collections are slim rows (two across)
+   whose Pokémon open on click, ready-to-claim first, 8 shown + Show All; the Badges part holds Milestones + Regions
+   (collection badges sit on each collection row). The big hero stays: desktop has the room. */
+@media (min-width:761px) {
+  #cardbit-store .dx-tabs { position:sticky; top:var(--cb-sticky-top,0px); z-index:5; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; max-width:760px; margin:22px 0 0; padding:8px 0; background:var(--cb-bg,#0a1214); }
+  #cardbit-store .dx-tabs button { position:relative; display:grid; gap:3px; justify-items:center; min-height:60px; padding:10px 8px; border:1px solid var(--ms-line); border-radius:14px; background:var(--ms-high); color:#f2f7f7; font:inherit; cursor:pointer; transition:border-color .15s, background .15s; }
+  #cardbit-store .dx-tabs button:hover { border-color:rgba(0,230,225,.55); }
+  #cardbit-store .dx-tabs button:focus-visible { outline:3px solid var(--ms-apricot); outline-offset:2px; }
+  #cardbit-store .dx-tabs button[aria-pressed="true"] { border-color:var(--ms-cyan); background:linear-gradient(180deg,rgba(0,230,225,.16),rgba(0,230,225,.04)),var(--ms-high); box-shadow:0 0 0 1px rgba(0,230,225,.35); }
+  #cardbit-store .dx-tab-l { font:800 17px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+  #cardbit-store .dx-tabs button[aria-pressed="true"] .dx-tab-l { color:var(--ms-cyan); }
+  #cardbit-store .dx-tab-sub { color:var(--ms-muted); font:700 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; white-space:nowrap; }
+  #cardbit-store .dx-tab-n { position:absolute; top:-8px; right:6px; padding:2px 8px; border-radius:99px; background:var(--ms-apricot); color:#2a1700; font:800 11px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+  #cardbit-store .cbdx[data-dx-view="entries"] .dx-part:not([data-dx-part="entries"]),
+  #cardbit-store .cbdx[data-dx-view="collections"] .dx-part:not([data-dx-part="collections"]),
+  #cardbit-store .cbdx[data-dx-view="badges"] .dx-part:not([data-dx-part="badges"]) { display:none; }
+  #cardbit-store .dx-sec { margin-top:18px; }
+  #cardbit-store .dx-phone-only { display:inline; }
+  #cardbit-store .dx-gentab-n { display:inline; opacity:.75; font-weight:700; }
+
+  #cardbit-store .dx-cols { grid-template-columns:repeat(auto-fill,minmax(440px,1fr)); gap:10px 14px; align-items:start; }
+  #cardbit-store .dx-col { gap:9px; padding:12px 14px; border-radius:16px; }
+  #cardbit-store .dx-col.is-extra { display:none; }
+  #cardbit-store .dx-col-head { position:relative; grid-template-columns:46px 1fr auto 24px; gap:12px; }
+  #cardbit-store .dx-col-art img { width:46px; height:46px; }
+  #cardbit-store .dx-col-title h3 { font-size:16px; }
+  #cardbit-store .dx-col-tag { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; font:800 11px/1.4 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; vertical-align:1px; }
+  #cardbit-store .dx-col-tag.is-ready { background:var(--ms-apricot); color:#2a1700; }
+  #cardbit-store .dx-col-tag.is-earned { color:var(--ms-apricot); border:1px solid rgba(255,182,92,.5); }
+  #cardbit-store .dx-col-n { font-size:20px; }
+  #cardbit-store .dx-col-toggle { display:block; position:static; width:24px; height:24px; padding:0; border:0; background:none; color:var(--ms-muted); cursor:pointer; }
+  #cardbit-store .dx-col-toggle::after { content:""; position:absolute; inset:-8px; border-radius:12px; }
+  #cardbit-store .dx-col-toggle:focus-visible { outline:none; }
+  #cardbit-store .dx-col-toggle:focus-visible::after { outline:3px solid var(--ms-apricot); outline-offset:0; }
+  #cardbit-store .dx-col:hover { border-color:rgba(0,230,225,.45); }
+  #cardbit-store .dx-col-chev { display:block; width:10px; height:10px; margin:4px auto 0; border-right:2.5px solid currentColor; border-bottom:2.5px solid currentColor; transform:rotate(45deg); transition:transform .15s; }
+  #cardbit-store .dx-col.is-open .dx-col-chev { transform:rotate(225deg); margin-top:9px; }
+  #cardbit-store .dx-col .cbms-bar { height:7px; }
+  #cardbit-store .dx-col:not(.is-open) .dx-slots { display:none; }
+  #cardbit-store .dx-slots { grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:8px; }
+  #cardbit-store .dx-col-earned { display:none; }
+  #cardbit-store .dx-cols-more { display:block; margin:14px auto 0; }
+  #cardbit-store .cbdx .dx-case-cols { display:none; }
+}
+@media (min-width:761px) and (prefers-reduced-motion:reduce) { #cardbit-store .dx-col-chev, #cardbit-store .dx-tabs button { transition:none; } }
 
 /* Badge Case buttons (Trevor, Dec 12 2026: "make sure the buttons are consistent and at the bottom"): each slot is a
    column, the Claim button (or the progress / Earned line) sits at the bottom, every Claim button is the same size. */

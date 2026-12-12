@@ -619,7 +619,7 @@
     const colRank = c => { const m = mission('collection-' + c.id), st = m ? m.state : 'open'; return st === 'ready' ? 3 : st === 'claimed' ? 0 : c.have ? 1 + c.have / c.total : 0.5; };
     const colsSorted = d.collections.slice().sort((a, b) => colRank(b) - colRank(a) || b.have / b.total - a.have / a.total);
     const colOpen = filter.colOpen || {};
-    const COL_PHONE = 6;
+    const COL_PHONE = phone() ? 6 : 8; // desktop shows two rows of four
     const cols = colsSorted.map((c, ci) => {
       const done = c.have >= c.total;
       const m = mission('collection-' + c.id);
@@ -667,14 +667,14 @@
     const caseReady = caseMs.filter(m => m.state === 'ready').length, caseEarned = caseMs.filter(m => m.state === 'claimed').length;
     const view = filter.tab || 'entries';
     const tabBtn = (id, label, sub, n) => '<button type="button" data-dex-tab="' + id + '" aria-pressed="' + (view === id) + '"><span class="dx-tab-l">' + label + '</span><span class="dx-tab-sub">' + sub + '</span>' + (n ? '<span class="dx-tab-n">' + n + ' Ready</span>' : '') + '</button>';
-    // Phone section bar (Trevor, Dec 12 2026): one part of the Pokédex at a time. Desktop keeps every section on the page.
+    // Section bar (Trevor, Dec 12 2026): one part of the Pokédex at a time, on phones and (same day) desktop too.
     const tabs = '<nav class="dx-tabs" aria-label="Pokédex Sections">' + tabBtn('entries', 'Entries', fmt(d.count) + ' Registered', 0) +
       tabBtn('collections', 'Collections', colsDone + ' / ' + d.collections.length + ' Done', colReady) + tabBtn('badges', 'Badges', caseEarned + ' / ' + caseMs.length + ' Earned', caseReady) + '</nav>';
     const colsMore = d.collections.length > COL_PHONE && !filter.colsAll ? '<button type="button" class="cb-secondary dx-more dx-cols-more" data-dex-cols-all>Show All ' + d.collections.length + ' Collections</button>' : '';
     root.dataset.dxView = view;
     root.innerHTML = hero + tabs + '<p role="status" class="cbms-status">' + esc(filter.note || '') + '</p>' +
       '<div class="dx-part" data-dx-part="badges">' + caseHtml + '</div>' +
-      '<div class="dx-part" data-dx-part="collections"><section class="dx-sec" aria-labelledby="dx-cols"><div class="dx-sec-head"><div><h2 id="dx-cols">Themed Collections</h2><p class="cbr-muted">Short collections you can actually finish. Any card of each Pokémon counts.<span class="dx-phone-only"> Tap one to see its Pokémon.</span></p></div></div><ul class="dx-cols">' + cols + '</ul>' + colsMore + '</section></div>' +
+      '<div class="dx-part" data-dx-part="collections"><section class="dx-sec" aria-labelledby="dx-cols"><div class="dx-sec-head"><div><h2 id="dx-cols">Themed Collections</h2><p class="cbr-muted">Short collections you can actually finish. Any card of each Pokémon counts.<span class="dx-phone-only"> Open one to see its Pokémon.</span></p></div></div><ul class="dx-cols">' + cols + '</ul>' + colsMore + '</section></div>' +
       '<div class="dx-part" data-dx-part="entries">' + list + '</div>';
   }
 

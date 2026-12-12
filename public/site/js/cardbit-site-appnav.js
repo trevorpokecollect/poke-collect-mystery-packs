@@ -123,6 +123,7 @@
     tab.setAttribute('aria-expanded', String(open || lopen));
     const al = 'Rewards Menu' + (lv ? ', ' + text : '') + (n ? ', ' + n + ' Ready' : '');
     if (tab.getAttribute('aria-label') !== al) tab.setAttribute('aria-label', al);
+    syncHeadBadge(n, al, open);
     tab.classList.toggle('has-level', !!lv);
     // The orb wears the player's own framed icon when signed in (Trevor, Dec 4 2026), else the gift.
     const orbBox = tab.querySelector('.cb-orb');
@@ -136,6 +137,28 @@
       orbBox.classList.toggle('has-face', !!face);
     }
   }
+  // Desktop header level badge (Trevor, Dec 12 2026: "desktop needs the same features and ease of navigation"): it opens
+  // the same Rewards menu as the phone orb (Daily Rewards, Daily Giveaway, Rewards Profile, My BitBots), dropping down
+  // under the badge, and wears the same "ready" count. Ctrl/Cmd-click (or no script) still goes to /rewards.
+  function syncHeadBadge(n, al, open) {
+    const nt = n > 9 ? '9+' : String(n);
+    for (const a of document.querySelectorAll('#cardbit-store .cbr-nav')) {
+      if (a.getAttribute('aria-haspopup') !== 'menu') { a.setAttribute('aria-haspopup', 'menu'); a.setAttribute('aria-controls', 'cb-rewards-menu'); }
+      const ex = String(!PHONE.matches && open);
+      if (a.getAttribute('aria-expanded') !== ex) a.setAttribute('aria-expanded', ex);
+      if (a.getAttribute('aria-label') !== al) a.setAttribute('aria-label', al);
+      let b = a.querySelector('.cbr-nav-n');
+      if (!b) { b = document.createElement('b'); b.className = 'cbr-nav-n'; b.setAttribute('aria-hidden', 'true'); a.append(b); }
+      b.hidden = !n; if (b.textContent !== nt) b.textContent = nt;
+    }
+  }
+  const headBadge = () => [...document.querySelectorAll('#cardbit-store .cbr-nav')].find(a => a.offsetParent) || null;
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('#cardbit-store .cbr-nav');
+    if (!a || PHONE.matches || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    toggleMenu('rewards', a);
+  }, true);
   document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); localStorage.removeItem('cbMember'); } catch (err) { /* */ } } }, true);
   // Steady header (Dec 5 2026): remember how wide this member's balance, Sparks and account buttons were, so the next
   // page keeps that room from the first frame (the inline head script reads cbHeadW) and nothing slides when they fill in.
@@ -382,13 +405,22 @@
       requestAnimationFrame(() => hydrateBot(m));
     }
   }
-  function toggleMenu(name) {
+  const rewardsBtn = () => (PHONE.matches ? bar && bar.querySelector('.cb-tab-rewards') : headBadge());
+  function toggleMenu(name, anchor) {
     const m = menuEl(name);
     if (!m.hidden) return closeMenus(true);
     closeMenus();
     fillMenu(name);
+    // Desktop: drop down under the header badge, right edges lined up.
+    const desk = name === 'rewards' && !PHONE.matches && !!anchor;
+    m.classList.toggle('is-desk', desk);
+    if (desk) {
+      const r = anchor.getBoundingClientRect();
+      m.style.top = Math.round(r.bottom + scrollY + 8) + 'px';
+      m.style.right = Math.max(12, Math.round(document.documentElement.clientWidth - r.right)) + 'px';
+    } else { m.style.top = ''; m.style.right = ''; }
     m.hidden = false;
-    const btn = name === 'social' ? social : bar && bar.querySelector('.cb-tab-rewards');
+    const btn = name === 'social' ? social : rewardsBtn();
     btn && btn.setAttribute('aria-expanded', 'true');
     m.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
   }
@@ -396,7 +428,7 @@
     for (const [name, m] of Object.entries(menus)) {
       if (!m || m.hidden) continue;
       m.hidden = true;
-      const btn = name === 'social' ? social : bar && bar.querySelector('.cb-tab-rewards');
+      const btn = name === 'social' ? social : rewardsBtn();
       if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focusBack) btn.focus({ preventScroll: true }); }
     }
   }
@@ -404,7 +436,7 @@
   document.addEventListener('pointerdown', e => {
     const t = e.target;
     if (Object.values(menus).some(m => m && !m.hidden && m.contains(t))) return;
-    if ((social && social.contains(t)) || (bar && bar.querySelector('.cb-tab-rewards')?.contains(t))) return;
+    if ((social && social.contains(t)) || (bar && bar.querySelector('.cb-tab-rewards')?.contains(t)) || (t.closest && t.closest('#cardbit-store .cbr-nav'))) return;
     closeMenus();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(true); });
@@ -436,7 +468,11 @@
     html.classList.toggle('cb-desk-social', !on && DESK.matches && !!(chatBtn() || helpBtn()));
     if (on || DESK.matches) { mountSocial(); syncSocial(); watchWidgets(); }
     else { closeMenus(); }
+    // The desktop Rewards drop-down is placed once when it opens; a resize (or switching to the phone layout) closes it.
+    if (menus.rewards && !menus.rewards.hidden && menus.rewards.classList.contains('is-desk') && (PHONE.matches || lastW !== innerWidth)) closeMenus();
+    lastW = innerWidth;
   }
+  let lastW = innerWidth;
 
   // ---- Back to Results (Trevor, Dec 3 2026) ---------------------------------------------------------------------
   // Tapping a card on a pack's results opens its card page. That page gets a Back to Results button, and returning

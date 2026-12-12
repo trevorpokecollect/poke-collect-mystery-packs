@@ -252,3 +252,31 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
 }
 
 @media (prefers-reduced-motion:reduce){.cb-mi-bot *{animation:none!important}}
+
+/* Desktop Rewards drop-down (Trevor, Dec 12 2026: desktop gets the same features and navigation as phones). The header
+   level badge opens the phone orb's menu (Daily Rewards, Daily Giveaway, Rewards Profile, My BitBots) under itself. */
+@media (min-width:641px){
+  #cardbit-store .cbr-nav{position:relative}
+  #cardbit-store .cbr-nav[aria-expanded="true"]{border-color:#FFB65C;box-shadow:0 0 0 1px #ffb65c55}
+  #cardbit-store .cbr-nav-n{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;
+    font:800 10.5px/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
+  #cardbit-store .cbr-nav-n[hidden]{display:none}
+  .cb-pop-menu.cb-rewards-menu.is-desk{position:absolute;z-index:960;width:280px;padding:6px;box-sizing:border-box;border-radius:16px;border:1px solid #6b5432;background:#0f1d1f;
+    box-shadow:0 18px 40px #000d;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
+  .cb-pop-menu.cb-rewards-menu.is-desk[hidden]{display:none}
+  .cb-rewards-menu.is-desk [role="menuitem"]{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:7px 12px;box-sizing:border-box;border:0;border-radius:10px;background:none;color:#eaf7f7;
+    font:800 15px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+  .cb-rewards-menu.is-desk [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134}
+  .cb-rewards-menu.is-desk [role="menuitem"] svg{color:#FFB65C;flex:none}
+  .cb-rewards-menu.is-desk [role="menuitem"] svg.cb-neon{filter:drop-shadow(0 0 2.5px #ffb65c73)}
+  .cb-rewards-menu.is-desk [role="menuitem"] .cb-mi-bot{display:grid;place-items:center;width:36px;height:36px;margin:-4px -3px;flex:none}
+  .cb-rewards-menu.is-desk [role="menuitem"] .cb-mi-bot svg{display:block;width:36px;height:36px;overflow:visible}
+  .cb-rewards-menu.is-desk [role="menuitem"] .cb-mi-bot.is-still *{animation:none!important}
+  .cb-rewards-menu.is-desk [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
+  .cb-rewards-menu.is-desk [role="menuitem"]:focus-visible{box-shadow:inset 0 0 0 2px #FFB65C}
+  .cb-rewards-menu.is-desk .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .cb-rewards-menu.is-desk .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}
+  .cb-rewards-menu.is-desk .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
+  .cb-rewards-menu.is-desk .cb-mi-pill.is-warm{background:#ff5d73;color:#fff}
+}
+@media (min-width:641px) and (prefers-reduced-motion:no-preference){.cb-rewards-menu.is-desk:not([hidden]){animation:cb-social-in .16s ease-out}}
