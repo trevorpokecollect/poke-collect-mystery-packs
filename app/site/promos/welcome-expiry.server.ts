@@ -8,7 +8,7 @@
 // in or using the site no longer resets it. It applies only while the account has never paid: a credited Cardbits top-up
 // (gift card purchases don't count) or a paid Pack Pass month keeps the cards for good (then the 12-month rule applies).
 // Staff accounts are skipped. Cards requested for shipping (SHIP_LOCKED) or already shipped are never touched.
-// Claims before the cutoff keep 30 days from the claim (Jan 4-5 2027 for Dec 5-6 claims).
+// Claims before the cutoff had 30 days; since Dec 11 2026 (Trevor) they get 7 too, still never sooner than 2 days after the reminder.
 // Notice: the day-before-lead reminder email + a bell notice "Your Card Will Be Bought Back @ <date> CT", and the
 // account state carries welcomeBuyback {at, cards} so a top bar shows it on every page when they come back.
 // Never sooner than MIN_NOTICE after that reminder went out (covers claims whose window was already short at rollout).

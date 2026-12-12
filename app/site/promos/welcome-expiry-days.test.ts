@@ -4,8 +4,8 @@ import { MIN_NOTICE, WELCOME_EXPIRY_CUTOFF, ctWhen, welcomeDeadline, welcomeExpi
 describe("welcome expiry window (Trevor, Dec 6 2026: 7 days, reminder at day 5)", () => {
   const before = new Date(WELCOME_EXPIRY_CUTOFF.getTime() - 1);
   const after = new Date(WELCOME_EXPIRY_CUTOFF.getTime());
-  it("claims before the cutoff keep 30 days with a reminder 7 days before", () => {
-    expect(welcomeExpiryDays({}, before)).toBe(30);
+  it("claims before the cutoff also get 7 days since Dec 11 2026 (were 30, reminder 7 days before)", () => {
+    expect(welcomeExpiryDays({}, before)).toBe(7);
     expect(welcomeReminderLead(30)).toBe(7);
   });
   it("claims from the cutoff on get 7 days with a reminder 2 days before (day 5)", () => {

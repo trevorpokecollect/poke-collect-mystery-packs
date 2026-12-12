@@ -22,7 +22,7 @@ const dayEnv = (v: string | undefined, fallback: number) => {
 export function welcomeExpiryDays(env: NodeJS.ProcessEnv = process.env, claimedAt: Date = new Date()) {
   const override = env.SITE_WELCOME_EXPIRY_CUTOFF ? new Date(env.SITE_WELCOME_EXPIRY_CUTOFF) : null;
   const cutoff = override && !Number.isNaN(override.getTime()) ? override : WELCOME_EXPIRY_CUTOFF;
-  return claimedAt < cutoff ? dayEnv(env.SITE_WELCOME_EXPIRY_LEGACY_DAYS, 30) : dayEnv(env.SITE_WELCOME_EXPIRY_DAYS, 7);
+  return claimedAt < cutoff ? dayEnv(env.SITE_WELCOME_EXPIRY_LEGACY_DAYS, 7) /* Trevor, Dec 11 2026: legacy claims 30 -> 7 days (2-day notice still applies) */ : dayEnv(env.SITE_WELCOME_EXPIRY_DAYS, 7);
 }
 
 /** Days before the sell back that the reminder goes out (7 for a 30-day window, 2 for the 7-day one). */
