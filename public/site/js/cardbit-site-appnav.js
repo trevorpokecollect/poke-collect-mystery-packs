@@ -26,7 +26,8 @@
   const icon = id => '<img class="cb-ic cb-ic-' + id + '" src="/site/img/nav/sm/' + id + '.webp?v=' + ICON_V + '" alt="" width="24" height="24" decoding="async">';
   // Rewards orb glyph (Dec 4 2026: a clean gift on apricot instead of the busy Latch art).
   const ORB_GIFT = '<svg class="cb-orb-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5M12 9c-1.6-3.4-6-4.4-6-1.6C6 9 9.2 9 12 9zm0 0c1.6-3.4 6-4.4 6-1.6C18 9 14.8 9 12 9z"/></svg>';
-  const ME = '<svg class="cb-ic cb-ic-me" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/></svg>';
+  // Account tab icon: ChatGPT-made art (Trevor, Dec 12 2026), was a hand-drawn SVG person.
+  const ME = '<img class="cb-ic cb-ic-me" src="/site/img/nav/sm/account.webp?v=' + ICON_V + '" alt="" width="27" height="27" decoding="async">';
   // Phone tabs (Trevor, Dec 3 2026): Packs, Pokédex, Card Shop, Account, then the player's icon at the bottom right.
   // Chase moved to My Account (and out of the desktop header) the same day.
   // Dec 4 2026 "One Clean Bar": Rewards became a big raised orb in the middle of the bar (it merges the player tab
@@ -230,7 +231,6 @@
   const I_CHAT = '<path d="M4 5h16v11H9l-5 4z"/>';
   const I_FRIENDS = '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>';
   const I_HELP = '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>';
-  const I_GIFT = '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/>';
   let friendsN = 0, friendsAsked = false;
   function askFriends() {
     if (friendsAsked || !document.querySelector('.cbb-me')) return;
@@ -246,10 +246,12 @@
   }
   let social = null, level = '', rewardsReady = 0;
   const menus = {};
-  const SVG_ROW = (k, icon, label, sub, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-item="' + k + '">' + SVG(icon) +
+  // icon is either SVG path data or { art: '<file>' } for a ChatGPT-made icon in /site/img/nav/sm/ (Trevor, Dec 12 2026:
+  // the Rewards menu wears ChatGPT art like the rest of the nav, never hand-drawn SVG).
+  const SVG_ROW = (k, icon, label, sub, extra, href) => (href ? '<a role="menuitem" href="' + href + '"' : '<button type="button" role="menuitem"') + ' data-item="' + k + '">' +
+    (icon && icon.art ? '<img class="cb-mi-art" src="/site/img/nav/sm/' + icon.art + '.webp?v=' + ICON_V + '" alt="" width="28" height="28" decoding="async">' : SVG(icon)) +
     '<span class="cb-mi-t"><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + (extra || '') + (href ? '</a>' : '</button>');
-  const I_STAR = '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>';
-  const I_USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4 4.1-6 8-6s7.1 2 8 6"/>';
+  const I_STAR = { art: 'rw-daily' }, I_GIFT_ART = { art: 'rw-giveaway' }, I_PROFILE = { art: 'rw-profile' }, I_BITBOTS = { art: 'rw-bitbots' };
   function menuEl(name) {
     if (menus[name] && menus[name].isConnected) return menus[name];
     const m = document.createElement('div');
@@ -328,9 +330,9 @@
       const launch = document.querySelector('.cb-launch .cb-launch-btn'), gw = giveawayButton();
       m.innerHTML =
         SVG_ROW('daily', I_STAR, 'Daily Rewards', rewardsReady ? 'Ready to Claim' : 'Check In & Spin', rewardsReady ? pill(rewardsReady, true) : '', launch ? '' : '/rewards') +
-        SVG_ROW('giveaway', I_GIFT, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
-        SVG_ROW('profile', I_USER, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
-        SVG_ROW('bitbots', I_USER, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
+        SVG_ROW('giveaway', I_GIFT_ART, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
+        SVG_ROW('profile', I_PROFILE, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
+        SVG_ROW('bitbots', I_BITBOTS, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
     }
   }
   function toggleMenu(name) {

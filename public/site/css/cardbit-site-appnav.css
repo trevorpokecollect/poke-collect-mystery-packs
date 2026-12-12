@@ -54,7 +54,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 
   /* ---- Account tab: the header's account menu, person glyph + unread count ---- */
   .cb-tab-ic{position:relative;display:grid;place-items:center;width:32px;height:32px;flex:none}
-  .cb-tab .cb-ic-me{width:27px;height:27px;filter:none;opacity:1;color:#d3e2e4}
+  .cb-tab .cb-ic-me{width:30px;height:30px;filter:none;opacity:1;object-fit:contain}
   .cb-tab-account:is([aria-current="page"],[aria-expanded="true"]) .cb-ic-me{color:#00e6e1;filter:drop-shadow(0 0 5px #00e6e199)}
   .cb-tab-account[aria-expanded="true"]{color:#00e6e1}
   .cb-tab-n{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ff5d73;color:#fff;
@@ -160,6 +160,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
     font:800 15px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif;text-align:left;text-decoration:none;cursor:pointer}
   .cb-pop-menu [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134;border-radius:0 0 10px 10px}
   .cb-pop-menu [role="menuitem"] svg{color:#00e6e1;flex:none}
+  .cb-pop-menu [role="menuitem"] .cb-mi-art{width:28px;height:28px;flex:none;object-fit:contain;display:block}
   .cb-pop-menu [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
   .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
   .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}

@@ -45,6 +45,7 @@ html.cb-app-immersive .cbb-tip { display:none; }
 .cb-account.cbb-merged .cb-binder-link { display:none !important; }
 .cbb-me { border-radius:999px !important; width:40px; }
 .cbb-me .cbb-count { top:-5px; right:-5px; }
+.cbb-me .cbb-me-art { width:24px; height:24px; display:block; object-fit:contain; }
 .cbb-menu { display:grid; padding:8px; border-bottom:1px solid #2c3850; }
 .cbb-mi { box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; padding:10px 10px; border:0; border-radius:10px; background:none; color:#f6faf9 !important; font:700 14px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; text-align:left; text-decoration:none !important; cursor:pointer; }
 .cbb-mi:hover, .cbb-mi[aria-current="page"] { background:#1d2632; }
