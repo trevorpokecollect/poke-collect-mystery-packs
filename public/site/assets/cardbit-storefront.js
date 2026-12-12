@@ -2362,7 +2362,7 @@
     if(walletCatalog && window.CardbitWallet)walletCatalog.replaceChildren(window.CardbitWallet.catalog());
     const welcomePanel=root.querySelector('[data-cbw-panel]');
     if (welcomePanel) window.CardbitWelcome.bind(welcomePanel,context);
-    document.title=title+' · cardbit';if(lastRoute!=null&&lastRoute!==path&&oldFocus)root.querySelector('main').focus({preventScroll:true});lastRoute=path;message='';
+    /* SITE SEO (Dec 11 2026): the server's search title for the page it served (pack names etc.) */ {const s=window.cardbitSeoTitle,p=location.pathname.replace(/\/+$/,'')||'/';document.title=s&&s.p===p?s.t:title+' · cardbit';}if(lastRoute!=null&&lastRoute!==path&&oldFocus)root.querySelector('main').focus({preventScroll:true});lastRoute=path;message='';
     detachBrand=window.CardbitBrand?.attach(root,asset,Boolean(state)) || (()=>{});
     const poolPanel = root.querySelector('[data-series-pool]');
     if (poolPanel) detachSeriesPool = mountSeriesPool(poolPanel);

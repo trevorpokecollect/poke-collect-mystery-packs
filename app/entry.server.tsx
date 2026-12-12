@@ -8,6 +8,8 @@ import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
 import { SITE_ENABLED, htmlResponse, storefrontShell } from "./site/shell.server";
 import "./site/boot.server";
+import { homeJsonLd, pageSeo, seoBlock } from "./site/seo-content.server";
+import db from "./db.server";
 import { gatePass, previewRedirect } from "./site/waitlist/gate.server";
 import { waitlistResponse } from "./site/waitlist/page.server";
 
@@ -29,7 +31,9 @@ export default async function handleRequest(
     const preview = previewRedirect(request);
     if (preview) return preview;
     if (!gatePass(request)) return waitlistResponse();
-    return htmlResponse(storefrontShell({ title: "cardbit · Digital Packs, Real Cards", indexPath: "/" }));
+    // Search: page text, pack links and Organization data for crawlers (Dec 11 2026, seo-content.server.ts).
+    const seo = await pageSeo(db, "");
+    return htmlResponse(storefrontShell({ title: "cardbit · Open Real Pokémon Packs Online", indexPath: "/", seo: seoBlock(seo.html), head: homeJsonLd() }));
   }
   addDocumentResponseHeaders(request, responseHeaders);
   const userAgent = request.headers.get("user-agent");

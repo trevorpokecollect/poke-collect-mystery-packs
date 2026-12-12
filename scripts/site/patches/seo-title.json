@@ -1,0 +1,8 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    document.title=title+' · cardbit';",
+   "    /* SITE SEO (Dec 11 2026): the server's search title for the page it served (pack names etc.) */ {const s=window.cardbitSeoTitle,p=location.pathname.replace(/\\/+$/,'')||'/';document.title=s&&s.p===p?s.t:title+' · cardbit';}"
+  ]
+ ]
+}

@@ -131,6 +131,8 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
       "Verified Shuffle",
       `${css}<h1>Verified Shuffle</h1><p class="sub">Every pack opening can be checked by you.</p>${proofHtml}${SHUFFLE_HOW}
        <a class="btn" href="/sign-in?return_to=${encodeURIComponent(proof ? `${PATH}?pack=${proof.packId}` : PATH)}">Sign In to See Your Seeds</a>${verifierScript()}`,
+      "",
+      { index: PATH, description: "Verified Shuffle: how every Cardbit pack opening can be checked, with the seeds and pool behind each pull." },
     );
   }
   const v = await fairView(db, customerId, 50, proof?.packId);

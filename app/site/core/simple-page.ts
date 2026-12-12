@@ -2,6 +2,7 @@
 import { FAVICON_TAGS } from "./favicon";
 import { protectionScript } from "../payments/coinflow.server";
 import { SITE_SECURITY_HEADERS, pulseTag } from "../shell.server";
+import { robotsTags } from "../seo.server";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -12,10 +13,13 @@ const backBar = (href: string) =>
 
 /** `chrome`: the full site header (pages.server.ts siteHeader) in place of the Back bar and the logo in the card
  *  (Trevor, Dec 1 2026, U9: Pack Pass should feel like part of the site). The caller adds its stylesheets. */
-export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false; chrome?: string; footer?: string } = {}) {
+export function simplePage(title: string, inner: string, extraHead = "", opts: { back?: string | false; chrome?: string; footer?: string; index?: string; description?: string } = {}) {
+  // index: site path of a public page (Pack Pass, Gift Cards…), so search engines may list it (Dec 11 2026). Default noindex.
+  const robots = opts.index ? robotsTags(opts.index) : `<meta name="robots" content="noindex">`;
+  const desc = opts.description ? `<meta name="description" content="${esc(opts.description)}">` : "";
   const back = opts.chrome ? `<div id="cardbit-store" data-mode="site" class="cb-standalone sp-chrome">${opts.chrome}</div>` : opts.back === false ? "" : backBar(opts.back || "/");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(title)} · cardbit</title><meta name="robots" content="noindex">${FAVICON_TAGS}${protectionScript()}${pulseTag()}${extraHead}
+<title>${esc(title)} · cardbit</title>${robots}${desc}${FAVICON_TAGS}${protectionScript()}${pulseTag()}${extraHead}
 <style>
 @font-face{font-family:'Cardbit Outfit';src:url('/site/assets/cardbit-outfit-800-latin.woff2') format('woff2');font-weight:800;font-display:swap}
 @font-face{font-family:'Cardbit Atkinson';src:url('/site/assets/cardbit-type-atkinson.woff') format('woff');font-weight:200 800;font-display:swap}

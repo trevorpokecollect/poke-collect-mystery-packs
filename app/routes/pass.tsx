@@ -156,7 +156,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
      <p class="fine">Renews automatically every month at the plan's price, charged to the card you use at checkout, until you cancel. Cancel any time on this page or by emailing Support@cardbit.com, at least a day before your renewal date to avoid the next charge; perks last through the month you paid for. Monthly charges are final once the month's Cardbits are added, except as the <a href="/policies#refund-policy">Refund Policy</a> says. Plan Cardbits are store credit (100 = $1), never cash, and follow the Terms. Bonus Cardbits are promotional. ${firstPct > 0 ? `First-month bonus: an account&rsquo;s first paid ${esc(PLAN.name)} month adds ${firstPct}% of that plan&rsquo;s monthly Cardbits as bonus Cardbits, once per account; it&rsquo;s taken back if that payment is refunded or charged back.` : ""} Plan charges count toward your Top-Up Limits.
      Not available in ${EXCLUDED_STATES.join(", ")}. 18+. <a href="/policies#terms">Terms</a></p>${walletScript}${customerId && ready && !live ? PAY_IN_PAGE : ""}`,
     siteChromeHead() + appNavTags() + passTag(), // phones: the site's bottom tab bar, with Pack Pass lit
-    { chrome: siteHeader("pass"), footer: siteFooter() }, // U9: the normal site header and footer
+    { chrome: siteHeader("pass"), footer: siteFooter(), index: "/pass", description: "Pack Pass: a monthly Cardbit plan with Cardbits every month plus bonus Cardbits, faster levels, extra Sparks and member perks. Cancel any time." }, // U9: the normal site header and footer
   );
 }
 

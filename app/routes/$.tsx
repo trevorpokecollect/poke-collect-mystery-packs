@@ -11,6 +11,7 @@ import { isPublicPath } from "../site/seo.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { linksResponse } from "../site/waitlist/links.server";
 import { endedPackTitle } from "../site/ended-pack.server";
+import { pageSeo, seoBlock } from "../site/seo-content.server";
 import db from "../db.server";
 
 // First path segment -> page title before the client app takes over.
@@ -55,7 +56,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const parts = path.split("/");
   const ended = base === "packs" && parts[1] && parts[1] !== "compare" ? await endedPackTitle(db, parts[1]).catch(() => null) : null;
   if (ended) return htmlResponse(storefrontShell({ title: `${ended} · cardbit`, data: { "data-pack-ended": ended, "data-pack-ended-id": parts[1] } }));
-  return htmlResponse(storefrontShell({ title: `${title} · cardbit`, share: shareFor(path, `${title} · cardbit`), indexPath: isPublicPath(path) ? "/" + path : undefined }));
+  const indexPath = isPublicPath(path) ? "/" + path : undefined;
+  // Search-readable content + pack page titles (Dec 11 2026, seo-content.server.ts); public pages only.
+  const seo = indexPath ? await pageSeo(db, path) : { html: "" };
+  const pageTitle = seo.title ?? `${title} · cardbit`;
+  const share = shareFor(path, pageTitle);
+  return htmlResponse(storefrontShell({ title: pageTitle, share: seo.description ? { ...share, description: seo.description } : share, indexPath, seo: seoBlock(seo.html) }));
 };
 
 /** Everyday addresses that aren't pages of their own. Exported for tests. */

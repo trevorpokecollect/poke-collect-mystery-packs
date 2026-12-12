@@ -9,7 +9,7 @@ const SHARE: Record<string, string> = {
   help: "How Cardbit works: buy Cardbits, open packs online, then vault, ship or sell back your real Pokémon cards.",
   welcome: "Join Cardbit email news and text alerts to earn up to 500 free Cardbits.",
 };
-const PACK_SHARE: Record<string, { name: string; line: string }> = {
+export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   cobalt: { name: "Mystery", line: "One Pokémon card per pack" },
   prism: { name: "Booster", line: "Five Pokémon cards per pack" },
   gold: { name: "Gold", line: "One Pokémon card per pack" },
@@ -23,7 +23,7 @@ const PACK_SHARE: Record<string, { name: string; line: string }> = {
   slab: { name: "Slab Pack", line: "One graded Pokémon slab per pack, spinning in 3D when you open it" },
   "booster-box": { name: "Booster Mystery Box", line: "Five different real sealed Pokémon booster packs per box" },
 };
-const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
+export const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {
   const [base, id = ""] = path.split("/");
   const key = base === "packs" ? PACK_SLUGS[id.toLowerCase().replace(/-edition$/, "")] || id.toLowerCase() : "";

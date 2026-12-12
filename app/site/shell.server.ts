@@ -372,9 +372,13 @@ export interface ShellOptions {
   data?: Record<string, string>;
   /** Site path of a public page ("/packs"): indexable with a canonical link. Left out = noindex. */
   indexPath?: string;
+  /** Search-readable page content (seo-content.server.ts), shown until the client app renders the page. */
+  seo?: string;
+  /** Extra <head> tags (home page structured data). */
+  head?: string;
 }
 
-export function storefrontShell({ title = "cardbit · Packs and Singles", data = {}, share, indexPath }: ShellOptions = {}): string {
+export function storefrontShell({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "" }: ShellOptions = {}): string {
   const attrs: Record<string, string> = {
     id: "cardbit-store",
     "data-routing": "path",
@@ -455,7 +459,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     <meta name="referrer" content="same-origin">
     <meta name="cb-topup-max" content="${topupMaxBits()}">${process.env.SITE_BUY_SHEET === "on" ? `\n    <meta name="cb-buy-sheet" content="on">` : ""}${taxStates().length ? `\n    <meta name="cb-tax-states" content="${escapeAttr(taxStates().join(","))}">` : ""}
     <title>${escapeAttr(title)}</title>
-    ${shareMeta(share ?? { ...HOME_SHARE, title })}
+    ${shareMeta(share ?? { ...HOME_SHARE, title })}${head ? `\n    ${head}` : ""}
     ${FAVICON_TAGS}
     ${LOADER_HEAD}
     ${speedHints(indexPath)}
@@ -464,6 +468,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       body { margin: 0; background: #101619; color: #f6faf9; }
       .cb-loading { margin: 0 auto; max-width: 80rem; min-height: 50vh; padding: 2rem; font: 1rem system-ui, sans-serif; }
       .cb-loading img { object-fit: contain; }
+      .cb-seo { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     </style>
     <script>
       // iPhone: Web Audio is muted by the ringer switch unless the page's audio session is "playback" (Safari 17+).
@@ -472,6 +477,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
       (function(){var s=navigator.audioSession,A=window.AudioContext||window.webkitAudioContext;if(!s||!A||A.cbPlayback)return;function P(o){try{s.type='playback'}catch(e){}return o===undefined?new A():new A(o)}P.prototype=A.prototype;P.cbPlayback=true;window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P})();
       window.cardbitAssets = ${assetMap()};
       window.cardbitValueIcon = window.cardbitAssets["bits-card-emblem.png"];
+      window.cardbitSeoTitle = ${indexPath ? JSON.stringify({ p: indexPath.split(/[?#]/)[0].replace(/\/+$/, "") || "/", t: title }).replace(/</g, "\\u003c") : "null"};
       window.cardbitPackThumbs = ${JSON.stringify(packThumbs())};
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
@@ -487,7 +493,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
   </head>
   <body>
     <div ${rootAttrs}>
-      <div class="cb-loading" data-cb-boot></div>
+      <div class="cb-loading" data-cb-boot>${seo}</div>
     </div>
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
