@@ -76,14 +76,15 @@ export function bitbotsMain(bots: BotView[], signedIn: boolean): string {
     (signedIn ? "" : `<p><a class="cb-primary" href="/sign-in?return_to=%2Fbitbots">Sign In to Collect</a></p>`) +
     `</div></section>`;
   const how =
-    `<section class="bb-how-strip" aria-labelledby="bb-how-h"><h2 id="bb-how-h" class="bb-visually-hidden">How BitBots Work</h2><ol role="list">` +
+    `<details class="bb-how-strip" data-bb-how open><summary><b>How BitBots Work</b><span>Collect, Equip, Show Off</span></summary><ol role="list">` +
     `<li><b>1. Collect</b><span>Level up, finish missions or join Pack Pass. Every BitBot below says exactly how to get it.</span></li>` +
     `<li><b>2. Equip</b><span>Tap a BitBot you own, pick an idle animation (Aura, Playful, Hyped or Still) and tap Equip.</span></li>` +
     `<li><b>3. Show Off</b><span>Your BitBot is your icon in the header, chat, Live Pulls, the Leaderboard, Friends and your collector profile.</span></li>` +
-    `</ol></section>`;
+    `</ol></details>`;
   const closest = `<section class="bb-closest" data-bb-closest hidden aria-labelledby="bb-close-h"><h2 id="bb-close-h">Closest to Unlocking</h2><ul class="bb-close-list" role="list" data-bb-close-list></ul></section>`;
+  const jump = `<nav class="bb-jump" aria-label="BitBot Shelves">${SHELVES.map((sh) => `<a href="#bb-h-${sh.id}">${sh.id === "pass" ? "Pack Pass" : sh.title.replace(" BitBots", "")}</a>`).join("")}</nav>`;
   const filter = `<div class="bb-filter" role="group" aria-label="Show"><button type="button" aria-pressed="true" data-bb-filter="all">All</button><button type="button" aria-pressed="false" data-bb-filter="owned">Collected</button><button type="button" aria-pressed="false" data-bb-filter="locked">Locked</button></div>`;
   const dialog = `<dialog class="bb-dialog" data-bb-dialog aria-labelledby="bb-d-name"><div class="bb-d-body" data-bb-d-body></div></dialog>`;
-  return `<main id="cbp-main" class="cb-wrap bb-page" tabindex="-1">${hero}${how}${closest}<div class="bb-list-head"><p class="bb-status" role="status" data-bb-status></p>${signedIn ? filter : ""}</div>${shelves}` +
+  return `<main id="cbp-main" class="cb-wrap bb-page" tabindex="-1">${hero}${how}${closest}<div class="bb-list-head">${jump}${signedIn ? filter : ""}<p class="bb-status" role="status" data-bb-status></p></div>${shelves}` +
     `<p class="bb-foot">More looks (rings, Holiday Look, emotes) are on <a href="/rewards#customize">Rewards &gt; Customize</a>.</p></main>${dialog}`;
 }

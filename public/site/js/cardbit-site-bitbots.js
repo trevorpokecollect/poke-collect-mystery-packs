@@ -161,6 +161,10 @@
   });
   function setMissions(r) { topupLocked = Boolean(r && r.topupLocked); missions = {}; for (const m of (r && r.missions) || []) missions[m.id] = m; }
 
+  // Phones: How BitBots Work starts folded (one line), so the BitBots are on the first screen.
+  const how = $('[data-bb-how]'); if (how && window.matchMedia && matchMedia('(max-width:760px)').matches) how.open = false;
+  // Shelf chips scroll to the shelf (with the filter reset so it's visible).
+  page.addEventListener('click', (e) => { const a = e.target.closest('.bb-jump a'); if (!a) return; e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); t && t.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); });
   // Deep link: /bitbots#ripsnap opens that BitBot.
   const fromHash = () => { const id = decodeURIComponent(location.hash.slice(1)); if (byId[id]) detail(id); };
   if (!D.signedIn) { fromHash(); return; }

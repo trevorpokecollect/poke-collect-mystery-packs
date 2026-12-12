@@ -20,11 +20,15 @@
 #cardbit-store .bb-hero .cb-primary { margin-top:12px; display:inline-flex; }
 
 /* How BitBots work. */
-#cardbit-store .bb-how-strip ol { list-style:none; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+#cardbit-store .bb-how-strip ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
 #cardbit-store .bb-how-strip li { padding:14px 16px; border:1px solid var(--bb-line); border-radius:16px; background:var(--bb-panel); display:grid; gap:4px; }
 #cardbit-store .bb-how-strip b { font:800 16px/1.2 var(--bb-head); color:var(--bb-cyan); }
 #cardbit-store .bb-how-strip span { color:var(--bb-muted); font-size:14px; line-height:1.4; }
 
+#cardbit-store .bb-how-strip { margin-top:16px; }
+#cardbit-store .bb-how-strip summary { list-style:none; display:none; }
+#cardbit-store .bb-how-strip summary::-webkit-details-marker { display:none; }
+#cardbit-store .bb-how-strip ol { margin-top:0; }
 /* Closest to Unlocking. */
 #cardbit-store .bb-closest { margin-top:24px; }
 #cardbit-store .bb-closest h2, #cardbit-store .bb-shelf h2 { font-size:22px; line-height:1.2; }
@@ -37,7 +41,12 @@
 #cardbit-store .bb-close-st.is-ready { color:var(--bb-cyan); font-weight:800; }
 
 /* Shelves + tiles. */
-#cardbit-store .bb-list-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:24px; }
+#cardbit-store .bb-list-head { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:20px; padding:10px 0; background:var(--cb-bg,#101619); }
+#cardbit-store .bb-jump { display:flex; gap:6px; margin-right:auto; }
+#cardbit-store .bb-jump a { min-height:40px; display:inline-flex; align-items:center; padding:8px 14px; border:1px solid var(--bb-line); border-radius:99px; color:#e9fffe; font:800 14px/1 var(--bb-head); text-decoration:none; white-space:nowrap; }
+#cardbit-store .bb-jump a:hover, #cardbit-store .bb-jump a:focus-visible { border-color:var(--bb-cyan); outline:none; }
+#cardbit-store .bb-shelf h2 { scroll-margin-top:72px; }
+#cardbit-store .bb-status:empty { display:none; }
 #cardbit-store .bb-status { margin:0; color:var(--bb-muted); min-height:1em; }
 #cardbit-store .bb-filter { display:inline-flex; border:1px solid var(--bb-line); border-radius:10px; overflow:hidden; }
 #cardbit-store .bb-filter button { min-height:40px; padding:8px 16px; border:0; background:transparent; color:var(--bb-muted); font:800 14px/1 var(--bb-head); cursor:pointer; }
@@ -94,10 +103,37 @@
 #cardbit-store .bb-d-note { margin:0; min-height:1.2em; color:var(--bb-cyan); font-weight:700; }
 
 @media (max-width:760px) {
-  #cardbit-store .bb-hero { grid-template-columns:1fr; justify-items:center; text-align:center; padding:18px; }
-  #cardbit-store .bb-hero-bot { width:120px; height:120px; } #cardbit-store .bb-hero-bot img { width:112px; height:112px; }
-  #cardbit-store .bb-bar { margin:0 auto; }
-  #cardbit-store .bb-how-strip ol, #cardbit-store .bb-close-list { grid-template-columns:1fr; }
+  #cardbit-store .bb-page { padding-top:12px; }
+  #cardbit-store .bb-hero { grid-template-columns:84px 1fr; gap:12px; padding:12px 14px; border-radius:16px; }
+  #cardbit-store .bb-hero-bot { width:84px; height:84px; } #cardbit-store .bb-hero-bot img { width:80px; height:80px; }
+  #cardbit-store .bb-hero .bb-kicker { display:none; }
+  #cardbit-store .bb-hero h1 { font-size:24px; margin:0 0 2px; }
+  #cardbit-store .bb-count { font-size:15px; margin-bottom:6px; } #cardbit-store .bb-count b { font-size:18px; }
+  #cardbit-store .bb-bar { height:8px; }
+  #cardbit-store .bb-sub { font-size:12.5px; margin-top:6px; }
+  #cardbit-store .bb-hero .cb-primary { margin-top:8px; min-height:40px; }
+  #cardbit-store .bb-how-strip { margin-top:10px; border:1px solid var(--bb-line); border-radius:14px; background:var(--bb-panel); }
+  #cardbit-store .bb-how-strip summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; cursor:pointer; }
+  #cardbit-store .bb-how-strip summary b { font:800 14px/1 var(--bb-head); color:var(--bb-cyan); }
+  #cardbit-store .bb-how-strip summary span { color:var(--bb-muted); font-size:13px; }
+  #cardbit-store .bb-how-strip summary::after { content:"+"; margin-left:auto; color:var(--bb-cyan); font:800 20px/1 var(--bb-head); }
+  #cardbit-store .bb-how-strip[open] summary::after { content:"−"; }
+  #cardbit-store .bb-how-strip ol { grid-template-columns:1fr; gap:0; padding:0 14px 10px; }
+  #cardbit-store .bb-how-strip li { padding:8px 0; border:0; border-top:1px solid var(--bb-line); border-radius:0; background:none; }
+  #cardbit-store .bb-closest { margin-top:14px; }
+  #cardbit-store .bb-closest h2, #cardbit-store .bb-shelf h2 { font-size:18px; }
+  #cardbit-store .bb-close-list { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:72%; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; margin:8px -16px 0; padding:0 16px 4px; scrollbar-width:none; }
+  #cardbit-store .bb-close-list::-webkit-scrollbar { display:none; }
+  #cardbit-store .bb-close-list li { scroll-snap-align:start; }
+  #cardbit-store .bb-close { grid-template-columns:44px 1fr; gap:10px; padding:10px; border-radius:14px; }
+  #cardbit-store .bb-close img { width:44px; height:44px; }
+  #cardbit-store .bb-close-copy b { font-size:14px; }
+  #cardbit-store .bb-list-head { margin-top:10px; padding:8px 0; gap:6px; }
+  #cardbit-store .bb-jump { width:100%; margin:0; }
+  #cardbit-store .bb-jump a { flex:1; justify-content:center; min-height:36px; padding:6px 8px; font-size:13px; }
+  #cardbit-store .bb-filter { width:100%; } #cardbit-store .bb-filter button { flex:1; min-height:36px; font-size:13px; }
+  #cardbit-store .bb-shelf { margin-top:14px; }
+  #cardbit-store .bb-blurb { font-size:13px; }
   #cardbit-store .bb-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
   #cardbit-store .bb-art, #cardbit-store .bb-art img { width:72px; height:72px; }
   #cardbit-store .bb-how { display:none; }
