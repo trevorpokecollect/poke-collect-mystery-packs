@@ -86,6 +86,8 @@
   let volNow = volPref();
   function setVolume(v) { volNow = v; if (!ac || !master) return; const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(Math.max(.0001, volGain(v)), t, .04); }
   let ac = null, master, verb, noiseBuf;
+  // Rip Replay video (Dec 12 2026): the Save Video recorder listens to the opening's own sound (music + effects).
+  let outNode = null, audioTap = null;
   function audio(on) {
     if (!on) return null;
     try {
@@ -94,7 +96,8 @@
         ac = new (window.AudioContext || window.webkitAudioContext)(); ad('new engine ' + ac.state + (navigator.userActivation ? ' tap=' + navigator.userActivation.isActive : ''));
         master = ac.createGain(); master.gain.value = Math.max(.0001, volGain(volNow));
         const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-        master.connect(comp).connect(ac.destination);
+        master.connect(comp).connect(ac.destination); outNode = comp;
+        if (audioTap) try { audioTap(ac, comp); } catch { /* recorder gone */ }
         const len = ac.sampleRate * 2.4, ir = ac.createBuffer(2, len, ac.sampleRate);
         for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
         verb = ac.createConvolver(); verb.buffer = ir; const vg = ac.createGain(); vg.gain.value = .38; verb.connect(vg).connect(master);
@@ -278,6 +281,12 @@
     // Nothing here is theirs to sell or earn: no Sell Back, rewards, buy buttons, reactions or unlock toasts.
     const replay = !sample && options.replay && typeof options.replay === 'object' ? options.replay : null;
     const quiet = sample || !!replay;
+    // Save Video (Rip Replays, Dec 12 2026): the replay plays by itself (no taps) so the recorder can film the real
+    // opening. Only with replay mode, which never awards, sells or spends anything.
+    const rec = replay && options.record && typeof options.record === 'object' ? options.record : null;
+    if (rec && typeof rec.onAudio === 'function') { audioTap = rec.onAudio; }
+    // a little quicker than a hand-tapped opening, so a five-card pack fits a short social clip
+    const REC_SPEED = rec ? clamp(Number(rec.speed) || 1, 1, 2) : 1;
     const cards = Array.from(options.cards || [], c => ({ ...c, rank: Math.max(0, rankOf(c.tier)), mythic: isMythic(c.tier), image: safeUrl(c.image) }))
       .map((c, i) => ({ ...c, order: i })).sort((a, b) => a.rank - b.rank || a.order - b.order);
     if (!cards.length) return original(host, options);
@@ -289,14 +298,14 @@
     // Mystery Boxes (style "box"): the box cinematic already did the opening, so the reveal starts without the
     // hold-to-open step. The Booster Mystery Box (Dec 8 2026) counts PACKS, other boxes ITEMS, packs CARDS.
     const boxed = edition.style === 'box';
-    if (!boxed) { renewAudio(); audio(soundPref()); } // a box already got fresh sound when its cinematic started (CardbitOpeningMusic); built now, inside the tap, so iPhone lets it play
+    if (!boxed) { renewAudio(); audio(rec ? true : soundPref()); } // a box already got fresh sound when its cinematic started (CardbitOpeningMusic); built now, inside the tap, so iPhone lets it play
     const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
     const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
     const seq = !quiet && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;
     const seqMore = seq && typeof seq.onSkipAll === 'function' && Number(seq.index) < Number(seq.total);
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const S = { sound: soundPref(), reduced: mq.matches, destroyed: false };
+    const S = { sound: rec ? true : soundPref(), reduced: rec ? false : mq.matches, destroyed: false };
     const MUSIC = pickMusic();
     let npEl = null;
     // Song banner (Trevor, Nov 27): on the whole animation, paid and demo, from the first frame until the results.
@@ -390,7 +399,8 @@
     const soundBtn = root.querySelector('[data-cbd=sound]'), motionBtn = root.querySelector('[data-cbd=motion]'), skipBtn = root.querySelector('[data-cbd=skip]');
     const syncButtons = () => { soundBtn.querySelector('span').textContent = S.sound ? 'Sound On' : 'Sound Off'; soundBtn.classList.toggle('is-off', !S.sound); soundBtn.setAttribute('aria-label', S.sound ? 'Sound On' : 'Sound Off'); soundBtn.setAttribute('aria-pressed', S.sound); motionBtn.setAttribute('aria-pressed', S.reduced); root.classList.toggle('cbd-calm', S.reduced); const lab = root.querySelector('.cbd-np-lab'); if (lab) lab.textContent = S.sound ? 'Now Playing' : 'Opening Song'; };
     const volEl = root.querySelector('[data-cbd=volume]');
-    S.vol = volPref(); volEl.value = String(S.vol); setVolume(S.vol);
+    S.vol = rec ? 100 : volPref(); volEl.value = String(S.vol); setVolume(S.vol);
+    if (rec && audioTap && ac && outNode) try { audioTap(ac, outNode); } catch { /* */ }
     const paintVol = () => { volEl.style.setProperty('--cbd-v', S.vol + '%'); volEl.classList.toggle('is-off', !S.sound); volEl.setAttribute('aria-valuetext', S.sound ? S.vol + '%' : 'Sound Off'); };
     const soundOn = () => { S.sound = true; saveSound(true); syncButtons(); audio(true); if (sfx.musicWanted && !done) sfx.musicOn(); };
     syncButtons(); paintVol();
@@ -596,9 +606,9 @@
       const id = ++RUN;
       return {
         alive: () => id === RUN && !S.destroyed,
-        wait(ms) { return new Promise((res, rej) => setTimeout(() => id === RUN && !S.destroyed ? res() : rej(ABORT), ms)); },
-        tap() { return new Promise((res, rej) => { tapRes = () => { tapRes = null; id === RUN && !S.destroyed ? res() : rej(ABORT); }; }); },
-        tween(obj, key, to, ms, ease = easeIO) { const from = obj[key]; if (S.reduced) ms = Math.min(ms, 120); return new Promise((res, rej) => { const t0 = performance.now(); const f = now => { if (id !== RUN || S.destroyed) return rej(ABORT); const k = clamp((now - t0) / ms); obj[key] = from + (to - from) * ease(k); if (k < 1) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); }); }
+        wait(ms) { if (rec) ms /= REC_SPEED; return new Promise((res, rej) => setTimeout(() => id === RUN && !S.destroyed ? res() : rej(ABORT), ms)); },
+        tap() { if (rec) return this.wait(rec.tapMs || 420); return new Promise((res, rej) => { tapRes = () => { tapRes = null; id === RUN && !S.destroyed ? res() : rej(ABORT); }; }); },
+        tween(obj, key, to, ms, ease = easeIO) { const from = obj[key]; if (S.reduced) ms = Math.min(ms, 120); if (rec) ms /= REC_SPEED; return new Promise((res, rej) => { const t0 = performance.now(); const f = now => { if (id !== RUN || S.destroyed) return rej(ABORT); const k = clamp((now - t0) / ms); obj[key] = from + (to - from) * ease(k); if (k < 1) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); }); }
       };
     }
     // Taps count anywhere on the page (not just the stage, which can sit partly off screen), except on
@@ -663,6 +673,7 @@
         on(btn, 'keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); begin(); tapFinish(); } });
         // Keyboard on the stage, or assistive tech clicking the button, opens without holding.
         holdAction = () => { holdAction = null; closed = true; sfx.musicOn(); res(); };
+        if (rec) { btn.style.visibility = 'hidden'; setTimeout(() => { if (!closed && holdAction) holdAction(); }, rec.holdMs || 1100); }
         on(btn, 'click', e => { if (e.detail === 0 && !closed) { holdAction = null; closed = true; sfx.musicOn(); res(); } });
       });
       btn.remove();
@@ -889,6 +900,7 @@
         ctx.tween(W, 'dim', 0, 400).catch(() => {}); ctx.tween(W, 'beams', 0, 400).catch(() => {});
         await toRow(ctx, n, i, c);
       }
+      if (rec) { try { rec.onDone?.(); } catch { /* */ } return; }
       finish(false);
     }
 
@@ -1123,7 +1135,7 @@
     start();
 
     const player = {
-      destroy() { if (S.destroyed) return; S.destroyed = true; warmBox.remove(); for (const e of slabFiles.values()) e.p.then(() => { if (e.blob) URL.revokeObjectURL(e.blob); }); RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
+      destroy() { if (S.destroyed) return; S.destroyed = true; if (rec) { if (audioTap === rec.onAudio) audioTap = null; setVolume(volPref()); } warmBox.remove(); for (const e of slabFiles.values()) e.p.then(() => { if (e.blob) URL.revokeObjectURL(e.blob); }); RUN++; sfx.musicOff(); events.abort(); io.disconnect(); rs.disconnect(); root.remove(); },
       skip() { finish(true); }
     };
     return player;

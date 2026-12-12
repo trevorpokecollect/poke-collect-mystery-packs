@@ -59,3 +59,16 @@
 .cb-share-replay p{margin:0 0 8px;font-size:.88rem;color:var(--cb-muted,#b6c4c5)}
 .cb-share-replay .cb-actions{margin:0;display:flex;flex-wrap:wrap;gap:8px}
 .cb-share-replay [role=status]{margin:8px 0 0;min-height:1.1em;overflow-wrap:anywhere}
+/* Save Video recorder (Dec 12 2026): the real opening plays on a fixed 9:16 stage under the progress window and is
+   filmed from there. The stage stays in the viewport (the player pauses off screen) but can't be seen or tapped. */
+.cbrp-rec-host{position:fixed;left:0;top:0;width:405px;--cbd-h:720px;opacity:0;pointer-events:none;z-index:2147482000;contain:layout}
+.cbrp-rec-host .cbd-stage{width:405px;height:720px;border-radius:0}
+.cbrp-rec{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:16px;background:rgba(6,10,12,.94)}
+.cbrp-rec-card{width:min(360px,100%);display:grid;gap:10px;justify-items:center;text-align:center;color:#f6faf9;font-family:'Cardbit Atkinson',system-ui,sans-serif}
+.cbrp-rec-kicker{margin:0;color:#00e6e1;font:700 12px/1 'Cardbit Atkinson',system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.cbrp-rec-card h2{margin:0;font:800 24px/1.1 'Cardbit Outfit',system-ui,sans-serif}
+.cbrp-rec-view{width:min(240px,46vh * .5625);aspect-ratio:9/16;border-radius:16px;overflow:hidden;border:1px solid rgba(0,230,225,.35);box-shadow:0 0 40px rgba(0,230,225,.15);background:#101619}
+.cbrp-rec-view canvas{width:100%;height:100%;display:block}
+.cbrp-rec-status{margin:0;color:#b6c4c5;font-size:14px;min-height:1.3em}
+.cbrp-rec-bar{width:100%;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.cbrp-rec-bar i{display:block;height:100%;background:#00e6e1;transform-origin:left;transform:scaleX(0);transition:transform .2s linear}

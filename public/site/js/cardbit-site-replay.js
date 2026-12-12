@@ -253,6 +253,198 @@
     opts.onProgress?.(1, 'Video Ready.');
     return new File(chunks, name, { type: mime });
   }
+
+  // ---- video from the real opening (Trevor, Dec 12 2026: "make it look as good as the normal rip") ----------------
+  // Plays the stored cards in the real opening player (replay mode, plays itself, no taps) on a 9:16 stage, and films
+  // it: the stage's own canvas (nebula, platform, pack, scan, printing, beams, sparks) plus the cards, card row and
+  // readouts drawn where the player shows them, with the opening's own music and effects. Ends on the cardbit.com card.
+  const liveSupported = () => !!(window.CardbitDecodeOpening?.mount && window.CardbitStage);
+  function recorderUI() {
+    const box = document.createElement('div');
+    box.className = 'cbrp-rec'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Making Your Video');
+    box.innerHTML = '<div class="cbrp-rec-card"><p class="cbrp-rec-kicker">Save Video</p><h2>Making Your Video</h2><div class="cbrp-rec-view"></div><p class="cbrp-rec-status" role="status">Getting Ready…</p><div class="cbrp-rec-bar"><i></i></div><button type="button" class="cb-ghost" data-rec-cancel>Cancel</button></div>';
+    document.body.append(box);
+    return box;
+  }
+  async function liveVideo(opts) {
+    const type = pickType();
+    if (!type || !HTMLCanvasElement.prototype.captureStream) throw new Error('Video Saving Isn’t Supported in This Browser. Use Share Link Instead.');
+    const ed = opts.edition || {};
+    const cards = Array.from(opts.cards || []).map((c, i) => ({ name: c.name, tier: c.tier, image: sameOrigin(c.image), set: c.set, number: c.number, condition: c.condition, kind: c.kind, sealedType: c.sealedType, copyId: 'rec-' + i, id: 'rec-' + i }));
+    if (!cards.length) throw new Error('This Pack Has No Cards to Show.');
+    const W = 720, Hh = 1280, SW = 405, SH = 720, k = W / SW;
+    const out = document.createElement('canvas'); out.width = W; out.height = Hh;
+    const g = out.getContext('2d');
+    const ui = recorderUI(), view = ui.querySelector('.cbrp-rec-view'), status = ui.querySelector('.cbrp-rec-status'), bar = ui.querySelector('.cbrp-rec-bar i');
+    view.append(out);
+    const host = document.createElement('div'); host.className = 'cbrp-rec-host'; host.setAttribute('aria-hidden', 'true');
+    document.body.append(host);
+    let cancelled = false, player = null, rec = null, audioDest = null, endAt = 0, doneAt = 0;
+    const say = m => { status.textContent = m; opts.onProgress?.(0, m); };
+    const cleanup = () => { try { player?.destroy?.(); } catch { /* */ } host.remove(); ui.remove(); };
+    const cancelP = new Promise(res => ui.querySelector('[data-rec-cancel]').addEventListener('click', () => { cancelled = true; res(); }, { once: true }));
+    // Mount now, inside the tap, so phones let the opening's sound play.
+    const tracks = [];
+    const onAudio = (ac, node) => { try { audioDest = ac.createMediaStreamDestination(); node.connect(audioDest); tracks.length = 0; tracks.push(...audioDest.stream.getAudioTracks()); } catch { /* silent video */ } };
+    let finished = false;
+    const finishedP = new Promise(res => {
+      player = window.CardbitDecodeOpening.mount(host, {
+        edition: { name: ed.name, image: ed.image, color: ed.color }, cards, demo: false, sample: false,
+        replay: { by: opts.by || 'A Cardbit Collector', when: '' },
+        record: { onAudio, onDone: () => { finished = true; res(); }, tapMs: 300, holdMs: 1000, speed: 1.4 },
+        finishLabel: 'Done', onFinish() {},
+      });
+    });
+    const stage = host.querySelector('.cbd-stage'), cv = stage?.querySelector('canvas');
+    if (!stage || !cv) { cleanup(); throw new Error('The Video Couldn’t Be Made. Use Share Link Instead.'); }
+    const [, lockup, ...pics] = await Promise.all([fontsReady(), photo(LOCKUP), ...cards.map(c => photo(c.image))]);
+    const sorted = cards.map((c, i) => ({ ...c, rank: rankOf(c.tier), order: i, pic: pics[i] })).sort((a, b) => a.rank - b.rank || a.order - b.order);
+    const best = sorted[sorted.length - 1];
+
+    // ---- drawing helpers (stage px -> video px) ----
+    const sr = () => stage.getBoundingClientRect();
+    const rel = (el, base) => { const r = el.getBoundingClientRect(); return { x: (r.left - base.left) * k, y: (r.top - base.top) * k, w: r.width * k, h: r.height * k }; };
+    const opacityOf = el => { let o = 1; for (let n = el; n && n !== host; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') return 0; o *= Number(cs.opacity); } return o; };
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const glowOf = cs => { const m = /(rgba?\([^)]*\)|#[0-9a-f]{3,8})\s+\S+\s+\S+\s+([\d.]+)px/i.exec(cs.textShadow || '') || /(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i.exec(cs.textShadow || ''); return m ? { c: m[1], b: Number(m[2] || 10) } : null; };
+    function drawText(el, base, dot) {
+      const txt = (el.textContent || '').trim(); if (!txt) return;
+      const a = opacityOf(el); if (a <= .01) return;
+      const cs = getComputedStyle(el), r = rel(el, base);
+      g.save(); g.globalAlpha = a;
+      g.font = `${cs.fontWeight} ${parseFloat(cs.fontSize) * k}px ${cs.fontFamily}`;
+      try { g.letterSpacing = (parseFloat(cs.letterSpacing) || 0) * k + 'px'; } catch { /* old canvas */ }
+      g.fillStyle = cs.color; g.textBaseline = 'middle';
+      const sh = glowOf(cs); if (sh) { g.shadowColor = sh.c; g.shadowBlur = sh.b * k; }
+      const align = cs.textAlign === 'center' || dot || el.matches('.cbd-banner') ? 'center' : 'left';
+      g.textAlign = align;
+      if (dot) { g.beginPath(); g.fillStyle = cs.color; g.arc(r.x + 3.5 * k, r.y + r.h / 2, 3.5 * k, 0, 7); g.fill(); g.fillStyle = cs.color; g.fillText(txt, r.x + r.w / 2 + 7 * k, r.y + r.h / 2); }
+      else g.fillText(txt, align === 'center' ? r.x + r.w / 2 : r.x, r.y + r.h / 2);
+      g.restore();
+    }
+    function drawImg(im, r, rad, color, glow) {
+      if (!im || !im.naturalWidth) return;
+      g.save();
+      if (color && glow) { g.shadowColor = color; g.shadowBlur = glow; g.fillStyle = '#0b1113'; rr(r.x, r.y, r.w, r.h, rad); g.fill(); g.shadowBlur = 0; }
+      rr(r.x, r.y, r.w, r.h, rad); g.clip();
+      const ar = im.naturalWidth / im.naturalHeight, fit = ar > r.w / r.h ? [r.h * ar, r.h] : [r.w, r.w / ar];
+      g.drawImage(im, r.x + (r.w - fit[0]) / 2, r.y + (r.h - fit[1]) / 2, fit[0], fit[1]);
+      g.restore();
+      if (color) { g.save(); g.strokeStyle = color; g.lineWidth = Math.max(2, r.w * .018); rr(r.x, r.y, r.w, r.h, rad); g.stroke(); g.restore(); }
+    }
+    function drawStage(bgOnly) {
+      const base = sr();
+      g.fillStyle = BG; g.fillRect(0, 0, W, Hh);
+      if (cv.width) g.drawImage(cv, 0, 0, W, Hh);
+      if (bgOnly) return; // the ending card shows every pull itself
+      // card row
+      for (const s of stage.querySelectorAll('.cbd-row .cbd-slot')) {
+        const r = rel(s, base), cs = getComputedStyle(s), im = s.querySelector('img'), tcol = cs.getPropertyValue('--tc').trim();
+        if (im) drawImg(im, r, r.w * .07, tcol || CY, 14 * k);
+        else { g.save(); g.setLineDash([5 * k, 4 * k]); g.strokeStyle = 'rgba(69,227,236,.28)'; g.lineWidth = 1.2 * k; rr(r.x, r.y, r.w, r.h, r.w * .07); g.stroke(); g.restore(); }
+      }
+      // the revealed card(s)
+      for (const n of stage.querySelectorAll('.cbd-card')) {
+        const a = opacityOf(n); if (a <= .01) continue;
+        const face = n.querySelector('.cbd-face img, .cbd-slab-front img, img'); const tcol = getComputedStyle(n).getPropertyValue('--tc').trim() || CY;
+        const rank = Number((/\br(\d)\b/.exec(n.className) || [])[1] || 0);
+        g.save(); g.globalAlpha = a;
+        if (face) { const r = rel(face, base); drawImg(face, r, r.w * .045, tcol, (14 + rank * 12) * k); }
+        const fl = n.querySelector('.cbd-flash'); if (fl) { const fa = opacityOf(fl); if (fa > .01) { const r = rel(fl, base); g.globalAlpha = a * fa; g.fillStyle = '#fff'; rr(r.x, r.y, r.w, r.h, r.w * .045); g.fill(); } }
+        g.restore();
+        for (const t of n.querySelectorAll('.cbd-pill, .cbd-tag b')) drawText(t, base);
+      }
+      const tl = stage.querySelector('.cbd-tier'); if (tl?.classList.contains('on')) for (const t of tl.querySelectorAll('small, span')) drawText(t, base);
+      const ro = stage.querySelector('.cbd-readout'); if (ro) drawText(ro, base, true);
+      const bn = stage.querySelector('.cbd-banner'); if (bn) drawText(bn, base);
+      for (const f of stage.querySelectorAll('.cbd-mflash')) { const fa = opacityOf(f); if (fa > .01) { g.globalAlpha = fa; g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh); g.globalAlpha = 1; } }
+    }
+    function brand(t) {
+      // cardbit lockup, top left, the whole time
+      if (lockup) { const w = 190, h = w * lockup.height / lockup.width; g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 12; g.drawImage(lockup, 30, 30, w, h); g.restore(); }
+      // who opened it, low on screen for the first moments
+      const a = t < 3.2 ? 1 : clamp(1 - (t - 3.2) / .5);
+      if (a > 0) {
+        g.save(); g.globalAlpha = a;
+        const gr = g.createLinearGradient(0, Hh * .74, 0, Hh); gr.addColorStop(0, 'rgba(16,22,25,0)'); gr.addColorStop(.45, 'rgba(16,22,25,.82)'); gr.addColorStop(1, 'rgba(16,22,25,.92)');
+        g.fillStyle = gr; g.fillRect(0, Hh * .74, W, Hh * .26);
+        g.textAlign = 'center'; g.fillStyle = CY; g.font = font(B, 22); try { g.letterSpacing = '4px'; } catch { /* */ } g.fillText('RIP REPLAY', W / 2, Hh * .86); try { g.letterSpacing = '0px'; } catch { /* */ }
+        g.fillStyle = TXT; g.font = font(H, 42); g.fillText(fit(ed.name || 'Cardbit Pack', W - 80), W / 2, Hh * .86 + 52);
+        g.fillStyle = MUTED; g.font = font(B, 26); g.fillText(fit('Opened by ' + (opts.by || 'A Cardbit Collector'), W - 80), W / 2, Hh * .86 + 94);
+        g.restore();
+      }
+    }
+    function fit(str, maxW) { let s = String(str || ''); if (g.measureText(s).width <= maxW) return s; while (s.length > 3 && g.measureText(s + '…').width > maxW) s = s.slice(0, -1); return s.trimEnd() + '…'; }
+    const burst = [];
+    const spark = (x, y, color, nP, speed = 1) => { for (let i = 0; i < nP; i++) { const a = Math.random() * Math.PI * 2, v = (2 + Math.random() * 7) * speed; burst.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, life: 1, c: color, s: 2 + Math.random() * 4 }); } };
+    let outroFired = false;
+    function outro(t) {
+      // the live stage keeps moving behind, dimmed, with every pull fanned out and the cardbit.com card
+      const kk = easeOut(t / .6);
+      g.fillStyle = `rgba(16,22,25,${.62 * kk})`; g.fillRect(0, 0, W, Hh);
+      if (!outroFired) { outroFired = true; spark(W / 2, Hh * .38, tierColor(best.tier), 70, 1.3); spark(W / 2, Hh * .38, CY, 40, 1); }
+      const n = sorted.length, per = n > 5 ? 5 : n, rows = Math.ceil(n / per), gap = 14, w = Math.min(n > 1 ? 236 : 400, (W - 60 - gap * (per - 1)) / per), h = w * 7 / 5;
+      const top = Math.max(150, Hh * .40 - (rows * (h + gap)) / 2 - 60);
+      sorted.forEach((c, i) => {
+        const r = Math.floor(i / per), col = i % per, inRow = Math.min(per, n - r * per), rw = inRow * (w + gap) - gap;
+        const x = W / 2 - rw / 2 + col * (w + gap), y = top + r * (h + gap) + (1 - easeOut((t - i * .06) / .5)) * 60;
+        g.save(); g.globalAlpha = clamp((t - i * .06) / .35);
+        if (c.pic) drawImg(c.pic, { x, y, w, h }, h * .045, tierColor(c.tier), (c === best ? 40 : 14));
+        g.restore();
+      });
+      for (let i = burst.length - 1; i >= 0; i--) { const p = burst[i]; p.x += p.vx; p.y += p.vy; p.vy += .12; p.life -= .018; if (p.life <= 0) { burst.splice(i, 1); continue; } g.globalAlpha = p.life; g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
+      g.globalAlpha = 1;
+      const y = top + rows * (h + gap) + 80, ta = clamp((t - .35) / .5);
+      g.save(); g.globalAlpha = ta; g.textAlign = 'center';
+      if (best.rank >= 2) { g.fillStyle = tierColor(best.tier); g.font = font(H, 30); g.fillText(fit(String(best.tier).toUpperCase() + ' · ' + best.name, W - 80), W / 2, y - 18); }
+      g.fillStyle = TXT; g.font = font(H, 46); g.fillText('Real Pokémon Cards.', W / 2, y + 42);
+      g.fillStyle = MUTED; g.font = font(B, 28); g.fillText('Opened Online. Shipped to Your Door.', W / 2, y + 90);
+      g.fillStyle = CY; rr(W / 2 - 210, y + 128, 420, 84, 42); g.fill();
+      g.fillStyle = '#092022'; g.font = font(H, 42); g.fillText('cardbit.com', W / 2, y + 184);
+      g.restore();
+    }
+
+    // ---- record ----
+    say('Getting Ready…');
+    // wait for the pack to be in the bay (and the sound to be built) before rolling
+    const t0w = performance.now();
+    while (!cancelled && performance.now() - t0w < 6000 && !(stage.querySelector('.cbd-readout')?.textContent || '').trim()) await new Promise(r => setTimeout(r, 50));
+    if (cancelled) { cleanup(); throw Object.assign(new Error('Video Cancelled.'), { name: 'AbortError' }); }
+    const stream = out.captureStream(30);
+    for (const tr of tracks) stream.addTrack(tr);
+    rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(res => { rec.onstop = res; });
+    const est = 4 + sorted.length * 5.5;
+    const OUTRO = 3.2;
+    rec.start(250);
+    const start = performance.now();
+    await Promise.race([cancelP, new Promise(res => {
+      const tick = () => {
+        if (cancelled) return res();
+        const t = (performance.now() - start) / 1000;
+        if (finished && !doneAt) doneAt = t;
+        drawStage(doneAt && t - doneAt > .25); brand(t);
+        if (doneAt) { outro(t - doneAt); if (t - doneAt >= OUTRO) return res(); }
+        if (t > 90) return res(); // never record forever
+        const p = doneAt ? clamp(.9 + (t - doneAt) / OUTRO * .1) : clamp(t / est * .9, 0, .9);
+        bar.style.transform = `scaleX(${p})`; status.textContent = 'Recording… ' + Math.round(p * 100) + '%'; opts.onProgress?.(p, 'Making Your Video…');
+        requestAnimationFrame(tick);
+      };
+      tick();
+    })]);
+    void finishedP; void endAt;
+    try { rec.stop(); } catch { /* */ }
+    await stopped;
+    try { stream.getTracks().forEach(tr => { if (tr.kind === 'video') tr.stop(); }); } catch { /* */ }
+    cleanup();
+    if (cancelled) throw Object.assign(new Error('Video Cancelled.'), { name: 'AbortError' });
+    const mime = type.split(';')[0], ext = mime === 'video/mp4' ? 'mp4' : 'webm';
+    const name = 'cardbit-rip-' + String(ed.name || 'pack').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.' + ext;
+    opts.onProgress?.(1, 'Video Ready.');
+    return new File(chunks, name, { type: mime });
+  }
   function hexA(hex, a) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0x45e3ec; return `rgba(${v >> 16 & 255},${v >> 8 & 255},${v & 255},${a})`; }
 
   /** Share the file with the phone's share sheet, else download it. */
@@ -266,7 +458,8 @@
   }
   async function copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 
-  window.CardbitReplay = { link, video, deliver, videoSupported, copy };
+  const makeVideo = opts => liveSupported() ? liveVideo(opts) : video(opts);
+  window.CardbitReplay = { link, video: makeVideo, deliver, videoSupported, copy };
 
   // ---- the replay page ------------------------------------------------------------------------------------------------
   const R = window.cardbitReplay;
@@ -311,7 +504,7 @@
   vbtn?.addEventListener('click', async () => {
     if (making) return; making = true; vbtn.disabled = true;
     try {
-      const file = await video({ edition: R.edition, cards: R.cards, by: R.by, onProgress: (k, m) => say(m + (k > 0 && k < 1 ? ' ' + Math.round(k * 100) + '%' : '')) });
+      const file = await makeVideo({ edition: R.edition, cards: R.cards, by: R.by, onProgress: (k, m) => say(m + (k > 0 && k < 1 ? ' ' + Math.round(k * 100) + '%' : '')) });
       const how = await deliver(file, shareTitle());
       say(how === 'saved' ? 'Video Saved. Post It With Your Link: ' + shareUrl() : how === 'shared' ? 'Video Shared.' : 'Video Ready. Tap Save Video Again to Share It.');
     } catch (e) { say(e?.message || 'The Video Couldn’t Be Made. Use Share Link Instead.'); }
