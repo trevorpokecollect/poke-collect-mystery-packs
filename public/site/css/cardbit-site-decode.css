@@ -510,38 +510,26 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-swipe-hint{flex:none;margin:-4px 0 0;font:700 11px/1 var(--cbd-display);letter-spacing:.06em;color:#8fb3b6;text-align:center}
 
 /* BitBot buddy (Trevor, Dec 12 2026): the collector's BitBot beside the card reacts to each reveal by tier and, on an
-   Epic or better card, shakes, peeks and flips the face-down card toward you. decode.js sets its box and --tc. */
-.cbd-bot{position:absolute;z-index:6;pointer-events:none;opacity:0;transform:translateY(18%) scale(.7);transition:opacity .3s,transform .4s cubic-bezier(.2,1.4,.4,1);--tc:#45e3ec}
-.cbd-bot.on{opacity:1;transform:none}
-.cbd-bot-body{position:absolute;inset:0;transform-origin:50% 92%}
-.cbd-bot-body img{width:100%;height:100%;display:block;object-fit:contain;-webkit-user-drag:none;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
-.cbd-bot-body img:not([src]){visibility:hidden}
-.cbd-bot.is-cut .cbd-bot-body img{transform:scale(1.3);transform-origin:50% 88%}
+   Epic or better card, shakes, peeks and flips the face-down card toward you. decode.js sets its box and --tc and drives the
+   moves with Web Animations on .cbd-bot-move (jumps, leans, spins) and .cbd-bot-squash (squash and stretch from the feet). */
+.cbd-bot{position:absolute;z-index:6;pointer-events:none;opacity:0;transition:opacity .25s;--tc:#45e3ec}
+.cbd-bot.on{opacity:1}
+.cbd-bot-move,.cbd-bot-squash{position:absolute;inset:0;transform-origin:50% 92%;will-change:transform}
+.cbd-bot-squash img{width:100%;height:100%;display:block;object-fit:contain;-webkit-user-drag:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));transition:filter .4s}
+.cbd-bot-squash img:not([src]){visibility:hidden}
+.cbd-bot.is-cut .cbd-bot-squash img{transform:scale(1.3);transform-origin:50% 88%}
+.cbd-bot.is-hot .cbd-bot-squash img{filter:drop-shadow(0 0 12px var(--tc)) drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+.cbd-bot.is-mythic .cbd-bot-squash img{filter:drop-shadow(0 0 18px var(--tc)) drop-shadow(0 0 5px #fff);animation:cbd-bot-myth 1.2s ease-in-out infinite alternate}
+@keyframes cbd-bot-myth{to{filter:drop-shadow(0 0 28px var(--tc)) drop-shadow(0 0 8px #fff)}}
+/* landing ring at the feet */
+.cbd-bot-land{position:absolute;left:50%;bottom:4%;width:70%;height:16%;translate:-50% 0;border-radius:50%;border:2px solid var(--tc);box-shadow:0 0 12px var(--tc),inset 0 0 8px var(--tc);opacity:0;pointer-events:none}
+.cbd-bot-land.on{animation:cbd-bot-land .5s cubic-bezier(.2,.7,.3,1)}
+.cbd-bot-land.big{animation-duration:.7s;border-width:3px}
+@keyframes cbd-bot-land{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(1.7)}}
 .cbd-bot-fx{position:absolute;left:50%;top:40%;width:0;height:0;overflow:visible}
-.cbd-bot-fx i{position:absolute;left:-3px;top:-5px;width:6px;height:10px;border-radius:1.5px;background:var(--c);opacity:0;animation:cbd-confetti 1.5s cubic-bezier(.15,.7,.4,1) forwards}
+.cbd-bot-fx i{position:absolute;left:-3px;top:-5px;width:7px;height:11px;border-radius:1.5px;background:var(--c);opacity:0;animation:cbd-confetti 1.6s cubic-bezier(.15,.7,.4,1) forwards}
 @keyframes cbd-confetti{0%{opacity:1;transform:translate(0,0) rotate(0)}55%{opacity:1;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) * .6))}100%{opacity:0;transform:translate(calc(var(--dx) * 1.15),calc(var(--dy) + var(--fall))) rotate(var(--r))}}
-.cbd-bot-card{position:absolute;z-index:7;border-radius:6%/4.3%;overflow:hidden;box-shadow:0 0 0 2px var(--tc),0 0 18px -2px var(--tc),0 6px 14px rgba(0,0,0,.6);transform-origin:50% 50%;backface-visibility:visible;pointer-events:none}
+.cbd-bot-card{position:absolute;z-index:7;border-radius:6%/4.3%;overflow:hidden;box-shadow:0 0 0 2px var(--tc),0 0 18px -2px var(--tc),0 6px 14px rgba(0,0,0,.6);transform-origin:50% 50%;backface-visibility:visible;pointer-events:none;will-change:transform}
 .cbd-bot-card img{width:100%;height:100%;object-fit:cover;display:block}
-/* Reactions: Common shrug, Uncommon nod, Rare hop, Epic cheer (jump + spin), Legendary freak-out, Mythic freak-out + glow. */
-.cbd-bot.is-shrug .cbd-bot-body{animation:cbd-bot-shrug 1s ease-in-out}
-@keyframes cbd-bot-shrug{0%,100%{transform:none}20%{transform:rotate(-9deg) scaleY(.95)}45%{transform:rotate(8deg) scaleY(.95)}70%{transform:rotate(-3deg)}}
-.cbd-bot.is-nod .cbd-bot-body{animation:cbd-bot-nod .8s ease-in-out}
-@keyframes cbd-bot-nod{0%,100%{transform:none}25%{transform:translateY(6%) scale(1.04,.94)}50%{transform:translateY(-8%)}75%{transform:translateY(3%) scale(1.02,.97)}}
-.cbd-bot.is-hop .cbd-bot-body{animation:cbd-bot-hop 1s cubic-bezier(.3,0,.3,1)}
-@keyframes cbd-bot-hop{0%,100%{transform:none}12%{transform:scale(1.08,.9)}30%{transform:translateY(-26%) rotate(-6deg)}46%{transform:scale(1.06,.92)}64%{transform:translateY(-18%) rotate(6deg)}80%{transform:scale(1.04,.95)}}
-.cbd-bot.is-cheer .cbd-bot-body{animation:cbd-bot-cheer 1.3s cubic-bezier(.3,0,.3,1)}
-@keyframes cbd-bot-cheer{0%,100%{transform:none}10%{transform:scale(1.12,.86)}35%{transform:translateY(-48%) rotate(200deg) scale(1.08)}55%{transform:translateY(-8%) rotate(360deg)}62%{transform:scale(1.1,.88) rotate(360deg)}80%{transform:translateY(-14%) rotate(360deg)}}
-.cbd-bot.is-freak .cbd-bot-body{animation:cbd-bot-freak 2.2s cubic-bezier(.3,0,.3,1)}
-.cbd-bot.is-freak img{filter:drop-shadow(0 0 10px var(--tc)) drop-shadow(0 4px 8px rgba(0,0,0,.55))}
-.cbd-bot.is-mythic img{filter:drop-shadow(0 0 16px var(--tc)) drop-shadow(0 0 4px #fff)}
-@keyframes cbd-bot-freak{0%,100%{transform:none}6%{transform:scale(1.15,.82)}16%{transform:translateY(-55%) rotate(-14deg) scale(1.12)}24%{transform:translateY(0) scale(1.14,.84)}34%{transform:translateY(-50%) rotate(14deg) scale(1.12)}42%{transform:translateY(0) scale(1.12,.86)}50%{transform:translateY(-6%) translateX(-6%) rotate(-8deg)}54%{transform:translateY(-6%) translateX(6%) rotate(8deg)}58%{transform:translateY(-6%) translateX(-6%) rotate(-8deg)}62%{transform:translateY(-6%) translateX(6%) rotate(8deg)}72%{transform:translateY(-42%) rotate(360deg) scale(1.1)}84%{transform:scale(1.08,.9) rotate(360deg)}92%{transform:translateY(-10%) rotate(360deg)}}
-/* Big-hit hype: shake while holding the card, lean in to peek, gasp, then a throwing lunge toward the middle. */
-.cbd-bot.is-shake .cbd-bot-body{animation:cbd-bot-shake .14s linear 4}
-@keyframes cbd-bot-shake{0%,100%{transform:none}25%{transform:translateX(-4%) rotate(-3deg)}75%{transform:translateX(4%) rotate(3deg)}}
-.cbd-bot.is-peek .cbd-bot-body{transform:translateX(8%) rotate(9deg) scale(1.04);transition:transform .25s ease-out}
-.cbd-bot.is-gasp .cbd-bot-body{animation:cbd-bot-gasp .42s cubic-bezier(.2,1.6,.4,1) forwards}
-@keyframes cbd-bot-gasp{0%{transform:translateX(8%) rotate(9deg)}40%{transform:translateY(-22%) scale(1.14,1.1) rotate(-6deg)}100%{transform:scale(1.06) rotate(-4deg)}}
-.cbd-bot.is-toss .cbd-bot-body{animation:cbd-bot-toss .5s cubic-bezier(.3,0,.3,1)}
-@keyframes cbd-bot-toss{0%{transform:scale(1.06) rotate(-4deg)}35%{transform:translateX(-6%) rotate(-12deg) scale(.96,1.04)}60%{transform:translateX(12%) rotate(14deg) scale(1.08,.94)}100%{transform:none}}
-@media (prefers-reduced-motion:reduce){.cbd-bot,.cbd-bot .cbd-bot-body{animation:none!important;transition:opacity .2s!important}.cbd-bot-fx{display:none}}
-.cbd.cbd-calm .cbd-bot-fx{display:none}
+@media (prefers-reduced-motion:reduce){.cbd-bot-land,.cbd-bot-fx{display:none}.cbd-bot.is-mythic .cbd-bot-squash img{animation:none}}
+.cbd.cbd-calm .cbd-bot-fx,.cbd.cbd-calm .cbd-bot-land{display:none}
