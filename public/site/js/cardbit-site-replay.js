@@ -224,7 +224,7 @@
       }
     } catch { try { ac?.close(); } catch { /* */ } ac = null; dest = null; src = null; }
 
-    const stream = cv.captureStream(30);
+    const stream = cv.captureStream(60);
     if (dest) for (const tr of dest.stream.getAudioTracks()) stream.addTrack(tr);
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
     const chunks = [];
@@ -238,7 +238,7 @@
       let last = -1;
       const tick = () => {
         const t = (performance.now() - start) / 1000;
-        if (t - last >= 1 / 40 || t >= total) { draw(Math.min(t, total)); last = t; }
+        if (t - last >= 1 / 70 || t >= total) { draw(Math.min(t, total)); last = t; }
         opts.onProgress?.(clamp(t / total), 'Making Your Video…');
         if (t >= total) return res();
         if (document.hidden) setTimeout(tick, 33); else requestAnimationFrame(tick);
@@ -410,9 +410,10 @@
     const t0w = performance.now();
     while (!cancelled && performance.now() - t0w < 6000 && !(stage.querySelector('.cbd-readout')?.textContent || '').trim()) await new Promise(r => setTimeout(r, 50));
     if (cancelled) { cleanup(); throw Object.assign(new Error('Video Cancelled.'), { name: 'AbortError' }); }
-    const stream = out.captureStream(30);
+    // 60 fps (Trevor, Dec 12 2026: the shared video must be a high frame rate); one frame per display refresh.
+    const stream = out.captureStream(60);
     for (const tr of tracks) stream.addTrack(tr);
-    rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14_000_000, audioBitsPerSecond: 160_000 });
     const chunks = [];
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const stopped = new Promise(res => { rec.onstop = res; });
