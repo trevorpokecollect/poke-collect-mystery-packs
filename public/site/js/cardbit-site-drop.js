@@ -115,7 +115,7 @@
     const on = live(d);
     for (const t of document.querySelectorAll('.cb-pack-tile.cbdr-tile')) {
       if (on && t.dataset.cbdrPack === d.pack.id) continue;
-      t.classList.remove('cbdr-tile'); t.querySelectorAll('.cbdr-peek,.cbdr-tag').forEach(x => x.remove()); delete t.dataset.cbdrPack;
+      t.classList.remove('cbdr-tile'); t.querySelectorAll('.cbdr-peek,.cbdr-tag,.cbdr-strip').forEach(x => x.remove()); delete t.dataset.cbdrPack;
     }
     if (!on) return;
     for (const a of document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]')) {
@@ -130,6 +130,15 @@
         const tag = document.createElement('span'); tag.className = 'cbdr-tag';
         tag.innerHTML = '<span class="cbdr-dot" aria-hidden="true"></span>The Drop <b data-cbdr-clock></b>';
         a.append(tag);
+        // Phones (Shop Packs rows, <=600px): one strip across the bottom of the row instead of the tag and peek.
+        const strip = document.createElement('a');
+        strip.className = 'cbdr-strip'; strip.href = packUrl(d);
+        strip.setAttribute('aria-label', 'The Drop is in this pack: ' + d.card.name);
+        strip.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-strip-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
+          '<span class="cbdr-strip-t"><span class="cbdr-strip-k"><span class="cbdr-dot" aria-hidden="true"></span>The Drop Is in This Pack</span>' +
+          '<span class="cbdr-strip-n">' + esc(d.card.name) + (d.card.valueBits ? ' · ' + fmt(d.card.valueBits) + ' Cardbits' : '') + '</span></span>' +
+          '<b data-cbdr-clock></b>';
+        t.append(strip);
       }
     }
   }
