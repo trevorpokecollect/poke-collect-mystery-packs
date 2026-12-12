@@ -61,7 +61,7 @@
           '<div class="cbdr-back" aria-hidden="true"><img src="/site/fast/card-back-' + (card.language === 'Japanese' ? 'ja-modern' : 'en') + '.webp" alt=""></div></div></div>' +
         '<div class="cbdr-meta"><p class="cbdr-name">' + esc(card.name) + '</p>' +
           (card.set ? '<p class="cbdr-set">' + esc(card.set) + (card.condition ? ' · ' + esc(card.condition) : '') + '</p>' : '') +
-          (card.valueBits ? '<p class="cbdr-worth"><img src="/site/fast/bits-card-emblem.webp" alt="" width="18" height="18">' + fmt(card.valueBits) + ' Cardbits</p>' : '') + '</div>' +
+          (card.valueBits ? '<p class="cbdr-worth">' + fmt(card.valueBits) + ' Cardbits</p>' : '') + '</div>' +
       '</div>' +
       '<div class="cbdr-endcol">' +
         '<h2 class="cbdr-fade">It\'s Hiding in the <span>' + esc(pack.title) + '</span></h2>' +
