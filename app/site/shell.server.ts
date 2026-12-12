@@ -1,3 +1,4 @@
+import { ICONS, iconFile } from "../lib/cardbit-levels";
 import { robotsTags } from "./seo.server";
 /**
  * Cardbit standalone site: HTML shell for the storefront pages.
@@ -316,11 +317,11 @@ function speedHints(indexPath?: string): string {
   return tags.join("\n    ");
 }
 
-const ICON_IDS = ["latch", "blazebit", "driplink", "mossbit", "zappix", "cryobyte", "glitchog", "phantab", "nimbyte", "wyrmware", "latch-gold", "latch-holo", "bouldrive", "chirpix", "gloopix", "clickbug", "punchkard", "gearbit", "noctix", "mindloop", "latch-shadow", "latch-mythic", "baublebit"];
+const ICON_IDS = ICONS.map((i) => i.id); // every BitBot (app/lib/cardbit-levels.ts)
 /** One icon's URL (BitBots, Latch, or a Pack Pass emote), or null. */
 export function rewardIconUrl(id: string | null | undefined): string | null {
   if (!id) return null;
-  if (ICON_IDS.includes(id)) return assetUrl(`cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`);
+  if (ICON_IDS.includes(id)) return assetUrl(iconFile(id));
   return PASS_ICON_URLS[id] ?? null;
 }
 const SITE_FRIENDS_V = version(siteFriendsSource + siteFriendsCssSource);
@@ -333,7 +334,7 @@ export const communityTags = () =>
 export function rewardIcons(): string {
   // Latch & the BitBots icons for the header Rewards badge (same files as the Rewards page).
   const map: Record<string, string> = {};
-  for (const id of ICON_IDS) map[id] = assetUrl(`cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`);
+  for (const id of ICON_IDS) map[id] = assetUrl(iconFile(id));
   Object.assign(map, PASS_ICON_URLS); // Pack Pass emotes (site only)
   return JSON.stringify(map).replace(/</g, "\\u003c");
 }

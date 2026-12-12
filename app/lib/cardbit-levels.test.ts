@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ICONS,
+  iconFile,
   IDLE_STYLES,
   idleIconPath,
   idleOf,
@@ -91,16 +92,15 @@ describe("BitBots wave 2 + idle animations (Dec 4 2026)", () => {
   it("has 22 BitBots, a new one every 5 levels up to 50, each with art, emotes and idles", async () => {
     const { existsSync } = await import("node:fs");
     // 22 level BitBots + Baublebit (Holiday Tree, Dec 2026: unlocked only by the Full Tree mission).
-    expect(ICONS.filter((i) => !i.mission)).toHaveLength(22);
-    expect(ICONS.filter((i) => i.mission).map((i) => i.id)).toEqual(["baublebit"]);
-    expect(new Set(ICONS.map((i) => i.id)).size).toBe(23);
+    expect(ICONS.filter((i) => !i.mission && !i.pass)).toHaveLength(22);
+    expect(ICONS.filter((i) => i.mission)).toHaveLength(13); // Baublebit + 12 mission BitBots (Dec 12 2026)
+    expect(new Set(ICONS.map((i) => i.id)).size).toBe(38);
     const bauble = ICONS.find((i) => i.id === "baublebit")!;
     expect(iconUnlocked(bauble, 50)).toBe(false);
     expect(iconUnlocked(bauble, 1, new Set(["winter-full-tree-2026"]))).toBe(true);
     for (let lv = 5; lv <= 50; lv += 5) expect(ICONS.some((i) => i.minLevel === lv)).toBe(true);
     for (const i of ICONS) {
-      const ext = i.id.startsWith("latch") ? "webp" : "svg";
-      expect(existsSync(`public/site/assets/cardbit-icon-${i.id}.${ext}`)).toBe(true);
+      expect(existsSync(`public/site/assets/${iconFile(i.id)}`)).toBe(true);
       for (const e of ["hype", "love", "lol", "shock", "legend", "sad", "cool", "think"]) expect(existsSync(`public/site/img/pass/emotes/${i.id}-${e}.svg`)).toBe(true);
       for (const s of IDLE_STYLES.filter((x) => x.id !== "still")) expect(existsSync(`public/site/img/idles/${i.id}-${s.id}.svg`)).toBe(true);
     }
@@ -136,5 +136,26 @@ describe("Streak saver (F10)", async () => {
     expect(saverReadyDay(null, "2026-11-30")).toBe("2026-11-30");
     expect(saverReadyDay("2026-11-29", "2026-11-30")).toBe("2026-12-06");
     expect(saverReadyDay("2026-11-20", "2026-11-30")).toBe("2026-11-30");
+  });
+});
+
+describe("BitBots round 3: mission + Pack Pass BitBots (Dec 12 2026)", () => {
+  it("unlocks mission BitBots by claim and Pack Pass BitBots by active plan", async () => {
+    const { existsSync } = await import("node:fs");
+    const ripcord = ICONS.find((i) => i.id === "ripcord")!;
+    expect(iconUnlocked(ripcord, 50)).toBe(false);
+    expect(iconUnlocked(ripcord, 1, new Set(["packs-50"]))).toBe(true);
+    const circuitron = ICONS.find((i) => i.id === "circuitron")!;
+    expect(iconUnlocked(circuitron, 50)).toBe(false);
+    expect(iconUnlocked(circuitron, 1, undefined, "plus")).toBe(false);
+    expect(iconUnlocked(circuitron, 1, undefined, "pro")).toBe(true);
+    expect(iconUnlocked(circuitron, 1, undefined, "ultimate")).toBe(true);
+    expect(ICONS.filter((i) => i.pass).map((i) => i.pass)).toEqual(["plus", "pro", "ultimate"]);
+    for (const i of ICONS.filter((x) => (x.mission || x.pass) && x.id !== "baublebit")) {
+      expect(i.how).toBeTruthy();
+      expect(iconFile(i.id)).toBe(`cardbit-icon-${i.id}.webp`);
+      expect(existsSync(`public/site/assets/${iconFile(i.id)}`)).toBe(true);
+      for (const s of ["aura", "play", "hype"]) expect(existsSync(`public/site/img/idles/${i.id}-${s}.svg`)).toBe(true);
+    }
   });
 });

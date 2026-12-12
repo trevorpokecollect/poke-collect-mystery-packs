@@ -86,7 +86,19 @@ export const RANKS = [
 ] as const;
 export const rankFor = (level: number) => [...RANKS].reverse().find((r) => level >= r.minLevel)!.name;
 
-export type Icon = { id: string; name: string; minLevel: number; animated?: boolean; subscription?: boolean; mission?: string };
+/** Pack Pass plan ids, lowest first (a higher plan gets the lower plans' BitBots too). */
+export const PASS_TIER_ORDER = ["plus", "pro", "ultimate"] as const;
+export type PassTier = (typeof PASS_TIER_ORDER)[number];
+const passRank = (t: string | null | undefined) => PASS_TIER_ORDER.indexOf(t as PassTier);
+export type Icon = {
+  id: string; name: string; minLevel: number; animated?: boolean; subscription?: boolean;
+  /** Unlocked for good by claiming this mission (app/site/engage/missions.server.ts). */
+  mission?: string;
+  /** Usable only while this Pack Pass plan (or a higher one) is active. */
+  pass?: PassTier;
+  /** How to unlock a mission or Pack Pass BitBot, shown in the Rewards picker (Title Case). */
+  how?: string;
+};
 /** Latch & the BitBots. Basic static icons are open at level 1; the rest unlock by level. */
 export const ICONS: Icon[] = [
   { id: "latch", name: "Latch", minLevel: 1 },
@@ -114,7 +126,27 @@ export const ICONS: Icon[] = [
   { id: "latch-mythic", name: "Latch Mythic", minLevel: 50 },
   // Holiday Tree (Dec 2026): exclusive, unlocked only by claiming the Full Tree mission (app/site/engage/ornaments.server.ts).
   { id: "baublebit", name: "Baublebit", minLevel: 1, mission: "winter-full-tree-2026" },
+  // Round 3 (Trevor, Dec 11 2026: "another round of bitbots", 12 missions + 3 Pack Pass; harder missions per Trevor 11:27 PM CT).
+  // Art made in ChatGPT (scripts/site/emotes/bitbot-sheet-slice.py, raster-bitbots.py). Mission BitBots are kept for good
+  // once the mission is claimed; Pack Pass BitBots only while that plan (or higher) is active.
+  { id: "ripcord", name: "Ripcord", minLevel: 1, mission: "packs-50", how: "Open 50 Paid Packs" },
+  { id: "stackbot", name: "Stackbot", minLevel: 1, mission: "packs-250", how: "Open 250 Paid Packs" },
+  { id: "overclock", name: "Overclock", minLevel: 1, mission: "packs-1000", how: "Open 1,000 Paid Packs" },
+  { id: "glimmo", name: "Glimmo", minLevel: 1, mission: "epic-10", how: "Pull 10 Epic Cards" },
+  { id: "crownbit", name: "Crownbit", minLevel: 1, mission: "legendary-5", how: "Pull 5 Legendary Cards" },
+  { id: "retrobit", name: "Retrobit", minLevel: 1, mission: "vintage-10", how: "Pull 10 Vintage Cards" },
+  { id: "parcelbot", name: "Parcelbot", minLevel: 1, mission: "ship-5", how: "Get 5 Shipments" },
+  { id: "flipbit", name: "Flipbit", minLevel: 1, mission: "sellback-250", how: "Sell Back 250 Cards" },
+  { id: "tickbit", name: "Tickbit", minLevel: 1, mission: "streak-60", how: "Reach a 60-Day Streak" },
+  { id: "scoutlens", name: "Scoutlens", minLevel: 1, mission: "dex-250", how: "Register 250 Pokémon" },
+  { id: "swapbot", name: "Swapbot", minLevel: 1, mission: "singles-10", how: "Buy 10 Card Shop Singles" },
+  { id: "beaconbit", name: "Beaconbit", minLevel: 1, mission: "referral-5", how: "Invite 5 Friends" },
+  { id: "pulsebit", name: "Pulsebit", minLevel: 1, pass: "plus", how: "Pack Pass Plus and Up" },
+  { id: "circuitron", name: "Circuitron", minLevel: 1, pass: "pro", how: "Pack Pass Pro and Up" },
+  { id: "novabyte", name: "Novabyte", minLevel: 1, pass: "ultimate", how: "Pack Pass Ultimate" },
 ];
+/** Still icon file per BitBot: the Latches and the ChatGPT-made round 3 are WebP renders, the rest are SVG. */
+export const iconFile = (id: string) => `cardbit-icon-${id}${id.startsWith("latch") || ICONS.some((i) => i.id === id && (i.mission || i.pass) && i.id !== "baublebit") ? ".webp" : ".svg"}`;
 /** BitBot idle animations (Dec 4 2026): every BitBot has three; "still" turns motion off. null = the default (Aura). */
 export const IDLE_STYLES = [
   { id: "aura", name: "Aura" },
@@ -159,9 +191,11 @@ export const HAT_ICON_URLS: Record<string, string> = Object.fromEntries(
   ]),
 );
 Object.assign(IDLE_ICON_URLS, HAT_ICON_URLS);
-/** missions = mission ids the member claimed (needed for a mission icon such as Baublebit). */
-export const iconUnlocked = (icon: Icon, level: number, missions?: ReadonlySet<string>) =>
-  !icon.subscription && level >= icon.minLevel && (!icon.mission || Boolean(missions?.has(icon.mission)));
+/** missions = mission ids the member claimed (needed for a mission icon such as Baublebit); tier = the Pack Pass plan
+ *  whose perks apply now (needed for a Pack Pass BitBot). */
+export const iconUnlocked = (icon: Icon, level: number, missions?: ReadonlySet<string>, tier?: string | null) =>
+  !icon.subscription && level >= icon.minLevel && (!icon.mission || Boolean(missions?.has(icon.mission))) &&
+  (!icon.pass || passRank(tier) >= passRank(icon.pass));
 /** Mission ids that unlock an icon. */
 export const ICON_MISSIONS = ICONS.flatMap((i) => (i.mission ? [i.mission] : []));
 
@@ -240,7 +274,7 @@ export function nextUnlock(level: number): { level: number; name: string; kind: 
   for (let l = Math.max(1, Math.floor(level)) + 1; l <= MAX_LEVEL; l++) {
     const spin = SPINNER_TIERS.find((t) => t.minLevel === l);
     if (spin) return { level: l, name: spin.name, kind: "spin", id: spin.id };
-    const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission);
+    const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission && !i.pass);
     if (icon) return { level: l, name: `${icon.name} Icon`, kind: "icon", id: icon.id };
     const rank = RANKS.find((r) => r.minLevel === l);
     if (rank) return { level: l, name: `${rank.name} Rank`, kind: "rank" };

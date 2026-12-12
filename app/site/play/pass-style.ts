@@ -45,6 +45,22 @@ export const REVEAL_FX: Record<string, { element: string; colors: [string, strin
   "latch-mythic": { element: "mythic", colors: ["#FFB65C", "#4057F5", "#FAF8F3"] },
   // Holiday Tree (Dec 2026)
   baublebit: { element: "ice", colors: ["#FF5466", "#FFD36B", "#FFFFFF"] },
+  // Round 3: mission and Pack Pass BitBots (Dec 12 2026).
+  ripcord: { element: "card", colors: ["#3DE6B0", "#9BFFE0", "#FFFFFF"] },
+  stackbot: { element: "card", colors: ["#3D7BFF", "#9BC0FF", "#FFFFFF"] },
+  overclock: { element: "fire", colors: ["#FF8A2B", "#FFC15C", "#FFFFFF"] },
+  glimmo: { element: "holo", colors: ["#B45CFF", "#FF6FD8", "#FFFFFF"] },
+  crownbit: { element: "gold", colors: ["#FFD23D", "#FFF0A0", "#FFFFFF"] },
+  retrobit: { element: "sound", colors: ["#F2B66B", "#FFE0B0", "#FFFFFF"] },
+  parcelbot: { element: "earth", colors: ["#D9A66B", "#F0D2A8", "#FFFFFF"] },
+  flipbit: { element: "gold", colors: ["#FFE03D", "#FFF4A0", "#FFFFFF"] },
+  tickbit: { element: "electric", colors: ["#4CD8FF", "#B0F0FF", "#FFFFFF"] },
+  scoutlens: { element: "grass", colors: ["#6BE03D", "#B8FF8A", "#FFFFFF"] },
+  swapbot: { element: "wind", colors: ["#FF6BC8", "#3DE6E0", "#FFFFFF"] },
+  beaconbit: { element: "sound", colors: ["#FF5A5A", "#FFB0A0", "#FFFFFF"] },
+  pulsebit: { element: "water", colors: ["#3DE6D0", "#A0FFF2", "#FFFFFF"] },
+  circuitron: { element: "electric", colors: ["#9A5CFF", "#4DE8FF", "#FFFFFF"] },
+  novabyte: { element: "mythic", colors: ["#FFB84D", "#FF6F9A", "#FFFFFF"] },
 };
 
 const proUp = (tier: string | null | undefined) => tier === "pro" || tier === "ultimate";

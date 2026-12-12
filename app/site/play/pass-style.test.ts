@@ -40,7 +40,7 @@ describe("Pack Pass opening style", () => {
     expect(p.sleeve).toBe("holo");
     expect(p.autoReveal).toBe("wyrmware");
     expect(p.sleeves.find((s) => s.id === "gold")?.unlocked).toBe(false);
-    expect(p.characters).toHaveLength(23); // 22 level BitBots + Baublebit (Holiday Tree)
+    expect(p.characters).toHaveLength(38); // 22 level BitBots + Baublebit + 12 mission + 3 Pack Pass BitBots
     expect(stylePicker(null, "plus").unlocked).toBe(false);
   });
 });

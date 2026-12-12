@@ -78,7 +78,7 @@ export function passIconLock(id: unknown, tier: string | null | undefined, level
   if (!p) return { code: "unknown" as const, minLevel: null };
   if (!passIconAllowed(id, tier)) return { code: p.ultimate ? ("ultimate" as const) : ("pro" as const), minLevel: null };
   const base = ICONS.find((i) => i.id === p.character);
-  if (base && level != null && !iconUnlocked(base, level)) return { code: "level" as const, minLevel: base.minLevel, character: base.name };
+  if (base && level != null && !iconUnlocked(base, level, undefined, tier) && !base.mission) return { code: "level" as const, minLevel: base.minLevel, character: base.name };
   return null;
 }
 
@@ -89,7 +89,7 @@ export function passPicker(tier: string | null | undefined, frame = true, level:
     frame: frame && isPassTier(tier) ? PASS_FRAME_URLS[tier] : null,
     emotes: PASS_EMOTES.map((e) => ({ id: e.id, name: e.name, ultimate: e.ultimate })),
     characters: ICONS.map((i) => {
-      const levelOk = level == null ? !i.mission || Boolean(missions?.has(i.mission)) : iconUnlocked(i, level, missions);
+      const levelOk = level == null ? (!i.mission || Boolean(missions?.has(i.mission))) && iconUnlocked(i, 50, undefined, i.pass ? tier : undefined) : iconUnlocked(i, level, missions, tier);
       return {
         id: i.id,
         name: i.name,

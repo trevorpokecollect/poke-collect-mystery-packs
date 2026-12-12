@@ -7,6 +7,7 @@ import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { LevelError, dailyCheckIn, rewardsView, setAvatar } from "../lib/cardbit-levels.server";
+import { iconUnlocked } from "../lib/cardbit-levels";
 import { SpinError, dailySpin, spinStreakView } from "../lib/cardbit-spinner.server";
 import { AGE_REQUIRED, ageConfirmed, confirmAge } from "../lib/cardbit-age.server";
 import { PlayPaused, assertNotPaused } from "../site/play/limits.server";
@@ -67,9 +68,17 @@ async function viewWithClub(customerId: string) {
     treeView(db, customerId),
     emoteView(db, customerId),
   ]);
+  // Pack Pass BitBots (Dec 2026): unlocked while the plan (or a higher one) is active. Judged here, once the plan is known.
+  view.icons = view.icons.map((i) => (i.pass ? { ...i, unlocked: iconUnlocked(i, view.level, undefined, tier?.id) } : i));
   // Perks ended (or dropped below Ultimate): fall back to the regular version of the same character if it's unlocked.
   const shown = shownIcon(view.avatar.iconId, tier?.id, (base) => view.icons.some((i) => i.id === base && i.unlocked));
-  if (shown !== view.avatar.iconId) {
+  // A Pack Pass BitBot whose plan ended goes back to initials (the member picks again after renewing).
+  const passIcon_ = view.avatar.iconId ? view.icons.find((i) => i.id === view.avatar.iconId && i.pass) : null;
+  if (passIcon_ && !passIcon_.unlocked) {
+    await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, data: { iconId: null } });
+    view.avatar.iconId = null;
+  }
+  if (shown !== view.avatar.iconId && !(passIcon_ && !passIcon_.unlocked)) {
     await db.cardbitProfile.update({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, data: { iconId: shown } });
     view.avatar.iconId = shown;
   }
@@ -173,7 +182,7 @@ export async function action({ request }: ActionFunctionArgs) {
       return json(await viewWithClub(customer.id));
     }
     if (input?.action === "avatar") {
-      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color, idle: input.idle });
+      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color, idle: input.idle }, (await activeTier(db, customer.id))?.id);
       return json(await viewWithClub(customer.id));
     }
     return json({ error: "Unknown action." }, 400);

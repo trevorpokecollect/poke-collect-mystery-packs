@@ -155,7 +155,9 @@ const patch = (c, layer = false) => {
   if (!c.raster) return "";
   if (layer) { const p = c.face.patch; return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="url(#patch-g)" filter="url(#patch-f)"/>`; }
   const p = c.face.patch;
-  return `<defs><linearGradient id="patch-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35373d"/><stop offset="1" stop-color="#25292e"/></linearGradient>
+  // p.fill = the screen color of a ChatGPT-made BitBot (Dec 12 2026); Latch's grey screen otherwise.
+  const [s0, s1] = p.fill ? [p.fill, p.fill] : ["#35373d", "#25292e"];
+  return `<defs><linearGradient id="patch-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${s0}"/><stop offset="1" stop-color="${s1}"/></linearGradient>
 <filter id="patch-f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>
 <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="url(#patch-g)" filter="url(#patch-f)"/>`;
 };

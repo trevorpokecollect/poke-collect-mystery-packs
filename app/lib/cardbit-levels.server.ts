@@ -152,6 +152,8 @@ export async function setAvatar(
   shop: string,
   customerId: string,
   input: { iconId?: unknown; color?: unknown; idle?: unknown },
+  /** The Pack Pass plan whose perks apply now (Pack Pass BitBots, Dec 2026). */
+  tier?: string | null,
 ) {
   const profile = await ensureProfile(db, shop, customerId);
   const { level } = levelProgress(profile.xp);
@@ -165,8 +167,14 @@ export async function setAvatar(
     else {
       const icon = ICONS.find((i) => i.id === input.iconId);
       if (!icon) throw new LevelError("Choose an icon from the list.");
-      if (icon.mission && !iconUnlocked(icon, level, await iconMissionsOf(db, customerId))) throw new LevelError(`Fill your Holiday Tree to unlock ${icon.name}.`);
-      if (!iconUnlocked(icon, level, new Set(icon.mission ? [icon.mission] : []))) throw new LevelError(`Reach Level ${icon.minLevel} to unlock ${icon.name}.`);
+      if (icon.pass && !iconUnlocked(icon, level, undefined, tier)) {
+        const plan = icon.pass[0].toUpperCase() + icon.pass.slice(1);
+        throw new LevelError(`${icon.name} is for Pack Pass ${plan}${icon.pass === "ultimate" ? "" : " and higher"} members.`);
+      }
+      if (icon.mission && !iconUnlocked(icon, level, await iconMissionsOf(db, customerId))) {
+        throw new LevelError(icon.mission === "winter-full-tree-2026" ? `Fill your Holiday Tree to unlock ${icon.name}.` : `Claim ${icon.name}'s mission on Rewards to unlock it.`);
+      }
+      if (!iconUnlocked(icon, level, new Set(icon.mission ? [icon.mission] : []), icon.pass)) throw new LevelError(`Reach Level ${icon.minLevel} to unlock ${icon.name}.`);
       data.iconId = icon.id;
     }
   }
@@ -177,7 +185,7 @@ export async function setAvatar(
   return db.cardbitProfile.update({ where: { shop_customerId: { shop, customerId } }, data });
 }
 
-export async function rewardsView(db: PrismaClient, shop: string, customerId: string, at = new Date()) {
+export async function rewardsView(db: PrismaClient, shop: string, customerId: string, at = new Date(), tier?: string | null) {
   const [profile, sparkWallet, iconMissions] = await Promise.all([
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop, customerId } } }),
     sparksEnabled(shop, customerId) ? db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop, customerId } } }) : null,
@@ -209,7 +217,7 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     },
     idles: IDLE_STYLES,
     colors: AVATAR_COLORS,
-    icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level, iconMissions) })),
+    icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level, iconMissions, tier) })),
     rank: rankFor(progress.level),
     monthXp,
     spinner: { current: spinnerFor(progress.level), tiers: SPINNER_TIERS },
