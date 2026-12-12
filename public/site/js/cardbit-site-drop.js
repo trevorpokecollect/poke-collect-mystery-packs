@@ -135,8 +135,8 @@
         strip.className = 'cbdr-strip'; strip.href = packUrl(d);
         strip.setAttribute('aria-label', 'The Drop is in this pack: ' + d.card.name);
         strip.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-strip-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
-          '<span class="cbdr-strip-t"><span class="cbdr-strip-k"><span class="cbdr-dot" aria-hidden="true"></span>The Drop Is in This Pack</span>' +
-          '<span class="cbdr-strip-n">' + esc(d.card.name) + (d.card.valueBits ? ' · ' + fmt(d.card.valueBits) + ' Cardbits' : '') + '</span></span>' +
+          '<span class="cbdr-strip-t"><span class="cbdr-strip-k"><span class="cbdr-dot" aria-hidden="true"></span>The Drop</span>' +
+          '<span class="cbdr-strip-n">' + esc(d.card.name) + '</span></span>' +
           '<b data-cbdr-clock></b>';
         t.append(strip);
       }
