@@ -2530,3 +2530,28 @@ model SiteGiveawayPrize {
   updatedAt  DateTime @updatedAt
   @@index([usedDay, removedAt, pinnedDay, position])
 }
+
+// Shared Hit reward (Trevor, Dec 12 2026: "pay out 200 Cardbits for sharing" a 2,000+ Cardbit, Rare-or-better pull).
+// One row per paid opening that qualified and was shared from Share This Pull. `token` is the opening's own share link
+// (cardbit.com/h/<token>). Paid once per opening (ledger kind BONUS, key "share-hit:<openingId>"): in "visit" mode when
+// someone else opens the link (another browser, connection and account, not a bot), in "tap" mode on the Share tap.
+model SiteShareHit {
+  id              String    @id @default(cuid())
+  token           String    @unique
+  customerId      String
+  openingId       String    @unique
+  copyId          String // the qualifying card (best one in the opening)
+  cardName        String
+  valueBits       Int // that card's Card Shop price when shared
+  mode            String // visit | tap
+  sharerVisitorId String?
+  sharerIp        String?
+  visits          Int       @default(0) // link opens seen (counted or not)
+  paidAt          DateTime?
+  paidBits        Int?
+  payVisitorId    String? // the visit that paid
+  payIp           String?
+  createdAt       DateTime  @default(now())
+  @@index([customerId, createdAt])
+  @@index([paidAt])
+}

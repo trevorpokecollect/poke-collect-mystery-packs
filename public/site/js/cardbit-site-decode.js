@@ -968,11 +968,21 @@
       if (/in My Vault$/.test(primary.textContent)) { primary.setAttribute('aria-label', primary.textContent); primary.textContent = 'View Vault'; }
       on(primary, 'click', () => options.onFinish?.()); acts.append(primary);
       if (options.onShare) {
-        // Big pulls (Trevor, Dec 7 2026): an Epic or Legendary hit from a real pack gets a highlighted "Share Your Hit"
-        // (the share image and text carry the collector's invite link).
-        const hit = !sample && Math.max(0, ...cards.map(c => c.rank)) >= 3;
-        const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn' + (hit ? ' cbd-share-hit' : ''); sh.textContent = hit ? 'Share Your Hit' : 'Share';
+        // Shared Hit (Trevor, Dec 12 2026, replaces the Dec 7 Epic/Legendary rule): the Share button lights up when the
+        // opening holds a Rare-or-better card worth 2,000+ Cardbits. The server decides (/api/share-hit), so the
+        // highlight and the 200 Bonus Cardbits reward always agree; until it answers the button is a plain Share.
+        const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'cbd-btn'; sh.textContent = 'Share';
         on(sh, 'click', () => options.onShare()); acts.append(sh);
+        if (!sample && options.shareOpening && window.CardbitSiteSession?.signedIn !== false) {
+          fetch('/api/share-hit?opening=' + encodeURIComponent(options.shareOpening), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(r => r.ok ? r.json() : null).then(v => {
+              if (!v || !v.hit || S.destroyed || !sh.isConnected) return;
+              sh.classList.add('cbd-share-hit');
+              const pays = v.eligible && v.status !== 'paid' && Number(v.bits) > 0;
+              sh.innerHTML = '<span class="cbd-share-lbl">Share<span class="cbd-share-long"> Your Hit</span></span>' + (pays ? '<span class="cbd-price">+' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v.bits) + '</span>' : '');
+              sh.setAttribute('aria-label', pays ? 'Share Your Hit and Earn ' + fmtBits(v.bits) + ' Bonus Cardbits' : 'Share Your Hit');
+            }).catch(() => {});
+        }
       }
       // Watch Again sits top right of the stage where Skip was (Trevor, Dec 11 2026), not in the bottom button row.
       const again = document.createElement('button'); again.type = 'button'; again.className = 'cbd-btn cbd-mini cbd-replay'; again.textContent = 'Watch Again';
