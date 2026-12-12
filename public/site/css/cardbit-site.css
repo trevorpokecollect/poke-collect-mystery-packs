@@ -1193,7 +1193,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
     font:800 15px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif;text-align:left;text-decoration:none;cursor:pointer}
   html.cb-desk-social .cb-pop-menu [role="menuitem"]+[role="menuitem"]{border-top:1px solid #1d3134}
   html.cb-desk-social .cb-pop-menu [role="menuitem"] svg{color:#00e6e1;flex:none}
-  html.cb-desk-social .cb-pop-menu [role="menuitem"] .cb-mi-art{width:28px;height:28px;flex:none;object-fit:contain;display:block}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"] svg.cb-neon{filter:drop-shadow(0 0 2.5px #ffb65c73)}
+  html.cb-desk-social .cb-pop-menu [role="menuitem"] .cb-mi-bot{width:30px;height:30px;margin:-1px;flex:none;object-fit:contain;border-radius:50%;display:block}
   html.cb-desk-social .cb-pop-menu [role="menuitem"]:is(:hover,:focus-visible){background:#16292c;outline:none}
   html.cb-desk-social .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
   html.cb-desk-social .cb-chat-open .cb-social-btn,html.cb-chat-open .cb-social-btn{display:none}
