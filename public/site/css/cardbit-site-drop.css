@@ -94,7 +94,7 @@
 .cbdr-dot { width:8px; height:8px; border-radius:50%; background:#00e6e1; box-shadow:0 0 8px #00e6e1; animation:cbdr-blink 1.2s ease-in-out infinite; }
 
 /* Pack page panel */
-.cbdr-panel { position:relative; display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; align-items:center; margin:0 0 16px; padding:14px 16px; border-radius:16px; overflow:hidden; isolation:isolate;
+.cbdr-panel { order:2; position:relative; display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; align-items:center; margin:0 0 16px; padding:14px 16px; border-radius:16px; overflow:hidden; isolation:isolate;
   border:1.5px solid #00e6e1; background:radial-gradient(120% 140% at 0% 0%, rgba(0,230,225,.22), rgba(0,230,225,.05) 55%, transparent 75%), #0c1a1d; box-shadow:0 0 30px rgba(0,230,225,.25); color:#f6faf9; }
 .cbdr-panel::after { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(100deg, transparent 30%, rgba(160,255,252,.14) 45%, transparent 60%); background-size:250% 100%; animation:cbdr-sheen 3.4s linear infinite; }
 .cbdr-panel-card { width:74px; aspect-ratio:5/7; border-radius:5px; overflow:hidden; transform:rotate(-4deg); box-shadow:0 0 0 2px rgba(160,255,252,.9), 0 0 18px rgba(0,230,225,.7); }
