@@ -348,7 +348,8 @@ const BOTS = {
       `<rect x="102" y="130" width="24" height="12" rx="3" fill="#fff"/><rect x="138" y="130" width="24" height="12" rx="3" fill="#fff"/>` +
       `<path d="M120.0,160 Q132,166 144.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
-  // Mythic / Pack Pass Ultimate: a five-point star with a planet ring and a comet.
+  // Mythic / Pack Pass Ultimate: a five-point star with a planet ring. (The floating comet came out Dec 12 2026:
+  // Trevor said its line and dot didn't look good.)
   supernoxx: (id) => {
     const rim = "#FFB84D";
     const pts = [];
@@ -358,7 +359,6 @@ const BOTS = {
     }
     return head(id, rim, "#3a1f4a", "#0d0a18") +
       `<path d="M36,170 A100,24 -14 0 1 224,118" stroke="#FF6F9A" stroke-width="5" fill="none" opacity=".75"/>` +
-      `<g filter="url(#glow-${id})"><circle cx="210" cy="52" r="7" fill="#fff"/><path d="M204,58 L168,90" stroke="#FFB84D" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>` +
       feet(rim, 92, 156, 196) + hands(rim, 66, 198, 148) +
       screen(id, rim, `M${pts.join(" L")} Z`) +
       `<path d="M228,124 A100,24 -14 0 1 40,176" stroke="#FF6F9A" stroke-width="5" fill="none" filter="url(#glow-${id})"/>` +
