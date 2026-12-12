@@ -24,6 +24,8 @@
   const safeImg = u => (typeof u === 'string' && /^(https:\/\/|\/(?!\/))/.test(u) ? u : '');
   const safeSlug = s => (typeof s === 'string' && /^[a-z0-9-]{1,60}$/i.test(s) ? s : '');
   const fmt = n => Number(n || 0).toLocaleString('en-US');
+  // Trevor, Dec 11 2026: the card's Cardbits value must be shown clearly everywhere the card is.
+  const val = (c, cls) => c && c.valueBits ? '<span class="' + cls + '">' + fmt(c.valueBits) + ' Cardbits</span>' : '';
   const POLL_MS = 30000;
   const SEEN = 'cardbit.drop.seen'; // { intro:[ids], end:[ids], hide:[ids] }
   const store = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch (e) { return {}; } };
@@ -58,7 +60,7 @@
         '<h2 class="cbdr-title">Grail Escape</h2>' +
         '<div class="cbdr-cardwrap"><span class="cbdr-ring" aria-hidden="true"></span>' + sparks(14) +
           '<div class="cbdr-src" aria-hidden="true"><img src="/site/fast/pack-grail.webp" alt=""></div>' +
-          '<div class="cbdr-card"><div class="cbdr-face">' + (img ? '<img src="' + esc(img) + '" alt="' + esc(card.name) + '" decoding="async">' : '') + '<i aria-hidden="true"></i></div>' +
+          '<div class="cbdr-card"><div class="cbdr-face">' + (img ? '<img src="' + esc(img) + '" alt="' + esc(card.name) + '" decoding="async">' : '') + '<i aria-hidden="true"></i>' + val(card, 'cbdr-cardval') + '</div>' +
           '<div class="cbdr-back" aria-hidden="true"><img src="/site/fast/card-back-' + (card.language === 'Japanese' ? 'ja-modern' : 'en') + '.webp" alt=""></div></div></div>' +
         '<div class="cbdr-meta"><p class="cbdr-name">' + esc(card.name) + '</p>' +
           (card.set ? '<p class="cbdr-set">' + esc(card.set) + (card.condition ? ' · ' + esc(card.condition) : '') + '</p>' : '') +
@@ -66,6 +68,7 @@
       '</div>' +
       '<div class="cbdr-endcol">' +
         '<h2 class="cbdr-fade">It\'s Hiding in the <span>' + esc(pack.title) + '</span></h2>' +
+        (card.valueBits ? '<p class="cbdr-fade cbdr-endval">' + val(card, 'cbdr-worth') + '</p>' : '') +
         '<p class="cbdr-fade">One hour to pull it. Every ' + esc(pack.title) + ' opened has a real shot.</p>' +
         '<div class="cbdr-slot"><span class="cbdr-glow" aria-hidden="true"></span><div class="cbdr-pack" aria-hidden="true">' + (safeImg(pack.art) ? '<img src="' + esc(pack.art) + '" alt="">' : '') + '</div></div>' +
         '<p class="cbdr-clock cbdr-fade low" aria-live="off"><small>Ends In</small><span data-cbdr-clock>' + clock(left(d)) + '</span></p>' +
@@ -129,6 +132,7 @@
         t.classList.add('cbdr-tile'); t.dataset.cbdrPack = d.pack.id;
         const peek = document.createElement('span'); peek.className = 'cbdr-peek';
         peek.innerHTML = safeImg(d.card.image) ? '<img src="' + esc(d.card.image) + '" alt="" decoding="async">' : '';
+        const pv = val(d.card, 'cbdr-peekval'); if (pv) a.insertAdjacentHTML('beforeend', pv);
         (a.querySelector('.cb-niche') || a).append(peek);
         const tag = document.createElement('span'); tag.className = 'cbdr-tag';
         tag.innerHTML = '<span class="cbdr-dot" aria-hidden="true"></span>Grail Escape <b data-cbdr-clock></b>';
@@ -139,7 +143,7 @@
         strip.setAttribute('aria-label', 'Grail Escape: ' + d.card.name + ' is in this pack');
         strip.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-strip-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
           '<span class="cbdr-strip-t"><span class="cbdr-strip-k"><span class="cbdr-dot" aria-hidden="true"></span>Grail Escape</span>' +
-          '<span class="cbdr-strip-n">' + esc(d.card.name) + '</span></span>' +
+          '<span class="cbdr-strip-n">' + esc(d.card.name) + '</span>' + val(d.card, 'cbdr-strip-v') + '</span>' +
           '<b data-cbdr-clock></b>';
         t.append(strip);
       }
@@ -165,12 +169,12 @@
     el.className = 'cb-odds-link cbdr-odds'; el.title = 'Grail Escape'; el.setAttribute('role', 'note'); el.setAttribute('aria-label', label);
     el.innerHTML = card + '<strong>' + chance + '</strong>' +
       '<span class="cg-tier-label"><span class="cg-tier-full">Grail Escape</span><abbr class="cg-tier-short" title="Grail Escape">Grail</abbr></span>' +
-      '<b class="cbdr-odds-clock" data-cbdr-clock></b>';
+      val(d.card, 'cbdr-odds-v') + '<b class="cbdr-odds-clock" data-cbdr-clock></b>';
     grid.prepend(el);
     // Phones (the six tier tiles already fill the row): one slim row of the same style above them.
     const r = document.createElement('p');
     r.className = 'cbdr-oddrow'; r.setAttribute('role', 'note'); r.setAttribute('aria-label', label);
-    r.innerHTML = card + '<span class="cbdr-oddrow-k">Grail Escape</span><span class="cbdr-oddrow-n">' + esc(d.card.name) + '</span>' +
+    r.innerHTML = card + '<span class="cbdr-oddrow-k">Grail Escape</span><span class="cbdr-oddrow-n">' + esc(d.card.name) + '</span>' + val(d.card, 'cbdr-oddrow-v') +
       '<strong>' + chance + '</strong><b data-cbdr-clock></b>';
     const after = box.querySelector(':scope > h2');
     after ? after.after(r) : box.prepend(r);
@@ -183,7 +187,7 @@
     el.className = 'cbdr-pill'; el.href = packUrl(d);
     el.setAttribute('aria-label', 'Grail Escape: the card is in the ' + d.pack.title + '. Open it.');
     el.innerHTML = (safeImg(d.card.image) ? '<span class="cbdr-pill-card"><img src="' + esc(d.card.image) + '" alt="" decoding="async"></span>' : '') +
-      '<span><p class="cbdr-pill-k">Grail Escape</p><p class="cbdr-pill-t">In the ' + esc(d.pack.title) + ' · <b data-cbdr-clock></b></p></span>' +
+      '<span><p class="cbdr-pill-k">Grail Escape</p><p class="cbdr-pill-t">' + (d.card.valueBits ? fmt(d.card.valueBits) + ' Cardbits · ' : '') + 'In the ' + esc(d.pack.title) + ' · <b data-cbdr-clock></b></p></span>' +
       '<button type="button" class="cbdr-pill-x" aria-label="Hide">&times;</button>';
     el.querySelector('.cbdr-pill-x').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); mark('hide', d.id); el.remove(); });
     document.body.append(el);
@@ -206,7 +210,7 @@
     el.innerHTML = (img ? '<div class="cbdr-toast-card"><img src="' + esc(img) + '" alt="" decoding="async"></div>' : '<div></div>') +
       '<div><p class="cbdr-toast-k">' + (found ? 'FOUND!' : 'It Got Away') + '</p>' +
       '<p class="cbdr-toast-n">' + (found ? esc(d.foundBy || 'A collector') + ' caught the Grail' : 'Nobody caught ' + esc(d.card.name)) + '</p>' +
-      '<p class="cbdr-toast-s">' + (found ? esc(d.card.name) + ' from the ' + esc(d.pack.title) + '. ' : 'It left the ' + esc(d.pack.title) + '. ') + 'Next Grail Escape ' + esc(d.next || 'tomorrow at 9 PM CT') + '.</p></div>' +
+      '<p class="cbdr-toast-s">' + (found ? esc(d.card.name) + (d.card.valueBits ? ', worth ' + fmt(d.card.valueBits) + ' Cardbits,' : '') + ' from the ' + esc(d.pack.title) + '. ' : 'It left the ' + esc(d.pack.title) + '. ') + 'Next Grail Escape ' + esc(d.next || 'tomorrow at 9 PM CT') + '.</p></div>' +
       '<button type="button" class="cbdr-toast-x" aria-label="Close">&times;</button>' + (found && !reduced() ? sparks(12) : '');
     document.body.append(el);
     requestAnimationFrame(() => el.classList.add('in'));

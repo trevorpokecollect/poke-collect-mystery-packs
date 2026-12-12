@@ -197,3 +197,21 @@
 }
 @keyframes cbdr-oddsheen { 0%,55% { transform:translateX(0); } 100% { transform:translateX(420%); } }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cbdr-odds::after { animation:none; display:none; } }
+
+/* Card value, shown clearly wherever the card is (Trevor, Dec 11 2026). The site turns "N Cardbits" into emblem + number. */
+.cbdr-worth { margin-top:6px; padding:9px 18px; font-size:1.35rem; color:#fff; background:rgba(0,230,225,.18); border:1.5px solid #00e6e1; box-shadow:0 0 22px rgba(0,230,225,.45); }
+.cbdr-cardval { position:absolute; left:50%; bottom:5%; transform:translateX(-50%); z-index:2; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:7px 13px; border-radius:999px;
+  background:rgba(3,14,17,.9); border:1.5px solid #00e6e1; box-shadow:0 0 16px rgba(0,230,225,.7); font:800 clamp(.95rem, 2.6vw, 1.2rem)/1 'Cardbit Outfit',system-ui,sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
+.cbdr-cardval img { width:1.05em !important; height:1.05em !important; }
+.cbdr-endcol .cbdr-endval { margin:2px 0 4px; }
+.cbdr-endval .cbdr-worth { margin:0; }
+.cbdr-stage.end .cbdr-cardval { opacity:0; transition:opacity .3s; }
+.cbdr-peekval { position:absolute; z-index:3; top:calc(7% + 2px); right:6%; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; padding:5px 10px; border-radius:999px; pointer-events:none;
+  background:rgba(3,14,17,.92); border:1.5px solid #00e6e1; box-shadow:0 0 12px rgba(0,230,225,.6); font:800 .9rem/1 'Cardbit Outfit',system-ui,sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
+.cbdr-peekval img, .cbdr-strip-v img, .cbdr-odds-v img, .cbdr-oddrow-v img { width:1em !important; height:1em !important; }
+.cbdr-strip-v { display:inline-flex; align-items:center; gap:4px; font:800 .9rem/1.1 'Cardbit Outfit',system-ui,sans-serif; color:#7ff7f2; font-variant-numeric:tabular-nums; }
+.cbdr-odds-v { display:inline-flex; align-items:center; gap:4px; font:800 .72rem/1 'Cardbit Outfit',system-ui,sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
+.cbdr-oddrow-v { display:none; }
+@media (max-width:760px) { #cardbit-store .cbdr-oddrow .cbdr-oddrow-v { display:inline-flex; flex:none; align-items:center; gap:3px; font:800 .78rem/1 'Cardbit Outfit',system-ui,sans-serif; color:#7ff7f2; font-variant-numeric:tabular-nums; } }
+@media (max-width:600px) { #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peekval { display:none; } }
+@media (prefers-reduced-motion:reduce) { .cbdr-stage.end .cbdr-cardval { opacity:1; } }
