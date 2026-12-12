@@ -7,7 +7,7 @@ import db from "../db.server";
 import { currentCustomer, siteOrigin } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
-import { replayLink, replayStatus, stopReplay } from "../site/engage/replay.server";
+import { replayLink, replayOffer, replayStatus, stopReplay } from "../site/engage/replay.server";
 import { referralCode, referralsOn } from "../site/engage/referrals.server";
 
 const ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -34,5 +34,6 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (input!.action === "stop") return json(await stopReplay(db, customer, opening ? { openingId: opening } : { token: token! }));
-  return json(await replayLink(db, customer, opening!, siteOrigin(), await refOf(customer.id)));
+  const made = await replayLink(db, customer, opening!, siteOrigin(), await refOf(customer.id));
+  return json(made.ok ? { ...made, offer: replayOffer() } : made);
 }

@@ -30,10 +30,12 @@
     return out;
   }
   const asked = new Map();
+  let lastOffer; // the new-collector offer the server sent with the last link (for the video's ending)
   function link(openingId) {
     if (!openingId) return Promise.reject(new Error('Replay Links Are Unavailable for This Pack.'));
     if (!asked.has(openingId)) asked.set(openingId, post({ action: 'link', opening: String(openingId) }).then(out => {
       if (!out.ok) { asked.delete(openingId); throw Object.assign(new Error(WHY[out.reason] || 'Replay Links Are Unavailable for This Pack.'), { code: out.reason }); }
+      if ('offer' in out) lastOffer = out.offer;
       return out;
     }, e => { asked.delete(openingId); throw e; }));
     return asked.get(openingId);
@@ -359,6 +361,19 @@
       const bn = stage.querySelector('.cbd-banner'); if (bn) drawText(bn, base);
       for (const f of stage.querySelectorAll('.cbd-mflash')) { const fa = opacityOf(f); if (fa > .01) { g.globalAlpha = fa; g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh); g.globalAlpha = 1; } }
     }
+    // "Open Yours at cardbit.com" pill under the readout once the intro line is gone (hidden while a tier banner shows)
+    function promoPill(t, base) {
+      const a = clamp((t - 3.4) / .4); if (a <= 0) return;
+      const bn = stage.querySelector('.cbd-banner'); const bnA = bn && bn.textContent.trim() ? opacityOf(bn) : 0;
+      const k2 = a * clamp(1 - bnA * 3); if (k2 <= .01) return;
+      g.save(); g.globalAlpha = k2; g.font = font(B, 21);
+      const label = 'Open Yours at cardbit.com', tw = g.measureText(label).width, pw = tw + 44, ph = 40, x = W / 2 - pw / 2, y = 76;
+      g.fillStyle = 'rgba(8,14,16,.72)'; rr(x, y, pw, ph, ph / 2); g.fill();
+      g.strokeStyle = 'rgba(0,230,225,.75)'; g.lineWidth = 2; rr(x, y, pw, ph, ph / 2); g.stroke();
+      g.fillStyle = TXT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Open Yours at ', W / 2 - g.measureText('cardbit.com').width / 2, y + ph / 2 + 1);
+      g.fillStyle = CY; g.fillText('cardbit.com', W / 2 + g.measureText('Open Yours at ').width / 2, y + ph / 2 + 1);
+      g.restore(); void base;
+    }
     function brand(t) {
       // cardbit lockup, top left, the whole time
       if (lockup) { const w = 190, h = w * lockup.height / lockup.width; g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 12; g.drawImage(lockup, 30, 30, w, h); g.restore(); }
@@ -394,13 +409,24 @@
       });
       for (let i = burst.length - 1; i >= 0; i--) { const p = burst[i]; p.x += p.vx; p.y += p.vy; p.vy += .12; p.life -= .018; if (p.life <= 0) { burst.splice(i, 1); continue; } g.globalAlpha = p.life; g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
       g.globalAlpha = 1;
-      const y = top + rows * (h + gap) + 80, ta = clamp((t - .35) / .5);
+      const y = top + rows * (h + gap) + 70, ta = clamp((t - .35) / .5), offer = opts.offer && opts.offer.title ? opts.offer : null;
       g.save(); g.globalAlpha = ta; g.textAlign = 'center';
       if (best.rank >= 2) { g.fillStyle = tierColor(best.tier); g.font = font(H, 30); g.fillText(fit(String(best.tier).toUpperCase() + ' · ' + best.name, W - 80), W / 2, y - 18); }
-      g.fillStyle = TXT; g.font = font(H, 46); g.fillText('Real Pokémon Cards.', W / 2, y + 42);
-      g.fillStyle = MUTED; g.font = font(B, 28); g.fillText('Opened Online. Shipped to Your Door.', W / 2, y + 90);
-      g.fillStyle = CY; rr(W / 2 - 210, y + 128, 420, 84, 42); g.fill();
-      g.fillStyle = '#092022'; g.font = font(H, 42); g.fillText('cardbit.com', W / 2, y + 184);
+      g.fillStyle = TXT; g.font = font(H, 48); g.fillText('Rip Real Pokémon Packs', W / 2, y + 44);
+      g.fillStyle = MUTED; g.font = font(B, 27); g.fillText('Real Cards. Shipped to Your Door.', W / 2, y + 88);
+      let py = y + 122;
+      if (offer) {
+        const oa = clamp((t - .9) / .5); g.globalAlpha = ta * oa;
+        const bw = W - 120, bh = 118, bx = 60, by = py + (1 - easeOut(oa)) * 20;
+        g.fillStyle = 'rgba(0,230,225,.10)'; rr(bx, by, bw, bh, 22); g.fill();
+        g.strokeStyle = 'rgba(0,230,225,.8)'; g.lineWidth = 2.5; rr(bx, by, bw, bh, 22); g.stroke();
+        g.fillStyle = CY; g.font = font(H, 38); g.fillText(fit(offer.title, bw - 40), W / 2, by + 50);
+        g.fillStyle = TXT; g.font = font(B, 25); g.fillText(fit(offer.line, bw - 40), W / 2, by + 88);
+        g.globalAlpha = ta; py = by + bh + 26;
+      }
+      g.fillStyle = CY; rr(W / 2 - 210, py, 420, 84, 42); g.fill();
+      g.fillStyle = '#092022'; g.font = font(H, 42); g.fillText('cardbit.com', W / 2, py + 56);
+      if (offer) { g.fillStyle = MUTED; g.font = font(B, 19); g.fillText('18+. US Only. Terms Apply.', W / 2, py + 120); }
       g.restore();
     }
 
@@ -418,7 +444,7 @@
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const stopped = new Promise(res => { rec.onstop = res; });
     const est = 4 + sorted.length * 5.5;
-    const OUTRO = 3.2;
+    const OUTRO = 4.6; // long enough to read the offer
     rec.start(250);
     const start = performance.now();
     await Promise.race([cancelP, new Promise(res => {
@@ -426,7 +452,7 @@
         if (cancelled) return res();
         const t = (performance.now() - start) / 1000;
         if (finished && !doneAt) doneAt = t;
-        drawStage(doneAt && t - doneAt > .25); brand(t);
+        drawStage(doneAt && t - doneAt > .25); brand(t); if (!doneAt) promoPill(t);
         if (doneAt) { outro(t - doneAt); if (t - doneAt >= OUTRO) return res(); }
         if (t > 90) return res(); // never record forever
         const p = doneAt ? clamp(.9 + (t - doneAt) / OUTRO * .1) : clamp(t / est * .9, 0, .9);
@@ -459,7 +485,7 @@
   }
   async function copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 
-  const makeVideo = opts => liveSupported() ? liveVideo(opts) : video(opts);
+  const makeVideo = opts => { const o = { ...opts, offer: opts.offer !== undefined ? opts.offer : window.cardbitReplay?.offer !== undefined ? window.cardbitReplay.offer : lastOffer || null }; return liveSupported() ? liveVideo(o) : video(o); };
   window.CardbitReplay = { link, video: makeVideo, deliver, videoSupported, copy };
 
   // ---- the replay page ------------------------------------------------------------------------------------------------

@@ -18,6 +18,8 @@
 // - SITE_REPLAY=off hides the share buttons and makes every replay page say it isn't available.
 import { randomBytes } from "node:crypto";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
+import { welcomePackOn } from "../promos/welcome-pack.server";
+import { firstTopupConfig } from "../promos/first-topup.server";
 import { priceKey } from "../core/stock.server";
 import { cardView, DEFAULT_TIERS, tierFor, tierRules } from "../store/store.server";
 import { pullCollectors } from "./profiles.server";
@@ -199,4 +201,14 @@ export async function replayTokenForOpening(db: PrismaClient, openingId: string,
 export async function replayReport(db: PrismaClient, since: Date, until = new Date()) {
   const rows = await db.siteReplay.findMany({ where: { createdAt: { gte: since, lt: until } }, select: { views: true, stoppedAt: true } });
   return { links: rows.length, views: rows.reduce((s, r) => s + r.views, 0), stopped: rows.filter((r) => r.stoppedAt).length };
+}
+
+/** The new-collector offer printed on a saved replay video's ending (Trevor, Dec 12 2026: more Cardbit promo in the
+ *  shared video). Only offers that are switched on right now: the free Welcome Pack (joining emails + texts), else the
+ *  First Top-Up Bonus, else none. Wording matches How It Works; the video says "18+. Terms Apply." under it. */
+export function replayOffer(env: Record<string, string | undefined> = process.env): { title: string; line: string } | null {
+  if (welcomePackOn(env)) return { title: "Your First Pack Is Free", line: "New Collectors Get a Free Welcome Pack" };
+  const first = firstTopupConfig(env as NodeJS.ProcessEnv);
+  if (first.on) return { title: `+${first.pct}% Bonus Cardbits`, line: first.capBits ? `On Your First Top-Up (Up to ${first.capBits.toLocaleString("en-US")})` : "On Your First Top-Up" };
+  return null;
 }

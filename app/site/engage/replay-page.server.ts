@@ -7,7 +7,7 @@ import { siteFooter, siteHeader, walletScript } from "../pages.server";
 import { FAVICON_TAGS } from "../core/favicon";
 import { fastUrl } from "../fast-assets";
 import { PACK_THUMB_IDS } from "../shell.server";
-import { PACK_HUE, type ReplayView } from "./replay.server";
+import { PACK_HUE, replayOffer, type ReplayView } from "./replay.server";
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const n = (v: number) => v.toLocaleString("en-US");
@@ -68,7 +68,7 @@ export function replayPage(v: ReplayView | null, viewer: { own: boolean; signedI
   // Client data: everything the opening player needs. No ids of copies, owners or openings, and no card values
   // (Policies: other collectors never see a collector's card values; Share This Pull images carry none either).
   const data = JSON.stringify({
-    token: v.token, own: Boolean(viewer?.own), signedIn: Boolean(viewer?.signedIn), views: v.views,
+    token: v.token, own: Boolean(viewer?.own), signedIn: Boolean(viewer?.signedIn), views: v.views, offer: replayOffer(),
     edition: { id: v.pack.id, name: v.pack.name, image: art.full || art.thumb, color: v.pack.color, style: v.pack.style },
     cards: v.cards.map(({ priceBits: _value, ...c }) => c), by: who, openedAt: v.openedAt, when, open, openLabel,
     hit: hit ? { name: hit.name, tier: hit.tier, image: hit.image } : null,
