@@ -329,7 +329,8 @@
       m.innerHTML =
         SVG_ROW('daily', I_STAR, 'Daily Rewards', rewardsReady ? 'Ready to Claim' : 'Check In & Spin', rewardsReady ? pill(rewardsReady, true) : '', launch ? '' : '/rewards') +
         SVG_ROW('giveaway', I_GIFT, 'Daily Giveaway', gwNeeds ? 'Enter Free Today' : 'Free Daily Entry', gwNeeds ? pill('!', true) : '', gw ? '' : '/?giveaway=open') +
-        SVG_ROW('profile', I_USER, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards');
+        SVG_ROW('profile', I_USER, 'Rewards Profile', (level ? level + ' · ' : '') + 'XP, Badges & Missions', '', '/rewards') +
+        SVG_ROW('bitbots', I_USER, 'My BitBots', 'Collect, Equip & Customize', '', '/bitbots');
     }
   }
   function toggleMenu(name) {

@@ -67,6 +67,8 @@ import siteEventsCssSource from "../../public/site/css/cardbit-site-events.css?r
 import siteExchangeSource from "../../public/site/js/cardbit-site-exchange.js?raw";
 import siteMissionsSource from "../../public/site/js/cardbit-site-missions.js?raw";
 import siteMissionsCssSource from "../../public/site/css/cardbit-site-missions.css?raw";
+import siteBitbotsSource from "../../public/site/js/cardbit-site-bitbots.js?raw";
+import siteBitbotsCssSource from "../../public/site/css/cardbit-site-bitbots.css?raw";
 import siteBellCssSource from "../../public/site/css/cardbit-site-bell.css?raw";
 import siteFriendsSource from "../../public/site/js/cardbit-site-friends.js?raw";
 import siteFriendsCssSource from "../../public/site/css/cardbit-site-friends.css?raw";
@@ -175,6 +177,10 @@ const SITE_MYTHIC_ALERT_V = version(siteMythicAlertSource + siteMythicAlertCssSo
 const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape nightly event (Dec 11 2026)
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
+const SITE_BITBOTS_V = version(siteBitbotsSource + siteBitbotsCssSource);
+/** BitBots collection page (cardbit.com/bitbots, Dec 12 2026). */
+export const bitbotsTag = () =>
+  `<link rel="stylesheet" href="/site/css/cardbit-site-bitbots.css?v=${SITE_BITBOTS_V}"><script src="/site/js/cardbit-site-bitbots.js?v=${SITE_BITBOTS_V}" defer></script>`;
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
 export const missionsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-missions.css?v=${SITE_MISSIONS_V}"><script src="/site/js/cardbit-site-missions.js?v=${SITE_MISSIONS_V}" defer></script>`;

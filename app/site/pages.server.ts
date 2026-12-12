@@ -6,9 +6,10 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, bitbotsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
+import { bitbotList, bitbotsMain } from "./engage/bitbots-page.server";
 import rewardsIn from "./partials/rewards-in.html?raw";
 import { withPassIconUrls } from "./play/pass-icons";
 import { fastUrl } from "./fast-assets";
@@ -88,7 +89,7 @@ const DISCORD_LINK = '<div class="cb-foot-socials"><a class="cb-foot-social" hre
  *  footer() in cardbit-storefront.js (scripts/site/patches/ui-polish.json). */
 export function siteFooter(): string {
   return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" loading="lazy" src="${fastUrl("brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
-    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/holiday">Holiday Event</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
+    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a><a href="/holiday">Holiday Event</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
@@ -125,6 +126,15 @@ const script = (name: string) => `<script src="${assetUrl(name)}" defer></script
 export function rewardsPage(customer: { name: string | null; email: string } | null): string {
   const body = withChrome(member(withPassIconUrls(customer ? rewardsIn : rewardsOut), customer)) + walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>` + passTag() + (spinV2On() ? spinTags() : script("cardbit-spin-fx.js")) + script("cardbit-rewards.js") + missionsTag() : "");
   return page("Rewards", "Cardbit Rewards: levels, XP, daily check-in streaks, free Daily Spins and BitBot icons.", body, rewardStyles, "/rewards");
+}
+
+/** BitBots collection page (cardbit.com/bitbots, Dec 12 2026): every BitBot, how to get it, progress and Equip. */
+export function bitbotsPage(customer: { name: string | null; email: string } | null): string {
+  const bots = bitbotList((file) => assetUrl(file));
+  const data = JSON.stringify({ bots, signedIn: Boolean(customer) }).replace(/</g, "\\u003c");
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}${bitbotsMain(bots, Boolean(customer))}${siteFooter()}</div>` +
+    walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}` : "") + `<script>window.cardbitBitbots=${data}</script>${bitbotsTag()}`;
+  return page("BitBots", `Collect all ${bots.length} Cardbit BitBots: see how to unlock each one, track your progress and equip your favorite.`, body, STYLES, "/bitbots");
 }
 
 /** F3 My Pokédex (cardbit.com/pokedex): drawn by cardbit-site-missions.js from /api/missions. */

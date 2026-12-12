@@ -53,7 +53,7 @@ export function robotsTxt(host: string, env: NodeJS.ProcessEnv = process.env) {
 /** extra: more public paths, e.g. every pack on sale ("/packs/mystery"), from seo-content.server.ts. */
 export function sitemapXml(env: NodeJS.ProcessEnv = process.env, lastmod = new Date().toISOString().slice(0, 10), extra: string[] = []) {
   const origin = siteOrigin(env);
-  const fixed = ["/", "/packs", "/chase", "/shop", "/help", "/pass", "/gift-cards", "/verified-shuffle", "/rewards", "/leaderboard", "/sparks", "/welcome", "/policies", "/official-rules", "/partners", "/mailday"];
+  const fixed = ["/", "/packs", "/chase", "/shop", "/help", "/pass", "/gift-cards", "/verified-shuffle", "/rewards", "/bitbots", "/leaderboard", "/sparks", "/welcome", "/policies", "/official-rules", "/partners", "/mailday"];
   const paths = [...new Set([...fixed, ...extra])];
   const url = (p: string) => `  <url><loc>${origin}${p === "/" ? "/" : p}</loc><lastmod>${lastmod}</lastmod></url>`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(url).join("\n")}\n</urlset>\n`;
