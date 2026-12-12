@@ -257,6 +257,8 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
    level badge opens the phone orb's menu (Daily Rewards, Daily Giveaway, Rewards Profile, My BitBots) under itself. */
 @media (min-width:641px){
   #cardbit-store .cbr-nav{position:relative}
+  #cardbit-store .cbr-nav::after{content:"";width:6px;height:6px;margin:-3px 1px 0 1px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.65;transition:transform .15s}
+  #cardbit-store .cbr-nav[aria-expanded="true"]::after{transform:rotate(225deg);margin-top:3px}
   #cardbit-store .cbr-nav[aria-expanded="true"]{border-color:#FFB65C;box-shadow:0 0 0 1px #ffb65c55}
   #cardbit-store .cbr-nav-n{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;
     font:800 10.5px/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
