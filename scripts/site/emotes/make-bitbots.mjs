@@ -159,26 +159,22 @@ const BOTS = {
       `<path d="M122.0,160 Q132,168 142.0,160" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
   // ---- Round 3 (Dec 12 2026): mission BitBots + Pack Pass BitBots. Each has its own silhouette. ----
-  // Card: a booster pack with its torn-off top floating above and a card peeking out.
+  // Card: a torn-open booster pack.
   ripsnap: (id) => {
     const rim = "#3DE6B0";
     return head(id, rim, "#123F38", "#0c1614") +
       feet(rim) + hands(rim) +
-      `<g transform="rotate(-10 116 96)"><rect x="104" y="74" width="30" height="40" rx="3" fill="${WHITE}"/><rect x="108" y="78" width="22" height="16" rx="2" fill="${rim}" opacity=".7"/></g>` +
       screen(id, rim, "M84,110 L96,100 L108,110 L120,100 L132,110 L144,100 L156,110 L168,100 L180,108 V200 H84 Z") +
-      `<g transform="rotate(-14 150 62)" filter="url(#glow-${id})"><path d="M108,52 H180 V64 L170,72 L158,64 L146,72 L134,64 L122,72 L110,64 L108,66 Z" fill="${rim}"/><circle cx="174" cy="58" r="3" fill="#fff"/></g>` +
       `<rect x="84" y="184" width="96" height="10" fill="${rim}" opacity=".35"/><g stroke="${rim}" stroke-width="2" opacity=".7"><path d="M92,184 V194"/><path d="M104,184 V194"/><path d="M116,184 V194"/><path d="M128,184 V194"/><path d="M140,184 V194"/><path d="M152,184 V194"/><path d="M164,184 V194"/><path d="M176,184 V194"/></g>` +
       `<g fill="#fff" opacity=".9"><path d="M64,70 l3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 7,-3 Z"/><path d="M200,92 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z"/></g>` +
       `<rect x="104" y="132" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="132" width="20" height="16" rx="4" fill="#fff"/>` +
       `<path d="M118.0,158 H146 Q146,172 132,172 Q118,172 118,158 Z" fill="#fff"/>` + tail;
   },
-  // Card: an overstuffed treasure chest, cards fanned out of the lid and a gold lock.
+  // Card: a treasure chest with a gold lock and loose coins.
   hoardrix: (id) => {
     const rim = "#3D7BFF";
-    const card = (x, r, c) => `<g transform="rotate(${r} ${x + 13} 110)"><rect x="${x}" y="62" width="26" height="36" rx="3" fill="${WHITE}"/><rect x="${x + 4}" y="66" width="18" height="14" rx="2" fill="${c}"/></g>`;
     return head(id, rim, "#15265C", "#0b1020") +
       feet(rim) + hands(rim, 72, 192, 172) +
-      card(92, -24, "#FF6FB5") + card(119, -4, "#FFD23D") + card(146, 18, "#3DE6B0") +
       `<path d="M80,118 Q80,90 132,90 Q184,90 184,118 Z" fill="#1d2433" stroke="${rim}" stroke-width="7" stroke-linejoin="round" filter="url(#glow-${id})"/>` +
       `<g stroke="${rim}" stroke-width="3" opacity=".55"><path d="M104,94 V116"/><path d="M160,94 V116"/></g>` +
       screen(id, rim, "M84,120 H180 V192 Q180,200 172,200 H92 Q84,200 84,192 Z") +
