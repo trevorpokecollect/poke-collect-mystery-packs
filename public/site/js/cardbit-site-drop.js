@@ -289,6 +289,33 @@
     }
   }
 
+
+  // ---------- Spotlight Mythic (Trevor, Dec 13 2026: "We can put a timer by the umbreon while it's there") ----------
+  // /api/drop's `spotlight` is a card that sits in one pack for a set time. Every link to that card on the page (pack page
+  // Top Chase bar, Top Chases lists, home chase reel) gets a small countdown pill until it leaves or is pulled.
+  const spotText = el => { let t = (el.getAttribute('href') || '') + ' ' + (el.getAttribute('data-cb-route') || ''); try { t = decodeURIComponent(t); } catch (e) { /* keep raw */ } return t.toLowerCase().replace(/-/g, ' '); };
+  function spot() {
+    const sp = data && data.spotlight;
+    const on = sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0 && sp.card && sp.card.number;
+    if (!on) { document.querySelectorAll('.cbsp-pill').forEach(p => p.remove()); document.querySelectorAll('.cbsp-on').forEach(a => a.classList.remove('cbsp-on')); return; }
+    const num = String(sp.card.number).toLowerCase().split('/').map(x => x.replace(/[^a-z0-9]/g, ''));
+    const word = String(sp.card.name).toLowerCase().split(/\s+/)[0];
+    const set = String(sp.card.set || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3);
+    const ms = Date.parse(sp.endsAt) - now();
+    const txt = clock(ms);
+    document.querySelectorAll('a[href*="/card/"], a[data-cb-route*="chase/"]').forEach(a => {
+      if (a.closest('.cbdr-stage, .cbdr-toast, .cbd')) return;
+      const t = spotText(a);
+      const hit = num.length === 2 && new RegExp('(^|[^0-9])0*' + num[0] + '[ /]0*' + num[1] + '([^0-9]|$)').test(t) && (t.includes(word) || set.some(w => t.includes(w)));
+      let pill = a.querySelector(':scope > .cbsp-pill');
+      if (!hit) { if (pill) pill.remove(); a.classList.remove('cbsp-on'); return; }
+      a.classList.add('cbsp-on');
+      if (!pill) { pill = document.createElement('span'); pill.className = 'cbsp-pill'; pill.innerHTML = '<b>' + esc(sp.label || 'Limited Time') + '</b><span data-cbsp-clock></span>'; a.append(pill); pill.setAttribute('aria-label', (sp.label || 'Limited Time') + ': leaves the pack in ' + txt); }
+      const c = pill.querySelector('[data-cbsp-clock]');
+      if (c && c.textContent !== txt) c.textContent = txt;
+    });
+  }
+
   let lastLoad = 0;
   // At 0:00 the server moves the card out within a second or two: check every 3 s until it has, so the ending plays on time.
   const ending = d => d && d.state === 'live' && left(d) === 0 && now() - Date.parse(d.endsAt) < 3 * 60_000;
@@ -300,7 +327,7 @@
       if (!r.ok) return;
       const j = await r.json();
       if (j.now) skew = Date.parse(j.now) - Date.now();
-      data = j; draw();
+      data = j; draw(); spot();
     } catch (e) { /* next time */ }
   }
 
@@ -315,17 +342,18 @@
     setInterval(load, POLL_MS);
     tick = setInterval(() => {
       if (!data) return;
-      clocks(data.drop || {}); if (!stage) draw();
+      clocks(data.drop || {}); if (!stage) draw(); spot();
       if (ending(data.drop) && Date.now() - lastLoad > 3000) load();
     }, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     let q = false;
-    new MutationObserver(() => { if (q || !data) return; q = true; requestAnimationFrame(() => { q = false; const d = data.drop; if (d && d.card) { tiles(d); panel(d); } }); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { if (q || !data) return; q = true; requestAnimationFrame(() => { q = false; const d = data.drop; if (d && d.card) { tiles(d); panel(d); } spot(); }); }).observe(document.body, { childList: true, subtree: true });
   }
 
   window.CardbitDrop = Object.freeze({
     reload: load,
     /** Draw sample data (design preview). state: 'live' | 'found' | 'escaped'. Replays the intro (or ending) each call. */
+    previewSpotlight(sp) { preview = true; data = { ...(data || {}), spotlight: sp }; spot(); },
     preview(d) { preview = true; shown.clear(); data = { drop: d }; document.querySelector('.cbdr-toast')?.remove(); draw(); },
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

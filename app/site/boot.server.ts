@@ -55,6 +55,8 @@ startEarlyBuyback(db);
 // Grail Escape (Dec 11 2026): nightly one-hour chase card at 9 PM CT. Off unless SITE_GRAIL_ESCAPE=on.
 import { startGrailEscapeClock } from "./engage/grail-escape.server";
 startGrailEscapeClock(db);
+import { startSpotlightClock } from "./engage/spotlight.server";
+startSpotlightClock(db);
 
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.

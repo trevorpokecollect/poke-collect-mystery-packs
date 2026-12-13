@@ -34,6 +34,7 @@
 // POST {op:"grail-escape-set", day?, packId?, copyId?, skip?}                → staff pick for a night (empty clears it; skip = no Grail Escape that night)
 // POST {op:"grail-escape-start", packId?, copyId?, minutes?}                 → start tonight's now (once per Central day)
 // POST {op:"grail-escape-end"}                                               → end the live one now (card back to the Card Shop)
+// POST {op:"spotlight"} / {op:"spotlight-end"}                               → Spotlight Mythic event state / end it now (card out, held cards back)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
@@ -51,6 +52,7 @@ import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/supp
 import { WhatnotClaimError, approveClaim, billClaims, denyClaim, listClaims, suggestClaim } from "../site/promos/whatnot-bonus.server";
 import { HolidayError, adventStats, holdMegaEntrant, holidaySettings, megaStats, setHolidaySettings, settleMega } from "../site/promos/holiday.server";
 import { loadTwelveDays, seriesView } from "../site/engage/events.server";
+import { endSpotlightNow, spotlightStaffView } from "../site/engage/spotlight.server";
 import { EscapeError, endEscapeNow, escapeStaffView, setEscapeOverride, startEscape } from "../site/engage/grail-escape.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
@@ -147,6 +149,10 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       case "grail-escape-end":
         return ok(await endEscapeNow(db));
+      case "spotlight":
+        return ok(await spotlightStaffView(db));
+      case "spotlight-end":
+        return ok(await endSpotlightNow(db));
       case "pc-buylist-credits": {
         const from = new Date(String(b.from)), to = new Date(String(b.to));
         if (Number.isNaN(+from) || Number.isNaN(+to) || to <= from || +to - +from > 400 * 86_400_000) return Response.json({ error: "Bad date range." }, { status: 422 });

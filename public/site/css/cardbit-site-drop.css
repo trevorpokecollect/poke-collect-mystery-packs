@@ -258,3 +258,16 @@
 @keyframes cbdr-gone-fly { 0% { transform:rotate(-7deg); opacity:1; } 25% { transform:translateY(-30%) rotate(8deg) scale(1.15); opacity:1; }
   100% { transform:translate(38vw,-95vh) rotate(560deg) scale(.45); opacity:0; } }
 @media (prefers-reduced-motion:reduce) { .cbdr-gone .cbdr-gone-card { display:none; } .cbdr-gone .cbdr-gone-pack, .cbdr-gone .cbdr-gone-msg { opacity:1; transform:none; } }
+
+/* Spotlight Mythic countdown (Dec 13 2026): a pill on every link to the timed card while it is in its pack. */
+.cbsp-on { position: relative !important; }
+.cbsp-pill { position: absolute; z-index: 3; top: 4px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border-radius: 999px; background: #1a0716; border: 1px solid #ff2bd6; color: #fff; white-space: nowrap; pointer-events: none;
+  font: 800 11px/1.1 Outfit, system-ui, sans-serif; letter-spacing: .02em; box-shadow: 0 0 0 1px rgba(255,43,214,.25), 0 0 14px rgba(255,43,214,.55);
+  animation: cbsp-breathe 2.4s ease-in-out infinite; }
+.cbsp-pill b { color: #ff7ae6; font-weight: 800; text-transform: uppercase; font-size: 10px; }
+.cbsp-pill [data-cbsp-clock] { font-variant-numeric: tabular-nums; }
+.cb-topchase.cbsp-on .cbsp-pill { top: auto; bottom: -9px; }
+@keyframes cbsp-breathe { 50% { box-shadow: 0 0 0 1px rgba(255,43,214,.45), 0 0 22px rgba(255,43,214,.85); } }
+@media (prefers-reduced-motion: reduce) { .cbsp-pill { animation: none; } }
+@media (max-width: 600px) { .cbsp-pill { font-size: 10px; padding: 2px 6px; } .cbsp-pill b { font-size: 9px; } }
