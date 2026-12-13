@@ -1496,3 +1496,20 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .sv-trade-row{grid-template-columns:auto minmax(0,1fr) auto}
   #cardbit-store .sv-trade-btns{grid-column:auto;display:flex}
 }
+
+/* Stronger Top Chases tier glows on Home + Shop Packs (Trevor, Dec 13 2026: "a little more pronounced, and Mythic
+   should be very pronounced"). Every tier: thicker ring + a wider two-step glow. Mythic (#ff2bd6): bright pink ring,
+   a big breathing aura, a pink-lit outlined row and a glowing tier label. The Mythic row sits above its neighbours so
+   the aura is never painted over. Reduced motion keeps the Mythic glow, drops the breathing. */
+#cardbit-store .cb-tier-glow .cb-mini-scan{box-shadow:0 0 0 1.5px var(--cb-pull-tier),0 0 12px color-mix(in srgb,var(--cb-pull-tier) 85%,transparent),0 0 26px color-mix(in srgb,var(--cb-pull-tier) 45%,transparent)}
+#cardbit-store li:has(>.cb-tier-glow[style*="ff2bd6" i]){position:relative;z-index:1}
+#cardbit-store .cb-tier-glow[style*="ff2bd6" i]{position:relative;outline:1px solid rgba(255,43,214,.6);outline-offset:-1px;background:radial-gradient(90% 120% at 12% 50%,rgba(255,43,214,.34),rgba(255,43,214,.1) 55%,rgba(255,43,214,.04) 100%);box-shadow:0 0 18px -4px rgba(255,43,214,.7)}
+#cardbit-store .cb-tier-glow[style*="ff2bd6" i]:hover{background:radial-gradient(90% 120% at 12% 50%,rgba(255,43,214,.44),rgba(255,43,214,.14) 55%,rgba(255,43,214,.06) 100%)}
+#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan{box-shadow:0 0 0 2.5px #ff2bd6,0 0 16px #ff2bd6,0 0 36px rgba(255,43,214,.85),0 0 64px rgba(255,43,214,.45);animation:cb-tg-mythic 2.2s ease-in-out infinite}
+#cardbit-store .cb-tier-glow[style*="ff2bd6" i] :is(.cb-pull-tier,.cb-pull-amount){color:#ff9bec;text-shadow:0 0 6px #ff2bd6,0 0 14px rgba(255,43,214,.8)}
+@keyframes cb-tg-mythic{50%{box-shadow:0 0 0 3px #ff7ae6,0 0 24px #ff2bd6,0 0 50px rgba(255,43,214,1),0 0 88px rgba(255,43,214,.6)}}
+@media (max-width:600px){
+  #cardbit-store .cb-chase-link.cb-tier-glow[style*="ff2bd6" i]{border-color:#ff2bd6;outline:0}
+  #cardbit-store[data-chase-style="beside"] .cb-chase-link.cb-tier-glow[style*="ff2bd6" i]{outline:0;box-shadow:none;background:none}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan{animation:none}}
