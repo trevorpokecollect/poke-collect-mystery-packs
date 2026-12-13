@@ -155,6 +155,7 @@
     const ms = Date.parse(p.saleEndsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000));
     return '<p class="cb-sale-tags"><span class="cb-sale-deal">'+esc(saleDeal(p))+'</span>'+(clock && p.saleEndsAt ? '<span class="cb-sale-clock" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>' : '')+'</p>';
   }
+  const saleLeft = p => { const ms = Date.parse(p.saleEndsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000)); return '<span class="cb-sale-left" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>'; };
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
   const describeDate = value => {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
@@ -444,20 +445,23 @@
   function featureBox() {
     const pack = featuredBox();
     if (!pack) return '';
-    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? wasPrice(pack)+money(pack.priceBits) : 'Price Pending';
+    /* SITE (Pack Sale look, Trevor Dec 13 2026: "doesn't look good"): on sale the banner keeps its layout. The kicker
+       becomes the deal + time left, a "5% Off" sticker sits on the box, and the normal price is struck out beside Buy. */
+    const sale = onSale(pack);
+    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
     /* SITE (Trevor, Dec 13 2026: "add the top 5 packs to this section on mobile"): the five priciest different
        sealed packs still in the box, under the box on phones and under the copy on desktop. */
     const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
-      '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
-    return '<section class="cb-feature-box" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
+      '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+(sale ? '<span class="cb-sale-sticker" aria-hidden="true"><b>'+Number(pack.salePct)+'%</b>Off</span>' : '')+'</div>';
+    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
-      '<div class="cb-feature-copy"><p class="cb-feature-kicker">'+(onSale(pack) ? 'Sale' : 'New')+' · Mystery Box</p>'+
+      '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : 'New · Mystery Box')+'</p>'+
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
-      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+saleTag(pack)+
+      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   const shelfPacks = () => { const f = featuredBox(); return shelfOrder().filter(p => p !== f); };
