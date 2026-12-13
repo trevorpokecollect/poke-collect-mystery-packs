@@ -158,11 +158,38 @@
       '<p class="cb-chat-muted cb-chat-emonote" data-chat-emonote></p></div>';
   }
   function pullHtml(p) {
-    const img = p.image ? '<img src="' + esc(p.image) + '" alt="" width="54" height="75" loading="lazy">' : '';
+    // Dec 13 2026 (Beledge in chat, Trevor OK): bigger picture; tapping it opens the full-size card (zoomPull).
+    const img = p.image ? '<button type="button" class="cb-chat-pull-pic" data-chat-zoom="' + esc(p.id) + '" aria-label="See ' + esc(p.name) + ' Full Size"><img src="' + esc(p.image) + '" alt="" width="72" height="100" loading="lazy"></button>' : '';
     return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + (String(p.tier) === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(p.tier) + ' Pull!</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + '</p>' +
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
+  }
+  // Full-size card for a big pull (Dec 13 2026). A native <dialog> so it sits above the chat, traps focus and closes
+  // on Escape (the chat's own Escape handler already steps aside while a dialog is open). Never values.
+  function zoomPull(p, from) {
+    const old = document.querySelector('dialog.cb-chat-zoom');
+    if (old) old.remove();
+    const tier = String(p.tier || '');
+    const c = p.collector;
+    const who = c && /^\/collector\/[a-f0-9]+$/.test(c.profile || '') ? c : null;
+    const d = document.createElement('dialog');
+    d.className = 'cb-chat-zoom cb-chat-zoom-' + esc(tier.toLowerCase());
+    d.setAttribute('aria-label', p.name);
+    d.innerHTML = '<div class="cb-chat-zoom-box"><button type="button" class="cb-chat-zoom-x" data-zoom-x aria-label="Close">×</button>' +
+      '<div class="cb-chat-zoom-card" data-card-image><img src="' + esc(p.image) + '" alt="' + esc(p.name) + '" width="367" height="512"></div>' +
+      '<p class="cb-chat-zoom-k">' + (tier === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(tier) + ' Pull!</p>' +
+      '<h3 class="cb-chat-zoom-n">' + esc(p.name) + '</h3>' +
+      '<p class="cb-chat-zoom-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + (p.condition ? ' · ' + esc(p.condition) : '') + '</p>' +
+      '<p class="cb-chat-zoom-t">' + (who ? 'Pulled by <a href="' + esc(who.profile) + '">' + esc(who.name) + '</a>' : 'A Collector Just Pulled This') + ' · ' + esc(time(p.at)) + '</p>' +
+      '<div class="cb-chat-zoom-acts"><a class="cb-chat-zoom-go" href="/trade?q=' + encodeURIComponent(String(p.name || '').slice(0, 60)) + '">Find It on the Trade Market</a>' +
+      (who ? '<a class="cb-chat-zoom-alt" href="' + esc(who.profile) + '">View ' + esc(who.name) + '’s Profile</a>' : '') + '</div></div>';
+    const done = () => { d.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
+    d.addEventListener('close', done);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-zoom-x]')) d.close(); });
+    document.body.append(d);
+    d.showModal();
+    const x = d.querySelector('[data-zoom-x]'); if (x) x.focus({ preventScroll: true });
   }
   // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
   // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
@@ -347,7 +374,7 @@
       ? '<ul class="cb-chat-hidden">' + hidden.map(n => '<li><span>' + esc(n) + '</span><button type="button" data-chat-unhide="' + esc(n) + '">Unhide</button></li>').join('') + '</ul>'
       : '<p class="cb-chat-muted">You haven’t hidden anyone.</p>';
     return '<div class="cb-chat-pop cb-chat-sheet"><header><h3>Chat Settings</h3><button type="button" data-chat-menu="" aria-label="Close settings">×</button></header>' +
-      '<label class="cb-chat-switch"><span>Big Pulls in Chat<small>Epic and Legendary pulls show in Everyone</small></span>' +
+      '<label class="cb-chat-switch"><span>Big Pulls in Chat<small>Epic, Legendary and Mythic pulls show in Everyone</small></span>' +
       '<input type="checkbox" data-chat-pulls' + (showPulls ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
       '<h4>Hidden Users</h4>' + list + '</div>';
   }
@@ -728,6 +755,8 @@
         paint();
         return;
       }
+      const zm = t.closest('[data-chat-zoom]');
+      if (zm) { const p = pulls.find(x => x.id === zm.dataset.chatZoom); if (p && p.image) zoomPull(p, zm); return; }
       const m = t.closest('[data-chat-menu]');
       if (m) { const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; return paint(); }
       const em = t.closest('[data-chat-emoji]');
