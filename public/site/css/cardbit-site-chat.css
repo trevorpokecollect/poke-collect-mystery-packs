@@ -109,6 +109,8 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-potw-go{flex:none;margin-top:12px;padding:6px 12px;border-radius:9px;background:#16262a;border:1px solid #2EE6F055;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#7fe6f2}
 .cb-chat-potw-link:hover .cb-chat-potw-go{border-color:#2EE6F0}
 .cb-chat-list{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:8px 0;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2a3b40 transparent}
+/* Dec 13 2026 (Trevor): a long room squeezed the Mythic pull card (overflow:hidden lets a flex item shrink to 0) into a thin bar. Never shrink rows. */
+.cb-chat-list>li{flex-shrink:0}
 .cb-chat-msg{position:relative;padding:8px 10px;border-radius:12px;background:var(--ch-card);border:1px solid #1d2c30}
 .cb-chat-msg.is-staff{border-color:#00e6e155;background:#0f2a2b}
 /* Cardbit Tips from Latch (Dec 4 2026) */
@@ -129,9 +131,11 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-badge-pro{background:#0f6b6c;color:#fff}
 .cb-chat-badge-ultimate{background:linear-gradient(90deg,#7df3ea,#b98cff);color:#0b1a1c}
 .cb-chat-text{margin:2px 0 0;overflow-wrap:anywhere;font-size:.92rem;line-height:1.38}
-.cb-chat-quote{display:flex;align-items:center;gap:6px;margin:0 0 5px 4px;padding-left:8px;border-left:2px solid #2e5a5d;color:var(--ch-faint);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Dec 13 2026 (Trevor): the quoted message was cut off mid-word on one line; now wraps, up to 3 lines, then "…". */
+.cb-chat-quote{display:flex;align-items:flex-start;gap:6px;margin:0 0 5px 4px;padding-left:8px;border-left:2px solid #2e5a5d;color:var(--ch-faint);font-size:.76rem;line-height:1.35}
+.cb-chat-quote>span{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .cb-chat-quote b{color:var(--ch-dim)}
-.cb-chat-quote svg{flex:none;transform:scaleX(-1)}
+.cb-chat-quote svg{flex:none;margin-top:2px;transform:scaleX(-1)}
 .cb-chat-acts{position:absolute;right:6px;top:-12px;display:none;gap:2px;padding:2px;border-radius:9px;background:#0f191c;border:1px solid var(--ch-line);box-shadow:0 6px 16px #0009}
 .cb-chat-msg:hover .cb-chat-acts,.cb-chat-msg:focus-within .cb-chat-acts{display:flex}
 .cb-chat-acts button{display:grid;place-items:center;min-width:28px;height:26px;padding:0 6px;border:0;border-radius:7px;background:none;color:var(--ch-dim);cursor:pointer;font-size:.74rem;font-weight:700}

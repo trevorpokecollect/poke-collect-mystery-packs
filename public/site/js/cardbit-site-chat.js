@@ -121,7 +121,7 @@
       : m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
     const level = m.level ? '<span class="cb-chat-lv" title="Level ' + esc(m.level) + '">' + esc(m.level) + '</span>' : '';
     const quote = m.reply
-      ? '<p class="cb-chat-quote">' + svg(I.reply, 12) + (m.reply.removed ? '<i>Message removed</i>' : '<b>' + esc(m.reply.name) + '</b> ' + esc(m.reply.body)) + '</p>'
+      ? '<p class="cb-chat-quote">' + svg(I.reply, 12) + '<span>' + (m.reply.removed ? '<i>Message removed</i>' : '<b>' + esc(m.reply.name) + '</b> ' + esc(m.reply.body)) + '</span></p>'
       : '';
     const canReply = data && data.access && data.access.canRead && !data.access.mutedUntil;
     const acts = '<span class="cb-chat-acts">' +
@@ -337,7 +337,7 @@
   function reportPop() {
     if (!reportTarget) return '';
     return '<div class="cb-chat-pop cb-chat-sheet" role="dialog" aria-label="Report message"><header><h3>Report Message</h3><button type="button" data-chat-menu="" aria-label="Close report">×</button></header>' +
-      '<p class="cb-chat-quote"><b>' + esc(reportTarget.name) + '</b> ' + esc(reportTarget.body.slice(0, 120)) + '</p>' +
+      '<p class="cb-chat-quote"><span><b>' + esc(reportTarget.name) + '</b> ' + esc(reportTarget.body.slice(0, 120)) + '</span></p>' +
       '<p>What’s wrong with it?</p><div class="cb-chat-reasons">' +
       REPORT_REASONS.map(([k, t]) => '<button type="button" data-chat-reason="' + k + '">' + esc(t) + '</button>').join('') +
       '</div><p class="cb-chat-muted">Staff review every report. Messages several people report are hidden until staff check them.</p></div>';
