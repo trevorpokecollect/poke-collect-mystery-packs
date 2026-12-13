@@ -1,4 +1,4 @@
-// Dec 13 2026 (Trevor): tap a Live Pulls / Biggest Hits card -> "I'd Trade For This" -> anonymous notice to the owner.
+// Dec 13 2026 (Trevor): tap a Live Pulls / Biggest Hits card -> "Ask to Trade" -> anonymous notice to the owner.
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ASK_DAILY, askToTrade, pullCard } from "./trade-interest.server";
@@ -7,7 +7,7 @@ import { wantKeyParts } from "../wants.server";
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 
-describe.skipIf(!url)("I'd Trade For This (pulled cards)", () => {
+describe.skipIf(!url)("Ask to Trade (pulled cards)", () => {
   type V = { id: string; closedAt: Date | null; frozenAt: Date | null };
   let owner: V, fan: V, other: V;
   const PACK = "ti-pack";
@@ -62,7 +62,7 @@ describe.skipIf(!url)("I'd Trade For This (pulled cards)", () => {
     expect(w.map((x) => x.cardKey)).toEqual([JSON.stringify(wantKeyParts({ language: "English", setName: "Interest Set", number: "1", name: "Dark Raichu", finish: "Holofoil" }))]);
     const ns = await notices(owner.id);
     expect(ns).toHaveLength(1);
-    expect(ns[0].title).toBe("A Collector Wants Your Dark Raichu");
+    expect(ns[0].title).toBe("A Collector Wants to Trade for Your Dark Raichu");
     expect(ns[0].body).not.toContain("fan");
     // Asking again is a no-op; a second collector the same day doesn't add another notice.
     expect(await askToTrade(db, id, fan)).toMatchObject({ already: true });

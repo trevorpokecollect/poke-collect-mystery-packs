@@ -134,7 +134,7 @@ const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_PULL_CARD_V = version(sitePullCardSource);
 const SITE_PULL_CARD_CSS_V = version(sitePullCardCssSource);
-// Pulled Card sheet + "I'd Trade For This" (Dec 13 2026). Kill switch: SITE_PULL_CARD=off (feed taps go to the pack again).
+// Pulled Card sheet + "Ask to Trade" (Dec 13 2026). Kill switch: SITE_PULL_CARD=off (feed taps go to the pack again).
 const pullCardOn = () => process.env.SITE_PULL_CARD !== "off";
 const SITE_DECODE_V = version(siteDecodeSource);
 const SITE_CALM_V = version(siteCalmSource);

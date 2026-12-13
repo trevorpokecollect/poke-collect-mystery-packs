@@ -1,11 +1,12 @@
 /* Pulled Card sheet (Trevor, Dec 13 2026): "let people tap on the cards that show up in the live hits feed and the top
    hits of the day, that takes them to the card page which allows someone to notify the owner that they're interested
    in a trade." Tapping a real Live Pulls row or a Biggest Hits Today tile opens this sheet (bottom sheet on phones,
-   dialog on desktop) instead of the pack page. "I'd Trade For This" sends the owner an anonymous bell notice and saves
+   dialog on desktop) instead of the pack page. "Ask to Trade" sends the owner an anonymous bell notice and saves
    the card to the asker's Want List. Sold-back and shipped cards say where the card went. Rules + API: /api/pull-card. */
 (() => {
   'use strict';
   if (window.CardbitPullCard) return;
+  const LABEL = 'Ask to Trade';
   const TIER = { Mythic: '#FF2BD6', Legendary: '#FFB65C', Epic: '#c77dff', Rare: '#4f8bff', Uncommon: '#3ad29f', Common: '#9aa7b3' };
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeSrc = v => { try { const u = new URL(String(v || ''), location.href); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
@@ -43,7 +44,7 @@
       if (!d.signedIn) return '<p class="cbpc-note">Sign in to let the owner know you’d trade for this card.</p><a class="cb-primary" href="/account">Sign In to Ask</a>' + pack;
       if (d.asked) return askedNote() + '<a class="cb-secondary" href="/chase">See My Want List</a>' + pack;
       return '<p class="cbpc-note">We’ll let the owner know a collector wants to trade for it. We never tell them who asked.</p>' +
-        '<button type="button" class="cb-primary" data-cbpc-ask>I’d Trade For This</button>' + pack;
+        '<button type="button" class="cb-primary" data-cbpc-ask>' + LABEL + '</button>' + pack;
     }
     if (d.status === 'sold') {
       return '<p class="cbpc-note"><b>Sold Back to Cardbit.</b> This card is back in our stock' + (d.shopHref ? ' and in the Card Shop.' : ', so it could turn up in a pack.') + '</p>' +
@@ -51,7 +52,7 @@
     }
     return '<p class="cbpc-note"><b>This Card Has Left Cardbit.</b> Its owner had it shipped home, so it can’t be traded here.</p><a class="cb-primary" href="/packs">Shop Packs</a>' + pack;
   }
-  const askedNote = () => '<p class="cbpc-note cbpc-ok" role="status"><b>Owner Notified.</b> It’s on your Want List too, so we’ll alert you if it goes up for trade.</p>';
+  const askedNote = () => '<p class="cbpc-note cbpc-ok" role="status"><b>Asked.</b> We let the owner know. It’s on your Want List too, so we’ll alert you if it goes up for trade.</p>';
 
   function draw(d) {
     const c = d.card, t = TIER[c.tier] || '#2a3b40';
@@ -116,7 +117,7 @@
       back.querySelector('.cbpc-acts a')?.focus({ preventScroll: true });
     } catch (e) {
       btn.disabled = false;
-      btn.textContent = 'I’d Trade For This';
+      btn.textContent = LABEL;
       if (msg) msg.textContent = e.message;
     }
   }
@@ -146,5 +147,5 @@
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     }
   });
-  window.CardbitPullCard = { open, close };
+  window.CardbitPullCard = { open, close, label: LABEL };
 })();

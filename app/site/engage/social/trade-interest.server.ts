@@ -1,4 +1,4 @@
-// "I'd Trade For This" (Trevor, Dec 13 2026): "let people tap on the cards that show up in the live hits feed and the
+// "Ask to Trade" (Trevor, Dec 13 2026): "let people tap on the cards that show up in the live hits feed and the
 // top hits of the day, that takes them to the card page which allows someone to notify the owner that they're
 // interested in a trade."
 //
@@ -103,7 +103,7 @@ export async function askToTrade(db: Db, copyId: string, me: { id: string; close
     const name = p.card.name;
     await addNotice(db, ownerId, {
       kind: "trade",
-      title: `A Collector Wants Your ${name}`,
+      title: `A Collector Wants to Trade for Your ${name}`,
       body: onTrade
         ? `A collector saw your ${name} in Live Pulls and wants to trade for it. It's already in your Open To Trades binder, so watch for an offer.`
         : `A collector saw your ${name} in Live Pulls and wants to trade for it. Put it in an Open To Trades binder on a public profile to get offers. We never share who asked.`,
