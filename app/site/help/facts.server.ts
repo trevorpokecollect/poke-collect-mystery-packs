@@ -226,6 +226,7 @@ export function siteFacts(plansOpen: boolean): string {
     "## Mail Day Reward (cardbit.com/mailday; printed on the card in every shipment)",
     `- When a Cardbit shipment arrives, the customer can send one photo showing cards from that shipment and get ${n(MAILDAY_BITS)} promotional Bonus Cardbits, once per shipment, for shipments delivered in the last ${MAILDAY_DAYS} days.`,
     "- How to send it: email the photo to Support@cardbit.com from the email on their Cardbit account (subject Mail Day Photo), or post it on Instagram or Facebook tagging @cardbitshop and message Cardbit their Cardbit username. Including the packing slip in the photo helps.",
+    "- Shared photos appear on the Shipped Hits page (cardbit.com/hits) with the collector's Cardbit username, newest first.",
     "- Staff match the photo to a delivered shipment by hand and add the Cardbits, usually within 2 business days. Latch can't see or speed up Mail Day rewards. Sending a photo lets Cardbit share it on its website and social media with the customer's username. The reward is for the photo only and never tied to a review. Bonus Cardbits have no cash value.",
     "",
     // Daily Giveaway (rotating prizes + entry rates, Trevor Dec 8 2026). Rates come from app/giveaway/site-rates.server.ts.

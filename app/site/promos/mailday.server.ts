@@ -62,7 +62,7 @@ export function maildayPage(): string {
     <li><h2>Send It to Us</h2><p>Email it to <a href="${MAILTO}">support@cardbit.com</a> from the email on your Cardbit account. Or post it on Instagram or Facebook, tag <b>@cardbitshop</b> and message us your Cardbit username.</p></li>
     <li><h2>Get Your Cardbits</h2><p>We match the photo to your shipment and add ${n(MAILDAY_BITS)} Bonus Cardbits to your balance, usually within 2 business days.</p></li>
   </ol>
-  <div class="cbmd-cta"><a class="cbmd-btn cbmd-btn--cy" href="${MAILTO}">Email Your Photo</a><a class="cbmd-btn" href="https://www.instagram.com/cardbitshop" target="_blank" rel="noopener">Instagram @cardbitshop</a></div>
+  <div class="cbmd-cta"><a class="cbmd-btn cbmd-btn--cy" href="${MAILTO}">Email Your Photo</a><a class="cbmd-btn" href="https://www.instagram.com/cardbitshop" target="_blank" rel="noopener">Instagram @cardbitshop</a><a class="cbmd-btn" href="/hits">See Shipped Hits</a></div>
   <div class="cbmd-know"><h2>Good to Know</h2><ul>
     <li>One reward per shipment, for shipments delivered in the last ${MAILDAY_DAYS} days. The photo has to show cards from that shipment.</li>
     <li>Send it from the account that requested the shipment. Staff check every photo before adding Cardbits.</li>
