@@ -102,9 +102,6 @@
 .cbdr-tag b { font-variant-numeric:tabular-nums; color:#7ff7f2; letter-spacing:.02em; }
 .cbdr-dot { width:8px; height:8px; border-radius:50%; background:#00e6e1; box-shadow:0 0 8px #00e6e1; animation:cbdr-blink 1.2s ease-in-out infinite; }
 
-/* Pack page panel */
-  border:1.5px solid #00e6e1; background:radial-gradient(120% 140% at 0% 0%, rgba(0,230,225,.22), rgba(0,230,225,.05) 55%, transparent 75%), #0c1a1d; box-shadow:0 0 30px rgba(0,230,225,.25); color:#f6faf9; }
-
 /* Floating pill (follows you around the site) */
 .cbdr-pill { position:fixed; z-index:2147482300; left:18px; bottom:18px; display:flex; align-items:center; gap:11px; padding:8px 40px 8px 8px; border-radius:16px; text-decoration:none; color:#f6faf9; max-width:calc(100vw - 24px);
   background:linear-gradient(160deg, #0d2629, #071113 70%); border:1.5px solid #00e6e1; box-shadow:0 0 22px rgba(0,230,225,.45), 0 14px 34px rgba(0,0,0,.55); font-family:'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif;
@@ -221,5 +218,12 @@
 @media (max-width:600px) {
   #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip { box-sizing:border-box; height:56px; padding:6px 8px; gap:9px; }
   #cardbit-store .cb-pack-tile.cbdr-tile > .cbdr-strip .cbdr-strip-v { flex:none; font-size:.95rem; color:#fff; }
-  #cardbit-store .cb-pack-tile.cbdr-tile .cbe-limited-inrow { bottom:77px !important; }
+  /* The art's Limited and stock pills (Just Restocked, Only N Left) sit above the strip, never on it (Trevor, Dec 12 2026). */
+  #cardbit-store .cb-pack-tile.cbdr-tile .cb-edition-name :is(.cbe-limited-inrow,.cbs-stockchip) { bottom:77px !important; }
+  #cardbit-store .cb-pack-tile.cbdr-tile .cb-edition-name:has(.cbs-stockchip) .cbe-limited-inrow { bottom:105px !important; }
 }
+/* The peeking card and its value wait for the pack art (JS adds .cbdr-ready), then fade in. */
+#cardbit-store .cb-pack-tile.cbdr-tile:not(.cbdr-ready) :is(.cbdr-peek,.cbdr-peekval) { opacity:0 !important; animation:none; }
+#cardbit-store .cb-pack-tile.cbdr-tile :is(.cbdr-peek,.cbdr-peekval) { transition:opacity .35s ease; }
+/* Desktop tile: the value sits just above the Grail Escape tag, so it never covers the peeking card (Trevor, Dec 12 2026). */
+#cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peekval { top:auto; right:auto; left:50%; bottom:46px; transform:translateX(-50%); }

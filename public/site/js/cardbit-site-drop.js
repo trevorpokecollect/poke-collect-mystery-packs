@@ -121,7 +121,7 @@
     const on = live(d);
     for (const t of document.querySelectorAll('.cb-pack-tile.cbdr-tile')) {
       if (on && t.dataset.cbdrPack === d.pack.id) continue;
-      t.classList.remove('cbdr-tile'); t.querySelectorAll('.cbdr-peek,.cbdr-tag,.cbdr-strip').forEach(x => x.remove()); delete t.dataset.cbdrPack;
+      t.classList.remove('cbdr-tile', 'cbdr-ready'); t.querySelectorAll('.cbdr-peek,.cbdr-peekval,.cbdr-tag,.cbdr-strip').forEach(x => x.remove()); delete t.dataset.cbdrPack;
     }
     if (!on) return;
     for (const a of document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]')) {
@@ -130,6 +130,10 @@
       const t = a.closest('.cb-pack-tile');
       if (!t.classList.contains('cbdr-tile')) {
         t.classList.add('cbdr-tile'); t.dataset.cbdrPack = d.pack.id;
+        // The peeking card waits for the pack art, so it never shows in the art's place while the page loads (Dec 12 2026).
+        const art = [...a.querySelectorAll('img')].find(i => !i.closest('.cbdr-peek'));
+        const ready = () => t.classList.add('cbdr-ready');
+        if (!art || (art.complete && art.naturalWidth)) ready(); else { art.addEventListener('load', ready, { once: true }); art.addEventListener('error', ready, { once: true }); }
         const peek = document.createElement('span'); peek.className = 'cbdr-peek';
         peek.innerHTML = safeImg(d.card.image) ? '<img src="' + esc(d.card.image) + '" alt="" decoding="async">' : '';
         const pv = val(d.card, 'cbdr-peekval'); if (pv) a.insertAdjacentHTML('beforeend', pv);
@@ -250,6 +254,12 @@
   }
 
   function start() {
+    // Nothing is drawn until this file's stylesheet has loaded, so no picture can ever show unstyled (full size) on a reload.
+    const css = [...document.querySelectorAll('link[rel="stylesheet"]')].find(l => /cardbit-site-drop\.css/.test(l.href));
+    if (css && !css.sheet) { let go = false; const run = () => { if (!go) { go = true; start2(); } }; css.addEventListener('load', run, { once: true }); css.addEventListener('error', run, { once: true }); setTimeout(run, 8000); return; }
+    start2();
+  }
+  function start2() {
     load();
     setInterval(load, POLL_MS);
     tick = setInterval(() => { if (data) { clocks(data.drop || {}); if (!stage) draw(); } }, 1000);

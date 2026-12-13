@@ -196,16 +196,18 @@
         '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + (mythicNow ? ';background-image:url(' + mythicNow.layer + ')' : ';display:none') + '"></b>';
       const fit = () => { // the picture's full 842x1520 frame as drawn (contain, or cover when the box picture is cropped to fill)
         const r = img.getBoundingClientRect(), h0 = host.getBoundingClientRect(), W = img.offsetWidth, H = img.offsetHeight;
-        if (!W || !H) return;
+        if (!W || !H) return false;
         const sx = r.width / W || 1, cs = getComputedStyle(img), cover = cs.objectFit === 'cover';
         const k = (cover ? Math.max : Math.min)(W / 842, H / 1520), w = 842 * k, h = 1520 * k;
         const [px, py] = cs.objectPosition.split(' ').map(v => v.endsWith('%') ? parseFloat(v) / 100 : 0.5);
         const left = (r.left - h0.left) / sx + (W - w) * px, top = (r.top - h0.top) / sx + (H - h) * py;
         Object.assign(fx.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
+        // Only hide the plain picture once the layers have a real size, so the box never blinks out on a reload (Dec 12 2026).
+        host.classList.add('has-boxfx');
+        return true;
       };
       host.append(fx); fit();
       if (window.ResizeObserver) new ResizeObserver(fit).observe(img);
-      host.classList.add('has-boxfx');
     }).catch(() => {});
   }
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) boxFx(e.target); }, true);
