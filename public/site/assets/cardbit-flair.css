@@ -148,8 +148,6 @@
 #cardbit-store .cbh-packs.is-active .cbh-copy > * { animation:cbh-rise .7s cubic-bezier(.2,.8,.3,1) both; }
 #cardbit-store .cbh-packs.is-active .cbh-copy > :nth-child(2) { animation-delay:.08s; }
 #cardbit-store .cbh-packs.is-active .cbh-copy > :nth-child(3) { animation-delay:.16s; }
-/* Slides 2-4: rendered Latch films, poster until the film plays. */
-  -webkit-mask:radial-gradient(ellipse 72% 78% at 50% 50%, #000 62%, transparent 100%); mask:radial-gradient(ellipse 72% 78% at 50% 50%, #000 62%, transparent 100%); }
 /* Slide 2: Cardbits coins float in and bob. */
 #cardbit-store .cbh-count { color:#ffb65c; font-variant-numeric:tabular-nums; }
 /* Slide 3: XP bar fills and the level ticks up. */

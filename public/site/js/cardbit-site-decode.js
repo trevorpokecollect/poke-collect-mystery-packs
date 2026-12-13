@@ -602,13 +602,16 @@
     /* ---------- run control ---------- */
     let RUN = 0, tapRes = null, holdAction = null, done = false;
     const ABORT = Symbol('abort');
+    // A skipped or replaced run rejects its pending waits with ABORT. Some tweens run in the background without an await,
+    // so mark every one handled here (awaiting callers still see the rejection): no "Uncaught (in promise) Symbol(abort)".
+    const handled = p => { p.catch(() => {}); return p; };
     function ctxNew() {
       const id = ++RUN;
       return {
         alive: () => id === RUN && !S.destroyed,
-        wait(ms) { if (rec) ms /= REC_SPEED; return new Promise((res, rej) => setTimeout(() => id === RUN && !S.destroyed ? res() : rej(ABORT), ms)); },
-        tap() { if (rec) return this.wait(rec.tapMs || 420); return new Promise((res, rej) => { tapRes = () => { tapRes = null; id === RUN && !S.destroyed ? res() : rej(ABORT); }; }); },
-        tween(obj, key, to, ms, ease = easeIO) { const from = obj[key]; if (S.reduced) ms = Math.min(ms, 120); if (rec) ms /= REC_SPEED; return new Promise((res, rej) => { const t0 = performance.now(); const f = now => { if (id !== RUN || S.destroyed) return rej(ABORT); const k = clamp((now - t0) / ms); obj[key] = from + (to - from) * ease(k); if (k < 1) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); }); }
+        wait(ms) { if (rec) ms /= REC_SPEED; return handled(new Promise((res, rej) => setTimeout(() => id === RUN && !S.destroyed ? res() : rej(ABORT), ms))); },
+        tap() { if (rec) return this.wait(rec.tapMs || 420); return handled(new Promise((res, rej) => { tapRes = () => { tapRes = null; id === RUN && !S.destroyed ? res() : rej(ABORT); }; })); },
+        tween(obj, key, to, ms, ease = easeIO) { const from = obj[key]; if (S.reduced) ms = Math.min(ms, 120); if (rec) ms /= REC_SPEED; return handled(new Promise((res, rej) => { const t0 = performance.now(); const f = now => { if (id !== RUN || S.destroyed) return rej(ABORT); const k = clamp((now - t0) / ms); obj[key] = from + (to - from) * ease(k); if (k < 1) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); })); }
       };
     }
     // Taps count anywhere on the page (not just the stage, which can sit partly off screen), except on

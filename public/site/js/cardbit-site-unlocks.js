@@ -43,6 +43,7 @@
         if (r.status === 401) { ss.set('cbu-out', String(Date.now())); return; }
         if (!r.ok) return;
         v = await r.json();
+        if (v && v.signedIn === false) { ss.set('cbu-out', String(Date.now())); return; }
       } catch (e) { return; }
       ss.set('cbu-at', String(Date.now()));
       diff(v, reason);

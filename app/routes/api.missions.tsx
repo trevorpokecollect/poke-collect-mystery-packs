@@ -21,6 +21,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   const customer = await currentCustomer(db, request);
+  // The unlock toasts check runs on every page; a signed-out visitor gets a quiet "signed out" instead of a 401 that
+  // shows as a red console error (Dec 12 2026 bug sweep: /rewards).
+  if (!customer && new URL(request.url).searchParams.get("unlocks") === "1") return json({ signedIn: false });
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   // ?summary=1: the My Vault Pokédex tile (count, newest scans, badges) without the full missions view.
   const q = new URL(request.url).searchParams;

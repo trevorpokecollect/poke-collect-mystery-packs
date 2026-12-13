@@ -109,3 +109,7 @@ html.cb-app-immersive .cbb-tip { display:none; }
 .cbb-close:hover { background:#273445; border-color:#00e6e1; }
 .cbb-close:focus-visible { outline:2px solid #FFB65C; outline-offset:2px; }
 .cbb-panel .cbb-menu { padding-top:4px; }
+/* Notifications room (Dec 12 2026 bug sweep): the account menu grew above the list, and the fixed 520px panel left the
+   notification list 25px tall on desktop. The whole panel scrolls now (Close stays pinned), so every row stays readable. */
+.cbb-panel { max-height:min(760px, calc(100vh - 84px)); overflow-y:auto; overscroll-behavior:contain; }
+.cbb-panel .cbb-list { flex:none; overflow:visible; }
