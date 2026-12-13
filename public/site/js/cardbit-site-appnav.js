@@ -162,7 +162,7 @@
     e.preventDefault();
     toggleMenu('rewards', a);
   }, true);
-  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); localStorage.removeItem('cbMember'); } catch (err) { /* */ } } }, true);
+  document.addEventListener('submit', e => { if (e.target && e.target.matches && e.target.matches('form[action="/sign-out"]')) { try { sessionStorage.removeItem(FACE_KEY); sessionStorage.removeItem('cbStoreSnap'); localStorage.removeItem('cbMember'); } catch (err) { /* */ } } }, true);
   // Steady header (Dec 5 2026): remember how wide this member's balance, Sparks and account buttons were, so the next
   // page keeps that room from the first frame (the inline head script reads cbHeadW) and nothing slides when they fill in.
   function saveHeadWidths() {
@@ -443,6 +443,44 @@
     closeMenus();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(true); });
+
+  // Fast page switching (Trevor, Dec 13 2026: "swapping page to page is a little slow"). The storefront draws Home,
+  // Packs, Card Shop, My Account, My Vault, Chase… itself, so its own header links switch instantly without a reload.
+  // Links outside it (phone tab bar, account and Rewards menus, footer, notifications) were plain links: every tap
+  // reloaded the whole site and waited for the account again (~1-1.5 s). On a storefront page they now take the same
+  // in-app route. Pages the storefront doesn't draw (Rewards, Pokédex, Pass…) still load normally.
+  // Kill switch: SITE_FAST_NAV=off (shell.server.ts writes data-fast-nav="off" on <html>).
+  const IN_APP = new Set(['', 'packs', 'chase', 'card', 'shop', 'ship-together', 'account', 'shipments', 'vault', 'binder', 'openings', 'cardbits', 'help', 'collector-profiles']);
+  function inAppRoute(a) {
+    if (html.dataset.fastNav === 'off') return null;
+    const store = document.getElementById('cardbit-store');
+    const ctx = window.CardbitStoreContext;
+    // Only the full storefront (not the standalone pages that borrow its header), and only once it has mounted.
+    if (!store || !ctx || typeof ctx.go !== 'function' || store.classList.contains('cb-standalone')) return null;
+    // Pages the server answered specially keep their own first render.
+    if (store.dataset.notFound || store.dataset.packEnded) return null;
+    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.dataset.cbRoute != null) return null;
+    let u;
+    try { u = new URL(a.href, location.href); } catch (e) { return null; }
+    // Same site, a plain page address (query strings and #anchors open panels or jump: leave those to the browser).
+    if (u.origin !== location.origin || u.search || u.hash) return null;
+    const route = u.pathname.replace(/^\/+|\/+$/g, '');
+    const parts = route.toLowerCase().split('/');
+    // /account/limits, /account/delete, /account/discord are server pages of their own.
+    if (parts[0] === 'account' && parts.length > 1) return null;
+    return IN_APP.has(parts[0]) ? route : null;
+  }
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href]');
+    const route = a && inAppRoute(a);
+    if (route == null) return;
+    e.preventDefault();
+    // A purchase or Sell Back in flight: stay put, like the storefront's own links do.
+    if (window.CardbitStoreContext.busy && window.CardbitStoreContext.busy()) return;
+    closeMenus();
+    try { window.CardbitStoreContext.go(route); } catch (err) { location.assign(a.href); }
+  });
 
   // Keep the orb and bubble badges in step with the widgets.
   function watchWidgets() {

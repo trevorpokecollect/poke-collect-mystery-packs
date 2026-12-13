@@ -15,7 +15,7 @@ import type { Prisma, PrismaClient, SiteCopy, SiteCustomer } from "@prisma/clien
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
 import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
-import { forget, memo } from "../core/memo.server";
+import { memo } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
@@ -152,6 +152,8 @@ export const anyPack = (pool: readonly { printingKey: string; language?: string 
 export const CATALOG_KEY = "store/catalog";
 /** How long every visitor shares one catalog read (display only; paid actions re-read inside their transaction). */
 const CATALOG_TTL_MS = 5_000;
+/** Longest a copy of the site shows an older catalog while it reads the new one (display only, as above). */
+const CATALOG_MAX_STALE_MS = 60_000;
 /** "Hits" (Dec 5 2026): Rare and up. Recent Hits feeds and the pack page's "Rare or Better" line. */
 const HIT_TIERS: ReadonlySet<string> = new Set(["Rare", "Epic", "Legendary", "Mythic"]);
 
@@ -159,8 +161,12 @@ const HIT_TIERS: ReadonlySet<string> = new Set(["Rare", "Epic", "Legendary", "My
  * Packs (pools, odds, restock history) and Card Shop singles: the same for every visitor, so one read serves
  * everyone for a few seconds (Dec 4 2026 launch load). The returned object is shared: never mutate it.
  */
-export function shopCatalog(db: PrismaClient) {
-  return memo(CATALOG_KEY, { ttlMs: CATALOG_TTL_MS, maxStaleMs: 15_000 }, () => loadShopCatalog(db));
+export function shopCatalog(db: PrismaClient, opts: { fresh?: boolean } = {}) {
+  // Page switches (Dec 13 2026): the catalog read takes ~0.8 s. With 15 copies of the site, a copy that had no visitor
+  // for 15 s (or whose own buyer just forced a re-read) made the next visitor wait for it: home, Packs and Card Shop
+  // pages and /api/store/state randomly took ~1 s instead of ~0.1 s. Now the previous catalog (up to 60 s old, on an
+  // idle copy only) is shown while the new read runs; a buyer's own reply (fresh) still waits for a read after the buy.
+  return memo(CATALOG_KEY, { ttlMs: CATALOG_TTL_MS, maxStaleMs: CATALOG_MAX_STALE_MS, fresh: opts.fresh }, () => loadShopCatalog(db));
 }
 
 async function loadShopCatalog(db: PrismaClient) {
@@ -251,8 +257,7 @@ export async function openablePack(tx: Pick<PrismaClient, "sitePack">, id: strin
 
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
   // fresh: right after this customer's own purchase or Sell Back, so the reply shows the pool they just changed.
-  if (opts.fresh) forget(CATALOG_KEY);
-  const catalog = await shopCatalog(db);
+  const catalog = await shopCatalog(db, { fresh: opts.fresh });
   const singles = catalog.singles;
   // Staff Test packs: test accounts (staff + company emails) only. Everyone else never sees them.
   const packViews = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);

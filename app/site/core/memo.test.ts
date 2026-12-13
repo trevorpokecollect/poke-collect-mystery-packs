@@ -26,6 +26,33 @@ describe("memo", () => {
     t = 1000; expect(await memo("k", opts, load)).toBe(3); // too old: waits for a fresh load
   });
 
+  it("fresh: that caller waits for a new load while everyone else keeps the previous value (Dec 13 2026)", async () => {
+    let t = 0, v = 1;
+    const opts = { ttlMs: 100, maxStaleMs: 60_000, now: () => t };
+    const gate: (() => void)[] = [];
+    const load = () => new Promise<number>((r) => { const val = v; gate.push(() => r(val)); });
+    const first = memo("k", opts, load); gate.shift()!(); expect(await first).toBe(1);
+    v = 2; // the buyer's own write
+    const fresh = memo("k", { ...opts, fresh: true }, load);
+    t = 500; // another visitor while the fresh read runs: no wait, the previous catalog
+    expect(await memo("k", opts, load)).toBe(1);
+    gate.shift()!();
+    expect(await fresh).toBe(2);
+    expect(await memo("k", opts, load)).toBe(2);
+  });
+
+  it("an older load that finishes after a newer one never overwrites it", async () => {
+    let t = 0;
+    const opts = { ttlMs: 100, maxStaleMs: 60_000, now: () => t };
+    const gate: Record<number, () => void> = {};
+    const mk = (val: number) => () => new Promise<number>((r) => { gate[val] = () => r(val); });
+    const a = memo("k", opts, mk(1));
+    const b = memo("k", { ...opts, fresh: true }, mk(2));
+    gate[2](); expect(await b).toBe(2);
+    gate[1](); expect(await a).toBe(1);
+    t = 50; expect(await memo("k", opts, mk(9))).toBe(2);
+  });
+
   it("never caches errors", async () => {
     let n = 0;
     await expect(memo("k", { ttlMs: 1000 }, async () => { n++; throw new Error("db down"); })).rejects.toThrow("db down");

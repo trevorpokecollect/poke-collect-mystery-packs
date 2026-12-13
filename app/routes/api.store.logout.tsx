@@ -13,5 +13,6 @@ export async function action({ request }: ActionFunctionArgs) {
   const cookie = await endSession(db, request);
   const res = json({ state: await storeState(db, null) });
   if (typeof cookie === "string") res.headers.append("Set-Cookie", cookie);
+  res.headers.set("Clear-Site-Data", '"cache"'); // Back/Forward copies of signed-in pages (Dec 13 2026)
   return res;
 }

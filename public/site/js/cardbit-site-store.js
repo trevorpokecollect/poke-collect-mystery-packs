@@ -332,6 +332,7 @@
         for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
+      keepSnap(body.state);
       return { ...body, state: shape(body.state) };
     } catch (error) {
       if (error.code !== 'CONNECTION') forget();
@@ -471,16 +472,76 @@
     max: SELL_MAX,
   });
 
+  /* Quick first draw (Trevor, Dec 13 2026: switching pages felt slow). Every full page load waited ~1 s for the whole
+     store state before drawing anything. The last state this tab saw is kept in sessionStorage (this tab only, max 10
+     minutes, cleared on sign-in/sign-out); the next page draws from it at once while the live state loads, then the
+     storefront redraws with the live one. Display only: every purchase, Sell Back and ship request is checked by the
+     server against the live database, exactly as before. Not used on pages with a query string (checkout returns,
+     Buy links) or on opening pages. Kill switch: SITE_FAST_NAV=off (<html data-fast-nav="off">). */
+  const SNAP_KEY = 'cbStoreSnap', SNAP_MAX_MS = 10 * 60 * 1000;
+  const SNAP_ROUTES = new Set(['', 'packs', 'chase', 'card', 'shop', 'ship-together', 'account', 'shipments', 'vault', 'binder', 'cardbits', 'help', 'collector-profiles']);
+  let snapBody = null, snapAt = 0, snapTimer = 0, firstRead = true, liveFirst = null;
+  const fastOff = () => document.documentElement.dataset.fastNav === 'off';
+  function dropSnap() { snapBody = null; clearTimeout(snapTimer); try { sessionStorage.removeItem(SNAP_KEY); } catch (e) { /* private mode */ } }
+  function keepSnap(body) {
+    if (fastOff() || !body || typeof body !== 'object' || !body.site) return;
+    if (!body.account) { dropSnap(); return; }
+    snapBody = body; snapAt = Date.now();
+    // Written when the browser is idle, not while the page is drawing.
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      const write = () => { try { if (snapBody) sessionStorage.setItem(SNAP_KEY, JSON.stringify({ t: snapAt, body: snapBody })); } catch (e) { try { sessionStorage.removeItem(SNAP_KEY); } catch (e2) { /* */ } } };
+      if (window.requestIdleCallback) requestIdleCallback(write, { timeout: 2000 }); else write();
+    }, 400);
+  }
+  function readSnap() {
+    if (fastOff() || location.search) return null;
+    if (!SNAP_ROUTES.has(location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase())) return null;
+    try {
+      if (!localStorage.getItem('cbMember')) return null;
+      const s = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
+      if (!s || !s.body || !s.body.account || !(Date.now() - s.t < SNAP_MAX_MS) || s.t > Date.now() + 60000) return null;
+      return s.body;
+    } catch (e) { return null; }
+  }
+  async function liveState() { const body = await call('state'); keepSnap(body); return body; }
+  async function readState() {
+    if (liveFirst) { const p = liveFirst; liveFirst = null; return shape(await p); }
+    if (firstRead) {
+      firstRead = false;
+      const snap = readSnap();
+      if (snap) {
+        const live = liveFirst = liveState();
+        // Once the live state is in, the storefront asks again (and gets this same reply, no second download) and redraws.
+        const redraw = () => {
+          const ctx = window.CardbitStoreContext;
+          if (!ctx || typeof ctx.refresh !== 'function') { liveFirst = null; return; }
+          if (ctx.busy && ctx.busy()) { setTimeout(redraw, 250); return; }
+          // Mid-opening or with a window open: swap in the live state without redrawing the page under the collector.
+          const d = ctx.dialog && ctx.dialog();
+          if ((root && root.querySelector('section.cbd, [data-cb-opening], .cb-opening')) || (d && d.open)) {
+            if (liveFirst === live) { liveFirst = null; live.then(b => ctx.setState(shape(b)), () => {}); }
+            return;
+          }
+          ctx.refresh();
+        };
+        live.then(redraw, redraw);
+        return shape(snap);
+      }
+    }
+    return shape(await liveState());
+  }
+
   window.CardbitStore = Object.freeze({
     mode: 'shopper-test', site: true,
     requestKey: () => crypto.randomUUID(),
-    state: async () => shape(await call('state')),
+    state: readState,
     action,
     login: () => {
       if (window.CardbitSiteAuth) window.CardbitSiteAuth.signIn();
       else location.assign(window.CardbitSite.signInURL());
       return new Promise(() => {});
     },
-    logout: async () => ({ state: shape((await call('logout', {})).state) }),
+    logout: async () => { dropSnap(); return { state: shape((await call('logout', {})).state) }; },
   });
 })();

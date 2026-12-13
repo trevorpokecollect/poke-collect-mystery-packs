@@ -225,8 +225,18 @@ const APP_EARLY = `<script>(function(){var d=document.documentElement,p=matchMed
 // Identical GETs to these endpoints that start while one is still loading now share that one response (each caller
 // gets its own copy). Any POST/PUT/DELETE clears the shared list, so a read after an action is always fresh.
 const FETCH_SHARE = `<script>(function(){var f=window.fetch;if(!f||f.__cbShared)return;var live={},re=/^\\/api\\/(store\\/state|rewards|giveaway|welcome|missions|notices|play|social|events)(\\?|$)/;function g(i,o){try{var m=(o&&o.method)||(i&&i.method)||"GET",u=typeof i==="string"?i:i&&i.url;if(String(m).toUpperCase()!=="GET"){live={};return f.apply(this,arguments)}if(!u||(o&&o.signal)||(i&&i.signal&&typeof i!=="string"))return f.apply(this,arguments);var a=new URL(u,location.href);if(a.origin!==location.origin||!re.test(a.pathname+a.search))return f.apply(this,arguments);var k=a.pathname+a.search,p=live[k];if(!p){p=live[k]=f.apply(this,arguments);var d=function(){if(live[k]===p)delete live[k]};p.then(d,d)}return p.then(function(r){return r.clone()})}catch(e){return f.apply(this,arguments)}}g.__cbShared=1;window.fetch=g})()</script>`;
+// Fast page switching (Trevor, Dec 13 2026). SITE_FAST_NAV=off turns all of it off without a code change: the in-app
+// links (cardbit-site-appnav.js), the saved store state (cardbit-site-store.js) and the link prefetching below.
+export const fastNavOn = (env: NodeJS.ProcessEnv = process.env) => String(env.SITE_FAST_NAV ?? "").trim().toLowerCase() !== "off";
+// - Back/Forward: pages may now come back from the browser's back-forward cache (htmlResponse). If the visitor signed in
+//   or out since, the restored page reloads instead of showing the old header.
+// - Chrome and Android: a page link is fetched ahead while the pointer rests on it or a finger presses it, so the
+//   page arrives sooner (HTML only: nothing runs until the visitor actually opens it). Safari ignores this.
+const FAST_NAV = `<script>addEventListener("pageshow",function(e){if(!e.persisted)return;var m=false;try{m=!!localStorage.getItem("cbMember")}catch(x){}if(m!==document.documentElement.classList.contains("cb-member"))location.reload()})</script>` +
+  `<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/checkout/*","/sign-in*","/sign-out*","/auth/*","/staff/*","/internal/*","/app/*"]}},{"not":{"selector_matches":"[download],[target=_blank],[rel~=nofollow]"}}]},"eagerness":"moderate"}]}</script>`;
+const FAST_NAV_OFF = `<script>document.documentElement.dataset.fastNav="off"</script>`;
 export const appNavTags = () =>
-  APP_EARLY + FETCH_SHARE +
+  APP_EARLY + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
@@ -558,10 +568,14 @@ export const SITE_SECURITY_HEADERS: Record<string, string> = {
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=(self)",
 };
 
+/** Site pages: "private, no-cache" instead of "no-store" (Dec 13 2026) so Back and Forward can restore the page instantly
+ *  from the browser's back-forward cache (Chrome refuses no-store pages there). Still never kept by Cloudflare or any
+ *  shared cache (private), and always re-checked with the server on a normal visit (no-cache). The page itself holds no
+ *  balances or vault data: those come from /api, which stays no-store. SITE_FAST_NAV=off restores no-store. */
 export function htmlResponse(html: string, status = 200): Response {
   return new Response(html, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SITE_SECURITY_HEADERS },
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": fastNavOn() ? "private, no-cache" : "no-store", ...SITE_SECURITY_HEADERS },
   });
 }
 

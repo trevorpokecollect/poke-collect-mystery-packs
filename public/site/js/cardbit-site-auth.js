@@ -205,7 +205,7 @@
   }
   function finishSignIn() {
     // The next page draws the member header from its first frame (no slide; see APP_EARLY in shell.server.ts).
-    try { localStorage.setItem('cbMember', '1'); } catch (e) { /* private mode */ }
+    try { localStorage.setItem('cbMember', '1'); sessionStorage.removeItem('cbStoreSnap'); } catch (e) { /* private mode */ }
     if (signInState.after) session.set(AFTER_KEY, signInState.after);
     const to = signInState.returnTo;
     busy = false;

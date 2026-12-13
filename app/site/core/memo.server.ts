@@ -11,7 +11,7 @@
 // - forget(prefix) drops entries after a write in this copy of the site (other copies catch up within the TTL).
 // - SITE_CACHE=off turns every cache off (each call loads fresh), a no-code rollback. Off under Vitest unless SITE_CACHE=on.
 
-type Entry = { at: number; value?: unknown; has: boolean; pending?: Promise<unknown>; gen: number };
+type Entry = { at: number; value?: unknown; has: boolean; pending?: Promise<unknown>; gen: number; seq: number; kept: number };
 
 const entries = new Map<string, Entry>();
 const MAX_KEYS = 500;
@@ -24,7 +24,9 @@ export function cacheOn(env: NodeJS.ProcessEnv = process.env) {
   return v !== "off";
 }
 
-export type MemoOptions = { ttlMs: number; maxStaleMs?: number; now?: () => number };
+/** fresh: this caller needs a value read after now (its own write just changed the data). It waits for a new load;
+ *  everyone else keeps getting the previous value meanwhile instead of all waiting on that load (Dec 13 2026). */
+export type MemoOptions = { ttlMs: number; maxStaleMs?: number; now?: () => number; fresh?: boolean };
 
 /** Cached `load()` under `key` for `ttlMs` (see rules above). Errors are never cached. */
 export function memo<T>(key: string, opts: MemoOptions, load: () => Promise<T>): Promise<T> {
@@ -35,33 +37,39 @@ export function memo<T>(key: string, opts: MemoOptions, load: () => Promise<T>):
   // Keys can come from request input (a pack id): never let them grow without bound.
   if (!e && entries.size >= MAX_KEYS) return load();
   if (!e) {
-    e = { at: 0, has: false, gen: generation };
+    e = { at: 0, has: false, gen: generation, seq: 0, kept: 0 };
     entries.set(key, e);
   }
   const age = now - e.at;
-  if (e.has && age < opts.ttlMs) return Promise.resolve(e.value as T);
-  const refresh = () => {
-    if (e!.pending) return e!.pending as Promise<T>;
+  if (!opts.fresh && e.has && age < opts.ttlMs) return Promise.resolve(e.value as T);
+  const start = () => {
+    const entry = e!;
     const gen = generation;
+    const seq = ++entry.seq;
     const p = load().then(
       (value) => {
         // A forget() while loading means this value may predate the write: hand it to the waiting callers, keep nothing.
-        if (gen === generation && entries.get(key) === e) {
-          e!.value = value;
-          e!.has = true;
-          e!.at = (opts.now ?? Date.now)();
+        // A newer load already kept: an older one finishing later never overwrites it.
+        if (gen === generation && entries.get(key) === entry && seq > entry.kept) {
+          entry.value = value;
+          entry.has = true;
+          entry.at = (opts.now ?? Date.now)();
+          entry.kept = seq;
         }
-        e!.pending = undefined;
+        if (entry.pending === p) entry.pending = undefined;
         return value;
       },
       (err) => {
-        e!.pending = undefined;
+        if (entry.pending === p) entry.pending = undefined;
         throw err;
       },
     );
-    e!.pending = p;
+    entry.pending = p;
     return p;
   };
+  // A load already running may have started before this caller's write: a fresh caller starts its own.
+  if (opts.fresh) return start();
+  const refresh = () => (e!.pending as Promise<T> | undefined) ?? start();
   if (e.has && age < maxStale) {
     refresh().catch(() => undefined);
     return Promise.resolve(e.value as T);
