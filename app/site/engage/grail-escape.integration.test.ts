@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { escapeCap, centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
+import { envOverride, escapeCap, centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
 import { emptyPool, poolStates, reshufflePack } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -101,5 +101,11 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     expect((await grailEscapeView(db, new Date(NIGHT.getTime() + 6 * 60_000), ON))?.state).toBe("found");
     await expect(endEscapeNow(db, new Date(NIGHT.getTime() + 7 * 60_000))).rejects.toThrow("No Grail Escape is running");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: a.id } })).status).toBe("FOR_SALE");
+  });
+  it("reads a one-night Railway override", () => {
+    const env = { SITE_GRAIL_ESCAPE_OVERRIDE: "2026-12-13 collector abc" } as NodeJS.ProcessEnv;
+    expect(envOverride(env, "2026-12-13")).toMatchObject({ packId: "collector", copyId: "abc" });
+    expect(envOverride(env, "2026-12-14")).toBeNull();
+    expect(envOverride({} as NodeJS.ProcessEnv, "2026-12-13")).toBeNull();
   });
 });

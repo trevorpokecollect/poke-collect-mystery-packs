@@ -369,6 +369,14 @@ export async function setEscapeOverride(db: Db, actor: string, b: { day?: unknow
 }
 
 // ---------- clock ----------
+/** Railway switch for one night, used when staff have no override saved: SITE_GRAIL_ESCAPE_OVERRIDE="YYYY-MM-DD packId [copyId]"
+ *  (Trevor, Dec 13 2026: Collector + Vaporeon ex instead of the Bit rotation). Ignored on any other day. */
+export function envOverride(env: Env, day: string): EscapeOverride | null {
+  const [d, packId, copyId] = String(env.SITE_GRAIL_ESCAPE_OVERRIDE ?? "").trim().split(/\s+/);
+  if (d !== day || !packId) return null;
+  return { packId, copyId: copyId || null, by: "env" };
+}
+
 /** One tick: start tonight's at the start hour (unless staff skipped it), then move a live one on. */
 export async function escapeTick(db: Db, now = new Date(), env: Env = process.env, fetcher: typeof fetch = fetch) {
   if (!grailEscapeOn(env)) return null;
@@ -376,7 +384,7 @@ export async function escapeTick(db: Db, now = new Date(), env: Env = process.en
   const startAt = centralAt(day, startHour(env));
   let started: EscapeState | null = null;
   if (now >= startAt && now.getTime() < startAt.getTime() + 30 * 60_000 && !(await readState(db, day))) {
-    const o = await readOverride(db, day);
+    const o = (await readOverride(db, day)) ?? envOverride(env, day);
     if (!o?.skip) {
       try {
         started = await startEscape(db, { now, packId: o?.packId ?? null, copyId: o?.copyId ?? null, minutes: Math.max(10, ESCAPE_MINUTES - Math.floor((now.getTime() - startAt.getTime()) / 60_000)) });
