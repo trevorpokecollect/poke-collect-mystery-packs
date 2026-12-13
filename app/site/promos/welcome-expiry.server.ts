@@ -23,11 +23,23 @@ import { onceAcrossCopies } from "../core/lease.server";
 import { DAY, ctWhen, keepsWelcomeCards, noticeKey, remindedAtFor, welcomeDeadline, welcomeExpiryDays, welcomeReminderLead } from "./welcome-buyback.server";
 export { MIN_NOTICE, WELCOME_EXPIRY_CUTOFF, ctWhen, keepsWelcomeCards, welcomeBuybackFor, welcomeDeadline, welcomeExpiryDays, welcomeReminderLead } from "./welcome-buyback.server";
 
+/**
+ * Early run (Trevor, Dec 13 2026: "buyback the cards that are set to be bought back today"). SITE_WELCOME_EXPIRY_PULL_IN
+ * = an ISO time: reminded claims whose sell back falls at or before it are sold back on the next pass instead of at
+ * their own time. Claims not yet reminded are never pulled in (their deadline is always 2+ days after the reminder).
+ */
+export function welcomePullIn(env: NodeJS.ProcessEnv = process.env) {
+  const v = env.SITE_WELCOME_EXPIRY_PULL_IN;
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
 /** One pass: remind at (deadline − lead), sell back at the deadline. Returns counts. */
 export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
   const { db } = deps;
   const env = deps.env ?? process.env;
   if (env.SITE_WELCOME_EXPIRY === "off") return { reminded: 0, sold: 0 };
+  const pullIn = welcomePullIn(env);
   const soonest = Math.min(...[welcomeExpiryDays(env, new Date(0)), welcomeExpiryDays(env, now)].map((d) => d - welcomeReminderLead(d)));
   // Welcome Packs (priceBits 0, not demo) old enough for a reminder.
   const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, reversedAt: null, createdAt: { lt: new Date(now.getTime() - soonest * DAY) } }, select: { id: true, customerId: true, createdAt: true } });
@@ -42,7 +54,7 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
     if (await keepsWelcomeCards(db, customer)) continue; // paid: the cards stay
     const remindedAt = await remindedAtFor(db, customer.id, o.id);
     const deadline = welcomeDeadline(o.createdAt, days, remindedAt, now);
-    if (remindedAt && now >= deadline) {
+    if (remindedAt && (now >= deadline || (pullIn && deadline <= pullIn))) {
       const done = await db.$transaction(async (tx) => {
         await lockKey(tx, `site-customer:${customer.id}`);
         if (await keepsWelcomeCards(tx, customer)) return []; // topped up a moment ago
@@ -106,5 +118,18 @@ export function startWelcomeExpiryClock(deps: () => EmailDeps) {
     }).catch(() => {});
   }, 60 * 60_000);
   timer.unref();
+  // Also run ~2 min after boot (Dec 13 2026: deploys every <60 min reset the interval, so the hourly pass never ran
+  // and due sell backs waited). The shared lease still keeps it to once an hour across copies and restarts.
+  setTimeout(() => {
+    const d = deps();
+    void onceAcrossCopies(d.db, "welcome-expiry", 60 * 60_000, () => runWelcomeExpiry(d).catch(() => console.error("Cardbit Welcome Pack expiry will retry."))).catch(() => {});
+  }, 120_000).unref();
+  if (welcomePullIn()) {
+    // Early run ~2 min after boot (once across copies), then the hourly pass as usual.
+    setTimeout(() => void onceAcrossCopies(deps().db, "welcome-expiry-early", 6 * 60 * 60_000, async () => {
+      const r = await runWelcomeExpiry(deps());
+      console.log(`[welcome-expiry] early run until ${process.env.SITE_WELCOME_EXPIRY_PULL_IN}: sold ${r.sold}, reminded ${r.reminded}`);
+    }).catch((e) => console.error("[welcome-expiry] early run failed", (e as Error).message)), 120_000).unref();
+  }
   setTimeout(() => void onceAcrossCopies(deps().db, "welcome-stats-boot", 10 * 60_000, () => logWelcomeStats(deps().db)).catch(() => {}), 90_000).unref();
 }
