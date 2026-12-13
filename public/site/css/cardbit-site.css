@@ -1063,6 +1063,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-feature-top .cb-chase-link{--cb-pull-art:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:center;text-align:center;gap:5px;height:auto;box-sizing:border-box;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan,#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{grid-row:auto;grid-column:1;align-self:start}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan{width:100%}
+/* The Mythic row highlight (pink outline + wash) is for list rows; here only the picture glows (Trevor, Dec 13: "weird pink box"). */
+#cardbit-store .cb-feature-top .cb-chase-link.cb-tier-glow{outline:0;background:none;border:0}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-copy{display:none}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{justify-items:center;max-width:none;width:100%;text-align:center;padding:0;border:0;background:none}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount{font-size:.8rem;white-space:nowrap}
