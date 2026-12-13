@@ -38,6 +38,8 @@ export async function lockPack(tx: Tx, packId: string) {
 async function packOrThrow(db: Db, packId: string) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack) throw new RestockError("Choose a pack.");
+  // Shared pools (Dec 13 2026): a pack that draws from another pack's pool has no pool of its own to restock.
+  if (pack.poolOf) throw new RestockError(`${pack.title} draws from another pack's pool. Restock that pack instead.`);
   return pack;
 }
 
@@ -749,7 +751,8 @@ export async function openingsPerHour(db: Db, now = new Date()) {
 
 export async function poolStates(db: Db) {
   await refreshDrawFactors(db);
-  const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
+  // Shared pools (Dec 13 2026): packs drawing from another pack's pool have no pool of their own to fill or balance.
+  const packs = await db.sitePack.findMany({ where: { poolOf: null }, orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { not: null }, ...notEscapeLocked() },
     select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
@@ -2105,7 +2108,7 @@ export async function publishAllStaged(db: PrismaClient, actor: string, note?: u
 /** Once a day (after price refreshes) re-rank each pool's tiers so cutoffs follow current prices. */
 async function dailyTiers(db: PrismaClient, now: Date) {
   const day = new Date(now.getTime() - 24 * 60 * 60_000);
-  const packs = await db.sitePack.findMany({ where: { OR: [{ tiersAt: null }, { tiersAt: { lte: day } }] }, select: { id: true } });
+  const packs = await db.sitePack.findMany({ where: { poolOf: null, OR: [{ tiersAt: null }, { tiersAt: { lte: day } }] }, select: { id: true } });
   let n = 0;
   for (const { id } of packs) {
     const has = await db.siteCopy.count({ where: { packId: id, status: "POOLED" } });
@@ -2193,7 +2196,7 @@ export async function poolVersion(db: Db, packId: string, version: number) {
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
 export async function stagedRestocks(db: PrismaClient) {
   await refreshDrawFactors(db);
-  const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
+  const packs = await db.sitePack.findMany({ where: { poolOf: null }, orderBy: { sortOrder: "asc" } }); // shared-pool packs have no pool of their own
   const [staged, pooled, history, waiting, drafts] = await Promise.all([
     db.siteRestock.findMany({ where: { status: "STAGED" } }),
     db.siteCopy.findMany({

@@ -260,7 +260,7 @@ export function combineNeeds(packs: GuidePack[], needs: PackNeeds[], drafts: { c
 /** The full guide for Card Broker's Pools tab. */
 export async function listingGuide(db: PrismaClient) {
   const [packs, pooled, drafts, build] = await Promise.all([
-    db.sitePack.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.sitePack.findMany({ where: { poolOf: null }, orderBy: { sortOrder: "asc" } }),
     db.siteCopy.findMany({
       where: { status: "POOLED", packId: { not: null } },
       select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },

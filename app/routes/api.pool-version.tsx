@@ -14,10 +14,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const u = new URL(request.url);
   const pack = (u.searchParams.get("pack") || "").slice(0, 100);
   if (!pack) return json({ error: "Choose a pack." }, 400);
+  // Shared pools (Dec 13 2026): a pack that draws from another pack's pool (Sealed Pack Mystery -> Booster Mystery
+  // Box) has no versions of its own; its openings were drawn from that pack's published versions.
+  const row = await db.sitePack.findUnique({ where: { id: pack }, select: { poolOf: true } });
+  const poolPack = row?.poolOf || pack;
   const v = u.searchParams.get("v");
-  if (v === null) return json({ packId: pack, restocks: (await restockHistory(db, [pack], 200)).get(pack) ?? [] });
+  if (v === null) return json({ packId: pack, ...(poolPack !== pack ? { poolOf: poolPack } : {}), restocks: (await restockHistory(db, [poolPack], 200)).get(poolPack) ?? [] });
   const n = Number(v);
   if (!Number.isInteger(n) || n < 1) return json({ error: "Unknown version." }, 400);
-  const out = await poolVersion(db, pack, n);
+  const out = await poolVersion(db, poolPack, n);
   return out ? json(out) : json({ error: "Unknown version." }, 404);
 }

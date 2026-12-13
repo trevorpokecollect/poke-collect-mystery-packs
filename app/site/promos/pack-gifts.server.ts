@@ -22,6 +22,7 @@
 //   they can open it), "email" (we email the link to the address typed), or "link" (the buyer texts/shares it).
 // - The link carries the buyer's invite code: a new friend who later tops up $20+ is a normal referral (the referral
 //   checks, holds and linked-account rules all still apply).
+import { drawWhere, poolIdOf } from "../core/shared-pool";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SitePackGift } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
@@ -233,7 +234,7 @@ export async function giftSwapChoices(db: PrismaClient, priceBits: number, now =
   const out: typeof packs = [];
   for (const p of packs) {
     if (packEnded(p, now)) continue;
-    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, language: true } });
+    const pool = await db.siteCopy.findMany({ where: drawWhere(p), select: { printingKey: true, language: true } });
     if (anyPack(pool, p)) out.push(p);
   }
   return out;
@@ -243,7 +244,7 @@ export async function giftSwapChoices(db: PrismaClient, priceBits: number, now =
 export async function giftedPackOpen(db: PrismaClient, packId: string, now = new Date()) {
   const p = await db.sitePack.findFirst({ where: { id: packId, active: true } });
   if (!p || packEnded(p, now)) return false;
-  const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, language: true } });
+  const pool = await db.siteCopy.findMany({ where: drawWhere(p), select: { printingKey: true, language: true } });
   return anyPack(pool, p);
 }
 
@@ -280,8 +281,9 @@ export async function openPackGift(db: PrismaClient, opener: Opener, token: unkn
       // The gifted pack is honored even if its price went up; another pack must fit in what the buyer paid.
       if (packId !== g.packId && pack.priceBits > g.priceBits) throw new PackGiftError("too_pricey", "Pick a Pack at or Under the Gift's Price.");
       const valueBits = Math.min(pack.priceBits, g.priceBits);
-      await lockKey(tx, `site-pack:${pack.id}`);
-      const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+      // Shared pools (Dec 13 2026): lock and draw from the pool's own pack.
+      await lockKey(tx, `site-pack:${poolIdOf(pack)}`);
+      const pool = await tx.siteCopy.findMany({ where: drawWhere(pack), orderBy: { id: "asc" } });
       if (!anyPack(pool, pack)) throw new PackGiftError(packId === g.packId ? "gift_pack_gone" : "sold_out", packId === g.packId ? "This Pack Just Sold Out. Pick Another Pack Below." : "That Pack Just Sold Out. Pick Another One.");
       const one = await openOnePack(tx, opener.id, { ...pack, priceBits: valueBits, title: `Gift Pack: ${pack.title}` }, pool, false, async () => {}, { gift: true });
       const returnedBits = g.priceBits - valueBits;

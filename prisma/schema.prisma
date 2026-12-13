@@ -1659,6 +1659,10 @@ model SitePack {
   // Language cap (Trevor, Dec 9 2026, Booster Mystery Box): at most this many Japanese items per pack (draw rule 3).
   // null = no cap. Needs enough non-Japanese items: each pack takes cardsPerPack − maxJapanese of them.
   maxJapanese  Int?
+  // Shared pool (Trevor, Dec 13 2026, single sealed pack): this pack holds no pool of its own and draws from that
+  // pack's pool instead (e.g. one sealed pack from the Booster Mystery Box pool). Its `languages` then narrows which
+  // of those copies it may draw. Restocks, tiers and Verified Shuffle versions all belong to the pool's own pack.
+  poolOf       String?
   autoDrafts   Boolean   @default(false) // hourly auto-restock may also pool listed Draft cards (needs a Target EV, or Fill Rules for prize pools)
   // Prize pools (Trevor, Nov 26): "pack" is sold as a pack; "spin" is one Daily Spin's card prizes (id spin-<tier>);
   // "sparks" is the Spark Shop. Prize pools are never sold for Cardbits and have no EV.

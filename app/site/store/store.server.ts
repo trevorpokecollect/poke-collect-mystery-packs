@@ -22,6 +22,7 @@ import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinc
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
+import { drawable, drawWhere, poolIdOf } from "../core/shared-pool";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -179,16 +180,20 @@ async function loadShopCatalog(db: PrismaClient) {
     db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: { createdAt: "asc" } }),
   ]);
   const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
-  const restocks = await restockHistory(db, packs.map((p) => p.id));
+  const restocks = await restockHistory(db, [...new Set(packs.map(poolIdOf))]);
+  // Shared pools (Dec 13 2026): a pack drawing from another pack's pool uses that pack's tier cutoffs.
+  const byId = new Map(packs.map((p) => [p.id, p]));
+  const rulesPack = (p: (typeof packs)[number]) => (p.poolOf && byId.get(p.poolOf)) || p;
   // Slab 360° videos for pooled slabs, so the Demo Opening spins the same video a real opening does (Dec 8 2026).
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
     // Same order as the draw (copy id ascending), so odds and draw count the same packs.
-    const pool = pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    // Shared pools (Dec 13 2026): the copies this pack can draw (its own pool, or its share of another pack's).
+    const pool = drawable(p, pooled).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const n = pool.length;
-    const rules = tierRules(p.tierRules);
+    const rules = tierRules(rulesPack(p).tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
     const remaining = packsLeft(pool, p);
     const odds = remaining
@@ -226,7 +231,9 @@ async function loadShopCatalog(db: PrismaClient) {
       tierPerCard: odds ? Object.fromEntries(odds.perCard) : {},
       hitChance: odds ? odds.hit : 0,
       // Verified restocks: published pool versions, newest first (version 1 = starting pool).
-      restocks: restocks.get(p.id) ?? [],
+      restocks: restocks.get(poolIdOf(p)) ?? [],
+      // Shared pool (Dec 13 2026): the pack whose pool this one draws from (null = its own pool).
+      poolOf: p.poolOf ?? null,
       // F11 Limited edition: badge + countdown until this date (null once it passes).
       limited: p.limitedUntil && p.limitedUntil > new Date() ? { label: p.limitedLabel || "Limited", until: p.limitedUntil.toISOString() } : null,
       // sameCard: short id shared by copies of one printing (the demo opening uses it to avoid repeats too).
@@ -511,7 +518,7 @@ export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCo
  *  20 Booster packs = 100 cards, which is also the Sell All cap on the combined summary. */
 export const MAX_PACKS_PER_ORDER = 20;
 
-type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null };
+type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null; poolOf?: string | null };
 
 /** One paid pack: opening row, ledger debit, fair draw, copies to the vault with frozen tiers, XP and Sparks.
  *  Runs inside the caller's transaction (which holds the customer and pack locks). */
@@ -533,7 +540,9 @@ export async function openOnePack(
   const prices = await pricesFor(tx, pool.map(pk));
   const value = (c: SiteCopy) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
   // The published pool version this draw comes from (records the starting pool on first use).
-  const poolVersion = await currentPoolVersion(tx, pack.id);
+  // Shared pools (Dec 13 2026): the version, tier cutoffs and claim all belong to the pool's own pack.
+  const poolId = poolIdOf(pack);
+  const poolVersion = await currentPoolVersion(tx, poolId);
   let picks: SiteCopy[];
   try {
     picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null);
@@ -543,11 +552,11 @@ export async function openOnePack(
   }
   const drawn = picks.sort((x, y) => value(x) - value(y));
   // Freeze each pull's tier now: auto tiers re-rank at restocks and daily, a pull's tier never changes.
-  const rulesNow = tierRules((await tx.sitePack.findUnique({ where: { id: pack.id }, select: { tierRules: true } }))?.tierRules);
+  const rulesNow = tierRules((await tx.sitePack.findUnique({ where: { id: poolId }, select: { tierRules: true } }))?.tierRules);
   const tierOf = (c: SiteCopy) => tierFor(c.retailBits ?? prices.get(pk(c))?.retailBits ?? prices.get(pk(c))?.buybackBits ?? null, rulesNow);
   for (const [i, c] of drawn.entries()) {
     const n = await tx.siteCopy.updateMany({
-      where: { id: c.id, status: "POOLED", packId: pack.id },
+      where: { id: c.id, status: "POOLED", packId: poolId },
       data: { status: "VAULTED", ownerId: customerId, packId: null, restockId: null, openingId: opening.id, position: i + 1, orderId: opening.id, pulledTier: tierOf(c) },
     });
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
@@ -621,8 +630,9 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
         if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", pack.priceBits));
-        await lockKey(tx, `site-pack:${pack.id}`);
-        const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+        // Shared pools: lock the pool's own pack, so a box and a single can't claim the same copy at once.
+        await lockKey(tx, `site-pack:${poolIdOf(pack)}`);
+        const pool = await tx.siteCopy.findMany({ where: drawWhere(pack), orderBy: { id: "asc" } });
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
         const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
@@ -640,8 +650,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const total = pack.priceBits * qty!;
         if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
-        await lockKey(tx, `site-pack:${pack.id}`);
-        let pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+        await lockKey(tx, `site-pack:${poolIdOf(pack)}`);
+        let pool = await tx.siteCopy.findMany({ where: drawWhere(pack), orderBy: { id: "asc" } });
         const left = packsLeft(pool, pack);
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
@@ -873,10 +883,10 @@ export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Da
  */
 export async function demoPackPulls(db: PrismaClient, packId: string, count = 12) {
   const take = Math.min(Math.max(Math.floor(count) || 12, 1), 12);
-  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, tierRules: true } });
+  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, tierRules: true, poolOf: true, languages: true } });
   if (!pack) return [];
-  const rules = tierRules(pack.tierRules);
-  let copies = await db.siteCopy.findMany({ where: { packId, status: "POOLED", image: { not: null } }, take: 80 });
+  const rules = tierRules(pack.poolOf ? (await db.sitePack.findUnique({ where: { id: pack.poolOf }, select: { tierRules: true } }))?.tierRules : pack.tierRules);
+  let copies = await db.siteCopy.findMany({ where: { ...drawWhere(pack), image: { not: null } }, take: 80 });
   if (!copies.length) copies = await db.siteCopy.findMany({ where: { image: { not: null }, kind: "card" }, orderBy: { updatedAt: "desc" }, take: 80 });
   if (!copies.length) return [];
   const prices = await pricesFor(db, copies.map(pk));

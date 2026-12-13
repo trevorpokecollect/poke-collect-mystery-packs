@@ -2,6 +2,7 @@
 // load a test account with Cardbits, sealed packs and vault cards from real Card Broker intake,
 // all marked demo so one Wipe Demo removes it before launch. Customers never see the flag.
 // Demo packs and vault cards only ever use copies marked demo, so real stock is never given away.
+import { drawWhere, poolIdOf } from "./shared-pool";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { normalizeEmail, upsertCustomer } from "./auth.server";
@@ -69,8 +70,10 @@ export async function giveDemoPacks(db: PrismaClient, actor: string, email: stri
     async (tx) => {
       const pack = await tx.sitePack.findUnique({ where: { id: packId || "" } });
       if (!pack || pack.kind !== "pack") throw new DemoError("Choose a pack.");
-      await lockKey(tx, `site-pack:${pack.id}`);
-      const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", demo: true, ownerId: null }, orderBy: { id: "asc" } });
+      // Shared pools (Dec 13 2026): a pack drawing from another pack's pool locks and draws from that pool.
+      const poolId = poolIdOf(pack);
+      await lockKey(tx, `site-pack:${poolId}`);
+      const pool = await tx.siteCopy.findMany({ where: { ...drawWhere(pack), demo: true, ownerId: null }, orderBy: { id: "asc" } });
       if (pool.length < pack.cardsPerPack * n)
         throw new DemoError(`${pack.title} has ${pool.length} demo card${pool.length === 1 ? "" : "s"} in its pool; ${pack.cardsPerPack * n} needed.`);
       const keys = [...new Set(pool.map((c) => priceKey(c.printingKey, c.condition)))];
@@ -87,7 +90,7 @@ export async function giveDemoPacks(db: PrismaClient, actor: string, email: stri
         drawn.sort((x, y) => value(x) - value(y));
         for (const [i, c] of drawn.entries()) {
           const moved = await tx.siteCopy.updateMany({
-            where: { id: c.id, status: "POOLED", packId: pack.id },
+            where: { id: c.id, status: "POOLED", packId: poolId },
             data: { status: "VAULTED", ownerId: customer.id, packId: null, restockId: null, openingId: opening.id, position: i + 1, orderId: opening.id },
           });
           if (moved.count !== 1) throw new DemoError("The pool changed. Try again.");

@@ -1009,6 +1009,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-niche .cb-shelf-wrapper:has(img[src*="booster-box."], img[src*="booster-box-side."], img[data-cb-box-orig]){height:92%;width:auto!important;max-width:100%;aspect-ratio:842/940}
 #cardbit-store .cb-niche .cb-shelf-wrapper img:is([src*="booster-box."],[src*="booster-box-side."],[data-cb-box-orig]){object-fit:cover;object-position:50% 46.5%}
 #cardbit-store .cb-pack-portrait:is([src*="booster-box."],[src*="booster-box-side."],[data-cb-box-orig]){height:100%;width:auto;max-width:100%;aspect-ratio:842/940;object-fit:cover;object-position:50% 46.5%}
+/* SITE: Sealed Pack Mystery (Dec 13 2026): its picture is the box's fan of real packs, so show the fan window, not the empty tall wrapper. */
+#cardbit-store .cb-niche .cb-shelf-wrapper:has(img[src*="pack-sealed-pack."]){height:92%;width:auto!important;max-width:100%;aspect-ratio:842/620}
+#cardbit-store .cb-niche .cb-shelf-wrapper img[src*="pack-sealed-pack."]{object-fit:cover;object-position:50% 49%}
+#cardbit-store .cb-pack-portrait[src*="pack-sealed-pack."]{height:100%;width:auto;max-width:100%;aspect-ratio:842/620;object-fit:cover;object-position:50% 49%}
 /* Sealed product page (Dec 8 2026): the pack itself, still and large; no card frame, tilt or Show Back */
 #cardbit-store .cb-sealed-view{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
 #cardbit-store .cb-sealed-stage{position:relative;width:100%;aspect-ratio:4/5;max-height:min(70vh,660px);display:grid;place-items:center;border-radius:18px;background:radial-gradient(ellipse 60% 55% at 50% 46%,rgba(69,227,236,.16),transparent 70%)}

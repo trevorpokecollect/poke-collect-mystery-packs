@@ -33,7 +33,7 @@ export const replayPath = (token: string) => `/r/${token}`;
 /** Pack colors from the live storefront (cardbit-storefront.js editions[].hue). */
 export const PACK_HUE: Record<string, string> = {
   cobalt: "#42d8ef", prism: "#60baff", gold: "#e6b650", ember: "#f07477", amethyst: "#c5e368", chase: "#ff4d6a",
-  grail: "#b58cff", collector: "#3ee0a5", bit: "#ffb65c", "holiday-box": "#ff5a5f", slab: "#8fd8ff", "booster-box": "#45e3ec",
+  grail: "#b58cff", collector: "#3ee0a5", bit: "#ffb65c", "holiday-box": "#ff5a5f", slab: "#8fd8ff", "booster-box": "#45e3ec", "sealed-pack": "#45e3ec",
 };
 
 /** What a replay keeps of each card: what the opening player and the results show, nothing owner-specific. */

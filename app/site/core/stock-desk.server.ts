@@ -451,7 +451,7 @@ export function packRoom(
 /** Fills `room` and `packs` on `out` for the cards that came with a condition and value (see stockCounts). */
 async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, StockCount>, now: Date) {
   // Pools that take restocks now: packs on sale (not past a limited end), Daily Spin pools and the Spark Shop.
-  const packs = (await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } })).filter((p) =>
+  const packs = (await db.sitePack.findMany({ where: { poolOf: null }, orderBy: { sortOrder: "asc" } })).filter((p) =>
     p.kind === "pack" ? p.active && !(p.limitedEnds && p.limitedUntil && p.limitedUntil <= now) : p.kind === "spin" || p.kind === "sparks",
   );
   if (!packs.length) return;
@@ -706,7 +706,8 @@ export async function listSealedProducts(db: PrismaClient, query: { q?: string }
     else r.draftIds.push(c.id);
   }
   const prices = new Map((await db.sitePrice.findMany({ where: { printingKey: { in: [...rows.keys()] } } })).map((p) => [p.printingKey, p]));
-  const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, title: true, itemKinds: true, active: true, staffTest: true } });
+  // Shared-pool packs (Dec 13 2026) can't take stock themselves; staff add sealed to the pool's own pack.
+  const packs = await db.sitePack.findMany({ where: { poolOf: null }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true, itemKinds: true, active: true, staffTest: true } });
   return {
     packs: packs.filter((p) => Array.isArray(p.itemKinds) && (p.itemKinds as string[]).some((k) => k === "sealed" || k === "booster")).map((p) => ({ id: p.id, title: p.title, active: p.active, staffTest: p.staffTest })),
     products: [...rows.values()]

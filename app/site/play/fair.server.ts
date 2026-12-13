@@ -356,15 +356,17 @@ export async function fairView(db: Db, customerId: string, take = 50, packId?: s
  * record. No customer data, no card values. null when the pack doesn't exist or isn't a sold pack.
  */
 export async function packProof(db: Db, packId: string) {
-  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, title: true, cardsPerPack: true, kind: true } });
+  const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, title: true, cardsPerPack: true, kind: true, poolOf: true } });
   if (!pack || pack.kind !== "pack") return null;
+  // Shared pools (Dec 13 2026): versions belong to the pool's own pack.
+  const poolPack = pack.poolOf || packId;
   const [latest, versions, openings] = await Promise.all([
     db.siteRestock.findFirst({
-      where: { packId, status: "LIVE" },
+      where: { packId: poolPack, status: "LIVE" },
       orderBy: { version: "desc" },
       select: { version: true, liveAt: true, poolHash: true, poolSize: true },
     }),
-    db.siteRestock.count({ where: { packId, status: "LIVE" } }),
+    db.siteRestock.count({ where: { packId: poolPack, status: "LIVE" } }),
     db.siteOpeningFair.count({ where: { opening: { packId } } }),
   ]);
   return {

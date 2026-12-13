@@ -362,7 +362,7 @@ function portfolioLateTag(): string {
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
-export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box"] as const;
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "sealed-pack"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
@@ -373,7 +373,7 @@ export const fontHints = () =>
   `<link rel="preload" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" as="font" type="font/woff2" crossorigin>`;
 function speedHints(indexPath?: string): string {
   const tags = [fontHints()];
-  const pack = /^\/packs\/([a-z]+)$/.exec(indexPath || "")?.[1];
+  const pack = /^\/packs\/([a-z-]+)$/.exec(indexPath || "")?.[1];
   if (pack && (PACK_THUMB_IDS as readonly string[]).includes(pack) && files[`cardbit-latch-pack-${pack}.webp`]) {
     const thumb = fastUrl(`pack-${pack}.webp`);
     tags.push(`<link rel="preload" as="image" href="${thumb}" imagesrcset="${thumb} 480w, ${assetUrl(`cardbit-latch-pack-${pack}.webp`)} 842w" imagesizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">`);

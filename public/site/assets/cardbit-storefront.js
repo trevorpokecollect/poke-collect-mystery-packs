@@ -19,7 +19,9 @@
     /* SITE: Slab Pack (Trevor, Dec 8 2026): one graded slab per pack; the reveal spins the slab in 3D. */
     slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' },
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
-    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Real Sealed Booster Packs.' }
+    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Real Sealed Booster Packs.' },
+    /* SITE: Sealed Pack Mystery (Trevor, Dec 13 2026): one sealed booster pack drawn from the Booster Mystery Box pool. */
+    'sealed-pack': { name: 'Sealed Pack Mystery', slug: 'sealed-pack', hue: '#45e3ec', line: 'One Sealed Booster Pack', detail: 'One Real Sealed Booster Pack, Drawn From the Booster Mystery Box Pool.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -72,7 +74,8 @@
     bit:['pokemon','modern','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
     slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
-    'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese']
+    'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese'],
+    'sealed-pack':['pokemon','booster-packs','modern','vintage','english','japanese']
   };
   // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
@@ -1923,7 +1926,7 @@
     const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
+    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : /* SITE: Sealed Pack Mystery */ pack.boosterOnly ? 'booster pack' : slabOnly ? 'slab' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');

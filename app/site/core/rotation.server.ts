@@ -440,7 +440,7 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
 // ---------- Database ----------
 
 async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Date) {
-  const packs = await db.sitePack.findMany({ where: { kind: "pack" }, orderBy: { sortOrder: "asc" } });
+  const packs = await db.sitePack.findMany({ where: { kind: "pack", poolOf: null }, orderBy: { sortOrder: "asc" } });
   // A pack with cards staged by staff is mid-restock: leave it alone.
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: packs.map((p) => p.id) } }, select: { id: true, packId: true } });
   const busy = new Set<string>();
