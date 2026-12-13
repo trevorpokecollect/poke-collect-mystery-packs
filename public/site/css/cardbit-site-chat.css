@@ -155,7 +155,8 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-pull-pic{flex:none;align-self:flex-start;display:block;padding:0;margin:0;border:0;background:none;border-radius:6px;cursor:zoom-in;transform:rotate(3deg);transition:transform .15s}
 .cb-chat-pull-pic:hover{transform:rotate(0) scale(1.04)}
 .cb-chat-pull-pic:focus-visible{outline:2px solid var(--ch-cyan);outline-offset:3px}
-.cb-chat-pull-pic img{display:block;width:72px;height:100px;object-fit:cover;border-radius:5px;box-shadow:0 6px 14px #000a}
+/* Fit, never crop: sealed packs are taller than cards (Trevor Dec 13 2026: Fusion Strike pack cut off). */
+.cb-chat-pull-pic img{display:block;width:auto;height:auto;max-width:72px;max-height:100px;object-fit:contain;border-radius:5px;box-shadow:0 6px 14px #000a}
 
 .cb-chat-empty{align-self:center;margin:auto 0;color:var(--ch-faint)}
 .cb-chat-jump{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:0;background:var(--ch-cyan);color:#062022;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px #000a}

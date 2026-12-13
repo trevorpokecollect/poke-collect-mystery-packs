@@ -161,7 +161,7 @@
     // Dec 13 2026 (Beledge in chat, Trevor OK): bigger picture; tapping it opens the full-size card (zoomPull).
     const img = p.image ? '<button type="button" class="cb-chat-pull-pic" data-chat-zoom="' + esc(p.id) + '" aria-label="See ' + esc(p.name) + ' Full Size"><img src="' + esc(p.image) + '" alt="" width="72" height="100" loading="lazy"></button>' : '';
     return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + (String(p.tier) === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(p.tier) + ' Pull!</p>' +
-      '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + '</p>' +
+      '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · ' + (/^sealed$/i.test(p.number) ? 'Sealed' : '#' + esc(p.number)) : '') + '</p>' +
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
   }
@@ -182,7 +182,7 @@
       '<div class="cb-chat-zoom-card" data-card-image><img src="' + esc(p.image) + '" alt="' + esc(p.name) + '" width="367" height="512"></div>' +
       '<p class="cb-chat-zoom-k">' + (tier === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(tier) + ' Pull!</p>' +
       '<h3 class="cb-chat-zoom-n">' + esc(p.name) + '</h3>' +
-      '<p class="cb-chat-zoom-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + (p.condition ? ' · ' + esc(p.condition) : '') + '</p>' +
+      '<p class="cb-chat-zoom-s">' + esc(p.set || '') + (p.number ? ' · ' + (/^sealed$/i.test(p.number) ? 'Sealed' : '#' + esc(p.number)) : '') + (p.condition ? ' · ' + esc(p.condition) : '') + '</p>' +
       '<p class="cb-chat-zoom-t">' + 'A Collector Just Pulled This' + ' · ' + esc(time(p.at)) + '</p>' +
       // Trade-interest button (cardbit-site-pull-card.js, trade thread): only when that script is on the page.
       '<div class="cb-chat-zoom-acts">' + (canAsk ? '<button type="button" class="cb-chat-zoom-go" data-zoom-ask>' + esc(askLabel) + '</button>' : '') +
