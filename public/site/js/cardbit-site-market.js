@@ -8,6 +8,10 @@
  * sold here. Trading itself stays in the trade builder on Friends & Trades (/friends?tab=trades&with=…&get=…), which
  * the server checks (friends, or both collectors paid; trade hold; atomic swap).
  * Search, filters and sort run here on the list. The search and tab sit in the address so a search can be shared.
+ *
+ * Looking For tab (Dec 13 2026): collectors' "Looking For" posts (trade-posts.server.ts), with a composer that searches
+ * every card in the catalog (GET /api/catalog?q=) or picks from the Want List (GET /api/catalog?wants=1). Picking a
+ * card saves it to the Want List (POST /api/catalog want-add); posting is POST /api/binders {action:"post-create"}.
  */
 (() => {
   'use strict';
@@ -26,7 +30,7 @@
 
   const url = new URL(location.href);
   const S = {
-    tab: url.searchParams.get('tab') === 'collectors' ? 'collectors' : 'cards',
+    tab: ['collectors', 'wanted'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'cards',
     q: (url.searchParams.get('q') || '').slice(0, 60),
     tiers: new Set(), langs: new Set(), conds: new Set(), set: '',
     wanted: url.searchParams.get('wanted') === '1', tradable: false,
@@ -39,6 +43,8 @@
       const r = await fetch('/api/binders?market=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
       if (!r.ok) throw new Error();
       D = await r.json();
+      D.posts = D.posts || [];
+      D.posts.forEach(p => { p.hay = (p.author.name + ' ' + (p.note || '') + ' ' + p.cards.map(c => c.name + ' ' + c.set + ' ' + (c.number || '')).join(' ')).toLowerCase(); });
       D.cards.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '') + ' ' + (D.collectors[c.by]?.name || '')).toLowerCase(); });
       err = '';
     } catch (e) { err = 'We Couldn’t Load the Trade Market. Check Your Connection and Try Again.'; }
@@ -84,7 +90,8 @@
       '<li><b>Put Cards Up for Trade.</b> In <a href="/vault">My Vault</a>, tap <b>+ Binder</b> on a card, then turn on <b>Open To Trades</b> for that binder. Its cards show here.</li>' +
       '<li><b>Find a Card.</b> Search below, or tick <b>My Want List</b> to see only cards you saved on <a href="/chase">Chase</a>.</li>' +
       '<li><b>Offer a Trade.</b> Tap a card, then <b>Trade for This Card</b> and pick cards from your vault to offer. Cards for cards only: no Cardbits change hands.</li>' +
-      '<li><b>They Accept.</b> The cards swap vaults at once. You can trade with friends, and with any collector once you’ve both made a Cardbits purchase.</li></ol></details>';
+      '<li><b>Post What You’re Hunting.</b> On <b>Looking For</b>, post up to 6 cards you want, from any set. Collectors who have one can offer it to you.</li>' +
+      '<li><b>They Accept.</b> The cards swap vaults at once. Either side can counter an offer or send a message about it. You can trade with friends, and with any collector once you’ve both made a Cardbits purchase.</li></ol></details>';
     const acts = '<div class="cbmk-acts">' +
       (D.signedIn
         ? '<a class="cbmk-act is-main" href="/friends?tab=binders"><b>My Binders' + (mine ? '<span class="cbmk-n" aria-hidden="true">' + fmt(mine) + '</span>' : '') + '</b><small>' + (mine ? fmt(mine) + ' Card' + (mine === 1 ? '' : 's') + ' Up for Trade' : 'Put Your Cards Up for Trade') + '</small></a>' +
@@ -167,8 +174,9 @@
     root.innerHTML = head + intro() +
       '<div class="cbmk-tabs" role="tablist" aria-label="Trade Market">' +
       '<button type="button" role="tab" data-mk-tab="cards" aria-selected="' + (S.tab === 'cards') + '">Cards <small>' + fmt(nCards) + '</small></button>' +
+      '<button type="button" role="tab" data-mk-tab="wanted" aria-selected="' + (S.tab === 'wanted') + '">Looking For <small>' + fmt(D.posts.length) + '</small></button>' +
       '<button type="button" role="tab" data-mk-tab="collectors" aria-selected="' + (S.tab === 'collectors') + '">Collectors <small>' + fmt(nPeople) + '</small></button></div>' +
-      (nCards ? controls() : '') + '<div class="cbmk-body" data-mk-body>' + (S.tab === 'cards' ? cardsView() : collectorsView()) + '</div>' +
+      (S.tab === 'wanted' ? wantedTools() : nCards ? controls() : '') + '<div class="cbmk-body" data-mk-body>' + body() + '</div>' +
       '<p class="cbmk-flash" role="status" aria-live="polite">' + esc(note) + '</p>';
     note = '';
     if (focus) { const el = root.querySelector(focus); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch (e) { /* */ } } }
@@ -177,12 +185,93 @@
   function drawBody() {
     const b = root.querySelector('[data-mk-body]');
     if (!b) return draw();
-    b.innerHTML = S.tab === 'cards' ? cardsView() : collectorsView();
+    b.innerHTML = body();
+  }
+  const body = () => (S.tab === 'cards' ? cardsView() : S.tab === 'wanted' ? wantedView() : collectorsView());
+
+  // ---------- Looking For posts (Dec 13 2026) ----------
+  const C = { open: false, q: '', results: null, busy: false, picked: new Map(), note: '', wants: null, err: '' };
+  const cardName = c => c.name + ' · ' + c.set + (c.number ? ' #' + c.number : '');
+  function wantedTools() {
+    return '<div class="cbmk-tools"><label class="cbmk-search"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+      '<input type="search" data-mk-q value="' + esc(S.q) + '" placeholder="Search Posts, Cards or Collectors" aria-label="Search Looking For posts" autocomplete="off" enterkeyhint="search"></label></div>' +
+      '<div class="cbmk-compose" data-mk-comp>' + composer() + '</div>';
+  }
+  function miniCard(c, attrs, extra) {
+    return '<span class="cbmk-mini"' + (attrs || '') + '>' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbmk-noimg" aria-hidden="true"></span>') +
+      '<span><b>' + esc(c.name) + '</b><small>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + (c.finish && !/^normal$/i.test(c.finish) ? ' · ' + esc(c.finish) : '') + (lang(c.language) !== 'English' ? ' · ' + esc(lang(c.language)) : '') + '</small>' + (extra || '') + '</span></span>';
+  }
+  function composer() {
+    if (!D.signedIn) return '<div class="cbmk-post-cta"><p><b>Hunting for a card?</b> Sign in to post what you’re looking for.</p><a class="cb-secondary" href="/account">Sign In</a></div>';
+    if (!D.username) return '<div class="cbmk-post-cta"><p><b>Hunting for a card?</b> Pick a username to post what you’re looking for.</p><a class="cb-secondary" href="/friends">Pick a Username</a></div>';
+    if (!C.open) return '<div class="cbmk-post-cta"><p><b>Hunting for a card?</b> Post up to 6 cards from any set. Collectors who have one can offer a trade.</p><button type="button" class="cb-primary" data-mk="compose">Post What You’re Looking For</button></div>';
+    const picked = [...C.picked.values()];
+    const pickedIds = new Set(C.picked.keys());
+    const res = C.busy ? '<p class="cbmk-muted">Searching…</p>' : C.results == null ? '' : !C.results.length ? '<p class="cbmk-muted">No cards found. Try the card name and set, like “Umbreon Evolving Skies”.</p>'
+      : '<ul class="cbmk-picks">' + C.results.map((c, i) => '<li><button type="button" data-mk-pickres="' + i + '" aria-pressed="' + pickedIds.has(c.key) + '"' + (!pickedIds.has(c.key) && C.picked.size >= 6 ? ' disabled' : '') + '>' + miniCard(c, '', pickedIds.has(c.key) ? '<em>Added</em>' : '') + '</button></li>').join('') + '</ul>';
+    const wants = (C.wants || []).filter(c => !pickedIds.has(c.key));
+    return '<form class="cbmk-comp" data-mk-postform><h2>What Are You Looking For?</h2>' +
+      '<label class="cbmk-search is-comp"><span class="cb-sr">Search every card</span><input type="search" data-mk-cq value="' + esc(C.q) + '" placeholder="Search Every Card: Name, Set or Number" autocomplete="off" enterkeyhint="search"></label>' +
+      '<p class="cbmk-muted">Every English and Japanese set, not only cards on Cardbit. Cards you pick also go on your Want List.</p>' +
+      '<div data-mk-res>' + res + '</div>' +
+      (wants.length ? '<details class="cbmk-wl"' + (C.q ? '' : ' open') + '><summary>From Your Want List</summary><ul class="cbmk-picks">' + wants.slice(0, 60).map(c => '<li><button type="button" data-mk-pickwant="' + esc(c.key) + '"' + (C.picked.size >= 6 ? ' disabled' : '') + '>' + miniCard(c) + '</button></li>').join('') + '</ul></details>' : '') +
+      '<h3>Your Post <small>' + picked.length + ' / 6 Cards</small></h3>' +
+      (picked.length ? '<ul class="cbmk-picked">' + picked.map(c => '<li>' + miniCard(c) + '<button type="button" class="cbmk-rm" data-mk-unpick="' + esc(c.key) + '" aria-label="Remove ' + esc(c.name) + '">×</button></li>').join('') + '</ul>' : '<p class="cbmk-muted">Pick at least one card.</p>') +
+      '<label class="cbmk-note"><span>Note <small>Optional · 140 Characters</small></span><input data-mk-note maxlength="140" value="' + esc(C.note) + '" placeholder="Like: Finishing my Eeveelution binder"></label>' +
+      (C.err ? '<p class="cbmk-err" role="alert">' + esc(C.err) + '</p>' : '') +
+      '<div class="cbmk-comp-acts"><button type="submit" class="cb-primary"' + (picked.length ? '' : ' disabled') + '>Post</button><button type="button" class="cb-secondary" data-mk="compose-close">Cancel</button></div>' +
+      '<p class="cbmk-muted">Cards for cards only. Posts close after 14 days. Never share contact details.</p></form>';
+  }
+  function drawComp() {
+    const box = root.querySelector('[data-mk-comp]');
+    if (!box) return;
+    const a = document.activeElement, sel = a && box.contains(a) ? (a.matches('[data-mk-cq]') ? '[data-mk-cq]' : a.matches('[data-mk-note]') ? '[data-mk-note]' : null) : null;
+    const caret = sel ? a.selectionStart : 0;
+    box.innerHTML = composer();
+    if (sel) { const el = box.querySelector(sel); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch (e) { /* */ } } }
+  }
+  async function getJson(path, body) {
+    const r = await fetch(path, body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Something Went Wrong. Try Again.');
+    return d;
+  }
+  let cq = null, cqSeq = 0;
+  async function searchAll(q) {
+    const seq = ++cqSeq;
+    if (q.trim().length < 2) { C.results = null; C.busy = false; return drawComp(); }
+    C.busy = true; drawComp();
+    try { const d = await getJson('/api/catalog?q=' + encodeURIComponent(q)); if (seq === cqSeq) { C.results = d.cards; C.err = ''; } }
+    catch (e) { if (seq === cqSeq) { C.results = []; C.err = e.message; } }
+    if (seq === cqSeq) { C.busy = false; drawComp(); }
+  }
+  function postAction(p) {
+    if (p.mine) return '<button type="button" class="cb-secondary" data-mk-close-post="' + esc(p.id) + '">Close Post</button>';
+    if (!D.signedIn) return '<a class="cb-secondary" href="/account">Sign In to Offer a Trade</a>';
+    if (!D.username) return '<a class="cb-secondary" href="/friends">Pick a Username to Trade</a>';
+    const give = p.cards.flatMap(c => c.have).slice(0, 10);
+    if (p.tradeWith) return '<a class="' + (give.length ? 'cb-primary' : 'cb-secondary') + '" href="/friends?tab=trades&amp;with=' + encodeURIComponent(p.tradeWith) + (give.length ? '&amp;give=' + encodeURIComponent(give.join(',')) : '') + '">' + (give.length ? 'Offer Your Card' + (p.youHave > 1 ? 's' : '') : 'Offer a Trade') + '</a>';
+    const slug = String(p.author.profile || '').split('/').pop();
+    if (p.author.canAdd) return '<button type="button" class="cb-secondary" data-mk-add="' + esc(slug) + '">Add Friend to Trade</button>' + (!D.paid ? '<small class="cbmk-muted">Or make your first Cardbits purchase to trade with anyone.</small>' : '');
+    if (p.author.friend === 'outgoing') return '<small class="cbmk-muted">Friend request sent.</small>';
+    return '<a class="cb-secondary" href="' + esc(p.author.profile) + '">See Profile</a>';
+  }
+  function wantedView() {
+    const words = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = D.posts.filter(p => words.every(w => p.hay.includes(w)));
+    if (!D.posts.length) return '<div class="cbmk-empty"><h2>No Posts Yet</h2><p>Be the first to post the cards you’re hunting.</p></div>';
+    if (!list.length) return '<div class="cbmk-empty"><h2>No Matching Posts</h2><p>Try another search.</p><button type="button" class="cb-secondary" data-mk="clear-all">Clear Search</button></div>';
+    return '<p class="cbmk-count" role="status">' + fmt(list.length) + ' Collector' + (list.length === 1 ? ' Is' : 's Are') + ' Looking</p><ul class="cbmk-posts">' + list.map(p =>
+      '<li class="cbmk-post' + (p.mine ? ' is-mine' : '') + (p.youHave ? ' is-have' : '') + '"><header><a class="cbmk-who" href="' + esc(p.author.profile) + '">' + face(p.author, 38) + '<span><b>' + esc(p.author.name) + (p.mine ? ' <i class="cbmk-you">You</i>' : '') + '</b><small>Level ' + fmt(p.author.level) + ' · Posted ' + esc(new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</small></span></a>' +
+      (p.youHave ? '<span class="cbmk-have">You Have ' + (p.youHave === 1 ? 'One' : p.youHave) + '</span>' : '') + '</header>' +
+      (p.note ? '<p class="cbmk-pnote">' + esc(p.note) + '</p>' : '') +
+      '<ul class="cbmk-pcards">' + p.cards.map(c => '<li class="' + (c.have.length ? 'is-have' : '') + '">' + miniCard(c, '', c.have.length ? '<em>In Your Vault</em>' : '') + '</li>').join('') + '</ul>' +
+      '<div class="cbmk-pacts">' + postAction(p) + '</div></li>').join('') + '</ul>';
   }
   function keepUrl() {
     const u = new URL(location.href);
     S.q ? u.searchParams.set('q', S.q) : u.searchParams.delete('q');
-    S.tab === 'collectors' ? u.searchParams.set('tab', 'collectors') : u.searchParams.delete('tab');
+    S.tab !== 'cards' ? u.searchParams.set('tab', S.tab) : u.searchParams.delete('tab');
     S.wanted ? u.searchParams.set('wanted', '1') : u.searchParams.delete('wanted');
     history.replaceState(history.state, '', u);
   }
@@ -240,6 +329,8 @@
   // ---------- events ----------
   let typing = null;
   root.addEventListener('input', e => {
+    if (e.target.matches('[data-mk-cq]')) { C.q = e.target.value.slice(0, 80); clearTimeout(cq); cq = setTimeout(() => searchAll(C.q), 300); return; }
+    if (e.target.matches('[data-mk-note]')) { C.note = e.target.value.slice(0, 140); return; }
     if (!e.target.matches('[data-mk-q]')) return;
     clearTimeout(typing);
     typing = setTimeout(() => { S.q = e.target.value.slice(0, 60); S.shown = PAGE; keepUrl(); drawBody(); }, 160);
@@ -248,6 +339,19 @@
     const t = e.target;
     if (t.matches('[data-mk-sort]')) { S.sort = t.value; S.shown = PAGE; draw(); root.querySelector('[data-mk-sort]')?.focus(); }
     else if (t.matches('[data-mk-set]')) { S.set = t.value; S.shown = PAGE; draw(); root.querySelector('[data-mk-set]')?.focus(); }
+  });
+  root.addEventListener('submit', async e => {
+    if (!e.target.matches('[data-mk-postform]')) return;
+    e.preventDefault();
+    if (C.posting || !C.picked.size) return;
+    C.posting = true; C.err = '';
+    try {
+      const d = await getJson('/api/binders', { action: 'post-create', keys: [...C.picked.keys()], note: C.note });
+      Object.assign(C, { open: false, q: '', results: null, picked: new Map(), note: '', wants: null });
+      D = null; await load(); note = 'Posted! Collectors with your cards can offer a trade now.'; draw();
+      void d;
+    } catch (er) { C.err = er.message; drawComp(); }
+    C.posting = false;
   });
   function refocus(sel) { const el = root.querySelector(sel); el && el.focus({ preventScroll: true }); }
   document.addEventListener('click', async e => {
@@ -271,6 +375,27 @@
       } catch (er) { add.disabled = false; if (msg) msg.textContent = er.message; }
       return;
     }
+    const pr = t.closest('[data-mk-pickres]');
+    if (pr && C.results) {
+      const c = C.results[Number(pr.dataset.mkPickres)];
+      if (!c || C.picked.has(c.key)) return;
+      if (C.picked.size >= 6) { C.err = 'Up to 6 cards per post.'; return drawComp(); }
+      pr.disabled = true;
+      try { await getJson('/api/catalog', { action: 'want-add', tcgplayerId: c.tcgplayerId, finish: c.finish }); C.picked.set(c.key, c); C.err = ''; }
+      catch (er) { C.err = er.message; }
+      return drawComp();
+    }
+    const pw = t.closest('[data-mk-pickwant]');
+    if (pw && C.wants) { const c = C.wants.find(x => x.key === pw.dataset.mkPickwant); if (c && C.picked.size < 6) C.picked.set(c.key, c); return drawComp(); }
+    const up = t.closest('[data-mk-unpick]');
+    if (up) { C.picked.delete(up.dataset.mkUnpick); return drawComp(); }
+    const cp = t.closest('[data-mk-close-post]');
+    if (cp) {
+      cp.disabled = true;
+      try { await getJson('/api/binders', { action: 'post-close', id: cp.dataset.mkClosePost }); D = null; await load(); note = 'Post closed.'; draw(); }
+      catch (er) { cp.disabled = false; note = er.message; draw(); }
+      return;
+    }
     const card = t.closest('[data-mk-card]');
     if (card) { openSheet(Number(card.dataset.mkCard), card); return; }
     const tab = t.closest('[data-mk-tab]');
@@ -285,6 +410,12 @@
     if (!b) return;
     const k = b.dataset.mk;
     if (k === 'close') return closeSheet();
+    if (k === 'compose') {
+      C.open = true; drawComp(); root.querySelector('[data-mk-cq]')?.focus();
+      if (!C.wants) { try { C.wants = (await getJson('/api/catalog?wants=1')).wants; } catch (er) { C.wants = []; } drawComp(); }
+      return;
+    }
+    if (k === 'compose-close') { C.open = false; C.err = ''; drawComp(); root.querySelector('[data-mk="compose"]')?.focus(); return; }
     if (k === 'retry') { err = ''; root.innerHTML = '<p class="cbmk-status" role="status">Loading…</p>'; return load(); }
     if (k === 'filters') { S.filtersOpen = !S.filtersOpen; draw(); refocus('[data-mk="filters"]'); }
     else if (k === 'wanted') { S.wanted = !S.wanted; S.shown = PAGE; keepUrl(); draw(); refocus('[data-mk="wanted"]'); }

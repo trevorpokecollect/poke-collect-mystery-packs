@@ -23,6 +23,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { filterMessage } from "../../play/chat-filter.server";
 import { addNotice } from "../notices.server";
+import { type EmailDeps, sendEmail } from "../../email/outbox.server";
+import { mailerFromEnv } from "../../email/mailer.server";
 import { wantMatches, wantKeyParts } from "../wants.server";
 import { ensureSlug } from "../profiles.server";
 import { SocialError, people } from "./friends.server";
@@ -40,6 +42,7 @@ export const THEMES = ["cyan", "mythic", "legendary", "epic", "rare", "uncommon"
 const TIER_ORDER = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
 const MAX_MATCH_PEOPLE = 40;
 const NOTIFY_CAP = 60; // bell notices per add
+const TRADE_EMAIL_GAP_MS = 12 * 3_600_000;
 
 type CopyRow = { id: string; name: string; setName: string; number: string | null; condition: string; finish: string; language: string; image: string | null; pulledTier: string | null; tcgplayerId: number | null; ownerId: string | null; status: string; demo: boolean; openingId: string | null };
 const COPY_SELECT = { id: true, name: true, setName: true, number: true, condition: true, finish: true, language: true, image: true, pulledTier: true, tcgplayerId: true, ownerId: true, status: true, demo: true, openingId: true } as const;
@@ -247,7 +250,7 @@ export async function binderAction(db: Db, me: string, body: Record<string, unkn
 
 /** Of these owners, the ones this viewer may see binders/matches from (open, not on hold, username, not blocked,
  *  public profile or friends). Also returns each one's friendship with the viewer. */
-async function visibleOwners(db: Db, viewerId: string | null, ownerIds: string[]) {
+export async function visibleOwners(db: Db, viewerId: string | null, ownerIds: string[]) {
   const ids = [...new Set(ownerIds.filter((x) => x && x !== viewerId))];
   if (!ids.length) return new Map<string, { friendId: string | null; friend: "friends" | "outgoing" | "incoming" | "none"; slug: string | null; takesRequests: boolean }>();
   const custs = await db.siteCustomer.findMany({
@@ -405,8 +408,9 @@ export async function matchCount(db: Db, me: string) {
   return (await tradeMatches(db, me)).counts.people;
 }
 
-/** Bell notice to collectors who want these cards, now that they're in a public For Trade binder. */
-export async function notifyWanters(db: Db, ownerId: string, copyIds: string[], now = new Date()) {
+/** Bell notice (and an email, at most one per 12 hours) to collectors who want these cards, now that they're in a
+ *  public For Trade binder and so on the Trade Market (Trevor, Dec 13 2026: Want List alerts for the Trade Market). */
+export async function notifyWanters(db: Db, ownerId: string, copyIds: string[], now = new Date(), email: EmailDeps | null | undefined = undefined) {
   if (!copyIds.length) return 0;
   const copies = (await db.siteCopy.findMany({ where: { id: { in: copyIds }, ownerId, status: "VAULTED", demo: false }, select: COPY_SELECT })) as CopyRow[];
   if (!copies.length) return 0;
@@ -434,17 +438,38 @@ export async function notifyWanters(db: Db, ownerId: string, copyIds: string[], 
   for (const w of wanters) if ((await visibleOwners(db, w, [ownerId])).has(ownerId)) allowed.add(w);
   const day = now.toISOString().slice(0, 10);
   let sent = 0;
+  const mail = new Map<string, { title: string; by: string; image: string | null }[]>();
   for (const h of hits) {
     if (sent >= NOTIFY_CAP) break;
     if (!allowed.has(h.customerId)) continue;
     const n = await addNotice(db, h.customerId, {
       kind: "trade",
-      title: `Trade Match: ${h.copy.name}`,
-      body: `${owner.username} put a card from your Want List in an Open To Trades binder.`,
-      href: "/friends?tab=matches",
+      title: `Up For Trade: ${h.copy.name}`,
+      body: `${owner.username} put a card from your Want List up for trade. See it on the Trade Market.`,
+      href: "/trade?wanted=1",
       dedupeKey: `binder-match:${ownerId}:${h.key}:${day}`,
     });
-    if (n) sent++;
+    if (n) {
+      sent++;
+      const list = mail.get(h.customerId) ?? [];
+      if (!list.some((c) => c.title === h.copy.name + " · " + h.copy.setName)) list.push({ title: h.copy.name + " · " + h.copy.setName, by: owner.username, image: h.copy.image });
+      mail.set(h.customerId, list);
+    }
+  }
+  const deps = email === undefined ? (process.env.NODE_ENV === "test" ? null : { db: db as PrismaClient, mailer: mailerFromEnv() }) : email;
+  if (deps && mail.size) {
+    const slot = Math.floor(now.getTime() / TRADE_EMAIL_GAP_MS);
+    const send = async () => {
+      const custs = await db.siteCustomer.findMany({ where: { id: { in: [...mail.keys()] }, closedAt: null, frozenAt: null }, select: { id: true, email: true } });
+      for (const c of custs) {
+        if (!c.email) continue;
+        // One email per wanter per 12-hour slot; later matches in the slot are bell notices only.
+        await sendEmail(deps, "trade_want", c.email, { cards: mail.get(c.id)! }, `${c.id}:${slot}`).catch((e) => console.error("[trade-want] email failed", e));
+      }
+    };
+    // Tests pass deps and wait; the live site sends after answering, so adding cards to a binder stays quick.
+    if (email) await send();
+    else void send().catch((e) => console.error("[trade-want] email failed", e));
   }
   return sent;
 }

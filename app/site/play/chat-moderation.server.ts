@@ -72,7 +72,7 @@ const tag = (s: string) => s.replace(/[<>]/g, (c) => (c === "<" ? "‹" : "›")
 export function buildPrompt(input: ModInput) {
   const ctx = input.context.length ? input.context.map((m) => `<message from="${tag(m.name)}">${tag(m.body)}</message>`).join("\n") : "(none)";
   const reply = input.replyTo ? `\n<replying_to from="${tag(input.replyTo.name ?? "someone")}">${tag(input.replyTo.body)}</replying_to>` : "";
-  return `Room: ${input.room === "club" ? "Pack Pass members" : input.room === "dm" ? "Private 1:1 friend chat" : "Everyone"}\n<recent_messages>\n${ctx}\n</recent_messages>${reply}\n<new_message>${tag(input.body)}</new_message>`;
+  return `Room: ${input.room === "club" ? "Pack Pass members" : input.room === "dm" ? "Private 1:1 friend chat" : input.room === "trade" ? "Private 1:1 trade chat between two collectors negotiating a card-for-card trade (cards only: no buying, selling, payments or meeting off Cardbit)" : "Everyone"}\n<recent_messages>\n${ctx}\n</recent_messages>${reply}\n<new_message>${tag(input.body)}</new_message>`;
 }
 
 /** Real call: Haiku, no thinking, low effort, JSON verdict. Null on any failure (the caller fails open). */

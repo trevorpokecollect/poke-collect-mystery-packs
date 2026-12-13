@@ -14,6 +14,10 @@
 //   that touched a card first wins, and the whole trade fails with nothing moved. Other open offers that used any of
 //   the traded cards are cancelled in the same transaction.
 // - Offers expire after 72 hours. Ten open offers per person, 30 new offers a day.
+// - Counter-offers (Trevor, Dec 13 2026): the recipient of an open offer can answer with a counter. The original
+//   becomes "countered" in the same transaction as the counter is created; the counter may ask for any card the
+//   original offered (even outside an Open To Trades binder, since they put it on the table). Offers and counters form a
+//   thread (threadId = first offer) and both sides can chat on it (trade chat below).
 // - History: every trade row stays (completed, declined, cancelled, expired, failed, reversed), and each moved card
 //   gets a SiteCopyEvent. Staff can undo a completed trade while every card is still in its new owner's vault.
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
@@ -28,6 +32,8 @@ import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
 import { openTradeCardIds, paidCollector } from "./binders.server";
 import { priceKey } from "../../core/stock.server";
+import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
+import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -174,15 +180,26 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
 }
 
 /** Your tradable cards and your friend's, for the trade builder. */
-export async function tradeBuilder(db: Db, v: TradeViewer, friendId: unknown, env: NodeJS.ProcessEnv = process.env, now = new Date()) {
+export async function tradeBuilder(db: Db, v: TradeViewer, friendId: unknown, env: NodeJS.ProcessEnv = process.env, now = new Date(), counterOf?: unknown) {
   await assertTrader(db, v.id, "you");
   const pt = await party(db, v.id, friendId);
   const other = pt.other;
   const them = await db.siteCustomer.findUnique({ where: { id: other }, select: { username: true } });
   const [mine, all] = await Promise.all([cardsOf(db, v.id, now, env), cardsOf(db, other, now, env)]);
+  const orig = counterOf ? await counterable(db, v.id, other, counterOf, now) : null;
   const offered = pt.open ? await openTradeCardIds(db, other) : null;
+  if (offered && orig) for (const id of orig.fromCopyIds) offered.add(id);
   const theirs = offered ? all.filter((c) => offered.has(c.id)) : all;
-  return { friend: { id: pt.handle, name: them?.username ?? alias(other), open: pt.open }, mine, theirs, holdHours: tradeHoldHours(env), maxPerSide: MAX_CARDS_PER_SIDE };
+  return { friend: { id: pt.handle, name: them?.username ?? alias(other), open: pt.open }, mine, theirs, holdHours: tradeHoldHours(env), maxPerSide: MAX_CARDS_PER_SIDE, counterOf: orig?.id ?? null };
+}
+
+/** An open offer sent TO me by `other` that I may counter. */
+async function counterable(db: Db | Tx, me: string, other: string, id: unknown, now: Date) {
+  if (typeof id !== "string" || id.length > 64) throw new SocialError("bad_id", "Choose a trade.");
+  const t = await db.siteTrade.findUnique({ where: { id } });
+  if (!t || t.toId !== me || t.fromId !== other) throw new SocialError("not_found", "That offer is gone.", 404);
+  if (t.status !== "pending" || t.expiresAt <= now) throw new SocialError("closed", "That offer is no longer open, so it can't be countered.", 409);
+  return t;
 }
 
 const cleanIds = (raw: unknown) => {
@@ -195,7 +212,7 @@ const cleanIds = (raw: unknown) => {
 export async function proposeTrade(
   db: Db,
   v: TradeViewer,
-  input: { friendId?: unknown; give?: unknown; get?: unknown; requestId?: unknown },
+  input: { friendId?: unknown; give?: unknown; get?: unknown; requestId?: unknown; counterOf?: unknown },
   opts: { ip?: string | null; geo?: GeoLookup | null; env?: NodeJS.ProcessEnv; now?: Date } = {},
 ) {
   const env = opts.env ?? process.env;
@@ -212,8 +229,10 @@ export async function proposeTrade(
   const pt = await party(db, v.id, input.friendId);
   const other = pt.other;
   await assertTrader(db, other, "them");
+  const orig = input.counterOf ? await counterable(db, v.id, other, input.counterOf, now) : null;
   if (pt.open) {
     const offered = await openTradeCardIds(db, other);
+    if (orig) for (const id of orig.fromCopyIds) offered.add(id);
     if (get.some((id) => !offered.has(id))) throw new SocialError("unavailable", "You can only ask for cards in their Open To Trades binders.", 409);
   }
   const [mineOk, theirsOk] = await Promise.all([cardsOf(db, v.id, now, env, give), cardsOf(db, other, now, env, get)]);
@@ -228,11 +247,22 @@ export async function proposeTrade(
   if (today >= OFFERS_PER_DAY) throw new SocialError("slow_down", "You've sent a lot of offers today. Try again tomorrow.", 429);
   try {
     const t = await db.$transaction(async (tx) => {
+      if (orig) {
+        // The original closes as "countered" only if it's still open (a race with accept/cancel loses here).
+        const n = await tx.siteTrade.updateMany({ where: { id: orig.id, status: "pending", toId: v.id }, data: { status: "countered", decidedAt: now } });
+        if (!n.count) throw new SocialError("closed", "That offer is no longer open, so it can't be countered.", 409);
+      }
       const t = await tx.siteTrade.create({
-        data: { fromId: v.id, toId: other, friendId: pt.key, fromCopyIds: give, toCopyIds: get, requestKey, createdAt: now, expiresAt: new Date(now.getTime() + OFFER_HOURS * HOUR) },
+        data: {
+          fromId: v.id, toId: other, friendId: pt.key, fromCopyIds: give, toCopyIds: get, requestKey, createdAt: now, expiresAt: new Date(now.getTime() + OFFER_HOURS * HOUR),
+          ...(orig ? { parentId: orig.id, threadId: orig.threadId ?? orig.id } : {}),
+        },
       });
       const me = await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } });
-      await addNotice(tx, other, { kind: "trade", title: "New Trade Offer", body: `${me?.username ?? alias(v.id)} offered ${give.length} card${give.length === 1 ? "" : "s"} for ${get.length} of yours.`, href: "/friends?tab=trades", dedupeKey: "trade-offer:" + t.id });
+      const name = me?.username ?? alias(v.id);
+      await addNotice(tx, other, orig
+        ? { kind: "trade", title: "Counter-Offer", body: `${name} countered your trade offer: ${give.length} card${give.length === 1 ? "" : "s"} for ${get.length} of yours.`, href: "/friends?tab=trades", dedupeKey: "trade-counter:" + t.id }
+        : { kind: "trade", title: "New Trade Offer", body: `${name} offered ${give.length} card${give.length === 1 ? "" : "s"} for ${get.length} of yours.`, href: "/friends?tab=trades", dedupeKey: "trade-offer:" + t.id });
       return t;
     });
     return { id: t.id, status: t.status, replay: false };
@@ -329,7 +359,7 @@ export async function expireTrades(db: Db | Tx, now = new Date()) {
 
 // ---------- Lists ----------
 
-const STATUS_LABEL: Record<string, string> = { pending: "Waiting", completed: "Completed", declined: "Declined", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't Complete", reversed: "Reversed by Cardbit" };
+const STATUS_LABEL: Record<string, string> = { countered: "Countered", pending: "Waiting", completed: "Completed", declined: "Declined", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't Complete", reversed: "Reversed by Cardbit" };
 
 /** The customer's trades: incoming and outgoing offers plus history (newest first), with current Sell Back offers. */
 export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
@@ -339,11 +369,23 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, setName: true, number: true, condition: true, image: true, pulledTier: true, status: true, ownerId: true, printingKey: true, retailBits: true } }) : [];
   const offers = await sellBackOffers(db, copies);
   const people = [...new Set(rows.map((t) => (t.fromId === v.id ? t.toId : t.fromId)))];
-  const names = new Map((await db.siteCustomer.findMany({ where: { id: { in: people } }, select: { id: true, username: true } })).map((c) => [c.id, c.username]));
+  const custs = await db.siteCustomer.findMany({ where: { id: { in: people } }, select: { id: true, username: true, profileSlug: true } });
+  const names = new Map(custs.map((c) => [c.id, c.username]));
+  const slugs = new Map(custs.map((c) => [c.id, c.profileSlug]));
+  // Trade chat: message counts and unread per thread.
+  const threads = [...new Set(rows.map((t) => t.threadId ?? t.id))];
+  const msgs = threads.length
+    ? await db.siteTradeMessage.groupBy({ by: ["threadId"], where: { threadId: { in: threads }, hiddenAt: null }, _count: { _all: true } })
+    : [];
+  const unread = threads.length
+    ? await db.siteTradeMessage.groupBy({ by: ["threadId"], where: { threadId: { in: threads }, hiddenAt: null, readAt: null, senderId: { not: v.id } }, _count: { _all: true } })
+    : [];
+  const msgCount = new Map(msgs.map((m) => [m.threadId, m._count._all]));
+  const unreadCount = new Map(unread.map((m) => [m.threadId, m._count._all]));
   const tile = (id: string, owner: string, pending: boolean) => {
     const c = copies.find((x) => x.id === id);
-    if (!c) return { name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false, sellBack: null };
-    return { name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: c.pulledTier, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
+    if (!c) return { id, name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false, sellBack: null };
+    return { id, name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: c.pulledTier, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
   };
   const list = rows.map((t) => {
     const mineSent = t.fromId === v.id;
@@ -354,6 +396,12 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
       direction: mineSent ? "sent" : "received",
       with: names.get(other) ?? alias(other),
       friendId: t.friendId,
+      // The trade builder's handle for the other side (friend row id, or "p:<profile>" for an open trade).
+      handle: t.friendId.startsWith("open:") ? (slugs.get(other) ? "p:" + slugs.get(other) : null) : t.friendId,
+      thread: t.threadId ?? t.id,
+      counter: !!t.parentId,
+      messages: msgCount.get(t.threadId ?? t.id) ?? 0,
+      unread: unreadCount.get(t.threadId ?? t.id) ?? 0,
       status: t.status,
       label: STATUS_LABEL[t.status] ?? t.status,
       youGive: (mineSent ? t.fromCopyIds : t.toCopyIds).map((id) => tile(id, v.id, pending)),
@@ -371,6 +419,106 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
 }
 
 export const openTradeCount = (db: Db, me: string, now = new Date()) => db.siteTrade.count({ where: { toId: me, status: "pending", expiresAt: { gt: now } } });
+
+// ---------- Trade chat (Trevor, Dec 13 2026) ----------
+// Both sides of a trade thread (first offer + counters) can message each other: while an offer in the thread is open,
+// and for 7 days after the last one closed. Same rules as friend chat: the instant filter, the AI check (room
+// "trade"), pacing, chat mutes, blocks and reports to the Card Broker Flagged queue. Never values or payments: the
+// filter already stops links, contact details and off-platform payment talk.
+export const TRADE_MSG_MAX = 280;
+const TRADE_CHAT_DAYS = 7;
+const TRADE_MSG_GAP_MS = 1_500;
+const TRADE_MSG_PER_MINUTE = 12;
+const TRADE_MSG_HISTORY = 80;
+
+/** The thread's trades, the two people, and whether chat is still open. Throws unless `me` is one of them. */
+async function threadOf(db: Db | Tx, me: string, threadId: unknown, now: Date) {
+  if (typeof threadId !== "string" || threadId.length > 64) throw new SocialError("bad_id", "Choose a trade.");
+  const trades = await db.siteTrade.findMany({ where: { OR: [{ id: threadId }, { threadId }] }, orderBy: { createdAt: "asc" } });
+  const first = trades.find((t) => t.id === threadId);
+  if (!first || first.threadId || (first.fromId !== me && first.toId !== me)) throw new SocialError("not_found", "That trade is gone.", 404);
+  const other = first.fromId === me ? first.toId : first.fromId;
+  const open = trades.some((t) => t.status === "pending" && t.expiresAt > now);
+  const last = Math.max(...trades.map((t) => (t.decidedAt ?? t.expiresAt).getTime()));
+  const canWrite = open || now.getTime() - last < TRADE_CHAT_DAYS * 86_400_000;
+  return { first, other, trades, canWrite };
+}
+
+export async function tradeMessages(db: Db, v: TradeViewer, threadId: unknown, now = new Date()) {
+  const th = await threadOf(db, v.id, threadId, now);
+  const rows = await db.siteTradeMessage.findMany({ where: { threadId: th.first.id, hiddenAt: null }, orderBy: { createdAt: "desc" }, take: TRADE_MSG_HISTORY });
+  await db.siteTradeMessage.updateMany({ where: { threadId: th.first.id, senderId: th.other, readAt: null }, data: { readAt: now } });
+  const name = (await db.siteCustomer.findUnique({ where: { id: th.other }, select: { username: true } }))?.username ?? alias(th.other);
+  return {
+    thread: th.first.id,
+    with: name,
+    canWrite: th.canWrite && !(await blockedBetween(db, v.id, th.other)),
+    messages: rows.reverse().map((m) => ({ id: m.id, mine: m.senderId === v.id, body: m.body, createdAt: m.createdAt.toISOString() })),
+  };
+}
+
+export async function sendTradeMessage(db: Db, v: TradeViewer, threadId: unknown, raw: unknown, env: NodeJS.ProcessEnv = process.env, classify: Classifier = claudeClassify, now = new Date()) {
+  const access = await chatAccess(db, v, env);
+  if (!access.canRead) throw new SocialError(access.reason, access.reason === "age" ? "Confirm you're 18 or older to chat." : "You can't chat right now.", 403);
+  if (access.mutedUntil) throw new SocialError("muted", "You're muted in chat for now, including trade chat.", 403);
+  const th = await threadOf(db, v.id, threadId, now);
+  if (!th.canWrite) throw new SocialError("closed", "This trade chat has closed.", 409);
+  if (await blockedBetween(db, v.id, th.other)) throw new SocialError("not_friends", "You can't message this collector.", 403);
+  let body: string;
+  try {
+    body = cleanBody(raw);
+  } catch (e) {
+    if (e instanceof ChatError && e.hit?.strike && !access.staff) await recordFilterBlock(db, v.id, "trade", String(raw ?? "").slice(0, 1000), e.hit);
+    if (e instanceof ChatError) throw new SocialError(e.code, e.message, e.status);
+    throw e;
+  }
+  const recent = await db.siteTradeMessage.findMany({ where: { senderId: v.id, createdAt: { gte: new Date(now.getTime() - 60_000) } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (recent[0] && now.getTime() - recent[0].createdAt.getTime() < TRADE_MSG_GAP_MS) throw new SocialError("slow_down", "Slow down a little.", 429);
+  if (recent.length >= TRADE_MSG_PER_MINUTE) throw new SocialError("slow_down", "You're sending messages too fast. Try again in a minute.", 429);
+  const verdict = access.staff || !aiOn(env)
+    ? null
+    : await classify({
+        body,
+        room: "trade",
+        context: (await db.siteTradeMessage.findMany({ where: { threadId: th.first.id, hiddenAt: null }, orderBy: { createdAt: "desc" }, take: 4, select: { senderId: true, body: true } }))
+          .reverse()
+          .map((m) => ({ name: m.senderId === v.id ? "author" : "trader", body: m.body })),
+      });
+  if (verdict?.action === "hide") {
+    const until = await recordAiHide(db, v.id, "trade", body, verdict);
+    throw new SocialError("held", "That message wasn't sent because it breaks the chat rules." + (until ? " You're muted in chat for now." : ""), 422);
+  }
+  const m = await db.siteTradeMessage.create({ data: { threadId: th.first.id, senderId: v.id, body: [...body].slice(0, TRADE_MSG_MAX).join(""), createdAt: now }, select: { id: true } });
+  if (verdict?.action === "review") await recordAiReview(db, v.id, "trade", m.id, body, verdict);
+  const name = (await db.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? alias(v.id);
+  // One bell notice per thread per 30 minutes, so a back-and-forth doesn't flood the bell.
+  const slot = Math.floor(now.getTime() / 1_800_000);
+  await addNotice(db, th.other, { kind: "trade", title: "Trade Message", body: `${name}: ${[...body].slice(0, 90).join("")}`, href: "/friends?tab=trades&thread=" + th.first.id, dedupeKey: `trade-msg:${th.first.id}:${slot}` });
+  return { id: m.id, ...(await tradeMessages(db, v, th.first.id, now)) };
+}
+
+/** Report a trade-chat message you received (Flagged queue, room "trade"). */
+export async function reportTradeMessage(db: Db, v: TradeViewer, messageId: unknown, reason: unknown) {
+  if (typeof messageId !== "string" || messageId.length > 64) throw new SocialError("bad_id", "Choose a message.");
+  const m = await db.siteTradeMessage.findFirst({ where: { id: messageId, hiddenAt: null, senderId: { not: v.id } } });
+  if (!m) throw new SocialError("gone", "That message is gone.", 404);
+  await threadOf(db, v.id, m.threadId, new Date(0)); // must be one of the two traders
+  const why = (REPORT_REASONS as readonly string[]).includes(reason as string) ? (reason as string) : "other";
+  const recent = await db.siteChatFlag.count({ where: { source: "report", reporterId: v.id, createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
+  if (recent >= 20) throw new SocialError("slow_down", "You've sent a lot of reports. Staff will catch up soon.", 429);
+  await db.siteChatFlag
+    .create({ data: { source: "report", category: why, room: "trade", customerId: m.senderId, messageId: m.id, body: m.body, reporterId: v.id, reason: "Trade chat report" } })
+    .catch((e) => {
+      if ((e as { code?: string }).code !== "P2002") throw e;
+    });
+  return { reported: true };
+}
+
+/** Unread trade-chat messages (Trades tab badge). */
+export const unreadTradeMessages = async (db: Db, me: string) => {
+  const mine = await db.siteTrade.findMany({ where: { OR: [{ fromId: me }, { toId: me }], threadId: null }, select: { id: true }, orderBy: { createdAt: "desc" }, take: 200 });
+  return mine.length ? db.siteTradeMessage.count({ where: { threadId: { in: mine.map((t) => t.id) }, senderId: { not: me }, readAt: null, hiddenAt: null } }) : 0;
+};
 
 // ---------- Staff ----------
 

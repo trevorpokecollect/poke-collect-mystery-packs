@@ -79,9 +79,9 @@ model Series {
   updatedAt        DateTime     @updatedAt
 
   cardbitLaunchBatches CardbitLaunchBatch[]
-  cards Card[]
-  slots Slot[]
-  pulls Pull[]
+  cards                Card[]
+  slots                Slot[]
+  pulls                Pull[]
 
   @@unique([shop, handle])
   @@index([shop, packVariantId])
@@ -138,40 +138,40 @@ enum PullStatus {
 }
 
 model Pull {
-  id            String       @id @default(cuid())
-  shop          String
-  seriesId      String
-  series        Series       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
-  slotId        String       @unique
-  slot          Slot         @relation(fields: [slotId], references: [id])
-  orderId       String // gid://shopify/Order/...
-  orderName     String
-  lineItemId    String // gid://shopify/LineItem/... of the pack line
-  packIndex     Int // 0-based copy within that line item's quantity
-  cardIndex     Int          @default(0) // 0-based card within a multi-card pack
-  customerId    String? // gid://shopify/Customer/...
-  status        PullStatus   @default(UNOPENED)
-  revealedAt    DateTime?
-  autoOpened    Boolean      @default(false)
-  fulfillingAt  DateTime?
+  id              String          @id @default(cuid())
+  shop            String
+  seriesId        String
+  series          Series          @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  slotId          String          @unique
+  slot            Slot            @relation(fields: [slotId], references: [id])
+  orderId         String // gid://shopify/Order/...
+  orderName       String
+  lineItemId      String // gid://shopify/LineItem/... of the pack line
+  packIndex       Int // 0-based copy within that line item's quantity
+  cardIndex       Int             @default(0) // 0-based card within a multi-card pack
+  customerId      String? // gid://shopify/Customer/...
+  status          PullStatus      @default(UNOPENED)
+  revealedAt      DateTime?
+  autoOpened      Boolean         @default(false)
+  fulfillingAt    DateTime?
   // Set once this pull's reserved copy is moved back to available for the order edit.
-  unreservedAt  DateTime?
+  unreservedAt    DateTime?
   // Vault orders: the "ship to me" request this card is on, and the order that ships it.
-  shipRequestId String?
-  shipRequest   ShipRequest? @relation(fields: [shipRequestId], references: [id])
-  shipOrderId   String?
+  shipRequestId   String?
+  shipRequest     ShipRequest?    @relation(fields: [shipRequestId], references: [id])
+  shipOrderId     String?
   // When the customer was reminded this vaulted card is near the end of its holding period.
-  remindedAt    DateTime?
+  remindedAt      DateTime?
   // Vault marketplace: shown on the Trade Board, and when it last changed owners by trade or sale.
-  openToTrade   Boolean      @default(false)
-  transferredAt DateTime?
+  openToTrade     Boolean         @default(false)
+  transferredAt   DateTime?
   // The pack order was refunded after this card changed owners: staff decide, the card is not voided.
   refundFlaggedAt DateTime?
-  createdAt     DateTime     @default(now())
-  tradeItems    TradeItem[]
-  listings      Listing[]
-  transfers     PullTransfer[]
-  cardbitBuyback CardbitBuyback?
+  createdAt       DateTime        @default(now())
+  tradeItems      TradeItem[]
+  listings        Listing[]
+  transfers       PullTransfer[]
+  cardbitBuyback  CardbitBuyback?
 
   @@unique([lineItemId, packIndex, cardIndex])
   @@index([orderId])
@@ -210,23 +210,23 @@ model PackOrder {
 
 // A customer's "ship my cards" request: a draft order for the vaulted cards plus the shipping fee.
 model ShipRequest {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   shop         String
   customerId   String?
   // PENDING until the invoice is paid; EXPIRED if it lapses (cards go back to the vault).
-  status       String   @default("PENDING")
+  status       String    @default("PENDING")
   draftOrderId String?
   invoiceUrl   String?
   orderId      String?
   cardCount    Int
   quoteKey     String?
-  shippingFee  Decimal  @db.Decimal(10, 2)
+  shippingFee  Decimal   @db.Decimal(10, 2)
   // Local pickup instead of shipping; readyAt is when the "ready for pickup" email went out.
-  pickup       Boolean  @default(false)
+  pickup       Boolean   @default(false)
   readyAt      DateTime?
   expiresAt    DateTime
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   pulls        Pull[]
 
   @@index([shop, status])
@@ -235,36 +235,36 @@ model ShipRequest {
 // ---- Vault marketplace: players trade or sell vault cards to each other (never to the store) ----
 
 model MarketSettings {
-  shop           String   @id
+  shop                String   @id
   // Off until the merchant turns it on in the admin; selling has its own switch.
-  enabled        Boolean  @default(false)
-  sellingEnabled Boolean  @default(false)
+  enabled             Boolean  @default(false)
+  sellingEnabled      Boolean  @default(false)
   // Kept from each sale before the seller's store credit.
-  feePercent     Decimal  @default(10) @db.Decimal(5, 2)
+  feePercent          Decimal  @default(10) @db.Decimal(5, 2)
   // Vault Credit codes only work on products in these collections (never Mystery Packs).
   creditCollectionIds String[] @default([])
   // Whether Vault Credit codes combine with other product / order discounts.
-  creditCombines Boolean @default(false)
+  creditCombines      Boolean  @default(false)
   // Soft launch: when set, only customers with this Shopify tag can use Vault Market.
-  accessTag      String?
-  updatedAt      DateTime @updatedAt
+  accessTag           String?
+  updatedAt           DateTime @updatedAt
 }
 
 // A player's public trade name. Real names and emails are never shown to other players.
 model Trader {
-  id         String   @id @default(cuid())
-  shop       String
-  customerId String
-  tradeName  String
-  nameKey    String // lowercased, for uniqueness
+  id              String    @id @default(cuid())
+  shop            String
+  customerId      String
+  tradeName       String
+  nameKey         String // lowercased, for uniqueness
   // Opt-in: other players can browse this player's whole vault (otherwise only cards they put up).
-  showCollection Boolean @default(false)
+  showCollection  Boolean   @default(false)
   // Up to 6 pull ids pinned at the top of their collection page.
-  showcase   String[] @default([])
+  showcase        String[]  @default([])
   // Which Vault Market Terms version they agreed to, and when (needed before selling, buying or trading).
   termsVersion    String?
   termsAcceptedAt DateTime?
-  createdAt  DateTime @default(now())
+  createdAt       DateTime  @default(now())
 
   @@unique([shop, customerId])
   @@unique([shop, nameKey])
@@ -375,15 +375,15 @@ model PullTransfer {
 
 // A card a player is looking for, by the single's Shopify variant (the same card across series).
 model WishItem {
-  id         String   @id @default(cuid())
-  shop       String
-  customerId String
-  variantId  String
-  title      String
-  imageUrl   String?
+  id             String   @id @default(cuid())
+  shop           String
+  customerId     String
+  variantId      String
+  title          String
+  imageUrl       String?
   // Pulls already emailed about, so each newly available copy alerts once.
   alertedPullIds String[] @default([])
-  createdAt  DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   @@unique([shop, customerId, variantId])
   @@index([shop, variantId])
@@ -408,22 +408,22 @@ model CreditTxn {
 
 // A one-time Shopify discount code made from Vault Credit, limited to eligible collections.
 model CreditCode {
-  id         String   @id @default(cuid())
-  shop       String
-  customerId String
-  code       String   @unique
-  amount     Decimal  @db.Decimal(10, 2)
-  discountId String?
+  id             String   @id @default(cuid())
+  shop           String
+  customerId     String
+  code           String   @unique
+  amount         Decimal  @db.Decimal(10, 2)
+  discountId     String?
   // ACTIVE until used, returned or expired.
-  status     String   @default("ACTIVE")
-  orderId    String?
-  orderName  String?
-  usedAmount Decimal? @db.Decimal(10, 2)
+  status         String   @default("ACTIVE")
+  orderId        String?
+  orderName      String?
+  usedAmount     Decimal? @db.Decimal(10, 2)
   // How much of usedAmount has gone back to Vault Credit through refunds (partial or full).
-  refundedAmount Decimal @default(0) @db.Decimal(10, 2)
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  refundedAmount Decimal  @default(0) @db.Decimal(10, 2)
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([shop, customerId])
   @@index([status, expiresAt])
@@ -433,39 +433,42 @@ model CreditCode {
 model CardbitWallet {
   shop       String
   customerId String
-  balance    Int      @default(0)
-  held       Boolean  @default(false)
+  balance    Int     @default(0)
+  held       Boolean @default(false)
+
   @@id([shop, customerId])
 }
 
 model CardbitReceipt {
-  id          String   @id @default(cuid())
-  shop        String
-  eventKey    String
-  customerId  String
-  fingerprint String
-  actorId     String?
-  reason      String?
-  balanceAfter Int?
-  source      String  @default("wallet")
-  qualifyingPaidCents Int @default(0)
-  kind        String
-  delta       Int
-  openingId   String?
-  copyId      String?
-  createdAt   DateTime @default(now())
+  id                  String   @id @default(cuid())
+  shop                String
+  eventKey            String
+  customerId          String
+  fingerprint         String
+  actorId             String?
+  reason              String?
+  balanceAfter        Int?
+  source              String   @default("wallet")
+  qualifyingPaidCents Int      @default(0)
+  kind                String
+  delta               Int
+  openingId           String?
+  copyId              String?
+  createdAt           DateTime @default(now())
+
   @@unique([shop, eventKey])
   @@index([shop, customerId, createdAt])
 }
 
 model CardbitBuyback {
-  copyId    String   @id
-  copy      Pull     @relation(fields: [copyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  shop      String
+  copyId     String    @id
+  copy       Pull      @relation(fields: [copyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  shop       String
   customerId String
-  amount    Int
-  expiresAt DateTime
+  amount     Int
+  expiresAt  DateTime
   acceptedAt DateTime?
+
   @@index([shop, customerId])
 }
 
@@ -495,6 +498,7 @@ model CardbitProfile {
   bestStreak     Int      @default(0) // F1 missions: longest streak reached (streak missions never go backward)
   hideLooks      String[] @default([]) // Customize (Dec 2026): looks the member turned off: "santa-hat", "winter-scarf"
   updatedAt      DateTime @updatedAt
+
   @@id([shop, customerId])
 }
 
@@ -507,6 +511,7 @@ model CardbitXpEvent {
   xp         Int
   source     String?
   createdAt  DateTime @default(now())
+
   @@unique([shop, eventKey])
   @@index([shop, customerId, createdAt])
 }
@@ -516,6 +521,7 @@ model CardbitSparkWallet {
   shop       String
   customerId String
   balance    Int    @default(0)
+
   @@id([shop, customerId])
 }
 
@@ -529,6 +535,7 @@ model CardbitSparkTxn {
   source     String?
   note       String?
   createdAt  DateTime @default(now())
+
   @@unique([shop, eventKey])
   @@index([shop, customerId, createdAt])
 }
@@ -548,6 +555,7 @@ model CardbitSpin {
   valueBits  Int? // card prizes: the card's Cardbit retail when won (Official Rules ARV caps)
   ipKey      String? // online site spins: the connection (IPv4, or IPv6 /64) for the accounts-per-connection limit; null for Mail-In and staff
   createdAt  DateTime @default(now())
+
   @@unique([shop, customerId, day, tier])
   @@index([shop, day, ipKey])
 }
@@ -561,8 +569,8 @@ model CardbitDemoAccount {
 }
 
 model CardbitDeskBook {
-  shop          String @id
-  revision      Int @default(0)
+  shop          String    @id
+  revision      Int       @default(0)
   policy        Json
   actor         String?
   referenceDate String?
@@ -573,12 +581,13 @@ model CardbitDeskBook {
 }
 
 model CardbitDeskTick {
-  id     String @id @default(cuid())
+  id     String   @id @default(cuid())
   shop   String
   key    String
   at     DateTime
   bits   Int?
   market Int?
+
   @@unique([shop, key, at])
 }
 
@@ -590,6 +599,7 @@ model CardbitVaultMark {
   at       DateTime
   bits     Int?
   market   Int?
+
   @@id([shop, customer, source, day])
 }
 
@@ -599,44 +609,47 @@ model CardbitLaunchBatch {
   index       Int
   revision    String
   moves       Json
-  series Series @relation(fields:[seriesId],references:[id],onDelete:Restrict,onUpdate:Cascade)
-  cancelling Boolean @default(false)
-  releasedAt DateTime?
-  generation  Int @default(0)
+  series      Series    @relation(fields: [seriesId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelling  Boolean   @default(false)
+  releasedAt  DateTime?
+  generation  Int       @default(0)
   attemptedAt DateTime?
   confirmedAt DateTime?
+
   @@id([seriesId, index])
 }
 
 model CardbitShelfReceipt {
-  shop       String
-  eventKey   String
-  digest     String
-  quantity   Int
-  createdAt  DateTime @default(now())
+  shop      String
+  eventKey  String
+  digest    String
+  quantity  Int
+  createdAt DateTime @default(now())
+
   @@id([shop, eventKey])
 }
 
 model CardbitShelfCopy {
-  id          String @id @default(cuid())
-  shop        String
-  eventKey    String
-  unit        Int
-  variantId   String
-  lookKey     String
-  faceKey     String
-  title       String
-  details     String
-  image       String?
-  locationId  String?
-  slot        Int?
-  pocket      Int?
-  filedAt     DateTime?
-  poolSlotId  String? @unique
-  parcelId    String?
-  shippedAt   DateTime?
-  lastSlot    Int?
-  createdAt   DateTime @default(now())
+  id         String    @id @default(cuid())
+  shop       String
+  eventKey   String
+  unit       Int
+  variantId  String
+  lookKey    String
+  faceKey    String
+  title      String
+  details    String
+  image      String?
+  locationId String?
+  slot       Int?
+  pocket     Int?
+  filedAt    DateTime?
+  poolSlotId String?   @unique
+  parcelId   String?
+  shippedAt  DateTime?
+  lastSlot   Int?
+  createdAt  DateTime  @default(now())
+
   @@unique([shop, eventKey, unit])
   @@unique([shop, slot, pocket])
   @@unique([shop, slot, lookKey])
@@ -646,18 +659,19 @@ model CardbitShelfCopy {
 }
 
 model CardbitShelfBinding {
-  poolSlotId String @id
+  poolSlotId String   @id
   shop       String
   copyId     String
   boundAt    DateTime @default(now())
+
   @@index([shop, copyId])
 }
 
 model CardbitShelfParcel {
-  id            String @id
+  id            String   @id
   shop          String
   orderId       String
-  state         String @default("READY")
+  state         String   @default("READY")
   manifest      Json
   revision      String
   actor         String
@@ -667,70 +681,74 @@ model CardbitShelfParcel {
   labelState    String?
   fulfillmentId String?
   updatedAt     DateTime @updatedAt
+
   @@index([shop, orderId])
 }
 
 // The Cardbit daily drawing uses the same transaction and wallet database as paid funding.
 model CardbitGiveawayConfig {
-  shop String @id
-  enabled Boolean @default(false)
-  rulesUrl String @default("")
-  freeInstructions String @default("")
-  referralEntries Int @default(500)
-  shareEntries Int @default(100)
-  updatedAt DateTime @updatedAt
+  shop             String   @id
+  enabled          Boolean  @default(false)
+  rulesUrl         String   @default("")
+  freeInstructions String   @default("")
+  referralEntries  Int      @default(500)
+  shareEntries     Int      @default(100)
+  updatedAt        DateTime @updatedAt
 }
 
 model CardbitGiveawayPerson {
-  shop String
-  customerId String
-  code String @unique @default(uuid())
-  referredBy String?
-  whatnotAt DateTime?
-  region String
+  shop           String
+  customerId     String
+  code           String    @unique @default(uuid())
+  referredBy     String?
+  whatnotAt      DateTime?
+  region         String
   ageConfirmedAt DateTime
-  held Boolean @default(false)
+  held           Boolean   @default(false)
+
   @@id([shop, customerId])
 }
 
 model CardbitGiveawayRound {
-  shop String
-  day String
-  opensAt DateTime
-  closesAt DateTime
-  seed String
-  commitment String
-  closedAt DateTime?
-  winnerId String?
-  participantCount Int @default(0)
-  totalEntries Int @default(0)
-  snapshot Json?
-  snapshotHash String?
-  notifiedAt DateTime?
-  winnerIds Json? // multi-winner drawings (Christmas Eve Mega Giveaway): [{customerId, code, place, prize}]
+  shop             String
+  day              String
+  opensAt          DateTime
+  closesAt         DateTime
+  seed             String
+  commitment       String
+  closedAt         DateTime?
+  winnerId         String?
+  participantCount Int       @default(0)
+  totalEntries     Int       @default(0)
+  snapshot         Json?
+  snapshotHash     String?
+  notifiedAt       DateTime?
+  winnerIds        Json? // multi-winner drawings (Christmas Eve Mega Giveaway): [{customerId, code, place, prize}]
   // Rotating Daily Giveaway prize (Trevor, Dec 8 2026), frozen when the cardbit.com round's prize is picked.
-  prizeId    String? // SiteGiveawayPrize.id (null = the flat 10,000 Cardbits fallback)
-  prizeKind  String? // "card" | "bits"; null = picked before rotating prizes (10,000 Cardbits)
-  prizeTitle String?
-  prizeImage String?
-  prizeBits  Int? // ARV in Cardbits (card: Cardbit price when picked; bits: the amount credited)
-  prizeCopyId String? // card prizes: the SiteCopy held for this drawing
+  prizeId          String? // SiteGiveawayPrize.id (null = the flat 10,000 Cardbits fallback)
+  prizeKind        String? // "card" | "bits"; null = picked before rotating prizes (10,000 Cardbits)
+  prizeTitle       String?
+  prizeImage       String?
+  prizeBits        Int? // ARV in Cardbits (card: Cardbit price when picked; bits: the amount credited)
+  prizeCopyId      String? // card prizes: the SiteCopy held for this drawing
+
   @@id([shop, day])
   @@index([shop, closedAt, closesAt])
 }
 
 model CardbitGiveawayEvent {
-  id String @id @default(cuid())
-  shop String
-  day String
+  id         String   @id @default(cuid())
+  shop       String
+  day        String
   customerId String
-  key String
-  kind String
-  entries Int
-  voided Boolean @default(false)
-  note String?
-  actor String?
-  postedAt DateTime @default(now())
+  key        String
+  kind       String
+  entries    Int
+  voided     Boolean  @default(false)
+  note       String?
+  actor      String?
+  postedAt   DateTime @default(now())
+
   @@unique([shop, key])
   @@index([shop, day, customerId])
 }
@@ -754,17 +772,19 @@ model CardbitMailIn {
   spinId       String?
   actor        String
   createdAt    DateTime @default(now())
+
   @@unique([shop, ref])
   @@index([shop, promo, period, customerId])
 }
 
 model CardbitGiveawayAudit {
-  id String @id @default(cuid())
-  shop String
-  actor String
-  action String
-  detail String
+  id        String   @id @default(cuid())
+  shop      String
+  actor     String
+  action    String
+  detail    String
   createdAt DateTime @default(now())
+
   @@index([shop, createdAt])
 }
 
@@ -1215,24 +1235,24 @@ model CardbitGuardEvent {
 
 // One vault shipment request. Copies are locked VAULTED -> SHIP_LOCKED when it is created.
 model SiteShipment {
-  id                  String    @id @default(cuid())
+  id                  String              @id @default(cuid())
   customerId          String
   // DRAFT -> PAID -> LABEL_PURCHASED -> IN_TRANSIT -> DELIVERED; RETURNED / EXCEPTION / CANCELED
-  status              String    @default("DRAFT")
+  status              String              @default("DRAFT")
   toName              String
   toEmail             String?
   toAddress           Json
-  addressValidated    Boolean   @default(false)
+  addressValidated    Boolean             @default(false)
   cardCount           Int
   // FREE (over 30 cards) | CARDBITS (600) | USD ($6)
   feeKind             String
-  feeBits             Int       @default(0)
-  feeCents            Int       @default(0)
+  feeBits             Int                 @default(0)
+  feeCents            Int                 @default(0)
   paymentRef          String?
-  idempotencyKey      String    @unique
+  idempotencyKey      String              @unique
   shippoShipmentId    String?
   shippoRateId        String?
-  shippoTransactionId String?   @unique
+  shippoTransactionId String?             @unique
   carrier             String?
   service             String?
   postageCents        Int?
@@ -1252,12 +1272,12 @@ model SiteShipment {
   // Targeted shipping hold (shipping/hold.server.ts): no label before holdUntil, and none while approvalNeeded
   // until staff release it (approvedAt).
   holdUntil           DateTime?
-  approvalNeeded      Boolean   @default(false)
+  approvalNeeded      Boolean             @default(false)
   holdReason          String?
   approvedAt          DateTime?
   approvedBy          String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
   items               SiteShipmentItem[]
   events              SiteShipmentEvent[]
 
@@ -1336,28 +1356,29 @@ model SiteEmail {
 
   @@index([status, createdAt])
 }
+
 // ---- Cardbit standalone site: core (lead thread) -------------------------------------------
 // Used only on cardbit-mystery-packs / site / app-site (CARDBIT_SITE=on). The Shopify setup
 // never reads or writes these tables.
 
 model SiteCustomer {
-  id        String   @id @default(cuid())
-  email     String   @unique // lowercased
-  googleSub String?  @unique
-  name      String?
-  signupMethod String? // email | google | apple | discord | demo (set once, at account creation)
+  id              String    @id @default(cuid())
+  email           String    @unique // lowercased
+  googleSub       String?   @unique
+  name            String?
+  signupMethod    String? // email | google | apple | discord | demo (set once, at account creation)
   termsVersion    String? // Terms + Privacy version agreed to at the latest sign-in (clickwrap on every sign-in)
   termsAcceptedAt DateTime?
-  riskStatus      String   @default("ok") // ok | review (shipping waits for staff) | trusted (staff vouched; no automatic review)
+  riskStatus      String    @default("ok") // ok | review (shipping waits for staff) | trusted (staff vouched; no automatic review)
   riskNote        String?
-  tags            String[] @default([]) // staff tags (Card Broker Customers), lowercased, Shopify-style
+  tags            String[]  @default([]) // staff tags (Card Broker Customers), lowercased, Shopify-style
   staffNote       String? // staff-only note about the customer (Card Broker Customers)
-  frozenAt  DateTime?
-  closedAt  DateTime?
+  frozenAt        DateTime?
+  closedAt        DateTime?
   // F4 public collector profile (Trevor, Nov 30 2026): /collector/<profileSlug>, shown under the same anonymous
   // "Collector XXXX" name as chat and the leaderboard. The customer can switch it off.
-  profileSlug   String?  @unique
-  profilePublic Boolean  @default(true)
+  profileSlug     String?   @unique
+  profilePublic   Boolean   @default(true)
   // Usernames, friends and trades (Trevor, Dec 1 2026). username = shown everywhere "Collector XXXX" was; usernameKey =
   // look-alike-proof key (case, 0/o, 1/l/i, underscores) that must be unique. Staff can clear it and lock changes.
   username        String?
@@ -1368,30 +1389,32 @@ model SiteCustomer {
   vaultPublic     Boolean   @default(true) // show vault cards (no values) on the profile; friends see a private profile too
   wantsShared     Boolean   @default(true) // Trade Matches (Dec 12 2026): collectors with an open For Trade binder see that you want their cards
   welcomeHiddenAt DateTime? // free Welcome Pack banner dismissed: no banner or auto spin popup (Account menu still has Free Pack)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model SiteSession {
-  id         String   @id // sha256 of the cookie token
+  id         String    @id // sha256 of the cookie token
   customerId String
   ip         String?
   userAgent  String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   expiresAt  DateTime
   revokedAt  DateTime?
+
   @@index([customerId])
 }
 
 model SiteEmailCode {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   email     String
   codeHash  String
-  attempts  Int      @default(0)
+  attempts  Int       @default(0)
   expiresAt DateTime
   usedAt    DateTime?
   ip        String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
+
   @@index([email, createdAt])
 }
 
@@ -1452,6 +1475,7 @@ model SiteKlaviyoEvent {
   error      String?
   sentAt     DateTime?
   createdAt  DateTime  @default(now())
+
   @@index([status, nextAt])
 }
 
@@ -1465,64 +1489,66 @@ model SiteLedger {
   idempotencyKey String   @unique
   note           String?
   createdAt      DateTime @default(now())
+
   @@index([customerId, createdAt])
 }
 
 // One row per physical copy. Status changes are conditional UPDATEs, so each copy has one owner.
 model SiteCopy {
-  id          String   @id @default(cuid())
-  receiptKey  String   @unique // Card Broker eventKey + ":" + unit
-  printingKey String
-  tcgplayerId Int?
-  title       String
-  game        String
-  setName     String
-  number      String
-  name        String
-  finish      String
-  language    String
-  condition   String
-  image       String?
-  slot        Int?
-  pocket      Int?
-  lookKey     String
-  faceKey     String
-  status      String   @default("DRAFT") // DRAFT | FOR_SALE | POOLED | VAULTED | SHIP_LOCKED | SHIPPED | REMOVED | PRIZE
-  retailBits  Int?
-  ownerId     String?
-  poolSlotId  String?  @unique
-  orderId     String?
-  packId      String? // set while POOLED in a SitePack pool
-  pulledTier  String? // tier when it was pulled from a pack (auto tiers move; a pull's tier never does)
-  autoRestock Boolean  @default(false) // sold back, waiting for the hourly automatic restock to route it
-  era         String? // "Modern" | "Vintage" from Card Broker; null = worked out from the set name
-  restockId   String? // staged in a pack's pending restock (add while DRAFT, remove while POOLED); locked meanwhile
-  openingId   String? // pack opening that delivered this copy
-  position    Int?
-  demo        Boolean  @default(false) // staff-marked demo stock; removed by Wipe Demo before launch
+  id           String    @id @default(cuid())
+  receiptKey   String    @unique // Card Broker eventKey + ":" + unit
+  printingKey  String
+  tcgplayerId  Int?
+  title        String
+  game         String
+  setName      String
+  number       String
+  name         String
+  finish       String
+  language     String
+  condition    String
+  image        String?
+  slot         Int?
+  pocket       Int?
+  lookKey      String
+  faceKey      String
+  status       String    @default("DRAFT") // DRAFT | FOR_SALE | POOLED | VAULTED | SHIP_LOCKED | SHIPPED | REMOVED | PRIZE
+  retailBits   Int?
+  ownerId      String?
+  poolSlotId   String?   @unique
+  orderId      String?
+  packId       String? // set while POOLED in a SitePack pool
+  pulledTier   String? // tier when it was pulled from a pack (auto tiers move; a pull's tier never does)
+  autoRestock  Boolean   @default(false) // sold back, waiting for the hourly automatic restock to route it
+  era          String? // "Modern" | "Vintage" from Card Broker; null = worked out from the set name
+  restockId    String? // staged in a pack's pending restock (add while DRAFT, remove while POOLED); locked meanwhile
+  openingId    String? // pack opening that delivered this copy
+  position     Int?
+  demo         Boolean   @default(false) // staff-marked demo stock; removed by Wipe Demo before launch
   // Item kind and product data (Shopify-gap audit, Nov 25): graded slabs and sealed product will be sold later
   // through mystery products. Raw singles keep kind "card" and leave the slab/sealed fields empty.
-  kind        String   @default("card") // card | slab | sealed
-  rarity      String?
-  grader      String? // slabs: PSA | BGS | CGC | SGC | TAG | ...
-  grade       String? // slabs: "10", "9.5", "Authentic"
-  certNumber  String? // slabs: grading company's certification number
-  sealedType  String? // sealed: Booster Box | Elite Trainer Box | Booster Pack | Collection Box | Tin | ...
-  weightOz    Float? // shipping weight of this one item when it differs from a sleeved card (slabs, sealed)
-  photos      Json? // ["https://…front", "https://…back"] photos of this exact item (stock image stays in `image`)
+  kind         String    @default("card") // card | slab | sealed
+  rarity       String?
+  grader       String? // slabs: PSA | BGS | CGC | SGC | TAG | ...
+  grade        String? // slabs: "10", "9.5", "Authentic"
+  certNumber   String? // slabs: grading company's certification number
+  sealedType   String? // sealed: Booster Box | Elite Trainer Box | Booster Pack | Collection Box | Tin | ...
+  weightOz     Float? // shipping weight of this one item when it differs from a sleeved card (slabs, sealed)
+  photos       Json? // ["https://…front", "https://…back"] photos of this exact item (stock image stays in `image`)
   // Slab 360° video (Trevor, Dec 8 2026): set when this slab's turntable render is done. Until then a slab waits out of
   // packs (ruleBreak). Cards and sealed ignore it.
   videoReadyAt DateTime?
   // The finished render's public URLs (/media/slab/...), copied here by syncSlabRenders so every page shows the render
   // (front/back stills; the turntable plays on the opening and the Vault copy page). Null until rendered.
-  renderFront String?
-  renderBack  String?
-  renderVideo String?
-  renderWebm  String?
-  renderAlpha String?
-  acquiredVia String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  renderFront  String?
+  renderBack   String?
+  renderVideo  String?
+  renderWebm   String?
+  renderAlpha  String?
+  acquiredVia  String? // how the owner got it when not a pack or Card Shop buy: "spin" | "sparks" (Spark Shop cards can't be sold back)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
   @@unique([slot, pocket])
   @@index([restockId])
   @@index([status, printingKey])
@@ -1539,6 +1565,7 @@ model SiteCopyEvent {
   actor      String
   reason     String
   createdAt  DateTime @default(now())
+
   @@index([copyId, createdAt])
 }
 
@@ -1548,37 +1575,39 @@ model SiteIntakeReceipt {
   response  Json
   createdAt DateTime @default(now())
 }
+
 // One Coinflow card checkout for a Cardbits top-up. Credited once on Coinflow "Settled".
 model SiteTopup {
-  id           String   @id @default(cuid())
-  customerId   String
-  baseBits     Int
-  bonusBits    Int
-  cents        Int
-  provider     String   @default("coinflow") // coinflow | stripe
-  status       String   @default("PENDING") // PENDING | CREDITED | REFUNDED | CHARGEBACK | CHARGEBACK_WON | CHARGEBACK_LOST
-  paymentId    String?  @unique
-  billingState String
-  billingZip   String
-  ip           String?
-  ipRegion     String?
-  deviceId     String? // Coinflow/nSure device ID at checkout (chargeback evidence)
-  cardFingerprint String? // Stripe card fingerprint (same card on two accounts; referral abuse check). Never card data.
-  userAgent    String?
-  promoCode    String? // SitePromoCode.code used at checkout; its bonus is already inside bonusBits
-  promoBits    Int      @default(0) // the part of bonusBits that came from the promo code
-  riskLevel    String? // normal | elevated | highest, set when credited (risk.server.ts)
-  riskReasons  Json?
-  clawedBits   Int      @default(0) // Cardbits taken back on refund/chargeback
-  owedBits     Int      @default(0) // part already spent that could not be taken back
-  taxCents     Int      @default(0) // sales tax charged on top of `cents` (Alabama, Dec 4 2026). Never Cardbits; `cents` stays pre-tax
-  taxState     String? // state the tax was collected for (AL)
-  taxRefundedCents Int  @default(0) // part of taxCents given back by refunds
-  adMatch      Json? // {fbp, fbc}: Meta cookie IDs saved at checkout only when cb_consent=granted and no GPC; used by the server-side Purchase (meta-capi.server.ts)
-  kind         String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
-  checkoutSteps Json? // Buy window steps {wallets, card, tap, cancel, error, closed} (checkout-steps.server.ts). tap = Pay or a wallet confirmed
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(cuid())
+  customerId       String
+  baseBits         Int
+  bonusBits        Int
+  cents            Int
+  provider         String   @default("coinflow") // coinflow | stripe
+  status           String   @default("PENDING") // PENDING | CREDITED | REFUNDED | CHARGEBACK | CHARGEBACK_WON | CHARGEBACK_LOST
+  paymentId        String?  @unique
+  billingState     String
+  billingZip       String
+  ip               String?
+  ipRegion         String?
+  deviceId         String? // Coinflow/nSure device ID at checkout (chargeback evidence)
+  cardFingerprint  String? // Stripe card fingerprint (same card on two accounts; referral abuse check). Never card data.
+  userAgent        String?
+  promoCode        String? // SitePromoCode.code used at checkout; its bonus is already inside bonusBits
+  promoBits        Int      @default(0) // the part of bonusBits that came from the promo code
+  riskLevel        String? // normal | elevated | highest, set when credited (risk.server.ts)
+  riskReasons      Json?
+  clawedBits       Int      @default(0) // Cardbits taken back on refund/chargeback
+  owedBits         Int      @default(0) // part already spent that could not be taken back
+  taxCents         Int      @default(0) // sales tax charged on top of `cents` (Alabama, Dec 4 2026). Never Cardbits; `cents` stays pre-tax
+  taxState         String? // state the tax was collected for (AL)
+  taxRefundedCents Int      @default(0) // part of taxCents given back by refunds
+  adMatch          Json? // {fbp, fbc}: Meta cookie IDs saved at checkout only when cb_consent=granted and no GPC; used by the server-side Purchase (meta-capi.server.ts)
+  kind             String   @default("CARDBITS") // CARDBITS (Cardbits for the buyer) | GIFT (pays for a SiteGiftCard; nothing credited to the buyer)
+  checkoutSteps    Json? // Buy window steps {wallets, card, tap, cancel, error, closed} (checkout-steps.server.ts). tap = Pay or a wallet confirmed
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
   @@index([customerId, createdAt])
   @@index([cardFingerprint])
 }
@@ -1597,24 +1626,24 @@ model SiteWebhookEvent {
 
 // Site pack editions (cobalt/prism/gold/ember/amethyst). Pool = SiteCopy rows with packId + POOLED.
 model SitePack {
-  id           String   @id
+  id           String    @id
   title        String
   priceBits    Int
-  cardsPerPack Int      @default(1)
-  active       Boolean  @default(false)
+  cardsPerPack Int       @default(1)
+  active       Boolean   @default(false)
   // Staff Test (Dec 8 2026): while switched off (active false), a true here shows the pack to test accounts only
   // (staff + company emails) so they can open it for real in private. Their openings never reach public feeds.
-  staffTest    Boolean  @default(false)
-  sortOrder    Int      @default(0)
+  staffTest    Boolean   @default(false)
+  sortOrder    Int       @default(0)
   tierRules    Json? // [{name, min}] in Cardbits of card value, lowest first; null = default ladder
   // EV (internal only, Trevor Nov 25): pool's Poke-Collect retail ÷ (packs left × pack price), in %.
   targetEvPct  Int? // e.g. 110; null = automatic buyback routing off for this pack
-  evBandPct    Int      @default(5) // allowed ± around the target
+  evBandPct    Int       @default(5) // allowed ± around the target
   minTopPer100 Int? // minimum top-tier cards per 100 in the pool (routing favours packs below it)
   languages    Json? // ["English","Japanese"] eligible card languages; null = any
   // Mystery Box (Trevor, Dec 6 2026): item kinds the pool takes ("card", "slab", "sealed"); null = raw cards only.
   itemKinds    Json?
-  style        String   @default("pack") // "pack" | "box": a box shows the gift-box art and opening
+  style        String    @default("pack") // "pack" | "box": a box shows the gift-box art and opening
   eras         Json? // ["Modern","Vintage"] eligible eras; null = any
   // Pack tags (Trevor, Dec 9 2026): chips under the pack title, picked in Card Broker Pool Rules (keys in
   // app/site/core/pack-tags.ts: graders, card types, sealed product types ...). null = the pack's default chips.
@@ -1630,38 +1659,39 @@ model SitePack {
   // Language cap (Trevor, Dec 9 2026, Booster Mystery Box): at most this many Japanese items per pack (draw rule 3).
   // null = no cap. Needs enough non-Japanese items: each pack takes cardsPerPack − maxJapanese of them.
   maxJapanese  Int?
-  autoDrafts   Boolean  @default(false) // hourly auto-restock may also pool listed Draft cards (needs a Target EV, or Fill Rules for prize pools)
+  autoDrafts   Boolean   @default(false) // hourly auto-restock may also pool listed Draft cards (needs a Target EV, or Fill Rules for prize pools)
   // Prize pools (Trevor, Nov 26): "pack" is sold as a pack; "spin" is one Daily Spin's card prizes (id spin-<tier>);
   // "sparks" is the Spark Shop. Prize pools are never sold for Cardbits and have no EV.
-  kind         String   @default("pack")
+  kind         String    @default("pack")
   fillTargets  Json? // prize pools: [{minBits, maxBits, count}] keep about `count` cards in each value range (auto-fill)
   // F11 limited editions: a short-run pack shows a Limited badge and its end time; it stops selling after limitedUntil.
   limitedUntil DateTime?
   limitedLabel String? // e.g. "Holiday Edition", "Launch Week"
   // Dec 3 2026 (limited Chase Pack): true = the pack stops selling and stops taking restocks once limitedUntil passes.
-  limitedEnds  Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  limitedEnds  Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
 model SiteOpening {
-  id         String   @id @default(cuid())
-  customerId String
-  packId     String
-  priceBits  Int
-  sealed     Boolean  @default(false)
-  demo       Boolean  @default(false) // given free from the staff Demo panel
-  revealedAt DateTime? // set when the cards are shown (immediately, or on reveal of a saved pack)
-  reversedAt DateTime? // staff reversed it from Card Broker: Cardbits returned, cards back in stock
-  reversedBy String?
-  reverseReason String?
-  createdAt  DateTime @default(now())
+  id             String           @id @default(cuid())
+  customerId     String
+  packId         String
+  priceBits      Int
+  sealed         Boolean          @default(false)
+  demo           Boolean          @default(false) // given free from the staff Demo panel
+  revealedAt     DateTime? // set when the cards are shown (immediately, or on reveal of a saved pack)
+  reversedAt     DateTime? // staff reversed it from Card Broker: Cardbits returned, cards back in stock
+  reversedBy     String?
+  reverseReason  String?
+  createdAt      DateTime         @default(now())
   /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
   welcomeBrowser String?
+  fair           SiteOpeningFair?
+
   @@index([customerId, createdAt])
   @@index([welcomeBrowser])
   @@index([revealedAt])
-  fair       SiteOpeningFair?
 }
 
 // Current price per printing (retail and buyback offer, in Cardbits). Staff-set or fed by Card Broker.
@@ -1676,11 +1706,12 @@ model SitePrice {
 model SiteWant {
   customerId String
   cardKey    String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   // F2 restock alerts: whether the printing was in a pack pool or the Card Shop at the last check, and when the
   // customer was last told it came back (an alert fires only on a change from unavailable to available).
-  available  Boolean  @default(false)
+  available  Boolean   @default(false)
   alertedAt  DateTime?
+
   @@id([customerId, cardKey])
   @@index([cardKey])
 }
@@ -1696,6 +1727,7 @@ model SiteNotice {
   dedupeKey  String    @unique
   readAt     DateTime?
   createdAt  DateTime  @default(now())
+
   @@index([customerId, createdAt])
 }
 
@@ -1706,6 +1738,7 @@ model SiteMissionClaim {
   xp         Int      @default(0)
   sparks     Int      @default(0)
   claimedAt  DateTime @default(now())
+
   @@id([customerId, missionId])
 }
 
@@ -1716,6 +1749,7 @@ model SiteDexEntry {
   dex        Int
   copyId     String? // the first copy that registered it
   createdAt  DateTime @default(now())
+
   @@id([customerId, dex])
 }
 
@@ -1737,6 +1771,7 @@ model SiteReferral {
   voidReason  String?
   terms       Int       @default(2) // 1 = Nov 30 rules (500 + 500, $10+); 2 = Dec 7 rules (1,000 inviter, friend +20% extra up to 1,000, $20+)
   createdAt   DateTime  @default(now())
+
   @@index([referrerId, createdAt])
   @@index([status])
 }
@@ -1754,6 +1789,7 @@ model SiteEvent {
   endsAt     DateTime
   createdBy  String?
   createdAt  DateTime @default(now())
+
   @@index([startsAt, endsAt])
 }
 
@@ -1770,10 +1806,11 @@ model SiteRequest {
 model SiteAppHandoff {
   id         String    @id // sha256 of the one-time code
   customerId String
-  challenge  String    // base64url(sha256(verifier)) from the app
+  challenge  String // base64url(sha256(verifier)) from the app
   createdAt  DateTime  @default(now())
   expiresAt  DateTime
   usedAt     DateTime?
+
   @@index([customerId])
 }
 
@@ -1794,6 +1831,7 @@ model SitePlayEvent {
   kind       String // limit_set | limit_raise_requested | limit_raise_canceled | limit_applied | cool_off | self_exclusion
   detail     Json
   createdAt  DateTime @default(now())
+
   @@index([customerId, createdAt])
 }
 
@@ -1808,6 +1846,7 @@ model SiteFairSeed {
   revealedAt     DateTime?
   createdAt      DateTime          @default(now())
   openings       SiteOpeningFair[]
+
   @@index([customerId, revealedAt])
 }
 
@@ -1826,23 +1865,25 @@ model SiteOpeningFair {
   poolGroups     Json? // rule 2: per pool copy, index of the first copy of the same printing
   drawCap        Json? // rule 3 (Dec 9 2026): {max, groups} at most `max` cards from these printing groups per pack
   createdAt      DateTime     @default(now())
+
   @@index([seedId])
 }
 
 // Cardbit Club subscriptions (app/site/play/subscriptions.server.ts). OFF unless SITE_SUBSCRIPTIONS=on.
 model SiteSubscription {
-  id               String    @id @default(cuid())
+  id               String                    @id @default(cuid())
   customerId       String
   tier             String // plus | pro | ultimate
-  provider         String    @default("coinflow")
-  providerRef      String    @unique // processor subscription id
-  status           String    @default("PENDING") // PENDING | ACTIVE | PAST_DUE | CANCELED | EXPIRED
+  provider         String                    @default("coinflow")
+  providerRef      String                    @unique // processor subscription id
+  status           String                    @default("PENDING") // PENDING | ACTIVE | PAST_DUE | CANCELED | EXPIRED
   currentPeriodEnd DateTime?
   canceledAt       DateTime?
   cancelReason     String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
   payments         SiteSubscriptionPayment[]
+
   @@index([customerId, status])
 }
 
@@ -1861,6 +1902,7 @@ model SiteSubscriptionPayment {
   clawedBits     Int              @default(0)
   owedBits       Int              @default(0)
   createdAt      DateTime         @default(now())
+
   @@index([customerId, createdAt])
 }
 
@@ -1883,6 +1925,7 @@ model SiteChatMessage {
   createdAt  DateTime  @default(now())
   deletedAt  DateTime?
   deletedBy  String?
+
   @@index([room, createdAt])
   @@index([customerId, createdAt])
 }
@@ -1909,6 +1952,7 @@ model SiteChatFlag {
   createdAt  DateTime  @default(now())
   reviewedAt DateTime?
   reviewedBy String?
+
   @@unique([messageId, reporterId])
   @@index([status, createdAt])
   @@index([customerId, createdAt])
@@ -1930,6 +1974,7 @@ model SiteChatAnnouncement {
   endedBy   String?
   createdBy String
   createdAt DateTime  @default(now())
+
   @@index([endedAt, startsAt])
 }
 
@@ -1955,20 +2000,21 @@ model SiteAdSpend {
   updatedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
   @@unique([weekStart, platform])
 }
 
 model SiteVisit {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   visitorId    String // random first-party cookie (cb_vid), not tied to anything else
   customerId   String?
-  newVisitor   Boolean   @default(true)
-  staff        Boolean   @default(false) // a SITE_STAFF_EMAILS account was signed in
-  startedAt    DateTime  @default(now())
-  lastSeenAt   DateTime  @default(now())
+  newVisitor   Boolean  @default(true)
+  staff        Boolean  @default(false) // a SITE_STAFF_EMAILS account was signed in
+  startedAt    DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
   landingPath  String
   exitPath     String
-  pageviews    Int       @default(1)
+  pageviews    Int      @default(1)
   referrerHost String?
   source       String // direct | search | social | discord | email | sms | paid | referral | campaign
   sourceName   String?
@@ -1980,6 +2026,7 @@ model SiteVisit {
   os           String?
   country      String?
   region       String?
+
   @@index([startedAt])
   @@index([lastSeenAt])
   @@index([visitorId])
@@ -1991,6 +2038,7 @@ model SitePageView {
   visitId   String
   path      String
   createdAt DateTime @default(now())
+
   @@index([createdAt])
   @@index([visitId])
 }
@@ -2019,6 +2067,7 @@ model SiteRestock {
   liveAt    DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
   @@unique([packId, version])
   @@index([packId, status])
 }
@@ -2067,6 +2116,7 @@ model SiteRedeemCode {
   voidedAt   DateTime?
   createdBy  String?
   createdAt  DateTime  @default(now())
+
   @@unique([campaign, redeemedBy]) // one code per account per campaign (NULLs don't collide)
   @@index([campaign, createdAt])
 }
@@ -2099,6 +2149,7 @@ model SiteGiftCard {
   owedBits       Int       @default(0) // already spent, could not be taken back
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
   @@index([buyerId, createdAt])
   @@index([status, deliverAt])
   @@index([redeemedBy])
@@ -2132,6 +2183,7 @@ model SitePackGift {
   endReason      String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
   @@index([buyerId, createdAt])
   @@index([status, expiresAt])
   @@index([claimedBy])
@@ -2146,6 +2198,7 @@ model SiteOrderNote {
   body       String
   actor      String
   createdAt  DateTime @default(now())
+
   @@index([orderType, orderRef, createdAt])
   @@index([customerId, createdAt])
 }
@@ -2162,6 +2215,7 @@ model SiteStaffAction {
   detail     Json?
   requestId  String?  @unique // Card Broker's request id: a retried click never acts twice
   createdAt  DateTime @default(now())
+
   @@index([customerId, createdAt])
   @@index([orderType, orderRef])
   @@index([createdAt])
@@ -2191,6 +2245,7 @@ model SiteEmailTask {
   reportedAt     DateTime? // the support script picked up the outcome
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
   @@unique([gmailMessageId, kind])
   @@index([status, createdAt])
 }
@@ -2207,24 +2262,25 @@ model SiteNexusAlert {
 // Coming-soon waitlist (cardbit.com before launch). Founding Collectors: badge + 1,000 Cardbits (400 email,
 // 600 confirmed phone) that unlock with the first top-up on an account with the same email (Trevor, Nov 25 2026).
 model SiteWaitlist {
-  id            String    @id @default(cuid())
-  emailKey      String    @unique // normalized for duplicate checks (lowercase; Gmail dots and +tags removed)
-  email         String    // lowercased, as typed
-  phone         String?   @unique // E.164, US only; given with text consent
-  smsConsentAt  DateTime?
+  id             String    @id @default(cuid())
+  emailKey       String    @unique // normalized for duplicate checks (lowercase; Gmail dots and +tags removed)
+  email          String // lowercased, as typed
+  phone          String?   @unique // E.164, US only; given with text consent
+  smsConsentAt   DateTime?
   emailConsentAt DateTime
-  termsVersion  String
-  ip            String?
-  userAgent     String?
-  source        Json?     // utm_* and referrer
-  customerId    String?   @unique // site account that claimed the bonus
-  claimedAt     DateTime?
-  emailBonusAt  DateTime?
-  smsBonusAt    DateTime?
-  syncedAt      DateTime? // Klaviyo email consent + profile properties
-  smsSyncedAt   DateTime? // Klaviyo text consent (sent once KLAVIYO_SMS_LIST_ID is set)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  termsVersion   String
+  ip             String?
+  userAgent      String?
+  source         Json? // utm_* and referrer
+  customerId     String?   @unique // site account that claimed the bonus
+  claimedAt      DateTime?
+  emailBonusAt   DateTime?
+  smsBonusAt     DateTime?
+  syncedAt       DateTime? // Klaviyo email consent + profile properties
+  smsSyncedAt    DateTime? // Klaviyo text consent (sent once KLAVIYO_SMS_LIST_ID is set)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
   @@index([ip, createdAt])
   @@index([syncedAt])
 }
@@ -2234,28 +2290,29 @@ model SiteWaitlist {
 // Discord server and the opt-in live pulls feed. Tokens are AES-GCM encrypted and only carry the
 // `identify role_connections.write` scopes. Unlinking deletes the row.
 model SiteDiscordLink {
-  customerId    String    @id
-  discordUserId String    @unique
-  discordName   String?
-  accessToken   String? // encrypted; null once Discord revokes it (customer must link again)
-  refreshToken  String? // encrypted
-  expiresAt     DateTime?
-  pushedLevel   Int? // level last sent to Discord
+  customerId     String    @id
+  discordUserId  String    @unique
+  discordName    String?
+  accessToken    String? // encrypted; null once Discord revokes it (customer must link again)
+  refreshToken   String? // encrypted
+  expiresAt      DateTime?
+  pushedLevel    Int? // level last sent to Discord
   pushedPassTier Int? // Pack Pass tier last sent (0 none, 1 Plus, 2 Pro, 3 Ultimate)
-  pushedAt      DateTime?
-  shareFeedAt   DateTime? // opted in to the live pulls feed at this time; null = off (default)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  pushedAt       DateTime?
+  shareFeedAt    DateTime? // opted in to the live pulls feed at this time; null = off (default)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
 
 // One row per pull posted (or attempted) to the Discord pulls feed, so a pull is never posted twice.
 model SiteDiscordPost {
-  copyId     String   @id
+  copyId     String    @id
   customerId String
   openingId  String
   postedAt   DateTime?
   error      String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
+
   @@index([customerId])
 }
 
@@ -2275,6 +2332,7 @@ model SiteHelpConversation {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
   messages     SiteHelpMessage[]
+
   @@index([createdAt])
   @@index([customerId])
   @@index([visitorKey, createdAt])
@@ -2293,6 +2351,7 @@ model SiteHelpMessage {
   cacheReadTokens Int?
   error           String?
   createdAt       DateTime             @default(now())
+
   @@index([conversationId, createdAt])
   @@index([createdAt])
 }
@@ -2306,6 +2365,7 @@ model SiteUsernameChange {
   oldKey     String? // released key; nobody else may take it for 30 days (anti-impersonation)
   actor      String // customer:<id> | staff:<email>
   createdAt  DateTime @default(now())
+
   @@index([customerId, createdAt])
   @@index([oldKey, createdAt])
 }
@@ -2318,6 +2378,7 @@ model SiteFriend {
   status      String    @default("pending") // pending | accepted
   createdAt   DateTime  @default(now())
   acceptedAt  DateTime?
+
   @@unique([aId, bId])
   @@index([bId, status])
   @@index([requesterId, createdAt])
@@ -2327,6 +2388,7 @@ model SiteBlock {
   blockerId String
   blockedId String
   createdAt DateTime @default(now())
+
   @@id([blockerId, blockedId])
   @@index([blockedId])
 }
@@ -2341,6 +2403,7 @@ model SiteDirectMessage {
   readAt      DateTime?
   deletedAt   DateTime?
   deletedBy   String?
+
   @@index([friendId, createdAt])
   @@index([recipientId, readAt])
   @@index([senderId, createdAt])
@@ -2359,6 +2422,12 @@ model SiteTrade {
   createdAt   DateTime  @default(now())
   expiresAt   DateTime
   decidedAt   DateTime?
+  // Counter-offers (Trevor, Dec 13 2026): parentId = the offer this one answers (now "countered"); threadId = the
+  // first offer of the back-and-forth (null on a first offer, which is its own thread). Trade chat hangs off threadId.
+  parentId    String?
+  threadId    String?
+
+  @@index([threadId])
   @@index([toId, status])
   @@index([fromId, status])
   @@index([status, expiresAt])
@@ -2367,26 +2436,73 @@ model SiteTrade {
 // Showcase binders + Trade Matches (Trevor, Dec 12 2026). See app/site/engage/social/binders.server.ts.
 // A binder holds cards from its owner's vault (no values ever). forTrade = "Open To Trades": its cards are matched
 // against other collectors' Want Lists. A card sits in at most one binder; it drops out when it leaves the vault.
+// Trade chat (Trevor, Dec 13 2026): messages between the two sides of a trade thread (first offer + counters).
+model SiteTradeMessage {
+  id        String    @id @default(cuid())
+  threadId  String // SiteTrade id of the first offer
+  senderId  String
+  body      String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+  hiddenAt  DateTime?
+
+  @@index([threadId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+// "Looking For" posts in the Trade Market (Trevor, Dec 13 2026): a collector lists up to 6 printings they want and a
+// short note. cardKeys are Want List keys (the cards also go on their Want List). Cards only, never values.
+model SiteTradePost {
+  id         String    @id @default(cuid())
+  customerId String
+  note       String?
+  cardKeys   String[]
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  closedAt   DateTime?
+
+  @@index([closedAt, expiresAt])
+  @@index([customerId, createdAt])
+}
+
+// Card identity for any printing in Card Broker's full catalog (Trevor, Dec 13 2026: Want List / Looking For cards that
+// were never in a pool or the Card Shop). Keyed by the Want List key; filled from Card Broker's catalog search.
+model SiteCatalogRef {
+  cardKey     String   @id
+  name        String
+  setName     String
+  number      String?
+  finish      String
+  language    String
+  image       String?
+  tcgplayerId Int?
+  rarity      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
 model SiteBinder {
-  id         String   @id @default(cuid())
+  id         String           @id @default(cuid())
   customerId String
   title      String
-  theme      String   @default("cyan")
-  forTrade   Boolean  @default(false)
-  public     Boolean  @default(true)
-  sortOrder  Int      @default(0)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  theme      String           @default("cyan")
+  forTrade   Boolean          @default(false)
+  public     Boolean          @default(true)
+  sortOrder  Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
   cards      SiteBinderCard[]
+
   @@index([customerId, sortOrder])
 }
 
 model SiteBinderCard {
-  copyId    String   @id // one binder per card
+  copyId    String     @id // one binder per card
   binderId  String
   binder    SiteBinder @relation(fields: [binderId], references: [id], onDelete: Cascade)
-  position  Int      @default(0)
-  createdAt DateTime @default(now())
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+
   @@index([binderId, position])
 }
 
@@ -2398,6 +2514,7 @@ model SiteChatReaction {
   emote      String // emote id (hype, love, ...)
   art        String
   createdAt  DateTime @default(now())
+
   @@id([messageId, customerId])
   @@index([customerId, createdAt])
 }
@@ -2410,6 +2527,7 @@ model SitePullReaction {
   art        String
   owner      Boolean  @default(false)
   createdAt  DateTime @default(now())
+
   @@id([copyId, customerId])
   @@index([customerId, createdAt])
 }
@@ -2422,6 +2540,7 @@ model SiteEmoteUnlock {
   via        String // sparks
   sparks     Int      @default(0)
   createdAt  DateTime @default(now())
+
   @@id([customerId, emote])
 }
 
@@ -2429,25 +2548,25 @@ model SiteEmoteUnlock {
 // worker on Trevor's PC (RTX 4080 Super, Blender) claims the job, renders a looping 360° video in Cardbit's own
 // scene, and uploads it. Until a render arrives, pages show the front photo. Served at /media/slab/<id>/<version>/…
 model SiteSlabRender {
-  id          String    @id @default(cuid())
-  grader      String // PSA | CGC | BGS | TAG | SGC | other
-  cert        String
-  title       String    @default("")
-  front       Bytes
-  frontType   String
-  back        Bytes
-  backType    String
+  id             String    @id @default(cuid())
+  grader         String // PSA | CGC | BGS | TAG | SGC | other
+  cert           String
+  title          String    @default("")
+  front          Bytes
+  frontType      String
+  back           Bytes
+  backType       String
   // No back photo (Trevor, Dec 8 2026): the worker builds the slab back from the standard card back for the card's
   // language and era ("en" | "ja-modern" | "ja-old"); `back` then holds a copy of the front. Null = a real back photo.
-  backKind    String?
-  status      String    @default("QUEUED") // QUEUED | RENDERING | DONE | FAILED
-  attempts    Int       @default(0)
-  claimedBy   String?
-  claimedAt   DateTime?
-  heartbeatAt DateTime?
-  error       String?
-  video       Bytes?
-  poster      Bytes?
+  backKind       String?
+  status         String    @default("QUEUED") // QUEUED | RENDERING | DONE | FAILED
+  attempts       Int       @default(0)
+  claimedBy      String?
+  claimedAt      DateTime?
+  heartbeatAt    DateTime?
+  error          String?
+  video          Bytes?
+  poster         Bytes?
   // Back view still from the same render (Trevor, Dec 8 2026): pages show the render's front and back, not the scans.
   posterBack     Bytes?
   posterBackSize Int?
@@ -2457,20 +2576,21 @@ model SiteSlabRender {
   webmSize       Int?
   videoAlpha     Bytes?
   alphaSize      Int?
-  videoSize   Int?
-  renderMs    Int?
-  version     Int       @default(1) // bumps on every re-render so public URLs can be cached forever
-  requestedBy String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  doneAt      DateTime?
+  videoSize      Int?
+  renderMs       Int?
+  version        Int       @default(1) // bumps on every re-render so public URLs can be cached forever
+  requestedBy    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  doneAt         DateTime?
   // Render check (Trevor, Dec 9 2026: check renders before slabs go live; automatic check chosen): the worker measures
   // the photos (blur, card/label found, label ink) and sends its findings. A render with issues (checkOk false) keeps
   // its slab out of packs until staff approve it (approvedAt) or redo it. Null = an older worker that didn't check.
-  checkOk     Boolean?
-  checkIssues Json?
-  approvedAt  DateTime?
-  approvedBy  String?
+  checkOk        Boolean?
+  checkIssues    Json?
+  approvedAt     DateTime?
+  approvedBy     String?
+
   @@unique([grader, cert])
   @@index([status, createdAt])
 }
@@ -2489,6 +2609,7 @@ model SitePresence {
   customerId String   @id
   room       String
   seenAt     DateTime
+
   @@index([seenAt])
 }
 
@@ -2497,6 +2618,7 @@ model SiteRateHit {
   id  BigInt   @id @default(autoincrement())
   key String
   at  DateTime @default(now())
+
   @@index([key, at])
   @@index([at])
 }
@@ -2506,21 +2628,21 @@ model SiteRateHit {
 // Poke-Collect's own sales in Whatnot Seller Hub by hand (no Whatnot API) and Approve (credits BONUS Cardbits) or Deny.
 // One claim per Cardbit account (customerId) and per Whatnot username and order number (unique keys, kept after a denial).
 model SiteWhatnotClaim {
-  id          String    @id @default(cuid())
-  customerId  String    @unique
-  username    String // as entered, without a leading @
-  usernameKey String    @unique // lower case
-  orderNumber String // as entered
-  orderKey    String    @unique // upper case, letters and digits only
-  state       String // the US state the collector picked
-  ipRegion    String? // state from the request IP when known (staff context)
-  status      String    @default("PENDING") // PENDING | APPROVED | DENIED
-  bits        Int // Cardbits promised when submitted
-  attempts    Int       @default(1)
-  denyReason  String?
-  reviewedBy  String?
-  reviewedAt  DateTime?
-  ledgerId    String?
+  id               String    @id @default(cuid())
+  customerId       String    @unique
+  username         String // as entered, without a leading @
+  usernameKey      String    @unique // lower case
+  orderNumber      String // as entered
+  orderKey         String    @unique // upper case, letters and digits only
+  state            String // the US state the collector picked
+  ipRegion         String? // state from the request IP when known (staff context)
+  status           String    @default("PENDING") // PENDING | APPROVED | DENIED
+  bits             Int // Cardbits promised when submitted
+  attempts         Int       @default(1)
+  denyReason       String?
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  ledgerId         String?
   /// Pre-check suggestion for staff (Trevor, Dec 6 2026): APPROVE | DENY | HOLD | PAY (approve despite follower limits,
   /// order over $100, internal only). Advice only; staff still Approve or Deny. Cleared when the claim is resent.
   suggestion       String?
@@ -2528,9 +2650,10 @@ model SiteWhatnotClaim {
   suggestionNotes  String? // evidence checked (order, status, followers)
   suggestedBy      String?
   suggestedAt      DateTime?
-  submittedAt DateTime  @default(now())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  submittedAt      DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
   @@index([status, submittedAt])
 }
 
@@ -2550,6 +2673,7 @@ model SiteAdventClaim {
   copyId     String?  @unique // Dec 25 card prize
   valueBits  Int? // the card's Cardbit price when awarded (prize cap)
   createdAt  DateTime @default(now())
+
   @@unique([event, customerId, door])
   @@index([event, day, ipKey])
 }
@@ -2564,30 +2688,30 @@ model SiteSharedValue {
   updatedAt DateTime  @updatedAt
 }
 
-
 // Rotating Daily Giveaway prizes on cardbit.com (Trevor, Dec 8 2026). Staff add cards from Card Broker (Giveaways ->
 // Prizes); each card copy is held with status PRIZE so no pack, the Card Shop or Auto-Fill can take it. Each drawing
 // takes the prize pinned to its day, else the next Up Next prize by position, else 10,000 Cardbits. The winner's copy
 // goes straight into their Vault (acquiredVia "giveaway") and ships free.
 model SiteGiveawayPrize {
-  id         String   @id @default(cuid())
-  kind       String   @default("card") // "card" | "bits"
-  copyId     String?  @unique // card prizes
-  bits       Int? // bits prizes: Cardbits credited
-  title      String
-  subtitle   String? // set, number, condition
-  image      String? // the copy's picture (or the uploaded photo's URL once uploaded)
-  photo      Bytes? // optional staff photo (slabs, sealed, a nicer shot)
-  photoType  String?
-  photoV     Int      @default(0) // bumps with every upload so public URLs can be cached
-  theme      String? // staff label for the calendar, e.g. "Charizard Day"
-  pinnedDay  String? // YYYY-MM-DD drawing day (Central) this prize is pinned to
-  position   Int      @default(0)
-  usedDay    String?  @unique // drawing day that took it; null = still Up Next
-  removedAt  DateTime?
-  createdBy  String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String    @id @default(cuid())
+  kind      String    @default("card") // "card" | "bits"
+  copyId    String?   @unique // card prizes
+  bits      Int? // bits prizes: Cardbits credited
+  title     String
+  subtitle  String? // set, number, condition
+  image     String? // the copy's picture (or the uploaded photo's URL once uploaded)
+  photo     Bytes? // optional staff photo (slabs, sealed, a nicer shot)
+  photoType String?
+  photoV    Int       @default(0) // bumps with every upload so public URLs can be cached
+  theme     String? // staff label for the calendar, e.g. "Charizard Day"
+  pinnedDay String? // YYYY-MM-DD drawing day (Central) this prize is pinned to
+  position  Int       @default(0)
+  usedDay   String?   @unique // drawing day that took it; null = still Up Next
+  removedAt DateTime?
+  createdBy String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
   @@index([usedDay, removedAt, pinnedDay, position])
 }
 
@@ -2612,6 +2736,7 @@ model SiteShareHit {
   payVisitorId    String? // the visit that paid
   payIp           String?
   createdAt       DateTime  @default(now())
+
   @@index([customerId, createdAt])
   @@index([paidAt])
 }
@@ -2631,5 +2756,6 @@ model SiteReplay {
   views      Int       @default(0) // page opens by people (bots and link previews skipped)
   stoppedAt  DateTime? // the collector turned the link off; the page then says it isn't available
   createdAt  DateTime  @default(now())
+
   @@index([customerId, createdAt])
 }

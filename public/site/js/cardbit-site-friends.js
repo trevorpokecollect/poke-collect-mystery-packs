@@ -29,6 +29,21 @@
     if (d === 0) return '<p class="cbfr-delta is-even">Even trade: your Cardbits sell-back value stays the same.</p>';
     return '<p class="cbfr-delta ' + (d > 0 ? 'is-up' : 'is-down') + '">This trade ' + (d > 0 ? 'raises' : 'lowers') + ' your Cardbits sell-back value by ' + cb(Math.abs(d)) + '</p>';
   };
+  // Fair Trade Check (Trevor, Dec 13 2026): a plain About Even / A Bit Uneven / Lopsided read of the two sides' sell-back
+  // totals, with a slider-style meter. It never prints an amount; cards with no Sell Back offer are left out of it.
+  const fair = (giveList, getList) => {
+    const g = total(giveList), r = total(getList);
+    if (!giveList.length || !getList.length) return '';
+    const unknown = [...giveList, ...getList].some(c => c.sellBack == null);
+    if (!g || !r) return '<div class="cbfr-fair is-unknown"><span class="cbfr-fair-t">Fair Trade Check <b>Can’t Tell</b></span><small>Some cards have no Sell Back offer to compare.</small></div>';
+    const ratio = Math.min(g, r) / Math.max(g, r);
+    const more = g > r ? 'You Give' : 'You Get';
+    const [cls, word] = ratio >= 0.85 ? ['is-even', 'About Even'] : ratio >= 0.6 ? ['is-tilt', more + ' a Bit More'] : ['is-lop', 'Lopsided: ' + more + ' Much More'];
+    const pos = Math.round(100 * r / (g + r));
+    return '<div class="cbfr-fair ' + cls + '" role="img" aria-label="Fair Trade Check: ' + esc(word) + '"><span class="cbfr-fair-t">Fair Trade Check <b>' + esc(word) + '</b></span>' +
+      '<span class="cbfr-fair-m" aria-hidden="true"><i style="left:' + pos + '%"></i></span><span class="cbfr-fair-l" aria-hidden="true"><small>You Give More</small><small>Even</small><small>You Get More</small></span>' +
+      (unknown ? '<small class="cbfr-fair-n">Some cards have no Sell Back offer, so this is a rough read.</small>' : '') + '</div>';
+  };
   const SB_NOTE = 'Cardbits amounts show what Cardbit would pay for each card today if sold back. They’re for reference and change with the market.';
   const when = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const initials = n => (/^Collector /.test(n || '') ? n.slice(-2) : String(n || '?').slice(0, 2).toUpperCase());
@@ -128,15 +143,37 @@
   // ---------- Trades ----------
   function offer(t) {
     const side = (label, list) => '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + ' Card' + (list.length === 1 ? '' : 's') + '</small>' + cb(total(list), 'is-total') + '</h4><ul class="cbfr-cards is-small">' + list.map(c => card(c)).join('') + '</ul></div>';
+    const counterBtn = t.handle ? '<button type="button" class="cb-secondary" data-tcounter="' + esc(t.id) + '">Counter</button>' : '';
     const acts = t.status === 'pending'
       ? (t.direction === 'received'
-        ? '<button type="button" class="cb-primary" data-taccept="' + esc(t.id) + '">Accept Trade</button><button type="button" class="cb-secondary" data-tdecline="' + esc(t.id) + '">Decline</button>'
+        ? '<button type="button" class="cb-primary" data-taccept="' + esc(t.id) + '">Accept Trade</button>' + counterBtn + '<button type="button" class="cb-secondary" data-tdecline="' + esc(t.id) + '">Decline</button>'
         : '<button type="button" class="cb-secondary" data-tcancel="' + esc(t.id) + '">Cancel Offer</button>')
       : '';
-    const head = t.direction === 'received' ? 'From ' + esc(t.with) : 'To ' + esc(t.with);
+    const ch = CH[t.thread];
+    const chatBtn = '<button type="button" class="cb-ghost cbfr-chat-b" data-tchat="' + esc(t.thread) + '" aria-expanded="' + !!(ch && ch.open) + '">' + (ch && ch.open ? 'Hide Messages' : 'Messages' + (t.messages ? ' (' + t.messages + ')' : '')) + (t.unread ? '<span class="cbfr-pip">' + t.unread + '</span>' : '') + '</button>';
+    const head = (t.counter ? '<i class="cbfr-ctr">Counter-Offer</i> ' : '') + (t.direction === 'received' ? 'From ' + esc(t.with) : 'To ' + esc(t.with));
     const meta = t.status === 'pending' ? 'Expires ' + esc(when(t.expiresAt)) : esc(t.label) + (t.decidedAt ? ' · ' + esc(when(t.decidedAt)) : '');
     return '<li class="cbfr-offer is-' + esc(t.status) + '"><header><b>' + head + '</b><span class="cbfr-tag">' + meta + '</span></header><div class="cbfr-sides">' + side('You Give', t.youGive) + '<span class="cbfr-swap" aria-hidden="true">⇄</span>' + side('You Get', t.youGet) + '</div>' +
-      (t.status === 'pending' ? delta(total(t.youGive), total(t.youGet)) : '') + (acts ? '<div class="cbfr-acts">' + acts + '</div>' : '') + '</li>';
+      (t.status === 'pending' ? fair(t.youGive, t.youGet) + delta(total(t.youGive), total(t.youGet)) : '') + '<div class="cbfr-acts">' + acts + chatBtn + '</div>' + (ch && ch.open ? chatBox(t.thread) : '') + '</li>';
+  }
+  // ---------- Trade chat (Dec 13 2026) ----------
+  const CH = {}; // thread id -> { open, data, err, draft }
+  function chatBox(id) {
+    const ch = CH[id];
+    const d = ch.data;
+    const list = !d ? '<p class="cbfr-muted">Loading Messages…</p>' : d.messages.length
+      ? '<ol class="cbfr-msgs">' + d.messages.map(m => '<li class="' + (m.mine ? 'is-mine' : '') + '"><p>' + esc(m.body) + '</p><small>' + esc(when(m.createdAt)) + (m.mine ? '' : ' · <button type="button" class="cbfr-link" data-treport="' + esc(m.id) + '">Report</button>') + '</small></li>').join('') + '</ol>'
+      : '<p class="cbfr-muted">No messages yet. Say hi, or explain your counter.</p>';
+    const form = d && d.canWrite
+      ? '<form class="cbfr-msgf" data-tmsg="' + esc(id) + '"><label class="cb-sr" for="cbfr-m-' + esc(id) + '">Message ' + esc(d.with) + '</label><input id="cbfr-m-' + esc(id) + '" maxlength="280" autocomplete="off" placeholder="Message ' + esc(d.with) + '" value="' + esc(ch.draft || '') + '" data-tdraft="' + esc(id) + '"><button class="cb-primary" type="submit">Send</button></form>'
+      : d ? '<p class="cbfr-muted">This trade chat has closed.</p>' : '';
+    return '<div class="cbfr-chat" aria-live="polite">' + (ch.err ? '<p class="cbfr-err" role="alert">' + esc(ch.err) + '</p>' : '') + list + form + '<p class="cbfr-muted cbfr-chat-n">Cards only: never share contact details or arrange payments. Report anything off.</p></div>';
+  }
+  async function loadChat(id) {
+    const ch = CH[id] || (CH[id] = { open: true });
+    try { ch.data = await api('/api/trades?thread=' + encodeURIComponent(id)); ch.err = ''; } catch (e) { ch.err = e.message; }
+    if (T) for (const l of [T.incoming, T.outgoing, T.history]) for (const t of l) if (t.thread === id) t.unread = 0;
+    draw();
   }
   function tradesTab() {
     if (!S.trades.on) return '<p class="cbfr-muted">Trading is paused right now.</p>';
@@ -162,15 +199,18 @@
     const g = picked.give.size, r = picked.get.size;
     const gv = total(B.mine.filter(c => picked.give.has(c.id))), rv = total(B.theirs.filter(c => picked.get.has(c.id)));
     const ok = g > 0 && r > 0;
+    const giveL = B.mine.filter(c => picked.give.has(c.id)), getL = B.theirs.filter(c => picked.get.has(c.id));
+    const ctr = !!B.counterOf;
     const confirm = confirmOpen
-      ? '<div class="cbfr-confirm" role="dialog" aria-modal="true" aria-labelledby="cbfr-confirm-h"><div><h3 id="cbfr-confirm-h">Send This Offer?</h3><p>You give <b>' + g + ' card' + (g === 1 ? '' : 's') + '</b> and get <b>' + r + ' card' + (r === 1 ? '' : 's') + '</b> from ' + esc(B.friend.name) + '.</p>' + delta(gv, rv) + '<p>If they accept, the cards swap vaults right away. Trades are cards only: no Cardbits or money change hands.</p>' +
-        '<div class="cbfr-acts"><button type="button" class="cb-primary" data-send-offer>Send Offer</button><button type="button" class="cb-secondary" data-confirm-close>Keep Editing</button></div></div></div>'
+      ? '<div class="cbfr-confirm" role="dialog" aria-modal="true" aria-labelledby="cbfr-confirm-h"><div><h3 id="cbfr-confirm-h">' + (ctr ? 'Send This Counter-Offer?' : 'Send This Offer?') + '</h3><p>You give <b>' + g + ' card' + (g === 1 ? '' : 's') + '</b> and get <b>' + r + ' card' + (r === 1 ? '' : 's') + '</b> from ' + esc(B.friend.name) + '.</p>' + fair(giveL, getL) + delta(gv, rv) + '<p>' + (ctr ? 'Their offer closes and this one goes to them instead. ' : '') + 'If they accept, the cards swap vaults right away. Trades are cards only: no Cardbits or money change hands.</p>' +
+        '<div class="cbfr-acts"><button type="button" class="cb-primary" data-send-offer>' + (ctr ? 'Send Counter-Offer' : 'Send Offer') + '</button><button type="button" class="cb-secondary" data-confirm-close>Keep Editing</button></div></div></div>'
       : '';
-    return '<div class="cbfr-builder"><p class="cbfr-back"><button type="button" class="cb-ghost" data-builder-close>← All Trades</button></p><h2>Trade With ' + esc(B.friend.name) + '</h2>' +
+    return '<div class="cbfr-builder"><p class="cbfr-back"><button type="button" class="cb-ghost" data-builder-close>← All Trades</button></p><h2>' + (ctr ? 'Counter ' + esc(B.friend.name) + '’s Offer' : 'Trade With ' + esc(B.friend.name)) + '</h2>' +
+      (ctr ? '<p class="cbfr-muted">Their offer is filled in. Change the cards on either side, then send it back.</p>' : '') +
       (B.friend.open ? '<p class="cbfr-muted">You can ask for cards in ' + esc(B.friend.name) + '’s Open To Trades binders. Add them as a friend to trade any card.</p>' : '') +
       '<p class="cbfr-muted">Pick at least one card on each side, up to ' + B.maxPerSide + '. New cards have a ' + B.holdHours + '-hour trade hold. ' + SB_NOTE + '</p>' +
       '<div class="cbfr-picks">' + side('give', 'You Give', B.mine) + side('get', 'You Get', B.theirs) + '</div>' +
-      '<div class="cbfr-bar"><div class="cbfr-bar-t"><span>You Give <b>' + g + '</b> ' + cb(gv) + ' <i aria-hidden="true">⇄</i> You Get <b>' + r + '</b> ' + cb(rv) + '</span>' + delta(gv, rv, true) + '</div><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>Review Offer</button></div>' + confirm + '</div>';
+      '<div class="cbfr-bar"><div class="cbfr-bar-t"><span>You Give <b>' + g + '</b> ' + cb(gv) + ' <i aria-hidden="true">⇄</i> You Get <b>' + r + '</b> ' + cb(rv) + '</span>' + delta(gv, rv, true) + fair(giveL, getL) + '</div><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>' + (ctr ? 'Review Counter' : 'Review Offer') + '</button></div>' + confirm + '</div>';
   }
 
 
@@ -364,7 +404,7 @@
     tab = 'trades'; picked = { give: new Set(), get: new Set() }; filter = { give: '', get: '' }; confirmOpen = false; msg = ''; err = '';
     const u = new URL(location.href); u.searchParams.set('tab', 'trades'); u.searchParams.set('with', id); history.replaceState(null, '', u);
     root.querySelector('.cbfr-panel') && (root.querySelector('.cbfr-panel').innerHTML = '<p class="cbfr-muted">Loading Cards…</p>');
-    try { B = await api('/api/trades?with=' + encodeURIComponent(id)); } catch (e) { B = null; err = e.message; if (!T) await loadTrades(); }
+    try { B = await api('/api/trades?with=' + encodeURIComponent(id) + (pre && pre.counterOf ? '&counter=' + encodeURIComponent(pre.counterOf) : '')); } catch (e) { B = null; err = e.message; if (!T) await loadTrades(); }
     // Pre-picked cards from a Trade Match or a profile binder (Dec 12 2026): only cards that can be traded now.
     if (B && pre) for (const [side, list, ids] of [['get', B.theirs, pre.get], ['give', B.mine, pre.give]])
       for (const cid of ids || []) if (picked[side].size < B.maxPerSide && list.some(c => c.id === cid && c.tradable)) picked[side].add(cid);
@@ -489,7 +529,7 @@
       if (t.closest('[data-review]')) { confirmOpen = true; draw(); const b = root.querySelector('[data-send-offer]'); if (b) b.focus(); return; }
       if (t.closest('[data-confirm-close]')) { confirmOpen = false; return draw(); }
       if (t.closest('[data-send-offer]') && B) {
-        const d = await act({ action: 'propose', friendId: B.friend.id, give: [...picked.give], get: [...picked.get], requestId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '') }, 'Offer sent to ' + B.friend.name + '.', '/api/trades');
+        const d = await act({ action: 'propose', friendId: B.friend.id, counterOf: B.counterOf || undefined, give: [...picked.give], get: [...picked.get], requestId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '') }, (B.counterOf ? 'Counter-offer sent to ' : 'Offer sent to ') + B.friend.name + '.', '/api/trades');
         if (d) { B = null; confirmOpen = false; const u = new URL(location.href); u.searchParams.delete('with'); history.replaceState(null, '', u); S.trades.open = T ? T.incoming.length : S.trades.open; draw(); }
         else { confirmOpen = false; draw(); }
         return;
@@ -497,13 +537,37 @@
       const ta = t.closest('[data-taccept]'); if (ta) { if (await act({ action: 'accept', id: ta.dataset.taccept }, 'Trade complete! The cards are in your vault.', '/api/trades')) { S.trades.open = T.incoming.length; draw(); } return; }
       const td = t.closest('[data-tdecline]'); if (td) { if (await act({ action: 'decline', id: td.dataset.tdecline }, 'Offer declined.', '/api/trades')) { S.trades.open = T.incoming.length; draw(); } return; }
       const tc = t.closest('[data-tcancel]'); if (tc) return act({ action: 'cancel', id: tc.dataset.tcancel }, 'Offer canceled.', '/api/trades');
+      const tk = t.closest('[data-tcounter]');
+      if (tk && T) {
+        const o = T.incoming.find(x => x.id === tk.dataset.tcounter); if (!o || !o.handle) return;
+        return openBuilder(o.handle, { counterOf: o.id, give: o.youGive.map(c => c.id).filter(Boolean), get: o.youGet.map(c => c.id).filter(Boolean) });
+      }
+      const tch = t.closest('[data-tchat]');
+      if (tch) { const id = tch.dataset.tchat; const ch = CH[id] || (CH[id] = { open: false }); ch.open = !ch.open; draw(); if (ch.open) { await loadChat(id); root.querySelector('[data-tdraft="' + id + '"]')?.focus(); } return; }
+      const trp = t.closest('[data-treport]');
+      if (trp) { try { await api('/api/trades', { action: 'report', messageId: trp.dataset.treport, reason: 'other' }); status('Reported. Staff will take a look.'); } catch (er) { status(er.message, true); } return; }
     });
+    root.addEventListener('input', e => { const d = e.target.closest('[data-tdraft]'); if (d && CH[d.dataset.tdraft]) CH[d.dataset.tdraft].draft = d.value; });
+    root.addEventListener('submit', async e => {
+      const f = e.target.closest('[data-tmsg]'); if (!f) return;
+      e.preventDefault();
+      const id = f.dataset.tmsg, ch = CH[id], input = f.querySelector('input'), body = input.value.trim();
+      if (!body || !ch || ch.sending) return;
+      ch.sending = true;
+      try { const d = await api('/api/trades', { action: 'message', thread: id, body }); ch.data = d; ch.draft = ''; ch.err = ''; } catch (er) { ch.err = er.message; }
+      ch.sending = false; draw(); root.querySelector('[data-tdraft="' + id + '"]')?.focus();
+    });
+    // Open trade chats refresh every 15 seconds while nobody is typing.
+    setInterval(() => { if (document.hidden || tab !== 'trades' || B) return; for (const [id, ch] of Object.entries(CH)) if (ch.open && !root.contains(document.activeElement)) loadChat(id); }, 15000);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && confirmOpen) { confirmOpen = false; draw(); } });
     (async () => {
       await loadSocial();
       const w = new URLSearchParams(location.search).get('with');
       const qs = new URLSearchParams(location.search), ids = k => (qs.get(k) || '').split(',').filter(Boolean).slice(0, 10);
-      if (S && S.me.username && tab === 'trades') { if (w) await openBuilder(w, { get: ids('get'), give: ids('give') }); else await loadTrades(); }
+      if (S && S.me.username && tab === 'trades') {
+        if (w) await openBuilder(w, { get: ids('get'), give: ids('give') });
+        else { await loadTrades(); const th = qs.get('thread'); if (th) { CH[th] = { open: true }; await loadChat(th); } }
+      }
       if (S && S.me.username && tab === 'binders') await loadBinders();
       if (S && S.me.username && tab === 'matches') { await loadMatches(); if (BS.q) runFind(); }
     })();

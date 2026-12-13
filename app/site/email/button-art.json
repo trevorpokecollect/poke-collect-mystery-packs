@@ -114,6 +114,11 @@
     "w": 200,
     "h": 48
   },
+  "Open Trade Market": {
+    "slug": "open-trade-market",
+    "w": 206,
+    "h": 48
+  },
   "Visit Cardbit": {
     "slug": "visit-cardbit",
     "w": 108,

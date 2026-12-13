@@ -80,6 +80,8 @@ export type EmailData = {
   plan_canceled: { tierName: string; perksUntil: string | null; byBreak: boolean };
   /** F2: a Want List card is back in a pack pool or the Card Shop. */
   want_restock: { cards: { title: string; href: string; where: string; image?: string | null }[] };
+  /** Dec 13 2026: Want List cards a collector just opened to trades (Trade Market). No values. */
+  trade_want: { cards: { title: string; by: string; image?: string | null }[] };
   /** Welcome Pack cards still held while the account is idle: sold back automatically on `deadline` unless the member signs in. */
   /** images: same order as cards (the customer's own card pictures, shown big at the top). */
   welcome_expiring: { cards: string[]; deadline: string; days: number; images?: (string | null)[] };
@@ -693,6 +695,34 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "You get this because you added these cards to your Want List. Remove a card from your Want List to stop its alerts.",
         }),
         text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (${c.where}): ${c.href}`).join("\n")}\n\nRemove a card from your Want List to stop its alerts.${tf}`,
+      };
+    }
+    case "trade_want": {
+      const d = data as EmailData["trade_want"];
+      const n = d.cards.length;
+      const first = d.cards[0]?.title ?? "A card";
+      const href = `${base}/trade?wanted=1`;
+      const preheader = n === 1 ? `${first} is up for trade on Cardbit.` : `${n} cards from your Want List are up for trade.`;
+      const pics = d.cards.filter((c) => c.image).slice(0, 5);
+      const rows = d.cards
+        .slice(0, 8)
+        .map((c) => `<tr><td style="padding:12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(href)}" style="font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none">${esc(c.title)}</a><br><span style="font-family:${B};color:${BRAND.label};font-size:13px">Up for trade by ${esc(c.by)}</span></td></tr>`)
+        .join("");
+      return {
+        subject: n === 1 ? `Up For Trade: ${first}` : `${n} Want List Cards Are Up For Trade`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          ...(pics.length ? { showcase: pics.map((c) => ({ image: c.image!, title: c.title, href })) } : {}),
+          kicker: "Trade Market Alert",
+          heading: n === 1 ? "A Card You Want Is Up For Trade" : "Cards You Want Are Up For Trade",
+          intro: `A collector just put ${n === 1 ? "a card" : "cards"} from your Want List in an Open To Trades binder. Trades on Cardbit are card for card: offer some of your cards and they decide.`,
+          body: table(rows) + (n > 8 ? small(`and ${n - 8} more`) : ""),
+          cta: { label: "Open Trade Market", href },
+          footnote: "You get this because these cards are on your Want List. Remove a card from your Want List to stop its alerts.",
+        }),
+        text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (up for trade by ${c.by})`).join("\n")}\n\nOpen the Trade Market: ${href}\n\nRemove a card from your Want List to stop its alerts.${tf}`,
       };
     }
     case "welcome_expiring": {

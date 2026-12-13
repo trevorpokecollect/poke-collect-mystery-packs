@@ -75,6 +75,8 @@ import siteBitbotsCssSource from "../../public/site/css/cardbit-site-bitbots.css
 import siteBellCssSource from "../../public/site/css/cardbit-site-bell.css?raw";
 import siteFriendsSource from "../../public/site/js/cardbit-site-friends.js?raw";
 import siteMarketSource from "../../public/site/js/cardbit-site-market.js?raw";
+import siteCatalogSource from "../../public/site/js/cardbit-site-catalog.js?raw";
+import siteCatalogCssSource from "../../public/site/css/cardbit-site-catalog.css?raw";
 import siteMarketCssSource from "../../public/site/css/cardbit-site-market.css?raw";
 import siteFriendsCssSource from "../../public/site/css/cardbit-site-friends.css?raw";
 import siteReviewSource from "../../public/site/js/cardbit-site-review.js?raw";
@@ -161,7 +163,11 @@ const SITE_VAULT_V = version(siteVaultSource);
 // Add to Binder sheet + Share Binder (Dec 12 2026): My Vault, pack results, profiles and the Friends page.
 const SITE_BINDER_KIT_V = version(siteBinderKitSource + siteBinderKitCssSource);
 export const binderKitTags = () =>
-  bindersOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-binder-kit.css?v=${SITE_BINDER_KIT_V}"><script src="/site/js/cardbit-site-binder-kit.js?v=${SITE_BINDER_KIT_V}" defer></script>` : "";
+  bindersOn() ? `<link rel="stylesheet" href="/site/css/cardbit-site-binder-kit.css?v=${SITE_BINDER_KIT_V}"><script src="/site/js/cardbit-site-binder-kit.js?v=${SITE_BINDER_KIT_V}" defer></script>` + allCardsTags() : "";
+// Search All Cards on Chase (Dec 13 2026). SITE_ALL_CARDS=off hides it (the Chase box stays empty).
+const SITE_CATALOG_V = version(siteCatalogSource + siteCatalogCssSource);
+const allCardsTags = () =>
+  process.env.SITE_ALL_CARDS === "off" ? "" : `<link rel="stylesheet" href="/site/css/cardbit-site-catalog.css?v=${SITE_CATALOG_V}"><script src="/site/js/cardbit-site-catalog.js?v=${SITE_CATALOG_V}" defer></script>`;
 // Multi-pack buying + back-to-back openings (Nov 30 2026).
 const SITE_MULTI_V = version(siteMultiSource);
 const SITE_MULTI_CSS_V = version(siteMultiCssSource);

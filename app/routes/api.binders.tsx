@@ -9,6 +9,8 @@
 //   POST {action:"update", id, title?, theme?, forTrade?, public?}  POST {action:"delete", id}
 //   POST {action:"add", id, copyIds}  POST {action:"remove", copyIds}  POST {action:"order", id, copyIds}
 //   POST {action:"settings", wantsShared}
+//   Looking For posts (Dec 13 2026): GET ?market=1 also returns posts; POST {action:"post-create", keys, note}
+//   POST {action:"post-close", id}  (each answers with the fresh market)
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -16,6 +18,7 @@ import { json, sameOriginJson } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { bindersOn } from "../site/engage/social/flags";
 import { SocialError } from "../site/engage/social/friends.server";
+import { closePost, createPost, marketPosts } from "../site/engage/social/trade-posts.server";
 import { binderAction, binderSummary, myBinders, searchTradeBinders, tradeMarket, tradeMatches } from "../site/engage/social/binders.server";
 
 const fail = (e: unknown) => {
@@ -38,7 +41,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     // Browsing the Trade Market needs no account; a signed-in viewer's own cards are left out and Want List cards marked.
     const v = await currentCustomer(db, request);
     const ok = v && !v.closedAt && !v.frozenAt ? v.id : null;
-    return json(await tradeMarket(db, ok));
+    const [market, posts] = await Promise.all([tradeMarket(db, ok), marketPosts(db, ok)]);
+    return json({ ...market, posts });
   }
   const { c, res } = await who(request);
   if (!c) return res;
@@ -60,6 +64,12 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!c) return res;
   const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   try {
+    if (b.action === "post-create" || b.action === "post-close") {
+      if (b.action === "post-create") await createPost(db, c.id, { keys: b.keys, note: b.note });
+      else await closePost(db, c.id, b.id);
+      const [market, posts] = await Promise.all([tradeMarket(db, c.id), marketPosts(db, c.id)]);
+      return json({ ...market, posts });
+    }
     if (b.lite === true) {
       return json(await binderAction(db, c.id, b, new Date(), (d, me) => binderSummary(d, me, b.copyIds)));
     }

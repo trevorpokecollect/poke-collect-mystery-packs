@@ -358,3 +358,33 @@
 .cbbd-paynote{margin:0 0 12px;font-size:13px}
 .cbbd-paynote a{color:#00e6e1}
 #cardbit-store .cbfr .cbbd-fh{margin:14px 0 10px;font-size:17px}
+
+/* Fair Trade Check + counter-offers + trade chat (Dec 13 2026). No amounts in the check: words and a meter only. */
+.cbfr-fair{margin:10px 0 0;padding:10px 12px;border:1px solid var(--fr-line);border-radius:12px;background:#0b1214;display:grid;gap:6px}
+.cbfr-fair-t{font-size:13px;color:var(--fr-muted);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.cbfr-fair-t b{font:800 15px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;color:var(--fr-text,#f6faf9)}
+.cbfr-fair.is-even .cbfr-fair-t b{color:#3ad29f}.cbfr-fair.is-tilt .cbfr-fair-t b{color:#ffd28a}.cbfr-fair.is-lop .cbfr-fair-t b{color:#ff9b8a}
+.cbfr-fair-m{position:relative;height:8px;border-radius:999px;background:linear-gradient(90deg,#ff9b8a 0%,#ffd28a 22%,#3ad29f 40%,#3ad29f 60%,#ffd28a 78%,#ff9b8a 100%);opacity:.85}
+.cbfr-fair-m i{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#f6faf9;border:3px solid #0b1214;box-shadow:0 0 0 1px #f6faf9}
+.cbfr-fair-l{display:flex;justify-content:space-between;font-size:11px;color:var(--fr-muted)}
+.cbfr-fair-n{font-size:12px;color:var(--fr-muted)}
+.cbfr-fair.is-unknown small{font-size:12px;color:var(--fr-muted)}
+.cbfr-bar .cbfr-fair{margin:6px 0 0;padding:6px 10px}
+.cbfr-bar .cbfr-fair-l,.cbfr-bar .cbfr-fair-n{display:none}
+.cbfr-ctr{display:inline-block;margin-right:4px;padding:2px 8px;border-radius:999px;background:#00e6e122;color:#00e6e1;font:800 12px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-style:normal;vertical-align:2px}
+.cbfr-offer.is-countered{opacity:.75}
+#cardbit-store .cbfr-acts .cbfr-chat-b{margin-left:auto;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.cbfr-pip{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ff4d6d;color:#fff;font:800 12px system-ui,sans-serif}
+.cbfr-chat{margin-top:12px;padding-top:12px;border-top:1px solid var(--fr-line);display:grid;gap:10px}
+.cbfr-msgs{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:320px;overflow-y:auto}
+.cbfr-msgs li{max-width:85%;justify-self:start}
+.cbfr-msgs li.is-mine{justify-self:end;text-align:right}
+.cbfr-msgs p{margin:0;padding:8px 12px;border-radius:14px 14px 14px 4px;background:#202b2e;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.cbfr-msgs li.is-mine p{border-radius:14px 14px 4px 14px;background:#0f3135;border:1px solid #00e6e144}
+.cbfr-msgs small{font-size:11.5px;color:var(--fr-muted)}
+.cbfr-link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+.cbfr-msgf{display:flex;gap:8px}
+:is(#cardbit-store,html) .cbfr-msgf input{flex:1;min-width:0;height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--fr-line);background:#0b1214;color:var(--fr-text,#f6faf9);font:600 16px 'Atkinson Hyperlegible Next',system-ui,sans-serif}
+:is(#cardbit-store,html) .cbfr-msgf input:focus{outline:none;border-color:#00e6e1;box-shadow:0 0 0 1px #00e6e1}
+#cardbit-store .cbfr-msgf .cb-primary{min-width:0;min-height:44px;padding:0 16px}
+.cbfr-chat-n{margin:0;font-size:12px}

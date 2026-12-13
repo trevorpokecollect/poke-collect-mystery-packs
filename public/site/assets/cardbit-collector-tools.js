@@ -130,8 +130,9 @@
         '<li><b>Save a Card.</b> Open any card here and tap <b>Save to Want List</b>. It saves that exact printing.</li>'+
         '<li><b>Get Alerts.</b> When a saved card goes into a pack or the Card Shop, you get a notice in the bell and an email.</li>'+
         (root.CardbitBinders?'<li><b>Find Trades.</b> Collectors who put your saved cards in an Open To Trades binder show up in <a href="/friends?tab=matches">Trade Matches</a>.</li>':'')+
+        (chase?'<li><b>Can’t Find a Card?</b> Use <b>Search All Cards</b> to save any English or Japanese card, even one Cardbit doesn’t have yet.</li>':'')+
         '<li><b>See Your List.</b> Tick <b>My Want List</b> in Filters to see only your saved cards.</li></ol></details></div>':'';
-      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1>'+how+'<div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
+      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1>'+how+/* SITE Dec 13 2026: All Cards search (cardbit-site-catalog.js fills it) */(chase?'<div class="cbac" data-cb-allcards></div>':'')+'<div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
         '<input type="search" data-cf-query aria-label="Search cards" placeholder="Search cards, numbers, or sets" value="'+esc(state.q)+'"></label>'+
         cmd('toggle','Filters'+(count?' ('+count+')':''),' aria-controls="cf-sidebar" aria-expanded="'+expanded+'"','cf-toggle')+
         '<label class="cf-sort">Sort<select data-cf-sort>'+/* SITE */(chase?[['high','Cardbits: High to Low'],['low','Cardbits: Low to High'],['featured','Featured'],['az','Name A–Z']]:[['featured','Featured'],['az','Name A–Z'],['low','Price: Low to High'],['high','Price: High to Low']]).map(([k,v])=>'<option value="'+k+'"'+(state.sort===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+

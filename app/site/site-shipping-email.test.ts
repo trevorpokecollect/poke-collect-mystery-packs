@@ -124,6 +124,8 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   referral_paid: { bits: 500, friend: false, balanceBits: 1700 },
   gift_card: { code: "GIFT-ABCD-EFGH-JK23", bits: 5000, fromName: "Sam <b>", recipientName: "Ash", message: "Happy holidays & good pulls!", design: "winter" },
   gift_receipt: { orderId: "top_1", paidCents: 5000, paymentLabel: "Paid Securely Through Stripe", bits: 5000, recipientEmail: "ash@example.com", deliverOn: "Fri, December 25, 2026", held: false, maskedCode: "GIFT-••••-••••-JK23" },
+  vault_export: { cards: 3, slabs: 1, noId: 0, filename: "cardbit-vault.csv", csv: "a,b\n1,2" },
+  trade_want: { cards: [{ title: "Umbreon ex 161/131", by: "ashk", image: "https://example.com/u.jpg" }] },
   pack_gift: { fromName: "Sam <b>", recipientName: "Ash", packName: "Gold Pack", slug: "gold", message: "Happy holidays & good pulls!", link: "https://cardbit.com/gift/ABCDEFGHJKLMNPQRSTUVWXYZ", days: 30 },
 };
 
