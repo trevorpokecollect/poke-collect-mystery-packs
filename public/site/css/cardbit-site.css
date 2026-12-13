@@ -1481,3 +1481,4 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   html #cardbit-store .cbw-pack .cb-primary{width:100%;min-height:44px;padding:8px 14px;font-size:15px}
   html #cardbit-store .cbw-pack-x{top:6px;right:6px;width:36px;height:36px;font-size:20px}
 }
+#cardbit-store .cbcp-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }

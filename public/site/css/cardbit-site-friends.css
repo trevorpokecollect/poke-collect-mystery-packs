@@ -338,3 +338,15 @@
 .cbbd-mrow .cbfr-side h4{font-size:12.5px;margin:10px 0 6px}
 @media (min-width:641px){.cbbd-mrow .cbfr-cards.is-small{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}}
 #cardbit-store .cbfr-how>summary{padding:4px 0}
+/* Profile overflow fix (Trevor, Dec 12 2026 11:36 PM CT: profile ran off the right edge on iPhone with one binder).
+   The swipe pages use grid-auto-columns:100%, which Safari resolved against the page's content width inside the
+   profile grid; pin every level to the screen width. */
+#cardbit-store .cbcp>*,.cbbd-sec,.cbbd-sec .cbbd,.cbbd-sec .cbbd-book,.cbbd-sec .cbbd-pages{min-width:0;max-width:100%}
+.cbbd-sec .cbbd-pages{width:100%}
+.cbbd-sec .cbbd-page{min-width:0;width:100%;box-sizing:border-box}
+.cbbd-sec .cbbd-pocket{min-width:0;overflow:hidden}
+#cardbit-store .cbcp{grid-template-columns:minmax(0,1fr)}
+.cbbd-page,.cbbd-mini{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cbbd-mini.is-new{grid-template-columns:minmax(0,1fr)}
+.cbbd-sec img,.cbbd-mini img{max-width:100%}
+#cardbit-store .cbcp{overflow-x:clip}
