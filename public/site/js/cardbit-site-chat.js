@@ -166,13 +166,12 @@
       (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
   }
   // Full-size card for a big pull (Dec 13 2026). A native <dialog> so it sits above the chat, traps focus and closes
-  // on Escape (the chat's own Escape handler already steps aside while a dialog is open). Never values.
+  // on Escape (the chat's own Escape handler already steps aside while a dialog is open). Never values, and never
+  // who pulled it: chat pull posts stay anonymous.
   function zoomPull(p, from) {
     const old = document.querySelector('dialog.cb-chat-zoom');
     if (old) old.remove();
     const tier = String(p.tier || '');
-    const c = p.collector;
-    const who = c && /^\/collector\/[a-f0-9]+$/.test(c.profile || '') ? c : null;
     const d = document.createElement('dialog');
     d.className = 'cb-chat-zoom cb-chat-zoom-' + esc(tier.toLowerCase());
     d.setAttribute('aria-label', p.name);
@@ -181,9 +180,9 @@
       '<p class="cb-chat-zoom-k">' + (tier === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(tier) + ' Pull!</p>' +
       '<h3 class="cb-chat-zoom-n">' + esc(p.name) + '</h3>' +
       '<p class="cb-chat-zoom-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + (p.condition ? ' · ' + esc(p.condition) : '') + '</p>' +
-      '<p class="cb-chat-zoom-t">' + (who ? 'Pulled by <a href="' + esc(who.profile) + '">' + esc(who.name) + '</a>' : 'A Collector Just Pulled This') + ' · ' + esc(time(p.at)) + '</p>' +
-      '<div class="cb-chat-zoom-acts"><a class="cb-chat-zoom-go" href="/trade?q=' + encodeURIComponent(String(p.name || '').slice(0, 60)) + '">Find It on the Trade Market</a>' +
-      (who ? '<a class="cb-chat-zoom-alt" href="' + esc(who.profile) + '">View ' + esc(who.name) + '’s Profile</a>' : '') + '</div></div>';
+      '<p class="cb-chat-zoom-t">' + 'A Collector Just Pulled This' + ' · ' + esc(time(p.at)) + '</p>' +
+      '<div class="cb-chat-zoom-acts"><a class="cb-chat-zoom-go" href="/trade?q=' + encodeURIComponent(String(p.name || '').slice(0, 60)) + '">Find It on the Trade Market</a>'
+      + '</div></div>';
     const done = () => { d.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
     d.addEventListener('close', done);
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-zoom-x]')) d.close(); });
