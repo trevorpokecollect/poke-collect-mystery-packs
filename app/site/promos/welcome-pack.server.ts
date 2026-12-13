@@ -12,6 +12,7 @@
 // Sparks) already skip priceBits 0, and it never counts as the First Pack Guarantee's pack.
 //
 // One per person: once per account, and once per browser (Dec 6 2026; see sameBrowserClaimed).
+import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { packEnded } from "../core/restock.server";
@@ -48,8 +49,7 @@ export async function welcomeNeeds(db: Db, customerId: string, env: Record<strin
   if (!welcomeSignupOn(env)) return { email: false, sms: false };
   const m = await db.siteMarketing.findUnique({ where: { customerId } });
   const email = !!m?.emailOptInAt && (!m.emailOptOutAt || m.emailOptOutAt < m.emailOptInAt);
-  const since = m?.smsConfirmedAt ?? m?.smsRequestedAt ?? null;
-  const sms = !!m?.smsPhone && !!since && (!m.smsOptOutAt || m.smsOptOutAt < since);
+  const sms = smsJoined(m);
   return { email: !email, sms: !sms };
 }
 

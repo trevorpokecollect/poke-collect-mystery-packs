@@ -10,6 +10,7 @@
 // own shop key, so the site runs its own daily drawing. Entering keeps the Shopify requirements:
 // signed in, subscribed to Cardbit email, and one Whatnot visit. Entries stay closed until staff
 // enable the site's CardbitGiveawayConfig row.
+import { smsJoined } from "./sms-consent";
 import { siteRates } from "../../giveaway/site-rates.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
@@ -119,8 +120,7 @@ export async function subscribedToEmail(db: PrismaClient | Tx, customerId: strin
  */
 export async function giveawaySignedUp(db: PrismaClient | Tx, customerId: string) {
   const m = await db.siteMarketing.findUnique({ where: { customerId } });
-  const since = m?.smsConfirmedAt ?? m?.smsRequestedAt ?? null;
-  return emailOn(m) && !!m?.smsPhone && !!since && (!m.smsOptOutAt || m.smsOptOutAt < since);
+  return emailOn(m) && smsJoined(m);
 }
 
 export async function welcomeView(db: PrismaClient, customer: SiteCustomer | null) {
