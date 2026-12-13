@@ -1050,33 +1050,31 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-feature-actions.cb-edition-name button.cb-tile-buy.cb-tile-price{margin:0;font-size:16px;padding:9px 18px}
 /* Phones (Trevor, Dec 9 2026: "Mobile is way too big"): a compact side-by-side card, art left, title + Buy right; no lead. Top 5 packs sit under it (Dec 13). */
 @media (max-width:760px){#cardbit-store .cb-feature-box{grid-template-columns:40% 1fr;gap:10px;padding:10px 12px 12px 6px;margin-bottom:14px;border-radius:14px}#cardbit-store .cb-feature-box .cb-niche{height:180px;background:radial-gradient(ellipse at 50% 100%,rgba(69,227,236,.22),transparent 65%)}#cardbit-store .cb-feature-box .cb-count-chip{display:none}#cardbit-store .cb-feature-kicker{font-size:10.5px;margin-bottom:3px}#cardbit-store .cb-feature-box h2{font-size:22px;line-height:1.05}#cardbit-store .cb-feature-box .cb-count-line{font-size:11.5px;padding:4px 9px;margin:6px 0 0;white-space:normal;width:auto}#cardbit-store .cb-feature-lead{display:none}#cardbit-store .cb-feature-actions{gap:8px;margin-top:10px}#cardbit-store .cb-feature-actions.cb-edition-name button.cb-tile-buy.cb-tile-price{font-size:14px;padding:6px 12px}#cardbit-store .cb-feature-actions .cb-secondary{display:none}#cardbit-store .cb-feature-box .cb-feature-actions.cb-edition-name{flex-wrap:wrap}#cardbit-store .cb-feature-actions .cbs-stockchip{flex:0 0 auto;margin-top:0}#cardbit-store .cb-feature-odds-word{display:none}}
-/* Top 5 Packs In The Box (Trevor, Dec 13 2026: "add the top 5 packs to this section on mobile"; desktop gets it too).
-   Desktop: a five-across row under the copy, art spans both rows. Phones: a full-width row of five packs + Cardbits under the box. */
+/* Top 5 Packs In The Box (Trevor, Dec 13 2026: "add the top 5 packs to this section on mobile", then "condensed a bit
+   more and cleaner"). No frames: each pack is just its picture (tier-colored outline) and its Cardbits, like the Grail
+   tile's chases. Desktop: a five-across row under the copy, art spans both rows. Phones: one slim full-width row under the box. */
 #cardbit-store .cb-feature-box{grid-template-rows:auto auto}
 #cardbit-store .cb-feature-box > .cb-feature-art{grid-column:1;grid-row:1 / 3}
 #cardbit-store .cb-feature-box > .cb-feature-copy{grid-column:2;grid-row:1;align-self:end}
 #cardbit-store .cb-feature-box > .cb-feature-top{grid-column:2;grid-row:2;align-self:start;min-width:0}
 #cardbit-store .cb-feature-top .cb-chase-heading{margin:0 0 8px;padding:0;border:0}
-#cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:720px;margin:0;padding:0;list-style:none}
-#cardbit-store .cb-feature-top .cb-chase-link{--cb-pull-art:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:center;text-align:center;gap:5px;height:100%;box-sizing:border-box;padding:8px 6px;border:1px solid #2b393e;border-radius:10px;background:#152024}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan,#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-copy,#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{grid-row:auto;grid-column:1;align-self:start}
+#cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;max-width:560px;margin:0;padding:0;list-style:none}
+#cardbit-store .cb-feature-top .cb-chase-link{--cb-pull-art:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:center;text-align:center;gap:5px;height:auto;box-sizing:border-box;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+#cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan,#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{grid-row:auto;grid-column:1;align-self:start}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan{width:100%}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-copy{display:grid;gap:1px;width:100%;min-width:0}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-name{font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-meta{font-size:0;line-height:1.2;overflow:hidden;white-space:nowrap}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-meta > :first-child{font-size:.66rem}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-meta > :not(:first-child){display:none}
-#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{justify-items:center;max-width:none;width:100%;text-align:center}
+#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-copy{display:none}
+#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{justify-items:center;max-width:none;width:100%;text-align:center;padding:0;border:0;background:none}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount{font-size:.8rem;white-space:nowrap}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount .cb-reference{display:inline-flex;white-space:nowrap}
 @media (max-width:760px){
+  #cardbit-store .cb-feature-box{row-gap:8px;padding-bottom:10px}
   #cardbit-store .cb-feature-box > .cb-feature-art{grid-row:1}
   #cardbit-store .cb-feature-box > .cb-feature-copy{align-self:center}
-  #cardbit-store .cb-feature-box > .cb-feature-top{grid-column:1 / -1;grid-row:2;padding:2px 0 0 6px}
-  #cardbit-store .cb-feature-box .cb-feature-top .cb-chase-heading{display:block;margin:0 0 7px;font-size:.72rem;letter-spacing:.04em}
-  #cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;gap:6px;max-width:none}
-  #cardbit-store .cb-feature-top .cb-chase-link{padding:6px 3px 7px;gap:4px;border-radius:9px}
-  #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-copy{display:none}
+  #cardbit-store .cb-feature-box > .cb-feature-top{grid-column:1 / -1;grid-row:2;padding:0 2px 0 8px}
+  /* The row explains itself under the box; screen readers still get the heading. */
+  #cardbit-store .cb-feature-box .cb-feature-top .cb-chase-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}
+  #cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;gap:9px;max-width:none}
+  #cardbit-store .cb-feature-top .cb-chase-link{gap:4px}
   #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount{font-size:.68rem}
   #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount .cb-reference img{width:11px;height:11px}
 }
