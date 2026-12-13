@@ -173,6 +173,8 @@
     if (old) old.remove();
     const tier = String(p.tier || '');
     const canAsk = !!(window.CardbitPullCard && typeof window.CardbitPullCard.open === 'function' && /^[a-z0-9_-]{6,60}$/i.test(String(p.id || '')));
+    // The button's wording comes from that script (CardbitPullCard.label), so the two never disagree.
+    const askLabel = canAsk ? String(window.CardbitPullCard.label || 'Ask to Trade').slice(0, 40) : '';
     const d = document.createElement('dialog');
     d.className = 'cb-chat-zoom cb-chat-zoom-' + esc(tier.toLowerCase());
     d.setAttribute('aria-label', p.name);
@@ -182,8 +184,8 @@
       '<h3 class="cb-chat-zoom-n">' + esc(p.name) + '</h3>' +
       '<p class="cb-chat-zoom-s">' + esc(p.set || '') + (p.number ? ' · #' + esc(p.number) : '') + (p.condition ? ' · ' + esc(p.condition) : '') + '</p>' +
       '<p class="cb-chat-zoom-t">' + 'A Collector Just Pulled This' + ' · ' + esc(time(p.at)) + '</p>' +
-      // "I'd Trade For This" (trade-interest thread, cardbit-site-pull-card.js): only when that script is on the page.
-      '<div class="cb-chat-zoom-acts">' + (canAsk ? '<button type="button" class="cb-chat-zoom-go" data-zoom-ask>I’d Trade For This</button>' : '') +
+      // Trade-interest button (cardbit-site-pull-card.js, trade thread): only when that script is on the page.
+      '<div class="cb-chat-zoom-acts">' + (canAsk ? '<button type="button" class="cb-chat-zoom-go" data-zoom-ask>' + esc(askLabel) + '</button>' : '') +
       '<a class="' + (canAsk ? 'cb-chat-zoom-alt' : 'cb-chat-zoom-go') + '" href="/trade?q=' + encodeURIComponent(String(p.name || '').slice(0, 60)) + '">Find It on the Trade Market</a>'
       + '</div></div>';
     const done = () => { d.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
