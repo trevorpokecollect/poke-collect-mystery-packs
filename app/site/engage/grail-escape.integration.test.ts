@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
+import { escapeCap, centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
 import { emptyPool, poolStates, reshufflePack } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -45,11 +45,14 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     expect(centralDay(NIGHT)).toBe("2026-12-11");
   });
 
-  it("adds one $75-150 Card Shop single on top of the pool for an hour, out of reach of restock planning, then lets it escape", async () => {
-    const pick = await copy("FOR_SALE", 10_925);
-    await copy("FOR_SALE", 20_000); // too pricey
-    await copy("FOR_SALE", 5_000); // too cheap
-    expect((await escapeCandidates(db, await db.sitePack.findUniqueOrThrow({ where: { id: "bit" } }))).map((x) => x.copy.id)).toEqual([pick.id]);
+  it("adds the biggest Card Shop single that lifts the pack's EV by at most 5 points, for an hour, out of reach of restock planning, then lets it escape", async () => {
+    // Pool: 100 x 245 at 250 a pack = 98% EV. 103% x 101 packs x 250 - 24,500 = 1,507 Cardbits at most.
+    expect(await escapeCap(db, await db.sitePack.findUniqueOrThrow({ where: { id: "bit" } }))).toBe(1_507);
+    const pick = await copy("FOR_SALE", 1_450);
+    await copy("FOR_SALE", 1_200); // fits, but smaller
+    await copy("FOR_SALE", 2_000); // would lift EV more than 5 points
+    await copy("FOR_SALE", 900); // under 4 pack prices
+    expect((await escapeCandidates(db, await db.sitePack.findUniqueOrThrow({ where: { id: "bit" } }), { min: 1_000, max: 1_507 })).map((x) => x.value).sort()).toEqual([1_200, 1_450]);
 
     const s = await startEscape(db, { now: NIGHT, packId: "bit" });
     expect(s).toMatchObject({ id: "2026-12-11", status: "LIVE", packId: "bit", copyId: pick.id, endsAt: "2026-12-12T04:00:00.000Z" });
@@ -68,7 +71,7 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
 
     // Public view: exact odds = 1 in the pool size (here only it is left after the reset).
     const view = await grailEscapeView(db, new Date(NIGHT.getTime() + 60_000), ON);
-    expect(view).toMatchObject({ state: "live", pack: { id: "bit", slug: "bit", art: "/site/fast/pack-bit.webp" }, card: { valueBits: 10_925 }, odds: { oneIn: 1 } });
+    expect(view).toMatchObject({ state: "live", pack: { id: "bit", slug: "bit", art: "/site/fast/pack-bit.webp" }, card: { valueBits: 1_450 }, odds: { oneIn: 1 } });
     expect(await grailEscapeView(db, NIGHT, process.env)).toBeNull(); // off unless SITE_GRAIL_ESCAPE=on
 
     // The hour runs out: back to the Card Shop as a published version.

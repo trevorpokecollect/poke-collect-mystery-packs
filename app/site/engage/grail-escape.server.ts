@@ -21,11 +21,10 @@
 // The chance per pack shown on the site is exact: 1 card in a 1-card pack of N pooled copies = 1 in N.
 // Off unless SITE_GRAIL_ESCAPE=on (Trevor: "build it out but don't push it live yet").
 // Client: public/site/js/cardbit-site-drop.js (+ css, prefix cbdr-), fed by GET /api/drop (grailEscapeView).
-import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import {
-  ESCAPE_LOCK, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
+  ESCAPE_LOCK, notEscapeLocked, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
 } from "../core/restock.server";
 import { cardImage } from "../core/card-image";
 import { PACK_SLUGS } from "../share.server";
@@ -43,6 +42,20 @@ export const ESCAPE_ROTATION = ["bit", "amethyst", "cobalt", "ember", "collector
 export const ESCAPE_MIN_BITS = 7_500;
 export const ESCAPE_MAX_BITS = 15_000;
 export const ESCAPE_MINUTES = 60;
+/** How far one night's card may lift the pack's EV (percentage points), and the smallest card worth running (in pack prices). */
+export const ESCAPE_EV_LIFT_PCT = 5;
+export const ESCAPE_FLOOR_PACKS = 4;
+
+/** The most a Grail Escape card can be worth in this pack: (S + V) / ((N + 1) * P) <= S / (N * P) + 5 points. */
+export async function escapeCap(db: Db, pack: PackRow) {
+  const pooled = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", ...notEscapeLocked() } });
+  if (!pooled.length) return 0;
+  const S = (await retailOf(db, pooled)).reduce<number>((a, v) => a + (v ?? 0), 0);
+  const per = pack.priceBits * Math.max(1, pack.cardsPerPack);
+  const n = pooled.length / Math.max(1, pack.cardsPerPack);
+  const ev = S / (n * per);
+  return Math.floor((ev + ESCAPE_EV_LIFT_PCT / 100) * (n + 1 / Math.max(1, pack.cardsPerPack)) * per - S);
+}
 /** A pack this low on packs is skipped for the night. */
 const MIN_PACKS_LEFT = 100;
 /** How long FOUND / ESCAPED stays in the public view, so people on the site see how it ended. */
@@ -186,13 +199,14 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
     if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) throw new EscapeError(`That card doesn't fit the ${pack.title} rules (language, era or condition).`);
     pick = { copy: c, value: (await retailOf(db, [c]))[0] ?? 0 };
   } else {
-    const cands = await escapeCandidates(db, pack);
+    // Trevor, Dec 12 2026: "make it more exciting... we can increase the EV of the pack up to 5%". The biggest Card Shop
+    // single that lifts the pack's EV by at most 5 points for the hour (a fresh printing first), so it is the night's top chase.
+    const cap = await escapeCap(db, pack);
+    const cands = (await escapeCandidates(db, pack, { min: Math.max(ESCAPE_FLOOR_PACKS * pack.priceBits, 1), max: cap })).sort((a, b) => b.value - a.value);
     const recent = await recentPrintings(db, day);
-    const fresh = cands.filter((x) => !recent.has(x.copy.printingKey));
-    const from = fresh.length ? fresh : cands;
-    pick = from.length ? from[randomInt(from.length)] : undefined;
+    pick = cands.find((x) => !recent.has(x.copy.printingKey)) ?? cands[0];
   }
-  if (!pick) throw new EscapeError(`No Card Shop single worth ${ESCAPE_MIN_BITS.toLocaleString("en-US")}-${ESCAPE_MAX_BITS.toLocaleString("en-US")} Cardbits fits the ${pack.title}.`);
+  if (!pick) throw new EscapeError(`No Card Shop single fits the ${pack.title} (rules, and at most ${ESCAPE_EV_LIFT_PCT}% more EV).`);
   const c = pick.copy;
   const endsAt = new Date(now.getTime() + (opts.minutes ?? ESCAPE_MINUTES) * 60_000);
   const state = await db.$transaction(async (tx) => {
@@ -320,8 +334,10 @@ export async function escapeStaffView(db: Db, now = new Date(), env: Env = proce
   const day = centralDay(now);
   const [tonight, last, override] = await Promise.all([readState(db, day), readState(db, prevDay(day)), readOverride(db, day)]);
   const pack = await pickPack(db, day, now, override?.packId ?? null).catch(() => null);
-  const cands = pack ? await escapeCandidates(db, pack) : [];
+  const cap = pack ? await escapeCap(db, pack) : 0;
+  const cands = pack ? await escapeCandidates(db, pack, { min: ESCAPE_FLOOR_PACKS * pack.priceBits, max: cap }) : [];
   return {
+    capBits: cap,
     on: grailEscapeOn(env),
     startsAt: centralAt(day, startHour(env)).toISOString(),
     tonight, last, override,

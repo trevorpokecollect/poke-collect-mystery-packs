@@ -227,3 +227,21 @@
 #cardbit-store .cb-pack-tile.cbdr-tile :is(.cbdr-peek,.cbdr-peekval) { transition:opacity .35s ease; }
 /* Desktop tile: the value sits just above the Grail Escape tag, so it never covers the peeking card (Trevor, Dec 12 2026). */
 #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peekval { top:auto; right:auto; left:50%; bottom:46px; transform:translateX(-50%); }
+/* Start banner (Dec 12 2026): short, never blocks the page. */
+.cbdr-mini { cursor:pointer; }
+.cbdr-mini-link { position:absolute; inset:0; z-index:0; border-radius:inherit; }
+.cbdr-mini > div { position:relative; z-index:1; pointer-events:none; }
+.cbdr-mini .cbdr-toast-x { z-index:2; pointer-events:auto; }
+.cbdr-mini-card { overflow:visible !important; }
+.cbdr-mini-card > img { position:relative; z-index:1; border-radius:5px; }
+.cbdr-mini-src { position:absolute; z-index:2; left:-6%; top:-14%; width:112%; pointer-events:none; }
+.cbdr-mini-src img { width:100%; height:auto; display:block; filter:drop-shadow(0 6px 12px rgba(0,0,0,.6)); }
+.cbdr-mini.in .cbdr-mini-src { animation:cbdr-mini-src .9s cubic-bezier(.5,0,.6,1) .15s forwards; }
+.cbdr-mini.in .cbdr-mini-card > img { animation:cbdr-mini-card .9s cubic-bezier(.2,1.4,.4,1) .35s both; }
+.cbdr-mini .cbdr-toast-k { font-size:1.25rem; }
+.cbdr-mini-v { display:inline-flex; align-items:center; gap:4px; color:#fff; font-weight:800; }
+.cbdr-mini-v img { width:1em !important; height:1em !important; }
+.cbdr-mini b[data-cbdr-clock] { color:#fff; font-variant-numeric:tabular-nums; }
+@keyframes cbdr-mini-src { 0% { opacity:1; transform:none; } 35% { transform:translateY(-4px) rotate(-6deg); } 100% { opacity:0; transform:translateY(60%) rotate(8deg) scale(.7); } }
+@keyframes cbdr-mini-card { 0% { opacity:0; transform:translateY(30%) scale(.5) rotateY(180deg); } 100% { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) { .cbdr-mini-src { display:none; } }

@@ -27,6 +27,7 @@
   // Trevor, Dec 11 2026: the card's Cardbits value must be shown clearly everywhere the card is.
   const val = (c, cls) => c && c.valueBits ? '<span class="' + cls + '">' + fmt(c.valueBits) + ' Cardbits</span>' : '';
   const POLL_MS = 30000;
+  let previewFull = false;
   const SEEN = 'cardbit.drop.seen'; // { intro:[ids], end:[ids], hide:[ids] }
   const store = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch (e) { return {}; } };
   const has = (k, id) => (store()[k] || []).includes(id);
@@ -185,7 +186,7 @@
   }
   function pill(d) {
     let el = document.querySelector('.cbdr-pill');
-    if (!live(d) || has('hide', d.id) || onPackPage(d) || stage) { if (el) el.remove(); return; }
+    if (!live(d) || has('hide', d.id) || onPackPage(d) || stage || document.querySelector('.cbdr-mini')) { if (el) el.remove(); return; }
     if (el) return;
     el = document.createElement('a');
     el.className = 'cbdr-pill'; el.href = packUrl(d);
@@ -205,6 +206,32 @@
   }
 
   // ---------- ending ----------
+  // Start (Trevor, Dec 12 2026: the full-screen intro "blocked the screen for too long"): a short banner at the top that
+  // never stops shopping. The card bursts out of a little Grail Pack, says where it went and what it's worth, then
+  // leaves the floating pill behind. Tap it to open the pack. The full-screen intro is kept for staff previews only.
+  function mini(d) {
+    if (document.querySelector('.cbdr-toast')) return;
+    const img = safeImg(d.card.image);
+    const el = document.createElement('aside');
+    el.className = 'cbdr-toast cbdr-mini';
+    document.querySelector('.cbdr-pill')?.remove();
+    el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+    el.innerHTML = '<a class="cbdr-mini-link" href="' + esc(packUrl(d)) + '" aria-label="Open the ' + esc(d.pack.title) + '"></a>' +
+      '<div class="cbdr-toast-card cbdr-mini-card"><span class="cbdr-mini-src" aria-hidden="true"><img src="/site/fast/pack-grail.webp" alt=""></span>' +
+      (img ? '<img src="' + esc(img) + '" alt="" decoding="async">' : '') + '</div>' +
+      '<div><p class="cbdr-toast-k">Grail Escape!</p>' +
+      '<p class="cbdr-toast-n">' + esc(d.card.name) + ' escaped into the ' + esc(d.pack.title) + '</p>' +
+      '<p class="cbdr-toast-s">' + (d.card.valueBits ? '<b class="cbdr-mini-v">' + fmt(d.card.valueBits) + ' Cardbits</b> · ' : '') + 'Pull it in the next <b data-cbdr-clock>' + clock(left(d)) + '</b></p></div>' +
+      '<button type="button" class="cbdr-toast-x" aria-label="Close">&times;</button>' + (!reduced() ? sparks(12) : '');
+    document.body.append(el);
+    requestAnimationFrame(() => el.classList.add('in'));
+    let timer = 0;
+    const close = () => { clearTimeout(timer); el.classList.remove('in'); setTimeout(() => el.remove(), reduced() ? 0 : 450); };
+    timer = setTimeout(close, 6500);
+    el.querySelector('.cbdr-toast-x').addEventListener('click', close);
+    el.addEventListener('mouseenter', () => clearTimeout(timer)); el.addEventListener('mouseleave', () => { timer = setTimeout(close, 2500); });
+  }
+
   function result(d) {
     if (document.querySelector('.cbdr-toast')) return;
     const found = d.state === 'found', img = safeImg(d.card.image);
@@ -234,7 +261,7 @@
     if (live(d) && !shown.has('i' + d.id) && (preview || !has('intro', d.id))) {
       if (opening() || document.hidden) return; // retried on the next tick
       shown.add('i' + d.id); if (!preview) mark('intro', d.id);
-      intro(d);
+      preview && previewFull ? intro(d) : mini(d);
     } else if ((d.state === 'found' || d.state === 'escaped') && !shown.has('e' + d.id) && (preview || !has('end', d.id))) {
       if (opening() || document.hidden) return;
       shown.add('e' + d.id); if (!preview) mark('end', d.id);
@@ -270,8 +297,8 @@
 
   window.CardbitDrop = Object.freeze({
     reload: load,
-    /** Draw sample data (design preview). state: 'live' | 'found' | 'escaped'. Replays the intro each call. */
-    preview(d) { preview = true; shown.clear(); data = { drop: d }; document.querySelector('.cbdr-toast')?.remove(); draw(); },
+    /** Draw sample data (design preview). state: 'live' | 'found' | 'escaped'. Replays the start banner each call (full = true: the old full-screen intro). */
+    preview(d, full) { preview = true; previewFull = !!full; shown.clear(); data = { drop: d }; document.querySelector('.cbdr-toast')?.remove(); draw(); },
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
