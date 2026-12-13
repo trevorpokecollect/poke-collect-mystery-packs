@@ -85,3 +85,19 @@ describe("top chases", () => {
     expect(ids.some((id) => id.startsWith("l"))).toBe(false);
   });
 });
+
+describe("tier floors are the cutoffs (Dec 12 2026)", () => {
+  it("copies of one big card can't push a smaller card over the floor down a tier", async () => {
+    const { autoTierRules, tierFor } = await import("../store/tiers");
+    // Collector on Dec 12: Mythic share 0.35%, Legendary 1.9% with a 4,000 floor; five copies of a 9,025 card.
+    const mix = [
+      { name: "Common", pct: 37.4 }, { name: "Uncommon", pct: 39, min: 1075 }, { name: "Rare", pct: 12.6, min: 1500 },
+      { name: "Epic", pct: 8.8, min: 2325 }, { name: "Legendary", pct: 1.9, min: 4000 }, { name: "Mythic", pct: 0.3 },
+    ];
+    const values = [15050, 9025, 9025, 9025, 9025, 9025, 4925, ...Array.from({ length: 278 }, () => 900)];
+    const { rules } = autoTierRules(values, mix, 15000);
+    expect(tierFor(4925, rules)).toBe("Legendary");
+    expect(tierFor(3999, rules)).not.toBe("Legendary");
+    expect(tierFor(15050, rules)).toBe("Mythic");
+  });
+});

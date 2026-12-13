@@ -713,7 +713,8 @@ describe.skipIf(!url)("verified restocks", () => {
     expect((p.tierMix as { min?: number }[]).map((m) => m.min ?? null)).toEqual([null, 200, 300, 1_000, null]);
     // 150s stay Common, the 400 is Rare, the 2,000 Legendary; no 150 card ranks up.
     const rules = p.tierRules as { name: string; min: number }[];
-    expect(rules.find((r) => r.name === "Legendary")!.min).toBe(2_000);
+    // Dec 12 2026: a floored tier starts at its floor (topTierMin 1,500), so the 2,000 card is Legendary.
+    expect(rules.find((r) => r.name === "Legendary")!.min).toBe(1_500);
     expect(rules.find((r) => r.name === "Uncommon")?.min ?? Infinity).toBeGreaterThanOrEqual(200);
     // Plain numbers (older Card Broker) still save and drop the minimums.
     await savePackEv(db, "cobalt", { tierMix: [50, 25, 15, 8, 2] });

@@ -27,7 +27,8 @@ export function tierFor(valueBits: number | null, rules: TierRule[] = DEFAULT_TI
 // and saved on the pack (tierRules) and the pool version, so odds and value ranges always match the pool.
 // Optional per-tier minimum value (Trevor, Nov 28 2026): `min` (Cardbits) on a mix entry is a floor for that tier's
 // cutoff, so a cheap card can't rank into a high tier just because the pool is cheap. The top tier's floor is the
-// pack's topTierMin. A floor only ever raises a cutoff; cards under it fall to the next tier down.
+// pack's topTierMin. Since Dec 12 2026 a floor IS the cutoff (cards under it fall to the next tier down, cards at or
+// over it are at least that tier); the share only places tiers without a floor.
 export type TierMix = { name: string; pct: number; min?: number | null }[]; // lowest tier first
 export const DEFAULT_MIX: TierMix = [
   { name: "Common", pct: 50 },
@@ -79,9 +80,13 @@ export function autoTierRules(values: readonly (number | null)[], mix: TierMix =
     if (!n || cum === 0) continue;
     let min = v[Math.min(cum, n) - 1];
     const floor = floors[i];
-    if (floor != null && min < floor) {
+    // A tier with a floor starts exactly at its floor (Trevor, Dec 12 2026: "Something messed up the 3 legendaries again
+    // for collector"). Before, a share smaller than the real count pushed the cutoff ABOVE the floor (five copies of one
+    // 9,025 card filled Collector's 2% Legendary share, so a 4,925 card showed as Epic). Every card at or over a floor is
+    // now at least that tier; the share only places tiers that have no floor.
+    if (floor != null) {
+      if (min < floor && i === top) topShort = !v.some((x) => x >= floor);
       min = floor;
-      if (i === top) topShort = !v.some((x) => x >= floor);
     }
     if (min >= prevMin || min <= 0) continue;
     rules.push({ name: mix[i].name, min });
