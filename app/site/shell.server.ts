@@ -33,6 +33,8 @@ import sitePassSource from "../../public/site/js/cardbit-site-pass.js?raw";
 import siteEmotesSource from "../../public/site/js/cardbit-site-emotes.js?raw";
 import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js?raw";
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
+import sitePullCardSource from "../../public/site/js/cardbit-site-pull-card.js?raw";
+import sitePullCardCssSource from "../../public/site/css/cardbit-site-pull-card.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
 import siteCalmSource from "../../public/site/js/cardbit-site-calm.js?raw";
 import siteGiftboxSource from "../../public/site/js/cardbit-site-giftbox.js?raw";
@@ -130,6 +132,10 @@ export const seasonTag = () =>
   seasonOn() ? `<script>window.cardbitSeason=${seasonClientJson()}</script><script src="/site/js/cardbit-site-season.js?v=${SITE_SEASON_V}" defer></script>` : "";
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
+const SITE_PULL_CARD_V = version(sitePullCardSource);
+const SITE_PULL_CARD_CSS_V = version(sitePullCardCssSource);
+// Pulled Card sheet + "I'd Trade For This" (Dec 13 2026). Kill switch: SITE_PULL_CARD=off (feed taps go to the pack again).
+const pullCardOn = () => process.env.SITE_PULL_CARD !== "off";
 const SITE_DECODE_V = version(siteDecodeSource);
 const SITE_CALM_V = version(siteCalmSource);
 // Holiday Mystery Box gift-box intro (Dec 6 2026): wraps the opening player for packs with style "box" only.
@@ -476,6 +482,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `<link rel="stylesheet" href="/site/css/cardbit-site-auth.css?v=${SITE_AUTH_CSS_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-play.css?v=${SITE_PLAY_CSS_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-live-pulls.css?v=${SITE_LIVE_PULLS_CSS_V}">`,
+    ...(pullCardOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-pull-card.css?v=${SITE_PULL_CARD_CSS_V}">`] : []),
     `<link rel="stylesheet" href="/site/css/cardbit-site-multi.css?v=${SITE_MULTI_CSS_V}">`,
     ...(gameMusicOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-music.css?v=${SITE_MUSIC_CSS_V}">`] : []),
     ...(decodeOn() ? [`<link rel="stylesheet" href="/site/css/cardbit-site-decode.css?v=${SITE_DECODE_CSS_V}">`] : []),
@@ -506,6 +513,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}"${spinV2On() ? ` data-spin="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}"` : ""} defer></script>` +
     (gameMusicOn() ? `\n    <script src="/site/js/cardbit-site-music.js?v=${SITE_MUSIC_V}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
+    (pullCardOn() ? `\n    <script src="/site/js/cardbit-site-pull-card.js?v=${SITE_PULL_CARD_V}" defer></script>` : "") +
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-calm.js?v=${SITE_CALM_V}" defer></script>` : "") +

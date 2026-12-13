@@ -936,3 +936,27 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string,
     return { ...p, reactions: { owner: own ? { emote: own.emote, art: own.art, url: emoteUrl(own.art), still: emoteStillUrl(own.art) } : null, pills: groupReactions(rows.filter((r) => !r.owner)), total: rows.length } };
   });
 }
+
+/** One pulled card for the Pulled Card sheet (Trevor, Dec 13 2026: tap a Live Pulls / Biggest Hits card). Only real,
+ *  revealed, paid pulls (never demo, sealed, reversed or test accounts). Same shape as a Live Pulls row plus the
+ *  copy's raw status/owner for the caller; never retail, never the owner's identity. */
+export async function pulledCopy(db: PrismaClient, copyId: string) {
+  if (!/^[a-z0-9_-]{6,60}$/i.test(copyId)) return null;
+  const c = await db.siteCopy.findUnique({ where: { id: copyId } });
+  if (!c || c.demo || !c.openingId) return null;
+  const o = await db.siteOpening.findUnique({ where: { id: c.openingId }, select: { id: true, packId: true, revealedAt: true, customerId: true, sealed: true, demo: true, reversedAt: true } });
+  if (!o || o.sealed || o.demo || o.reversedAt || !o.revealedAt) return null;
+  const testIds = await testCustomerIds(db);
+  if (testIds.includes(o.customerId)) return null;
+  const [prices, pack, collectors] = await Promise.all([
+    pricesFor(db, [pk(c)]),
+    db.sitePack.findUnique({ where: { id: o.packId }, select: { title: true, tierRules: true } }),
+    pullCollectors(db, [o.customerId]).catch(() => new Map()),
+  ]);
+  const v = cardView(c, prices.get(pk(c)), c.id, pack ? tierRules(pack.tierRules) : DEFAULT_TIERS);
+  return {
+    card: { id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, value: v.priceBits ?? v.cardbitValue, packId: o.packId, packName: pack?.title ?? null, at: o.revealedAt.toISOString(), collector: collectors.get(o.customerId) ?? null },
+    copy: c,
+    pullerId: o.customerId,
+  };
+}

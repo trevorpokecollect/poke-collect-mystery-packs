@@ -2761,3 +2761,17 @@ model SiteReplay {
 
   @@index([customerId, createdAt])
 }
+
+// "I'd Trade For This" (Trevor, Dec 13 2026): a collector tapped a Live Pulls / Biggest Hits card and asked to trade for
+// it. The owner gets an anonymous bell notice; the asker never learns who owns it. One row per asker per copy.
+model SiteTradeInterest {
+  id         String   @id @default(cuid())
+  copyId     String
+  customerId String // who asked
+  ownerId    String // owner when they asked
+  createdAt  DateTime @default(now())
+
+  @@unique([copyId, customerId])
+  @@index([customerId, createdAt])
+  @@index([ownerId, createdAt])
+}
