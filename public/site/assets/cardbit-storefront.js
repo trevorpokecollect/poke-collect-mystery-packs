@@ -321,7 +321,7 @@
     return displayTitle(root.dataset.shelfTitle) || 'Shop Packs';
   }
 
-  function chaseCards(pack) {
+  function chaseCards(pack, limit = 3) {
     if (!(pack.remaining > 0)) return [];
     const printings = new Map();
     for (const card of pack.cards || []) {
@@ -331,7 +331,7 @@
       if (value == null || printings.has(key)) continue;
       printings.set(key, {card, key, value: /* SITE */ poolValue(card) ?? value});
     }
-    return [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key)).slice(0,3);
+    return [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key)).slice(0,limit);
   }
 
   function shortName(card) {
@@ -435,7 +435,9 @@
     const pack = featuredBox();
     if (!pack) return '';
     const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
-    const chases = chaseCards(pack).slice(0, 3);
+    /* SITE (Trevor, Dec 13 2026: "add the top 5 packs to this section on mobile"): the five priciest different
+       sealed packs still in the box, under the box on phones and under the copy on desktop. */
+    const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
       '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
     return '<section class="cb-feature-box" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
@@ -444,8 +446,8 @@
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       '<p class="cb-count-line">'+esc(countText(pack, true))+'</p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
-      (chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list cb-feature-chases">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' : '')+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div></section>';
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
+      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   const shelfPacks = () => { const f = featuredBox(); return shelfOrder().filter(p => p !== f); };
 
@@ -727,7 +729,7 @@
     mountHero(signal);
     /* SITE */ if (site()) mountReel(signal);
     function signature(pack) {
-      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
+      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
     }
     for (const pack of state.packs || []) signatures.set(pack.id, signature(pack));
     async function read() {
@@ -744,6 +746,16 @@
           if (signatures.get(panel.dataset.editionInfo) === key) continue;
           signatures.set(panel.dataset.editionInfo,key);
           const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cbRoute : null;
+          /* SITE (Dec 13 2026): the featured box banner redraws as a banner (its own layout + Top 5 Packs), never as a shelf tile. */
+          if (panel.classList.contains('cb-feature-box')) {
+            const fb = pack && pack === featuredBox() ? document.createRange().createContextualFragment(featureBox()) : null;
+            const top = panel.querySelector('.cb-feature-top'), fresh = fb?.querySelector('.cb-feature-top');
+            if (fresh && top) top.replaceWith(fresh); else if (fresh) panel.append(fresh); else top?.remove();
+            const buy = panel.querySelector('.cb-feature-actions'), freshBuy = fb?.querySelector('.cb-feature-actions');
+            if (buy && freshBuy) buy.replaceWith(freshBuy);
+            if (focused) ([...panel.querySelectorAll('a,button')].find(a => a.dataset.cbRoute === focused) || null)?.focus({preventScroll:true});
+            continue;
+          }
           panel.innerHTML = pack ? packInfo(pack) : '<p class="cb-chase-empty">Edition Unavailable</p>';
           if (focused) ([...panel.querySelectorAll('a')].find(a => a.dataset.cbRoute === focused) || panel.querySelector('a'))?.focus({preventScroll:true});
         }
@@ -751,6 +763,7 @@
         if (signal.aborted) return;
         updateFeed(null);
         for (const panel of panels) {
+          /* SITE */ if (panel.classList.contains('cb-feature-box')) { panel.querySelector('.cb-feature-top')?.remove(); continue; }
           panel.querySelector('.cb-chase-list')?.remove();
           const heading=panel.querySelector('.cb-chase-heading');
           if (heading) heading.textContent='Chases Unavailable';
