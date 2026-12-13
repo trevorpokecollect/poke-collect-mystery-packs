@@ -66,7 +66,7 @@
   let tab = new URLSearchParams(location.search).get('tab') || 'friends';
   let picked = { give: new Set(), get: new Set() }, filter = { give: '', get: '' }, confirmOpen = false, msg = '', err = '', busy = false;
   if (!TABS.some(([k]) => k === tab) || (!BINDERS_ON && (tab === 'binders' || tab === 'matches'))) tab = 'friends';
-  let bsel = null, BD = null, M = null, edit = null, adding = false, addPicked = new Set(), addFilter = '', newOpen = false, delArm = false; // binders + matches
+  let BS = { q: new URLSearchParams(location.search).get('q') || '', res: null, busy: false }, bsel = null, BD = null, M = null, edit = null, adding = false, addPicked = new Set(), addFilter = '', newOpen = false, delArm = false; // binders + matches
 
   function setTab(t, push = true) {
     tab = t; msg = ''; err = '';
@@ -167,6 +167,7 @@
         '<div class="cbfr-acts"><button type="button" class="cb-primary" data-send-offer>Send Offer</button><button type="button" class="cb-secondary" data-confirm-close>Keep Editing</button></div></div></div>'
       : '';
     return '<div class="cbfr-builder"><p class="cbfr-back"><button type="button" class="cb-ghost" data-builder-close>← All Trades</button></p><h2>Trade With ' + esc(B.friend.name) + '</h2>' +
+      (B.friend.open ? '<p class="cbfr-muted">You can ask for cards in ' + esc(B.friend.name) + '’s Open To Trades binders. Add them as a friend to trade any card.</p>' : '') +
       '<p class="cbfr-muted">Pick at least one card on each side, up to ' + B.maxPerSide + '. New cards have a ' + B.holdHours + '-hour trade hold. ' + SB_NOTE + '</p>' +
       '<div class="cbfr-picks">' + side('give', 'You Give', B.mine) + side('get', 'You Get', B.theirs) + '</div>' +
       '<div class="cbfr-bar"><div class="cbfr-bar-t"><span>You Give <b>' + g + '</b> ' + cb(gv) + ' <i aria-hidden="true">⇄</i> You Get <b>' + r + '</b> ' + cb(rv) + '</span>' + delta(gv, rv, true) + '</div><button type="button" class="cb-primary" data-review' + (ok ? '' : ' disabled') + '>Review Offer</button></div>' + confirm + '</div>';
@@ -276,11 +277,20 @@
       step(M.wants > 0, 'Save Cards You Want', M.wants ? M.wants + ' on your Want List' : 'Tap Save to Want List on Chase or any card', '<a class="cb-primary" href="/chase">Chase</a>') +
       step(M.hasTradeBinder, 'Open a Binder to Trades', M.hasTradeBinder ? 'Collectors can find your cards' : 'So collectors who want your cards find you', '<button type="button" class="cb-secondary" data-tab="binders">Binders</button>') +
       '</ol><p class="cbfr-muted">Matches show collectors who have cards you want, or want cards you have. Trades are cards for cards between friends.</p></div>' : '';
-    if (!M.wants && !M.matches.length) return setup;
+    // Search every Open To Trades binder (Trevor, Dec 13 2026). Paying customers can trade with anyone they find.
+    const find = '<form class="cbbd-find" data-bfind role="search"><input type="search" name="q" value="' + esc(BS.q) + '" placeholder="Search Trade Binders (e.g. Charizard)" aria-label="Search Trade Binders" maxlength="60"><button type="submit" class="cb-primary">Search</button></form>';
+    const payNote = M.paid === false ? '<p class="cbfr-muted cbbd-paynote">Trade with any collector, not just friends, after your first top-up. <a href="/checkout/cardbits">Top Up</a></p>' : '';
+    const found = BS.busy ? '<p class="cbfr-muted">Searching…</p>' : BS.res ? (BS.res.results.length
+      ? '<h2 class="cbbd-fh">' + BS.res.results.length + ' Collector' + (BS.res.results.length === 1 ? '' : 's') + ' With &ldquo;' + esc(BS.res.query) + '&rdquo;</h2><ul class="cbfr-offers">' + BS.res.results.map(r => '<li class="cbfr-offer cbbd-mrow"><header>' + face(r, 40) + '<div class="cbfr-who"><b>' + esc(r.name) + '</b><small>Level ' + esc(r.level) + ' · ' + r.count + ' Up For Trade</small></div></header>' +
+          '<ul class="cbfr-cards is-small">' + r.cards.map(c => bcard(c)).join('') + '</ul><div class="cbfr-acts">' +
+          (r.tradeWith ? '<button type="button" class="cb-primary" data-match-trade="' + esc(r.tradeWith) + '" data-get="' + esc(r.cards.map(c => c.id).filter(Boolean).slice(0, 1).join(',')) + '" data-give="">Offer a Trade</button>' : '') +
+          '<a class="cb-secondary" href="' + esc(r.profile) + '#binders">View Binders</a></div></li>').join('') + '</ul>'
+      : '<div class="cbfr-empty"><p>No Open To Trades binders have &ldquo;' + esc(BS.res.query) + '&rdquo; right now.</p></div>') + '<h2 class="cbbd-fh">Your Matches</h2>' : '';
+    if (!M.wants && !M.matches.length) return find + payNote + found + setup;
     const side = (label, list) => list.length ? '<div class="cbfr-side"><h4>' + label + ' <small>' + list.length + '</small></h4><ul class="cbfr-cards is-small">' + list.map(c => bcard(c)).join('') + '</ul></div>' : '';
     const row = m => {
-      const act = m.friend === 'friends' && m.friendId
-        ? '<button type="button" class="cb-primary" data-match-trade="' + esc(m.friendId) + '" data-get="' + esc(m.theyHave.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '" data-give="' + esc(m.theyWant.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '">Offer a Trade</button>'
+      const act = m.tradeWith
+        ? '<button type="button" class="cb-primary" data-match-trade="' + esc(m.tradeWith) + '" data-get="' + esc(m.theyHave.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '" data-give="' + esc(m.theyWant.map(c => c.id).filter(Boolean).slice(0, 10).join(',')) + '">Offer a Trade</button>'
         : m.friend === 'incoming' && m.friendId ? '<button type="button" class="cb-primary" data-accept="' + esc(m.friendId) + '">Accept Friend Request</button>'
           : m.friend === 'outgoing' ? '<button type="button" class="cb-secondary" disabled>Request Sent</button>'
             : m.canAdd ? '<button type="button" class="cb-primary" data-add-profile="' + esc(m.slug) + '">Add Friend to Trade</button>' : '';
@@ -288,12 +298,20 @@
         '<div class="cbfr-sides">' + side('Has From Your Want List', m.theyHave) + side('Wants From Your Vault', m.theyWant) + '</div>' +
         '<div class="cbfr-acts">' + act + '<a class="cb-secondary" href="' + esc(m.profile) + '">View Binders</a></div></li>';
     };
-    return (setup || '<p class="cbfr-lead">Collectors who have cards you want, or want cards you have. Two-way matches first.</p>') +
+    return find + payNote + found + (setup || '<p class="cbfr-lead">Collectors who have cards you want, or want cards you have. Two-way matches first.</p>') +
       (M.matches.length ? '<ul class="cbfr-offers">' + M.matches.map(row).join('') + '</ul>' : '<div class="cbfr-empty"><p>No matches yet. They show up as collectors open binders to trades.</p></div>') + '<details class="cbfr-how"><summary>Matching Settings</summary>' + sw + '</details>';
   }
   async function loadBinders() {
     try { BD = await api('/api/binders'); } catch (e) { err = e.message; BD = BD || null; }
     draw();
+  }
+  async function runFind() {
+    const u = new URL(location.href); if (BS.q) u.searchParams.set('q', BS.q); else u.searchParams.delete('q'); history.replaceState(null, '', u);
+    if (BS.q.length < 2) { BS.res = null; return draw(); }
+    BS.busy = true; draw();
+    try { BS.res = await api('/api/binders?search=' + encodeURIComponent(BS.q)); } catch (e) { err = e.message; BS.res = null; }
+    BS.busy = false; draw();
+    root.querySelector('[data-bfind]')?.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
   async function loadMatches() {
     draw();
@@ -400,6 +418,7 @@
     root.addEventListener('submit', async e => {
       e.preventDefault();
       const f = e.target;
+      if (f.matches('[data-bfind]')) { BS.q = f.querySelector('input').value.trim(); return runFind(); }
       if (f.matches('[data-uname]')) { const v = f.querySelector('input').value.trim(); if (await act({ action: 'username', username: v }, 'Saved. You’re ' + v + ' now.')) { if (tab === 'settings') return; } return; }
       if (f.matches('[data-search]')) {
         const v = f.querySelector('input').value.trim();
@@ -486,7 +505,7 @@
       const qs = new URLSearchParams(location.search), ids = k => (qs.get(k) || '').split(',').filter(Boolean).slice(0, 10);
       if (S && S.me.username && tab === 'trades') { if (w) await openBuilder(w, { get: ids('get'), give: ids('give') }); else await loadTrades(); }
       if (S && S.me.username && tab === 'binders') await loadBinders();
-      if (S && S.me.username && tab === 'matches') await loadMatches();
+      if (S && S.me.username && tab === 'matches') { await loadMatches(); if (BS.q) runFind(); }
     })();
     // Keep online dots, unread counts and requests fresh while the page is open.
     setInterval(() => { if (!document.hidden && S && !B && !busy && tab !== 'binders' && !root.contains(document.activeElement)) loadSocial(); }, 30000);

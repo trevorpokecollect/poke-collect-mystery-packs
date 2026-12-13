@@ -15,7 +15,7 @@ import { activeTiers } from "../play/subscriptions.server";
 import { badgesOf } from "./missions.server";
 import { dexView } from "./dex.server";
 import { hatIcon, hatHolders, scarfField } from "./santa-hat.server";
-import { profileBinders } from "./social/binders.server";
+import { paidCollector, profileBinders } from "./social/binders.server";
 import { bindersOn } from "./social/flags";
 
 const TIER_ORDER = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
@@ -105,9 +105,12 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   held.sort((a, b) => TIER_ORDER.indexOf(a.pulledTier ?? "Common") - TIER_ORDER.indexOf(b.pulledTier ?? "Common"));
   const level = levelProgress(profile?.xp ?? 0);
   // Showcase binders (Dec 12 2026): only binders the owner made public; the viewer's Want List cards are marked.
-  const binders = bindersOn() ? await profileBinders(db, c.id, viewerId ?? null, { own, friend: friend === "friends" }).catch(() => null) : null;
+  // Open trades (Dec 13 2026): a paying viewer may trade with a paying owner of a public profile, friends or not.
+  const openTrade = bindersOn() && !own && !!viewerId && friend !== "friends" && c.profilePublic && (await paidCollector(db, viewerId).catch(() => false)) && (await paidCollector(db, c.id).catch(() => false));
+  const binders = bindersOn() ? await profileBinders(db, c.id, viewerId ?? null, { own, friend: friend === "friends" || openTrade }).catch(() => null) : null;
   return {
     binders,
+    openTrade,
     own,
     public: c.profilePublic,
     vaultPublic: c.vaultPublic,

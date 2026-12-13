@@ -27,6 +27,9 @@ import { wantMatches, wantKeyParts } from "../wants.server";
 import { ensureSlug } from "../profiles.server";
 import { SocialError, people } from "./friends.server";
 import { profaneText } from "./usernames.server";
+import { hasFirstPurchase } from "../../promos/promos.server";
+import { activeTier } from "../../play/subscriptions.server";
+import { staffEmails } from "../../shipping/staff.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -359,6 +362,13 @@ export async function tradeMatches(db: Db, me: string) {
   const shown = owners.filter((o) => vis.has(o));
   const who = await people(db, shown);
   for (const o of shown) if (!vis.get(o)!.slug) vis.get(o)!.slug = (await ensureSlug(db, o)).toString();
+  // Open trades (Dec 13 2026): paying customers can trade with anyone whose Open To Trades binders they can see.
+  const mePaid = await paidCollector(db, me);
+  const openOk = new Map<string, boolean>();
+  if (mePaid) {
+    const pub = new Set((await db.siteCustomer.findMany({ where: { id: { in: shown }, profilePublic: true }, select: { id: true } })).map((c) => c.id));
+    for (const o of shown) openOk.set(o, pub.has(o) && (await paidCollector(db, o)));
+  }
   const list = shown
     .map((o) => {
       const v = vis.get(o)!;
@@ -373,7 +383,8 @@ export async function tradeMatches(db: Db, me: string) {
         friend: v.friend,
         friendId: friends ? v.friendId : v.friend === "incoming" ? v.friendId : null,
         canAdd: v.friend === "none" && v.takesRequests && !!mine?.username,
-        theyHave: have.map((c) => tile(c, friends)),
+        tradeWith: friends && v.friendId ? v.friendId : openOk.get(o) ? "p:" + v.slug : null,
+        theyHave: have.map((c) => tile(c, friends || !!openOk.get(o))),
         theyWant: want.map((c) => tile(c, true)), // my own cards: ids are mine
         twoWay: have.length > 0 && want.length > 0,
       };
@@ -382,6 +393,7 @@ export async function tradeMatches(db: Db, me: string) {
     .slice(0, MAX_MATCH_PEOPLE);
   return {
     matches: list,
+    paid: mePaid,
     wants: myWants.length,
     hasTradeBinder: !!(await db.siteBinder.findFirst({ where: { customerId: me, forTrade: true, public: true, cards: { some: {} } }, select: { id: true } })),
     counts: { people: list.length, twoWay: list.filter((m) => m.twoWay).length },
@@ -435,4 +447,80 @@ export async function notifyWanters(db: Db, ownerId: string, copyIds: string[], 
     if (n) sent++;
   }
   return sent;
+}
+
+// ---------- Open trades + binder search (Trevor, Dec 13 2026) ----------
+// "Is there a way to search for all cards listed in people's binders? ... We shouldn't lock it to strictly friends
+// either, we should restrict it to just paying customers." Anyone signed in can search Open To Trades binders; trading
+// with a collector who isn't a friend needs a paid first purchase (top-up or Pack Pass) on BOTH sides, and only cards in
+// the other collector's public Open To Trades binders can be asked for. Friend trades are unchanged.
+
+/** A paying customer: a credited top-up or paid order, or an active Pack Pass. Staff count for testing. */
+export async function paidCollector(db: Db | Tx, id: string) {
+  const c = await db.siteCustomer.findUnique({ where: { id }, select: { email: true } });
+  if (!c) return false;
+  if (c.email && staffEmails().has(c.email.trim().toLowerCase())) return true;
+  if (await hasFirstPurchase(db as Db, id)) return true;
+  return !!(await activeTier(db as Db, id).catch(() => null));
+}
+
+/** Copies a collector offers to anyone: in their vault, in a public Open To Trades binder, on a public profile. */
+export async function openTradeCardIds(db: Db | Tx, ownerId: string) {
+  const owner = await db.siteCustomer.findUnique({ where: { id: ownerId }, select: { profilePublic: true } });
+  if (!owner?.profilePublic) return new Set<string>();
+  const rows = await db.siteBinderCard.findMany({ where: { binder: { customerId: ownerId, forTrade: true, public: true } }, select: { copyId: true } });
+  if (!rows.length) return new Set<string>();
+  const ok = await binderable(db, ownerId, rows.map((r) => r.copyId));
+  return new Set(ok.map((c) => c.id));
+}
+
+/** Search every Open To Trades binder the viewer may see, by text (name, set or number) or by an exact Want List key
+ *  (Chase card pages). Grouped by collector, never values. `tradeWith` is the handle the trade builder takes. */
+export async function searchTradeBinders(db: Db, me: string, input: { q?: unknown; key?: unknown }) {
+  const q = String(input.q ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const key = typeof input.key === "string" && input.key.length <= 400 ? input.key : "";
+  if (q.length < 2 && !key) return { query: q, results: [], paid: await paidCollector(db, me) };
+  const rows = await db.siteBinderCard.findMany({ where: { binder: { forTrade: true, public: true, customerId: { not: me } } }, select: { copyId: true, binder: { select: { customerId: true } } }, take: 20000 });
+  const owner = new Map(rows.map((r) => [r.copyId, r.binder.customerId]));
+  const words = q.toLowerCase().split(" ").filter(Boolean);
+  const copies = rows.length
+    ? ((await db.siteCopy.findMany({
+        where: {
+          id: { in: rows.map((r) => r.copyId) },
+          status: "VAULTED",
+          demo: false,
+          ...(words.length && !key ? { AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { startsWith: w, mode: "insensitive" as const } }] })) } : {}),
+        },
+        select: COPY_SELECT,
+        take: 2000,
+      })) as CopyRow[])
+    : [];
+  const hits = copies.filter((c) => c.ownerId && owner.get(c.id) === c.ownerId && (!key || wantMatches(key, c)));
+  const byOwner = new Map<string, CopyRow[]>();
+  for (const c of hits) { const l = byOwner.get(c.ownerId!) ?? []; l.push(c); byOwner.set(c.ownerId!, l); }
+  const vis = await visibleOwners(db, me, [...byOwner.keys()]);
+  const shown = [...byOwner.keys()].filter((o) => vis.has(o));
+  const [who, mePaid] = await Promise.all([people(db, shown), paidCollector(db, me)]);
+  const paid = new Map(await Promise.all(shown.map(async (o) => [o, await paidCollector(db, o)] as const)));
+  const results = [];
+  for (const o of shown) {
+    const v = vis.get(o)!;
+    const p = who.get(o)!;
+    if (!v.slug) v.slug = (await ensureSlug(db, o)).toString();
+    const friends = v.friend === "friends";
+    const open = mePaid && !!paid.get(o) && (await db.siteCustomer.findUnique({ where: { id: o }, select: { profilePublic: true } }))?.profilePublic;
+    const canTrade = friends || !!open;
+    const cards = sortCards(byOwner.get(o) ?? []).slice(0, 12);
+    results.push({
+      name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, ring: p.ring, level: p.level, online: friends && p.online, noScarf: p.noScarf,
+      profile: "/collector/" + v.slug,
+      slug: v.slug,
+      friend: v.friend,
+      tradeWith: friends && v.friendId ? v.friendId : open ? "p:" + v.slug : null,
+      count: byOwner.get(o)!.length,
+      cards: cards.map((c) => tile(c, canTrade)),
+    });
+  }
+  results.sort((a, b) => Number(!!b.tradeWith) - Number(!!a.tradeWith) || b.count - a.count || a.name.localeCompare(b.name));
+  return { query: q, results: results.slice(0, 30), paid: mePaid };
 }

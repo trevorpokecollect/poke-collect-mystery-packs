@@ -368,6 +368,7 @@
         const best=Math.max(0,...[...x.filterSources.values()].map(v=>ctx.cardBuyback(v.card).amount||0));
         return ctx.productCard(x.card,{route:'chase/'+enc(x.key),value:best||null,valueNote:'Offer Unavailable'});}).join('')+'</div></section>':'';
       const samples=r.samples.map(ed=>link('latch/'+enc(ed.id),'Try '+esc(ed.name)+' Opening '+icon('arrow',15),'cb-textlink')).join(' ');
+      setTimeout(fillTrade,0);
       return '<div class="cb-wrap cb-page cb-collector cp-page">'+bread(back[0],back[1])+
         '<div class="cp-hero"><div class="cp-art'+(color?' has-tier':'')+'"'+(color?' style="--pc-tier:'+color+'"':'')+'>'+ctx.cardViewer({...c,condition:''},' ')+'</div>'+
         '<div class="cp-info"><p class="cb-kicker">'+esc(c.set||'Card')+(c.number?' · '+esc(String(c.number).replace(/^#/,'')):'')+'</p><h1>'+esc(ctx.displayName(c))+'</h1><div class="cp-chips">'+chips+'</div>'+
@@ -375,8 +376,23 @@
         btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'</div><p data-want-status role="status" class="cb-sub"></p></div></div>'+
         '<div class="cp-grid"><section class="cp-section"><h2>Where to Find It</h2>'+(where+singles||'<p class="cb-sub">This Card Has No Pack or Single Listing Right Now.</p>')+
         (packRows.length?'<p class="cp-fine">Pull Odds Are Live: the Chance That a Pack Opened Right Now Has This Card, Based on the Cards Still in the Pool.</p>':'')+'</section>'+
-        '<section class="cp-section"><h2>Card Details</h2>'+facts+'</section></div>'+othersHtml+
+        '<section class="cp-section"><h2>Card Details</h2>'+facts+'</section></div>'+
+        /* SITE Dec 13 2026 (Trevor: search everyone's binders from Chase): collectors with this exact printing in an Open To Trades binder. */
+        '<section class="cp-section cp-trade" data-cp-trade="'+esc(key)+'" data-cp-name="'+esc(ctx.displayName(c).replace(/\s*\(.*\)\s*$/,''))+'" hidden></section>'+othersHtml+
         (samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Card in the Opening Sequence.</p>'+samples+'</div>':'')+'</div>';
+    }
+    /* SITE */ // Fills the Up For Trade section after the card page renders. Signed out or binders off: stays hidden.
+    function fillTrade(){
+      const el=document.querySelector('[data-cp-trade]:not([data-done])');if(!el)return;el.setAttribute('data-done','1');
+      fetch('/api/binders?key='+encodeURIComponent(el.dataset.cpTrade),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{
+        if(!d||!d.results||!d.results.length||!el.isConnected)return;
+        const n=d.results.length, all='/friends?tab=matches&q='+encodeURIComponent(el.dataset.cpName||'');
+        el.innerHTML='<h2>Up For Trade</h2><p class="cb-sub">'+n+(n===1?' Collector Has':' Collectors Have')+' This Card in an Open To Trades Binder.'+(d.paid?'':' Trade With Anyone After Your First Top-Up.')+'</p><ul class="cp-traders">'+d.results.slice(0,4).map(r=>{
+          const c=r.cards[0]||{};const go=r.tradeWith&&c.id?'/friends?tab=trades&with='+encodeURIComponent(r.tradeWith)+'&get='+encodeURIComponent(c.id):r.profile+'#binders';
+          return '<li>'+(c.image?'<img src="'+esc(c.image)+'" alt="" loading="lazy" decoding="async">':'')+'<span><b>'+esc(r.name)+'</b><small>Level '+esc(r.level)+(c.condition?' · '+esc(c.condition):'')+(r.count>1?' · '+r.count+' Up For Trade':'')+'</small></span><a class="'+(r.tradeWith?'cb-primary':'cb-secondary')+'" href="'+esc(go)+'">'+(r.tradeWith?'Offer a Trade':'View')+'</a></li>';}).join('')+'</ul>'+
+          (n>4?'<a class="cb-textlink" href="'+esc(all)+'">See All '+n+' Collectors '+icon('arrow',15)+'</a>':'');
+        el.hidden=false;
+      });
     }
     function shipLink(){return link('ship-together',icon('ship',18)+'Ship Together','cb-primary');}
     function shipments(){return get().shipments||[];}

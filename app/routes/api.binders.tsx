@@ -1,6 +1,7 @@
 // GET/POST /api/binders: showcase binders + Trade Matches (Dec 12 2026). Rules: app/site/engage/social/binders.server.ts.
 //   GET                 -> { binders, vault, settings, limits }   (my binders, every one, plus my vault cards)
-//   GET ?matches=1      -> { matches, wants, hasTradeBinder, counts }
+//   GET ?matches=1      -> { matches, paid, wants, hasTradeBinder, counts }
+//   GET ?search=q | ?key=<Want List key> -> { query, results:[collector + cards + tradeWith], paid }  (Dec 13 2026)
 //   GET ?lite=1&ids=a,b -> { binders:[{id,title,theme,forTrade,public,count,cover}], inBinder, profile, limits }
 //                          (the Add to Binder sheet on My Vault and pack results; POST with lite:true answers the same)
 //   POST {action:"create", title, theme, forTrade, public}
@@ -14,7 +15,7 @@ import { json, sameOriginJson } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { bindersOn } from "../site/engage/social/flags";
 import { SocialError } from "../site/engage/social/friends.server";
-import { binderAction, binderSummary, myBinders, tradeMatches } from "../site/engage/social/binders.server";
+import { binderAction, binderSummary, myBinders, searchTradeBinders, tradeMatches } from "../site/engage/social/binders.server";
 
 const fail = (e: unknown) => {
   if (e instanceof SocialError) return json({ error: e.message, code: e.code }, e.status);
@@ -36,6 +37,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!c) return res;
   try {
     const q = new URL(request.url).searchParams;
+    if (q.has("search") || q.has("key")) return json(await searchTradeBinders(db, c.id, { q: q.get("search"), key: q.get("key") }));
     if (q.get("lite")) return json(await binderSummary(db, c.id, String(q.get("ids") ?? "").split(",").filter(Boolean)));
     return json(q.get("matches") ? await tradeMatches(db, c.id) : await myBinders(db, c.id));
   } catch (e) {

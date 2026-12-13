@@ -282,3 +282,14 @@
 }
 #cardbit-store .sv-tile > .sv-sell.sv-sell-all { margin-top: -4px; background: none; border-color: var(--pc-line-hi, var(--cb-accent)); }
 @media (max-width: 640px) { #cardbit-store .sv-tile .sv-stack { top: 48px; right: 14px; font-size: 13px; } }
+/* Up For Trade on card pages (Dec 13 2026) */
+#cardbit-store .cp-trade { margin-top:22px; }
+#cardbit-store .cp-trade[hidden] { display:none; }
+#cardbit-store .cp-traders { list-style:none; margin:10px 0 12px; padding:0; display:grid; gap:8px; }
+@media (min-width:761px) { #cardbit-store .cp-traders { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+#cardbit-store .cp-traders li { display:flex; align-items:center; gap:12px; padding:8px 10px; border:1px solid var(--cb-border); border-radius:12px; background:var(--cb-panel); min-width:0; }
+#cardbit-store .cp-traders img { flex:none; width:40px; aspect-ratio:63/88; object-fit:cover; border-radius:4px; }
+#cardbit-store .cp-traders span { flex:1; min-width:0; display:grid; gap:2px; }
+#cardbit-store .cp-traders b { font:800 15px/1.2 var(--cb-display,inherit); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#cardbit-store .cp-traders small { color:var(--cb-muted); font-size:12.5px; }
+#cardbit-store .cp-traders a { flex:none; min-height:40px; padding:0 14px; display:inline-flex; align-items:center; }

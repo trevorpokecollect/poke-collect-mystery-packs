@@ -26,6 +26,7 @@ import { addNotice } from "../notices.server";
 import { registerCopies } from "../dex.server";
 import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
+import { openTradeCardIds, paidCollector } from "./binders.server";
 import { priceKey } from "../../core/stock.server";
 
 type Db = PrismaClient;
@@ -80,6 +81,27 @@ async function friendship(db: Db | Tx, me: string, friendId: unknown) {
   const other = otherOf(row, me);
   if (await blockedBetween(db, me, other)) throw new SocialError("not_friends", "You can only trade with friends.", 403);
   return { row, other };
+}
+
+/** Open trades (Trevor, Dec 13 2026): "p:<profile slug>" trades with a collector who isn't a friend. Both must be paying
+ *  customers, the other's profile public, nobody blocked. Only their Open To Trades binder cards can be asked for. */
+async function openParty(db: Db | Tx, me: string, otherId: string) {
+  if (otherId === me) throw new SocialError("not_friends", "You can't trade with yourself.");
+  const o = await db.siteCustomer.findUnique({ where: { id: otherId }, select: { profilePublic: true, username: true } });
+  if (!o?.profilePublic || !o.username || (await blockedBetween(db, me, otherId))) throw new SocialError("not_friends", "This collector isn't open to trades.", 403);
+  if (!(await paidCollector(db, me))) throw new SocialError("paid_only", "Trading with collectors who aren't your friends unlocks after your first top-up.", 403);
+  if (!(await paidCollector(db, otherId))) throw new SocialError("not_friends", "This collector isn't open to trades yet.", 403);
+}
+
+async function party(db: Db | Tx, me: string, handle: unknown) {
+  if (typeof handle === "string" && handle.startsWith("p:") && handle.length <= 80) {
+    const o = await db.siteCustomer.findFirst({ where: { profileSlug: handle.slice(2) }, select: { id: true } });
+    if (!o) throw new SocialError("not_friends", "This collector isn't open to trades.", 403);
+    await openParty(db, me, o.id);
+    return { key: "open:" + o.id, handle, other: o.id, open: true };
+  }
+  const { row, other } = await friendship(db, me, handle);
+  return { key: row.id, handle: row.id, other, open: false };
 }
 
 /** When each copy reached its current owner's vault (latest event into VAULTED that wasn't a shipment release). */
@@ -154,10 +176,13 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
 /** Your tradable cards and your friend's, for the trade builder. */
 export async function tradeBuilder(db: Db, v: TradeViewer, friendId: unknown, env: NodeJS.ProcessEnv = process.env, now = new Date()) {
   await assertTrader(db, v.id, "you");
-  const { row, other } = await friendship(db, v.id, friendId);
+  const pt = await party(db, v.id, friendId);
+  const other = pt.other;
   const them = await db.siteCustomer.findUnique({ where: { id: other }, select: { username: true } });
-  const [mine, theirs] = await Promise.all([cardsOf(db, v.id, now, env), cardsOf(db, other, now, env)]);
-  return { friend: { id: row.id, name: them?.username ?? alias(other) }, mine, theirs, holdHours: tradeHoldHours(env), maxPerSide: MAX_CARDS_PER_SIDE };
+  const [mine, all] = await Promise.all([cardsOf(db, v.id, now, env), cardsOf(db, other, now, env)]);
+  const offered = pt.open ? await openTradeCardIds(db, other) : null;
+  const theirs = offered ? all.filter((c) => offered.has(c.id)) : all;
+  return { friend: { id: pt.handle, name: them?.username ?? alias(other), open: pt.open }, mine, theirs, holdHours: tradeHoldHours(env), maxPerSide: MAX_CARDS_PER_SIDE };
 }
 
 const cleanIds = (raw: unknown) => {
@@ -184,8 +209,13 @@ export async function proposeTrade(
   if (replay) return { id: replay.id, status: replay.status, replay: true };
   await assertTrader(db, v.id, "you");
   await assertIp(opts.ip, opts.geo);
-  const { row, other } = await friendship(db, v.id, input.friendId);
+  const pt = await party(db, v.id, input.friendId);
+  const other = pt.other;
   await assertTrader(db, other, "them");
+  if (pt.open) {
+    const offered = await openTradeCardIds(db, other);
+    if (get.some((id) => !offered.has(id))) throw new SocialError("unavailable", "You can only ask for cards in their Open To Trades binders.", 409);
+  }
   const [mineOk, theirsOk] = await Promise.all([cardsOf(db, v.id, now, env, give), cardsOf(db, other, now, env, get)]);
   const bad = (ids: string[], ok: Card[]) => ids.find((id) => !ok.some((c) => c.id === id && c.tradable));
   if (bad(give, mineOk)) throw new SocialError("unavailable", "One of your cards can't be traded right now (it left your vault or is on a trade hold).", 409);
@@ -199,7 +229,7 @@ export async function proposeTrade(
   try {
     const t = await db.$transaction(async (tx) => {
       const t = await tx.siteTrade.create({
-        data: { fromId: v.id, toId: other, friendId: row.id, fromCopyIds: give, toCopyIds: get, requestKey, createdAt: now, expiresAt: new Date(now.getTime() + OFFER_HOURS * HOUR) },
+        data: { fromId: v.id, toId: other, friendId: pt.key, fromCopyIds: give, toCopyIds: get, requestKey, createdAt: now, expiresAt: new Date(now.getTime() + OFFER_HOURS * HOUR) },
       });
       const me = await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } });
       await addNotice(tx, other, { kind: "trade", title: "New Trade Offer", body: `${me?.username ?? alias(v.id)} offered ${give.length} card${give.length === 1 ? "" : "s"} for ${get.length} of yours.`, href: "/friends?tab=trades", dedupeKey: "trade-offer:" + t.id });
@@ -239,7 +269,8 @@ export async function acceptTrade(db: Db, v: TradeViewer, tradeId: unknown, opts
         }
         await assertTrader(tx, t.toId, "you");
         await assertTrader(tx, t.fromId, "them");
-        await friendship(tx, v.id, t.friendId);
+        if (t.friendId.startsWith("open:")) await openParty(tx, v.id, t.fromId);
+        else await friendship(tx, v.id, t.friendId);
         const all = [...t.fromCopyIds, ...t.toCopyIds].sort();
         // Lock every card row in a fixed order (no deadlocks with another trade on the same cards).
         await tx.$queryRaw`SELECT id FROM "SiteCopy" WHERE id = ANY(${all}::text[]) ORDER BY id FOR UPDATE`;

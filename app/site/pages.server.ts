@@ -168,8 +168,8 @@ function bindersHtml(p: CollectorView, openId?: string | null): string {
   const wantedIds = bd.binders.filter((b) => b.forTrade).flatMap((b) => b.cards.filter((c) => c.wanted && c.id).map((c) => c.id as string));
   const banner = !p.own && bd.forTradeWanted
     ? `<div class="cbbd-match"><p><b>${bd.forTradeWanted} Card${bd.forTradeWanted === 1 ? "" : "s"} From Your Want List</b> ${bd.forTradeWanted === 1 ? "is" : "are"} in ${name}'s Open To Trades binders.</p>` +
-      (p.friend === "friends" && p.friendId
-        ? `<a class="cb-primary" href="/friends?tab=trades&amp;with=${encodeURIComponent(p.friendId)}${wantedIds.length ? "&amp;get=" + encodeURIComponent(wantedIds.slice(0, 10).join(",")) : ""}">Offer a Trade</a>`
+      ((p.friend === "friends" && p.friendId) || p.openTrade
+        ? `<a class="cb-primary" href="/friends?tab=trades&amp;with=${encodeURIComponent(p.friend === "friends" && p.friendId ? p.friendId : "p:" + p.slug)}${wantedIds.length ? "&amp;get=" + encodeURIComponent(wantedIds.slice(0, 10).join(",")) : ""}">Offer a Trade</a>`
         : p.friend === "none" || p.friend === "signed_out" || p.friend === "no_username" ? `<span class="cbcp-muted">Trades are between friends. Add ${name} as a friend to offer one.</span>` : p.friend === "outgoing" ? `<span class="cbcp-muted">Friend request sent. You can trade once ${name} accepts.</span>` : "") +
       `</div>`
     : "";
@@ -228,7 +228,7 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
           : p.friend === "outgoing"
             ? `<button type="button" class="cb-secondary" disabled>Request Sent</button>`
             : p.friend === "none" && p.takesRequests && p.hasUsername
-              ? `<button type="button" class="cb-primary" data-add="${e(p.slug)}">Add Friend</button>`
+              ? `<button type="button" class="cb-primary" data-add="${e(p.slug)}">Add Friend</button>` + (p.openTrade && p.binders?.binders.some((b) => b.forTrade) ? `<a class="cb-secondary" href="/friends?tab=trades&amp;with=${encodeURIComponent("p:" + p.slug)}">Trade</a>` : "")
               : p.friend === "no_username"
                 ? `<a class="cb-secondary" href="/friends">Pick a Username to Add Friends</a>`
                 : p.friend === "signed_out"

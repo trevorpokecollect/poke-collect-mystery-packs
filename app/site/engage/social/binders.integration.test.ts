@@ -5,8 +5,8 @@ import { confirmAge } from "../../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../../rewards/rewards.server";
 import { setUsername } from "./usernames.server";
 import { answerRequest, block, sendRequest } from "./friends.server";
-import { acceptTrade, proposeTrade } from "./trades.server";
-import { binderAction, binderMissionStats, binderSummary, myBinders, profileBinders, tradeMatches } from "./binders.server";
+import { acceptTrade, proposeTrade, tradeBuilder } from "./trades.server";
+import { binderAction, binderMissionStats, binderSummary, myBinders, profileBinders, searchTradeBinders, tradeMatches } from "./binders.server";
 import { missionsView } from "../missions.server";
 import { collectorProfile, ensureSlug } from "../profiles.server";
 import { wantKeyParts } from "../wants.server";
@@ -24,6 +24,7 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     await db.siteBinder.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteWant.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteTrade.deleteMany({ where: { OR: [{ fromId: { in: ids } }, { toId: { in: ids } }] } });
+    await db.siteTopup.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteFriend.deleteMany({ where: { OR: [{ aId: { in: ids } }, { bId: { in: ids } }] } });
     await db.siteBlock.deleteMany({ where: { blockerId: { in: ids } } });
     await db.siteUsernameChange.deleteMany({ where: { customerId: { in: ids } } });
@@ -217,5 +218,58 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     // a card that leaves the vault stops counting
     await db.siteCopy.update({ where: { id: ids[1] }, data: { status: "FOR_SALE", ownerId: null } });
     expect((await binderMissionStats(db, a.id)).binderCards).toBe(9);
+  });
+
+  it("search finds Open To Trades cards for anyone; paying customers trade without being friends (Dec 13 2026)", async () => {
+    const pay = (id: string) => db.siteTopup.create({ data: { customerId: id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TX", billingZip: "75001", status: "CREDITED" } });
+    await db.siteCustomer.updateMany({ where: { id: { in: [a.id, b.id, c.id] } }, data: { profilePublic: true } });
+    const zard = await card(b.id, "Charizard ex", "199");
+    const kept = await card(b.id, "Charizard Base", "4"); // in a Showcase binder: never offered
+    const mine = await card(a.id, "Bulbasaur", "1");
+    const t = await create(b.id, { title: "Trade Pile", forTrade: true, public: true });
+    await binderAction(db, b.id, { action: "add", id: t.created, copyIds: [zard] });
+    const s = await create(b.id, { title: "Keepers", forTrade: false, public: true });
+    await binderAction(db, b.id, { action: "add", id: s.created, copyIds: [kept] });
+    // Anyone signed in can search; only trade cards show.
+    let r = await searchTradeBinders(db, a.id, { q: "charizard" });
+    expect(r.results.map((x) => x.name)).toEqual(["BrockBinder"]);
+    expect(r.results[0].cards.map((x) => x.name)).toEqual(["Charizard ex"]);
+    expect(r.paid).toBe(false);
+    expect(r.results[0].tradeWith).toBeNull(); // not paid, not friends
+    expect(r.results[0].cards[0].id).toBeUndefined();
+    expect((await searchTradeBinders(db, a.id, { q: "x" })).results).toEqual([]);
+    // Exact printing (Chase card page key)
+    const key = JSON.stringify(wantKeyParts({ language: "English", setName: "Binder Set", number: "199", name: "Charizard ex", finish: "Holofoil" }));
+    expect((await searchTradeBinders(db, c.id, { key })).results).toHaveLength(1);
+    // Unpaid: no open trade.
+    const slug = await ensureSlug(db, b.id);
+    await expect(proposeTrade(db, a, { friendId: "p:" + slug, give: [mine], get: [zard] })).rejects.toMatchObject({ code: "paid_only" });
+    await pay(a.id);
+    await expect(proposeTrade(db, a, { friendId: "p:" + slug, give: [mine], get: [zard] })).rejects.toMatchObject({ code: "not_friends" }); // they haven't paid
+    await pay(b.id);
+    r = await searchTradeBinders(db, a.id, { q: "charizard" });
+    expect(r.results[0].tradeWith).toBe("p:" + slug);
+    expect(r.results[0].cards[0].id).toBe(zard);
+    const bld = await tradeBuilder(db, a, "p:" + slug, env);
+    expect(bld.theirs.map((x) => x.id)).toEqual([zard]); // only Open To Trades cards
+    await expect(proposeTrade(db, a, { friendId: "p:" + slug, give: [mine], get: [kept] })).rejects.toMatchObject({ code: "unavailable" });
+    const off = await proposeTrade(db, a, { friendId: "p:" + slug, give: [mine], get: [zard] });
+    // Matches offer the open trade too.
+    await want(a.id, "Charizard ex", "199");
+    const m = await tradeMatches(db, a.id);
+    expect(m.matches[0].tradeWith).toBe("p:" + slug);
+    // Blocking stops it at accept time.
+    const done = await acceptTrade(db, b, off.id, { env });
+    expect(done.status).toBe("completed");
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: zard } })).ownerId).toBe(a.id);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: mine } })).ownerId).toBe(b.id);
+    const back = await card(a.id, "Squirtle", "7");
+    const t2 = await create(a.id, { title: "Mine To Trade", forTrade: true, public: true });
+    await binderAction(db, a.id, { action: "add", id: t2.created, copyIds: [back] });
+    const aSlug = await ensureSlug(db, a.id);
+    const bGive = await card(b.id, "Eevee", "133");
+    const off2 = await proposeTrade(db, b, { friendId: "p:" + aSlug, give: [bGive], get: [back] });
+    await block(db, a, { username: "BrockBinder" });
+    await expect(acceptTrade(db, a, off2.id, { env })).rejects.toMatchObject({ code: "closed" }); // blocking cancels open offers
   });
 });
