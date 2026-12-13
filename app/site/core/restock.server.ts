@@ -1107,13 +1107,15 @@ export const mythicOnlyByRefill = (pack: { tierMix?: unknown; topTierMin?: numbe
   Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null && v >= pack.topTierMin;
 /**
  * Packs whose Mythic a Reshuffle (staff or the automatic one) never takes out (Trevor, Dec 11 2026: "for gold yes to
- * keep a mythic"). SITE_KEEP_MYTHIC_PACKS = comma list of pack ids (default "gold"; "off" or empty = none). A Mythic
+ * keep a mythic"; Dec 13 2026: the Booster Mystery Box too, after the automatic Reshuffle took its Team Rocket Mythic out when
+ * its price rose, then pulled every Mythic refill straight back out each 10 minutes). SITE_KEEP_MYTHIC_PACKS = comma list
+ * of pack ids (default "gold,booster-box"; "off" or empty = none). A Mythic
  * the pack's Pool Rules now block still comes out. Priority Swaps only swap within a tier, so a Mythic there is only
  * ever replaced by another Mythic.
  */
 export function keepsMythic(packId: string | undefined, env: NodeJS.ProcessEnv = process.env) {
   if (!packId) return false;
-  const raw = env.SITE_KEEP_MYTHIC_PACKS ?? "gold";
+  const raw = env.SITE_KEEP_MYTHIC_PACKS ?? "gold,booster-box";
   if (raw.trim().toLowerCase() === "off") return false;
   return raw.split(",").map((x) => x.trim()).filter(Boolean).includes(packId);
 }

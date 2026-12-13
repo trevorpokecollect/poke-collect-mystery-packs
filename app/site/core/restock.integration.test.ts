@@ -219,6 +219,7 @@ describe("buyback-loop margin", () => {
     expect(keepsMythic("gold", {})).toBe(true);
     expect(keepsMythic("gold", { SITE_KEEP_MYTHIC_PACKS: "off" })).toBe(false);
     expect(keepsMythic("bit", { SITE_KEEP_MYTHIC_PACKS: "gold, bit" })).toBe(true);
+    expect(keepsMythic("booster-box", {})).toBe(true);
     expect(keepsMythic("collector", {})).toBe(false);
   });
   it("plans adds first, removes only when adding can't help, and keeps the top tier", () => {

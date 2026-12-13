@@ -163,18 +163,15 @@
   // Slot 3 (front, drawn last) is the Mythic: no file; the box's current Mythic pack is drawn there live (see mythicLayer).
   const FX_N = 6, FX_PACKS = [0, 5, 1, 4, 2], FX_MYTHIC_SLOT = 3, FX_PIVOT = '49.87% 62.16%';
   // The box picture: the files (pack-booster-box*.webp, cardbit-latch-pack-booster-box.webp) or the copy with the Mythic drawn in.
-  // The full-size file's versioned URL from a box picture's srcset (842w), so a new file is never read from an old cache.
-  const boxFullUrl = () => {
-    for (const img of document.querySelectorAll('img')) {
-      if (!isBoxArt(img)) continue;
-      const set = img.dataset.cbBoxSrcset || img.getAttribute('srcset') || '';
-      const big = set.split(',').map(x => x.trim().split(/\s+/)).find(([u, w]) => u && /^842w$/.test(w || ''));
-      if (big) return big[0];
-    }
-    return '/site/assets/cardbit-latch-pack-booster-box.webp';
-  };
+  // The box and its five lower-tier packs with the Mythic slot empty: the base the current Mythic is drawn onto. The shop
+  // picture files themselves keep a Mythic (Generations) in the slot, so the box never shows without one, even before this
+  // script runs or when no Mythic is pooled (Trevor, Dec 13 2026: "even if the mythic gets hit, it needs to show a mythic pack").
+  const BOX_BASE = '/site/img/booster-box/box-no-mythic-v1.webp';
   const isBoxArt = img => img.dataset.cbBoxOrig != null || /(pack-|latch-pack-)booster-box(-side)?\.webp/.test(img.currentSrc || img.src);
-  let mythicNow = null; // { src, layer, full } blob URLs for the current Mythic, or null
+  // { src, layer, full } blob URLs for the current Mythic. Until it's known, or when the pool has none, the picture file's
+  // own Mythic (Generations, pack-3 layer) shows: full null = keep the file.
+  const MYTHIC_FALLBACK = { src: null, layer: FX_DIR + 'pack-3-' + FX_V + '.webp', full: null };
+  let mythicNow = MYTHIC_FALLBACK;
   const fxDone = new WeakSet();
   let fxFiles = null;
   const fxLoad = () => fxFiles || (fxFiles = Promise.all(['box', 0, 1, 2, 4, 5].map(n => new Promise((ok, no) => {
@@ -193,7 +190,7 @@
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
       fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' +
         FX_PACKS.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - (FX_N - 1) / 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('') +
-        '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + (mythicNow ? ';background-image:url(' + mythicNow.layer + ')' : ';display:none') + '"></b>';
+        '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + ';background-image:url(' + mythicNow.layer + ')"></b>';
       const fit = () => { // the picture's full 842x1520 frame as drawn (contain, or cover when the box picture is cropped to fill)
         const r = img.getBoundingClientRect(), h0 = host.getBoundingClientRect(), W = img.offsetWidth, H = img.offsetHeight;
         if (!W || !H) return false;
@@ -295,7 +292,7 @@
   function mythicArt(src) {
     if (!mythicCache.has(src)) mythicCache.set(src, (async () => {
       try {
-        const [packUrl, base] = await Promise.all([framedUrl(src, 'trim'), loadPlain(boxFullUrl())]);
+        const [packUrl, base] = await Promise.all([framedUrl(src, 'trim'), loadPlain(BOX_BASE)]);
         const pk = packUrl && await loadPlain(packUrl);
         if (!pk || !base) return null;
         const layer = mythicLayer(pk);
@@ -318,14 +315,13 @@
     return c ? c.image : null;
   }
   function paintMythic() {
-    const fx = document.querySelectorAll('.cb-boxfx-mythic');
-    fx.forEach(b => { if (mythicNow) { b.style.backgroundImage = 'url(' + mythicNow.layer + ')'; b.style.display = ''; } else b.style.display = 'none'; });
+    document.querySelectorAll('.cb-boxfx-mythic').forEach(b => { b.style.backgroundImage = 'url(' + mythicNow.layer + ')'; b.style.display = ''; });
     document.querySelectorAll('img').forEach(img => {
       if (!isBoxArt(img)) return;
-      if (!img.dataset.cbBoxOrig) img.dataset.cbBoxOrig = img.getAttribute('src') || '';
-      const want = mythicNow ? mythicNow.full : img.dataset.cbBoxOrig;
+      if (img.dataset.cbBoxOrig == null) img.dataset.cbBoxOrig = img.getAttribute('src') || '';
+      const want = mythicNow.full || img.dataset.cbBoxOrig;
       if (img.getAttribute('src') === want) return;
-      if (mythicNow) { img.dataset.cbBoxSrcset = img.dataset.cbBoxSrcset ?? (img.getAttribute('srcset') || ''); img.removeAttribute('srcset'); }
+      if (mythicNow.full) { img.dataset.cbBoxSrcset = img.dataset.cbBoxSrcset ?? (img.getAttribute('srcset') || ''); img.removeAttribute('srcset'); }
       else if (img.dataset.cbBoxSrcset) img.setAttribute('srcset', img.dataset.cbBoxSrcset);
       img.src = want;
     });
@@ -338,7 +334,7 @@
     mythicWant = src;
     const art = src ? await mythicArt(src) : null;
     if (mythicWant !== src) return; // a newer Mythic arrived meanwhile
-    mythicNow = art;
+    mythicNow = art || MYTHIC_FALLBACK;
     paintMythic();
   }
   const queueMythic = () => { clearTimeout(mythicTimer); mythicTimer = setTimeout(syncMythic, 60); };
