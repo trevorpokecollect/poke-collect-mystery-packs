@@ -24,7 +24,9 @@ type Env = NodeJS.ProcessEnv;
 export type SpotlightEvent = {
   id: string;
   packId: string;
-  copyId: string; // the spotlight card (FOR_SALE when it starts)
+  copyId: string; // the spotlight card (FOR_SALE, or DRAFT with fromDraft, when it starts)
+  altCopyIds?: string[]; // other copies of the same item to use if copyId is no longer free
+  fromDraft?: boolean; // the card waits in Draft (not the Card Shop) and goes back to Draft at the end
   swapOut: string[]; // the pack's usual Mythic, held out for the event
   hold: string[]; // more pool cards held out so the EV sits near aimEvPct
   startsAt: string;
@@ -45,24 +47,54 @@ export const DEFAULT_EVENT: SpotlightEvent = {
   label: "12-Hour Mythic",
 };
 
+/** Double Mythic night (Trevor, Dec 13 2026: "can we run double mythics in the booster mystery box and keep the same EV
+ *  for the sale?" / "maybe fossil & Gym"): a Gym Heroes booster joins the box next to its Fossil Mythic for the Pack Sale
+ *  window. Fossil stays; one Roaring Skies, one Celestial Storm (one of each stays in), a Fates Collide, two Evolving
+ *  Skies, a Guardians Rising and three Crown Zenith wait out the 12 hours so the box's average value stays where it was
+ *  (pool avg ~691 Cardbits a pack, live /api/store/state Dec 13 4:25 PM CT). */
+export const BOX_DOUBLE_MYTHIC: SpotlightEvent = {
+  id: "box-double-mythic-2026-12-13",
+  packId: "booster-box",
+  copyId: "cmxgjm9id000kqm3sr6yzl3rz", // Gym Heroes Booster Pack [Unlimited Edition], 42,695 Cardbits (Draft)
+  altCopyIds: ["cmxgjm9hv000iqm3s520y6mx3"],
+  fromDraft: true,
+  swapOut: [],
+  hold: [
+    "cmxgzli9200b2l13s4g76p2r2", // Roaring Skies 10,395
+    "cmxl9ju95015xp63sktuw2x7z", // Celestial Storm 8,995
+    "cmxl9k7n6018op63qcl00jlxt", // XY Fates Collide 6,295
+    "cmxl9l4cy018pp63rabyg79af", "cmxl9l4dd018rp63rpsukflk5", // Evolving Skies 4,895 x2
+    "cmxl9kisu6i8mtc3q5lxe6zab", // Guardians Rising 3,995
+    "cmxl9lv0c018rlc3rzz2raihv", "cmxl9lv0w018tlc3ro70oyze4", "cmxl9lv1d018vlc3rpmhhiboh", // Crown Zenith 2,995 x3
+  ],
+  startsAt: "2026-12-14T00:00:00.000Z",
+  endsAt: "2026-12-14T12:00:00.000Z",
+  label: "12-Hour Mythic",
+};
+
 const KEY = "cardbit-site:spotlight:";
 const lockOf = (e: SpotlightEvent) => ESCAPE_LOCK + "spotlight:" + e.id;
 const holdLockOf = (e: SpotlightEvent) => ESCAPE_LOCK + "spotlight-hold:" + e.id;
 const ACTOR = "system:spotlight";
 const SHOW_ENDED_MS = 2 * 60 * 60_000;
 
-export function spotlightEvent(env: Env = process.env): SpotlightEvent | null {
+const validEvent = (e: SpotlightEvent | null | undefined): SpotlightEvent | null =>
+  e && e.id && e.packId && e.copyId && Array.isArray(e.swapOut) && Array.isArray(e.hold) && Date.parse(e.startsAt) < Date.parse(e.endsAt) ? { ...e, label: e.label || "Limited Time" } : null;
+
+/** Every spotlight event (several can run at once, in different packs). SITE_SPOTLIGHT=off: none; =<json object or
+ *  array>: replaces the built-in list. */
+export function spotlightEvents(env: Env = process.env): SpotlightEvent[] {
   const raw = env.SITE_SPOTLIGHT?.trim();
-  if (raw === "off") return null;
-  if (raw && raw.startsWith("{")) {
+  if (raw === "off") return [];
+  if (raw && (raw.startsWith("{") || raw.startsWith("["))) {
     try {
-      const e = JSON.parse(raw) as SpotlightEvent;
-      if (e.id && e.packId && e.copyId && Array.isArray(e.swapOut) && Array.isArray(e.hold) && Date.parse(e.startsAt) < Date.parse(e.endsAt)) return { ...e, label: e.label || "Limited Time" };
-    } catch { /* fall through */ }
-    return null;
+      const v = JSON.parse(raw) as SpotlightEvent | SpotlightEvent[];
+      return (Array.isArray(v) ? v : [v]).map(validEvent).filter((e): e is SpotlightEvent => !!e);
+    } catch { return []; }
   }
-  return DEFAULT_EVENT;
+  return [DEFAULT_EVENT, BOX_DOUBLE_MYTHIC];
 }
+export const spotlightEvent = (env: Env = process.env): SpotlightEvent | null => spotlightEvents(env)[0] ?? null;
 
 export type SpotlightStatus = "LIVE" | "FOUND" | "ENDED" | "CANCELED" | "SKIPPED";
 export type SpotlightState = {
@@ -70,6 +102,7 @@ export type SpotlightState = {
   status: SpotlightStatus;
   packId: string;
   copyId: string;
+  fromDraft?: boolean;
   heldIds: string[];
   prevTargetEvPct: number | null;
   startsAt: string;
@@ -94,18 +127,21 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     await lockPack(tx, pack.id);
     const created = await tx.appValue.create({ data: { key: KEY + e.id, value: JSON.stringify({ id: e.id, status: "STARTING" }) } }).then(() => true, () => false);
     if (!created) return null;
-    const c = await tx.siteCopy.findFirst({ where: { id: e.copyId, status: "FOR_SALE", ownerId: null, packId: null, orderId: null, restockId: null } });
+    const from = e.fromDraft ? "DRAFT" : "FOR_SALE";
+    const ids = [e.copyId, ...(e.altCopyIds ?? [])];
+    const free = await tx.siteCopy.findMany({ where: { id: { in: ids }, status: from, ownerId: null, packId: null, orderId: null, restockId: null } });
+    const c = ids.map((id) => free.find((f) => f.id === id)).find((f) => !!f) ?? null;
     const skip = async (note: string) => {
       const s = { id: e.id, status: "SKIPPED", note } as unknown as SpotlightState;
       await tx.appValue.update({ where: { key: KEY + e.id }, data: { value: JSON.stringify(s) } });
       console.warn(`[spotlight] ${e.id} skipped: ${note}`);
       return s;
     };
-    if (!c) return skip("card is not a free Card Shop single");
+    if (!c) return skip(e.fromDraft ? "card is not a free Draft copy" : "card is not a free Card Shop single");
     const prev = await ensureBaseline(tx, pack.id, ACTOR);
     const version = prev.version! + 1;
     await tx.siteCopy.update({ where: { id: c.id }, data: { status: "POOLED", packId: pack.id, restockId: lockOf(e), autoRestock: false } });
-    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "FOR_SALE", toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: ${e.label} added to ${pack.id} pool until ${e.endsAt}` } });
+    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: from, toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: ${e.label} added to ${pack.id} pool until ${e.endsAt}` } });
     const outIds = [...e.swapOut, ...e.hold];
     const out = await tx.siteCopy.findMany({ where: { id: { in: outIds }, status: "POOLED", packId: pack.id, ownerId: null } });
     const held: string[] = [];
@@ -118,7 +154,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     await recordVersion(tx, pack, version, [c], held, null, { actor: ACTOR, note: e.label, auto: true });
     await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: null } });
     const s: SpotlightState = {
-      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, heldIds: held, prevTargetEvPct: pack.targetEvPct,
+      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...(e.fromDraft ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: pack.targetEvPct,
       startsAt: now.toISOString(), endsAt: e.endsAt,
       card: { name: c.name, set: c.setName, number: c.number, printingKey: c.printingKey, valueBits: (await retailOf(tx as unknown as Db, [c]))[0] ?? 0 },
     };
@@ -141,7 +177,7 @@ async function finish(db: Db, e: SpotlightEvent, s: SpotlightState, now: Date, w
     const removed: string[] = [];
     const c = await tx.siteCopy.findUnique({ where: { id: s.copyId } });
     if (c && c.status === "POOLED" && c.packId === pack.id && c.restockId === lockOf(e)) {
-      const to = removedTo(c);
+      const to = s.fromDraft ? "DRAFT" : removedTo(c);
       await tx.siteCopy.update({ where: { id: c.id }, data: { status: to, packId: null, restockId: null } });
       await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: to, actor: ACTOR, reason: `restock v${version}: ${e.label} ended, removed from ${pack.id} pool` } });
       removed.push(c.id);
@@ -171,9 +207,7 @@ async function finish(db: Db, e: SpotlightEvent, s: SpotlightState, now: Date, w
   }, { timeout: 20_000 });
 }
 
-export async function spotlightTick(db: Db, now = new Date(), env: Env = process.env) {
-  const e = spotlightEvent(env);
-  if (!e) return null;
+async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
   let s = await readState(db, e.id);
   const start = Date.parse(e.startsAt), end = Date.parse(e.endsAt);
   if (!s && now.getTime() >= start && now.getTime() < end - 60_000) s = await startSpotlight(db, e, now);
@@ -185,18 +219,31 @@ export async function spotlightTick(db: Db, now = new Date(), env: Env = process
   return s;
 }
 
-/** Staff: end the running spotlight now. */
-export async function endSpotlightNow(db: Db, now = new Date(), env: Env = process.env) {
-  const e = spotlightEvent(env);
-  if (!e) return null;
-  const s = await readState(db, e.id);
-  if (!s || s.status !== "LIVE") return s;
-  return finish(db, e, s, now, "staff");
+/** Runs every event; returns the first event's state (one event per call in tests). */
+export async function spotlightTick(db: Db, now = new Date(), env: Env = process.env) {
+  const out: (SpotlightState | null)[] = [];
+  for (const e of spotlightEvents(env)) {
+    try { out.push(await tickOne(db, e, now)); } catch (err) { console.error(`[spotlight] ${e.id} tick failed`, (err as Error).message); out.push(null); }
+  }
+  return out[0] ?? null;
+}
+
+/** Staff: end the running spotlight(s) now (all, or the one named). Returns the first ended state. */
+export async function endSpotlightNow(db: Db, now = new Date(), env: Env = process.env, id?: string) {
+  let first: SpotlightState | null = null;
+  for (const e of spotlightEvents(env)) {
+    if (id && e.id !== id) continue;
+    const s = await readState(db, e.id);
+    const r = !s || s.status !== "LIVE" ? s : await finish(db, e, s, now, "staff");
+    first ??= r;
+  }
+  return first;
 }
 
 export async function spotlightStaffView(db: Db, env: Env = process.env) {
-  const e = spotlightEvent(env);
-  return { event: e, state: e ? await readState(db, e.id) : null };
+  const events = spotlightEvents(env);
+  const all = await Promise.all(events.map(async (e) => ({ event: e, state: await readState(db, e.id) })));
+  return { event: all[0]?.event ?? null, state: all[0]?.state ?? null, events: all };
 }
 
 export type SpotlightView = {
@@ -206,9 +253,7 @@ export type SpotlightView = {
   endsAt: string; foundBy: string | null;
 };
 
-export async function spotlightView(db: Db, now = new Date(), env: Env = process.env): Promise<SpotlightView | null> {
-  const e = spotlightEvent(env);
-  if (!e) return null;
+async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightView | null> {
   const s = await readState(db, e.id);
   if (!s || !s.card) return null;
   if (s.status !== "LIVE" && s.status !== "FOUND") return null;
@@ -224,10 +269,21 @@ export async function spotlightView(db: Db, now = new Date(), env: Env = process
   };
 }
 
+/** Every spotlight showing now (live, or found in the last 2 hours). */
+export async function spotlightViews(db: Db, now = new Date(), env: Env = process.env): Promise<SpotlightView[]> {
+  const v = await Promise.all(spotlightEvents(env).map((e) => viewOne(db, e, now)));
+  return v.filter((x): x is SpotlightView => !!x);
+}
+
+/** The first spotlight showing now (the original single `spotlight` field of /api/drop). */
+export async function spotlightView(db: Db, now = new Date(), env: Env = process.env): Promise<SpotlightView | null> {
+  return (await spotlightViews(db, now, env))[0] ?? null;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 let running = false;
 export function startSpotlightClock(db: Db) {
-  if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || !spotlightEvent()) return;
+  if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || !spotlightEvents().length) return;
   const tick = () => {
     if (running) return;
     running = true;

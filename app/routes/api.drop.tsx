@@ -6,7 +6,7 @@ import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { memo } from "../site/core/memo.server";
 import { grailEscapeOn, grailEscapeView } from "../site/engage/grail-escape.server";
-import { spotlightView } from "../site/engage/spotlight.server";
+import { spotlightViews } from "../site/engage/spotlight.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn() || !grailEscapeOn()) return new Response("Not found", { status: 404 });
@@ -20,6 +20,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     drop = await memo("grail-escape:end", { ttlMs: 1_500, maxStaleMs: 3_000 }, () => grailEscapeView(db, new Date()));
   }
   // Spotlight Mythic (engage/spotlight.server.ts): the timed card and its end, for the countdown beside it.
-  const spotlight = await memo("spotlight", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => spotlightView(db, new Date())).catch(() => null);
-  return json({ now: now.toISOString(), drop, spotlight });
+  // `spotlights` lists every one (several packs can run one at once); `spotlight` stays the first, for older pages.
+  const spotlights = await memo("spotlights", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => spotlightViews(db, new Date())).catch(() => []);
+  return json({ now: now.toISOString(), drop, spotlight: spotlights[0] ?? null, spotlights });
 }

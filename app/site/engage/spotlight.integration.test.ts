@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { spotlightTick, spotlightView, endSpotlightNow, type SpotlightEvent } from "./spotlight.server";
+import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, type SpotlightEvent } from "./spotlight.server";
 import { poolStates } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -24,7 +24,7 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     const ids = (await db.siteCopy.findMany({ where: { receiptKey: { startsWith: "sp:" } }, select: { id: true } })).map((c) => c.id);
     await db.siteCopyEvent.deleteMany({ where: { copyId: { in: ids } } });
     await db.siteCopy.deleteMany({ where: { id: { in: ids } } });
-    await db.siteRestock.deleteMany({ where: { packId: "grail" } });
+    await db.siteRestock.deleteMany({ where: { packId: { in: ["grail", "booster-box"] } } });
     await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:spotlight:" } } });
     await db.sitePack.update({ where: { id: "grail" }, data: { active: true, limitedUntil: null, targetEvPct: 98, evBandPct: 3 } });
     for (let i = 0; i < 20; i++) await copy("POOLED", 5_000, { packId: "grail" });
@@ -68,5 +68,32 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     await spotlightTick(db, START, env);
     expect(await endSpotlightNow(db, new Date("2026-12-14T01:00:00Z"), env)).toMatchObject({ status: "ENDED" });
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ev.copyId } })).status).toBe("FOR_SALE");
+  });
+
+  it("built-in list: Umbreon VMAX in Grail + Gym Heroes in the Booster Mystery Box, same 12 hours", () => {
+    const list = spotlightEvents({});
+    expect(list.map((e) => e.packId)).toEqual(["grail", "booster-box"]);
+    expect(list[1]).toMatchObject({ fromDraft: true, swapOut: [], startsAt: list[0].startsAt, endsAt: list[0].endsAt });
+    expect(spotlightEvents({ SITE_SPOTLIGHT: "off" })).toEqual([]);
+  });
+
+  it("runs a second event in another pack from a Draft copy (falls back to the other copy), and puts it back in Draft", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 98 } });
+    const fill = []; for (let i = 0; i < 10; i++) fill.push(await copy("POOLED", 700, { packId: "booster-box", kind: "sealed" }));
+    const gone = await copy("DRAFT", 42_000, { kind: "sealed", restockId: "staged:x" }); // not free: skipped
+    const gym = await copy("DRAFT", 42_000, { kind: "sealed" });
+    const box: SpotlightEvent = { id: "tb-" + n, packId: "booster-box", copyId: gone.id, altCopyIds: [gym.id], fromDraft: true, swapOut: [], hold: [fill[0].id, fill[1].id], startsAt: ev.startsAt, endsAt: ev.endsAt, label: "12-Hour Mythic" };
+    const both = { ...process.env, SITE_SPOTLIGHT: JSON.stringify([ev, box]) };
+    expect(await spotlightTick(db, START, both)).toMatchObject({ status: "LIVE", copyId: ev.copyId });
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: gym.id } }))).toMatchObject({ status: "POOLED", packId: "booster-box" });
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: fill[0].id } })).status).toBe("DRAFT");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBeNull();
+    expect((await spotlightViews(db, START, both)).map((v) => v.packSlug)).toEqual(["grail", "booster-box"]);
+    await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), both);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: gym.id } }))).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: fill[0].id } })).status).toBe("POOLED");
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ev.copyId } })).status).toBe("FOR_SALE");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(98);
+    expect(await spotlightView(db, new Date("2026-12-14T12:01:00Z"), both)).toBeNull();
   });
 });
