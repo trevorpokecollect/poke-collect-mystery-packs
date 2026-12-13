@@ -77,6 +77,8 @@
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch {}
       const value = Number(e.value) || 0;
       if (cfg.meta && window.fbq) window.fbq('track', 'Purchase', { value, currency: 'USD', content_type: 'product', content_name: 'Cardbits' }, { eventID: e.id });
+      // A buyer's first paid top-up (server decides): its own event so ads can optimize for new payers. Same id as the server's.
+      if (e.first && cfg.meta && window.fbq) window.fbq('trackCustom', 'FirstPurchase', { value, currency: 'USD' }, { eventID: 'first:' + e.id });
       if (cfg.tiktok && window.ttq) window.ttq.track('CompletePayment', { value, currency: 'USD', content_type: 'product', content_name: 'Cardbits' }, { event_id: e.id });
       if (cfg.gads && window.gtag && cfg.gadsPurchase) window.gtag('event', 'conversion', { send_to: cfg.gads + '/' + cfg.gadsPurchase, value, currency: 'USD', transaction_id: e.id });
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { adMatchFromRequest, metaCapiConfig, passAdMetadata, passPurchasePayload, purchasePayload, sendMetaPassPurchase, sendMetaPurchase } from "./meta-capi.server";
+import { adMatchFromRequest, firstPurchasePayload, isFirstTopup, metaCapiConfig, passAdMetadata, passPurchasePayload, purchasePayload, sendMetaPassPurchase, sendMetaPurchase } from "./meta-capi.server";
 
 const req = (cookie: string, headers: Record<string, string> = {}) => new Request("https://cardbit.com/checkout/cardbits", { headers: { cookie, ...headers } });
 const env = { CARDBIT_SITE_META_PIXEL_ID: "1821159102548156", CARDBIT_SITE_META_CAPI_TOKEN: "EAAtesttokentesttokentesttoken" } as unknown as NodeJS.ProcessEnv;
@@ -50,5 +50,25 @@ describe("meta capi", () => {
     const ok = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
     expect(await sendMetaPassPurchase({ paymentId: "stripe:pi_1", customerId: "c1", cents: 2499, plan: "Plus", metadata: md }, { env, fetch: ok })).toBe("sent");
     expect(JSON.parse(ok.mock.calls[0][1].body).data[0].custom_data.value).toBe(24.99);
+  });
+
+  it("sends FirstPurchase beside Purchase only for a first top-up, with its own event id", async () => {
+    const f = firstPurchasePayload(topup)!;
+    expect(f).toMatchObject({ event_name: "FirstPurchase", event_id: "first:t1", custom_data: { value: 50, currency: "USD" } });
+    expect(firstPurchasePayload({ ...topup, adMatch: null })).toBeNull();
+    const ok = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    await sendMetaPurchase(topup, { env, fetch: ok, first: true });
+    expect(JSON.parse(ok.mock.calls[0][1].body).data.map((e: { event_name: string }) => e.event_name)).toEqual(["Purchase", "FirstPurchase"]);
+    await sendMetaPurchase(topup, { env, fetch: ok });
+    expect(JSON.parse(ok.mock.calls[1][1].body).data.map((e: { event_name: string }) => e.event_name)).toEqual(["Purchase"]);
+  });
+
+  it("counts only earlier paid top-ups when deciding first", async () => {
+    const where: Record<string, unknown>[] = [];
+    const db = (n: number) => ({ siteTopup: { count: async (a: { where: Record<string, unknown> }) => (where.push(a.where), n) } });
+    const t = { id: "t1", customerId: "c1", createdAt: new Date("2026-12-13T12:00:00Z") };
+    expect(await isFirstTopup(db(0), t)).toBe(true);
+    expect(await isFirstTopup(db(1), t)).toBe(false);
+    expect(where[0]).toMatchObject({ customerId: "c1", id: { not: "t1" }, status: { not: "PENDING" }, createdAt: { lt: t.createdAt } });
   });
 });

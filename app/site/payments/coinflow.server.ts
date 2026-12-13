@@ -15,7 +15,7 @@ import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
 import { awardReferralFriend, clawReferralFriend } from "../engage/referrals.server";
 import { applyMilestoneBoost, clawMilestones } from "../promos/milestones.server";
 import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
-import { sendMetaPurchase } from "../marketing/meta-capi.server";
+import { isFirstTopup, sendMetaPurchase } from "../marketing/meta-capi.server";
 import { assessTopupRisk, sendRiskAlert, type ProcessorRisk, type RiskOutcome } from "./risk.server";
 
 type Tx = Prisma.TransactionClient;
@@ -175,7 +175,7 @@ export type WebhookDeps = {
   /** Staff fraud alert (defaults to email). */
   riskAlert?: (topup: SiteTopup, email: string, outcome: RiskOutcome) => Promise<void>;
   /** Server-side ad Purchase (defaults to Meta Conversions API; off without its token). */
-  adPurchase?: (topup: SiteTopup) => Promise<unknown>;
+  adPurchase?: (topup: SiteTopup, opts?: { first?: boolean }) => Promise<unknown>;
 };
 
 export const eventId = (raw: string) => createHash("sha256").update(raw).digest("hex");
@@ -259,7 +259,9 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       const customer = await db.siteCustomer.findUnique({ where: { id: c.t.customerId } });
       if (customer && deps.onCredited) await deps.onCredited(c.t, c.balance, customer.email).catch((e) => console.error("[site] topup receipt failed", e));
       if (customer) await (deps.riskAlert ?? sendRiskAlert)(c.t, customer.email, c.risk);
-      await (deps.adPurchase ?? sendMetaPurchase)(c.t); // Meta Conversions API (consenting buyers only); never throws
+      // Meta Conversions API (consenting buyers only); never throws. A first paid top-up also sends FirstPurchase (Dec 13 2026).
+      const first = await isFirstTopup(db, c.t).catch(() => false);
+      await (deps.adPurchase ?? sendMetaPurchase)(c.t, { first });
     }
     return result;
   }

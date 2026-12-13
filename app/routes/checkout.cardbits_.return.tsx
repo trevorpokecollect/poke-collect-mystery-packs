@@ -7,6 +7,7 @@ import { balanceOf } from "../site/core/ledger.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { topupReceiptSender } from "../site/payments/receipts.server";
 import { syncStripeTopup } from "../site/payments/stripe-site.server";
+import { isFirstTopup } from "../site/marketing/meta-capi.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (process.env.CARDBIT_SITE !== "on") return new Response("Not found", { status: 404 });
@@ -26,12 +27,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
       console.warn("[site] stripe topup sync failed", (e as Error).message);
     }
   }
+  // First paid top-up: the browser pixel also sends FirstPurchase (same event id as the server's, Dec 13 2026).
+  const first = t && t.status === "CREDITED" ? await isFirstTopup(db, t).catch(() => false) : false;
+  const ad = t ? { event: "purchase", id: t.id, value: t.cents / 100, ...(first ? { first: true } : {}) } : null;
   // The Buy Cardbits window polls this as JSON after paying in place.
   if ((request.headers.get("accept") || "").includes("application/json")) {
     const body = !t
       ? { status: "NOT_FOUND" }
       : t.status === "CREDITED"
-        ? { status: "CREDITED", bits: t.baseBits + t.bonusBits, balance: await balanceOf(db, customer.id), ad: { event: "purchase", id: t.id, value: t.cents / 100 } }
+        ? { status: "CREDITED", bits: t.baseBits + t.bonusBits, balance: await balanceOf(db, customer.id), ad }
         : { status: t.status === "PENDING" ? "PENDING" : "REVERSED" };
     return new Response(JSON.stringify(body), { status: t ? 200 : 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }
@@ -41,7 +45,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const bal = await balanceOf(db, customer.id);
     const total = t.baseBits + t.bonusBits;
     // Ad partners (only after the visitor accepted ad cookies) get the dollars charged, sent once per top-up.
-    const adEvent = `<meta name="cb-ad-event" content="${esc(JSON.stringify({ event: "purchase", id: t.id, value: t.cents / 100 }))}">`;
+    const adEvent = `<meta name="cb-ad-event" content="${esc(JSON.stringify(ad))}">`;
     return htmlResponse(simplePage("Payment", `<h1>Cardbits Added</h1><p class="sub">${total.toLocaleString("en-US")} Cardbits were added. Your balance is ${bal.toLocaleString("en-US")} Cardbits.</p>${back}`, adEvent));
   }
   if (t.status !== "PENDING") return htmlResponse(simplePage("Payment", `<h1>Payment Update</h1><p class="sub">This payment was reversed. Contact support@cardbit.com with questions.</p>${back}`));

@@ -114,16 +114,44 @@ export async function sendMetaPassPurchase(p: Parameters<typeof passPurchasePayl
   return postEvent(p.paymentId, passPurchasePayload(p), deps);
 }
 
-/** Send one Purchase. Never throws: ad measurement must not affect crediting. Returns a short result. */
-export async function sendMetaPurchase(t: Parameters<typeof purchasePayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {}) {
-  return postEvent(t.id, purchasePayload(t), deps);
+/**
+ * A buyer's first paid top-up, as its own event, so ads can be optimized for NEW payers instead of repeat
+ * buyers (Trevor, Dec 13 2026). Same consent rules and matching keys as the Purchase; value = dollars paid.
+ * event_id "first:<topup id>" matches the browser pixel's FirstPurchase, so Meta keeps one.
+ */
+export function firstPurchasePayload(t: Parameters<typeof purchasePayload>[0], now = new Date()) {
+  const p = purchasePayload(t, now);
+  if (!p) return null;
+  return { ...p, event_name: "FirstPurchase", event_id: `first:${t.id}` };
+}
+
+/** Is this credited top-up the customer's first paid one? (Only earlier non-pending CARDBITS/GIFT top-ups count.) */
+export async function isFirstTopup(
+  db: { siteTopup: { count(args: { where: Record<string, unknown> }): Promise<number> } },
+  t: Pick<SiteTopup, "id" | "customerId" | "createdAt">,
+) {
+  const earlier = await db.siteTopup.count({
+    where: { customerId: t.customerId, id: { not: t.id }, status: { not: "PENDING" }, kind: { in: ["CARDBITS", "GIFT"] }, cents: { gt: 0 }, createdAt: { lt: t.createdAt } },
+  });
+  return earlier === 0;
+}
+
+/** Send one Purchase (plus FirstPurchase when `first`). Never throws: ad measurement must not affect crediting. Returns a short result. */
+export async function sendMetaPurchase(t: Parameters<typeof purchasePayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv; first?: boolean } = {}) {
+  const purchase = purchasePayload(t);
+  const first = deps.first ? firstPurchasePayload(t) : null;
+  return postEvents(t.id, purchase ? (first ? [purchase, first] : [purchase]) : [], deps);
 }
 
 async function postEvent(id: string, event: Record<string, unknown> | null, deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv }) {
+  return postEvents(id, event ? [event] : [], deps);
+}
+
+async function postEvents(id: string, events: Record<string, unknown>[], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv }) {
   const cfg = metaCapiConfig(deps.env);
   if (!cfg) return "off";
-  if (!event) return "skipped";
-  const body: Record<string, unknown> = { data: [event], access_token: cfg.token };
+  if (!events.length) return "skipped";
+  const body: Record<string, unknown> = { data: events, access_token: cfg.token };
   if (cfg.testCode) body.test_event_code = cfg.testCode;
   try {
     const res = await (deps.fetch ?? fetch)(`https://graph.facebook.com/${cfg.version}/${cfg.pixel}/events`, {
