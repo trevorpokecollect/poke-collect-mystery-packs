@@ -26,11 +26,15 @@ for cid in sys.argv[1:] or ["latch"]:
     rest = (a > 0) & ~body
     X = np.arange(W)[None, :].repeat(H, 0)
     Y = np.arange(H)[:, None].repeat(W, 1)
-    armL = rest & (X < x0 + 14)
-    armR = rest & (X > x1 - 14)
-    legs = rest & ~armL & ~armR
     mid = (x0 + x1) / 2
-    parts = {"body": body, "armL": armL, "armR": armR, "legL": legs & (X < mid), "legR": legs & (X >= mid)}
+    # arms hang beside the body; below the hands (y > 275) the pixels near the body are the legs and shoes
+    armL = rest & (X < x0 + 14) & (Y < 308) & ~((Y > 275) & (X > x0 - 8))
+    armR = rest & (X > x1 - 14) & (Y < 308) & ~((Y > 275) & (X < x1 + 8))
+    legs = rest & ~armL & ~armR
+    # each arm splits at the elbow (Dec 12 2026 v2 rig): upper = shoulder block, fore = elbow joint, cuff and hand
+    EY = 178
+    parts = {"body": body, "armLu": armL & (Y < EY), "armLf": armL & (Y >= EY), "armRu": armR & (Y < EY), "armRf": armR & (Y >= EY),
+             "legL": legs & (X < mid), "legR": legs & (X >= mid)}
     for name, m in parts.items():
         out = px.copy()
         out[..., 3] = np.where(m, a, 0)

@@ -23,7 +23,8 @@ const VIEW = { x: -44, y: -56, w: 344, h: 300 }; // room for jumps, raised arms 
 
 // ---------- rigs ----------
 function rasterRig(c) {
-  // latch-cut.webp is 344x360, drawn at x=42 y=44 w=172 h=180 in the 256 icon (scale .5).
+  // latch-cut.webp is 344x360, drawn at x=42 y=44 w=172 h=180 in the 256 icon (scale .5). Arms are two pieces each
+  // (shoulder block; elbow + cuff + hand) so they bend at the elbow.
   const img = (part) => {
     const f = join(ART, "parts", `${c.id}-${part}.webp`);
     if (!existsSync(f)) throw new Error(`missing ${f} (run latch-parts.py ${c.id})`);
@@ -32,11 +33,11 @@ function rasterRig(c) {
   const P = (x, y) => [42 + x * 0.5, 44 + y * 0.5];
   return {
     defs: "",
-    legL: img("legL"), legR: img("legR"), armL: img("armL"), armR: img("armR"), body: img("body"),
+    legL: img("legL"), legR: img("legR"), armL: img("armLu"), armR: img("armRu"), foreL: img("armLf"), foreR: img("armRf"), body: img("body"),
     baseFace: "", // the raster face stays until an expression covers it
     patch: true,
-    pivot: { armL: P(80, 150), armR: P(264, 150), legL: P(122, 282), legR: P(232, 282), torso: [128, 186], ground: 224 },
-    crown: 50, handLen: 70, arms: true,
+    pivot: { armL: P(76, 152), armR: P(268, 152), foreL: P(54, 180), foreR: P(290, 180), legL: P(122, 282), legR: P(232, 282), torso: [128, 186], ground: 224 },
+    crown: 50, handLen: 70, counter: 0.1,
   };
 }
 
@@ -64,10 +65,10 @@ function vectorRig(c) {
   const ground = fl.y + 25;
   return {
     defs,
-    legL: fl.m, legR: fr.m, armL: hl.m, armR: hr.m, body: inner, baseFace: face, patch: false,
+    legL: fl.m, legR: fr.m, armL: "", armR: "", foreL: hl.m, foreR: hr.m, body: inner, baseFace: face, patch: false,
     // hands swing on an arc around a point up and in from the hand (C-clamp hands have no arm)
-    pivot: { armL: [hl.x + 22, hl.y - 22], armR: [hr.x - 22, hr.y - 22], legL: [fl.x + 8, fl.y], legR: [fr.x + 8, fr.y], torso: [c.face.cx, fl.y], ground },
-    crown: c.face.crownY, handLen: 36, arms: false,
+    pivot: { armL: [hl.x + 22, hl.y - 22], armR: [hr.x - 22, hr.y - 22], foreL: [hl.x, hl.y - 4], foreR: [hr.x, hr.y - 4], legL: [fl.x + 8, fl.y], legR: [fr.x + 8, fr.y], torso: [c.face.cx, fl.y], ground },
+    crown: c.face.crownY, handLen: 36, counter: 0.75,
   };
 }
 
@@ -116,81 +117,130 @@ function windows(name, wins, dur) {
 }
 
 // ---------- the reactions ----------
-// Arms: positive r raises the left arm out and up; the right arm mirrors (negative). Vector hands use the same
-// angles on their short arc. Torso poses squash from the feet; root moves the whole bot (jumps).
-const mirror = (track) => track.map(([t, p, e]) => [t, { ...p, r: -(p.r || 0), x: -(p.x || 0) }, e]);
+// Built from moments: K(ms, {part: pose}, easing). Parts: root (whole bot, jumps), torso (squash/lean from the hips),
+// armL/armR (shoulder; positive r raises the left arm out and up, the right arm mirrors), legL/legR (hips). Forearms
+// (or vector hands) are derived: they counter-rotate so hands stay mostly upright, trail fast swings and overshoot
+// (overlap and follow-through), so arms never move as stiff sticks.
+const K = (t, parts, e = "io") => ({ t, parts, e });
+const crouch = (k = 1) => ({ torso: { y: 5 * k, sx: 1 + .12 * k, sy: 1 - .14 * k }, legL: { y: 4 * k, sy: 1 - .1 * k }, legR: { y: 4 * k, sy: 1 - .1 * k } });
+const stretch = (k = 1) => ({ torso: { y: -2 * k, sx: 1 - .08 * k, sy: 1 + .12 * k }, legL: { sy: 1 + .04 * k }, legR: { sy: 1 + .04 * k } });
+const tuck = (k = 1) => ({ legL: { r: -9 * k, y: -6 * k, sy: 1 - .14 * k }, legR: { r: 9 * k, y: -6 * k, sy: 1 - .14 * k } });
+const rest = () => ({ root: {}, torso: {}, legL: {}, legR: {} });
+const arms = (l, r, o = {}) => ({ armL: { r: l, ...(o.l || {}) }, armR: { r: -r, ...(o.r || {}) } });
+const M = (...ps) => Object.assign({}, ...ps); // later parts win
+
 function reaction(tier) {
   switch (tier) {
-    case "common": { // "meh": a slow shrug, head tilt, side-eye, little sigh
-      const D = 1700;
-      return {
-        D, face: { meh: [[160, D]] }, end: "meh", fx: "dots",
-        torso: [[0, {}], [160, { sx: 1.03, sy: .96 }, "out"], [420, { r: -5, sy: 1.02, sx: .99 }, "io"], [1000, { r: -6, sy: 1.02 }, "io"], [1250, { r: 2, sx: 1.03, sy: .97 }, "io"], [1550, { r: 0 }, "out"]],
-        armL: [[0, {}], [180, { r: -6, y: 2 }, "out"], [440, { r: 38, y: -7 }, "snap"], [1000, { r: 34, y: -6 }, "io"], [1300, { r: -4, y: 1 }, "io"], [1600, {}, "out"]],
-        armR: [[0, {}], [220, { r: 6, y: 2 }, "out"], [480, { r: -38, y: -7 }, "snap"], [1020, { r: -34, y: -6 }, "io"], [1320, { r: 4, y: 1 }, "io"], [1620, {}, "out"]],
-        root: [[0, {}], [D, {}]], legL: [[0, {}], [D, {}]], legR: [[0, {}], [D, {}]],
-      };
+    case "common": { // "meh": a breath in, a big slow shrug with a head tilt, then a sigh and slump back
+      const D = 1950;
+      return { D, face: { meh: [[180, D]] }, end: "meh", fx: "dots", keys: [
+        K(0, M(rest(), arms(0, 0))),
+        K(220, M(crouch(.35), arms(-5, -5)), "out"),
+        K(540, M({ torso: { r: -6, y: -2, sy: 1.03, sx: .99 }, legL: {}, legR: {} }, arms(32, 32, { l: { y: -9 }, r: { y: -9 } })), "out"),
+        K(680, arms(36, 36, { l: { y: -10 }, r: { y: -10 } }), "io"),
+        K(1120, M({ torso: { r: -7, y: -2, sy: 1.02 } }, arms(30, 30, { l: { y: -8 }, r: { y: -8 } })), "io"),
+        K(1380, M(crouch(.35), { torso: { r: 2, y: 3, sx: 1.05, sy: .94 } }, arms(-7, -7, { l: { y: 2 }, r: { y: 2 } })), "in"),
+        K(1580, M({ torso: { r: -1 }, legL: {}, legR: {} }, arms(2, 2)), "out"),
+        K(1850, M(rest(), arms(0, 0)), "io"),
+      ] };
     }
-    case "uncommon": { // "nice": crouch, pop up, fist pump with the right arm, happy nod
-      const D = 1650;
-      return {
-        D, face: { happy: [[140, D]] }, end: "happy", fx: "sparkles",
-        root: [[0, {}], [140, {}], [330, { y: -10 }, "out"], [480, {}, "in"], [D, {}]],
-        torso: [[0, {}], [140, { sx: 1.08, sy: .9 }, "out"], [300, { sx: .95, sy: 1.07 }, "out"], [480, { sx: 1.07, sy: .93 }, "in"], [600, { sx: .99, sy: 1.01 }, "out"],
-          [800, { r: 4, sy: .97 }, "io"], [960, { r: -1 }, "io"], [1120, { r: 3, sy: .98 }, "io"], [1300, {}, "out"]],
-        armL: [[0, {}], [140, { r: -8 }, "out"], [420, { r: 22 }, "out"], [800, { r: 16 }, "io"], [1250, {}, "io"]],
-        armR: [[0, {}], [140, { r: 14 }, "out"], [380, { r: -150 }, "snap"], [560, { r: -128 }, "io"], [720, { r: -152 }, "io"], [880, { r: -130 }, "io"], [1040, { r: -150 }, "io"], [1400, { r: -6 }, "io"], [1600, {}, "out"]],
-        legL: [[0, {}], [D, {}]], legR: [[0, {}], [D, {}]],
-      };
+    case "uncommon": { // "nice!": wind up, hop and punch the air, pump the fist, settle
+      const D = 1850;
+      return { D, face: { happy: [[160, D]] }, end: "happy", fx: "sparkles", keys: [
+        K(0, M(rest(), arms(0, 0))),
+        K(170, M(crouch(.7), arms(-8, -22)), "out"),
+        K(340, M(stretch(.7), { root: { y: -14 } }, arms(26, 168, { r: { y: -4 } })), "out"),
+        K(480, M({ root: {} }, stretch(.2)), "in"),
+        K(560, M(crouch(.55), arms(20, 150)), "out"),
+        K(680, M({ torso: { r: 3, sy: .98 }, legL: {}, legR: {} }, arms(16, 124)), "io"),
+        K(800, M({ torso: { r: -2 } }, arms(18, 170)), "io"),
+        K(920, M({ torso: { r: 3, sy: .98 } }, arms(14, 128)), "io"),
+        K(1040, M({ torso: {} }, arms(16, 170)), "io"),
+        K(1450, arms(4, 12), "io"),
+        K(1780, M(rest(), arms(0, 0)), "out"),
+      ] };
     }
-    case "rare": { // "yay": anticipation, jump with both arms up, legs tuck, squash landing, happy wiggle
-      const D = 1900;
-      const armL = [[0, {}], [160, { r: -18 }, "out"], [360, { r: 150 }, "snap"], [700, { r: 142 }, "io"], [780, { r: 128 }, "out"], [960, { r: 152 }, "io"], [1150, { r: 140 }, "io"], [1350, { r: 152 }, "io"], [1700, { r: 0 }, "io"]];
-      return {
-        D, face: { happy: [[0, 150]], cheer: [[150, D]] }, end: "cheer", fx: "burst",
-        root: [[0, {}], [200, {}], [470, { y: -34 }, "out"], [640, { y: -34 }, "in"], [760, {}, "in"], [D, {}]],
-        torso: [[0, {}], [200, { sx: 1.13, sy: .85 }, "out"], [330, { sx: .9, sy: 1.12 }, "out"], [560, { sx: .98, sy: 1.03 }, "io"], [760, { sx: 1.0, sy: 1.0 }, "in"],
-          [830, { sx: 1.14, sy: .86 }, "out"], [960, { sx: .96, sy: 1.04 }, "out"], [1080, {}, "io"], [1250, { r: 4 }, "io"], [1450, { r: -4 }, "io"], [1650, {}, "io"]],
-        armL, armR: mirror(armL),
-        legL: [[0, {}], [260, {}], [420, { r: 16, y: -6 }, "out"], [640, { r: 10, y: -4 }, "io"], [760, {}, "in"], [D, {}]],
-        legR: [[0, {}], [260, {}], [420, { r: -16, y: -6 }, "out"], [640, { r: -10, y: -4 }, "io"], [760, {}, "in"], [D, {}]],
-      };
+    case "rare": { // "yay!": crouch with arms back, spring up, tuck at the top, land with weight, happy wiggle
+      const D = 2050;
+      return { D, face: { happy: [[0, 220]], cheer: [[220, D]] }, end: "cheer", fx: "burst", keys: [
+        K(0, M(rest(), arms(0, 0))),
+        K(230, M(crouch(1), arms(-24, -24)), "out"),
+        K(370, M(stretch(1), { root: { y: -12 } }, arms(118, 118)), "out"),
+        K(530, M({ root: { y: -40 }, torso: { sx: .97, sy: 1.04 } }, tuck(1), arms(162, 162)), "out"),
+        K(650, M({ root: { y: -37 } }, tuck(.8)), "io"),
+        K(800, M({ root: {}, torso: { sx: .96, sy: 1.05 }, legL: {}, legR: {} }), "in"),
+        K(870, M(crouch(1.1), arms(128, 128)), "out"),
+        K(1000, M(stretch(.3), arms(166, 166)), "out"),
+        K(1120, M({ torso: {}, legL: {}, legR: {} }, arms(156, 156)), "io"),
+        K(1270, M({ torso: { r: 5 } }, arms(146, 172)), "io"),
+        K(1420, M({ torso: { r: -5 } }, arms(172, 146)), "io"),
+        K(1560, M({ torso: { r: 2 } }, arms(160, 160)), "io"),
+        K(1850, M({ torso: {} }, arms(0, 0)), "io"),
+        K(2000, rest(), "out"),
+      ] };
     }
-    case "epic": { // "whoa!": startle (stretch, arms fly out, eyes pop), then two excited hops with alternating pumps
-      const D = 2200;
-      return {
-        D, face: { wow: [[90, 820]], cheer: [[820, D]] }, end: "cheer", fx: "bang",
-        root: [[0, {}], [90, {}], [200, { y: -12 }, "out"], [380, {}, "in"], [900, {}], [1060, { y: -20 }, "out"], [1220, {}, "in"], [1320, {}], [1480, { y: -20 }, "out"], [1640, {}, "in"], [D, {}]],
-        torso: [[0, {}], [90, { sx: 1.08, sy: .9 }, "out"], [210, { sx: .86, sy: 1.18 }, "out"], [380, { sx: 1.06, sy: .94 }, "in"], [520, { sx: .97, sy: 1.04 }, "out"], [700, {}, "io"],
-          [900, { sx: 1.1, sy: .88 }, "out"], [1060, { sx: .94, sy: 1.08 }, "out"], [1220, { sx: 1.1, sy: .9 }, "in"], [1320, { sx: 1.08, sy: .9 }],
-          [1480, { sx: .94, sy: 1.08 }, "out"], [1640, { sx: 1.1, sy: .9 }, "in"], [1800, { sx: .98, sy: 1.02 }, "out"], [1950, {}, "io"]],
-        armL: [[0, {}], [90, { r: -10 }, "out"], [230, { r: 95, y: -4 }, "snap"], [700, { r: 88, y: -3 }, "io"], [900, { r: 20 }, "io"], [1060, { r: 155 }, "snap"], [1240, { r: 30 }, "io"],
-          [1480, { r: 155 }, "snap"], [1660, { r: 40 }, "io"], [1900, { r: 0 }, "io"]],
-        armR: [[0, {}], [90, { r: 10 }, "out"], [230, { r: -95, y: -4 }, "snap"], [700, { r: -88, y: -3 }, "io"], [900, { r: -20 }, "io"], [1060, { r: -40 }, "io"], [1240, { r: -155 }, "snap"],
-          [1480, { r: -30 }, "io"], [1660, { r: -155 }, "snap"], [1900, { r: 0 }, "io"]],
-        legL: [[0, {}], [1000, {}], [1100, { r: 12, y: -4 }, "out"], [1220, {}, "in"], [1420, {}], [1520, { r: 12, y: -4 }, "out"], [1640, {}, "in"], [D, {}]],
-        legR: [[0, {}], [1000, {}], [1100, { r: -12, y: -4 }, "out"], [1220, {}, "in"], [1420, {}], [1520, { r: -12, y: -4 }, "out"], [1640, {}, "in"], [D, {}]],
-      };
+    case "epic": { // "whoa!": flinch, startle (stretch, arms fly out, eyes pop), then excited hops with alternating pumps
+      const D = 2350;
+      return { D, face: { wow: [[100, 820]], cheer: [[820, D]] }, end: "cheer", fx: "bang", keys: [
+        K(0, M(rest(), arms(0, 0))),
+        K(100, M(crouch(.5), arms(-8, -8)), "out"),
+        K(240, M(stretch(1.3), { root: { y: -16 } }, arms(102, 102, { l: { y: -4 }, r: { y: -4 } })), "out"),
+        K(410, M({ root: {} }, crouch(.6), arms(90, 90)), "in"),
+        K(540, M({ torso: {}, legL: {}, legR: {} }), "out"),
+        K(720, arms(86, 86), "io"),
+        K(880, M(crouch(.8), arms(28, 28)), "io"),
+        K(1030, M(stretch(.6), { root: { y: -24 } }, arms(168, 48)), "out"),
+        K(1170, M({ root: {} }, crouch(.7), arms(60, 60)), "in"),
+        K(1320, M(stretch(.6), { root: { y: -24 } }, arms(48, 168)), "out"),
+        K(1460, M({ root: {} }, crouch(.7), arms(70, 70)), "in"),
+        K(1600, M({ torso: {}, legL: {}, legR: {} }, arms(150, 150)), "out"),
+        K(1950, arms(0, 0), "io"),
+        K(2250, rest(), "out"),
+      ] };
     }
-    case "legendary": case "mythic": { // "LEGEND": deep wind-up, huge jump with arms in a V and star eyes, then a victory dance
-      const D = 2900, beat = 280, d0 = 1000;
-      const dance = (sideL) => Array.from({ length: 6 }, (_, i) => [d0 + i * beat, i % 2 === (sideL ? 0 : 1) ? { r: sideL ? 160 : -160 } : { r: sideL ? 60 : -60 }, "snap"]);
-      return {
-        D, face: { happy: [[0, 120]], wow: [[120, 330]], star: [[330, D]] }, end: "star", fx: "confetti",
-        root: [[0, {}], [280, {}], [560, { y: -52 }, "out"], [720, { y: -52 }, "io"], [880, {}, "in"],
-          ...Array.from({ length: 6 }, (_, i) => [d0 + i * beat + beat / 2, { y: i % 2 ? -6 : -10 }, "out"]).flatMap((k, i) => [k, [d0 + (i + 1) * beat, {}, "in"]]), [D, {}]],
-        torso: [[0, {}], [120, { sx: .96, sy: 1.04 }, "out"], [280, { sx: 1.18, sy: .8 }, "out"], [400, { sx: .86, sy: 1.18 }, "out"], [640, { sx: .98, sy: 1.04 }, "io"], [880, { sx: 1, sy: 1 }, "in"],
-          [950, { sx: 1.16, sy: .84 }, "out"],
-          ...Array.from({ length: 6 }, (_, i) => [d0 + i * beat + 60, { r: i % 2 ? -7 : 7, sx: 1.02, sy: .98 }, "io"]), [d0 + 6 * beat + 160, {}, "io"]],
-        armL: [[0, {}], [280, { r: -30 }, "out"], [430, { r: 158 }, "snap"], [880, { r: 150 }, "io"], ...dance(true), [d0 + 6 * beat + 300, { r: 0 }, "io"]],
-        armR: [[0, {}], [280, { r: 30 }, "out"], [430, { r: -158 }, "snap"], [880, { r: -150 }, "io"], ...dance(false), [d0 + 6 * beat + 300, { r: 0 }, "io"]],
-        legL: [[0, {}], [330, {}], [480, { r: 20, y: -8 }, "out"], [760, { r: 14, y: -6 }, "io"], [880, {}, "in"],
-          ...Array.from({ length: 6 }, (_, i) => [d0 + i * beat + beat / 2, i % 2 ? {} : { y: -9, r: 6 }, "out"]).flatMap((k, i) => [k, [d0 + (i + 1) * beat, {}, "in"]]), [D, {}]],
-        legR: [[0, {}], [330, {}], [480, { r: -20, y: -8 }, "out"], [760, { r: -14, y: -6 }, "io"], [880, {}, "in"],
-          ...Array.from({ length: 6 }, (_, i) => [d0 + i * beat + beat / 2, i % 2 ? { y: -9, r: -6 } : {}, "out"]).flatMap((k, i) => [k, [d0 + (i + 1) * beat, {}, "in"]]), [D, {}]],
-      };
+    case "legendary": case "mythic": { // "LEGEND": rise, deep wind-up, huge jump in a V with star eyes, heavy landing, victory dance
+      const D = 3150, d0 = 1420, beat = 300;
+      const dance = [];
+      for (let i = 0; i < 4; i++) {
+        const s = i % 2 ? -1 : 1, t = d0 + i * beat;
+        dance.push(K(t, M({ root: { y: -9 }, torso: { r: 8 * s, x: 4 * s, sx: .98, sy: 1.03 } }, s > 0 ? arms(168, 56) : arms(56, 168),
+          s > 0 ? { legL: { y: -9, sy: .9, r: -4 }, legR: {} } : { legR: { y: -9, sy: .9, r: 4 }, legL: {} }), "out"));
+        dance.push(K(t + beat / 2, M({ root: {}, torso: { r: 3 * s, sx: 1.04, sy: .96 }, legL: {}, legR: {} }), "in"));
+      }
+      return { D, face: { happy: [[0, 150]], wow: [[150, 560]], star: [[560, D]] }, end: "star", fx: "confetti", keys: [
+        K(0, M(rest(), arms(0, 0))),
+        K(160, M(stretch(.25), arms(10, 10)), "out"),
+        K(420, M(crouch(1.5), arms(-36, -36)), "io"),
+        K(570, M(stretch(1.4), { root: { y: -22 } }, arms(140, 140)), "out"),
+        K(770, M({ root: { y: -62 }, torso: { sx: .97, sy: 1.04 } }, tuck(1.3), arms(166, 166)), "out"),
+        K(930, M({ root: { y: -59 } }, tuck(1.1)), "io"),
+        K(1090, M({ root: {}, torso: { sx: .95, sy: 1.06 }, legL: {}, legR: {} }), "in"),
+        K(1160, M(crouch(1.4), arms(132, 132)), "out"),
+        K(1320, M(stretch(.35), arms(160, 160)), "out"),
+        ...dance,
+        K(d0 + 4 * beat + 120, M({ torso: { r: 0, x: 0 } }, arms(150, 150)), "io"),
+        K(D - 250, M(rest(), arms(0, 0)), "io"),
+      ] };
     }
   }
+}
+// Moments -> one track per part (only the moments that pose that part).
+function tracks(R, rig) {
+  const out = {};
+  for (const k of R.keys) for (const [part, pose] of Object.entries(k.parts)) (out[part] ||= []).push([k.t, pose, k.e]);
+  for (const side of ["L", "R"]) {
+    const arm = out["arm" + side] || [[0, {}]], sgn = side === "L" ? 1 : -1, f = [];
+    for (let i = 0; i < arm.length; i++) {
+      const [t, p] = arm[i], r = p.r || 0, base = -rig.counter * r, prev = i ? arm[i - 1] : null;
+      const d = prev ? Math.max(-50, Math.min(50, r - (prev[1].r || 0))) : 0, next = arm[i + 1]?.[0] ?? Infinity;
+      if (prev && Math.abs(d) > 20 && t - prev[0] > 120) f.push([prev[0] + (t - prev[0]) * .55, { r: -rig.counter * ((prev[1].r || 0) + r) / 2 - d * .45 }, "io"]);
+      f.push([t, { r: base + (Math.abs(d) > 20 ? d * .18 : 0) }, "out"]);
+      if (Math.abs(d) > 20 && t + 170 < next - 60) f.push([t + 170, { r: base }, "io"]);
+    }
+    f.sort((a, b) => a[0] - b[0]);
+    out["fore" + side] = f.filter((k, i) => !i || k[0] - f[i - 1][0] >= 40);
+  }
+  return out;
 }
 
 // ---------- effects ----------
@@ -238,10 +288,11 @@ function effects(kind, rig, col, D, c) {
 function build(c, tier) {
   const rig = c.raster ? rasterRig(c) : vectorRig(c);
   const R = reaction(tier), D = R.D, col = TIERS[tier];
+  const TR = tracks(R, rig);
   const faces = faceSet(c, tier);
   const css = [];
   const part = (name, inner, pv) => {
-    const track = R[name] || [[0, {}], [D, {}]];
+    const track = TR[name] || [[0, {}], [D, {}]];
     css.push(keyframes(`${name}R`, track, D));
     const endPose = track[track.length - 1][1];
     return `<g class="p ${name}" style="transform-origin:${pv[0]}px ${pv[1]}px;--end:${T(endPose)}">${inner}</g>`;
@@ -265,11 +316,11 @@ function build(c, tier) {
   const fx = effects(R.fx, rig, col, D, c);
   const pv = rig.pivot;
   const body = part("root", part("legL", rig.legL, pv.legL) + part("legR", rig.legR, pv.legR) +
-    part("torso", part("armL", rig.armL, pv.armL) + part("armR", rig.armR, pv.armR) + rig.body +
+    part("torso", part("armL", rig.armL + part("foreL", rig.foreL, pv.foreL), pv.armL) + part("armR", rig.armR + part("foreR", rig.foreR, pv.foreR), pv.armR) + rig.body +
       `<g class="face f-base" style="animation-name:f-base">${rig.baseFace}</g>` + faceG.join("") + blinkG, pv.torso), [c.face.cx, pv.ground]);
   const style = `
 .p{transform-box:view-box;animation-duration:${D}ms;animation-fill-mode:both;animation-iteration-count:1}
-.root{animation-name:rootR}.legL{animation-name:legLR}.legR{animation-name:legRR}
+.root{animation-name:rootR}.legL{animation-name:legLR}.legR{animation-name:legRR}.foreL{animation-name:foreLR}.foreR{animation-name:foreRR}
 .torso{animation-name:torsoR,torsoI;animation-duration:${D}ms,${IDLE}ms;animation-delay:0ms,${D}ms;animation-iteration-count:1,infinite;animation-timing-function:ease,ease-in-out;animation-fill-mode:both,none}
 .armL{animation-name:armLR,armLI;animation-duration:${D}ms,${IDLE}ms;animation-delay:0ms,${D}ms;animation-iteration-count:1,infinite;animation-timing-function:ease,ease-in-out;animation-fill-mode:both,none}
 .armR{animation-name:armRR,armRI;animation-duration:${D}ms,${IDLE}ms;animation-delay:0ms,${D}ms;animation-iteration-count:1,infinite;animation-timing-function:ease,ease-in-out;animation-fill-mode:both,none}
