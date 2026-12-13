@@ -40,7 +40,7 @@ describe("gift pack rules", () => {
     expect(isGiftToken(t.toLowerCase())).toBe(false);
     expect(isGiftToken("GIFT-ABCD")).toBe(false);
   });
-  it("checks the form; the email is optional", () => {
+  it("checks the form: who it's for is explicit", () => {
     const req = randomUUID();
     expect(parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: " Sam <b> ", message: "hi\u0007 <script>", request_id: req }))).toMatchObject({
       packId: "gold",
@@ -49,8 +49,11 @@ describe("gift pack rules", () => {
       recipientEmail: null,
       message: "hi script",
     });
-    expect(parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: "Sam", recipient_email: "Ash@Example.com", request_id: req })).recipientEmail).toBe("ash@example.com");
-    for (const bad of [{ price: "3500", from_name: "x" }, { pack: "gold", price: "0", from_name: "x" }, { pack: "gold", price: "3500", from_name: "" }, { pack: "gold", price: "3500", from_name: "x", recipient_email: "nope" }])
+    expect(parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: "Sam", send_to: "email", recipient_email: "Ash@Example.com", request_id: req })).recipientEmail).toBe("ash@example.com");
+    // A typed email is ignored unless "Email It to Them" is picked; the link mode keeps its own name field.
+    expect(parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: "Sam", send_to: "link", recipient_email: "a@b.co", recipient_name_link: "Riley", request_id: req }))).toMatchObject({ sendTo: "link", recipientEmail: null, recipientName: "Riley" });
+    expect(parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: "Sam", send_to: "friend", friend: "cmabcdefghij12", recipient_name: "x", request_id: req }))).toMatchObject({ sendTo: "friend", friendId: "cmabcdefghij12", recipientName: null, recipientEmail: null });
+    for (const bad of [{ price: "3500", from_name: "x" }, { pack: "gold", price: "0", from_name: "x" }, { pack: "gold", price: "3500", from_name: "" }, { pack: "gold", price: "3500", from_name: "x", send_to: "email", recipient_email: "nope" }, { pack: "gold", price: "3500", from_name: "x", send_to: "email" }, { pack: "gold", price: "3500", from_name: "x", send_to: "friend" }])
       expect(() => parsePackGiftForm(form({ request_id: req, ...bad }))).toThrow(PackGiftError);
     expect(() => parsePackGiftForm(form({ pack: "gold", price: "3500", from_name: "x", request_id: "1" }))).toThrow(PackGiftError);
   });
@@ -63,6 +66,10 @@ describe.skipIf(!url)("gift packs", () => {
   });
   const wipe = async () => {
     await db.sitePackGift.deleteMany();
+    const ids = (await db.siteCustomer.findMany({ where: { email: { endsWith: "@gp.test" } }, select: { id: true } })).map((c) => c.id);
+    await db.siteNotice.deleteMany({ where: { customerId: { in: ids } } });
+    await db.siteBlock.deleteMany({ where: { OR: [{ blockerId: { in: ids } }, { blockedId: { in: ids } }] } });
+    await db.siteFriend.deleteMany({ where: { OR: [{ aId: { in: ids } }, { bId: { in: ids } }] } });
     await db.siteRequest.deleteMany();
     await db.siteOpeningFair.deleteMany();
     await db.siteFairSeed.deleteMany();
@@ -97,7 +104,7 @@ describe.skipIf(!url)("gift packs", () => {
     }
     await db.sitePack.update({ where: { id: packId }, data: { active: true, priceBits: price, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
   };
-  const input = (o: Partial<PackGiftInput> = {}): PackGiftInput => ({ packId: "gold", priceBits: 3500, fromName: "Sam", recipientName: "Ash", recipientEmail: "ash@gp.test", message: "Good luck!", requestId: randomUUID(), ...o });
+  const input = (o: Partial<PackGiftInput> = {}): PackGiftInput => ({ packId: "gold", sendTo: "email", friendId: null, priceBits: 3500, fromName: "Sam", recipientName: "Ash", recipientEmail: "ash@gp.test", message: "Good luck!", requestId: randomUUID(), ...o });
   let packsBefore: { id: string; active: boolean; priceBits: number; cardsPerPack: number }[] = [];
 
   beforeAll(async () => {
@@ -244,5 +251,40 @@ describe.skipIf(!url)("gift packs", () => {
     await deliverPackGift(db, gift.id, "https://cardbit.com", async (_g, _t, link) => void sent.push(link));
     expect(sent).toEqual([`https://cardbit.com/gift/${gift.token}`]);
     expect((await db.sitePackGift.findUniqueOrThrow({ where: { id: gift.id } })).sentAt).not.toBeNull();
+  });
+
+  it("sends to a Cardbit friend: their account only, a bell notice, and an email to their account", async () => {
+    await stock("gold", 3500);
+    const buyer = await person();
+    await topUp(buyer.id, 8000);
+    const friend = await db.siteCustomer.update({ where: { id: (await person()).id }, data: { username: `fr${n}x${randomUUID().slice(0, 4)}` } });
+    const stranger = await person();
+    await topUp(stranger.id, 5000);
+    const pair = buyer.id < friend.id ? { aId: buyer.id, bId: friend.id } : { aId: friend.id, bId: buyer.id };
+    const row = await db.siteFriend.create({ data: { ...pair, requesterId: buyer.id, status: "accepted", acceptedAt: new Date() } });
+    // Not a friend (a pending request or someone else's friendship) can't be picked.
+    const pend = await db.siteFriend.create({ data: { ...(buyer.id < stranger.id ? { aId: buyer.id, bId: stranger.id } : { aId: stranger.id, bId: buyer.id }), requesterId: buyer.id, status: "pending" } });
+    expect(await code(sendPackGift(db, buyer, input({ sendTo: "friend", friendId: pend.id })))).toBe("not_friend");
+    expect(await code(sendPackGift(db, stranger, input({ sendTo: "friend", friendId: row.id })))).toBe("not_friend");
+    expect(await balanceOf(db, buyer.id)).toBe(8000);
+
+    const { gift } = await sendPackGift(db, buyer, input({ sendTo: "friend", friendId: row.id, recipientName: null, recipientEmail: null }));
+    expect(gift).toMatchObject({ recipientId: friend.id, recipientName: friend.username, recipientEmail: null });
+    expect(await balanceOf(db, buyer.id)).toBe(4500);
+    const notice = await db.siteNotice.findFirstOrThrow({ where: { customerId: friend.id } });
+    expect(notice.href).toBe(`/gift/${gift.token}`);
+    const mail: string[] = [];
+    await deliverPackGift(db, gift.id, "https://cardbit.com", async (_g, _t, _l, to) => void mail.push(to));
+    expect(mail).toEqual([friend.email]);
+
+    expect(await code(openPackGift(db, stranger, gift.token))).toBe("not_yours");
+    expect(await code(openPackGift(db, buyer, gift.token))).toBe("own_gift");
+    const opened = await openPackGift(db, friend, gift.token);
+    expect(opened.replay).toBe(false);
+    expect((await db.siteOpening.findUniqueOrThrow({ where: { id: opened.openingId } })).customerId).toBe(friend.id);
+
+    // Blocked after friending: can't send.
+    await db.siteBlock.create({ data: { blockerId: friend.id, blockedId: buyer.id } });
+    expect(await code(sendPackGift(db, buyer, input({ sendTo: "friend", friendId: row.id })))).toBe("not_friend");
   });
 });

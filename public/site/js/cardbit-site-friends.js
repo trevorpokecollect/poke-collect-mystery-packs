@@ -101,8 +101,11 @@
       (S.me.locked ? '<p class="cbfr-err">Cardbit staff reset your username. Contact Support@cardbit.com to pick a new one.</p>' : '') + '</form>';
   }
 
+  const GIFT_ICON = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4.5" rx="1"/><path d="M5 12.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7.5M12 8v13"/><path d="M12 8C10.5 4.5 6.5 4 6.5 6.3S10 8 12 8c2 0 5.5-.4 5.5-1.7S13.5 4.5 12 8z"/></svg>';
   function friendRow(f) {
     return '<li class="cbfr-person">' + face(f) + '<div class="cbfr-who"><b>' + esc(f.name) + '</b><small>' + (f.online ? '<i class="cbfr-dot"></i>Online' : 'Level ' + esc(f.level)) + ' · Friends Since ' + esc(date(f.since)) + '</small></div>' +
+      // Gift Packs live here (Trevor, Dec 13 2026: off the pack pages, "an icon next to the friend").
+      '<a class="cbfr-gift" href="/gift-packs?to=' + encodeURIComponent(f.id) + '" aria-label="Gift a Pack to ' + esc(f.name) + '" title="Gift a Pack">' + GIFT_ICON + '</a>' +
       '<div class="cbfr-acts"><button type="button" class="cb-primary" data-dm="' + esc(f.id) + '">Message' + (f.unread ? ' <b class="cbfr-pill">' + f.unread + '</b>' : '') + '</button>' +
       (S.trades.on ? '<button type="button" class="cb-secondary" data-trade-with="' + esc(f.id) + '">Trade</button>' : '') +
       (f.profile ? '<a class="cb-secondary" href="' + esc(f.profile) + '">Profile</a>' : '') +
@@ -113,7 +116,7 @@
     const fr = S.friends.friends;
     if (!fr.length) return '<div class="cbfr-empty"><h2>No Friends Yet</h2><p>Add collectors you meet in chat, or find them by username.</p><button type="button" class="cb-primary" data-tab="find">Find Collectors</button></div>';
     const on = fr.filter(f => f.online).length;
-    return '<p class="cbfr-sub">' + fr.length + ' Friend' + (fr.length === 1 ? '' : 's') + (on ? ' · <i class="cbfr-dot"></i>' + on + ' Online' : '') + '</p><ul class="cbfr-people">' + fr.map(friendRow).join('') + '</ul>';
+    return '<div class="cbfr-subrow"><p class="cbfr-sub">' + fr.length + ' Friend' + (fr.length === 1 ? '' : 's') + (on ? ' · <i class="cbfr-dot"></i>' + on + ' Online' : '') + '</p><a class="cbfr-giftlink" href="/gift-packs">' + GIFT_ICON + 'Gift a Pack</a></div><ul class="cbfr-people">' + fr.map(friendRow).join('') + '</ul>';
   }
   function requestsTab() {
     const inc = S.friends.incoming, out = S.friends.outgoing;

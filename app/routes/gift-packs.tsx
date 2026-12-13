@@ -1,4 +1,6 @@
-// Gift Packs (Trevor, Dec 12 2026: "We can do gift packs"): cardbit.com/gift-packs. Pick a pack, say who it's from and
+// Gift Packs (Trevor, Dec 12 2026: "We can do gift packs"): cardbit.com/gift-packs. Dec 13 2026: reached from the gift
+// button next to each friend on Friends (?to=<friendship id>); "Who It's For" is an explicit choice of a Cardbit
+// friend (straight to their account), an email we send, or a link the buyer shares. Pick a pack, say who it's from and
 // send it with Cardbits. The friend gets a private link (/gift/<token>), by email when one is typed, and the buyer can
 // copy, text or share it. Below: My Gift Packs with each gift's status, its link, and Cancel for unopened gifts.
 // Rules: app/site/promos/pack-gifts.server.ts. SITE_GIFT_PACKS=off hides sending. 404 unless CARDBIT_SITE=on.
@@ -16,6 +18,7 @@ import { fastUrl } from "../site/fast-assets";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 import { packSlug, publicPacks } from "../site/seo-content.server";
 import { giftPackName, packGiftMailer } from "../site/promos/pack-gift-mail.server";
+import { friendsView } from "../site/engage/social/friends.server";
 import {
   GIFT_PACK_DAYS,
   GIFT_PACK_MESSAGE_MAX,
@@ -52,24 +55,54 @@ type Customer = NonNullable<Awaited<ReturnType<typeof currentCustomer>>>;
 type Flash = { ok?: string; error?: string };
 type Pack = Awaited<ReturnType<typeof publicPacks>>[number];
 
-async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Record<string, string>; pick?: string | null; sent?: SitePackGift | null } = {}) {
+type Friend = { id: string; name: string; bg: string; fg: string; online: boolean };
+const myFriends = async (customerId: string): Promise<Friend[]> =>
+  friendsView(db, customerId).then((v) => v.friends.map((f) => ({ id: f.id, name: f.name, bg: f.bg, fg: f.fg, online: f.online })), () => []);
+
+async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Record<string, string>; pick?: string | null; to?: string | null; sent?: SitePackGift | null } = {}) {
   const packs = (await publicPacks(db)).filter((p) => p.remaining > 0 && p.priceBits > 0);
   const [mine, balance, isUnlocked] = customer
     ? await Promise.all([myPackGifts(db, customer.id), balanceOf(db, customer.id), canSendPackGifts(db, customer)])
     : [[] as SitePackGift[], 0, false];
+  const friends = customer ? await myFriends(customer.id) : [];
   const titles = new Map((await db.sitePack.findMany({ select: { id: true, title: true } })).map((p) => [p.id, p.title]));
   const nameOf = (id: string) => giftPackName(id, titles.get(id) ?? id);
   const prior = opts.prior ?? {};
   const pickId = (prior.pack || opts.pick) && packs.some((p) => p.id === (prior.pack || opts.pick)) ? (prior.pack || opts.pick)! : packs[0]?.id ?? "";
   const picked = packs.find((p) => p.id === pickId) ?? null;
   const v = (k: string, d = "") => esc(prior[k] ?? d);
+  const fromDefault = customer?.username ?? "";
+  const toFriend = prior.friend || opts.to || "";
+  const sendTo = ["friend", "email", "link"].includes(prior.send_to) ? prior.send_to : opts.to || friends.length ? "friend" : "email";
+  const pickFriend = friends.some((f) => f.id === toFriend) ? toFriend : friends.length === 1 ? friends[0].id : "";
+  const friendChips = friends
+    .map((f) => `<label class="fc"><input type="radio" name="friend" value="${esc(f.id)}" data-name="${esc(f.name)}"${f.id === pickFriend ? " checked" : ""}><i style="background:${esc(f.bg)};color:${esc(f.fg)}">${esc(f.name.slice(0, 1).toUpperCase())}</i><span>${esc(f.name)}</span>${f.online ? '<em class="dot" aria-label="Online"></em>' : ""}</label>`)
+    .join("");
+  const opt = (val: string, title: string, sub: string) => `<label class="to"><input type="radio" name="send_to" value="${val}" id="st-${val}"${sendTo === val ? " checked" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`;
+  const whoBox = `<fieldset class="who"><legend><span class="n">2</span>Who It's For</legend>
+    <div class="tos" role="radiogroup" aria-label="How It Gets to Them">
+      ${opt("friend", "A Cardbit Friend", "Goes straight to their account")}
+      ${opt("email", "Email It to Them", "We email them a link to open it")}
+      ${opt("link", "I'll Text or Share It", "You get a link to send them")}
+    </div>
+    <div class="pane p-friend">${friends.length
+      ? `<p class="lab">Pick a Friend</p><div class="fcs" role="radiogroup" aria-label="Friend">${friendChips}</div><p class="fine left">They get a notice on Cardbit and an email, and only their account can open it.</p>`
+      : `<p class="fine left">You don't have friends on Cardbit yet. <a href="/friends">Add Friends</a>, or send it by email or link instead.</p>`}</div>
+    <div class="pane p-email"><div class="two"><div><label for="remail">Their Email</label><input id="remail" name="recipient_email" type="email" maxlength="200" autocomplete="off" value="${v("recipient_email")}"></div>
+      <div><label for="rname">Their Name <small>(Optional)</small></label><input id="rname" name="recipient_name" maxlength="40" value="${v("recipient_name")}"></div></div>
+      <p class="fine left">We email them a link. They make a free account and open it. You also get the link to share.</p></div>
+    <div class="pane p-link"><label for="rname2">Their Name <small>(Optional, So You Can Tell Your Gifts Apart)</small></label><input id="rname2" name="recipient_name_link" maxlength="40" value="${v("recipient_name_link")}">
+      <p class="fine left">After you send it, you get a link to text or share. Anyone with the link can open it, so send it only to them.</p></div>
+    <label for="fname">From</label><input id="fname" name="from_name" maxlength="40" required value="${v("from_name", fromDefault)}">
+    <label for="msg">Message <small>(Optional, <span id="msgleft">${GIFT_PACK_MESSAGE_MAX}</span> Left)</small></label>
+    <textarea id="msg" name="message" maxlength="${GIFT_PACK_MESSAGE_MAX}" rows="3" placeholder="Good luck! Hope you pull something shiny.">${v("message")}</textarea>
+  </fieldset>`;
   const flash = opts.flash;
   const msg = flash?.error ? `<p class="err" role="alert">${esc(flash.error)}</p>` : flash?.ok ? `<p class="note ok" role="status">${esc(flash.ok)}</p>` : "";
   const tiles = packs
     .map((p: Pack) => `<label class="pk"><input type="radio" name="pack" value="${esc(p.id)}" data-price="${p.priceBits}" data-name="${esc(nameOf(p.id))}" data-img="${esc(thumb(p.id))}"${p.id === pickId ? " checked" : ""}><img src="${esc(thumb(p.id))}" alt="" width="120" height="217" loading="lazy"><span class="pn">${esc(nameOf(p.id))}</span><span class="pp">${fmt(p.priceBits)} Cardbits</span></label>`)
     .join("");
   const sending = packGiftsOn();
-  const fromDefault = customer?.username ?? "";
   const short = picked && customer ? Math.max(0, picked.priceBits - balance) : 0;
   const button = !sending
     ? `<button class="btn cta" disabled>Coming Soon</button>`
@@ -87,22 +120,15 @@ async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Re
     <header class="hero">
       <p class="kicker">Gift a Pack</p>
       <h1 class="title">Send a Friend a Pack</h1>
-      <p class="sub">Pick a pack and pay with your Cardbits. Your friend gets a link, makes a free account and opens it, and the real cards they pull are theirs to keep, sell back or ship.</p>
-      <ol class="steps"><li><span>1</span>Pick a Pack</li><li><span>2</span>Add a Note</li><li><span>3</span>Share the Link</li></ol>
+      <p class="sub">Pick a pack, pick who it's for and pay with your Cardbits. A friend on Cardbit gets it right in their account. Anyone else gets a link to make a free account and open it. The real cards they pull are theirs to keep, sell back or ship.</p>
+      <ol class="steps"><li><span>1</span>Pick a Pack</li><li><span>2</span>Pick Who It's For</li><li><span>3</span>Send It</li></ol>
     </header>${msg}${sent}
     ${packs.length ? `<form method="post" id="gpform" class="grid" novalidate>
       <input type="hidden" name="op" value="send"><input type="hidden" name="request_id" value="${randomUUID()}"><input type="hidden" name="price" id="price" value="${picked?.priceBits ?? ""}">
       <div class="col">
         <fieldset><legend><span class="n">1</span>Pack</legend><div class="pks" role="radiogroup" aria-label="Pack">${tiles}</div>
           <p class="fine left">Your friend's pack is drawn from the live pool when they open it, with the same odds as any pack. If it sells out first, they pick another pack at or under this price and the leftover Cardbits come back to you.</p></fieldset>
-        <fieldset><legend><span class="n">2</span>Who It's For</legend>
-          <div class="two"><div><label for="rname">Their Name <small>(Optional)</small></label><input id="rname" name="recipient_name" maxlength="40" value="${v("recipient_name")}"></div>
-          <div><label for="remail">Their Email <small>(Optional)</small></label><input id="remail" name="recipient_email" type="email" maxlength="200" autocomplete="off" value="${v("recipient_email")}"></div></div>
-          <p class="fine left">Leave the email blank to text or share the link yourself. You get the link either way.</p>
-          <label for="fname">From</label><input id="fname" name="from_name" maxlength="40" required value="${v("from_name", fromDefault)}">
-          <label for="msg">Message <small>(Optional, <span id="msgleft">${GIFT_PACK_MESSAGE_MAX}</span> Left)</small></label>
-          <textarea id="msg" name="message" maxlength="${GIFT_PACK_MESSAGE_MAX}" rows="3" placeholder="Good luck! Hope you pull something shiny.">${v("message")}</textarea>
-        </fieldset>
+        ${whoBox}
       </div>
       <aside class="col side">
         <div class="preview" aria-live="polite">
@@ -131,8 +157,10 @@ function sentBox(g: SitePackGift, name: string) {
   const link = giftLink(siteOrigin(), g.token);
   return `<section class="sent" aria-labelledby="sent-h"><img src="${esc(thumb(g.packId))}" alt="" width="96" height="174"><div>
     <h2 id="sent-h">Gift Sent!</h2>
-    <p>${g.recipientEmail ? `We Emailed the Link to ${esc(g.recipientEmail)}. You Can Also Share It Yourself:` : "Send This Link to Your Friend. Anyone With It Can Open the Pack, So Share It Only With Them:"}</p>
-    ${shareButtons(link, name)}</div></section>`;
+    ${g.recipientId
+      ? `<p>It's Waiting in ${esc(g.recipientName ?? "Your Friend")}'s Account. We Sent Them a Notice and an Email, and Only They Can Open It.</p>`
+      : `<p>${g.recipientEmail ? `We Emailed the Link to ${esc(g.recipientEmail)}. You Can Also Share It Yourself:` : "Send This Link to Your Friend. Anyone With It Can Open the Pack, So Share It Only With Them:"}</p>
+    ${shareButtons(link, name)}`}</div></section>`;
 }
 
 function mineBox(mine: SitePackGift[], nameOf: (id: string) => string) {
@@ -148,7 +176,7 @@ function mineBox(mine: SitePackGift[], nameOf: (id: string) => string) {
           ${live ? `<span>Open By ${esc(g.expiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }))}</span>` : ""}
           ${g.returnedBits > 0 && g.status === "OPENED" ? `<span>${fmt(g.returnedBits)} Cardbits Came Back to You (They Picked a Lower-Priced Pack)</span>` : ""}
         </div>
-        ${live ? `<div class="acts"><details><summary>Show Link</summary>${shareButtons(giftLink(siteOrigin(), g.token), name)}</details>
+        ${live ? `<div class="acts">${g.recipientId ? "" : `<details><summary>Show Link</summary>${shareButtons(giftLink(siteOrigin(), g.token), name)}</details>`}
           <form method="post" data-confirm="Cancel this gift? Your ${fmt(g.priceBits - g.returnedBits)} Cardbits come back right away and the link stops working."><input type="hidden" name="op" value="cancel"><input type="hidden" name="id" value="${esc(g.id)}"><button class="btn sm ghost">Cancel Gift</button></form></div>` : ""}
       </li>`;
     })
@@ -180,6 +208,19 @@ label small{font-weight:400;color:var(--muted)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two label{margin-top:0}
 textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #3b4a4e;background:#0d1416;color:var(--ink);font:inherit;resize:vertical}
 .fine.left{text-align:left;margin:8px 0 0}
+.tos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 4px}
+.to{position:relative;margin:0;display:block;cursor:pointer}.to input{position:absolute;opacity:0;pointer-events:none}
+.to span{display:flex;flex-direction:column;gap:2px;height:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid #3b4a4e;background:#101a1c}
+.to b{font:800 .92rem/1.2 'Cardbit Outfit',system-ui,sans-serif;color:var(--ink)}.to small{color:var(--muted);font-size:.78rem;line-height:1.3}
+.to:has(input:checked) span{border-color:var(--accent);background:#00e6e114;box-shadow:0 0 0 2px #00e6e144}.to:has(input:focus-visible) span{outline:2px solid var(--accent);outline-offset:2px}
+.pane{display:none;margin:10px 0 4px;padding:12px;border-radius:12px;background:#0b1214;border:1px solid var(--line)}
+.who:has(#st-friend:checked) .p-friend,.who:has(#st-email:checked) .p-email,.who:has(#st-link:checked) .p-link{display:block}
+.lab{margin:0 0 8px;font-weight:700}
+.fcs{display:flex;flex-wrap:wrap;gap:8px;max-height:230px;overflow:auto}
+.fc{position:relative;margin:0;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;border:1px solid #3b4a4e;background:#101a1c;cursor:pointer;font-weight:700}
+.fc input{position:absolute;opacity:0;pointer-events:none}.fc i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font:800 .9rem 'Cardbit Outfit',system-ui,sans-serif;font-style:normal}
+.fc .dot{width:8px;height:8px;border-radius:50%;background:#3ddc84}
+.fc:has(input:checked){border-color:var(--accent);background:#00e6e114;box-shadow:0 0 0 2px #00e6e144}.fc:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .side{position:sticky;top:84px}
 .preview{border:1px solid #2b4448;border-radius:16px;padding:14px;background:linear-gradient(180deg,#14201f,#0f1718)}
 .pimg{display:grid;place-items:center;padding:8px 0 4px;background:radial-gradient(160px 160px at 50% 55%,#00e6e133,transparent 70%)}
@@ -213,7 +254,7 @@ textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #3b4a4
   #gpform .ctabar .cta{width:100%;margin:0;min-height:50px}
   #gpform .ctabar .fine,#gpform .ctabar .short{margin:0;text-align:center}
   #gpform .ctabar .short:not([hidden]){padding:6px 10px;border-radius:10px;border:1px solid #3b4a4e;background:#0b1214}}
-@media (max-width:560px){.two{grid-template-columns:1fr}.gp{grid-template-columns:54px 1fr}.acts{grid-column:1/-1;align-items:stretch;max-width:none}.acts summary{text-align:left}.sent{grid-template-columns:64px 1fr;gap:12px}.sent img{width:64px}}
+@media (max-width:560px){.to span{padding:10px 8px;justify-content:center;text-align:center}.to b{font-size:.84rem}.to small{display:none}.fcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.fc{min-width:0;padding:5px 10px 5px 5px}.fc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}.fc i{width:26px;height:26px;flex:none}.two{grid-template-columns:1fr}.gp{grid-template-columns:54px 1fr}.acts{grid-column:1/-1;align-items:stretch;max-width:none}.acts summary{text-align:left}.sent{grid-template-columns:64px 1fr;gap:12px}.sent img{width:64px}}
 `;
 
 // Copy / Share / Text for every link box on the page (works without it: the link is in a text box).
@@ -238,7 +279,9 @@ const FORM_JS = `<script>
     var p=f.querySelector('input[name=pack]:checked');
     if(p){$('pimg').src=p.getAttribute('data-img');$('pname').textContent=p.getAttribute('data-name');$('price').value=p.getAttribute('data-price');if($('gprice'))$('gprice').textContent=fmt(p.getAttribute('data-price'));
       var b=$('bal');if(b&&$('short')){var need=Number(p.getAttribute('data-price'))-Number(b.getAttribute('data-bal'));$('short').hidden=need<=0;$('shortn').textContent=fmt(Math.max(0,need));if($('go'))$('go').disabled=need>0}}
-    $('pto').textContent=$('rname').value.trim()||$('remail').value.trim()||'Your Friend';
+    var st=(f.querySelector('input[name=send_to]:checked')||{}).value,fr=f.querySelector('input[name=friend]:checked');
+    var nm=st==='email'?$('rname'):$('rname2');
+    $('pto').textContent=st==='friend'?(fr?fr.getAttribute('data-name'):'Pick a Friend'):(nm.value.trim()||(st==='email'&&$('remail').value.trim())||'Your Friend');
     $('pfrom').textContent=$('fname').value.trim()||'You';
     var m=$('msg').value.trim();$('pmsg').hidden=!m;$('pmsg').textContent=m?'\\u201c'+m+'\\u201d':'';
     $('msgleft').textContent=String(${GIFT_PACK_MESSAGE_MAX}-$('msg').value.length);
@@ -250,7 +293,7 @@ const FORM_JS = `<script>
 })();
 </script>`;
 
-const PRIOR_FIELDS = ["pack", "recipient_name", "recipient_email", "from_name", "message"];
+const PRIOR_FIELDS = ["pack", "send_to", "friend", "recipient_name", "recipient_name_link", "recipient_email", "from_name", "message"];
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!on()) return new Response("Not found", { status: 404 });
@@ -259,7 +302,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const sentId = url.searchParams.get("sent");
   const sent = sentId && customer ? await db.sitePackGift.findFirst({ where: { id: sentId, buyerId: customer.id } }) : null;
-  return htmlResponse(await page(customer, { pick: url.searchParams.get("pack"), sent }));
+  return htmlResponse(await page(customer, { pick: url.searchParams.get("pack"), to: url.searchParams.get("to"), sent }));
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -280,7 +323,7 @@ export async function action({ request }: ActionFunctionArgs) {
     await assertRate(customer.id, "open");
     const input = parsePackGiftForm(fd);
     const { gift, replay } = await sendPackGift(db, customer, input);
-    if (!replay && gift.recipientEmail) await deliverPackGift(db, gift.id, siteOrigin(), packGiftMailer()).catch((e) => console.error("[pack-gifts] email failed", (e as Error).message));
+    if (!replay && (gift.recipientEmail || gift.recipientId)) await deliverPackGift(db, gift.id, siteOrigin(), packGiftMailer()).catch((e) => console.error("[pack-gifts] email failed", (e as Error).message));
     if (!replay) console.info("[pack-gifts] sent");
     return new Response(null, { status: 303, headers: { Location: `${PATH}?sent=${encodeURIComponent(gift.id)}` } });
   } catch (e) {

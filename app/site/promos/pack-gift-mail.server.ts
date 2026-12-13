@@ -14,10 +14,10 @@ export const giftPackName = (packId: string, title: string) => {
 
 export function packGiftMailer(env: NodeJS.ProcessEnv = process.env): PackGiftMailer {
   const mailer = mailerFromEnv(env);
-  return async (g: SitePackGift, packTitle: string, link: string) => {
+  return async (g: SitePackGift, packTitle: string, link: string, to: string) => {
     const r = renderEmail("pack_gift", { fromName: g.fromName, recipientName: g.recipientName, packName: giftPackName(g.packId, packTitle), slug: packSlug(g.packId), message: g.message, link, days: GIFT_PACK_DAYS }, env);
     await mailer.send({
-      to: g.recipientEmail!,
+      to,
       subject: r.subject,
       html: r.html,
       text: r.text,

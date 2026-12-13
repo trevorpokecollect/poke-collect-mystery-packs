@@ -17,6 +17,9 @@
 // - Opening needs 18+, no break, and the same state check as the free Welcome Pack (excluded states can't open).
 //   The friend's cards are theirs like any pull: Sell Back follows the normal Locked Cardbits rule until their first
 //   top-up, and shipping follows the normal rules.
+// - Dec 13 2026 (Trevor): gifting lives in Friends. Each gift goes one of three ways, picked on the send page:
+//   "friend" (a Cardbit friend: recipientId is set, they get a bell notice and an email to their account, and ONLY
+//   they can open it), "email" (we email the link to the address typed), or "link" (the buyer texts/shares it).
 // - The link carries the buyer's invite code: a new friend who later tops up $20+ is a normal referral (the referral
 //   checks, holds and linked-account rules all still apply).
 import { randomInt } from "node:crypto";
@@ -32,6 +35,8 @@ import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
 import { hasFirstPurchase } from "./promos.server";
 import { ALPHABET } from "./redeem-codes.server";
+import { addNotice } from "../engage/notices.server";
+import { blockedBetween, otherOf } from "../engage/social/friends.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -62,8 +67,11 @@ const clean = (raw: unknown, max: number) =>
     .slice(0, max);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+export type PackGiftSendTo = "friend" | "email" | "link";
 export type PackGiftInput = {
   packId: string;
+  sendTo: PackGiftSendTo;
+  friendId: string | null; // SiteFriend.id (the friendship row), for sendTo "friend"
   priceBits: number; // the price the buyer saw (a changed price asks them to review again)
   fromName: string;
   recipientName: string | null;
@@ -74,7 +82,7 @@ export type PackGiftInput = {
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
-/** Checks the gift form. The email is optional (the buyer can share the link instead). */
+/** Checks the gift form: who it goes to is always explicit (a friend, an email, or a link the buyer shares). */
 export function parsePackGiftForm(fd: { get(name: string): unknown }): PackGiftInput {
   const packId = clean(fd.get("pack"), 60);
   if (!packId) throw new PackGiftError("invalid", "Choose a Pack to Gift.", 400);
@@ -82,15 +90,21 @@ export function parsePackGiftForm(fd: { get(name: string): unknown }): PackGiftI
   if (!Number.isSafeInteger(priceBits) || priceBits <= 0) throw new PackGiftError("invalid", "Choose a Pack to Gift.", 400);
   const fromName = clean(fd.get("from_name"), 40);
   if (!fromName) throw new PackGiftError("invalid", "Enter Your Name So They Know Who It's From.", 400);
-  const rawEmail = clean(fd.get("recipient_email"), 200).toLowerCase();
-  if (rawEmail && !EMAIL.test(rawEmail)) throw new PackGiftError("invalid", "Check Their Email Address, or Leave It Blank and Share the Link Yourself.", 400);
+  const rawTo = String(fd.get("send_to") ?? "");
+  const sendTo: PackGiftSendTo = rawTo === "friend" || rawTo === "email" || rawTo === "link" ? rawTo : "link";
+  const friendId = sendTo === "friend" ? clean(fd.get("friend"), 40) : "";
+  if (sendTo === "friend" && !/^[a-z0-9]{10,40}$/i.test(friendId)) throw new PackGiftError("invalid", "Choose the Friend You're Sending It To.", 400);
+  const rawEmail = sendTo === "email" ? clean(fd.get("recipient_email"), 200).toLowerCase() : "";
+  if (sendTo === "email" && !EMAIL.test(rawEmail)) throw new PackGiftError("invalid", rawEmail ? "Check Their Email Address." : "Enter Their Email So We Can Send It.", 400);
   const requestId = String(fd.get("request_id") ?? "");
   if (!UUID.test(requestId)) throw new PackGiftError("invalid", "Review This Gift Again.", 400);
   return {
     packId,
+    sendTo,
+    friendId: friendId || null,
     priceBits,
     fromName,
-    recipientName: clean(fd.get("recipient_name"), 40) || null,
+    recipientName: sendTo === "friend" ? null : clean(fd.get(sendTo === "link" ? "recipient_name_link" : "recipient_name"), 40) || null,
     recipientEmail: rawEmail || null,
     message: clean(fd.get("message"), GIFT_PACK_MESSAGE_MAX) || null,
     requestId,
@@ -135,6 +149,7 @@ export async function sendPackGift(db: PrismaClient, buyer: Buyer, g: PackGiftIn
       const again = await tx.sitePackGift.findUnique({ where: { requestKey } });
       if (again) return { gift: again, replay: true };
       await guardPlay(() => assertNotPaused(tx, buyer.id));
+      const friend = g.sendTo === "friend" ? await giftFriend(tx, buyer.id, g.friendId) : null;
       const pack = await openablePack(tx, g.packId, buyer.email);
       if (!pack || pack.kind !== "pack" || !pack.active) throw new PackGiftError("not_found", "This Pack Can't Be Gifted Right Now.", 404);
       if (packEnded(pack, now)) throw new PackGiftError("pack_ended", "This Limited Pack Has Ended.", 410);
@@ -154,8 +169,9 @@ export async function sendPackGift(db: PrismaClient, buyer: Buyer, g: PackGiftIn
           packId: pack.id,
           priceBits: pack.priceBits,
           fromName: g.fromName,
-          recipientName: g.recipientName,
-          recipientEmail: g.recipientEmail,
+          recipientName: friend ? friend.name : g.recipientName,
+          recipientEmail: friend ? null : g.recipientEmail,
+          recipientId: friend?.id ?? null,
           message: g.message,
           expiresAt: new Date(now.getTime() + GIFT_PACK_DAYS * 86_400_000),
         },
@@ -167,16 +183,39 @@ export async function sendPackGift(db: PrismaClient, buyer: Buyer, g: PackGiftIn
           kind: "PACK",
           idempotencyKey: `pack-gift:${gift.id}`,
           ref: gift.id,
-          note: `Gift Pack: ${pack.title}${g.recipientName ? ` for ${g.recipientName}` : ""}`.slice(0, 190),
+          note: `Gift Pack: ${pack.title}${friend ? ` for ${friend.name}` : g.recipientName ? ` for ${g.recipientName}` : ""}`.slice(0, 190),
         });
       } catch (e) {
         if (e instanceof InsufficientCardbits) throw new PackGiftError("insufficient_bits", "Add Cardbits Before Sending This Gift.");
         throw e;
       }
+      if (friend)
+        await addNotice(tx, friend.id, {
+          kind: "gift",
+          title: `${g.fromName} Sent You a Pack!`,
+          body: `Your ${pack.title} gift is waiting. Open it within ${GIFT_PACK_DAYS} days.`,
+          href: `/gift/${gift.token}`,
+          dedupeKey: `pack-gift:${gift.id}`,
+          at: now,
+        });
       return { gift, replay: false };
     },
     { timeout: 15_000 },
   );
+}
+
+/**
+ * The friend on the other side of one of the buyer's friendships (by SiteFriend.id, never a customer id from the
+ * form). Must be an accepted friendship, not blocked either way, with an open account and a username.
+ */
+async function giftFriend(tx: Tx, buyerId: string, friendId: string | null) {
+  const row = friendId ? await tx.siteFriend.findUnique({ where: { id: friendId } }) : null;
+  if (!row || row.status !== "accepted" || (row.aId !== buyerId && row.bId !== buyerId)) throw new PackGiftError("not_friend", "Pick One of Your Friends to Send It To.", 404);
+  const id = otherOf(row, buyerId);
+  if (await blockedBetween(tx, buyerId, id)) throw new PackGiftError("not_friend", "You Can't Send a Gift to This Collector.", 403);
+  const c = await tx.siteCustomer.findUnique({ where: { id }, select: { id: true, username: true, closedAt: true, frozenAt: true } });
+  if (!c || c.closedAt || c.frozenAt || !c.username) throw new PackGiftError("not_friend", "This Friend Can't Receive Gifts Right Now.", 403);
+  return { id: c.id, name: c.username };
 }
 
 /** What the gift page shows. Null for an unknown link. */
@@ -231,7 +270,8 @@ export async function openPackGift(db: PrismaClient, opener: Opener, token: unkn
       }
       if (g.status === "CANCELED") throw new PackGiftError("canceled", "The Sender Canceled This Gift.");
       if (g.status === "EXPIRED" || g.expiresAt <= now) throw new PackGiftError("expired", "This Gift Expired and the Cardbits Went Back to the Sender.");
-      if (g.buyerId === opener.id) throw new PackGiftError("own_gift", "This Is a Gift You Sent. Share the Link With Your Friend So They Can Open It.");
+      if (g.buyerId === opener.id) throw new PackGiftError("own_gift", g.recipientId ? `This Is a Gift You Sent to ${g.recipientName ?? "a Friend"}. It's Waiting in Their Account.` : "This Is a Gift You Sent. Share the Link With Your Friend So They Can Open It.");
+      if (g.recipientId && g.recipientId !== opener.id) throw new PackGiftError("not_yours", `This Gift Is for ${g.recipientName ?? "Another Collector"}. Only Their Account Can Open It.`, 403);
       await lockKey(tx, `site-customer:${opener.id}`);
       await guardPlay(() => assertNotPaused(tx, opener.id));
       const packId = choice && choice !== g.packId ? choice : g.packId;
@@ -305,18 +345,21 @@ export async function expirePackGifts(db: PrismaClient, now = new Date()) {
 
 // ---------- email to the friend ----------
 
-export type PackGiftMailer = (g: SitePackGift, packTitle: string, link: string) => Promise<void>;
+export type PackGiftMailer = (g: SitePackGift, packTitle: string, link: string, to: string) => Promise<void>;
 const MAX_SENDS = 5;
 
 /** Emails the link once (claimed first so two copies never send it twice); failed sends are retried by the clock. */
 export async function deliverPackGift(db: PrismaClient, id: string, origin: string, send: PackGiftMailer) {
   const g = await db.sitePackGift.findUnique({ where: { id } });
-  if (!g || g.status !== "ACTIVE" || !g.recipientEmail || g.sentAt || g.sendAttempts >= MAX_SENDS) return false;
+  if (!g || g.status !== "ACTIVE" || !(g.recipientEmail || g.recipientId) || g.sentAt || g.sendAttempts >= MAX_SENDS) return false;
+  // A friend's gift goes to the email on their account (never shown to the sender).
+  const to = g.recipientEmail ?? (await db.siteCustomer.findUnique({ where: { id: g.recipientId! }, select: { email: true } }))?.email ?? null;
+  if (!to) return false;
   const claim = await db.sitePackGift.updateMany({ where: { id, sentAt: null, sendAttempts: g.sendAttempts }, data: { sendAttempts: { increment: 1 } } });
   if (claim.count !== 1) return false;
   const pack = await db.sitePack.findUnique({ where: { id: g.packId }, select: { title: true } });
   try {
-    await send(g, pack?.title ?? "Pack", giftLink(origin, g.token));
+    await send(g, pack?.title ?? "Pack", giftLink(origin, g.token), to);
     await db.sitePackGift.update({ where: { id }, data: { sentAt: new Date(), sendError: null } });
     return true;
   } catch (e) {
@@ -332,10 +375,11 @@ export async function myPackGifts(db: PrismaClient, buyerId: string) {
   return db.sitePackGift.findMany({ where: { buyerId }, orderBy: { createdAt: "desc" }, take: 30 });
 }
 
-export const packGiftStatus = (g: Pick<SitePackGift, "status" | "sentAt" | "recipientEmail">) =>
+export const packGiftStatus = (g: Pick<SitePackGift, "status" | "sentAt" | "recipientEmail" | "recipientId">) =>
   g.status === "OPENED" ? "Opened"
   : g.status === "CANCELED" ? "Canceled, Cardbits Returned"
   : g.status === "EXPIRED" ? "Expired, Cardbits Returned"
+  : g.recipientId ? "In Their Account, Waiting to Be Opened"
   : g.recipientEmail && g.sentAt ? "Emailed, Waiting to Be Opened"
   : "Waiting to Be Opened";
 
@@ -348,7 +392,7 @@ export function startPackGiftClock(db: PrismaClient, origin: () => string, send:
   const tick = () =>
     onceAcrossCopies(db, "pack-gifts", 10 * 60_000, async () => {
       await expirePackGifts(db);
-      const retry = await db.sitePackGift.findMany({ where: { status: "ACTIVE", recipientEmail: { not: null }, sentAt: null, sendAttempts: { gt: 0, lt: MAX_SENDS } }, select: { id: true }, take: 50 });
+      const retry = await db.sitePackGift.findMany({ where: { status: "ACTIVE", OR: [{ recipientEmail: { not: null } }, { recipientId: { not: null } }], sentAt: null, sendAttempts: { gt: 0, lt: MAX_SENDS } }, select: { id: true }, take: 50 });
       for (const r of retry) await deliverPackGift(db, r.id, origin(), send());
     }).catch((e) => console.error("[pack-gifts] clock failed", e));
   setTimeout(tick, 60_000);

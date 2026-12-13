@@ -61,6 +61,13 @@ async function view(token: string, customer: Customer | null, error?: string) {
 
   const title = `${esc(g.fromName)} Sent You a ${esc(name)}!`;
   const sub = `It's already paid for. Open it to see which real Pokémon ${g.packId === "prism" ? "cards" : "card"} you get, then keep ${g.packId === "prism" ? "them" : "it"} in your Vault, sell ${g.packId === "prism" ? "them" : "it"} back for Cardbits, or have ${g.packId === "prism" ? "them" : "it"} shipped to you.`;
+  // Sent to a Cardbit friend (Dec 13 2026): only that account can open it.
+  if (g.recipientId && !customer) {
+    const back = encodeURIComponent(self);
+    return shell(head(g.packId, `${esc(g.fromName)} Sent ${esc(g.recipientName ?? "a Friend")} a ${esc(name)}!`, `This gift is waiting in ${esc(g.recipientName ?? "your friend")}'s account. Sign in to open it.`) + `<a class="btn" href="/sign-in?return_to=${back}">Sign In to Open It</a>` + tail);
+  }
+  if (g.recipientId && customer && customer.id !== g.recipientId && customer.id !== g.buyerId)
+    return shell(head(g.packId, `This Gift Is for ${esc(g.recipientName ?? "Another Collector")}`, "Only their account can open it. Signed in on the wrong account? Sign out and sign in as them.") + `<a class="btn" href="/packs">Browse Packs</a>` + tail);
   if (!customer) {
     const back = encodeURIComponent(self);
     return shell(
@@ -71,7 +78,7 @@ async function view(token: string, customer: Customer | null, error?: string) {
     );
   }
   if (customer.id === g.buyerId)
-    return shell(head(g.packId, "This Is Your Gift Link", "Send it to your friend so they can open the pack. You can see its status on My Gift Packs.") + `<a class="btn" href="/gift-packs#mine">My Gift Packs</a>` + tail);
+    return shell(head(g.packId, g.recipientId ? `You Sent This to ${esc(g.recipientName ?? "a Friend")}` : "This Is Your Gift Link", g.recipientId ? "It's waiting in their account, and only they can open it. You can see its status on My Gift Packs." : "Send it to your friend so they can open the pack. You can see its status on My Gift Packs.") + `<a class="btn" href="/gift-packs#mine">My Gift Packs</a>` + tail);
 
   const ageOk = !!(await siteAgeConfirmed(db, customer.id));
   const age = ageOk ? "" : `<label class="check"><input type="checkbox" name="age" value="yes" required> I'm 18 or Older</label>`;

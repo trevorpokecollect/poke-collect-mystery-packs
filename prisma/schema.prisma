@@ -2169,6 +2169,7 @@ model SitePackGift {
   fromName       String
   recipientName  String?
   recipientEmail String? // optional: we email the link; the buyer can also share it themselves
+  recipientId    String? // SiteCustomer.id when sent to a Cardbit friend (Dec 13 2026): only they can open it
   message        String?
   expiresAt      DateTime // unopened by then: the Cardbits go back to the buyer
   sentAt         DateTime?
@@ -2187,6 +2188,7 @@ model SitePackGift {
   @@index([buyerId, createdAt])
   @@index([status, expiresAt])
   @@index([claimedBy])
+  @@index([recipientId, status])
 }
 
 // Staff notes on one order (Card Broker order page), Shopify-style. orderType + orderRef match the Orders feed row.

@@ -388,3 +388,9 @@
 :is(#cardbit-store,html) .cbfr-msgf input:focus{outline:none;border-color:#00e6e1;box-shadow:0 0 0 1px #00e6e1}
 #cardbit-store .cbfr-msgf .cb-primary{min-width:0;min-height:44px;padding:0 16px}
 .cbfr-chat-n{margin:0;font-size:12px}
+
+/* Gift Packs live in Friends (Dec 13 2026): gift icon button on each friend + "Gift a Pack" link above the list. */
+#cardbit-store .cbfr-gift{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid var(--fr-line);background:#00e6e114;color:var(--cb-accent,#00e6e1)}
+#cardbit-store .cbfr-gift:hover,#cardbit-store .cbfr-gift:focus-visible{border-color:var(--cb-accent,#00e6e1);background:#00e6e126}
+.cbfr-subrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px}.cbfr .cbfr-subrow .cbfr-sub{margin:0}
+.cbfr-giftlink{display:inline-flex;align-items:center;gap:6px;color:var(--cb-accent,#00e6e1);font-weight:700;text-decoration:none}.cbfr-giftlink:hover{text-decoration:underline}
