@@ -2,7 +2,7 @@
 // when, how many cards) with one clear action, "Watch the Rip". The tap starts the normal opening player
 // (cardbit-site-replay.js -> CardbitOpening.mount with the stored cards and replay mode on), which also lets iPhone
 // play the opening music. Phone first; desktop gets the same page in a two-column poster.
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, openingPlayerTags, pulseTag, replayTag, shareMeta } from "../shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, openingPlayerTags, passTag, pulseTag, replayTag, shareMeta } from "../shell.server";
 import { siteFooter, siteHeader, walletScript } from "../pages.server";
 import { FAVICON_TAGS } from "../core/favicon";
 import { fastUrl } from "../fast-assets";
@@ -43,6 +43,7 @@ function head(title: string, description: string, image: string, path: string) {
     <link rel="stylesheet" href="/site/css/cardbit-site.css?v=${SITE_CSS_V}">
     <style>body{margin:0;background:#101619;color:#f6faf9}</style>
     ${pulseTag()}
+    ${passTag()}
     ${appNavTags()}`;
 }
 

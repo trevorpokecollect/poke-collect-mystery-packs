@@ -30,7 +30,8 @@
   // Some existing templates render balance, ask, or confirmation as a text node.
   // Add the same currency mark without inserting markup into button labels or option values.
   // The portfolio owns its chart and table text through React.
-  const skipDecoration = "cardbit-vault-portfolio,.cb-reference,script,style,textarea,select,noscript";
+  // [data-cb-plain]: the element already draws its own Cardbits emblem (Daily Giveaway "Worth" pill, Dec 13 2026).
+  const skipDecoration = "cardbit-vault-portfolio,.cb-reference,[data-cb-plain],script,style,textarea,select,noscript";
   function decorate(node) {
     if(node.nodeType===3) {
       const parent=node.parentElement, text=node.nodeValue;

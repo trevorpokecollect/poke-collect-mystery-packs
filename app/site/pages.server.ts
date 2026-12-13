@@ -44,6 +44,7 @@ export function page(title: string, description: string, body: string, styles: s
     ${styles.includes("cardbit-storefront.css") ? `<link rel="stylesheet" href="/site/css/cardbit-site.css?v=${SITE_CSS_V}">` : ""}
     <style>body{margin:0;background:#101619;color:#f6faf9}</style>
     ${pulseTag()}
+    ${styles.includes("cardbit-storefront.css") && !body.includes("cardbit-site-pass.js") ? passTag() : ""}
     ${styles.includes("cardbit-storefront.css") ? appNavTags() : ""}
   </head>
   <body>${body}</body>
