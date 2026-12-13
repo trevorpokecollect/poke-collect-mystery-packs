@@ -661,6 +661,8 @@ export type PoolState = {
   tiers?: number[];
   /** Paid + free openings per hour over the last DEMAND_WINDOW_HOURS (busiest packs first); absent = unknown. */
   opensPerHour?: number;
+  /** Legendary-or-better copies per chase card (chaseKey), for the Top Chases rule (MIN_CHASES). */
+  chases?: Map<string, number>;
 };
 
 /** The pack's tier floors for routing (see floorLadder), or null when it lacks a floor for some tier. */
@@ -701,6 +703,43 @@ export function tierCheck(value: number, st: PoolState) {
  *  only filled by its own tiny share, so a Mythic tier never makes a pool look short of hits. */
 export const topTierOf = (rules: TierRule[]) => [...rules].reverse().find((r) => r.name !== MYTHIC)?.name ?? rules[rules.length - 1].name;
 
+/**
+ * Top Chases (Trevor, Dec 12 2026: "too few Legendaries in a few packs, so an Epic shows in the top three pulls").
+ * A pack should hold at least MIN_CHASES different Legendary-or-better cards (same card + condition counts once, as the
+ * pack page groups them). While a pack is short, a new chase card may join it even if the Legendary tier looks full
+ * (its pct is the old share), routing and tier fill try such a card first, and the hourly EV fix won't take one out
+ * that would leave the pack short. The EV ceiling and every Pool Rule still apply, so nothing goes in that breaks EV.
+ */
+export const MIN_CHASES = 3;
+export const LEGENDARY = "Legendary";
+export const chaseKey = (c: { printingKey?: string | null; key?: string; condition?: string | null }) =>
+  `${c.printingKey ?? c.key ?? ""}|${conditionName(c.condition) ?? ""}`;
+/** Legendary or Mythic in this pack: by its tier floors when it has a full set, else by its saved tier cutoffs. */
+export function isChase(value: number | null, pack: { tierMix?: unknown; topTierMin?: number | null; tierRules?: unknown }) {
+  if (value == null || !(value > 0)) return false;
+  const mix = tierMix(pack.tierMix);
+  const floors = floorLadder(mix, pack.topTierMin ?? null);
+  if (floors) {
+    const li = mix.findIndex((m) => m.name === LEGENDARY);
+    return li >= 0 && floorTier(value, floors) >= li;
+  }
+  const name = tierFor(value, tierRules(pack.tierRules));
+  return name === LEGENDARY || name === MYTHIC;
+}
+/** Count a card in (sign 1) or out of (sign -1) a pool state's chase tally (no-op below Legendary). */
+export function noteChase(st: PoolState, c: object, value: number | null, sign: 1 | -1 = 1) {
+  if (!isChase(value, st.pack)) return;
+  st.chases ??= new Map();
+  const k = chaseKey(c as { printingKey?: string | null; condition?: string | null });
+  const n = (st.chases.get(k) ?? 0) + sign;
+  if (n > 0) st.chases.set(k, n);
+  else st.chases.delete(k);
+}
+export const chasesShort = (st: PoolState) => (st.chases?.size ?? 0) < MIN_CHASES;
+/** True when this card would add a new chase card to a pack that is short of MIN_CHASES. */
+export const fillsChase = (st: PoolState, c: object, value: number) =>
+  chasesShort(st) && isChase(value, st.pack) && !st.chases?.has(chaseKey(c as { printingKey?: string | null; condition?: string | null }));
+
 /** Openings per hour per pack over the last DEMAND_WINDOW_HOURS (reversed ones left out; staff demo gifts too). */
 export async function openingsPerHour(db: Db, now = new Date()) {
   const since = new Date(now.getTime() - DEMAND_WINDOW_HOURS * 3_600_000);
@@ -727,6 +766,7 @@ export async function poolStates(db: Db) {
     st.retail += values[i] ?? 0;
     st.mix = addType(st.mix!, c);
     countTier(st, values[i] ?? 0);
+    noteChase(st, c, values[i] ?? 0);
     if (tierFor(values[i], tierRules(st.pack.tierRules)) === st.topTier) st.top++;
   });
   return states;
@@ -753,14 +793,15 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     const improvement = Number.isFinite(gapBefore) ? gapBefore - gapAfter : 100;
     // Tier-aware (Dec 3 2026): never into a tier already over its share; prefer the pack whose tier is shortest.
     const tier = tierCheck(value, st);
-    if (tier?.full) continue;
+    const chase = fillsChase(st, card, value);
+    if (tier?.full && !chase) continue;
     const need = tier ? Math.max(-5, Math.min(5, tier.need)) : 0;
     if (opts.build) {
       // Build Mode: the band's bottom is ignored; the only EV check is the loop ceiling (EV_CEILING) (a card may go past
       // it only if it moves an already-high pool back toward target). Packs fill evenly: fewest packs left first.
       if (after > ceilingFor(p) && !(before != null && gapAfter < gapBefore)) continue;
       const packsLeft = st.cards / Math.max(p.cardsPerPack, 1);
-      const score = (isTop && shortTop ? 1e9 : 0) - packsLeft * 1000 + need * 100 + Math.max(-100, Math.min(100, improvement));
+      const score = (isTop && shortTop ? 1e9 : 0) + (chase ? 1e9 : 0) - packsLeft * 1000 + need * 100 + Math.max(-100, Math.min(100, improvement));
       if (!best || score > best.score) best = { st, score };
       continue;
     }
@@ -768,7 +809,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     // Low packs first (Dec 8 2026): a pool under LOW_PACKS packs left, or under LOW_HOURS hours of stock at its
     // opening rate, outranks fuller pools the card also fits; the sooner it runs out, the stronger the claim.
     const low = lowUrgency(st) * LOW_PACKS * 3;
-    const score = (isTop && shortTop ? 1000 : 0) + improvement * 10 + need * 5 + low - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
+    const score = (isTop && shortTop ? 1000 : 0) + (chase ? 1000 : 0) + improvement * 10 + need * 5 + low - st.cards / Math.max(p.cardsPerPack, 1) / 1000;
     if (!best || score > best.score) best = { st, score };
   }
   return best?.st ?? null;
@@ -791,7 +832,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (p.maxValueBits != null && value > p.maxValueBits) return "Above the maximum card value";
   if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) return "A Max % cap is full";
   const tier = tierCheck(value, st);
-  if (tier?.full) return `The ${tier.name} tier is full`;
+  if (tier?.full && !fillsChase(st, card, value)) return `The ${tier.name} tier is full`;
   const before = evPct(st.retail, st.cards, p);
   const after = evPct(st.retail + value, st.cards + 1, p)!;
   const { lo, hi, aim } = evBand(p)!;
@@ -895,7 +936,19 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const lowWant = (aim / 100) * per * (st.cards + 1) - st.retail - due * nextTop;
     const order = mix.map((_, t) => t).sort((a, b) => (mix[b].pct / 100) * (st.cards + 1) - st.tiers![b] - ((mix[a].pct / 100) * (st.cards + 1) - st.tiers![a]));
     let pick: { c: C; v: number; i: number; t: number } | null = null;
-    for (const t of order) {
+    // Top Chases: while the pack holds fewer than MIN_CHASES different Legendary cards, take the cheapest new one that
+    // fits (EV ceiling, caps, copy limit) before anything else.
+    const ct = mix.findIndex((m) => m.name === LEGENDARY);
+    if (ct >= 0 && chasesShort(st))
+      for (const x of lane.bands[ct]) {
+        if (used[x.i] || (pick && pick.v <= x.v) || !fillsChase(st, x.c, x.v)) continue;
+        const after = evPct(st.retail + x.v, st.cards + 1, p)!;
+        if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
+        if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
+        if (keyCounts && (keyCounts.get(opts.keyOf!(x.c)) ?? 0) >= copyCap(p, x.v)) continue;
+        pick = { ...x, t: ct };
+      }
+    for (const t of pick ? [] : order) {
       if ((mix[t].pct / 100) * (st.cards + 1) - st.tiers![t] < -tierSlack(t, st.cards, isLowPack(st))) continue;
       // A hit goes in only once a whole one is due, when the room held for it covers it.
       if (!lane.noTop && t === topTier && st.cards > 0 && due < 1) continue;
@@ -938,6 +991,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     st.retail += pick.v;
     st.tiers![pick.t]++;
     if (st.mix) st.mix = addType(st.mix, pick.c);
+    noteChase(st, pick.c, pick.v);
     if (tierFor(pick.v, tierRules(p.tierRules)) === st.topTier) st.top++;
     const mine = plan.get(p.id) ?? [];
     if (!mine.length) plan.set(p.id, mine);
@@ -1087,6 +1141,9 @@ export function planRebalance(
   let cards = pool.length;
   let retail = pool.reduce((a, c) => a + c.v, 0);
   let top = pool.filter(isTop).length;
+  // Top Chases: copies per Legendary-or-better card, so the EV fix never leaves the pack short of MIN_CHASES.
+  const chases = new Map<string, number>();
+  for (const c of pool) if (isChase(c.v, pack)) chases.set(chaseKey(c), (chases.get(chaseKey(c)) ?? 0) + 1);
   let mix = typeCounts(pool);
   const perKey = new Map<string, number>();
   for (const c of pool) perKey.set(c.key, (perKey.get(c.key) ?? 0) + 1);
@@ -1111,6 +1168,11 @@ export function planRebalance(
     for (const t of typesOf(rem)) m[t] = Math.max(0, (m[t] ?? 0) - 1);
     mix = m;
     perKey.set(rem.key, Math.max(0, (perKey.get(rem.key) ?? 0) - 1));
+    if (isChase(rem.v, pack)) {
+      const n = (chases.get(chaseKey(rem)) ?? 0) - 1;
+      if (n > 0) chases.set(chaseKey(rem), n);
+      else chases.delete(chaseKey(rem));
+    }
     if (isTop(rem)) top--;
   };
   // Pool Rules changed after cards were pooled (Trevor, Nov 27: raised Mystery's minimum, cheap cards stayed):
@@ -1168,24 +1230,32 @@ export function planRebalance(
       retail += add.v;
       mix = addType(mix, add);
       perKey.set(add.key, (perKey.get(add.key) ?? 0) + 1);
+      if (isChase(add.v, pack)) chases.set(chaseKey(add), (chases.get(chaseKey(add)) ?? 0) + 1);
       if (isTop(add)) top++;
       continue;
     }
     // Removing is a last resort, only to get back inside the band (never just to fine-tune).
     if (!opts.allowRemove || (ev != null && ev >= band.lo && ev <= band.hi) || cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
-    let rem: RebalanceCard | null = null;
-    let remGap = gap;
-    for (const c of inPool.values()) {
-      if (keep.has(c.id)) continue;
-      const t = isTop(c);
-      if (t && pack.minTopPer100 != null && top - 1 < Math.ceil(((cards - 1) * pack.minTopPer100) / 100)) continue;
-      if (t && top - 1 < 1) continue; // keep at least one top-tier card
-      const g = gapOf(retail - c.v, cards - 1);
-      if (g < remGap - 1e-9) {
-        rem = c;
-        remGap = g;
+    // Top Chases: first look for a card that isn't one of the pack's last MIN_CHASES chase cards; only if no such card
+    // helps does a chase card come out (the EV ceiling / loop margin always wins).
+    const pickRem = (guardChases: boolean) => {
+      let rem: RebalanceCard | null = null;
+      let remGap = gap;
+      for (const c of inPool.values()) {
+        if (keep.has(c.id)) continue;
+        const t = isTop(c);
+        if (t && pack.minTopPer100 != null && top - 1 < Math.ceil(((cards - 1) * pack.minTopPer100) / 100)) continue;
+        if (t && top - 1 < 1) continue; // keep at least one top-tier card
+        if (guardChases && isChase(c.v, pack) && chases.get(chaseKey(c)) === 1 && chases.size <= MIN_CHASES) continue;
+        const g = gapOf(retail - c.v, cards - 1);
+        if (g < remGap - 1e-9) {
+          rem = c;
+          remGap = g;
+        }
       }
-    }
+      return rem;
+    };
+    const rem = pickRem(true) ?? pickRem(false);
     if (!rem) break;
     takeOut(rem);
   }
@@ -1460,6 +1530,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
       st.retail += v!;
       if (st.mix) st.mix = addType(st.mix, c);
       countTier(st, v!);
+      noteChase(st, c, v!);
       if (tierFor(v!, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
     }
@@ -1756,6 +1827,7 @@ async function poolStatesAfterStaged(db: Db) {
       st.retail += v;
       st.mix = addType(st.mix!, c);
       countTier(st, v);
+      noteChase(st, c, v);
       if (isTop) st.top++;
     } else if (c.status === "POOLED" && c.packId === st.pack.id) {
       st.cards--;
@@ -1764,6 +1836,7 @@ async function poolStatesAfterStaged(db: Db) {
       const m = { ...st.mix! };
       for (const t of typesOf(c)) m[t] = Math.max(0, (m[t] ?? 0) - 1);
       st.mix = m;
+      noteChase(st, c, v, -1);
       if (isTop) st.top = Math.max(0, st.top - 1);
     }
   });
@@ -1822,7 +1895,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // Build Mode: a card no pack could take this pass (often a high card while pools are still empty or cheap)
   // is tried again next pass, once cheaper cards have made room under the EV_CEILING. Stops when a pass adds nothing.
   for (let pass = 0; pass < (build ? 25 : 6) && todo.length; pass++) {
-    const snap = new Map(routePacks.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top, tiers: st.tiers ? [...st.tiers] : undefined }]));
+    const snap = new Map(routePacks.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail, mix: st.mix, top: st.top, tiers: st.tiers ? [...st.tiers] : undefined, chases: st.chases ? new Map(st.chases) : undefined }]));
     const round = new Map<string, SiteCopy[]>();
     const unrouted: SiteCopy[] = [];
     for (const c of todo) {
@@ -1836,13 +1909,14 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
       st.retail += v;
       if (st.mix) st.mix = addType(st.mix, c);
       countTier(st, v);
+      noteChase(st, c, v);
       if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       round.set(st.pack.id, [...(round.get(st.pack.id) ?? []), c]);
     }
     const retry: SiteCopy[] = [];
     for (const st of routePacks) {
       const s0 = snap.get(st.pack.id)!;
-      Object.assign(st, s0, { tiers: s0.tiers ? [...s0.tiers] : undefined });
+      Object.assign(st, s0, { tiers: s0.tiers ? [...s0.tiers] : undefined, chases: s0.chases ? new Map(s0.chases) : undefined });
       const cards = round.get(st.pack.id);
       if (!cards) continue;
       const kept = trimToBand(st.pack, s0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })), { build });
@@ -1857,6 +1931,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
         st.retail += v;
         if (st.mix) st.mix = addType(st.mix, c);
         countTier(st, v);
+        noteChase(st, c, v);
         if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
       }
       if (kept.length) plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), ...kept.map((x) => x.c)]);

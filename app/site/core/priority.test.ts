@@ -97,7 +97,9 @@ describe("priority sets", () => {
     const target = pooled.find((x) => x.v > 800 && x.v < 1400)!;
     const near = pooled.filter((x) => Math.abs(x.v - target.v) <= 60);
     pooled.forEach((x, i) => (x.c.createdAt = new Date(now - (i % 5) * 86_400_000)));
-    const oldest = near[near.length - 1];
+    // The stale card must be one whose swap doesn't pull an under-band pool further down (EV is rounded to 0.01, so a
+    // slightly pricier stale card only passed by rounding luck; the Dec 12 Top Chases fill changed the fixture's EV).
+    const oldest = near.filter((x) => x.v <= target.v).at(-1)!;
     oldest.c.createdAt = new Date(now - 20 * 86_400_000);
     const fresh = near[0] === oldest ? near[1] : near[0];
     fresh.c.createdAt = new Date(now - 3_600_000);
