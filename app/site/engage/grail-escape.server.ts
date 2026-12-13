@@ -112,6 +112,10 @@ async function readState(db: Pick<Db, "appValue">, day: string): Promise<EscapeS
 }
 const writeState = (db: Pick<Db, "appValue">, s: EscapeState) =>
   db.appValue.upsert({ where: { key: KEY + s.id }, create: { key: KEY + s.id, value: JSON.stringify(s) }, update: { value: JSON.stringify(s) } });
+/** Moves a LIVE night on to its ending, only if it is still LIVE (true = this call ended it). Two runners racing at
+ *  the end (the end timer and the 30 s clock) can't both end it, and the ending is announced once. */
+const settleState = async (db: Pick<Db, "appValue">, s: EscapeState) =>
+  (await db.appValue.updateMany({ where: { key: KEY + s.id, value: { contains: '"status":"LIVE"' } }, data: { value: JSON.stringify(s) } })).count === 1;
 
 /** Staff override for a night: { packId?, copyId?, skip? }. Stored per Central day; used when that night starts. */
 export type EscapeOverride = { packId?: string | null; copyId?: string | null; skip?: boolean; by?: string; at?: string };
@@ -239,11 +243,16 @@ async function currentState(db: Pick<Db, "appValue">, now: Date) {
 
 /** Moves a live Grail Escape on: found (pulled), escaped (timer ran out, card back to the Card Shop) or canceled. */
 export async function checkEscape(db: Db, now = new Date()): Promise<EscapeState | null> {
+  return (await stepEscape(db, now)).state;
+}
+
+/** checkEscape, plus whether this call is the one that ended the night (so only that runner announces it). */
+async function stepEscape(db: Db, now: Date): Promise<{ state: EscapeState | null; ended: boolean }> {
   const s = await currentState(db, now);
-  if (!s || s.status !== "LIVE") return s;
+  if (!s || s.status !== "LIVE") return { state: s, ended: false };
   const copy = await db.siteCopy.findUnique({ where: { id: s.copyId } });
   const stillIn = copy && copy.status === "POOLED" && copy.packId === s.packId && copy.restockId === ESCAPE_LOCK + s.id;
-  if (stillIn) return Date.parse(s.endsAt) <= now.getTime() ? endEscape(db, s, now) : s;
+  if (stillIn) return Date.parse(s.endsAt) <= now.getTime() ? endEscape(db, s, now) : { state: s, ended: false };
   return settleGone(db, s, copy, now);
 }
 
@@ -252,8 +261,8 @@ async function settleGone(db: Db, s: EscapeState, copy: SiteCopy | null, now: Da
   const next: EscapeState = opening && !opening.demo && opening.packId === s.packId
     ? { ...s, status: "FOUND", foundBy: opening.customerId, openingId: opening.id, endedAt: now.toISOString() }
     : { ...s, status: "CANCELED", endedAt: now.toISOString() };
-  await writeState(db, next);
-  return next;
+  if (await settleState(db, next)) return { state: next, ended: true };
+  return { state: await readState(db, s.id), ended: false };
 }
 
 async function endEscape(db: Db, s: EscapeState, now: Date) {
@@ -271,19 +280,21 @@ async function endEscape(db: Db, s: EscapeState, now: Date) {
     if (n.count !== 1) return null;
     const version = prev.version! + 1;
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: to, actor, reason: `restock v${version}: Grail Escape ended, removed from ${pack.id} pool` } });
-    return recordVersion(tx, pack, version, [], [c.id], null, { actor, note: ESCAPE_END_NOTE, auto: true });
+    const out = await recordVersion(tx, pack, version, [], [c.id], null, { actor, note: ESCAPE_END_NOTE, auto: true });
+    // Same transaction as the removal, so a runner that loses the race never reads "card gone" while the night is LIVE.
+    const next: EscapeState = { ...s, status: "ESCAPED", endedAt: now.toISOString(), removeVersion: out.version };
+    await settleState(tx, next);
+    return next;
   }, { timeout: 20_000 });
   if (!removed) return settleGone(db, s, await db.siteCopy.findUnique({ where: { id: s.copyId } }), now);
-  const next: EscapeState = { ...s, status: "ESCAPED", endedAt: now.toISOString(), removeVersion: removed.version };
-  await writeState(db, next);
-  return next;
+  return { state: removed, ended: true };
 }
 
 /** Staff: end the live Grail Escape now (card back to the Card Shop). */
 export async function endEscapeNow(db: Db, now = new Date()) {
   const s = await currentState(db, now);
   if (!s || s.status !== "LIVE") throw new EscapeError("No Grail Escape is running.");
-  return endEscape(db, { ...s, endsAt: now.toISOString() }, now);
+  return (await endEscape(db, { ...s, endsAt: now.toISOString() }, now)).state;
 }
 
 /** Copy ids of recent Grail Escape cards (so the Mythic alert doesn't announce a FOUND a second time). */
@@ -378,9 +389,9 @@ export async function escapeTick(db: Db, now = new Date(), env: Env = process.en
       if (started) console.log(`[grail-escape] ${day} live in ${started.packId}: ${started.card.name} (${started.copyId})`);
     }
   }
-  const before = started ?? (await currentState(db, now));
-  const after = await checkEscape(db, now);
-  if (after && (started || (before && before.status === "LIVE" && after.status !== "LIVE"))) await announce(db, after, env, fetcher, now);
+  const { state: after, ended } = await stepEscape(db, now);
+  if (ended && after) console.log(`[grail-escape] ${after.id} ${after.status.toLowerCase()} at ${now.toISOString()} (ends ${after.endsAt})`);
+  if (after && (started || ended)) await announce(db, after, env, fetcher, now);
   return after;
 }
 
@@ -412,8 +423,21 @@ export function startGrailEscapeClock(db: Db) {
     if (running) return;
     running = true;
     void onceAcrossCopies(db, "grail-escape", 30_000, () => escapeTick(db))
+      .then((s) => { if (s) aimEnd(s); })
       .catch((e) => console.error("[grail-escape] tick failed", (e as Error).message))
       .finally(() => (running = false));
+  };
+  // The 30 s clock alone ended the card up to 30 s late (Dec 12 2026: Trevor saw it "stay" in the pack at 0:00). The
+  // runner that sees the last half minute also sets a timer for the exact end; the ending is still written only once.
+  let endTimer: ReturnType<typeof setTimeout> | null = null;
+  const aimEnd = (s: EscapeState) => {
+    const ms = Date.parse(s.endsAt) - Date.now();
+    if (s.status !== "LIVE" || endTimer || ms > 35_000 || ms < -5_000) return;
+    endTimer = setTimeout(() => {
+      endTimer = null;
+      void escapeTick(db).catch((e) => console.error("[grail-escape] end failed", (e as Error).message));
+    }, Math.max(0, ms) + 250);
+    endTimer.unref?.();
   };
   setTimeout(tick, 45_000).unref?.();
   timer = setInterval(tick, 30_000);

@@ -227,21 +227,34 @@
 #cardbit-store .cb-pack-tile.cbdr-tile :is(.cbdr-peek,.cbdr-peekval) { transition:opacity .35s ease; }
 /* Desktop tile: the value sits just above the Grail Escape tag, so it never covers the peeking card (Trevor, Dec 12 2026). */
 #cardbit-store .cb-pack-tile.cbdr-tile .cbdr-peekval { top:auto; right:auto; left:50%; bottom:46px; transform:translateX(-50%); }
-/* Start banner (Dec 12 2026): short, never blocks the page. */
-.cbdr-mini { cursor:pointer; }
-.cbdr-mini-link { position:absolute; inset:0; z-index:0; border-radius:inherit; }
-.cbdr-mini > div { position:relative; z-index:1; pointer-events:none; }
-.cbdr-mini .cbdr-toast-x { z-index:2; pointer-events:auto; }
-.cbdr-mini-card { overflow:visible !important; }
-.cbdr-mini-card > img { position:relative; z-index:1; border-radius:5px; }
-.cbdr-mini-src { position:absolute; z-index:2; left:-6%; top:-14%; width:112%; pointer-events:none; }
-.cbdr-mini-src img { width:100%; height:auto; display:block; filter:drop-shadow(0 6px 12px rgba(0,0,0,.6)); }
-.cbdr-mini.in .cbdr-mini-src { animation:cbdr-mini-src .9s cubic-bezier(.5,0,.6,1) .15s forwards; }
-.cbdr-mini.in .cbdr-mini-card > img { animation:cbdr-mini-card .9s cubic-bezier(.2,1.4,.4,1) .35s both; }
-.cbdr-mini .cbdr-toast-k { font-size:1.25rem; }
-.cbdr-mini-v { display:inline-flex; align-items:center; gap:4px; color:#fff; font-weight:800; }
-.cbdr-mini-v img { width:1em !important; height:1em !important; }
-.cbdr-mini b[data-cbdr-clock] { color:#fff; font-variant-numeric:tabular-nums; }
-@keyframes cbdr-mini-src { 0% { opacity:1; transform:none; } 35% { transform:translateY(-4px) rotate(-6deg); } 100% { opacity:0; transform:translateY(60%) rotate(8deg) scale(.7); } }
-@keyframes cbdr-mini-card { 0% { opacity:0; transform:translateY(30%) scale(.5) rotateY(180deg); } 100% { opacity:1; transform:none; } }
-@media (prefers-reduced-motion:reduce) { .cbdr-mini-src { display:none; } }
+/* It Got Away (Trevor, Dec 12 2026: "the card didn't come out of collector, it stayed, which defeats the purpose"):
+   when the hour runs out, everyone who saw the escape sees it burst back OUT of tonight's pack and fly off. */
+.cbdr-gone .cbdr-inner { gap:0; }
+.cbdr-gone-box { position:relative; width:min(190px, 44vw, 30vh); aspect-ratio:3/5; margin:calc(min(190px, 44vw, 30vh) * .72) 0 10px; }
+.cbdr-gone-pack { position:absolute; inset:0; z-index:2; filter:drop-shadow(0 22px 40px rgba(0,0,0,.75)); transform:translateY(40px) scale(.92); opacity:0; transition:opacity .45s ease, transform .6s cubic-bezier(.2,1.3,.4,1); }
+.cbdr-gone-pack img { width:100%; height:100%; object-fit:contain; display:block; }
+.cbdr-gone-card { position:absolute; z-index:1; left:15%; top:-38%; width:70%; aspect-ratio:5/7; border-radius:8px; overflow:hidden; background:#0c1a1d; transform:rotate(-7deg); opacity:0;
+  box-shadow:0 0 0 2px rgba(160,255,252,.95), 0 0 26px rgba(0,230,225,.85); transition:opacity .4s ease .15s; }
+.cbdr-gone-card img { width:100%; height:100%; object-fit:cover; display:block; }
+.cbdr-gone .cbdr-sparks { top:-10%; }
+.cbdr-gone .cbdr-kicker { margin-bottom:18px; }
+.cbdr-gone-msg { display:grid; gap:8px; justify-items:center; opacity:0; transform:translateY(12px); transition:opacity .4s, transform .5s cubic-bezier(.2,1.3,.4,1); }
+.cbdr-gone-msg h2 { margin:0; font:800 clamp(2.2rem, 7vw, 3.8rem)/.95 'Cardbit Outfit',system-ui,sans-serif; color:#fff; text-shadow:0 0 28px rgba(0,230,225,.55), 0 4px 0 rgba(0,0,0,.35); }
+.cbdr-gone-msg p { margin:0; color:#cfe0e0; font-size:1rem; }
+.cbdr-gone-msg .cbdr-name { color:#fff; }
+.cbdr-gone .cbdr-actions { margin-top:12px; }
+.cbdr-gone.in .cbdr-gone-pack { opacity:1; transform:none; }
+.cbdr-gone.in .cbdr-gone-card { opacity:1; }
+.cbdr-gone.shake .cbdr-gone-pack { animation:cbdr-gone-rumble .14s linear infinite; }
+.cbdr-gone.shake .cbdr-gone-card { animation:cbdr-gone-wiggle .2s linear infinite; }
+.cbdr-gone.fly .cbdr-gone-card { animation:cbdr-gone-fly 1.25s cubic-bezier(.35,0,.25,1) forwards; }
+.cbdr-gone.fly .cbdr-gone-pack { animation:cbdr-gulp .6s ease-out forwards; }
+.cbdr-gone.fly .cbdr-sparks b { animation:cbdr-spark 1s cubic-bezier(.1,.8,.3,1) forwards; }
+.cbdr-gone.gone .cbdr-gone-card { opacity:0; animation:none; }
+.cbdr-gone.gone .cbdr-gone-pack { opacity:.55; filter:grayscale(.5) drop-shadow(0 22px 40px rgba(0,0,0,.75)); transition:opacity .6s, filter .6s; }
+.cbdr-gone.msg .cbdr-gone-msg { opacity:1; transform:none; }
+@keyframes cbdr-gone-rumble { 0%,100% { transform:translate(0,0) rotate(0); } 25% { transform:translate(-3px,1px) rotate(-1.4deg); } 75% { transform:translate(3px,-1px) rotate(1.4deg); } }
+@keyframes cbdr-gone-wiggle { 0%,100% { transform:rotate(-7deg) translateY(0); } 50% { transform:rotate(-3deg) translateY(-6px); } }
+@keyframes cbdr-gone-fly { 0% { transform:rotate(-7deg); opacity:1; } 25% { transform:translateY(-30%) rotate(8deg) scale(1.15); opacity:1; }
+  100% { transform:translate(38vw,-95vh) rotate(560deg) scale(.45); opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .cbdr-gone .cbdr-gone-card { display:none; } .cbdr-gone .cbdr-gone-pack, .cbdr-gone .cbdr-gone-msg { opacity:1; transform:none; } }

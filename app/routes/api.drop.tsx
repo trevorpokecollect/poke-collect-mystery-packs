@@ -11,7 +11,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn() || !grailEscapeOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   const now = new Date();
-  const drop = await memo("grail-escape", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => grailEscapeView(db, new Date()));
-  // A live one past its end time reads as over until the clock moves it on (at most ~30 s).
-  return json({ now: now.toISOString(), drop: drop && drop.state === "live" && Date.parse(drop.endsAt) <= now.getTime() ? null : drop });
+  let drop = await memo("grail-escape", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => grailEscapeView(db, new Date()));
+  // Right at the end the clock moves the card out within a second or two (grail-escape.server.ts end timer): read it
+  // nearly fresh then, so every screen plays the ending on time. A live one past its end shows no clock or odds
+  // (the client hides it) and the client re-asks every 3 s until it reads found or escaped.
+  if (drop && drop.state === "live" && Date.parse(drop.endsAt) <= now.getTime()) {
+    drop = await memo("grail-escape:end", { ttlMs: 1_500, maxStaleMs: 3_000 }, () => grailEscapeView(db, new Date()));
+  }
+  return json({ now: now.toISOString(), drop });
 }

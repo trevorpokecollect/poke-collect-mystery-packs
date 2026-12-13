@@ -75,8 +75,11 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     expect(await grailEscapeView(db, NIGHT, process.env)).toBeNull(); // off unless SITE_GRAIL_ESCAPE=on
 
     // The hour runs out: back to the Card Shop as a published version.
-    const end = await checkEscape(db, new Date("2026-12-12T04:00:30Z"));
+    // Two runners at the exact end (the end timer and the 30 s clock): one removal, one version, and it stays ESCAPED.
+    const [end, end2] = await Promise.all([checkEscape(db, new Date("2026-12-12T04:00:30Z")), checkEscape(db, new Date("2026-12-12T04:00:30Z"))]);
     expect(end).toMatchObject({ status: "ESCAPED" });
+    expect(end2).toMatchObject({ status: "ESCAPED" });
+    expect(await db.siteRestock.count({ where: { packId: "bit", note: "Grail Escape Ended" } })).toBe(1);
     expect(await db.siteCopy.findUniqueOrThrow({ where: { id: pick.id } })).toMatchObject({ status: "FOR_SALE", packId: null, restockId: null });
     expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "bit", note: "Grail Escape Ended" } })).removeIds).toEqual([pick.id]);
     expect(await grailEscapeView(db, new Date("2026-12-12T04:01:00Z"), ON)).toMatchObject({ state: "escaped", foundBy: null });
