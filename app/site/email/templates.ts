@@ -703,23 +703,46 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const first = d.cards[0]?.title ?? "A card";
       const href = `${base}/trade?wanted=1`;
       const preheader = n === 1 ? `${first} is up for trade on Cardbit.` : `${n} cards from your Want List are up for trade.`;
-      const pics = d.cards.filter((c) => c.image).slice(0, 5);
-      const rows = d.cards
-        .slice(0, 8)
-        .map((c) => `<tr><td style="padding:12px 0;border-bottom:1px solid ${BRAND.line}"><a href="${esc(href)}" style="font-family:${H};font-weight:800;font-size:16px;color:${BRAND.navy};text-decoration:none">${esc(c.title)}</a><br><span style="font-family:${B};color:${BRAND.label};font-size:13px">Up for trade by ${esc(c.by)}</span></td></tr>`)
-        .join("");
+      // Newsletter standard (Trevor Dec 13 2026: "look more like the website and other emails"): pill, headline,
+      // steps and buttons are pictures; card tiles look like the site's cards (picture on a dark chip, white name).
+      const heading = n === 1 ? "A Card You Want Is Up For Trade" : "Cards You Want Are Up For Trade";
+      const shown = d.cards.slice(0, 6);
+      const tile = (c: (typeof shown)[number]) =>
+        `<td width="50%" valign="top" style="padding:0 5px 10px"><a href="${esc(href)}" style="text-decoration:none"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="background:${BRAND.chip};border:1.5px solid #1f5354;border-radius:16px;padding:14px 12px 14px">${
+          c.image ? `<img src="${esc(c.image)}" width="170" alt="${esc(c.title)}" style="width:100%;max-width:170px;border-radius:9px;margin:0 auto 12px">` : ""
+        }<div style="font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:#ffffff">${esc(c.title)}</div><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:18px;color:${FOOT}">Up for trade by ${esc(c.by)}</div></td></tr></table></a></td>`;
+      const rowsHtml: string[] = [];
+      for (let i = 0; i < shown.length; i += 2) {
+        const pair = shown.slice(i, i + 2);
+        // A lone last card sits centered, like the site's card grids.
+        rowsHtml.push(
+          pair.length === 2
+            ? `<tr>${pair.map(tile).join("")}</tr>`
+            : `<tr><td colspan="2" align="center"><table role="presentation" width="50%" cellpadding="0" cellspacing="0"><tr>${tile(pair[0]).replace('width="50%"', 'width="100%"')}</tr></table></td></tr>`,
+        );
+      }
+      const more = n > shown.length ? `<p style="margin:4px 0 0;font-family:${B};font-size:14px;line-height:20px;color:${FOOT};text-align:center">and ${n - shown.length} more in the Trade Market</p>` : "";
       return {
         subject: n === 1 ? `Up For Trade: ${first}` : `${n} Want List Cards Are Up For Trade`,
         preheader,
         html: layout({
           base,
           preheader,
-          ...(pics.length ? { showcase: pics.map((c) => ({ image: c.image!, title: c.title, href })) } : {}),
-          kicker: "Trade Market Alert",
-          heading: n === 1 ? "A Card You Want Is Up For Trade" : "Cards You Want Are Up For Trade",
-          intro: `A collector just put ${n === 1 ? "a card" : "cards"} from your Want List in an Open To Trades binder. Trades on Cardbit are card for card: offer some of your cards and they decide.`,
-          body: table(rows) + (n > 8 ? small(`and ${n - 8} more`) : ""),
+          hero: hero(n === 1 ? "cb-hero-trade-want.jpg" : "cb-hero-trade-wants.jpg", `${heading}. ${n === 1 ? "A collector just put it in an Open To Trades binder." : "Collectors just put them in Open To Trades binders."}`, href),
+          bakedHeading: true,
+          heading,
+          intro: "",
+          body: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px">${rowsHtml.join("")}</table>${more}`,
           cta: { label: "Open Trade Market", href },
+          cta2: { label: "See My Want List", href: `${base}/chase` },
+          panels: [
+            {
+              title: "How Trading Works",
+              body: `<a href="${esc(href)}"><img src="${img(base, "cb-trade-steps.jpg")}" width="536" alt="How trading works: card for card. 1. Offer cards from your vault. 2. They accept, decline or counter. 3. Cards swap and both vaults update right away." style="width:100%;max-width:536px"></a>`,
+              base,
+              bakedTitle: true,
+            },
+          ],
           footnote: "You get this because these cards are on your Want List. Remove a card from your Want List to stop its alerts.",
         }),
         text: `${preheader}\n\n${d.cards.map((c) => `${c.title} (up for trade by ${c.by})`).join("\n")}\n\nOpen the Trade Market: ${href}\n\nRemove a card from your Want List to stop its alerts.${tf}`,
