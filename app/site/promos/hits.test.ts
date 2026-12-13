@@ -29,7 +29,9 @@ describe("shipped hits", () => {
       { id: "b0000000bbbbbbbb", customerId: "u2", deliveredAt: new Date("2026-12-13T16:00:00Z"), shippedAt: null, updatedAt: new Date(), items: [{ title: "Arceus VSTAR 123/172 · Holofoil" }, { title: "Pikachu <b>" }] },
     ]);
     const db = { siteShipment: { findMany }, siteCustomer: { findMany: vi.fn().mockResolvedValue([{ id: "u2", username: "Rip<Kid>" }]) } } as any;
-    const tiles = await loadHitTiles(db, list);
+    const collectors = vi.fn().mockResolvedValue(new Map([["u1", { name: "GyaradosGuy", iconId: "bolt", color: "mint", tier: "pro", ring: null, profile: "/collector/gyar-1" }]]));
+    const tiles = await loadHitTiles(db, list, Date.now(), collectors);
+    expect(collectors.mock.calls[0][1]).toEqual(["u1", "u2"]);
     expect(findMany.mock.calls[0][0].where.status).toBe("DELIVERED");
     expect(tiles.map((t) => t.hit.alt)).toEqual(["B", "A"]);
     expect(tiles[0].username).toBe("Rip<Kid>");
@@ -38,11 +40,18 @@ describe("shipped hits", () => {
     expect(html).toContain("Rip&lt;Kid&gt;");
     expect(html).toContain("Pikachu &lt;b&gt;");
     expect(html).not.toContain("Rip<Kid>");
+    // public profile: linked chip with name + View Profile; private: name only, no link
+    expect(html).toContain('href="/collector/gyar-1"');
+    expect(html).toContain("GyaradosGuy");
+    expect(html).toContain("View Profile");
+    expect(html).toContain('data-tier="pro"');
+    expect(html.match(/class="cbh-who"/g)?.length).toBe(2);
+    expect(html.match(/<a class="cbh-who"/g)?.length).toBe(1);
   });
 
   it("shows the empty state when nothing loads", async () => {
     const db = { siteShipment: { findMany: vi.fn().mockRejectedValue(new Error("down")) } } as any;
-    const tiles = await loadHitTiles(db, [{ shipmentId: "z", v480: "", v1080: "", alt: "" }]);
+    const tiles = await loadHitTiles(db, [{ shipmentId: "z", v480: "", v1080: "", alt: "" }], Date.now(), async () => new Map());
     expect(tiles).toEqual([]);
     expect(hitsPage(tiles)).toContain("First Hits Landing Soon");
   });

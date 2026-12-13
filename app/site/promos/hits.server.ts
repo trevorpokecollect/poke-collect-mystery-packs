@@ -1,12 +1,17 @@
 /** cardbit.com/hits: Shipped Hits wall (Dec 13 2026). Data rules in hits.ts. Phone first; same page on desktop. */
 import type { PrismaClient } from "@prisma/client";
-import { STYLES } from "../shell.server";
+import { STYLES, passTag, rewardIconUrl } from "../shell.server";
+import { AVATAR_COLORS, defaultColor } from "../../lib/cardbit-levels";
+import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { page, siteFooter, siteHeader, walletScript } from "../pages.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { MAILDAY_BITS } from "./mailday";
 import { SHIPPED_HITS, hitImage, shortCardName, type ShippedHit } from "./hits";
 
-export type HitTile = { hit: ShippedHit; username: string; cards: string[]; deliveredAt: Date };
+/** collector = the public profile chip (same name, BitBot, color and Pack Pass frame as Live Pulls), or null when
+ *  the collector's profile is private: then the tile shows their username with a plain avatar and no link. */
+export type HitTile = { hit: ShippedHit; username: string; cards: string[]; deliveredAt: Date; collector: PullCollector | null; customerId: string };
+type CollectorLookup = (db: PrismaClient, ids: string[]) => Promise<Map<string, PullCollector>>;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const n = (v: number) => v.toLocaleString("en-US");
@@ -16,14 +21,18 @@ let cache: { at: number; tiles: HitTile[] } | null = null;
 const TTL_MS = 5 * 60_000;
 
 /** Delivered shipments from SHIPPED_HITS, newest delivery first. Never throws: a database error shows the empty state. */
-export async function loadHitTiles(db: PrismaClient, list: ShippedHit[] = SHIPPED_HITS, now = Date.now()): Promise<HitTile[]> {
+export async function loadHitTiles(db: PrismaClient, list: ShippedHit[] = SHIPPED_HITS, now = Date.now(), collectorsOf: CollectorLookup = pullCollectors): Promise<HitTile[]> {
   if (list === SHIPPED_HITS && cache && now - cache.at < TTL_MS) return cache.tiles;
   try {
     const ships = await db.siteShipment.findMany({
       where: { id: { in: list.map((h) => h.shipmentId) }, status: "DELIVERED" },
       select: { id: true, customerId: true, deliveredAt: true, shippedAt: true, updatedAt: true, items: { select: { title: true } } },
     });
-    const names = await displayNames(db, ships.map((s) => s.customerId));
+    const ids = ships.map((s) => s.customerId);
+    const [names, collectors] = await Promise.all([
+      displayNames(db, ids),
+      collectorsOf(db, ids).catch((e) => (console.error("[hits] collectors failed", e), new Map<string, PullCollector>())),
+    ]);
     const byId = new Map(ships.map((s) => [s.id, s]));
     const tiles: HitTile[] = [];
     for (const hit of list) {
@@ -34,6 +43,8 @@ export async function loadHitTiles(db: PrismaClient, list: ShippedHit[] = SHIPPE
         username: names.get(s.customerId) ?? "Collector",
         cards: s.items.map((i) => shortCardName(i.title)),
         deliveredAt: s.deliveredAt ?? s.shippedAt ?? s.updatedAt,
+        collector: collectors.get(s.customerId) ?? null,
+        customerId: s.customerId,
       });
     }
     tiles.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
@@ -60,13 +71,20 @@ const CSS = `
 #cardbit-store .cbh-ph{display:block;border-radius:16px;overflow:hidden;background:#101619;aspect-ratio:1/1;box-shadow:0 10px 26px rgba(0,0,0,.35);transition:transform .18s ease,box-shadow .18s ease}
 #cardbit-store .cbh-ph img{display:block;width:100%;height:100%;object-fit:cover}
 #cardbit-store .cbh-ph:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(0,230,225,.16)}
-#cardbit-store .cbh-who{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:800 14.5px/1.2 var(--cb-display,'Cardbit Outfit',sans-serif)}
-#cardbit-store .cbh-who span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cardbit-store .cbh-who time{flex:none;font:600 12.5px/1.2 var(--cb-body,inherit);color:#93a4a6}
+#cardbit-store .cbh-who{display:flex;align-items:center;gap:9px;min-width:0;padding:6px 8px 6px 6px;border-radius:14px;background:#161e21;border:1px solid rgba(255,255,255,.07);color:inherit;text-decoration:none}
+#cardbit-store a.cbh-who{transition:border-color .18s ease,background .18s ease}
+#cardbit-store a.cbh-who:hover{border-color:rgba(0,230,225,.45);background:#1a2427}
+#cardbit-store .cbh-av{position:relative;flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--c,#2a3a3e);color:var(--f,#fff);font:800 14px/1 var(--cb-display,'Cardbit Outfit',sans-serif);box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+#cardbit-store .cbh-av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+#cardbit-store .cbh-nm{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+#cardbit-store .cbh-nm b{font:800 14.5px/1.15 var(--cb-display,'Cardbit Outfit',sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cardbit-store .cbh-nm small{font:600 12px/1.2 var(--cb-body,inherit);color:#93a4a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cardbit-store a.cbh-who .cbh-nm small{color:#7fe9e6}
 #cardbit-store .cbh-cards{font-size:13px;line-height:1.4;color:#c8d4d5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#cardbit-store .cbh-date{margin-top:-4px!important;font-size:12px;color:#93a4a6}
 #cardbit-store .cbh-empty{margin-top:28px;padding:28px 20px;border:1px dashed rgba(0,230,225,.35);border-radius:16px;text-align:center;color:#c8d4d5}
 #cardbit-store .cbh-empty h2{font-size:22px;color:#f6faf9;margin-bottom:6px}
-#cardbit-store .cbh-note{margin-top:26px;font-size:13.5px;line-height:1.5;color:#93a4a6}
+#cardbit-store .cbh p.cbh-note{margin-top:28px;font-size:13.5px;line-height:1.5;color:#93a4a6}
 #cardbit-store .cbh-note a{color:var(--cy)}
 #cardbit-store .cbh :is(a,button):focus-visible{outline:2px solid #4dfdff;outline-offset:3px}
 #cbh-view{padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible;max-width:min(92vw,760px);width:100%;color:#f6faf9}
@@ -78,22 +96,41 @@ const CSS = `
 #cbh-view .cbh-x{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(16,22,25,.85);color:#fff;font:700 22px/1 sans-serif;cursor:pointer}
 #cbh-view .cbh-x:focus-visible{outline:2px solid #4dfdff;outline-offset:2px}
 @media (min-width:640px){#cardbit-store .cbh-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
-@media (min-width:1000px){#cardbit-store .cbh-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}#cardbit-store .cbh-who{font-size:15.5px}}
-@media (prefers-reduced-motion:reduce){#cardbit-store .cbh-ph{transition:none}#cardbit-store .cbh-ph:hover{transform:none}}
+@media (min-width:1000px){#cardbit-store .cbh-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}#cardbit-store .cbh-av{width:44px;height:44px}#cardbit-store .cbh-nm b{font-size:15.5px}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbh-ph,#cardbit-store a.cbh-who{transition:none}#cardbit-store .cbh-ph:hover{transform:none}}
 `;
 
 // Tap a photo: bigger view in a dialog (Escape or X closes, focus goes back). Without JS the link opens the image.
 const SCRIPT = `<script>(()=>{const d=document.getElementById('cbh-view');if(!d||!d.showModal)return;const im=d.querySelector('img'),cap=d.querySelector('figcaption');let back=null;
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.cbh-ph');if(!a)return;e.preventDefault();back=a;im.src=a.href;im.alt=a.dataset.alt||'';cap.replaceChildren();const b=document.createElement('span');b.textContent=a.dataset.who||'';const s=document.createElement('small');s.textContent=a.dataset.cards||'';cap.append(b,s);d.showModal();d.querySelector('.cbh-x').focus();});
-d.addEventListener('click',e=>{if(e.target===d||e.target.closest('.cbh-x'))d.close();});d.addEventListener('close',()=>{im.removeAttribute('src');back&&back.focus();});})();</script>`;
+d.addEventListener('click',e=>{if(e.target===d||e.target.closest('.cbh-x'))d.close();});d.addEventListener('close',()=>{im.removeAttribute('src');back&&back.focus();});})();
+(()=>{function f(){if(!window.CardbitPass||!window.CardbitPass.frame)return;document.querySelectorAll('.cbh-av[data-tier]').forEach(a=>{if(a.dataset.tier)window.CardbitPass.frame(a,a.dataset.tier,{noScarf:a.dataset.noscarf==='1'})})}if(document.readyState==='complete')f();else addEventListener('load',f);})();</script>`;
+
+const colorOf = (id: string) => AVATAR_COLORS.find((c) => c.id === id) ?? AVATAR_COLORS[0];
+const initialsOf = (name: string) => (/^Collector\s/.test(name) ? name.replace(/^Collector\s*/, "").slice(0, 2) : name.slice(0, 2).toUpperCase());
+
+/** The collector under each photo: public profile = BitBot + name + "View Profile" link; private = username only. */
+function whoHtml(t: HitTile): string {
+  const c = t.collector;
+  if (!c) {
+    const col = colorOf(defaultColor(t.customerId));
+    return `<p class="cbh-who"><span class="cbh-av" style="--c:${col.bg};--f:${col.fg}" aria-hidden="true">${esc(initialsOf(t.username))}</span><span class="cbh-nm"><b>${esc(t.username)}</b><small>Cardbit Collector</small></span></p>`;
+  }
+  const col = colorOf(c.color);
+  const icon = rewardIconUrl(c.iconId);
+  const ring = c.ring ?? c.tier ?? "";
+  return `<a class="cbh-who" href="${esc(c.profile)}" aria-label="${esc(c.name)}'s collector profile">` +
+    `<span class="cbh-av"${ring ? ` data-tier="${esc(ring)}"` : ""}${c.noScarf ? ' data-noscarf="1"' : ""} style="--c:${col.bg};--f:${col.fg}" aria-hidden="true">${icon ? `<img src="${esc(icon)}" alt="" width="44" height="44" loading="lazy" decoding="async">` : esc(initialsOf(c.name))}</span>` +
+    `<span class="cbh-nm"><b>${esc(c.name)}</b><small>View Profile</small></span></a>`;
+}
 
 function tileHtml(t: HitTile, i: number): string {
   const cards = t.cards.join(", ");
-  const label = `${t.username}'s shipped hit: ${cards}`;
-  return `<li class="cbh-tile"><a class="cbh-ph" href="${hitImage(t.hit, 1080)}" data-who="${esc(t.username)}" data-cards="${esc(cards)}" data-alt="${esc(t.hit.alt)}" aria-label="${esc(label)}. View larger">` +
+  const who = t.collector?.name ?? t.username;
+  const label = `${who}'s shipped hit: ${cards}`;
+  return `<li class="cbh-tile"><a class="cbh-ph" href="${hitImage(t.hit, 1080)}" data-who="${esc(who)}" data-cards="${esc(cards)}" data-alt="${esc(t.hit.alt)}" aria-label="${esc(label)}. View larger">` +
     `<img src="${hitImage(t.hit, 480)}" srcset="${hitImage(t.hit, 480)} 480w, ${hitImage(t.hit, 1080)} 1080w" sizes="(min-width:1000px) 260px, (min-width:640px) 31vw, 47vw" width="480" height="480" alt="${esc(t.hit.alt)}" ${i < 4 ? "" : 'loading="lazy" '}decoding="async"></a>` +
-    `<p class="cbh-who"><span>${esc(t.username)}</span><time datetime="${t.deliveredAt.toISOString().slice(0, 10)}">${day(t.deliveredAt)}</time></p>` +
-    `<p class="cbh-cards">${esc(cards)}</p></li>`;
+    whoHtml(t) + `<p class="cbh-cards">${esc(cards)}</p><p class="cbh-date"><time datetime="${t.deliveredAt.toISOString().slice(0, 10)}">Delivered ${day(t.deliveredAt)}</time></p></li>`;
 }
 
 export function hitsPage(tiles: HitTile[]): string {
@@ -112,9 +149,9 @@ export function hitsPage(tiles: HitTile[]): string {
     <a class="cbh-btn" href="/mailday">Send Yours, Get ${n(MAILDAY_BITS)} Cardbits</a>
   </section>
   ${grid}
-  <p class="cbh-note">Photos are shared with each collector's permission and Cardbit username. Got a Cardbit package? <a href="/mailday">Send us a photo</a> for ${n(MAILDAY_BITS)} Bonus Cardbits, once per shipment.</p>
+  <p class="cbh-note">Photos are shared with each collector's permission and Cardbit username. Tap a name to see their public collector profile. Got a Cardbit package? <a href="/mailday">Send us a photo</a> for ${n(MAILDAY_BITS)} Bonus Cardbits, once per shipment.</p>
 </main>
 <dialog id="cbh-view" aria-label="Shipped hit photo"><button type="button" class="cbh-x" aria-label="Close">×</button><figure><img alt=""><figcaption></figcaption></figure></dialog>
-${siteFooter()}</div>${walletScript}${SCRIPT}`;
+${siteFooter()}</div>${walletScript}${tiles.some((t) => t.collector?.ring || t.collector?.tier) ? passTag() : ""}${SCRIPT}`;
   return page("Shipped Hits", "Real Pokémon cards Cardbit collectors pulled and had shipped home, in their own Mail Day photos.", body, STYLES, "/hits");
 }
