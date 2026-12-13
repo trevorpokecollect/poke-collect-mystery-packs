@@ -8,6 +8,8 @@ import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
+import { saleCopyIds } from "./sale-copies.server";
+import { eventMultiplier, withSalePrice } from "../engage/events.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -249,10 +251,11 @@ async function loadShopCatalog(db: PrismaClient) {
 }
 
 /** A pack this customer may buy: switched on, or a Staff Test pack and they are a test account (Dec 8 2026). */
-export async function openablePack(tx: Pick<PrismaClient, "sitePack">, id: string | undefined, email: string | null | undefined) {
+export async function openablePack(tx: Pick<PrismaClient, "sitePack" | "siteEvent">, id: string | undefined, email: string | null | undefined) {
   const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
   if (!pack || (!pack.active && !isTestEmail(email))) return null;
-  return pack;
+  // Pack Sale (Dec 13 2026): priceBits is what this buyer pays right now (read fresh, so the sale starts and ends on time).
+  return withSalePrice(tx, pack);
 }
 
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
@@ -260,7 +263,16 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const catalog = await shopCatalog(db, { fresh: opts.fresh });
   const singles = catalog.singles;
   // Staff Test packs: test accounts (staff + company emails) only. Everyone else never sees them.
-  const packViews = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
+  const shown = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
+  // Pack Sale (Dec 13 2026): show the sale price (priceBits) with the normal price (listPriceBits) and the end time.
+  const now = new Date();
+  const packViews = await Promise.all(
+    shown.map(async (p) => {
+      const v = await withSalePrice(db, p, now, false);
+      // A pack-only Double XP shows on that pack's sale tag ("5% Off + 2× XP"); site-wide events keep the site bar.
+      return v.salePct ? { ...v, saleXp: await eventMultiplier(db, "double_xp", now, p.id) } : v;
+    }),
+  );
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
@@ -304,7 +316,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
   ]);
-  const [signupLocked, passInv, prices, spins, promoFresh] = await Promise.all([
+  const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
     firstTopup ? signupLockedBits(db, customer).catch(() => 0) : Promise.resolve(0),
     // Pack Pass invite (Dec 7 2026): repeat buyers (2+ paid top-ups) with no Pass see the +20% first-month offer.
@@ -314,6 +326,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     slabSpins(db, [...owned, ...openingCopies].filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>()),
     // Sell Back Bonus above 100% (Dec 10 2026): cards that reached the vault after the offer started don't get it.
     freshSinceStart(db, sellPromo, owned.filter((c) => c.ownerId === customer.id && c.status === "VAULTED").map((c) => c.id)).catch(() => new Set<string>()),
+    // Sale pulls (Dec 13 2026): cards from packs bought at a Pack Sale price get no Ultimate +3% or Sell Back Bonus.
+    saleCopyIds(db, owned).catch(() => new Set<string>()),
   ]);
   const welcomeSet = new Set(welcomeIds);
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
@@ -326,9 +340,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const rulesFor = (c: SiteCopy) => packRules.get((c.openingId && openingPack.get(c.openingId)) || c.packId || "") ?? DEFAULT_TIERS;
   // Bonus cap = the higher of the copy's stored price and the current price, so an outdated stored price can't eat the bonus (Dec 1 2026).
   const withBonus = (v: ReturnType<typeof cardView>, current: number | null | undefined, c: SiteCopy) => {
-    const offer = memberBuyback(v.buybackBits, buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
+    const salePull = salePulls.has(c.id);
+    const offer = memberBuyback(v.buybackBits, salePull ? 0 : buybackBonus, Math.max(v.retailBits ?? 0, current ?? 0) || null);
     // Sell Back Bonus (Dec 6 2026): extra on cheap cards while the event runs; shown as its own line like the Pass bonus.
-    const promo = promoExtra(offer, v.retailBits, sellPromo, v.kind, { card: c, fresh: promoFresh.has(c.id) });
+    const promo = salePull ? 0 : promoExtra(offer, v.retailBits, sellPromo, v.kind, { card: c, fresh: promoFresh.has(c.id) });
     const total = offer == null ? offer : offer + promo;
     // passBonusBits: how much of the offer is the Ultimate bonus, so Sell Back can show it as its own line (Trevor, Dec 1 2026).
     return total === v.buybackBits ? v : { ...v, buybackBits: total, cardbitValue: total ?? v.cardbitValue, passBonusBits: (offer ?? 0) - (v.buybackBits ?? 0), ...(promo ? { promoBonusBits: promo } : {}) };
@@ -478,10 +493,12 @@ export async function quoteSellBack(tx: Tx, customerId: string, id: string, bonu
   // Pack Pass Ultimate: +3% Cardbits on the offer (same rule the vault view shows).
   // Cap the bonus at the higher of the stored and current price (an outdated stored price must not cancel it; Dec 1 2026).
   const capAt = Math.max(c.retailBits ?? 0, price?.retailBits ?? 0) || null;
-  const offer = memberBuyback(base, bonus, capAt)!;
+  // Sale pulls (Dec 13 2026): a copy from a pack bought at a Pack Sale price gets the normal offer only.
+  const salePull = (bonus > 0 || promo) && (await saleCopyIds(tx, [c], true)).has(c.id);
+  const offer = memberBuyback(base, salePull ? 0 : bonus, capAt)!;
   // Sell Back Bonus (Dec 6 2026): same rule as the vault view; credited as its own BONUS row by sellBackCopy.
   const fresh = (await freshSinceStart(tx, promo, [c.id])).has(c.id);
-  const promoBits = promoExtra(offer, retailNow, promo, c.kind, { card: c, fresh });
+  const promoBits = salePull ? 0 : promoExtra(offer, retailNow, promo, c.kind, { card: c, fresh });
   return { copy: c, offer: offer + promoBits, promoBits };
 }
 
@@ -558,7 +575,7 @@ export async function openOnePack(
   await registerCopies(tx, customerId, drawn.filter((c) => !c.demo));
   // XP + Sparks for a paid pack, in this transaction, keyed by opening id (demo openings never come through here).
   const pulledBuyback = drawn.reduce((sum, c) => sum + (prices.get(pk(c))?.buybackBits ?? 0), 0);
-  const rewards = await siteRewardsForOpening(tx, customerId, opening.id, pack.priceBits, pulledBuyback);
+  const rewards = await siteRewardsForOpening(tx, customerId, opening.id, pack.priceBits, pulledBuyback, pack.id);
   // Cardbit Club: +XP% and +Sparks% on top (no-op unless SITE_SUBSCRIPTIONS=on and the plan is paid up).
   const club = await subscriberBonusForOpening(tx, SITE_REWARDS_SHOP_KEY, customerId, opening.id, rewards, { xp: (i) => awardXp(tx, i) });
   // 12 Days of Cardbit: Bonus Cardbits Back and Mega Giveaway entries while a deal is live (no-op otherwise).
@@ -620,6 +637,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const pack = await openablePack(tx, a.id, customer.email);
         if (!pack) throw new StoreError("not_found", "This edition is unavailable.", 404);
         if (packEnded(pack)) throw new StoreError("pack_ended", "This limited pack has ended.", 410);
+        // The price the buyer saw (sent since Dec 13 2026): a Pack Sale that just started or ended asks them to review.
+        if (typeof a.amount === "number" && a.amount !== pack.priceBits) throw new StoreError("catalog_changed", "The pack price changed. Review it again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", pack.priceBits));
         await lockKey(tx, `site-pack:${pack.id}`);
         const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
@@ -694,7 +713,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           const cards = await tx.siteCopy.findMany({ where: { openingId: o.id } });
           const prices = await pricesFor(tx, cards.map(pk));
           const pulled = cards.reduce((sum, c) => sum + (prices.get(pk(c))?.buybackBits ?? 0), 0);
-          if (pack) await siteRewardsForOpening(tx, customer.id, o.id, pack.priceBits, pulled);
+          if (pack) await siteRewardsForOpening(tx, customer.id, o.id, pack.priceBits, pulled, o.packId);
         }
         const guarantee = (await firstPackByOpening(tx, customer.id)).get(o.id);
         result = { openingId: o.id, rewards: { ...((await openingRewards(tx, customer.id, [o.id])).get(o.id) ?? { xp: 0, sparks: 0 }), ...(guarantee ? { guarantee } : {}) } };

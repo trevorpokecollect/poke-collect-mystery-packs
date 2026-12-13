@@ -124,3 +124,28 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
   #cardbit-store .cbx-promo-grail .cbx-promo-art::after { right:-12px; top:-5px; width:28px; height:9px; }
 }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cbx-promo-grail .cbx-promo-art img { animation:none; } }
+/* Pack Sale bar (Trevor, Dec 13 2026: Booster Mystery Box 5% off + 2× XP). Cardbit cyan, one line on phones. */
+.cbe-bar.cbe-sale { background:linear-gradient(90deg,#05262e,#0a4352 50%,#05262e); border-bottom:1px solid rgba(53,225,255,.4); color:#fff; }
+.cbe-sale .cbe-inner { flex-wrap:nowrap; justify-content:center; gap:12px; white-space:nowrap; }
+.cbe-sale .cbe-t { color:#fff; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbe-sale .cbe-deal { color:#35e1ff; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbe-sale .cbe-time { margin-left:0; color:#b9cdd3; font-weight:700; }
+.cbe-bar.cbe-sale a.cbe-go, #cardbit-store .cbe-sale a.cbe-go { color:#03161b; background:#35e1ff; border-radius:999px; padding:6px 14px; }
+.cbe-sale .cbe-go:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (max-width:640px) {
+  .cbe-sale .cbe-inner { gap:8px; padding-top:7px; padding-bottom:7px; }
+  .cbe-sale .cbe-t, .cbe-sale .cbe-deal { font-size:13px; }
+  .cbe-sale .cbe-x { display:none; }
+  .cbe-sale a.cbe-go { padding:5px 11px; }
+}
+@media (max-width:360px) { .cbe-sale .cbe-time { display:none; } }
+/* Pack Sale tags on the box banner, pack tiles and the pack page (Dec 13 2026; drawn by cardbit-storefront.js). */
+#cardbit-store .cb-sale-tags { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 4px; padding:0; }
+#cardbit-store .cb-sale-tags > span { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.02em; white-space:nowrap; }
+#cardbit-store .cb-sale-deal { background:#35e1ff; color:#03161b; }
+#cardbit-store .cb-sale-clock { background:rgba(255,255,255,.08); color:#dfe9ec; font-variant-numeric:tabular-nums; }
+#cardbit-store .cb-pack-tile .cb-sale-tags { margin:2px 0 6px; }
+#cardbit-store .cb-sale-was { text-decoration:line-through; text-decoration-thickness:2px; opacity:.6; font-weight:700; font-size:.85em; margin-right:5px; }
+#cardbit-store .cb-tile-buy .cb-sale-was { color:inherit; }
+/* Phones: the box banner's copy column is narrow, so the tag is the deal only (the bar above carries the clock). */
+@media (max-width:640px) { #cardbit-store .cb-feature-box .cb-sale-clock { display:none; } #cardbit-store .cb-sale-tags > span { padding:4px 8px; font-size:11.5px; } }

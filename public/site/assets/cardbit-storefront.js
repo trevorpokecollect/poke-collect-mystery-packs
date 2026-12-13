@@ -145,6 +145,16 @@
   };
   const enc = value => encodeURIComponent(String(value));
   const money = n => number(n)+' Cardbits';
+  /* SITE Pack Sale (Trevor, Dec 13 2026): priceBits is the sale price while a sale runs; listPriceBits is the normal price.
+     The normal price shows crossed out before the sale price, and a "5% Off + 2× XP" tag sits under the title. */
+  const onSale = p => Number(p?.salePct) > 0 && Number(p?.listPriceBits) > Number(p?.priceBits);
+  const wasPrice = p => onSale(p) ? '<s class="cb-sale-was" aria-hidden="true">'+number(p.listPriceBits)+'</s>' : '';
+  const saleDeal = p => Number(p.salePct)+'% Off'+(Number(p.saleXp) > 1 ? ' + '+(Number(p.saleXp) === 2 ? '2×' : Number(p.saleXp)+'×')+' XP' : '');
+  function saleTag(p, clock=true) {
+    if (!onSale(p)) return '';
+    const ms = Date.parse(p.saleEndsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000));
+    return '<p class="cb-sale-tags"><span class="cb-sale-deal">'+esc(saleDeal(p))+'</span>'+(clock && p.saleEndsAt ? '<span class="cb-sale-clock" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>' : '')+'</p>';
+  }
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
   const describeDate = value => {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
@@ -414,12 +424,12 @@
   }
   function packInfo(pack) {
     const name = packTitle(pack);
-    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
+    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? wasPrice(pack)+money(pack.priceBits) : 'Price Pending';
     const chases = chaseCards(pack);
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
       '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
-    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
+    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+saleTag(pack,false)+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
@@ -434,7 +444,7 @@
   function featureBox() {
     const pack = featuredBox();
     if (!pack) return '';
-    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? money(pack.priceBits) : 'Price Pending';
+    const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? wasPrice(pack)+money(pack.priceBits) : 'Price Pending';
     /* SITE (Trevor, Dec 13 2026: "add the top 5 packs to this section on mobile"): the five priciest different
        sealed packs still in the box, under the box on phones and under the copy on desktop. */
     const chases = chaseCards(pack, 5);
@@ -442,10 +452,10 @@
       '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+'</div>';
     return '<section class="cb-feature-box" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
-      '<div class="cb-feature-copy"><p class="cb-feature-kicker">New · Mystery Box</p>'+
+      '<div class="cb-feature-copy"><p class="cb-feature-kicker">'+(onSale(pack) ? 'Sale' : 'New')+' · Mystery Box</p>'+
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
-      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
+      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+saleTag(pack)+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
@@ -463,7 +473,7 @@
      on Cardbits it opens Buy & Open (1,000+ Cardbits) or Buy Cardbits (smaller packs). */
   function tileBuy(pack, price) {
     if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>Sold Out</button>';
-    return '<button type="button" class="cb-tile-price cb-tile-buy" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Buy '+packTitle(pack)+(Number(pack.priceBits) > 0 ? ' for '+Number(pack.priceBits).toLocaleString('en-US')+' Cardbits' : ''))+'"><span class="cb-tile-buy-word">Buy</span>'+price+'</button>';
+    return '<button type="button" class="cb-tile-price cb-tile-buy" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Buy '+packTitle(pack)+(Number(pack.priceBits) > 0 ? ' for '+Number(pack.priceBits).toLocaleString('en-US')+' Cardbits' : '')+(onSale(pack) ? ', on sale, normally '+Number(pack.listPriceBits).toLocaleString('en-US') : ''))+'"><span class="cb-tile-buy-word">Buy</span>'+price+'</button>';
   }
 
   /* SITE: Top Chases (Trevor, Dec 5 2026): the top chase still in each pack, with a quick buy right under it.
@@ -1938,11 +1948,11 @@
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
     const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
-      '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + money(pack.priceBits) + '</b></div></div>';
+      '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + /* SITE */ wasPrice(pack) + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleTag(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
@@ -2252,12 +2262,12 @@
     if(price>balance&&!retry){
       if(isDemoShopper()&&!(site()&&window.CardbitSiteAuth?.buy)){closeDialog();navigate('cardbits');return;} /* SITE: Buy & Open window instead of the Cardbits page (Dec 5 2026) */
       const short=price-balance;
-      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' && price>=DIRECT_BUY_MIN ? {need:short,pack:{title:packTitle(item),count:1},then:()=>{pendingAction={action,id,amount};submitAction();}} : {need:short}); return; } // Buy Cardbits window (Dec 4 2026); Buy & Open: pays for exactly this pack, then opens it (Dec 5 2026)
+      /* SITE */ if (site() && window.CardbitSiteAuth?.buy) { closeDialog(); window.CardbitSiteAuth.buy(short, action==='open' && price>=DIRECT_BUY_MIN ? {need:short,pack:{title:packTitle(item),count:1},then:()=>{pendingAction={action,id,amount:action==='open'?price:amount};submitAction();}} : {need:short}); return; } // Buy Cardbits window (Dec 4 2026); Buy & Open: pays for exactly this pack, then opens it (Dec 5 2026)
       pendingAction={action:'topup',amount:short,returnTo:{action,id}};
       modal('<p class="cb-kicker">Cardbits Balance</p><h2>Add '+money(short)+'?</h2><p>This Selection Costs '+money(price)+'. Your balance is '+money(balance)+'. Add the difference and then confirm the purchase.</p>'+facts([['Add Cardbits','+'+money(short)],['Balance After',money(balance+short)]])+demoPayment(short)+confirmRow('Add Cardbits'));return;
     }
     /* SITE: one click (Trevor, Dec 5 2026): with enough Cardbits a single pack opens right away, no confirm window. */
-    if (site() && action==='open') { pendingAction={action,id,amount}; oneClick(id); return; }
+    if (site() && action==='open') { pendingAction={action,id,amount:price}; oneClick(id); return; } /* amount = the price shown (Pack Sale, Dec 13 2026) */
     const copyName=item?cardName(item):'';
     const text={
       open:['Open '+(item&&packTitle(item))+'?',plural(item?.cardsPerPack || 5,'card')+' Will Be Saved to Your Vault.','Confirm & Open'],
@@ -2310,7 +2320,7 @@
       working=false;if(button){button.disabled=false;button.textContent='Retry Action';}
       // Keep the request ID after an uncertain response; the server can return its original result.
       const code=String(err?.code||'').toLowerCase();
-      const denied=['insufficient_bits','sold_out','not_found','not_held','unauthorized','sign_in','forbidden','conflict','request_changed','invalid','limit'].includes(code);
+      const denied=['insufficient_bits','sold_out','not_found','not_held','unauthorized','sign_in','forbidden','conflict','request_changed','invalid','limit','catalog_changed'].includes(code);
       // The private API also uses unavailable for a transient server error.
       const copyUnavailable=code==='unavailable'&&/copy is|copy has/i.test(String(err.message));
       if(denied||copyUnavailable){

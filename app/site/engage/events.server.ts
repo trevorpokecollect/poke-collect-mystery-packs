@@ -26,6 +26,12 @@
 //   in the vault when it started qualify. Pack Pass Ultimate's +3% doesn't stack on top (the higher offer wins). The automatic Welcome
 //   Pack expiry sell-back doesn't get it. It is a targeted offer: no public site bar; collectors holding a covered card
 //   get a "You Have a Special Offer" bell notice into My Vault. app/site/store/sellback-bonus.ts
+//
+// Pack Sale (Trevor, Dec 13 2026: "5% off and double XP" on the Booster Mystery Box for 12 hours):
+// - pack_sale: multiplier = % off one pack's price (1 to 50) while it runs; packId is required. The server charges the
+//   sale price on every paid purchase of that pack (Buy, multi-buy, Gift Packs) and the price goes back by itself when
+//   the event ends. Rounded half up once per pack. Pack odds, Target EV and Sell Back offers don't change.
+// - A Double XP event with a packId only doubles XP on that pack (eventMultiplier(..., packId)).
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -38,6 +44,7 @@ export const EVENT_KINDS = {
   mega_entries: "Mega Giveaway Entries",
   spin_sparks: "Daily Spin Bonus Sparks",
   sellback_bonus: "Sell Back Bonus",
+  pack_sale: "Pack Sale",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -53,6 +60,7 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   mega_entries: { min: 1, max: 100, label: "Entries per pack" },
   spin_sparks: { min: 1, max: 500, label: "Sparks per spin" },
   sellback_bonus: { min: 91, max: 120, label: "Sell Back percent" },
+  pack_sale: { min: 1, max: 50, label: "Percent off" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -72,10 +80,13 @@ async function upcoming(db: Db, now: Date) {
 }
 export const clearEventCache = () => { cache = null; };
 
-/** The multiplier for a kind right now (1 when no event). Overlapping events of one kind don't stack: the highest wins. */
-export async function eventMultiplier(db: Db, kind: "double_xp" | "double_sparks", now = new Date()) {
+/**
+ * The multiplier for a kind right now (1 when no event). Overlapping events of one kind don't stack: the highest wins.
+ * An event with a packId counts only for that pack's openings (Dec 13 2026); without `packId` only site-wide events count.
+ */
+export async function eventMultiplier(db: Db, kind: "double_xp" | "double_sparks", now = new Date(), packId?: string | null) {
   const rows = await upcoming(db, now);
-  const live = rows.filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now);
+  const live = rows.filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now && (!r.packId || r.packId === packId));
   return live.length ? Math.min(MAX_MULTIPLIER, Math.max(1, ...live.map((r) => r.multiplier))) : 1;
 }
 
@@ -105,6 +116,31 @@ export async function seriesView(db: Db, series = TWELVE_DAYS, now = new Date())
   return rows.map((r) => ({ ...viewOf(r, now), ended: r.endsAt <= now }));
 }
 
+/** Sale price for a pack: percent off, rounded half up once (3,750 at 5% off = 3,563). */
+export const salePrice = (priceBits: number, pctOff: number) => Math.max(0, Math.round((priceBits * (100 - pctOff)) / 100));
+
+/**
+ * The live Pack Sale for one pack, or null. `fresh` reads the database (money paths); otherwise the 30 s cache, whose
+ * rows carry their own start/end times so a sale still starts and ends on the second.
+ */
+export async function packSale(db: Db | Pick<PrismaClient, "siteEvent">, packId: string, now = new Date(), fresh = false) {
+  const rows = fresh
+    ? await db.siteEvent.findMany({ where: { kind: "pack_sale", packId, startsAt: { lte: now }, endsAt: { gt: now } }, select: SELECT })
+    : (await upcoming(db as Db, now)).filter((r) => r.kind === "pack_sale" && r.packId === packId && r.startsAt <= now && r.endsAt > now);
+  const best = rows.sort((a, b) => b.multiplier - a.multiplier)[0];
+  if (!best) return null;
+  const pct = Math.min(NUMBER_RULES.pack_sale.max, Math.max(NUMBER_RULES.pack_sale.min, Math.round(best.multiplier)));
+  return { id: best.id, pct, endsAt: best.endsAt };
+}
+
+/** The pack with its price for a buyer right now (sale price while a Pack Sale runs). listPriceBits = the normal price. */
+export async function withSalePrice<P extends { id: string; priceBits: number }>(db: Db | Pick<PrismaClient, "siteEvent">, pack: P, now = new Date(), fresh = true) {
+  const sale = pack.priceBits > 0 ? await packSale(db, pack.id, now, fresh) : null;
+  return sale
+    ? { ...pack, priceBits: salePrice(pack.priceBits, sale.pct), listPriceBits: pack.priceBits, salePct: sale.pct, saleEndsAt: sale.endsAt.toISOString() as string | null }
+    : { ...pack, listPriceBits: pack.priceBits, salePct: 0, saleEndsAt: null as string | null };
+}
+
 export class EventError extends Error {}
 
 export async function createEvent(db: PrismaClient, actor: string, b: Record<string, unknown>) {
@@ -119,6 +155,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
   if (kind !== "sellback_bonus" && packIds.length > 1) throw new EventError("Pick one pack.");
+  if (kind === "pack_sale" && packIds.length !== 1) throw new EventError("Pick the pack that goes on sale.");
   const packId = packIds.length ? packIds.join(",").slice(0, 120) : null;
   if (packIds.length && (await db.sitePack.count({ where: { id: { in: packIds } } })) !== packIds.length) throw new EventError("Pack not found.");
   const series = b.series ? String(b.series).slice(0, 40) : null;
@@ -215,6 +252,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "mega_entries": return `+${n} Mega Giveaway Entries for Each Paid Pack`;
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
     case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
+    case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
     default: return "";
   }
 }

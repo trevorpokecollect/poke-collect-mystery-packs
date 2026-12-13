@@ -40,12 +40,13 @@ export async function siteRewardsForOpening(
   openingId: string,
   paidBits: number,
   pulledBuybackBits: number,
+  packId?: string | null,
 ) {
   if (!Number.isSafeInteger(paidBits) || paidBits <= 0) return { xp: 0, sparks: 0 };
   const key = "site-open:" + openingId;
   // F11 events: a live Double XP / Double Sparks event multiplies this paid opening's pack XP / Sparks (same event keys,
   // so a replay never awards twice and staff reversals still find them).
-  const xpMult = await eventMultiplier(tx, "double_xp");
+  const xpMult = await eventMultiplier(tx, "double_xp", new Date(), packId); // a pack-only Double XP counts for that pack
   const xp =
     xpMult > 1 && levelsEnabled(SITE_SHOP, customerId)
       ? (await awardXp(tx, { shop: SITE_SHOP, customerId, eventKey: "pack:" + key, kind: "pack", xp: Math.round(packXp(paidBits) * xpMult), source: key }))?.xp ?? 0
@@ -56,7 +57,7 @@ export async function siteRewardsForOpening(
     const existing = await tx.cardbitSparkTxn.findUnique({ where: { shop_eventKey: { shop: SITE_SHOP, eventKey } } });
     if (existing) sparks = existing.delta;
     else {
-      const sparkMult = await eventMultiplier(tx, "double_sparks");
+      const sparkMult = await eventMultiplier(tx, "double_sparks", new Date(), packId);
       const amount = Math.round(sparksForOpening(paidBits, Math.max(0, Math.floor(pulledBuybackBits || 0))) * sparkMult);
       if (amount > 0) {
         await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${SITE_SHOP}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;

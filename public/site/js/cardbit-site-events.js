@@ -15,10 +15,11 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack' };
+  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box' };
+  const onPack = id => PACKS[id] ? ' on ' + PACKS[id] + (/Box$/.test(PACKS[id]) ? 'es' : 's') : ' on Every Paid Pack';
   // Same wording as dealText() in app/site/engage/events.server.ts (12 Days of Cardbit deals, Dec 2026).
   function what(e) {
-    const n = e.multiplier, on = e.packId && PACKS[e.packId] ? ' on ' + PACKS[e.packId] + 's' : ' on Every Paid Pack';
+    const n = e.multiplier, on = e.packId ? onPack(e.packId) : ' on Every Paid Pack';
     switch (e.kind) {
       case 'double_xp': return (n === 2 ? '2×' : n + '×') + ' XP' + on;
       case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + on;
@@ -28,6 +29,7 @@
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
       case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
+      case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
       default: return '';
     }
   }
@@ -36,10 +38,17 @@
   function banner() {
     // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
     const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus');
+    // Pack Sales show only in their own bar (below); a not-yet-live one isn't announced.
+    const ownSale = e => e.kind === 'pack_sale' || (e.kind === 'double_xp' && e.packId);
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());
     const soon = evs.filter(e => Date.parse(e.startsAt) > now() && Date.parse(e.startsAt) - now() < 48 * 3600000);
     // A 12 Days deal that pairs with Double Sparks (Day 7, Day 10) shows its main deal, not the Sparks half.
-    const pick = live.find(e => e.kind !== 'double_sparks') || live[0] || soon[0];
+    // Pack Sale (Trevor, Dec 13 2026): a live sale takes the bar, ahead of the Advent bar and other deals, paired with
+    // a Double XP on the same pack ("5% Off + 2× XP").
+    // Only for a pack this visitor can see (store state), so a Staff Test pack's sale never shows to customers.
+    const seen = Array.isArray(window.CardbitPackStock) ? new Set(window.CardbitPackStock.map(p => p.id)) : null;
+    const sale = live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
+    const pick = sale || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
@@ -54,7 +63,13 @@
     // twinkling lights. Desktop: gift art · title · "Door 7 Is Open" · +10 Entries chip · button. Phones keep the
     // door line and the button only, so it stays one thin row. Gift art is ChatGPT-made (icon rule, Dec 6 2026).
     const gift = '<img class="cbe-gift" src="/site/img/holiday/v2/icon-gift.webp" alt="" width="34" height="34" decoding="async">';
-    if (!isLive && hol) {
+    if (sale && pick === sale) {
+      const xp = live.find(e => e.kind === 'double_xp' && e.packId === sale.packId);
+      const deal = sale.multiplier + '% Off' + (xp ? ' + ' + (xp.multiplier === 2 ? '2×' : xp.multiplier + '×') + ' XP' : '');
+      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t"><span class="cbe-x">' + esc(String(sale.title || '').replace(/ Sale$/i, '')) + ' </span>Sale</strong>' +
+        '<span class="cbe-deal">' + esc(deal) + '</span><span class="cbe-time">Ends in ' + left(sale.endsAt) + '</span>' +
+        '<a class="cbe-go" href="/packs/' + encodeURIComponent(sale.packId || '') + '">Shop<span class="cbe-x">' + (PACKS[sale.packId] && /Box$/.test(PACKS[sale.packId]) ? ' the Box' : ' Now') + '</span></a></div>';
+    } else if (!isLive && hol) {
       // Holiday events (Dec 7-25): today's Advent door when no deal is live.
       const n = Number(hol.door), ent = Number(hol.entries) || 10;
       html = '<div class="cb-wrap cbe-inner">' + gift + '<strong class="cbe-t">Holiday Advent Calendar</strong>' +
@@ -73,7 +88,7 @@
         '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
-    const cls = 'cbe-bar' + ((!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
+    const cls = 'cbe-bar' + (sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
     if (bar.className !== cls) bar.className = cls;
     if (bar.innerHTML !== html) bar.innerHTML = html;
     reserve(bar.offsetHeight);
@@ -207,7 +222,15 @@
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; stockChips(); if (data) { banner(); badges(); newBadges(); } });
+    requestAnimationFrame(() => { queued = false; stockChips(); saleClocks(); if (data) { banner(); badges(); newBadges(); } });
+  }
+  // Pack Sale countdown chips drawn by the storefront (data-cb-sale-end, Dec 13 2026). The page re-reads the store when
+  // the sale ends, so the normal price comes back; this keeps the "Left" time current in between.
+  function saleClocks() {
+    for (const el of document.querySelectorAll('[data-cb-sale-end]')) {
+      const t = Date.parse(el.dataset.cbSaleEnd) > now() ? left(el.dataset.cbSaleEnd) + ' Left' : 'Sale Ended';
+      if (el.textContent !== t) el.textContent = t;
+    }
   }
   // Layout-shift pass (Dec 5 2026): the banner sits under the header, so drawing it only after /api/events answered
   // pushed every page down a moment after it appeared. The last answer (up to 10 minutes old) draws it right away;
