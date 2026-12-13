@@ -106,8 +106,16 @@
         (k==='availability'&&chase?'<label class="cf-wanted"><input type="checkbox" data-cf-wanted'+(state.wanted?' checked':'')+'>My Want List</label>':'')+
         '</details>';
     }
+    /* SITE Dec 13 2026 (Trevor: "have it in the normal search and if a card isn't there yet it can be grayed out and say No Listings"):
+       cardbit-site-catalog.js fills this with catalog cards Cardbit doesn't have, for the same search words. */
+    function allCards(model){
+      if(!chase||!document.querySelector('script[src*="cardbit-site-catalog"]')||String(state.q||'').trim().length<2)return '';
+      const have=[...new Set(model.hits.map(h=>{const c=h.variants?.[0]?.card||{};return normalize(c.name||c.title||'')+'|'+String(c.number||'').split('/')[0].replace(/^0+/,'').toLowerCase();}))].slice(0,400).join('~');
+      return '<div class="cbac" data-cb-allcards data-q="'+esc(String(state.q).trim())+'" data-have="'+esc(have)+'"></div>';
+    }
     function results(model) {
       const n=model.hits.length,last=Math.max(1,Math.ceil(n/size));state.page=Math.min(state.page,last);
+      if(!n&&allCards(model))return '<p role="status" class="cf-count">No cards in packs or the Card Shop match yet.</p>'+allCards(model);
       if(!n)return '<p role="status" class="cf-count">0 results</p><section class="cf-empty"><h2>No Matching Cards</h2><p>'+
         (model.invalid?'Enter a valid Cardbits range. The minimum must be less than or equal to the maximum.':'Try another search or clear a filter.')+
         '</p>'+cmd('clear','Clear Filters','','cb-secondary')+'</section>';
@@ -115,7 +123,7 @@
       const unit=chase?'printing':'card';
       return '<p class="cf-count" role="status">'+(start+1)+'–'+end+' of '+n.toLocaleString('en-US')+' '+unit+(n===1?'':'s')+'</p><div class="'+
         (chase?'ct-chase-grid':'cb-card-grid')+'">'+model.hits.slice(start,end).map(tile).join('')+'</div>'+
-        (chase ? end<n?cmd('more','Show More Printings','','cb-secondary ct-more'):'' : last>1?'<div class="cb-pager">'+
+        (chase ? (end<n?cmd('more','Show More Printings','','cb-secondary ct-more'):'')+(end>=n?allCards(model):'') : last>1?'<div class="cb-pager">'+
         cmd('prev','Previous',state.page===1?' disabled':'','cb-secondary')+'<span>Page '+state.page+' of '+last+'</span>'+
         cmd('next','Next',state.page===last?' disabled':'','cb-secondary')+'</div>':'');
     }
@@ -127,12 +135,12 @@
       /* SITE Dec 12 2026 (Trevor: "unclear how the want list ... works"): one plain line plus a short How It Works under the Chase title. */
       const how=chase?'<div class="cf-how"><p class="cb-lead">Save the cards you&rsquo;re hunting to your Want List. We alert you when one is in a pack or the Card Shop'+(root.CardbitBinders?', and show you collectors who have it to trade':'')+'.</p>'+
         '<details><summary>How Your Want List Works</summary><ol>'+
-        '<li><b>Save a Card.</b> Open any card here and tap <b>Save to Want List</b>. It saves that exact printing.</li>'+
+        '<li><b>Save a Card.</b> Tap <b>Save</b> on any card. It saves that exact printing.</li>'+
         '<li><b>Get Alerts.</b> When a saved card goes into a pack or the Card Shop, you get a notice in the bell and an email.</li>'+
         (root.CardbitBinders?'<li><b>Find Trades.</b> Collectors who put your saved cards in an Open To Trades binder show up in <a href="/friends?tab=matches">Trade Matches</a>.</li>':'')+
-        (chase?'<li><b>Can’t Find a Card?</b> Use <b>Search All Cards</b> to save any English or Japanese card, even one Cardbit doesn’t have yet.</li>':'')+
+        (chase?'<li><b>Any Card.</b> Search finds every English and Japanese card. Cards Cardbit doesn’t have yet show grayed out with <b>No Listings</b>, and you can still Save them.</li>':'')+
         '<li><b>See Your List.</b> Tick <b>My Want List</b> in Filters to see only your saved cards.</li></ol></details></div>':'';
-      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1>'+how+/* SITE Dec 13 2026: All Cards search (cardbit-site-catalog.js fills it) */(chase?'<div class="cbac" data-cb-allcards></div>':'')+'<div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
+      return '<div class="cb-wrap cb-page cf-page" data-catalog="'+mode+'"><h1>'+title+'</h1>'+how+/* SITE Dec 13 2026: All Cards search (cardbit-site-catalog.js fills it) */''+'<div class="cf-toolbar"><label class="cf-search">'+icon('search',19)+
         '<input type="search" data-cf-query aria-label="Search cards" placeholder="Search cards, numbers, or sets" value="'+esc(state.q)+'"></label>'+
         cmd('toggle','Filters'+(count?' ('+count+')':''),' aria-controls="cf-sidebar" aria-expanded="'+expanded+'"','cf-toggle')+
         '<label class="cf-sort">Sort<select data-cf-sort>'+/* SITE */(chase?[['high','Cardbits: High to Low'],['low','Cardbits: Low to High'],['featured','Featured'],['az','Name A–Z']]:[['featured','Featured'],['az','Name A–Z'],['low','Price: Low to High'],['high','Price: High to Low']]).map(([k,v])=>'<option value="'+k+'"'+(state.sort===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
@@ -283,8 +291,10 @@
       const single=variants.some(v=>v.values.availability==='Available Single');
       const where=[editions.length===1?editions[0]:editions.length?'In '+editions.length+' Packs':'',single?'Single Available':''].filter(Boolean).join(' · ')||'Unavailable';
       const lang=language(c), details=[c.set,c.number,c.printing,lang!=='English'?lang:''].filter(Boolean).join(' · ');
-      if(ctx.productCard)return ctx.productCard(c,{route:'chase/'+enc(row.key),value:price==null?null:price,valueNote:'Offer Unavailable',eager:index<15,cls:'ct-chase-tile',
-        tail:'<span class="ct-chase-where">'+esc(where)+'</span>'+(row.wanted?'<b class="ct-saved">Saved</b>':'')});
+      /* SITE Dec 13 2026 (Trevor: "a Save button on each card to add it to the want list"): the button sits beside the card link, not inside it. */
+      const save='<button type="button" class="ct-save'+(row.wanted?' is-saved':'')+'" data-cb-do="chase-save" data-key="'+esc(row.key)+'" aria-pressed="'+!!row.wanted+'" aria-label="'+(row.wanted?'Saved to Want List: ':'Save to Want List: ')+esc(c.name||c.title||'')+'">'+(row.wanted?'Saved':'Save')+'</button>';
+      if(ctx.productCard)return '<div class="ct-cell">'+ctx.productCard(c,{route:'chase/'+enc(row.key),value:price==null?null:price,valueNote:'Offer Unavailable',eager:index<15,cls:'ct-chase-tile',
+        tail:'<span class="ct-chase-where">'+esc(where)+'</span>'})+save+'</div>';
       const value='<span class="cb-art-value">'+(price==null?'Offer Unavailable':esc(price.toLocaleString('en-US')+' Cardbits'))+'</span>';
       return link('chase/'+enc(row.key),ctx.frontScan(c,index<15)+value+'<h3>'+esc(c.name || c.title)+'</h3><small>'+esc(details)+'</small><span class="ct-chase-where">'+esc(where)+'</span>'+(row.wanted?'<b class="ct-saved">Saved</b>':''),'cb-card-tile ct-chase-tile');
     }
@@ -581,7 +591,7 @@
       try{
         if(get().account){const action=saved?'want-remove':'want-add';const result=await root.CardbitStore.action({action,id:key,requestId:ctx.requestId(action,key)});ctx.setState(result.state);ctx.requestId(action,key,true);}
         else{const list=new Set(wants());if(saved)list.delete(key);else list.add(key);localStorage.setItem(guestKey,JSON.stringify([...list]));}
-        el.textContent=saved?'Save to Want List':'Remove from Want List';el.setAttribute('aria-pressed',String(!saved));
+        if(el.classList.contains('ct-save')){el.textContent=saved?'Save':'Saved';el.classList.toggle('is-saved',!saved);}else el.textContent=saved?'Save to Want List':'Remove from Want List';el.setAttribute('aria-pressed',String(!saved));
         const status=ctx.root().querySelector('[data-want-status]');if(status)status.textContent=saved?'Printing Removed.':get().account?'Saved to Your Want List.':'Saved to the Want List on This Browser.';
       }catch(e){ctx.error(e?.name==='SecurityError'?Error('Browser Storage Is Unavailable. Your Want List Could Not Be Saved.'):e);}
       finally{el.disabled=false;ctx.setBusy(false);}

@@ -1,26 +1,21 @@
-/* Search All Cards on Chase (Dec 13 2026). */
+/* Chase: cards Cardbit doesn't have yet, inside the normal search (Dec 13 2026). */
 .cbac:empty{display:none}
-.cbac{margin:0 0 14px}
-:is(#cardbit-store,html) .cbac-open{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;padding:12px 14px;border:1px dashed #00e6e166;border-radius:14px;background:#0e2427;color:#cfeff0;text-align:left;cursor:pointer;font:600 14px 'Atkinson Hyperlegible Next',system-ui,sans-serif}
-.cbac-open b{color:#f6faf9;font:800 16px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
-.cbac-open span{color:#00e6e1}
-:is(#cardbit-store,html) .cbac-open:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}
-.cbac-box{padding:14px;border:1px solid #00e6e1;border-radius:16px;background:var(--cb-panel,#161e21);display:grid;gap:8px}
-.cbac-head{display:flex;align-items:center;justify-content:space-between}
-#cardbit-store .cbac-head h2{margin:0;font:800 20px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
-:is(#cardbit-store,html) .cbac-x{width:40px;height:40px;border-radius:50%;border:1px solid var(--cb-border,#2a3a3e);background:none;color:#f6faf9;font-size:22px;cursor:pointer}
-.cbac-muted{margin:0;color:var(--cb-muted,#b6c4c5);font-size:13.5px}
+.cbac{margin:18px 0 14px;padding-top:16px;border-top:1px solid var(--cb-border,#2a3a3e)}
+#cardbit-store .cbac-h{margin:0 0 4px;font:800 20px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbac-muted{margin:0 0 12px;color:var(--cb-muted,#b6c4c5);font-size:13.5px}
 .cbac-muted a,.cbac-err a{color:#00e6e1}
-.cbac-err{margin:0;color:#ffb3a8;font-size:14px}
-.cbac-ok{margin:0;color:#3ad29f;font-size:14px;font-weight:700}
-.cbac-search{display:flex;align-items:center;height:48px;padding:0 14px;border:1px solid var(--cb-border,#2a3a3e);border-radius:14px;background:#0b1214}
-.cbac-search:focus-within{border-color:#00e6e1;box-shadow:0 0 0 1px #00e6e1}
-:is(#cardbit-store,html) .cbac-search input{flex:1;min-width:0;height:100%;padding:0;border:0!important;box-shadow:none!important;background:none;color:#f6faf9;font:600 16px 'Atkinson Hyperlegible Next',system-ui,sans-serif;outline:none}
-.cbac-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:420px;overflow-y:auto}
-.cbac-row{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid var(--cb-border,#2a3a3e);border-radius:12px;background:#0b1214}
-.cbac-row img,.cbac-noimg{flex:none;width:46px;height:64px;border-radius:5px;object-fit:cover;background:#202b2e}
-.cbac-t{flex:1;min-width:0;display:grid}
-.cbac-t b{font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
-.cbac-t small{color:var(--cb-muted,#b6c4c5);font-size:12.5px;line-height:1.3}
-#cardbit-store .cbac-row :is(.cb-primary,.cb-secondary){flex:none;min-width:84px;min-height:40px;padding:0 14px}
-@media (min-width:900px){.cbac-list{grid-template-columns:1fr 1fr}}
+.cbac-err{margin:0 0 10px;color:#ffb3a8;font-size:14px}
+.cbac-ok{margin:0 0 10px;color:#3ad29f;font-size:14px;font-weight:700}
+.cbac-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,208px),1fr));gap:14px}
+.cbac-tile{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;border:1px dashed #3a4a4e;border-radius:14px;background:#0f1618}
+.cbac-pic{position:relative;display:flex;align-items:center;justify-content:center;height:190px;border-radius:10px;background:#0b1214;overflow:hidden}
+.cbac-pic img{max-width:100%;max-height:174px;object-fit:contain;filter:grayscale(1);opacity:.45}
+.cbac-noimg{width:60%;height:80%;border-radius:8px;background:#202b2e}
+.cbac-none{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:5px 12px;border-radius:999px;background:#0b1214e6;border:1px solid #5a6a6e;color:#dfe8e8;font:800 13px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;white-space:nowrap}
+.cbac-tile>b{color:#b6c4c5;font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;overflow-wrap:anywhere}
+.cbac-tile>small{color:#8a9a9c;font-size:12.5px;line-height:1.3;flex:1}
+@media(max-width:690px){
+ .cbac-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .cbac-pic{height:145px}
+ .cbac-pic img{max-height:129px}
+}

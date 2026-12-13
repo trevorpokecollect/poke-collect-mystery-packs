@@ -145,3 +145,12 @@
 #cardbit-store .cf-how ol{margin:0 0 12px;padding-left:20px;display:grid;gap:8px;color:var(--cb-muted);font-size:14px;line-height:1.45}
 #cardbit-store .cf-how ol b{color:var(--cb-text)}
 #cardbit-store .cf-how a{color:var(--cb-accent)}
+/* SITE Dec 13 2026: Save button under every Chase card (Trevor: "a Save button on each card"). */
+#cardbit-store .ct-cell{display:flex;flex-direction:column;gap:6px;min-width:0}
+#cardbit-store .ct-cell>:first-child{flex:1}
+#cardbit-store button.ct-save{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;padding:0 12px;border:1px solid #00e6e1;border-radius:12px;background:#00e6e1;color:#061416;font:800 15px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;cursor:pointer}
+#cardbit-store button.ct-save::before{content:'+';font-size:18px;line-height:1}
+#cardbit-store button.ct-save.is-saved{background:transparent;color:#00e6e1}
+#cardbit-store button.ct-save.is-saved::before{content:'\2713';font-size:14px}
+#cardbit-store button.ct-save:focus-visible{outline:2px solid #f6faf9;outline-offset:2px}
+#cardbit-store button.ct-save:disabled{opacity:.6;cursor:wait}

@@ -1,10 +1,11 @@
 /*
- * Cardbit site: Search All Cards on Chase (Trevor, Dec 13 2026: "Is there a way for people to add cards to their Chase
- * or want list that don't exist in pools or binders/vaults" … "Okay let's add that").
- * Fills the [data-cb-allcards] box the Chase page draws (cardbit-collector-tools.js). Searches every English and
- * Japanese card in the catalog (GET /api/catalog?q=) and saves a printing to the Want List (POST /api/catalog want-add).
- * Saved cards get the same alerts as other Want List cards: in a pack, in the Card Shop, or up for trade.
- * The storefront redraws the Chase page often, so this keeps its state here and refills the box after each redraw.
+ * Cardbit site: every card in the Chase search (Trevor, Dec 13 2026: "Instead of this being a separate search, let's
+ * just have it in the normal search and if a card isn't there yet it can be grayed out and say No Listings" and "a Save
+ * button on each card to add it to the want list").
+ * The Chase page (cardbit-collector-tools.js) draws [data-cb-allcards data-q data-have] under its own results whenever
+ * the search has 2+ characters. This fills it with catalog cards (GET /api/catalog?q=) that aren't already in the
+ * results, grayed out with "No Listings" and a Save button (POST /api/catalog want-add / want-remove). Saved cards get
+ * the same alerts as other Want List cards: in a pack, in the Card Shop, or up for trade.
  */
 (() => {
   'use strict';
@@ -12,8 +13,10 @@
   window.CardbitAllCards = true;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const lang = v => (/^ja|jp/i.test(String(v || '')) ? 'Japanese' : v || 'English');
-  const S = { open: false, q: '', results: null, busy: false, err: '', msg: '', wants: null, signedIn: null };
-  let seq = 0, timer = 0;
+  const norm = v => window.CardbitCollectorRules?.normalize ? window.CardbitCollectorRules.normalize(v) : String(v || '').toLowerCase().trim();
+  const cache = new Map(); // q -> { cards } | { err }
+  const S = { wants: null, signedIn: null, msg: '', err: '', pending: '' };
+  let timer = 0;
 
   async function api(path, body) {
     const r = await fetch(path, body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
@@ -22,77 +25,77 @@
     return d;
   }
   const savedKeys = () => new Set((S.wants || []).map(w => w.key));
-  function row(c, i) {
+  const shown = new Map(); // tile index -> card, for the box on screen
+
+  function tile(c, i) {
     const saved = savedKeys().has(c.key);
-    return '<li class="cbac-row">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" width="46" height="64" loading="lazy" decoding="async">' : '<span class="cbac-noimg" aria-hidden="true"></span>') +
-      '<span class="cbac-t"><b>' + esc(c.name) + '</b><small>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + '</small><small>' + esc(c.finish) + (lang(c.language) !== 'English' ? ' · ' + esc(lang(c.language)) : '') + (c.rarity ? ' · ' + esc(c.rarity) : '') + '</small></span>' +
-      '<button type="button" class="' + (saved ? 'cb-secondary is-saved' : 'cb-primary') + '" data-cbac-save="' + i + '" aria-pressed="' + saved + '">' + (saved ? 'Saved' : 'Save') + '</button></li>';
+    const meta = [c.set, c.number ? '#' + c.number : '', c.finish, lang(c.language) !== 'English' ? lang(c.language) : ''].filter(Boolean).join(' · ');
+    return '<li class="cbac-tile">' +
+      '<span class="cbac-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbac-noimg" aria-hidden="true"></span>') + '<span class="cbac-none">No Listings</span></span>' +
+      '<b>' + esc(c.name) + '</b><small>' + esc(meta) + '</small>' +
+      '<button type="button" class="ct-save' + (saved ? ' is-saved' : '') + '" data-cbac-save="' + i + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Saved to Want List: ' : 'Save to Want List: ') + esc(c.name) + '">' + (saved ? 'Saved' : 'Save') + '</button></li>';
   }
-  function html() {
-    if (!S.open) return '<button type="button" class="cbac-open" data-cbac="open" aria-expanded="false"><b>Can’t Find a Card?</b><span>Search All Cards: every English and Japanese set</span></button>';
-    const res = S.busy ? '<p class="cbac-muted" role="status">Searching…</p>'
-      : S.results == null ? '<p class="cbac-muted">Type a card name, set or number, like “Umbreon VMAX Evolving Skies” or “Pikachu 151 jp”.</p>'
-        : !S.results.length ? '<p class="cbac-muted" role="status">No cards found. Try fewer words.</p>'
-          : '<ul class="cbac-list">' + S.results.map(row).join('') + '</ul>';
-    const mine = (S.wants || []).length;
-    return '<div class="cbac-box"><div class="cbac-head"><h2>Search All Cards</h2><button type="button" class="cbac-x" data-cbac="close" aria-label="Close Search All Cards">×</button></div>' +
-      '<p class="cbac-muted">Save any card to your Want List, even one Cardbit doesn’t have yet. We alert you when it lands in a pack, the Card Shop or the Trade Market.</p>' +
-      '<label class="cbac-search"><span class="cb-sr">Search all cards</span><input type="search" data-cbac-q value="' + esc(S.q) + '" placeholder="Search All Cards" autocomplete="off" enterkeyhint="search"></label>' +
+  function html(box) {
+    const q = box.dataset.q || '';
+    const res = cache.get(q.toLowerCase());
+    if (!res) return '<p class="cbac-muted" role="status">Searching every card…</p>';
+    if (res.err) return '<p class="cbac-err" role="alert">' + esc(res.err) + '</p>';
+    const have = new Set(String(box.dataset.have || '').split('~').filter(Boolean));
+    const list = res.cards.filter(c => !have.has(norm(c.name) + '|' + String(c.number || '').split('/')[0].replace(/^0+/, '').toLowerCase()));
+    if (!list.length) return '';
+    shown.clear();
+    list.forEach((c, i) => shown.set(i, c));
+    return '<h2 class="cbac-h">Not on Cardbit Yet</h2><p class="cbac-muted">These have no listings right now. Tap <b>Save</b> and we’ll alert you when one lands in a pack, the Card Shop or the Trade Market.</p>' +
       (S.err ? '<p class="cbac-err" role="alert">' + esc(S.err) + (S.signedIn === false ? ' <a href="/account">Sign In</a>' : '') + '</p>' : '') +
-      (S.msg ? '<p class="cbac-ok" role="status">' + esc(S.msg) + '</p>' : '') + res +
-      (mine ? '<p class="cbac-muted">' + mine + ' Card' + (mine === 1 ? '' : 's') + ' on Your Want List · <a href="/trade?tab=wanted">Post What You’re Looking For</a></p>' : '') + '</div>';
+      (S.msg ? '<p class="cbac-ok" role="status">' + esc(S.msg) + '</p>' : '') +
+      '<ul class="cbac-grid">' + list.map(tile).join('') + '</ul>';
   }
   function fill(box) {
-    const a = document.activeElement, typing = a && box.contains(a) && a.matches('[data-cbac-q]');
-    const caret = typing ? a.selectionStart : 0;
-    box.innerHTML = html();
-    box.dataset.filled = '1';
-    if (typing) { const i = box.querySelector('[data-cbac-q]'); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(caret, caret); } catch (e) { /* */ } } }
+    box.innerHTML = html(box);
+    box.dataset.filled = box.dataset.q || '';
   }
   const redraw = () => document.querySelectorAll('[data-cb-allcards]').forEach(fill);
   async function loadWants() {
+    if (S.wants) return;
     try { S.wants = (await api('/api/catalog?wants=1')).wants; S.signedIn = true; } catch (e) { S.wants = []; S.signedIn = e.status === 401 ? false : S.signedIn; }
     redraw();
   }
   async function search(q) {
-    const n = ++seq;
-    if (q.trim().length < 2) { S.results = null; S.busy = false; return redraw(); }
-    S.busy = true; redraw();
-    try { const d = await api('/api/catalog?q=' + encodeURIComponent(q)); if (n === seq) { S.results = d.cards; S.err = ''; } }
-    catch (e) { if (n === seq) { S.results = []; S.err = e.message; } }
-    if (n === seq) { S.busy = false; redraw(); }
+    const k = q.toLowerCase();
+    if (cache.has(k) || S.pending === k) return;
+    S.pending = k;
+    try { cache.set(k, { cards: (await api('/api/catalog?q=' + encodeURIComponent(q))).cards || [] }); }
+    catch (e) { cache.set(k, { err: e.message }); setTimeout(() => cache.get(k)?.err && cache.delete(k), 15000); }
+    if (S.pending === k) S.pending = '';
+    redraw();
+  }
+  function wake() {
+    for (const b of document.querySelectorAll('[data-cb-allcards]')) {
+      if (b.dataset.filled === (b.dataset.q || '') && b.hasAttribute('data-filled')) continue;
+      fill(b);
+      const q = b.dataset.q || '';
+      if (q.length >= 2 && !cache.has(q.toLowerCase())) { clearTimeout(timer); timer = setTimeout(() => search(q), 350); }
+      loadWants();
+    }
   }
 
   document.addEventListener('click', async e => {
-    const t = e.target instanceof Element ? e.target : null;
-    if (!t || !t.closest('[data-cb-allcards]')) return;
-    const b = t.closest('[data-cbac]');
-    if (b && b.dataset.cbac === 'open') { S.open = true; redraw(); document.querySelector('[data-cbac-q]')?.focus(); if (S.wants == null) loadWants(); return; }
-    if (b && b.dataset.cbac === 'close') { S.open = false; redraw(); document.querySelector('[data-cbac="open"]')?.focus(); return; }
-    const sv = t.closest('[data-cbac-save]');
-    if (sv && S.results) {
-      const c = S.results[Number(sv.dataset.cbacSave)]; if (!c) return;
-      const saved = savedKeys().has(c.key);
-      sv.disabled = true; S.msg = ''; S.err = '';
-      try {
-        const d = saved ? await api('/api/catalog', { action: 'want-remove', key: c.key }) : await api('/api/catalog', { action: 'want-add', tcgplayerId: c.tcgplayerId, finish: c.finish });
-        S.wants = d.wants; S.signedIn = true;
-        S.msg = saved ? 'Removed from Your Want List.' : c.name + ' Saved to Your Want List.';
-        // The storefront's own Want List (Chase filter) picks this up on its next state refresh.
-        window.CardbitStoreContext?.refresh?.();
-      } catch (er) { S.err = er.status === 401 ? 'Sign In to save cards to your Want List.' : er.message; if (er.status === 401) S.signedIn = false; }
-      redraw();
-      document.querySelector('[data-cbac-save="' + sv.dataset.cbacSave + '"]')?.focus({ preventScroll: true });
-    }
+    const sv = e.target instanceof Element ? e.target.closest('[data-cbac-save]') : null;
+    if (!sv) return;
+    const c = shown.get(Number(sv.dataset.cbacSave));
+    if (!c) return;
+    const saved = savedKeys().has(c.key);
+    sv.disabled = true; S.msg = ''; S.err = '';
+    try {
+      const d = saved ? await api('/api/catalog', { action: 'want-remove', key: c.key }) : await api('/api/catalog', { action: 'want-add', tcgplayerId: c.tcgplayerId, finish: c.finish });
+      S.wants = d.wants; S.signedIn = true;
+      S.msg = saved ? 'Removed from Your Want List.' : c.name + ' Saved to Your Want List.';
+      window.CardbitStoreContext?.refresh?.();
+    } catch (er) { S.err = er.status === 401 ? 'Sign In to save cards Cardbit doesn’t have yet.' : er.message; if (er.status === 401) S.signedIn = false; }
+    const i = sv.dataset.cbacSave;
+    redraw();
+    document.querySelector('[data-cbac-save="' + i + '"]')?.focus({ preventScroll: true });
   });
-  document.addEventListener('input', e => {
-    const i = e.target instanceof Element && e.target.closest('[data-cbac-q]');
-    if (!i) return;
-    S.q = i.value.slice(0, 80); S.msg = '';
-    clearTimeout(timer); timer = setTimeout(() => search(S.q), 300);
-  });
-  // Fill the box whenever the Chase page (re)draws it.
-  const mo = new MutationObserver(() => { for (const b of document.querySelectorAll('[data-cb-allcards]:not([data-filled])')) fill(b); });
-  mo.observe(document.documentElement, { childList: true, subtree: true });
-  redraw();
+  new MutationObserver(wake).observe(document.documentElement, { childList: true, subtree: true });
+  wake();
 })();
