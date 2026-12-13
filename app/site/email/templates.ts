@@ -707,10 +707,12 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       // steps and buttons are pictures; card tiles look like the site's cards (picture on a dark chip, white name).
       const heading = n === 1 ? "A Card You Want Is Up For Trade" : "Cards You Want Are Up For Trade";
       const shown = d.cards.slice(0, 6);
+      // No <a> around the tile table: HTML parsers (Klaviyo, Gmail) empty an <a> that wraps a table, so the picture
+      // and the name get their own links.
       const tile = (c: (typeof shown)[number]) =>
-        `<td width="50%" valign="top" style="padding:0 5px 10px"><a href="${esc(href)}" style="text-decoration:none"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="background:${BRAND.chip};border:1.5px solid #1f5354;border-radius:16px;padding:14px 12px 14px">${
-          c.image ? `<img src="${esc(c.image)}" width="170" alt="${esc(c.title)}" style="width:100%;max-width:170px;border-radius:9px;margin:0 auto 12px">` : ""
-        }<div style="font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:#ffffff">${esc(c.title)}</div><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:18px;color:${FOOT}">Up for trade by ${esc(c.by)}</div></td></tr></table></a></td>`;
+        `<td width="50%" valign="top" style="padding:0 5px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="background:${BRAND.chip};border:1.5px solid #1f5354;border-radius:16px;padding:14px 12px 14px">${
+          c.image ? `<a href="${esc(href)}"><img src="${esc(c.image)}" width="170" alt="${esc(c.title)}" style="width:100%;max-width:170px;border-radius:9px;margin:0 auto 12px"></a>` : ""
+        }<a href="${esc(href)}" style="text-decoration:none;font-family:${H};font-weight:800;font-size:16px;line-height:21px;color:#ffffff">${esc(c.title)}</a><div style="margin-top:4px;font-family:${B};font-size:13px;line-height:18px;color:${FOOT}">Up for trade by ${esc(c.by)}</div></td></tr></table></td>`;
       const rowsHtml: string[] = [];
       for (let i = 0; i < shown.length; i += 2) {
         const pair = shown.slice(i, i + 2);
