@@ -37,10 +37,13 @@
     { id: 'packs', href: '/packs', label: 'Packs' },
     { id: 'pokedex', href: '/pokedex', label: 'Pokédex' },
     { id: 'rewards', href: '/rewards', label: 'Rewards', orb: true },
-    { id: 'shop', href: '/shop', label: 'Card Shop' },
+    { id: 'cards', href: '/shop', label: 'Cards', cards: true },
     { id: 'account', href: '/account', label: 'Account', account: true },
   ];
-  const ALIASES = { 'card-shop': 'shop', singles: 'shop', vault: 'account', binder: 'account' };
+  // Cards (Trevor, Dec 13 2026: "I cannot even find the chase section anywhere on mobile... change the Card Shop button
+  // to Cards for quick access to vault, shop, and trade"): the tab opens a menu like the Rewards orb: My Vault, Card
+  // Shop, Chase, Trade. Every card page lights it.
+  const ALIASES = { 'card-shop': 'cards', singles: 'cards', shop: 'cards', vault: 'cards', binder: 'cards', chase: 'cards', card: 'cards', friends: 'cards', trade: 'cards', 'ship-together': 'cards' };
   // Pack Pass sits in the header on phones (it was a tab before Dec 3 2026).
   const PASS = { href: '/pass', label: 'Pack Pass' };
 
@@ -59,7 +62,7 @@
       '<a class="cb-tab cb-tab-' + t.id + '" href="' + t.href + '" data-tab="' + t.id + '" aria-label="' + t.label + '">' +
       (t.account ? '<span class="cb-tab-ic">' + ME + '<b class="cb-tab-n" hidden></b></span>'
         : t.orb ? '<span class="cb-orb">' + ORB_GIFT + '<b class="cb-orb-n" hidden></b></span>'
-        : icon(t.id)) +
+        : icon(t.cards ? 'shop' : t.id)) +
       '<span class="cb-tab-label">' + t.label + '</span></a>').join('');
     // Account: the header's account menu (signed in) opens above the bar; signed out it goes to sign-in like before.
     bar.querySelector('.cb-tab-account').addEventListener('click', e => {
@@ -71,6 +74,12 @@
     orb.setAttribute('aria-haspopup', 'menu');
     orb.setAttribute('aria-controls', 'cb-rewards-menu');
     orb.addEventListener('click', e => { e.preventDefault(); toggleMenu('rewards'); });
+    const cards = bar.querySelector('.cb-tab-cards');
+    cards.setAttribute('aria-haspopup', 'menu');
+    cards.setAttribute('aria-controls', 'cb-cards-menu');
+    cards.setAttribute('aria-expanded', 'false');
+    cards.setAttribute('aria-label', 'Cards Menu');
+    cards.addEventListener('click', e => { e.preventDefault(); toggleMenu('cards'); });
     document.body.append(bar);
     syncAccount(); syncPlayer();
     return bar;
@@ -230,7 +239,32 @@
   }
   window.addEventListener('cardbit:daily-entered', () => { gwNeeds = false; markGiveaway(); });
 
+  // Desktop header (Trevor, Dec 13 2026, same features on desktop): "Card Shop" becomes "Cards", a drop-down with the
+  // same four rows as the phone tab. Ctrl/Cmd-click (or no script) still goes to the Card Shop.
+  const headCardLinks = () => [...document.querySelectorAll('#cardbit-store .cb-nav a.cb-navlink')].filter(a => a.querySelector('.cb-nav-shop'));
+  const headCards = () => headCardLinks().find(a => a.offsetParent) || null;
+  function syncHeadCards() {
+    const on = current() === 'cards', open = !!(menus.cards && !menus.cards.hidden && menus.cards.classList.contains('is-desk'));
+    for (const a of headCardLinks()) {
+      a.classList.add('cb-nav-cards');
+      if (a.getAttribute('aria-haspopup') !== 'menu') { a.setAttribute('aria-haspopup', 'menu'); a.setAttribute('aria-controls', 'cb-cards-menu'); }
+      const ex = String(open);
+      if (a.getAttribute('aria-expanded') !== ex) a.setAttribute('aria-expanded', ex);
+      const t = [...a.children].find(c => c.tagName === 'SPAN' && !c.classList.contains('cb-nav-icon'));
+      if (t && t.textContent !== 'Cards') t.textContent = 'Cards';
+      if (on && a.getAttribute('aria-current') !== 'page') a.setAttribute('aria-current', 'page');
+      else if (!on && a.hasAttribute('aria-current')) a.removeAttribute('aria-current');
+    }
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('#cardbit-store .cb-nav a.cb-nav-cards');
+    if (!a || PHONE.matches || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    toggleMenu('cards', a);
+  }, true);
+
   function markCurrent() {
+    syncHeadCards();
     if (!bar) return;
     const cur = current();
     for (const a of bar.querySelectorAll('.cb-tab')) {
@@ -283,6 +317,12 @@
   const I_GIFT_N = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4.6" y="11.2" width="14.8" height="9.3" rx="1.6" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><rect x="3.3" y="7.8" width="17.4" height="3.6" rx="1.2" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M12 7.8v12.7" stroke="#00E6E1"/><path d="M12 7.6c-1-2.7-4.7-3.7-5-1.5-.2 1.7 2.7 1.7 5 1.5zM12 7.6c1-2.7 4.7-3.7 5-1.5.2 1.7-2.7 1.7-5 1.5z" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/></svg>' };
   const I_MEDAL = { svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8.6 14.4l-2 6.4 2.7-.9 1.6 2 1.1-4.6M15.4 14.4l2 6.4-2.7-.9-1.6 2-1.1-4.6" fill="#00E6E1" fill-opacity=".16" stroke="#00E6E1" stroke-width="1.5"/><circle cx="12" cy="9.4" r="6.5" fill="#FFB65C" fill-opacity=".16" stroke="#FFB65C"/><path d="M9.3 10.6L12 7.9l2.7 2.7" stroke="#FFB65C" stroke-width="2"/></svg>' };
   const I_BOT = { bot: true };
+  // Cards menu icons (Dec 13 2026): same neon line style as the Rewards menu, in Latch cyan.
+  const NEON = d => ({ svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="#00E6E1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">' + d + '</svg>' });
+  const I_VAULT = NEON('<rect x="3.4" y="4.2" width="17.2" height="15" rx="2.2" fill="#00E6E1" fill-opacity=".16"/><circle cx="12" cy="11.7" r="3.3"/><path d="M12 8.4v1.3M12 13.7V15M8.7 11.7h1.3M14 11.7h1.3M6.6 19.2v1.4M17.4 19.2v1.4" stroke-width="1.5"/>');
+  const I_SHOP = NEON('<rect x="8.2" y="3.4" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".1" stroke-width="1.5" opacity=".7"/><rect x="4.8" y="5.8" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".16"/><path d="M10.3 10.6l1.1 2.2 2.4.35-1.75 1.7.42 2.4-2.17-1.14-2.17 1.14.42-2.4-1.75-1.7 2.4-.35z" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-width=".9"/>');
+  const I_CHASE = NEON('<circle cx="12" cy="12" r="8" fill="#00E6E1" fill-opacity=".16"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.2" fill="#fff" stroke="#fff"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4" stroke-width="1.6"/>');
+  const I_TRADE = NEON('<rect x="2.8" y="5" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><rect x="13.8" y="8.8" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><path d="M11.4 6.4h4.8l-1.7-1.7M12.6 17.6H7.8l1.7 1.7" stroke="#fff" stroke-width="1.6"/>');
   // My BitBots row (Trevor, Dec 12 2026: "an actual bitbot", then "get rid of the circle around the bitbot and make it
   // bigger"): the player's equipped BitBot (header Rewards badge picture), else Latch, drawn inline from its idle SVG
   // with the round backdrop, grid and floor shadow taken out and the view cropped to the bot. An idle pick keeps its
@@ -330,7 +370,7 @@
     m.className = 'cb-pop-menu cb-' + name + '-menu';
     m.id = 'cb-' + name + '-menu';
     m.setAttribute('role', 'menu');
-    m.setAttribute('aria-label', name === 'rewards' ? 'Rewards' : 'Chat, Friends and Help');
+    m.setAttribute('aria-label', name === 'rewards' ? 'Rewards' : name === 'cards' ? 'Cards' : 'Chat, Friends and Help');
     m.hidden = true;
     m.addEventListener('click', e => {
       const it = e.target.closest('[data-item]');
@@ -396,6 +436,17 @@
         (chatBtn() ? SVG_ROW('chat', I_CHAT, 'Live Chat', '', chat ? pill(chat > 99 ? '99+' : chat) : '') : '') +
         (document.querySelector('.cbb-me') || chatBtn() ? SVG_ROW('friends', I_FRIENDS, 'Friends &amp; Trades', '', friendsN ? pill(friendsN) : '', '/friends') : '') +
         (helpBtn() ? SVG_ROW('help', I_HELP, 'Ask Latch (Help)', '') : '');
+    } else if (name === 'cards') {
+      const signedIn = !!document.querySelector('.cbb-me');
+      m.innerHTML =
+        SVG_ROW('vault', I_VAULT, 'My Vault', signedIn ? 'Your Cards, Sell Back & Ship' : 'Sign In to See Your Cards', '', '/vault') +
+        SVG_ROW('shop', I_SHOP, 'Card Shop', 'Buy Singles With Cardbits', '', '/shop') +
+        SVG_ROW('chase', I_CHASE, 'Chase', 'Top Cards & Your Want List', '', '/chase') +
+        SVG_ROW('trade', I_TRADE, 'Trade Market', 'Every Card Up for Trade', '', '/trade');
+      const cur = location.pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
+      const here = { shop: 'shop', 'card-shop': 'shop', singles: 'shop', vault: 'vault', binder: 'vault', chase: 'chase', friends: 'trade', trade: 'trade' }[cur];
+      const it = here && m.querySelector('[data-item="' + here + '"]');
+      if (it) it.setAttribute('aria-current', 'page');
     } else {
       // Daily Rewards opens its panel when it's on the page (signed in), else the Rewards page; the giveaway opens its
       // dialog, or the home page's when this page doesn't have it.
@@ -409,21 +460,25 @@
     }
   }
   const rewardsBtn = () => (PHONE.matches ? bar && bar.querySelector('.cb-tab-rewards') : headBadge());
+  const cardsBtn = () => (PHONE.matches ? bar && bar.querySelector('.cb-tab-cards') : headCards());
+  const menuBtn = name => (name === 'social' ? social : name === 'cards' ? cardsBtn() : rewardsBtn());
   function toggleMenu(name, anchor) {
     const m = menuEl(name);
     if (!m.hidden) return closeMenus(true);
     closeMenus();
     fillMenu(name);
-    // Desktop: drop down under the header badge, right edges lined up.
-    const desk = name === 'rewards' && !PHONE.matches && !!anchor;
+    // Desktop: drop down under the header badge, right edges lined up (Cards: under its header link, left edges lined up).
+    const desk = name !== 'social' && !PHONE.matches && !!anchor;
     m.classList.toggle('is-desk', desk);
+    m.style.top = ''; m.style.right = ''; m.style.left = '';
     if (desk) {
       const r = anchor.getBoundingClientRect();
       m.style.top = Math.round(r.bottom + scrollY + 8) + 'px';
-      m.style.right = Math.max(12, Math.round(document.documentElement.clientWidth - r.right)) + 'px';
-    } else { m.style.top = ''; m.style.right = ''; }
+      if (name === 'cards') m.style.left = Math.max(12, Math.round(r.left + scrollX)) + 'px';
+      else m.style.right = Math.max(12, Math.round(document.documentElement.clientWidth - r.right)) + 'px';
+    }
     m.hidden = false;
-    const btn = name === 'social' ? social : rewardsBtn();
+    const btn = menuBtn(name);
     btn && btn.setAttribute('aria-expanded', 'true');
     m.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
   }
@@ -431,7 +486,7 @@
     for (const [name, m] of Object.entries(menus)) {
       if (!m || m.hidden) continue;
       m.hidden = true;
-      const btn = name === 'social' ? social : rewardsBtn();
+      const btn = menuBtn(name);
       if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focusBack) btn.focus({ preventScroll: true }); }
     }
   }
@@ -439,7 +494,7 @@
   document.addEventListener('pointerdown', e => {
     const t = e.target;
     if (Object.values(menus).some(m => m && !m.hidden && m.contains(t))) return;
-    if ((social && social.contains(t)) || (bar && bar.querySelector('.cb-tab-rewards')?.contains(t)) || (t.closest && t.closest('#cardbit-store .cbr-nav'))) return;
+    if ((social && social.contains(t)) || (bar && bar.querySelector('.cb-tab-rewards, .cb-tab-cards') && [...bar.querySelectorAll('.cb-tab-rewards, .cb-tab-cards')].some(b => b.contains(t))) || (t.closest && t.closest('#cardbit-store :is(.cbr-nav, .cb-nav-cards)'))) return;
     closeMenus();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(true); });
@@ -510,7 +565,7 @@
     if (on || DESK.matches) { mountSocial(); syncSocial(); watchWidgets(); }
     else { closeMenus(); }
     // The desktop Rewards drop-down is placed once when it opens; a resize (or switching to the phone layout) closes it.
-    if (menus.rewards && !menus.rewards.hidden && menus.rewards.classList.contains('is-desk') && (PHONE.matches || lastW !== innerWidth)) closeMenus();
+    if (Object.values(menus).some(m => m && !m.hidden && m.classList.contains('is-desk')) && (PHONE.matches || lastW !== innerWidth)) closeMenus();
     lastW = innerWidth;
   }
   let lastW = innerWidth;

@@ -2,6 +2,7 @@
 //   GET                 -> { binders, vault, settings, limits }   (my binders, every one, plus my vault cards)
 //   GET ?matches=1      -> { matches, paid, wants, hasTradeBinder, counts }
 //   GET ?search=q | ?key=<Want List key> -> { query, results:[collector + cards + tradeWith], paid }  (Dec 13 2026)
+//   GET ?market=1       -> Trade Market (Dec 13 2026): { signedIn, paid, collectors, cards } — signed out too (public profiles)
 //   GET ?lite=1&ids=a,b -> { binders:[{id,title,theme,forTrade,public,count,cover}], inBinder, profile, limits }
 //                          (the Add to Binder sheet on My Vault and pack results; POST with lite:true answers the same)
 //   POST {action:"create", title, theme, forTrade, public}
@@ -15,7 +16,7 @@ import { json, sameOriginJson } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { bindersOn } from "../site/engage/social/flags";
 import { SocialError } from "../site/engage/social/friends.server";
-import { binderAction, binderSummary, myBinders, searchTradeBinders, tradeMatches } from "../site/engage/social/binders.server";
+import { binderAction, binderSummary, myBinders, searchTradeBinders, tradeMarket, tradeMatches } from "../site/engage/social/binders.server";
 
 const fail = (e: unknown) => {
   if (e instanceof SocialError) return json({ error: e.message, code: e.code }, e.status);
@@ -33,6 +34,12 @@ async function who(request: Request) {
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!bindersOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
+  if (new URL(request.url).searchParams.get("market")) {
+    // Browsing the Trade Market needs no account; a signed-in viewer's own cards are left out and Want List cards marked.
+    const v = await currentCustomer(db, request);
+    const ok = v && !v.closedAt && !v.frozenAt ? v.id : null;
+    return json(await tradeMarket(db, ok));
+  }
   const { c, res } = await who(request);
   if (!c) return res;
   try {

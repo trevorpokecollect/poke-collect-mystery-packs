@@ -11,6 +11,10 @@
     [
       "      onInspect:c=>navigate('binder/'+enc(c.copyId||c.id)),...extra});",
       "      onInspect:c=>{/* SITE */ window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},...extra});"
+    ],
+    [
+      "+nav('shop','Card Shop')+nav('help','How It Works')+",
+      "+nav('shop',/* SITE */site()?'Cards':'Card Shop')+nav('help','How It Works')+"
     ]
   ],
   "cardbit-collector-pages.js": [

@@ -6,7 +6,7 @@ import { SITE_SHOP } from "../../rewards/rewards.server";
 import { setUsername } from "./usernames.server";
 import { answerRequest, block, sendRequest } from "./friends.server";
 import { acceptTrade, proposeTrade, tradeBuilder } from "./trades.server";
-import { binderAction, binderMissionStats, binderSummary, myBinders, profileBinders, searchTradeBinders, tradeMatches } from "./binders.server";
+import { binderAction, binderMissionStats, binderSummary, myBinders, profileBinders, searchTradeBinders, tradeMarket, tradeMatches } from "./binders.server";
 import { missionsView } from "../missions.server";
 import { collectorProfile, ensureSlug } from "../profiles.server";
 import { wantKeyParts } from "../wants.server";
@@ -271,5 +271,48 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     const off2 = await proposeTrade(db, b, { friendId: "p:" + aSlug, give: [bGive], get: [back] });
     await block(db, a, { username: "BrockBinder" });
     await expect(acceptTrade(db, a, off2.id, { env })).rejects.toMatchObject({ code: "closed" }); // blocking cancels open offers
+  });
+
+  it("Trade Market lists only public Open To Trades cards, marks Want List cards, and shows signed-out viewers public profiles only (Dec 13 2026)", async () => {
+    const pay = (id: string) => db.siteTopup.create({ data: { customerId: id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TX", billingZip: "75001", status: "CREDITED" } });
+    await db.siteCustomer.updateMany({ where: { id: { in: [a.id, b.id, c.id] } }, data: { profilePublic: true } });
+    const zard = await card(b.id, "Charizard ex", "199");
+    const kept = await card(b.id, "Charizard Base", "4");
+    const hidden = await card(b.id, "Mew", "151");
+    const cMew = await card(c.id, "Mewtwo", "150");
+    const t = await create(b.id, { title: "Trade Pile", forTrade: true, public: true });
+    await binderAction(db, b.id, { action: "add", id: t.created, copyIds: [zard] });
+    const s = await create(b.id, { title: "Keepers", forTrade: false, public: true });
+    await binderAction(db, b.id, { action: "add", id: s.created, copyIds: [kept] });
+    const p = await create(b.id, { title: "Off Profile", forTrade: true, public: false });
+    await binderAction(db, b.id, { action: "add", id: p.created, copyIds: [hidden] });
+    const tc = await create(c.id, { title: "C Trades", forTrade: true, public: true });
+    await binderAction(db, c.id, { action: "add", id: tc.created, copyIds: [cMew] });
+    await want(a.id, "Charizard ex", "199");
+    // Signed in, unpaid: both collectors' trade cards, Want List marked, no ids (can't trade yet), own cards left out.
+    let m = await tradeMarket(db, a.id);
+    expect(m.cards.map((x) => x.name).sort()).toEqual(["Charizard ex", "Mewtwo"]);
+    const z = m.cards.find((x) => x.name === "Charizard ex")!;
+    expect(z.wanted).toBe(true);
+    expect(z.id).toBeUndefined();
+    expect(JSON.stringify(m)).not.toMatch(/sellBack|retail|bits/i);
+    expect(m.collectors[z.by].name).toBe("BrockBinder");
+    expect(m.collectors[z.by].wanted).toBe(1);
+    expect(m.paid).toBe(false);
+    // C's own view leaves C's cards out.
+    expect((await tradeMarket(db, c.id)).cards.map((x) => x.name)).toEqual(["Charizard ex"]);
+    // Both paid: ids and the open-trade handle appear.
+    await pay(a.id); await pay(b.id);
+    m = await tradeMarket(db, a.id);
+    const z2 = m.cards.find((x) => x.name === "Charizard ex")!;
+    expect(z2.id).toBe(zard);
+    expect(m.collectors[z2.by].tradeWith).toBe("p:" + (await ensureSlug(db, b.id)));
+    // A private profile: gone for signed-out visitors and non-friends.
+    await db.siteCustomer.update({ where: { id: b.id }, data: { profilePublic: false } });
+    expect((await tradeMarket(db, null)).cards.map((x) => x.name)).toEqual(["Mewtwo"]);
+    expect((await tradeMarket(db, a.id)).cards.map((x) => x.name)).toEqual(["Mewtwo"]);
+    // A card that leaves the vault drops out.
+    await db.siteCopy.update({ where: { id: cMew }, data: { status: "FOR_SALE", ownerId: null } });
+    expect((await tradeMarket(db, null)).cards).toEqual([]);
   });
 });

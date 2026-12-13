@@ -6,7 +6,7 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, missionsTag, bitbotsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, marketTag, missionsTag, bitbotsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import { bitbotList, bitbotsMain } from "./engage/bitbots-page.server";
@@ -77,10 +77,11 @@ const navLink = (to: string, label: string, current: string) =>
   `<a class="cb-navlink" href="/${to}"${current === to ? ' aria-current="page"' : ""}><span class="cb-nav-icon cb-nav-${to}" aria-hidden="true"></span><span>${label}</span></a>`;
 const userIcon = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c1-5 5-7 9-7s8 2 9 7m-5-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg>';
 // Chase left the header for My Account (Trevor, Dec 3 2026); Pokédex takes its place beside Packs.
+// "Card Shop" became "Cards" (Dec 13 2026): appnav.js turns it into a drop-down (My Vault, Card Shop, Chase, Trade Market).
 export function siteHeader(current = ""): string {
   return `<a href="#cbp-main" class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">` +
     `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${fastUrl("brand-lockup.webp")}"></span></a>` +
-    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Card Shop", current)}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
+    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Cards", current)}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
     `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits?cb_buy=" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${fastUrl("bits-card-emblem.webp")}"><span data-wallet-balance>0</span></span></a>` +
     `<a class="cb-sparks-link" href="/sparks" aria-label="Sparks" hidden><img alt="" width="20" height="20" src="${assetUrl("cardbit-sparks.svg")}"><span data-sparks-balance>0</span></a>` +
     `<a class="cb-binder-link" aria-label="My Account" href="/account">${userIcon}<span>My Account</span></a></nav></div></header>`;
@@ -144,6 +145,16 @@ export function pokedexPage(): string {
     `<main id="cbp-main" class="cb-wrap cbdx" data-pokedex tabindex="-1"><h1>My Pokédex</h1><p class="cbdx-empty" role="status">Loading Your Pokédex…</p></main>` +
     `${siteFooter()}</div>${walletScript}${missionsTag()}`;
   return page("My Pokédex", "Your Cardbit Pokédex: every Pokémon species you've collected, plus themed collections.", body, STYLES, "/pokedex");
+}
+
+/** Trade Market (cardbit.com/trade, Trevor Dec 13 2026): every card collectors put in a public Open To Trades binder,
+ *  plus those collectors, with search and filters. Cards for cards only; never values. Drawn by cardbit-site-market.js
+ *  from GET /api/binders?market=1. */
+export function marketPage(): string {
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
+    `<main id="cbp-main" class="cb-wrap cbmk" data-market tabindex="-1"><p class="cb-kicker">Cards for Cards</p><h1>Trade Market</h1><p class="cbmk-status" role="status">Loading Cards Up for Trade…</p></main>` +
+    `${siteFooter()}</div>${walletScript}<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}${marketTag()}`;
+  return page("Trade Market", "Browse every Pokémon card collectors have put up for trade on Cardbit. Search, filter and trade cards for cards.", body, STYLES, "/trade");
 }
 
 /** Friends & Trades (cardbit.com/friends, Dec 1 2026): drawn by cardbit-site-friends.js from /api/social and /api/trades. */

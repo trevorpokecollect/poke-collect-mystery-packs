@@ -524,3 +524,76 @@ export async function searchTradeBinders(db: Db, me: string, input: { q?: unknow
   results.sort((a, b) => Number(!!b.tradeWith) - Number(!!a.tradeWith) || b.count - a.count || a.name.localeCompare(b.name));
   return { query: q, results: results.slice(0, 30), paid: mePaid };
 }
+
+// ---------- Trade Market (Trevor, Dec 13 2026) ----------
+// "The trade marketplace should show all cards that have been selected to trade as well as collector profiles. It needs
+// to have a great search feature and filters to find the cards you want." Every card in a public Open To Trades binder
+// on a profile the viewer may see (signed out: public profiles only), plus one row per collector. Cards for cards only:
+// nothing here is ever priced, bought or sold. Search, filters and sort run in the browser on this list.
+const MARKET_CAP = 3000;
+export async function tradeMarket(db: Db, viewerId: string | null) {
+  const rows = await db.siteBinderCard.findMany({
+    where: { binder: { forTrade: true, public: true, ...(viewerId ? { customerId: { not: viewerId } } : {}) } },
+    select: { copyId: true, createdAt: true, binder: { select: { customerId: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 20000,
+  });
+  const ownerOf = new Map(rows.map((r) => [r.copyId, r.binder.customerId]));
+  const addedAt = new Map(rows.map((r) => [r.copyId, r.createdAt]));
+  const copies = rows.length
+    ? ((await db.siteCopy.findMany({ where: { id: { in: rows.map((r) => r.copyId) }, status: "VAULTED", demo: false }, select: COPY_SELECT })) as CopyRow[])
+    : [];
+  const live = copies.filter((c) => c.ownerId && ownerOf.get(c.id) === c.ownerId);
+  const vis = await visibleOwners(db, viewerId, [...new Set(live.map((c) => c.ownerId!))]);
+  const shown = [...vis.keys()];
+  const [who, mePaid, pub, wants, mine] = await Promise.all([
+    people(db, shown),
+    viewerId ? paidCollector(db, viewerId) : Promise.resolve(false),
+    shown.length ? db.siteCustomer.findMany({ where: { id: { in: shown }, profilePublic: true }, select: { id: true } }).then((l) => new Set(l.map((c) => c.id))) : Promise.resolve(new Set<string>()),
+    viewerId ? db.siteWant.findMany({ where: { customerId: viewerId }, select: { cardKey: true } }) : Promise.resolve([] as { cardKey: string }[]),
+    viewerId ? openTradeCardIds(db, viewerId).then((s) => s.size) : Promise.resolve(0),
+  ]);
+  const me = viewerId ? await db.siteCustomer.findUnique({ where: { id: viewerId }, select: { username: true } }) : null;
+  const paid = new Map(await Promise.all(shown.map(async (o) => [o, mePaid && pub.has(o) ? await paidCollector(db, o) : false] as const)));
+  const collectors: Array<Record<string, unknown>> = [];
+  const keyOf = new Map<string, number>();
+  for (const o of shown) {
+    const v = vis.get(o)!;
+    const p = who.get(o)!;
+    if (!v.slug) v.slug = (await ensureSlug(db, o)).toString();
+    const friends = v.friend === "friends";
+    const tradeWith = friends && v.friendId ? v.friendId : paid.get(o) ? "p:" + v.slug : null;
+    keyOf.set(o, collectors.length);
+    collectors.push({
+      name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, ring: p.ring, level: p.level, online: friends && p.online, noScarf: p.noScarf,
+      profile: "/collector/" + v.slug,
+      friend: v.friend,
+      canAdd: !!viewerId && v.friend === "none" && v.takesRequests && !!me?.username,
+      tradeWith,
+      count: 0,
+      wanted: 0,
+    });
+  }
+  const isWanted = (c: CopyRow) => wants.length > 0 && wants.some((w) => wantMatches(w.cardKey, c));
+  const cards = [];
+  for (const c of live) {
+    const k = keyOf.get(c.ownerId!);
+    if (k == null) continue;
+    const col = collectors[k];
+    const w = isWanted(c);
+    col.count = (col.count as number) + 1;
+    if (w) col.wanted = (col.wanted as number) + 1;
+    if (cards.length >= MARKET_CAP) continue;
+    cards.push({ ...tile(c, !!col.tradeWith, w), finish: c.finish, by: k, added: (addedAt.get(c.id) ?? new Date(0)).toISOString() });
+  }
+  cards.sort((a, b) => b.added.localeCompare(a.added));
+  return {
+    signedIn: !!viewerId,
+    username: !!me?.username,
+    paid: mePaid,
+    wants: wants.length,
+    myOpenCards: mine,
+    collectors,
+    cards,
+  };
+}

@@ -74,6 +74,8 @@ import siteBitbotsSource from "../../public/site/js/cardbit-site-bitbots.js?raw"
 import siteBitbotsCssSource from "../../public/site/css/cardbit-site-bitbots.css?raw";
 import siteBellCssSource from "../../public/site/css/cardbit-site-bell.css?raw";
 import siteFriendsSource from "../../public/site/js/cardbit-site-friends.js?raw";
+import siteMarketSource from "../../public/site/js/cardbit-site-market.js?raw";
+import siteMarketCssSource from "../../public/site/css/cardbit-site-market.css?raw";
 import siteFriendsCssSource from "../../public/site/css/cardbit-site-friends.css?raw";
 import siteReviewSource from "../../public/site/js/cardbit-site-review.js?raw";
 import siteReviewCssSource from "../../public/site/css/cardbit-site-review.css?raw";
@@ -210,6 +212,11 @@ export const openingPlayerTags = () =>
 /** BitBots collection page (cardbit.com/bitbots, Dec 12 2026). */
 export const bitbotsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-bitbots.css?v=${SITE_BITBOTS_V}"><script src="/site/js/cardbit-site-bitbots.js?v=${SITE_BITBOTS_V}" defer></script>`;
+/** Trade Market (cardbit.com/trade, Dec 13 2026): every card open to trades, plus collectors. */
+const SITE_MARKET_V = version(siteMarketSource + siteMarketCssSource);
+export const marketTag = () =>
+  `<script>window.CardbitRewardIcons=${rewardIcons()}</script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-market.css?v=${SITE_MARKET_V}"><script src="/site/js/cardbit-site-market.js?v=${SITE_MARKET_V}" defer></script>`;
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
 export const missionsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-missions.css?v=${SITE_MISSIONS_V}"><script src="/site/js/cardbit-site-missions.js?v=${SITE_MISSIONS_V}" defer></script>`;

@@ -164,6 +164,12 @@
     const exportRow = openingId ? '' : '<div class="sv-export-row"><span><strong>Track Your Vault in Collectr</strong><small>Get Your Cards as a File Collectr Can Import</small></span>' +
       '<button type="button" class="' + (exportOpen ? 'cb-secondary' : 'cb-primary') + ' sv-btn sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
       (exportOpen ? 'Hide' : 'Export to Collectr') + '</button></div>' + (exportOpen ? exportPanel() : '');
+    // Binders & Trading (Trevor, Dec 13 2026: "in the vault there's really no easy way to set up binders or know how to
+    // trade cards"): one row at the top of My Vault saying how, with My Binders and the Trade Market a tap away.
+    const tradeRow = openingId || !window.CardbitBinders ? '' : '<div class="sv-trade-row"><span class="sv-trade-ic" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#00E6E1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="5" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><rect x="13.8" y="8.8" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><path d="M11.4 6.4h4.8l-1.7-1.7M12.6 17.6H7.8l1.7 1.7" stroke="#fff" stroke-width="1.6"/></svg></span>' +
+      '<span class="sv-trade-t"><strong>Show Off or Trade Your Cards</strong><small>Tap <b>+ Binder</b> on a Card. Turn On <b>Open To Trades</b> and Collectors Can Offer You Cards for It.</small></span>' +
+      '<span class="sv-trade-btns"><a class="cb-secondary sv-btn" href="/friends?tab=binders">My Binders</a><a class="cb-primary sv-btn" href="/trade">Trade Market</a></span></div>';
     const head = '<p class="ct-count" role="status">' + a.plural(list.length, 'copy') + (pages > 1 ? ' · Page ' + pageNo + ' of ' + pages : '') + '</p>';
     const sellBar = seller && sellableAll.length ? '<div class="sv-sellbar">' +
       '<label class="sv-pageall"><input type="checkbox" data-sv-pageall' + (pageAllPicked ? ' checked' : '') + '> Select This Page</label>' +
@@ -199,7 +205,7 @@
         '<button type="button" class="cb-secondary" data-sv="clear-all">Clear Filters & Search</button>';
     }
     setTimeout(() => askBinders(shown.filter(c => c.status === 'held').map(c => String(c.id))), 0);
-    return dex + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) + exportRow;
+    return dex + tradeRow + filterBar(all) + status + head + promoNote + sellBar + passNote + '<div class="cb-card-grid cc-vault-grid sv-grid">' + shownTiles.map(tile).join('') + '</div>' + pager(pages) + exportRow;
   }
 
   // Export for Collectr (Trevor, Dec 12 2026): Collectr has no way for another site to add cards, so My Vault offers a
