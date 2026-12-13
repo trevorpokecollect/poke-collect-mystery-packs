@@ -216,3 +216,25 @@ html.cbmk-lock{overflow:hidden}
 .cbmk-val.is-sheet{margin:2px 0 6px}
 .cbmk-val.is-sheet img{width:18px;height:18px}
 .cbmk-val.is-sheet b{font-size:18px}
+/* Card pop-up cleanup (Trevor Dec 13 2026: "This looks bad, please clean this up"). Picture + details on top,
+   then a full-width owner row and one full-width action, with the secondary link underneath. */
+.cbmk-sheet{row-gap:14px}
+.cbmk-sheet-t{gap:6px;padding-right:40px}
+.cbmk-sheet-t h2{font-size:21px;line-height:1.15;overflow-wrap:anywhere}
+.cbmk-sheet-t>p{line-height:1.35}
+.cbmk-sheet-who{gap:12px;padding:12px 14px}
+.cbmk-who-t{flex:1;display:flex;flex-direction:column;min-width:0}
+.cbmk-who-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbmk-who-t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbmk-who-go{flex:none;display:flex;align-items:center;gap:4px;white-space:nowrap;color:var(--mk-cyan);font:800 14px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbmk-who-go i{font-style:normal;font-size:20px;line-height:1}
+.cbmk-sheet-acts{grid-template-columns:1fr!important;gap:6px}
+.cbmk-sheet-acts>*{grid-column:1/-1!important}
+.cbmk-sheet-acts :is(.cb-primary,.cb-secondary){width:100%;box-sizing:border-box;min-height:52px;white-space:nowrap}
+@media (max-width:420px){.cbmk-who-go{font-size:0;gap:0}.cbmk-who-go i{font-size:24px}}
+@media (min-width:700px){
+  .cbmk-sheet{width:620px;grid-template-columns:230px 1fr;column-gap:22px;padding:24px}
+  .cbmk-sheet-t{align-self:center}
+  .cbmk-sheet-t h2{font-size:24px}
+}
+.cbmk-sheet-who>span.cbmk-who-go{flex-direction:row;min-width:auto}

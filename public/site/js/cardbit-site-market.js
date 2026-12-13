@@ -253,8 +253,7 @@
     if (!D.username) return '<a class="cb-secondary" href="/friends">Pick a Username to Trade</a>';
     const give = p.cards.flatMap(c => c.have).slice(0, 10);
     if (p.tradeWith) return '<a class="' + (give.length ? 'cb-primary' : 'cb-secondary') + '" href="/friends?tab=trades&amp;with=' + encodeURIComponent(p.tradeWith) + (give.length ? '&amp;give=' + encodeURIComponent(give.join(',')) : '') + '">' + (give.length ? 'Offer Your Card' + (p.youHave > 1 ? 's' : '') : 'Offer a Trade') + '</a>';
-    const slug = String(p.author.profile || '').split('/').pop();
-    if (p.author.canAdd) return '<button type="button" class="cb-secondary" data-mk-add="' + esc(slug) + '">Add Friend to Trade</button>' + (!D.paid ? '<small class="cbmk-muted">Or make your first Cardbits purchase to trade with anyone.</small>' : '');
+    if (!D.paid) return '<a class="cb-secondary" href="/cardbits?cb_buy=">Buy Cardbits to Trade</a><small class="cbmk-muted">Trading unlocks after your first Cardbits purchase.</small>';
     if (p.author.friend === 'outgoing') return '<small class="cbmk-muted">Friend request sent.</small>';
     return '<a class="cb-secondary" href="' + esc(p.author.profile) + '">See Profile</a>';
   }
@@ -287,15 +286,13 @@
     opener && opener.isConnected && opener.focus({ preventScroll: true });
   }
   function action(c, p) {
-    const slug = String(p.profile || '').split('/').pop();
     if (!D.signedIn) return '<a class="cb-primary" href="/account">Sign In to Trade</a>';
     if (!D.username) return '<a class="cb-primary" href="/friends">Pick a Username to Trade</a>';
     if (p.tradeWith && c.id) return '<a class="cb-primary" href="/friends?tab=trades&amp;with=' + encodeURIComponent(p.tradeWith) + '&amp;get=' + encodeURIComponent(c.id) + '">Trade for This Card</a>';
-    if (!D.paid) return (p.canAdd ? '<button type="button" class="cb-primary" data-mk-add="' + esc(slug) + '">Add Friend to Trade</button>' : '') +
-      '<p class="cbmk-sheet-note">Trade with any collector after your first Cardbits purchase' + (p.canAdd ? ', or add them as a friend' : '') + '.</p><a class="cb-secondary" href="/cardbits?cb_buy=">Buy Cardbits</a>';
-    if (p.friend === 'outgoing') return '<p class="cbmk-sheet-note">Friend request sent. You can trade once they accept.</p>';
-    if (p.canAdd) return '<button type="button" class="cb-primary" data-mk-add="' + esc(slug) + '">Add Friend to Trade</button><p class="cbmk-sheet-note">' + esc(p.name) + ' hasn’t made a Cardbits purchase yet, so trades with them are for friends.</p>';
-    return '<p class="cbmk-sheet-note">' + esc(p.name) + ' isn’t taking trades from everyone yet. Check their profile.</p>';
+    /* Dec 13 2026: every trade (friends too) needs a Cardbits purchase on both sides. */
+    if (!D.paid) return '<a class="cb-primary" href="/cardbits?cb_buy=">Buy Cardbits to Start Trading</a><p class="cbmk-sheet-note">Trading unlocks after your first Cardbits purchase.</p>';
+    if (p.friend === 'outgoing') return '<p class="cbmk-sheet-note">Friend request sent.</p>';
+    return '<p class="cbmk-sheet-note">' + esc(p.name) + ' can trade after their first Cardbits purchase.</p>';
   }
   function openSheet(i, from) {
     const c = D.cards[i], p = D.collectors[c.by] || {};
@@ -308,9 +305,11 @@
       '<div class="cbmk-sheet-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="' + esc(c.name) + '">' : '<span class="cbmk-noimg"></span>') + '</div>' +
       '<div class="cbmk-sheet-t"><h2 id="cbmk-sh">' + esc(c.name) + '</h2>' + val(c.sellBack, 'is-sheet') +
       '<p>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + '</p><p class="cbmk-tags"><span>' + esc(c.condition) + '</span><span>' + esc(lang(c.language)) + '</span>' + (c.finish && !/^normal$/i.test(c.finish) ? '<span>' + esc(c.finish) + '</span>' : '') + (c.wanted ? '<span class="is-want">On Your Want List</span>' : '') + '</p>' +
-      '<a class="cbmk-sheet-who" href="' + esc(p.profile) + '">' + face(p, 36) + '<span><b>' + esc(p.name) + '</b><small>Level ' + fmt(p.level) + ' · ' + fmt(p.count) + ' Up for Trade · See Profile</small></span></a>' +
+      '</div>' +
+      /* Dec 13 2026 cleanup (Trevor: "This looks bad"): owner row and actions span the whole sheet under the picture. */
+      '<a class="cbmk-sheet-who" href="' + esc(p.profile) + '">' + face(p, 40) + '<span class="cbmk-who-t"><b>' + esc(p.name) + '</b><small>Level ' + fmt(p.level) + ' · ' + fmt(p.count) + (p.count === 1 ? ' Card' : ' Cards') + ' Up for Trade</small></span><span class="cbmk-who-go">See Profile<i aria-hidden="true">›</i></span></a>' +
       '<div class="cbmk-sheet-acts">' + action(c, p) + '<button type="button" class="cb-textlink" data-mk-by="' + c.by + '">More Cards From ' + esc(p.name) + '</button></div>' +
-      '<p class="cbmk-sheet-msg" role="status" aria-live="polite"></p></div></div>';
+      '<p class="cbmk-sheet-msg" role="status" aria-live="polite"></p></div>';
     document.body.append(back);
     document.documentElement.classList.add('cbmk-lock');
     sheet = back;

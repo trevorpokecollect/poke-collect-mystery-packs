@@ -580,7 +580,9 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
     viewerId ? openTradeCardIds(db, viewerId).then((s) => s.size) : Promise.resolve(0),
   ]);
   const me = viewerId ? await db.siteCustomer.findUnique({ where: { id: viewerId }, select: { username: true } }) : null;
-  const paid = new Map(await Promise.all(shown.map(async (o) => [o, mePaid && pub.has(o) ? await paidCollector(db, o) : false] as const)));
+  const friendRule = process.env.SITE_FRIEND_TRADE_PAID !== "off"; // Dec 13 2026: friend trades need both paid too
+  const theyPaid = new Map(await Promise.all(shown.map(async (o) => [o, mePaid ? await paidCollector(db, o) : false] as const)));
+  const paid = new Map(shown.map((o) => [o, !!theyPaid.get(o) && pub.has(o)] as const));
   const collectors: Array<Record<string, unknown>> = [];
   const keyOf = new Map<string, number>();
   for (const o of shown) {
@@ -588,7 +590,7 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
     const p = who.get(o)!;
     if (!v.slug) v.slug = (await ensureSlug(db, o)).toString();
     const friends = v.friend === "friends";
-    const tradeWith = friends && v.friendId ? v.friendId : paid.get(o) ? "p:" + v.slug : null;
+    const tradeWith = friends && v.friendId && (!friendRule || theyPaid.get(o)) ? v.friendId : paid.get(o) ? "p:" + v.slug : null;
     keyOf.set(o, collectors.length);
     collectors.push({
       name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, ring: p.ring, level: p.level, online: friends && p.online, noScarf: p.noScarf,
