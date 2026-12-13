@@ -50,8 +50,8 @@ export const DEFAULT_EVENT: SpotlightEvent = {
 /** Double Mythic night (Trevor, Dec 13 2026: "can we run double mythics in the booster mystery box and keep the same EV
  *  for the sale?" / "maybe fossil & Gym"): a Gym Heroes booster joins the box next to its Fossil Mythic for the Pack Sale
  *  window. Fossil stays; one Roaring Skies, one Celestial Storm (one of each stays in), a Fates Collide, two Evolving
- *  Skies, a Guardians Rising and three Crown Zenith wait out the 12 hours so the box's average value stays where it was
- *  (pool avg ~691 Cardbits a pack, live /api/store/state Dec 13 4:25 PM CT). */
+ *  Skies, a Guardians Rising and three Crown Zenith wait out the 12 hours so Gym Heroes adds no value (pool avg ~691 Cardbits
+ *  a pack, live /api/store/state Dec 13 4:25 PM CT); 51 more mid-value packs then lower the average ~2.5% for the sale. */
 export const BOX_DOUBLE_MYTHIC: SpotlightEvent = {
   id: "box-double-mythic-2026-12-13",
   packId: "booster-box",
@@ -66,6 +66,21 @@ export const BOX_DOUBLE_MYTHIC: SpotlightEvent = {
     "cmxl9l4cy018pp63rabyg79af", "cmxl9l4dd018rp63rpsukflk5", // Evolving Skies 4,895 x2
     "cmxl9kisu6i8mtc3q5lxe6zab", // Guardians Rising 3,995
     "cmxl9lv0c018rlc3rzz2raihv", "cmxl9lv0w018tlc3ro70oyze4", "cmxl9lv1d018vlc3rpmhhiboh", // Crown Zenith 2,995 x3
+    // Pack Sale EV trim (Trevor 4:30 PM CT: "Lower about 2.5%"): 51 more packs worth 1,000-2,999 (at most half of any
+    // product), so the box's average pack is ~2.5% below today while the box is 5% off.
+    "cmxfn4v9y007emt3sxcuvrkps", "cmxfn55rj002kqy3sczg9jvdx", "cmxfn47l6002nro3rzbuzx9o9", "cmxfmsb88000uro3qxl41ux8b",
+    "cmxhvh8qj007wpl3qzymp71np", "cmxfn2nk5007jo43si0bew9uk", "cmxfn1v9z7nkao83s41abfnzz", "cmxi15ihiuiutph3rn50az34x",
+    "cmxfn25sk002wqy3qeoxcif5o", "cmxgf5c7s0005p63rvcgow58m", "cmxgjju7b0009o13rkdc6hkzu", "cmxgjkm9e000qsy3rk3irjps1",
+    "cmxl9m48b016dp63s6mpy9i25", "cmxmem3af001ppa3rbkdvhdhu", "cmxmen063001rmh3ssapsdsk0", "cmxl9luxl018flc3r483349gs",
+    "cmxi1fbvp008fld3swff5jhhw", "cmxl9ktdh0e5klc3qb39uwhs0", "cmxgjk94b0009sy3qvr5ss61z", "cmxl9jfz701rzoa3qn55hnpef",
+    "cmxfn4va9007gmt3svv7rw8g8", "cmxfn55rx002mqy3sy6xnvaij", "cmxfn47lv002rro3rtr4gloyh", "cmxfmsb8h000wro3q0codx05r",
+    "cmxhvh8qw007ypl3q18haehql", "cmxfn2nkn007lo43sqnb9q6gm", "cmxfn1vae7nkco83sibfleplj", "cmxi15ihuuiuvph3rl081q6q0",
+    "cmxfn25sv002yqy3q91e8iszu", "cmxgf5c810007p63r60rxnmtq", "cmxgjju7m000bo13rvfsuwf7l", "cmxgjkm9o000ssy3rva40r7uk",
+    "cmxl9m48r016fp63sbt1jv23h", "cmxmem3at001rpa3rvku80rvb", "cmxmen06e001tmh3sc8ael913", "cmxl9luxx018hlc3r9lrba4h0",
+    "cmxi1fbw6008jld3svb79xqm7", "cmxl9kte40e5mlc3qtiutznfm", "cmxfn4vaj007imt3s3er3zdus", "cmxfn55sd002oqy3s5qv3buh0",
+    "cmxfn47m6002tro3r8p3kmb47", "cmxfmsb8s000yro3qwoekhd9v", "cmxhvh8r90080pl3qz7ig8b8x", "cmxfn2nl0007no43sc6gqh4u0",
+    "cmxfn1vav7nkeo83s7mj8c3rd", "cmxi15iiouiuzph3rnvyotzfh", "cmxfn25tk0032qy3qgyhldm9t", "cmxgf5c8p000dp63r3vnv35ts",
+    "cmxgjju85000do13rded66pz2", "cmxgjkmac000ysy3rpzooefv4", "cmxl9m494016hp63snvecdn86",
   ],
   startsAt: "2026-12-14T00:00:00.000Z",
   endsAt: "2026-12-14T12:00:00.000Z",
