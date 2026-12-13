@@ -31,7 +31,7 @@ import { registerCopies } from "../dex.server";
 import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
 import { openTradeCardIds, paidCollector } from "./binders.server";
-import { priceKey } from "../../core/stock.server";
+import { sellBackOffers } from "./sellback-ref.server";
 import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 
@@ -43,7 +43,8 @@ export const OFFERS_PER_DAY = 30;
 export const OFFER_HOURS = 72;
 export const tradeHoldHours = (env: NodeJS.ProcessEnv = process.env) => {
   const n = Number(env.SITE_TRADE_HOLD_HOURS);
-  return Number.isFinite(n) && n >= 0 ? n : 72;
+  // Trevor Dec 13 2026: "get rid of the trade holds now that only paying accounts can trade". 0 = no hold.
+  return env.SITE_TRADE_HOLD_HOURS != null && env.SITE_TRADE_HOLD_HOURS !== "" && Number.isFinite(n) && n >= 0 ? n : 0;
 };
 const HOUR = 3_600_000;
 
@@ -86,6 +87,11 @@ async function friendship(db: Db | Tx, me: string, friendId: unknown) {
   if (!row || (row.aId !== me && row.bId !== me) || row.status !== "accepted") throw new SocialError("not_friends", "You can only trade with friends.", 403);
   const other = otherOf(row, me);
   if (await blockedBetween(db, me, other)) throw new SocialError("not_friends", "You can only trade with friends.", 403);
+  // Friend trades need a paid account on both sides too, now that there's no trade hold (Dec 13 2026). SITE_FRIEND_TRADE_PAID=off undoes it.
+  if (process.env.SITE_FRIEND_TRADE_PAID !== "off") {
+    if (!(await paidCollector(db, me))) throw new SocialError("paid_only", "Trading unlocks after your first top-up.", 403);
+    if (!(await paidCollector(db, other))) throw new SocialError("not_paid", "Your friend can trade after their first top-up.", 403);
+  }
   return { row, other };
 }
 
@@ -124,24 +130,6 @@ async function vaultedAt(db: Db | Tx, copies: Pick<SiteCopy, "id" | "updatedAt">
 
 type Card = { id: string; name: string; set: string; number: string; condition: string; finish: string; language: string; image: string | null; tier: string | null; kind: string; tradable: boolean; holdUntil: string | null; note: string | null; sellBack: number | null };
 
-/**
- * Cardbit's current standard Sell Back offer (Cardbits) per copy, as a value reference on trade sheets (Trevor, Dec 1
- * 2026: "include the buyback prices on the trade sheets so people have reference of value when trading"). Same base
- * offer the vault uses, without any Pack Pass bonus so both sides see the same number. null = no current offer (or
- * an offer above the selling price, which the vault refuses too). Never retail or market values.
- */
-async function sellBackOffers(db: Db | Tx, copies: { id: string; printingKey: string; condition: string; retailBits: number | null }[]) {
-  const keys = [...new Set(copies.map((c) => priceKey(c.printingKey, c.condition)))];
-  const prices = new Map((keys.length ? await db.sitePrice.findMany({ where: { printingKey: { in: keys } }, select: { printingKey: true, retailBits: true, buybackBits: true } }) : []).map((r) => [r.printingKey, r]));
-  const out = new Map<string, number | null>();
-  for (const c of copies) {
-    const p = prices.get(priceKey(c.printingKey, c.condition));
-    const base = p?.buybackBits ?? null;
-    const retail = c.retailBits ?? p?.retailBits ?? null;
-    out.set(c.id, base && base > 0 && !(retail != null && base > retail) ? base : null);
-  }
-  return out;
-}
 
 /** A person's cards as trade tiles: name, set, condition, picture, pulled tier and current Sell Back offer. */
 async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.ProcessEnv, onlyIds?: string[]): Promise<Card[]> {
@@ -169,7 +157,7 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
         finish: c.finish,
         language: c.language,
         image: c.image,
-        tier: c.pulledTier,
+        tier: null as string | null, // no tiers in trade (Trevor, Dec 13 2026)
         kind: c.kind,
         tradable: !held,
         holdUntil: held ? until.toISOString() : null,
@@ -385,7 +373,7 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   const tile = (id: string, owner: string, pending: boolean) => {
     const c = copies.find((x) => x.id === id);
     if (!c) return { id, name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false, sellBack: null };
-    return { id, name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: c.pulledTier, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
+    return { id, name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: null as string | null, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
   };
   const list = rows.map((t) => {
     const mineSent = t.fromId === v.id;

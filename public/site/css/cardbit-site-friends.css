@@ -394,3 +394,7 @@
 #cardbit-store .cbfr-gift:hover,#cardbit-store .cbfr-gift:focus-visible{border-color:var(--cb-accent,#00e6e1);background:#00e6e126}
 .cbfr-subrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px}.cbfr .cbfr-subrow .cbfr-sub{margin:0}
 .cbfr-giftlink{display:inline-flex;align-items:center;gap:6px;color:var(--cb-accent,#00e6e1);font-weight:700;text-decoration:none}.cbfr-giftlink:hover{text-decoration:underline}
+/* Trade bar (Dec 13 2026): "You Give 2 Cards [B] 450" kept together; the Cardbits total sits in its own pill. */
+.cbfr-sum{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cbfr-sum .cbfr-bits{margin-left:3px;padding:2px 8px;border-radius:999px;background:#ffffff12}
+@media(max-width:560px){.cbfr-bar-t>span>i{display:none}.cbfr-bar-t>span{flex-direction:column;align-items:flex-start;gap:4px}}

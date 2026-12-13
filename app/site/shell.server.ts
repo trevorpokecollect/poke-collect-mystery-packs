@@ -228,7 +228,7 @@ export const bitbotsTag = () =>
 const SITE_MARKET_V = version(siteMarketSource + siteMarketCssSource);
 export const marketTag = () =>
   `<script>window.CardbitRewardIcons=${rewardIcons()}</script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-market.css?v=${SITE_MARKET_V}"><script src="/site/js/cardbit-site-market.js?v=${SITE_MARKET_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-market.css?v=${SITE_MARKET_V}"><script src="/site/js/cardbit-site-market.js?v=${SITE_MARKET_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" defer></script>`;
 /** Missions on /rewards (F1) and the Pokédex page (F3). */
 export const missionsTag = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-missions.css?v=${SITE_MISSIONS_V}"><script src="/site/js/cardbit-site-missions.js?v=${SITE_MISSIONS_V}" defer></script>`;

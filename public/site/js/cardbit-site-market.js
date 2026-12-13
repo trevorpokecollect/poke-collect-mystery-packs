@@ -4,7 +4,7 @@
  * great search feature and filters to find the cards you want.")
  *
  * Data: GET /api/binders?market=1 (binders.server.ts tradeMarket): every card in a public Open To Trades binder on a
- * profile this viewer may see, and those collectors. Cards for cards only: no values, no prices, nothing bought or
+ * profile this viewer may see, and those collectors. Cards for cards only: only the Sell Back offer as a guide (Dec 13 2026), nothing bought or
  * sold here. Trading itself stays in the trade builder on Friends & Trades (/friends?tab=trades&with=…&get=…), which
  * the server checks (friends, or both collectors paid; trade hold; atomic swap).
  * Search, filters and sort run here on the list. The search and tab sit in the address so a search can be shared.
@@ -20,6 +20,9 @@
   window.CardbitMarket = true;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const fmt = n => Number(n || 0).toLocaleString('en-US');
+  /* Trevor Dec 13 2026: show the same Sell Back value the trade window shows, as a guide. */
+  const BITS_ICON = document.currentScript?.dataset.bits || '';
+  const val = (n, cls) => n == null ? '' : '<span class="cbmk-val' + (cls ? ' ' + cls : '') + '" title="Cardbit Sell Back offer">' + (BITS_ICON ? '<img src="' + BITS_ICON.replace(/"/g, '&quot;') + '" alt="" width="14" height="14">' : '') + '<b>' + Number(n).toLocaleString('en-US') + '</b><small>Sell Back</small></span>';
   const TIER = { Mythic: '#FF2BD6', Legendary: '#FFB65C', Epic: '#c77dff', Rare: '#4f8bff', Uncommon: '#3ad29f', Common: '#9aa7b3' };
   const TIERS = ['Mythic', 'Legendary', 'Epic', 'Rare', 'Uncommon', 'Common'];
   const PASS = { plus: 1, pro: 1, ultimate: 1 };
@@ -110,7 +113,6 @@
     const list = (group, m, sel, order) => [...m.keys()].concat([...sel].filter(v => !m.has(v))).sort(order || ((a, b) => a.localeCompare(b))).map(v => chip(group, v, m.get(v) || 0, sel.has(v))).join('');
     const nf = filterCount();
     const panel = '<div class="cbmk-panel" id="cbmk-panel"' + (S.filtersOpen ? '' : ' hidden') + '>' +
-      '<fieldset><legend>Tier</legend><div class="cbmk-chips">' + list('tier', tiers, S.tiers, (a, b) => TIERS.indexOf(a) - TIERS.indexOf(b)) + '</div></fieldset>' +
       '<fieldset><legend>Language</legend><div class="cbmk-chips">' + list('lang', langs, S.langs) + '</div></fieldset>' +
       '<fieldset><legend>Condition</legend><div class="cbmk-chips">' + list('cond', conds, S.conds) + '</div></fieldset>' +
       '<label class="cbmk-set"><span>Set</span><select data-mk-set><option value="">All Sets</option>' + [...sets.keys()].concat(S.set && !sets.has(S.set) ? [S.set] : []).sort().map(v => '<option value="' + esc(v) + '"' + (S.set === v ? ' selected' : '') + '>' + esc(v) + ' (' + fmt(sets.get(v) || 0) + ')</option>').join('') + '</select></label>' +
@@ -124,19 +126,19 @@
       (D.signedIn ? '<button type="button" class="cbmk-chip is-want" data-mk="wanted" aria-pressed="' + S.wanted + '">My Want List' + (D.wants ? '' : ' <small>Empty</small>') + '</button>' : '') +
       (D.signedIn ? '<button type="button" class="cbmk-chip" data-mk="tradable" aria-pressed="' + S.tradable + '">Can Trade Now</button>' : '') +
       '<label class="cbmk-sort"><span class="cbmk-sr">Sort</span><select data-mk-sort aria-label="Sort">' +
-      [['new', 'Newest'], ['tier', 'Tier: High to Low'], ['name', 'Name A–Z'], ['set', 'Set & Number']].map(([k, l]) => '<option value="' + k + '"' + (S.sort === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+      [['new', 'Newest'], ['name', 'Name A–Z'], ['set', 'Set & Number']].map(([k, l]) => '<option value="' + k + '"' + (S.sort === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
       '</div>' + panel +
       (by ? '<p class="cbmk-by">' + face(by, 24) + '<span>Cards From <b>' + esc(by.name) + '</b></span><button type="button" class="cb-textlink" data-mk="all-collectors">Show Everyone</button></p>' : '') +
       '</div>';
   }
   function tile(c) {
     const p = D.collectors[c.by] || {};
-    const col = TIER[c.tier] || '#2a3b40';
+    const col = '#2a3b40'; /* Trevor Dec 13 2026: no tiers in trade */
     return '<li class="cbmk-card" style="--t:' + col + '"><button type="button" data-mk-card="' + D.cards.indexOf(c) + '" aria-label="' + esc(c.name + ', ' + c.set + (c.number ? ' #' + c.number : '') + ', ' + c.condition + ', from ' + p.name + (c.wanted ? ', on your Want List' : '')) + '">' +
       '<span class="cbmk-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbmk-noimg" aria-hidden="true"></span>') +
       (c.wanted ? '<span class="cbmk-want">On Your Want List</span>' : '') + '</span>' +
-      '<span class="cbmk-t">' + (c.tier ? '<i>' + esc(c.tier) + '</i>' : '') + '<b>' + esc(c.name) + '</b><small>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + '</small>' +
-      '<em>' + esc(c.condition) + (lang(c.language) !== 'English' ? ' · ' + esc(lang(c.language)) : '') + '</em>' +
+      '<span class="cbmk-t"><b>' + esc(c.name) + '</b><small>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + '</small>' +
+      '<em>' + esc(c.condition) + (lang(c.language) !== 'English' ? ' · ' + esc(lang(c.language)) : '') + '</em>' + val(c.sellBack) +
       '<span class="cbmk-owner">' + face(p, 20) + '<span>' + esc(p.name) + '</span></span></span></button></li>';
   }
   function cardsView() {
@@ -161,7 +163,7 @@
     return '<p class="cbmk-count" role="status">' + fmt(rows.length) + ' Collector' + (rows.length === 1 ? '' : 's') + ' Trading</p><ul class="cbmk-people">' + rows.map(({ p, i, cards }) =>
       '<li class="cbmk-person"><a class="cbmk-who" href="' + esc(p.profile) + '">' + face(p, 46) + '<span><b>' + esc(p.name) + '</b><small>Level ' + fmt(p.level) + ' · ' + fmt(p.count) + ' Card' + (p.count === 1 ? '' : 's') + ' Up for Trade' + (p.friend === 'friends' ? ' · Friend' : '') + '</small>' +
       (p.wanted ? '<em>' + fmt(p.wanted) + ' on Your Want List</em>' : '') + '</span></a>' +
-      '<div class="cbmk-strip" aria-hidden="true">' + cards.slice(0, 5).map(c => '<span style="--t:' + (TIER[c.tier] || '#2a3b40') + '">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '') + '</span>').join('') + '</div>' +
+      '<div class="cbmk-strip" aria-hidden="true">' + cards.slice(0, 5).map(c => '<span style="--t:#2a3b40">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '') + '</span>').join('') + '</div>' +
       '<div class="cbmk-pbtns"><button type="button" class="cb-primary" data-mk-by="' + i + '">See Their Cards</button><a class="cb-secondary" href="' + esc(p.profile) + '">Profile & Binders</a></div></li>').join('') + '</ul>';
   }
   function draw() {
@@ -301,10 +303,10 @@
     opener = from;
     const back = document.createElement('div');
     back.className = 'cbmk-back';
-    back.innerHTML = '<div class="cbmk-sheet" role="dialog" aria-modal="true" aria-labelledby="cbmk-sh" style="--t:' + (TIER[c.tier] || '#2a3b40') + '">' +
+    back.innerHTML = '<div class="cbmk-sheet" role="dialog" aria-modal="true" aria-labelledby="cbmk-sh" style="--t:#2a3b40">' +
       '<button type="button" class="cbmk-x" data-mk="close" aria-label="Close">×</button>' +
       '<div class="cbmk-sheet-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="' + esc(c.name) + '">' : '<span class="cbmk-noimg"></span>') + '</div>' +
-      '<div class="cbmk-sheet-t">' + (c.tier ? '<i>' + esc(c.tier) + '</i>' : '') + '<h2 id="cbmk-sh">' + esc(c.name) + '</h2>' +
+      '<div class="cbmk-sheet-t"><h2 id="cbmk-sh">' + esc(c.name) + '</h2>' + val(c.sellBack, 'is-sheet') +
       '<p>' + esc(c.set) + (c.number ? ' · #' + esc(c.number) : '') + '</p><p class="cbmk-tags"><span>' + esc(c.condition) + '</span><span>' + esc(lang(c.language)) + '</span>' + (c.finish && !/^normal$/i.test(c.finish) ? '<span>' + esc(c.finish) + '</span>' : '') + (c.wanted ? '<span class="is-want">On Your Want List</span>' : '') + '</p>' +
       '<a class="cbmk-sheet-who" href="' + esc(p.profile) + '">' + face(p, 36) + '<span><b>' + esc(p.name) + '</b><small>Level ' + fmt(p.level) + ' · ' + fmt(p.count) + ' Up for Trade · See Profile</small></span></a>' +
       '<div class="cbmk-sheet-acts">' + action(c, p) + '<button type="button" class="cb-textlink" data-mk-by="' + c.by + '">More Cards From ' + esc(p.name) + '</button></div>' +

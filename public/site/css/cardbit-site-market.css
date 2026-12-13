@@ -208,3 +208,11 @@ html.cbmk-lock{overflow:hidden}
 /* Three tabs fit one line on phones (Cards / Looking For / Collectors). */
 :is(#cardbit-store,html) .cbmk-tabs button{white-space:nowrap;min-width:0}
 @media (max-width:480px){:is(#cardbit-store,html) .cbmk-tabs button{padding:11px 4px;font-size:15px;gap:4px}}
+/* Sell Back value on Trade Market cards (Trevor, Dec 13 2026), same number as the trade window. */
+.cbmk-val{display:flex;align-items:center;gap:4px;margin-top:3px;white-space:nowrap}
+.cbmk-val img{width:14px;height:14px;flex:none;object-fit:contain}
+.cbmk-val b{font:800 14px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;color:#FAF8F3}
+.cbmk-val small{color:var(--mk-muted,#9fb3b8);font-size:11px;font-weight:700}
+.cbmk-val.is-sheet{margin:2px 0 6px}
+.cbmk-val.is-sheet img{width:18px;height:18px}
+.cbmk-val.is-sheet b{font-size:18px}

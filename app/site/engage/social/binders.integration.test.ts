@@ -63,7 +63,7 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
   };
 
   beforeAll(() => {
-    Object.assign(process.env, { CARDBIT_SITE: "on", SITE_CHAT: "on" });
+    Object.assign(process.env, { CARDBIT_SITE: "on", SITE_CHAT: "on", SITE_FRIEND_TRADE_PAID: "off" });
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
   });
   beforeEach(async () => {
@@ -295,7 +295,9 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     const z = m.cards.find((x) => x.name === "Charizard ex")!;
     expect(z.wanted).toBe(true);
     expect(z.id).toBeUndefined();
-    expect(JSON.stringify(m)).not.toMatch(/sellBack|retail|bits/i);
+    // Dec 13 2026: Sell Back offer shown as a guide (same as the trade window); never retail or tiers.
+    expect(JSON.stringify(m)).not.toMatch(/retail/i);
+    expect(m.cards.every((x) => x.tier == null && "sellBack" in x)).toBe(true);
     expect(m.collectors[z.by].name).toBe("BrockBinder");
     expect(m.collectors[z.by].wanted).toBe(1);
     expect(m.paid).toBe(false);

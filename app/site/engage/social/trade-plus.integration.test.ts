@@ -74,7 +74,7 @@ describe.skipIf(!url)("trade alerts, Looking For posts, counters + trade chat, A
   };
 
   beforeAll(() => {
-    Object.assign(process.env, { CARDBIT_SITE: "on", SITE_CHAT: "on" });
+    Object.assign(process.env, { CARDBIT_SITE: "on", SITE_CHAT: "on", SITE_FRIEND_TRADE_PAID: "off" });
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
   });
   beforeEach(async () => {

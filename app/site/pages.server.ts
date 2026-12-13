@@ -148,7 +148,7 @@ export function pokedexPage(): string {
 }
 
 /** Trade Market (cardbit.com/trade, Trevor Dec 13 2026): every card collectors put in a public Open To Trades binder,
- *  plus those collectors, with search and filters. Cards for cards only; never values. Drawn by cardbit-site-market.js
+ *  plus those collectors, with search and filters. Cards for cards only; shows the Sell Back offer as a guide (Dec 13 2026). Drawn by cardbit-site-market.js
  *  from GET /api/binders?market=1. */
 export function marketPage(): string {
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
@@ -186,7 +186,7 @@ function bindersHtml(p: CollectorView, openId?: string | null): string {
     : "";
   const pocket = (c: (typeof bd.binders)[number]["cards"][number] | undefined) =>
     c
-      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" title="${e(c.name)}" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
+      ? `<li class="cbbd-pocket${c.wanted ? " is-wanted" : ""}" title="${e(c.name)}" style="--t:#2a3b40">${c.image ? `<img src="${e(c.image)}" alt="${e(c.name)}" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}` +
         `<span class="cbbd-cap"><b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}${c.condition ? " · " + e(c.condition) : ""}</small></span>${c.wanted ? `<span class="cbbd-want">Your Want List</span>` : ""}</li>`
       : `<li class="cbbd-pocket is-empty" aria-hidden="true"></li>`;
   const book = (b: (typeof bd.binders)[number], i: number) => {
@@ -277,7 +277,7 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
       `<section id="pulls"><h2>Best Pulls</h2>${best}</section>` +
       (p.vault
         ? `<section id="vault"><div class="bcase-head"><h2>Vault</h2><p class="cbcp-muted"><b>${p.vault.count.toLocaleString("en-US")}</b> Card${p.vault.count === 1 ? "" : "s"}${p.vault.count > p.vault.cards.length ? ` · Showing ${p.vault.cards.length}` : ""}</p></div>` +
-          (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:${TIER_COLOR[c.tier ?? ""] ?? "#2a3b40"}">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t">${c.tier ? `<i style="--t:${TIER_COLOR[c.tier] ?? "#9aa7b3"}">${e(c.tier)}</i>` : ""}<b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +
+          (p.vault.cards.length ? `<ul class="cbcp-vault">${p.vault.cards.map((c) => `<li class="cbfr-card" style="--t:#2a3b40">${c.image ? `<img src="${e(c.image)}" alt="" loading="lazy" decoding="async">` : `<span class="cbfr-noimg" aria-hidden="true"></span>`}<span class="cbfr-card-t"><b>${e(c.name)}</b><small>${e(c.set)}${c.number ? " · #" + e(c.number) : ""}</small>${c.condition ? `<em>${e(c.condition)}</em>` : ""}</span></li>`).join("")}</ul>` : `<p class="cbcp-muted">No cards in the vault right now.</p>`) +
           (p.own && !p.vaultPublic ? `<p class="cbcp-muted">Only you can see your vault here. Friends still see your cards when building a trade.</p>` : "") + `</section>`
         : "") +
       `<section id="dex"><div class="bcase-head"><h2>Pokédex</h2><p class="cbcp-muted"><b>${p.dex.count.toLocaleString("en-US")}</b> of ${p.dex.size.toLocaleString("en-US")} Species</p></div>` +

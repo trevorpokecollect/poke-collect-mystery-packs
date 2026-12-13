@@ -31,6 +31,7 @@ import { SocialError, people } from "./friends.server";
 import { profaneText } from "./usernames.server";
 import { hasFirstPurchase } from "../../promos/promos.server";
 import { activeTier } from "../../play/subscriptions.server";
+import { sellBackOffers } from "./sellback-ref.server";
 import { staffEmails } from "../../shipping/staff.server";
 
 type Db = PrismaClient;
@@ -57,7 +58,7 @@ const tile = (c: CopyRow, withId: boolean, wanted?: boolean): BinderCard => ({
   condition: c.condition,
   language: c.language,
   image: c.image,
-  tier: c.pulledTier,
+  tier: null as string | null, // Trevor Dec 13 2026: no tiers in trade (only Live Pulls, Biggest Hits, pools)
   ...(wanted ? { wanted: true } : {}),
 });
 
@@ -609,9 +610,15 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
     col.count = (col.count as number) + 1;
     if (w) col.wanted = (col.wanted as number) + 1;
     if (cards.length >= MARKET_CAP) continue;
-    cards.push({ ...tile(c, !!col.tradeWith, w), finish: c.finish, by: k, added: (addedAt.get(c.id) ?? new Date(0)).toISOString() });
+    cards.push({ ...tile(c, !!col.tradeWith, w), _id: c.id, finish: c.finish, by: k, added: (addedAt.get(c.id) ?? new Date(0)).toISOString() });
   }
   cards.sort((a, b) => b.added.localeCompare(a.added));
+  // Trevor Dec 13 2026 ("the cardbit values show up in the actual trade window ... it may help guidance" / "Let's do that"):
+  // the same Sell Back offer the trade window shows, as a value reference on Trade Market cards.
+  const refs = cards.length ? await db.siteCopy.findMany({ where: { id: { in: live.slice(0, MARKET_CAP * 2).map((c) => c.id) } }, select: { id: true, printingKey: true, condition: true, retailBits: true } }) : [];
+  const offers = await sellBackOffers(db as Db, refs);
+  const withValue = cards.map((c) => ({ ...c, sellBack: offers.get((c as { _id?: string })._id ?? "") ?? null }));
+  for (const c of withValue) delete (c as { _id?: string })._id;
   return {
     signedIn: !!viewerId,
     username: !!me?.username,
@@ -619,6 +626,6 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
     wants: wants.length,
     myOpenCards: mine,
     collectors,
-    cards,
+    cards: withValue,
   };
 }

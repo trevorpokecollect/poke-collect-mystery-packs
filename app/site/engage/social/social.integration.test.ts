@@ -31,7 +31,7 @@ describe("username rules", () => {
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const env = { SITE_CHAT_AI: "off" } as NodeJS.ProcessEnv;
+const env = { SITE_CHAT_AI: "off", SITE_TRADE_HOLD_HOURS: "72" } as NodeJS.ProcessEnv;
 const allow = async () => ({ allow: true, reason: "" });
 
 describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
@@ -77,7 +77,20 @@ describe.skipIf(!url)("usernames, friends, friend chat and trades", () => {
   };
 
   beforeAll(() => {
+    process.env.SITE_FRIEND_TRADE_PAID = "off";
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+  });
+
+  it("Dec 13 2026: no trade hold by default, and friend trades need a purchase on both sides", async () => {
+    const { tradeHoldHours } = await import("./trades.server");
+    expect(tradeHoldHours({} as NodeJS.ProcessEnv)).toBe(0);
+    const fid = await befriend(a, b);
+    process.env.SITE_FRIEND_TRADE_PAID = "on";
+    try {
+      await expect(tradeBuilder(db, a, fid, env)).rejects.toMatchObject({ code: "paid_only" });
+    } finally {
+      process.env.SITE_FRIEND_TRADE_PAID = "off";
+    }
   });
   beforeEach(async () => {
     await wipe();
