@@ -1058,6 +1058,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-feature-box > .cb-feature-copy{grid-column:2;grid-row:1;align-self:end}
 #cardbit-store .cb-feature-box > .cb-feature-top{grid-column:2;grid-row:2;align-self:start;min-width:0}
 #cardbit-store .cb-feature-top .cb-chase-heading{margin:0 0 8px;padding:0;border:0}
+#cardbit-store .cb-feature-box .cb-count-short{display:none}
 #cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;max-width:560px;margin:0;padding:0;list-style:none}
 #cardbit-store .cb-feature-top .cb-chase-link{--cb-pull-art:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:center;text-align:center;gap:5px;height:auto;box-sizing:border-box;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 #cardbit-store .cb-feature-top .cb-chase-link .cb-mini-scan,#cardbit-store .cb-feature-top .cb-chase-link .cb-pull-quote{grid-row:auto;grid-column:1;align-self:start}
@@ -1071,6 +1072,11 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-feature-box > .cb-feature-art{grid-row:1}
   #cardbit-store .cb-feature-box > .cb-feature-copy{align-self:center}
   #cardbit-store .cb-feature-box > .cb-feature-top{grid-column:1 / -1;grid-row:2;padding:0 2px 0 8px}
+  /* Title and packs line on one line each (Trevor, Dec 13 2026), sized to the phone's width. */
+  #cardbit-store .cb-feature-box h2{font-size:min(22px,5vw);white-space:nowrap}
+  #cardbit-store .cb-feature-box .cb-count-line{font-size:min(11.5px,3.05vw);white-space:nowrap;padding:4px 8px}
+  #cardbit-store .cb-feature-box .cb-count-short{display:inline}
+  #cardbit-store .cb-feature-box .cb-count-long{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   /* The row explains itself under the box; screen readers still get the heading. */
   #cardbit-store .cb-feature-box .cb-feature-top .cb-chase-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}
   #cardbit-store[data-chase-style] .cb-feature-top .cb-feature-chases{display:grid;gap:9px;max-width:none}

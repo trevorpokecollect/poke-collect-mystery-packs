@@ -444,7 +444,8 @@
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
       '<div class="cb-feature-copy"><p class="cb-feature-kicker">New · Mystery Box</p>'+
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
-      '<p class="cb-count-line">'+esc(countText(pack, true))+'</p>'+
+      /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
+      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
