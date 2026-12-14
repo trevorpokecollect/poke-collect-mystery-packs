@@ -360,9 +360,11 @@
     return cardName(card).replace(/\s*[-–]\s*#?\d+[A-Z]?\s*\/\s*\d+[A-Z]?\s*$/i, '').trim();
   }
 
+  // Thumbnails about 50 px wide: a 200px TCGplayer copy instead of the 1000px one (Dec 14 2026 speed).
+  function smallArt(src) { return src ? String(src).replace(/(product-images\.tcgplayer\.com\/fit-in\/)1000x1000\//, '$1200x200/') : src; }
   function miniature(card) {
     const original = artURL(card);
-    const src = safeImage(card.thumbnail) || original;
+    const src = smallArt(safeImage(card.thumbnail) || original);
     const retry = original && original !== src ? ' data-scan-fallback="'+esc(original)+'"' : '';
     return '<span class="cb-mini-scan" aria-hidden="true">'+icon('single',17)+
       (src ? '<img alt="" loading="lazy" decoding="async"'+retry+' src="'+esc(src)+'">' : '')+'</span>';
@@ -1155,7 +1157,7 @@
   }
   const reelSignature = items => items.map(x => x.pack.id+'|'+x.key+'|'+x.value+'|'+x.pack.priceBits).join(',');
   function reelStop({pack, card, tier, value}, copy) {
-    const color = tierColor(tier), src = safeImage(card.thumbnail) || artURL(card);
+    const color = tierColor(tier), src = smallArt(safeImage(card.thumbnail) || artURL(card));
     const name = displayName(card), packName = packTitle(pack), price = Number(pack.priceBits);
     const hide = copy ? ' tabindex="-1"' : '';
     const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async" src="'+esc(src)+'">' : icon('single',24))+'</span>'+
