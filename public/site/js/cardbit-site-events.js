@@ -53,7 +53,9 @@
     // Trevor, Dec 13 2026 6:05 PM CT: "Remove the top sale banner, makes it seem like everything is 5% off": a pack sale
     // no longer takes this bar (the sale shows on that pack's own banner, tile and page); the Advent bar shows as usual.
     const sale = null && live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
-    const pick = sale || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
+    // Slab Invasion (Dec 14 2026): while it runs it takes the bar, ahead of the day's 12 Days deal.
+    const invasion = live.find(e => e.kind === 'slab_invasion');
+    const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
