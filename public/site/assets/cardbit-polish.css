@@ -102,3 +102,17 @@
 #cardbit-store .cb-invasion-tile { bottom:auto; top:10px; background:rgba(8,14,18,.9); border-color:#c9f6ffcc; box-shadow:0 0 0 1px #45e3ec55, 0 4px 14px rgba(0,0,0,.45); }
 #cardbit-store .cb-invasion-tile b { color:#e8fbff; }
 @media (max-width:640px){ #cardbit-store .cb-invasion-tile { top:7px; } }
+
+/* Slab border (Trevor, Dec 14 2026: slabs in the Slab Invasion "should have a special border but still fit into the value
+   tiers the same as singles"): a platinum ring outside the card's tier outline, so the tier color still reads. */
+#cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab,
+#cardbit-store .cbcr-card[data-cb-do="slab-detail"] {
+  outline:2px solid #dff7ff; outline-offset:3px;
+  box-shadow:0 0 0 5px #45e3ec33, 0 0 18px #c9f6ff59;
+}
+#cardbit-store .cb-pcard-slab::before, #cardbit-store .cb-topchase.is-slab::before {
+  content:"Slab"; position:absolute; z-index:4; top:6px; right:6px; padding:2px 7px; border-radius:99px;
+  background:linear-gradient(135deg,#f4fdff,#a9e9f2); color:#062228; font:800 10px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;
+  letter-spacing:.04em; text-transform:uppercase; pointer-events:none;
+}
+#cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab { position:relative; }

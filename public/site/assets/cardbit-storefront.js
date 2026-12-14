@@ -410,7 +410,8 @@
     const description = [cardName(card), isChase ? cardSet(card) : packTitle(pack), isChase ? card.printing : '', condShort(card) ? card.condition : '', tierLabel,
       quote].filter(Boolean).join(' · ');
     const attributes = 'aria-label="'+esc(description)+'"'+(color ? ' style="--cb-pull-tier:'+color+'"' : '');
-    return link('chase/'+enc(key),content,isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card',attributes);
+    /* SITE Slab Invasion (Trevor, Dec 14 2026): slabs get the platinum slab border everywhere they're listed. */
+    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+(card.kind === 'slab' ? ' cb-is-slab' : ''),attributes);
   }
 
   /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
