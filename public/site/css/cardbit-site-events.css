@@ -179,8 +179,17 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
    round stickers in the empty space either side of the box, "5% Off" left, "2× XP" right. Banner + pack page, phone + desktop. */
 #cardbit-store .cb-xp-sticker { background:#03161b; color:#fff; transform:rotate(10deg); box-shadow:inset 0 0 0 2px #35e1ff, 0 6px 18px rgba(0,0,0,.5), 0 0 14px rgba(53,225,255,.3); }
 #cardbit-store .cb-xp-sticker b { color:#35e1ff; }
+/* Banner (6:44 PM CT "it's not centered"): the stickers live in the picture's wrapper and are placed from the box's centre.
+   The picture fills the left 92% of the wrapper and the box is the middle ~45% of it, so each sticker sits the same gap
+   outside the box's left and right edges. */
+#cardbit-store .cb-shelf-wrapper > .cb-sale-stickers { left:0; right:8%; top:auto; bottom:15%; height:44px; display:block; }
+#cardbit-store .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker { position:absolute; top:0; }
+#cardbit-store .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker:first-child { right:calc(72.5% + 10px) !important; left:auto !important; }
+#cardbit-store .cb-shelf-wrapper > .cb-sale-stickers .cb-xp-sticker { left:calc(72.5% + 10px) !important; right:auto !important; }
+@media (max-width:760px) { #cardbit-store .cb-shelf-wrapper > .cb-sale-stickers { left:0; right:8%; bottom:12%; height:34px; } #cardbit-store .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker:first-child { right:calc(72.5% + 6px) !important; } #cardbit-store .cb-shelf-wrapper > .cb-sale-stickers .cb-xp-sticker { left:calc(72.5% + 6px) !important; } }
+#cardbit-store .cb-feature-box .cb-niche:has(.cb-sale-stickers) { overflow:visible; }
 #cardbit-store .cb-detail-stage { position:relative; }
-#cardbit-store .cb-detail-stage .cb-sale-stickers { left:calc(50% - 170px); right:calc(50% - 170px); bottom:16%; }
+#cardbit-store .cb-detail-stage .cb-sale-stickers { left:calc(50% - 112px); right:calc(50% - 112px); bottom:16%; }
 @media (max-width:760px) {
   #cardbit-store .cb-detail-stage .cb-sale-stickers { left:-9px; right:-9px; bottom:-9px; }
   #cardbit-store .cb-detail-stage:has(.cb-sale-stickers) { overflow:visible; }
