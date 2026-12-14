@@ -607,6 +607,8 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
       friend: v.friend,
       canAdd: !!viewerId && v.friend === "none" && v.takesRequests && !!me?.username,
       tradeWith,
+      // Can't receive offers right now (purchase review, hold, break...): the sheet says so instead of "after their first purchase".
+      cantTrade: !!viewerId && !canGet.has(o),
       count: 0,
       wanted: 0,
     });
