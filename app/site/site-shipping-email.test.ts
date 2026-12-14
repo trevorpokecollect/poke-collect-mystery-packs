@@ -154,6 +154,14 @@ describe("email templates", () => {
         const html = renderEmail(kind, v, { CARDBIT_SITE_URL: "https://site.test" }).html;
         expect(html).not.toMatch(/(?<![-\w])color:\s*#(00e6e1|ffb65c|062022)/i);
         expect(html).not.toContain('class="btn');
+        // Gmail drops the whole <style> (and with it the dark-mode blend) on an @import or a squeezed "@media(":
+        // white text came out dark gray (Trevor, Dec 14 2026). One style block, Klaviyo-normalized.
+        const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+        expect(styles).toHaveLength(1);
+        expect(styles[0]).not.toContain("@import");
+        expect(styles[0]).not.toMatch(/@media\(/);
+        expect(styles[0]).toContain("u + .body .gd");
+        expect(styles[0].length).toBeLessThan(8000);
         expect(html).not.toMatch(/src="\//);
         for (const [, file] of html.matchAll(/assets\/email\/(cb-[a-z0-9-]+\.png)/g)) {
           expect(existsSync(join(process.cwd(), "public/site/assets/email", file)), file).toBe(true);

@@ -272,6 +272,29 @@ function reviewBlock(base: string, r: NonNullable<Layout["review"]>) {
 <tr><td class="pad" style="padding:18px 32px 0">${imgBtn(base, { label: r.cta, href: r.href, img: { file: "cb-btn-write-review.png", w: 536, h: 64 } })}</td></tr>`;
 }
 
+// The <style> block exactly as Klaviyo sends it in the emails Trevor approved in iPhone Gmail dark mode (Dec 12 2026
+// "Mythic Pulls" email): no @import, "@media (max-width: 520px)" with spaces, every declaration closed with ";".
+// Site emails used to carry an @import font line and "@media(" here; Gmail most likely dropped the whole block, so the
+// gs/gd blend never ran, and white live text came out dark gray on the dark page (Trevor's Want List Alert screenshot,
+// Dec 14 2026). Web fonts load from the <link> after it (Gmail ignores the link; Apple Mail uses it).
+// site-shipping-email.test.ts checks this block. Keep it under 8 KB (Gmail drops a bigger block).
+export const GMAIL_STYLE = `<style>
+html, body { margin: 0 !important; padding: 0 !important; background: ${BRAND.bg}; }
+table { border-spacing: 0; border-collapse: separate; mso-table-lspace: 0; mso-table-rspace: 0; }
+img { border: 0; outline: none; display: block; height: auto; }
+a { color: ${BRAND.navy}; }
+u + .body .gs { background: #000; mix-blend-mode: screen; }
+u + .body .gd { background: #000; mix-blend-mode: difference; }
+@media (max-width: 520px) {
+  .pad { padding-left: 20px !important; padding-right: 20px !important; }
+  .h1 { font-size: 32px !important; line-height: 36px !important; }
+  .h2 { font-size: 22px !important; line-height: 27px !important; }
+  .stack { display: block !important; width: 100% !important; box-sizing: border-box; }
+  .stack-gap { display: block !important; height: 10px !important; width: 100% !important; }
+  .btn, .btn a { display: block !important; text-align: center !important; }
+}
+</style>`;
+
 function layout(o: Layout) {
   const base = o.base;
   const hero = o.hero
@@ -285,16 +308,9 @@ function layout(o: Layout) {
     : "";
   const topPad = o.kicker ? "0" : "30px";
   return gmailSafe(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(o.heading)}</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap');
-html,body{margin:0!important;padding:0!important;background:${BRAND.bg}}
-table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt}
-img{border:0;outline:none;display:block;height:auto}
-a{color:${BRAND.navy}}
-u + .body .gs{background:#000;mix-blend-mode:screen}
-u + .body .gd{background:#000;mix-blend-mode:difference}
-@media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
-</style></head>
+${GMAIL_STYLE}
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&amp;family=Atkinson+Hyperlegible+Next:wght@400;700&amp;display=swap" rel="stylesheet">
+</head>
 <body class="body" style="margin:0;padding:0;background:${BRAND.bg}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(o.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
