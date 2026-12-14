@@ -1276,14 +1276,41 @@ model SiteShipment {
   holdReason          String?
   approvedAt          DateTime?
   approvedBy          String?
+  // USPS SCAN form (PS 5630) this label is on (SiteShipManifest.id, Dec 14 2026). Null = not manifested yet.
+  manifestId          String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   items               SiteShipmentItem[]
   events              SiteShipmentEvent[]
 
   @@index([customerId, createdAt])
+  @@index([manifestId])
   @@index([status, processBy])
   @@index([carrier, trackingNumber])
+}
+
+// USPS SCAN form / pickup manifest (Trevor, Dec 14 2026: "can we add a manifest print to cardbit for USPS?").
+// One Shippo manifest: the carrier scans its single barcode at pickup and every label on it gets an acceptance scan.
+// CREATING (claimed, talking to Shippo) -> QUEUED (Shippo still building the PDF) -> SUCCESS | ERROR.
+model SiteShipManifest {
+  id               String   @id @default(cuid())
+  carrier          String   @default("usps")
+  status           String   @default("CREATING")
+  shippoManifestId String?  @unique
+  carrierAccount   String?
+  shipDate         DateTime
+  // PDF URLs from Shippo (one per 500 labels).
+  documents        Json?
+  labelCount       Int      @default(0)
+  // Labels Shippo refused, with reasons ({ shipmentId, tracking, reason }[]).
+  skipped          Json?
+  error            String?
+  test             Boolean  @default(false)
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([createdAt])
 }
 
 // Saved shipping packages for the label desk (like Shopify's saved packages). One isDefault.

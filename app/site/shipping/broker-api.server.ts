@@ -24,6 +24,7 @@ import {
 import type { Address, Rate } from "./shippo.server";
 import { packingSlipHtml, slipCards } from "./packing-slip";
 import { CopyLockError, FeePaymentError } from "./types";
+import { createUspsManifest, manifestDesk, ManifestError, refreshManifest } from "./manifest.server";
 import {
   deletePackage,
   getShipSettings,
@@ -87,6 +88,8 @@ function view(s: Shipment, email: string | null, now: Date) {
     // Dec 10 2026: Cancel Label (void the unused label, postage credited back, shipment returns to To Ship).
     canVoidLabel: canVoidLabel(s),
     canCancel: s.status === "PAID" || s.status === "DRAFT",
+    // Dec 14 2026: on a USPS SCAN form (pickup manifest) made from Card Broker.
+    onManifest: Boolean(s.manifestId && s.manifestId !== "elsewhere"),
     canRestore: s.status === "CANCELED" && !s.shippoTransactionId && !s.trackingNumber && s.items.length > 0,
     items: [...s.items]
       .sort((x, y) => (x.slot ?? 1e9) - (y.slot ?? 1e9) || (x.pocket ?? 1e9) - (y.pocket ?? 1e9) || x.title.localeCompare(y.title))
@@ -147,6 +150,7 @@ const str = (b: Record<string, unknown>, k: string) => (typeof b[k] === "string"
  * intents: queue | detail {id, rates?, packageId?, weightOz?} | label {id, rateId?, service?, packageId?, weightOz?}
  * | swap|remove {id, copyId, revision?} | shipped {id} | cancel {id, reason?} | slip {id} | release {id} | void {id, reason?} | restore {id}
  * | packages | package-save {package} | package-delete {packageId} | settings-save {ozPerCard?, packingOz?}
+ * | manifests | manifest-create {ids?} | manifest-refresh {manifestId}   (USPS SCAN form, Dec 14 2026)
  */
 export async function brokerShippingAction(deps: ShippingDeps, b: Record<string, unknown>, actor: string) {
   const intent = str(b, "intent") || "queue";
@@ -246,6 +250,25 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
         if (!s) throw new BrokerShipError("Shipment not found.", 404);
         return { html: packingSlipHtml(s, new Date(), await slipCards(deps.db, s)) };
       }
+      case "manifests":
+        return await manifestDesk(deps);
+      case "manifest-create": {
+        const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string" && x.length <= 60).slice(0, 300) : undefined;
+        const m = await createUspsManifest(deps, actor, { shipmentIds: ids?.length ? ids : undefined });
+        const skippedNote = m.skipped.length ? ` ${m.skipped.length} label${m.skipped.length === 1 ? " was" : "s were"} left off (see below).` : "";
+        return {
+          ok: true,
+          message: (m.status === "QUEUED"
+            ? `Manifest started for ${m.labelCount} USPS label${m.labelCount === 1 ? "" : "s"}. Shippo is still making the PDF; press Check in a moment.`
+            : `USPS manifest ready: ${m.labelCount} label${m.labelCount === 1 ? "" : "s"}. Print it and hand it to the carrier with the packages.`) + skippedNote,
+          manifest: m,
+          ...(await manifestDesk(deps)),
+        };
+      }
+      case "manifest-refresh": {
+        const m = await refreshManifest(deps, str(b, "manifestId"));
+        return { ok: true, manifest: m, ...(await manifestDesk(deps)) };
+      }
       default:
         throw new BrokerShipError("Unknown intent.");
     }
@@ -256,6 +279,7 @@ export async function brokerShippingAction(deps: ShippingDeps, b: Record<string,
     }
     if (err instanceof CopyLockError || err instanceof FeePaymentError) throw new BrokerShipError(err.message, 409);
     if (err instanceof PackageError) throw new BrokerShipError(err.message, 422);
+    if (err instanceof ManifestError) throw new BrokerShipError(err.message, err.code === "NOT_FOUND" ? 404 : 409);
     throw err;
   }
 }
