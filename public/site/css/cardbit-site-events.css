@@ -209,8 +209,10 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-xp-sticker { right:0 !important; left:auto !important; }
 #cardbit-store .cb-pack-tile .cb-niche:has(.cb-sale-stickers) { overflow:visible; }
 @media (max-width:760px) {
-  /* Phone rows: the limited-time pill sits at the bottom of the art, so the stickers go to the top corners, inside the card. */
-  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers { left:2px; right:2px; top:5%; bottom:auto; height:30px; }
+  /* Phone rows: the limited-time pill sits bottom-left and the logo sits on top, so the stickers stack bottom-right. */
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers { left:auto; right:2px; top:auto; bottom:4%; width:30px; height:66px; }
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker:first-child { left:auto !important; right:0 !important; top:0; }
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-xp-sticker { left:auto !important; right:0 !important; top:36px; }
   /* Phone rows: the struck list price made the Buy pill cut the pack name ("Colle..."); the sticker already shows the deal. */
   #cardbit-store .cb-pack-tile .cb-tile-buy .cb-sale-was { display:none; }
   #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker { width:30px; height:30px; font-size:5.5px; }
