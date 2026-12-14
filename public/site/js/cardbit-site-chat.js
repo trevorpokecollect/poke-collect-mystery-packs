@@ -749,6 +749,9 @@
     });
     root.addEventListener('click', async e => {
       const t = e.target;
+      // Tapping a message (not one of its buttons or links) focuses it, which shows its React/Reply bar on phones.
+      const row = t.closest && t.closest('.cb-chat-msg');
+      if (row && !t.closest('button,a,input,.cb-chat-pop') && document.activeElement !== row && !row.contains(document.activeElement)) row.focus({ preventScroll: true });
       // Tablets and small laptops: the open chat floats over the page with a dimmed backdrop (the root's ::before).
       // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
       if (t === root && open) return setOpen(false, false);

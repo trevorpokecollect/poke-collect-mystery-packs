@@ -137,7 +137,10 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-quote b{color:var(--ch-dim)}
 .cb-chat-quote svg{flex:none;margin-top:2px;transform:scaleX(-1)}
 .cb-chat-acts{position:absolute;right:6px;top:-12px;display:none;gap:2px;padding:2px;border-radius:9px;background:#0f191c;border:1px solid var(--ch-line);box-shadow:0 6px 16px #0009}
-.cb-chat-msg:hover .cb-chat-acts,.cb-chat-msg:focus-within .cb-chat-acts{display:flex}
+/* Dec 13 2026: hover only on mouse devices. On iPhones a hover that reveals the bar swallowed the first tap (the
+   profile card took two taps). Phones show the bar when the message itself is tapped (focus, set in the script). */
+.cb-chat-msg:focus-within .cb-chat-acts{display:flex}
+@media (hover:hover) and (pointer:fine){.cb-chat-msg:hover .cb-chat-acts{display:flex}}
 .cb-chat-acts button{display:grid;place-items:center;min-width:28px;height:26px;padding:0 6px;border:0;border-radius:7px;background:none;color:var(--ch-dim);cursor:pointer;font-size:.74rem;font-weight:700}
 .cb-chat-acts button:hover{background:#ffffff12;color:var(--ch-text)}
 .cb-chat-acts .cb-chat-danger{color:#ffa8a8}
