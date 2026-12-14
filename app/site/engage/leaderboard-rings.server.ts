@@ -15,8 +15,9 @@ export async function leaderboardRingWinners(db: PrismaClient, at = new Date()) 
   const { start, end } = weekWindow(at);
   // Home speed (Dec 13 2026): every /api/rewards call rebuilt LAST week's whole board (every pack debit of the week)
   // just to see whether this member won a ring. The closed week is the same for everyone, so it's shared per copy of
-  // the site for 5 minutes (a late refund shows within that). SITE_CACHE=off reads fresh.
-  const last = await memo(`rewards/lb-ring-winners/${start.toISOString()}`, { ttlMs: 300_000, maxStaleMs: 900_000 }, () =>
+  // the site for 5 minutes (a late refund shows within that). SITE_CACHE=off reads fresh. Keyed by the week's date only:
+  // weekWindow() carries the current milliseconds, so a full ISO time made a new key on every call (never a hit).
+  const last = await memo(`rewards/lb-ring-winners/${start.toISOString().slice(0, 10)}`, { ttlMs: 300_000, maxStaleMs: 900_000 }, () =>
     weeklyBoard(db, new Date(start.getTime() - 3_600_000)),
   );
   const winners = last.ranked.slice(0, 10).map((r, i) => ({ customerId: r.customerId, rank: i + 1, ring: LB_RING_BY_RANK(i + 1)! }));
@@ -30,7 +31,7 @@ export async function wonRings(db: PrismaClient, customerId: string, at = new Da
   const mine = lb?.winners.find((w) => w.customerId === customerId);
   if (mine && lb) out.set(mine.ring, lb.until);
   const { potwWinnerOwner } = await import("./pull-of-week.server");
-  const potw = await memo(`rewards/potw-ring/${weekWindow(at).start.toISOString()}`, { ttlMs: 60_000, maxStaleMs: 300_000 }, () => potwWinnerOwner(db, at))
+  const potw = await memo(`rewards/potw-ring/${weekWindow(at).start.toISOString().slice(0, 10)}`, { ttlMs: 60_000, maxStaleMs: 300_000 }, () => potwWinnerOwner(db, at))
     .then((w) => (w && w.ownerId === customerId ? w.until : null))
     .catch(() => null);
   if (potw) out.set("potw", potw);
