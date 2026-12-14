@@ -199,3 +199,18 @@ describe("Resend mailer", () => {
     await expect(new ResendMailer("re_x", "f", "r", bad).send({ to: "x", subject: "s", html: "h", text: "t", idempotencyKey: "k" })).rejects.toBeInstanceOf(MailRejected);
   });
 });
+
+describe("leaderboard_prize email art", () => {
+  it("has baked art for every prize rank and the ladder picture matches the prizes", async () => {
+    const { WEEKLY_PRIZES } = await import("../lib/cardbit-leaderboard.server");
+    // cb-lb-ladder.png and cb-head-lb-N.png are drawn by design/site-email/make-leaderboard-art.py with these amounts.
+    expect(WEEKLY_PRIZES).toEqual([5000, 3000, 2000, 1000, 1000, 500, 500, 500, 500, 500]);
+    for (let rank = 1; rank <= WEEKLY_PRIZES.length; rank++) {
+      const html = renderEmail("leaderboard_prize", { week: "2026-12-07", label: "Dec 7-13", rank, bits: WEEKLY_PRIZES[rank - 1], balanceBits: 9000 }, { CARDBIT_SITE_URL: "https://site.test" }).html;
+      expect(html).toContain(`cb-head-lb-${rank}.png`);
+      for (const [, file] of html.matchAll(/assets\/email\/(cb-[a-z0-9-]+\.(?:png|jpg))/g)) {
+        expect(existsSync(join(process.cwd(), "public/site/assets/email", file)), file).toBe(true);
+      }
+    }
+  });
+});

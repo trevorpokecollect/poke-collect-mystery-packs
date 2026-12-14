@@ -823,25 +823,52 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       };
     }
     case "leaderboard_prize": {
+      // Redesign (Trevor, Dec 14 2026: "needs a massive overhaul"): newsletter standard. The ring they wear this week
+      // as the hero; pill, "You Finished #N", the prize, the ladder and buttons are pictures
+      // (design/site-email/make-leaderboard-art.py); live text is plain white or gray.
       const d = data as EmailData["leaderboard_prize"];
-      const intro = `You finished #${d.rank} on the Cardbit Weekly Leaderboard for ${d.label}. We added ${bits(d.bits)} to your balance.`;
-      const preheader = `#${d.rank} on the Weekly Leaderboard: ${bits(d.bits)} added.`;
+      const ring = d.rank === 1 ? "lb-champion" : d.rank <= 3 ? "lb-podium" : "lb-top10";
+      const ringName = d.rank === 1 ? "Champion Ring" : d.rank <= 3 ? "Podium Ring" : "Top 10 Ring";
+      const heading = `You Finished #${d.rank}: +${bits(d.bits)}`;
+      const intro = `You finished #${d.rank} on the Cardbit Weekly Leaderboard for ${d.label}, and ${bits(d.bits)} are already in your balance.`;
+      const preheader = `#${d.rank} on the Weekly Leaderboard for ${d.label}: +${bits(d.bits)} added, plus the ${ringName} this week.`;
+      const headArt = d.rank >= 1 && d.rank <= 10 ? `cb-head-lb-${d.rank}.png` : null;
       return {
-        subject: `You Placed #${d.rank} On The Weekly Leaderboard: ${bits(d.bits)}`,
+        subject: `You Finished #${d.rank} On The Weekly Leaderboard: +${bits(d.bits)}`,
         preheader,
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/leaderboard`),
-          kicker: "Weekly Leaderboard",
-          heading: `#${d.rank}: ${bits(d.bits)} Added`,
-          headingHtml: `#${d.rank}: ${accent(bits(d.bits))} Added`,
+          hero: hero(`cb-hero-${ring}.jpg`, `The ${ringName}, yours to wear on Cardbit this week.`, `${base}/leaderboard`),
+          bakedHeading: !!headArt,
+          heading,
           intro: esc(intro),
-          body: table(row("New Balance", esc(bits(d.balanceBits)), true)),
+          body:
+            (headArt
+              ? `<a href="${base}/leaderboard" style="text-decoration:none"><img src="${img(base, headArt)}" width="536" alt="Weekly Leaderboard. You Finished #${d.rank}. +${esc(bits(d.bits))}. Added to your balance when the week closed." style="width:100%;max-width:536px;color:#ffffff;font-family:${H};font-size:24px"></a>` +
+                `<div style="height:10px;font-size:0;line-height:0">&nbsp;</div>`
+              : "") +
+            table(
+              row("Week", esc(d.label)) +
+                row("Prize", esc(`+${bits(d.bits)}`), true) +
+                row("New Balance", esc(bits(d.balanceBits)), true) +
+                row("This Week", esc(`${ringName} unlocked`)),
+            ) +
+            `<div style="height:12px;font-size:0;line-height:0">&nbsp;</div>` +
+            `<p style="margin:0;font-family:${B};font-size:15px;line-height:23px;color:#b6c4c5">Wear your ${esc(ringName)} all week: Rewards, then Customize, then Ring.</p>`,
           cta: { label: "Open A Pack", href: `${base}/packs` },
-          footnote: "No purchase necessary. See the Official Rules at cardbit.com/official-rules.",
+          cta2: { label: "See The Leaderboard", href: `${base}/leaderboard` },
+          panels: [
+            {
+              title: "New Week, New Race",
+              bakedTitle: true,
+              base,
+              body: `<a href="${base}/leaderboard" style="text-decoration:none"><img src="${img(base, "cb-lb-ladder.png")}" width="536" alt="New Week, New Race. This week's board is open. #1 wins 5,000 Cardbits, #2 3,000, #3 2,000, #4 and #5 1,000 each, #6 to #10 500 each." style="width:100%;max-width:536px;color:#ffffff;font-family:${H};font-size:22px"></a>`,
+            },
+          ],
+          footnote: "Every Cardbit spent on paid packs counts toward your score. Demo Openings and free spins don't. No purchase necessary: see the Official Rules at cardbit.com/official-rules.",
         }),
-        text: `${intro}\nBalance: ${bits(d.balanceBits)}\n\nThis week's Leaderboard: ${base}/leaderboard\nOfficial Rules: ${base}/official-rules${tf}`,
+        text: `${intro}\nNew balance: ${bits(d.balanceBits)}\nYou can wear the ${ringName} all week (Rewards > Customize > Ring).\n\nThis week's Leaderboard: ${base}/leaderboard\nOfficial Rules: ${base}/official-rules${tf}`,
       };
     }
     case "referral_paid": {
