@@ -8,6 +8,7 @@ import { sparksEnabled } from "./cardbit-sparks.server";
 import { drawForOrderInTransaction } from "./pool.server";
 import { SITE_REWARDS_SHOP } from "./cardbit-flags.server";
 import { drawSiteSpinCard, siteSpinCard, siteSpinCards } from "../site/rewards/spin-pools.server";
+import { forget, memo } from "../site/core/memo.server";
 import {
   DEFAULT_SPIN_TABLE,
   displayOdds,
@@ -240,6 +241,7 @@ export async function dailySpin(
     }
     return { ...spin, replay: false, spinStreak, dealSparks };
   });
+  if (result.copyId && !result.replay) forget(`rewards/spin-cards/${shop}/`); // the won card leaves this copy's list now
   return { ...result, card: isSite(shop) ? await siteSpinCard(db, result.copyId) : await spinCard(db, result.pullId) };
 }
 
@@ -287,15 +289,20 @@ export async function spinsView(
   at = new Date(),
 ) {
   const day = cardbitDay(at);
+  // Home speed (Dec 13 2026): the prize table and each spin's card list are the same for every member, but were read
+  // fresh on every /api/rewards call (6 spins x pool copies + prices + the awarded-total sum). Display only: the spin
+  // itself still draws inside its own locked transaction. Shared per copy of the site for 30 s; a spin here forgets it.
   const [table, today] = await Promise.all([
-    spinTable(db, shop),
+    memo(`rewards/spin-table/${shop}`, { ttlMs: 30_000, maxStaleMs: 120_000 }, () => spinTable(db, shop)),
     db.cardbitSpin.findMany({ where: { shop, customerId, day } }),
   ]);
   const sparksOn = sparksEnabled(shop, customerId);
   return Promise.all(
     SPINNER_TIERS.map(async (t) => {
       const slices = weightedSlices(table[t.id] ?? DEFAULT_SPIN_TABLE[t.id], streak);
-      const cards = isSite(shop) ? await siteSpinCards(db, shop, t.id) : await spinCards(db, shop, t.id);
+      const cards = isSite(shop)
+        ? await memo(`rewards/spin-cards/${shop}/${t.id}`, { ttlMs: 30_000, maxStaleMs: 120_000 }, () => siteSpinCards(db, shop, t.id))
+        : await spinCards(db, shop, t.id);
       const usable = cards.length ? slices : slices.filter((s) => s.kind !== "card");
       const odds = displayOdds(usable).map((o) => (o.kind === "sparks" && !sparksOn ? { ...o, kind: "xp" as const } : o));
       const done = today.find((s) => s.tier === t.id) ?? null;

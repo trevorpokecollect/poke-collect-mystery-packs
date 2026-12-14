@@ -107,20 +107,41 @@
     nope.add(id);
     try { localStorage.setItem(NOPE_KEY, JSON.stringify([...nope].slice(-600))); } catch { /* storage full or off */ }
   }
+  // Framed pictures are kept in the browser's Cache Storage (Dec 13 2026 home speed: a sealed pull in Live Pulls showed raw
+  // and off-center for ~2 s on every page load while the 200px probe, the 1000px picture and the pixel scan ran again).
+  // Next time the framed picture comes straight from the cache. Pack ids that framed before are remembered too, so their
+  // raw picture stays hidden until the framed one is in.
+  const YES_KEY = 'cbSealedYes';
+  const yes = (() => { try { return new Set(JSON.parse(localStorage.getItem(YES_KEY) || '[]')); } catch { return new Set(); } })();
+  function rememberYes(src) {
+    const id = idOf(src); if (!id || yes.has(id)) return;
+    yes.add(id);
+    try { localStorage.setItem(YES_KEY, JSON.stringify([...yes].slice(-300))); } catch { /* storage full or off */ }
+  }
+  const CACHE = 'cb-sealed-v1';
+  const cacheKey = (mode, src) => location.origin + '/__cb-sealed/' + (mode || 'card') + '?u=' + encodeURIComponent(src);
+  async function fromCache(mode, src) {
+    try { if (!self.caches) return ''; const r = await (await caches.open(CACHE)).match(cacheKey(mode, src)); return r ? URL.createObjectURL(await r.blob()) : ''; } catch { return ''; }
+  }
+  function toCache(mode, src, blob) {
+    try { if (self.caches) caches.open(CACHE).then(c => c.put(cacheKey(mode, src), new Response(blob, { headers: { 'content-type': 'image/webp' } }))).catch(() => {}); } catch { /* private mode */ }
+  }
   const load = url => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
   function framedUrl(src, mode) {
     const key = (mode || 'card') + '|' + src;
     if (!cache.has(key)) cache.set(key, (async () => {
       try {
+        if (TCG.test(src) && nope.has(idOf(src))) return '';
+        const hit = await fromCache(mode, src);
+        if (hit) return hit;
         if (TCG.test(src)) {
-          if (nope.has(idOf(src))) return '';
           const probe = await load('/api/card-image?u=' + encodeURIComponent(small(src)));
           if (!probe || !frame(probe, mode)) { if (probe) remember(src); return ''; }
         }
         const im = await load(readable(src));
         const c = im && frame(im, mode);
         if (!c) return '';
-        return await new Promise(res => c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/webp', .95));
+        return await new Promise(res => c.toBlob(b => { if (b) { toCache(mode, src, b); rememberYes(src); } res(b ? URL.createObjectURL(b) : ''); }, 'image/webp', .95));
       } catch { return ''; } // host without CORS
     })());
     return cache.get(key);
@@ -132,16 +153,22 @@
     const src = img.currentSrc || img.src;
     if (!TCG.test(src) && !/\/api\/card-image\?/.test(src)) return; // only product pictures, never site art
     done.add(img);
-    const url = await framedUrl(src, img.closest('.cb-sealed-view') ? 'trim' : 'card');
-    if (!img.isConnected || !url) return;
+    // Hide the raw picture while it's worked out, unless it's card-shaped (a scan shows at once) or known not to be a pack.
+    // A known pack, or a square/very tall product shot, would otherwise show raw and jump when the framed one lands.
+    const r = img.naturalWidth / img.naturalHeight, id = idOf(src);
+    const wait = yes.has(id) || (!nope.has(id) && (r < .66 || r > .8));
+    if (wait) { img.classList.add('cb-sealed-wait'); setTimeout(() => { if (!img.dataset.cbSealed) img.classList.remove('cb-sealed-wait'); }, 4000); } // never hidden for long
+    const url = await framedUrl(src, img.closest('.cb-sealed-view') ? 'trim' : 'card').catch(() => '');
+    if (!img.isConnected || !url) { img.classList.remove('cb-sealed-wait'); return; }
     img.dataset.cbSealed = 'framed';
     img.removeAttribute('srcset');
     img.src = url;
     img.classList.add('cb-sealed-framed');
+    img.classList.remove('cb-sealed-wait');
   }
 
   const style = document.createElement('style');
-  style.textContent = 'img.cb-sealed-framed{object-fit:contain!important;background:none!important}';
+  style.textContent = 'img.cb-sealed-framed{object-fit:contain!important;background:none!important}img.cb-sealed-wait{opacity:0!important}';
   (document.head || document.documentElement).append(style);
   const check = img => { if (img.complete && img.naturalWidth) fix(img); };
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) check(e.target); }, true);
@@ -150,7 +177,7 @@
   else scan();
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === 'IMG') check(n); else n.querySelectorAll?.('img').forEach(check); } })
     .observe(document.documentElement, { childList: true, subtree: true });
-  new MutationObserver(ms => { for (const m of ms) { const img = m.target; if (img.src.startsWith('blob:')) continue; delete img.dataset.cbSealed; img.classList.remove('cb-sealed-framed'); done.delete(img); } })
+  new MutationObserver(ms => { for (const m of ms) { const img = m.target; if (img.src.startsWith('blob:')) continue; delete img.dataset.cbSealed; img.classList.remove('cb-sealed-framed', 'cb-sealed-wait'); done.delete(img); } })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['src'], subtree: true });
 
   // Booster Mystery Box hover (Trevor, Dec 9 2026: "some sort of effect on hover for the mystery box"). On a shelf tile the box

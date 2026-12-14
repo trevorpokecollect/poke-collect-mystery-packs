@@ -179,6 +179,12 @@ export async function votedThisWeek(db: PrismaClient, customerId: string, at = n
 }
 
 /** When the Pull of the Week Ring ends for this collector, if they won the vote that closed most recently. */
+/** The latest closed vote's winner (owner id) and when their ring ends; the same for everyone, so callers can share it. */
+export async function potwWinnerOwner(db: PrismaClient, at = new Date()): Promise<{ ownerId: string; until: Date } | null> {
+  const w = await winnerOf(db, pullWeek(at, 2), at);
+  return w ? { ownerId: w.ownerId, until: weekWindow(at).end } : null;
+}
+
 export async function potwRingFor(db: PrismaClient, customerId: string, at = new Date()): Promise<Date | null> {
   const w = await winnerOf(db, pullWeek(at, 2), at);
   return w && w.ownerId === customerId ? weekWindow(at).end : null;

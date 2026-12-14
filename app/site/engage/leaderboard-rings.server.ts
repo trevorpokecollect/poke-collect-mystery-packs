@@ -6,13 +6,19 @@
 import type { PrismaClient } from "@prisma/client";
 import { weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { weeklyBoard } from "../rewards/rewards.server";
+import { memo } from "../core/memo.server";
 
 export const LB_RING_BY_RANK = (rank: number) => (rank === 1 ? "lb-champion" : rank <= 3 ? "lb-podium" : rank <= 10 ? "lb-top10" : null);
 
 /** Last week's top 10 with their rings, and when this week (the week they're worn) ends. */
 export async function leaderboardRingWinners(db: PrismaClient, at = new Date()) {
   const { start, end } = weekWindow(at);
-  const last = await weeklyBoard(db, new Date(start.getTime() - 3_600_000));
+  // Home speed (Dec 13 2026): every /api/rewards call rebuilt LAST week's whole board (every pack debit of the week)
+  // just to see whether this member won a ring. The closed week is the same for everyone, so it's shared per copy of
+  // the site for 5 minutes (a late refund shows within that). SITE_CACHE=off reads fresh.
+  const last = await memo(`rewards/lb-ring-winners/${start.toISOString()}`, { ttlMs: 300_000, maxStaleMs: 900_000 }, () =>
+    weeklyBoard(db, new Date(start.getTime() - 3_600_000)),
+  );
   const winners = last.ranked.slice(0, 10).map((r, i) => ({ customerId: r.customerId, rank: i + 1, ring: LB_RING_BY_RANK(i + 1)! }));
   return { winners, until: end };
 }
@@ -23,8 +29,10 @@ export async function wonRings(db: PrismaClient, customerId: string, at = new Da
   const lb = await leaderboardRingWinners(db, at).catch(() => null);
   const mine = lb?.winners.find((w) => w.customerId === customerId);
   if (mine && lb) out.set(mine.ring, lb.until);
-  const { potwRingFor } = await import("./pull-of-week.server");
-  const potw = await potwRingFor(db, customerId, at).catch(() => null);
+  const { potwWinnerOwner } = await import("./pull-of-week.server");
+  const potw = await memo(`rewards/potw-ring/${weekWindow(at).start.toISOString()}`, { ttlMs: 60_000, maxStaleMs: 300_000 }, () => potwWinnerOwner(db, at))
+    .then((w) => (w && w.ownerId === customerId ? w.until : null))
+    .catch(() => null);
   if (potw) out.set("potw", potw);
   return out;
 }
