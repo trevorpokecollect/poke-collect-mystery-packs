@@ -9,7 +9,7 @@ import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
-import { eventMultiplier, withSalePrice } from "../engage/events.server";
+import { eventMultiplier, slabInvasion, withSalePrice } from "../engage/events.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -184,6 +184,8 @@ async function loadShopCatalog(db: PrismaClient) {
   const restocks = await restockHistory(db, packs.map((p) => p.id));
   // Slab 360° videos for pooled slabs, so the Demo Opening spins the same video a real opening does (Dec 8 2026).
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
+  // Slab Invasion (Dec 14 2026): the live event, if any (cached 30 s like the other events).
+  const invasion = await slabInvasion(db).catch(() => null);
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
@@ -214,6 +216,10 @@ async function loadShopCatalog(db: PrismaClient) {
       // Language cap (Dec 9 2026): at most this many Japanese items per pack (draw rule 3); demos follow it too.
       maxJapanese: p.maxJapanese ?? null,
       kindChance: odds ? kindChance(pool.map((c) => c.kind), odds.copy) : {},
+      // Slab Invasion (Dec 14 2026): graded slabs inside this card pack for the event (count + chance a pack holds one).
+      slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
+        ? { endsAt: invasion.endsAt, title: invasion.title, slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }
+        : null,
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),

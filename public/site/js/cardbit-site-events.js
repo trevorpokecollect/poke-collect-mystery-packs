@@ -30,6 +30,9 @@
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
       case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
       case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
+      // Slab Invasion (Trevor, Dec 14 2026): graded slabs inside regular packs for the event.
+      case 'slab_invasion': { const names = String(e.packId || '').split(',').map(id => ({ grail: 'Grail', gold: 'Gold', collector: 'Collector', cobalt: 'Mystery', prism: 'Booster', ember: 'Japanese', amethyst: 'Wildcard', bit: 'Bit' }[id.trim()])).filter(Boolean);
+        return 'Graded Slabs Inside ' + (names.length ? names.length > 1 ? names.slice(0, -1).join(', ') + ' & ' + names.at(-1) : names[0] : 'Select') + ' Packs'; }
       default: return '';
     }
   }

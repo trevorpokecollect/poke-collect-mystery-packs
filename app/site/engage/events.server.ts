@@ -32,6 +32,20 @@
 //   sale price on every paid purchase of that pack (Buy, multi-buy, Gift Packs) and the price goes back by itself when
 //   the event ends. Rounded half up once per pack. Pack odds, Target EV and Sell Back offers don't change.
 // - A Double XP event with a packId only doubles XP on that pack (eventMultiplier(..., packId)).
+//
+// Slab Invasion (Trevor, Dec 14 2026: "add slabs into the current packs ... a slab invasion event"):
+// - slab_invasion: packId lists the packs ("grail,gold,collector"). While it runs, those packs show a Slab Invasion
+//   panel (slab count, chance a pack holds a slab, countdown) and the site bar announces it. The pools take graded
+//   slabs only while the pack's itemKinds lists "slab" (staff set it for the event); slabs draw, reveal (3D spin), go
+//   to the vault, sell back and ship exactly like the Slab Pack. Pack price, Target EV and the draw don't change.
+/** Pack ids a live Slab Invasion covers (empty when none runs). */
+export async function slabInvasion(db: Db, now = new Date()) {
+  const rows = (await upcoming(db, now)).filter((r) => r.kind === "slab_invasion" && r.startsAt <= now && r.endsAt > now);
+  const best = rows.sort((a, b) => b.endsAt.getTime() - a.endsAt.getTime())[0];
+  if (!best) return null;
+  const packIds = (best.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+  return { id: best.id, title: best.title, packIds, endsAt: best.endsAt.toISOString() };
+}
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -45,6 +59,7 @@ export const EVENT_KINDS = {
   spin_sparks: "Daily Spin Bonus Sparks",
   sellback_bonus: "Sell Back Bonus",
   pack_sale: "Pack Sale",
+  slab_invasion: "Slab Invasion",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -61,6 +76,7 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   spin_sparks: { min: 1, max: 500, label: "Sparks per spin" },
   sellback_bonus: { min: 91, max: 120, label: "Sell Back percent" },
   pack_sale: { min: 1, max: 50, label: "Percent off" },
+  slab_invasion: { min: 0, max: 1, label: "Unused" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -154,7 +170,8 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
-  if (kind !== "sellback_bonus" && packIds.length > 1) throw new EventError("Pick one pack.");
+  if (kind !== "sellback_bonus" && kind !== "slab_invasion" && packIds.length > 1) throw new EventError("Pick one pack.");
+  if (kind === "slab_invasion" && !packIds.length) throw new EventError("Pick the packs the slabs go into.");
   if (kind === "pack_sale" && packIds.length !== 1) throw new EventError("Pick the pack that goes on sale.");
   const packId = packIds.length ? packIds.join(",").slice(0, 120) : null;
   if (packIds.length && (await db.sitePack.count({ where: { id: { in: packIds } } })) !== packIds.length) throw new EventError("Pack not found.");

@@ -166,7 +166,19 @@
     return '<span class="cb-sale-stickers" aria-hidden="true"><span class="cb-sale-sticker"><b>' + Number(p.salePct) + '%</b>Off</span>' +
       (xp ? '<span class="cb-sale-sticker cb-xp-sticker"><b>' + xp + '</b>XP</span>' : '') + '</span>';
   };
-  const saleLine = p => onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '';
+  /* SITE: the pack page's sale line also carries the Slab Invasion line (Dec 14 2026). */
+  const saleLine = p => (onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '') + invasionNote(p);
+  /* SITE Slab Invasion (Trevor, Dec 14 2026: "add slabs into the current packs ... a slab invasion event"): while the
+     event runs, a pack holding graded slabs gets a "Slabs Inside" pill on its art and, on the pack page, a line with
+     the slab count, the chance one pack holds a slab and the time left. Text only (no icons). */
+  function invasionNote(pack, compact=false) {
+    const v = site() && pack && pack.slabInvasion;
+    if (!v || !(v.slabs > 0) || !(Date.parse(v.endsAt) > Date.now())) return '';
+    if (compact) return '<span class="cb-spotlight cb-spotlight-tile cb-invasion-tile"><b>Slabs Inside</b></span>';
+    const ms = Date.parse(v.endsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000));
+    const oneIn = v.chance > 0 ? Math.max(1, Math.round(1 / v.chance)) : 0;
+    return '<p class="cb-spotlight cb-invasion"><b>Slab Invasion</b><span> · '+plural(v.slabs,'Graded Slab')+' Inside'+(oneIn ? ' · 1 In '+number(oneIn)+' Packs' : '')+' · </span><span class="cb-sale-left" data-cb-sale-end="'+esc(v.endsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span></p>';
+  }
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
   const describeDate = value => {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
@@ -481,7 +493,7 @@
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
-      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
+      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+invasionNote(pack,true)+'</div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
