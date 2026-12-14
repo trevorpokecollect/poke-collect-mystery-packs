@@ -2,6 +2,17 @@
 # Standalone cardbit.com site only: cardbit-mystery-packs / site / app-site, branch cardbit-site,
 # its own database, no Shopify credentials, Coinflow sandbox unless Trevor approves live.
 set -eu
+# A fork of the site environment (draft copy) inherits this start command. With CARDBIT_DRAFT_SITE=on it runs the
+# guarded draft entry point; without it, an idle placeholder that only answers /healthz (no database, no keys),
+# so the deploy succeeds instead of failing and Railway stops emailing "deploy failed" (Trevor, Dec 14 2026).
+# The live site environment (4356cf43-...) never takes either branch.
+if [ "${RAILWAY_PROJECT_ID:-}" = "c64fd4e8-87ee-486c-add4-e19daa64cbfc" ] && [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] &&
+   [ "${RAILWAY_ENVIRONMENT_ID}" != "4356cf43-d584-4844-981f-dd6276eed503" ]; then
+  if [ "${CARDBIT_DRAFT_SITE:-}" = "on" ]; then
+    exec sh scripts/start-cardbit-draft.sh
+  fi
+  exec node scripts/draft-idle-server.mjs
+fi
 if [ "${RAILWAY_PROJECT_ID:-}" != "c64fd4e8-87ee-486c-add4-e19daa64cbfc" ] ||
    [ "${RAILWAY_ENVIRONMENT_NAME:-}" != "site" ] ||
    [ "${RAILWAY_ENVIRONMENT_ID:-}" != "4356cf43-d584-4844-981f-dd6276eed503" ] ||
