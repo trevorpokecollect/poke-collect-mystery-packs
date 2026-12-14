@@ -309,11 +309,9 @@
       const t = spotText(a);
       const m = match.find(({ num, word, set }) => num.length === 2 && new RegExp('(^|[^0-9])0*' + num[0] + '[ /]0*' + num[1] + '([^0-9]|$)').test(t) && (t.includes(word) || set.some(w => t.includes(w))));
       let pill = a.querySelector(':scope > .cbsp-pill');
-      if (!m) { if (pill) pill.remove(); a.classList.remove('cbsp-on', 'cbsp-narrow', 'cbsp-wide'); return; }
+      if (!m) { if (pill) pill.remove(); a.classList.remove('cbsp-on'); return; }
       const sp = m.sp, txt = clock(Date.parse(sp.endsAt) - now());
       a.classList.add('cbsp-on');
-      // Fit (Dec 13 2026): narrow card tiles stack the pill inside the card; wide rows put it in the row's empty corner.
-      const narrow = a.offsetWidth < 200; a.classList.toggle('cbsp-narrow', narrow); a.classList.toggle('cbsp-wide', !narrow);
       if (!pill) { pill = document.createElement('span'); pill.className = 'cbsp-pill'; pill.innerHTML = '<b>' + esc(sp.label || 'Limited Time') + '</b><span data-cbsp-clock></span>'; a.append(pill); pill.setAttribute('aria-label', (sp.label || 'Limited Time') + ': leaves the pack in ' + txt); }
       const c = pill.querySelector('[data-cbsp-clock]');
       if (c && c.textContent !== txt) c.textContent = txt;
