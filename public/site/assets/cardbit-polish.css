@@ -99,9 +99,8 @@
    pack page line. Ice-white accent so it reads as its own event next to the cyan set note. */
 #cardbit-store .cb-invasion b { color:#e8fbff; letter-spacing:.02em; }
 #cardbit-store .cb-invasion { background:linear-gradient(90deg,#45e3ec2e,#c9f6ff1f); border-color:#c9f6ffb3; }
-#cardbit-store .cb-invasion-tile { bottom:auto; top:10px; background:rgba(8,14,18,.9); border-color:#c9f6ffcc; box-shadow:0 0 0 1px #45e3ec55, 0 4px 14px rgba(0,0,0,.45); }
+#cardbit-store .cb-invasion-tile { background:rgba(8,14,18,.9); border-color:#c9f6ffcc; box-shadow:0 0 0 1px #45e3ec55, 0 4px 14px rgba(0,0,0,.45); }
 #cardbit-store .cb-invasion-tile b { color:#e8fbff; }
-@media (max-width:640px){ #cardbit-store .cb-invasion-tile { top:7px; } }
 
 /* Slab border (Trevor, Dec 14 2026: slabs in the Slab Invasion "should have a special border but still fit into the value
    tiers the same as singles"): a platinum ring outside the card's tier outline, so the tier color still reads. */
@@ -116,3 +115,5 @@
   letter-spacing:.04em; text-transform:uppercase; pointer-events:none;
 }
 #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab { position:relative; }
+/* Slab Invasion (Dec 14 2026): opening results mark a slab with the same platinum border as the pool. */
+.cbd-pull.is-slab { outline:2px solid #dff7ff; outline-offset:2px; box-shadow:0 0 0 4px #45e3ec33, 0 0 16px #c9f6ff59; }
