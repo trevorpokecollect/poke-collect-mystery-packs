@@ -30,7 +30,7 @@ def floor_shadow(img, cx, y, w):
 def save(im, name):
     im.save(O + name, "JPEG", quality=84, optimize=True, progressive=True)
 
-save(cover("cardbit-banner-giveaway.webp", 0.35), "cb-hero-cardbits.jpg")
+# cb-hero-cardbits.jpg retired Dec 14 2026; emails use cb-hero-cardbits-v2.jpg from design/site-email/hero-cardbits/hero.html
 save(cover("cardbit-giveaway-prize.webp", 0.5), "cb-hero-desk.jpg")
 save(cover("cardbit-latch-home-poster.webp", 0.45), "cb-hero-pack.jpg")
 

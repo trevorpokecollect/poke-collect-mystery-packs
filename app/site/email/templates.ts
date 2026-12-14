@@ -243,7 +243,53 @@ export function gmailSafe(html: string) {
   body = body.replace(LEAF, (m, open: string, _tag: string, inner: string, close: string) =>
     !inner.trim() || inner.trim() === "&nbsp;" || /display:none|class="g[sd]"/.test(open) ? m : `${open}${g(inner)}${close}`,
   );
-  return head + body;
+  return head + wrapLoose(body);
+}
+
+/**
+ * Catch-all after LEAF: any visible text run still outside a gs/gd pair (text next to a nested block, like a gift
+ * message with the sender's name in its own div) gets its own pair. Without it Gmail dark mode turned that text
+ * near-black (Trevor's Dec 14 2026 screenshots: gift message, Vault steps). unwrappedText() is the test's check.
+ */
+const VOID = new Set(["img", "br", "meta", "link", "hr", "input", "wbr", "col", "source"]);
+function walk(body: string, onText: (text: string, covered: boolean) => string) {
+  const stack: { tag: string; gs: boolean; hidden: boolean }[] = [];
+  let out = "";
+  let i = 0;
+  while (i < body.length) {
+    const lt = body.indexOf("<", i);
+    const end = lt === -1 ? body.length : lt;
+    if (end > i) {
+      const text = body.slice(i, end);
+      const covered = stack.some((f) => f.gs || f.hidden);
+      out += text.replace(/&nbsp;|\s/g, "") ? onText(text, covered) : text;
+    }
+    if (lt === -1) break;
+    const gt = body.indexOf(">", lt);
+    const tag = body.slice(lt, gt + 1);
+    out += tag;
+    i = gt + 1;
+    const m = /^<(\/?)([a-zA-Z0-9]+)/.exec(tag);
+    if (!m || tag.startsWith("<!")) continue;
+    const name = m[2].toLowerCase();
+    if (m[1]) {
+      const at = stack.map((f) => f.tag).lastIndexOf(name);
+      if (at >= 0) stack.length = at;
+    } else if (!VOID.has(name) && !tag.endsWith("/>")) {
+      stack.push({ tag: name, gs: /class="g[sd]"/.test(tag), hidden: name === "style" || name === "title" || name === "script" || /display:none/.test(tag) });
+    }
+  }
+  return out;
+}
+const wrapLoose = (body: string) => walk(body, (text, covered) => (covered ? text : g(text)));
+/** Visible text runs that Gmail dark mode would darken (no gs/gd pair around them). Empty = safe. */
+export function unwrappedText(html: string) {
+  const found: string[] = [];
+  walk(html.slice(html.indexOf("<body")), (text, covered) => {
+    if (!covered) found.push(text.trim());
+    return text;
+  });
+  return found;
 }
 
 // Up to five real card pictures in a row on the teal glow, sized so they fit a phone.
@@ -425,7 +471,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
+          hero: hero("cb-hero-cardbits-v2.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
           kicker: "Top-Up Receipt",
           heading: `${bits(total)} Added`,
           headingHtml: `${accent(bits(total))} Added`,
@@ -826,7 +872,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           preheader,
           ...(card && img
             ? { showcase: [{ image: img, title: d.title, href: `${base}/vault` }] }
-            : { hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/vault`) }),
+            : { hero: hero("cb-hero-cardbits-v2.jpg", "Latch stands under a shower of Cardbits.", `${base}/vault`) }),
           kicker: "Daily Giveaway Winner",
           heading: `You Won ${prize}`,
           intro: esc(intro),
@@ -899,7 +945,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
+          hero: hero("cb-hero-cardbits-v2.jpg", "Latch stands under a shower of Cardbits.", `${base}/packs`),
           kicker: "Referral Bonus",
           heading: `${bits(d.bits)} Added`,
           headingHtml: `${accent(bits(d.bits))} Added`,
@@ -932,9 +978,15 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: "Your Vault File Is Attached",
           intro: `${esc(d.filename)} lists the ${esc(n.toLowerCase())} in your Vault with each card's TCGplayer product, printing, condition and language.`,
           body:
-            `<ol style="margin:0;padding-left:22px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.ink}">` +
-            steps.map((t) => `<li style="margin:0 0 8px">${esc(t)}</li>`).join("") +
-            `</ol>` +
+            // Numbered rows, not <ol>: Gmail dark mode darkens list numbers and the blend fix can't reach them.
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` +
+            steps
+              .map(
+                (t, i) =>
+                  `<tr><td width="26" valign="top" style="padding:0 0 10px;font-family:${H};font-weight:800;font-size:16px;line-height:25px;color:#ffffff">${i + 1}.</td><td valign="top" style="padding:0 0 10px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">${esc(t)}</td></tr>`,
+              )
+              .join("") +
+            `</table>` +
             small(`${left ? `Not in the file: ${esc(left)}. ` : ""}Other collection trackers that import TCGplayer or Collectr files can use it too. It's a snapshot, so ask for a new one from My Vault after new pulls. Collectr is a separate app with its own terms.`),
           cta: { label: "Go To My Vault", href: `${base}/vault` },
           footnote: "You asked for this file from My Vault on cardbit.com. Didn't ask for it? You can ignore this email.",
@@ -949,7 +1001,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const preheader = `${d.fromName} sent you ${bits(d.bits)} to open packs on Cardbit.`;
       const redeem = `${base}/redeem?code=${encodeURIComponent(d.code)}`;
       const note = d.message
-        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
+        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff"><p style="margin:0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">&ldquo;${esc(d.message)}&rdquo;</p><div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
         : "";
       return {
         subject: `${d.fromName} Sent You a Cardbits Gift Card`,
@@ -980,7 +1032,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
       const hi = d.recipientName ? `${d.recipientName}, ` : "";
       const preheader = `${d.fromName} sent you a ${d.packName} of real Pokémon cards to open on Cardbit.`;
       const note = d.message
-        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:${BRAND.navy}">&ldquo;${esc(d.message)}&rdquo;<div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
+        ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff"><p style="margin:0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">&ldquo;${esc(d.message)}&rdquo;</p><div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
         : "";
       return {
         subject: `${d.fromName} Sent You a ${d.packName}`,
@@ -1016,7 +1068,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         html: layout({
           base,
           preheader,
-          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/gift-cards`),
+          hero: hero("cb-hero-cardbits-v2.jpg", "Latch stands under a shower of Cardbits.", `${base}/gift-cards`),
           kicker: "Gift Card Receipt",
           heading: "Thanks For Your Gift",
           intro: when,

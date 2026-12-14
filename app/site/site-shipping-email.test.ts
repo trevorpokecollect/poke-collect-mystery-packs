@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { assertAllowedRegion, RegionBlocked, stateCode } from "./region.server";
 import { cardsUntilFree, parcelFor, processBy, shippingFee } from "./shipping/policy";
 import { DEFAULT_SERVICES, parseAddress, pickRate, ShippingError, statusFromTracking } from "./shipping/service.server";
-import { renderEmail, type EmailData, type EmailKind } from "./email/templates";
+import { renderEmail, unwrappedText, type EmailData, type EmailKind } from "./email/templates";
 import { ResendMailer, MailRejected } from "./email/mailer.server";
 import type { Rate } from "./shipping/shippo.server";
 
@@ -162,6 +162,9 @@ describe("email templates", () => {
         expect(styles[0]).not.toMatch(/@media\(/);
         expect(styles[0]).toContain("u + .body .gd");
         expect(styles[0].length).toBeLessThan(8000);
+        // Every visible word sits in a gs/gd pair, and no list markers (Gmail darkens what the blend can't reach).
+        expect(unwrappedText(html)).toEqual([]);
+        expect(html).not.toMatch(/<(ol|ul|li)\b/);
         expect(html).not.toMatch(/src="\//);
         for (const [, file] of html.matchAll(/assets\/email\/(cb-[a-z0-9-]+\.png)/g)) {
           expect(existsSync(join(process.cwd(), "public/site/assets/email", file)), file).toBe(true);
