@@ -122,6 +122,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   want_restock: { cards: [{ title: "Umbreon ex 161/131", href: "https://site.test/chase/x", where: "In the Gold pack pool" }] },
   welcome_expiring: { cards: ["Pikachu <ex> 173", "Aipom 026"], deadline: "Sunday, January 4 at 11:00 AM CT", days: 30 },
   referral_paid: { bits: 500, friend: false, balanceBits: 1700 },
+  leaderboard_prize: { week: "2026-12-07", label: "Dec 7-13", rank: 1, bits: 5000, balanceBits: 6700 },
   gift_card: { code: "GIFT-ABCD-EFGH-JK23", bits: 5000, fromName: "Sam <b>", recipientName: "Ash", message: "Happy holidays & good pulls!", design: "winter" },
   gift_receipt: { orderId: "top_1", paidCents: 5000, paymentLabel: "Paid Securely Through Stripe", bits: 5000, recipientEmail: "ash@example.com", deliverOn: "Fri, December 25, 2026", held: false, maskedCode: "GIFT-••••-••••-JK23" },
   vault_export: { cards: 3, slabs: 1, noId: 0, filename: "cardbit-vault.csv", csv: "a,b\n1,2" },

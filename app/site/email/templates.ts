@@ -87,6 +87,8 @@ export type EmailData = {
   welcome_expiring: { cards: string[]; deadline: string; days: number; images?: (string | null)[] };
   /** Daily Giveaway win (Dec 8 2026 rotating prizes): a card in the Vault, or Cardbits credited. */
   giveaway_won: { day: string; kind: "card" | "bits"; title: string; image?: string | null; bits?: number | null; substitute?: boolean };
+  /** Weekly Leaderboard prize credited automatically when the Week closes (Dec 14 2026). week = its Monday. */
+  leaderboard_prize: { week: string; label: string; rank: number; bits: number; balanceBits: number };
   /** F6: referral reward paid (both sides). */
   referral_paid: { bits: number; friend: boolean; balanceBits: number };
   /** Gift card to its recipient. Holds the code, so it's never stored in the outbox (sent by gift delivery). */
@@ -818,6 +820,28 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "No purchase necessary to enter or win. See the Official Rules at cardbit.com/official-rules.",
         }),
         text: `${intro}\n\n${card ? `Ship it free from My Vault: ${base}/vault\n` : ""}Official Rules: ${base}/official-rules${tf}`,
+      };
+    }
+    case "leaderboard_prize": {
+      const d = data as EmailData["leaderboard_prize"];
+      const intro = `You finished #${d.rank} on the Cardbit Weekly Leaderboard for ${d.label}. We added ${bits(d.bits)} to your balance.`;
+      const preheader = `#${d.rank} on the Weekly Leaderboard: ${bits(d.bits)} added.`;
+      return {
+        subject: `You Placed #${d.rank} On The Weekly Leaderboard: ${bits(d.bits)}`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          hero: hero("cb-hero-cardbits.jpg", "Latch stands under a shower of Cardbits.", `${base}/leaderboard`),
+          kicker: "Weekly Leaderboard",
+          heading: `#${d.rank}: ${bits(d.bits)} Added`,
+          headingHtml: `#${d.rank}: ${accent(bits(d.bits))} Added`,
+          intro: esc(intro),
+          body: table(row("New Balance", esc(bits(d.balanceBits)), true)),
+          cta: { label: "Open A Pack", href: `${base}/packs` },
+          footnote: "No purchase necessary. See the Official Rules at cardbit.com/official-rules.",
+        }),
+        text: `${intro}\nBalance: ${bits(d.balanceBits)}\n\nThis week's Leaderboard: ${base}/leaderboard\nOfficial Rules: ${base}/official-rules${tf}`,
       };
     }
     case "referral_paid": {

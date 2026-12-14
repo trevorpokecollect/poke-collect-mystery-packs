@@ -40,7 +40,9 @@ import { mailerFromEnv } from "./email/mailer.server";
 import { startWantAlertClock } from "./engage/wants.server";
 startWantAlertClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startReferralClock } from "./engage/referrals.server";
+import { startLeaderboardPrizeClock } from "./engage/leaderboard-prizes.server";
 startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+startLeaderboardPrizeClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
 // Welcome Pack cards on accounts that never topped up (Trevor, Dec 5 + Dec 9 2026): hourly, reminder 2 days before, then the free cards are
 // sold back automatically 7 days after the claim unless the account tops up (Dec 9 2026). SITE_WELCOME_EXPIRY=off stops it.

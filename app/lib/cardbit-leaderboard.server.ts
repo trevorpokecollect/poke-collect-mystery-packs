@@ -6,12 +6,13 @@ import { defaultColor } from "./cardbit-levels";
 /**
  * Weekly leaderboard. Score = Cardbits spent on paid pack openings during the week (Monday 00:00
  * to Sunday 23:59 Central). Demo Openings and free spins never create pack receipts, so they never
- * count. Prizes are paid by staff only after Trevor approves payouts; nothing here awards Cardbits.
+ * count. Prizes are paid automatically when the week closes (app/site/engage/leaderboard-prizes.server.ts, Dec 14 2026);
+ * nothing here awards Cardbits.
  */
 export const leaderboardEnabled = (shop: string, customerId?: string | null, env: NodeJS.ProcessEnv = process.env) =>
   featureOn("CARDBIT_LEADERBOARD", shop, customerId, env);
 
-/** Proposed weekly prizes in Cardbits for ranks 1 to 10 (not paid automatically). */
+/** Weekly prizes in Cardbits for ranks 1 to 10 (Official Rules D4), paid by leaderboard-prizes.server.ts. */
 export const WEEKLY_PRIZES = [5000, 3000, 2000, 1000, 1000, 500, 500, 500, 500, 500];
 
 /** The UTC instants bounding the Central-time week that contains `at`. */
