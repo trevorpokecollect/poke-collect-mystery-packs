@@ -942,7 +942,8 @@
       const c=top.c, ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
       const stacked=window.CardbitAlphaVideo?.ok()?safeImage(c.spin.alpha):'', vid=stacked||(webmAlpha&&safeImage(c.spin.webm))||'';
       const still=safeImage(c.image)||safeImage(c.spin.poster), label=esc(cardName(c)+(c.grader?' · '+c.grader+' '+(c.grade||''):''));
-      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Phones show the still render (Trevor, Dec 14 2026 5:15 PM CT: the spinning slab lagged on iPhone).
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce), (max-width: 760px)').matches;
       art='<a class="cbh-slabshow" href="/packs/'+esc(enc(top.p.id))+'" aria-label="'+label+', in the '+esc(packTitle(top.p))+'">'+
         (vid&&!reduced?'<video muted playsinline loop autoplay preload="metadata"'+(stacked?' data-alpha':'')+' src="'+esc(vid)+'" aria-hidden="true"></video>':(still?'<img alt="" src="'+esc(still)+'" decoding="async">':''))+
         '<span class="cbh-slabcap">'+label+'</span></a>';

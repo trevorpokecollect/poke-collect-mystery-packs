@@ -1568,11 +1568,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbh-slabshow video.is-src{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 #cardbit-store .cbh-slabcap{font:800 12.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.03em;padding:3px 10px;border-radius:99px;background:rgba(6,18,20,.8);border:1px solid #c9f6ff88;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:760px){
-  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-180px;left:auto;right:4%;height:180px;width:auto;padding:6px 0}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-176px;left:auto;right:6%;height:172px;width:auto;aspect-ratio:auto;padding:4px 0}
   #cardbit-store .cbh .cbh-invasion .cbh-slabcap{display:none}
   #cardbit-store .cbh .cbh-invasion .cbh-slabshow :is(video,canvas,img){height:100%}
-  #cardbit-store .cbh .cbh-invasion .cbh-copy::before{content:'Slab Invasion';position:absolute;left:14px;top:-150px;font:800 28px/1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#eafcff;text-shadow:0 0 16px #45e3ec;white-space:nowrap}
-  #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:14px;top:-112px;width:52%;font:600 13px/1.3 var(--cb-body,system-ui,sans-serif);color:#cfeff3}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:18px;top:-112px;width:50%;font:700 15px/1.35 var(--cb-body,system-ui,sans-serif);color:#eafcff;text-shadow:0 1px 10px #000c}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before{animation:none}}
 
