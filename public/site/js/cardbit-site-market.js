@@ -292,6 +292,7 @@
     /* Dec 13 2026: every trade (friends too) needs a Cardbits purchase on both sides. */
     if (!D.paid) return '<a class="cb-primary" href="/cardbits?cb_buy=">Buy Cardbits to Start Trading</a><p class="cbmk-sheet-note">Trading unlocks after your first Cardbits purchase.</p>';
     if (p.friend === 'outgoing') return '<p class="cbmk-sheet-note">Friend request sent.</p>';
+    if (p.cantTrade) return '<p class="cbmk-sheet-note">' + esc(p.name) + ' can\'t trade right now. Check back later.</p>';
     return '<p class="cbmk-sheet-note">' + esc(p.name) + ' can trade after their first Cardbits purchase.</p>';
   }
   function openSheet(i, from) {
