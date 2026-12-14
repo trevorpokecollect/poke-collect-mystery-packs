@@ -1568,12 +1568,15 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbh-slabshow video.is-src{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 #cardbit-store .cbh-slabcap{font:800 12.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.03em;padding:3px 10px;border-radius:99px;background:rgba(6,18,20,.8);border:1px solid #c9f6ff88;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:760px){
-  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-176px;left:auto;right:6%;height:172px;width:auto;aspect-ratio:auto;padding:4px 0}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-176px;left:auto;right:5%;height:172px;width:112px;aspect-ratio:auto;padding:4px 0;perspective:600px}
   #cardbit-store .cbh .cbh-invasion .cbh-slabcap{display:none}
-  #cardbit-store .cbh .cbh-invasion .cbh-slabshow :is(video,canvas,img){height:100%}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow :is(video,canvas,img){width:100%;height:100%;object-fit:contain}
+  /* Phones: still render with a light float + sway so it isn't frozen (Trevor, Dec 14 2026 5:26 PM CT). Transform-only = cheap on iPhone. */
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow img{animation:cbh-slab-sway 4.8s ease-in-out infinite;transform-origin:50% 60%;will-change:transform}
   #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:18px;top:-112px;width:50%;font:700 15px/1.35 var(--cb-body,system-ui,sans-serif);color:#eafcff;text-shadow:0 1px 10px #000c}
 }
-@media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before{animation:none}}
+@keyframes cbh-slab-sway{0%,100%{transform:translateY(0) rotateY(-14deg) rotateZ(-1.5deg)}50%{transform:translateY(-7px) rotateY(14deg) rotateZ(1.5deg)}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before,#cardbit-store .cbh-slabshow img{animation:none}}
 
 /* Slab Invasion bar above the packs (Trevor, Dec 14 2026). Platinum glass, the top slabs fanned out, a live countdown. */
 #cardbit-store .cbi-bar{position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:22px;padding:16px 22px;border-radius:18px;border:2px solid #dff7ffcc;background:radial-gradient(70% 140% at 10% 50%,rgba(143,243,255,.22),transparent 60%),linear-gradient(115deg,#0a1f23,#081517 60%,#0b2226);box-shadow:0 0 0 5px #45e3ec22,0 0 34px #45e3ec44,inset 0 0 40px rgba(69,227,236,.10)}
