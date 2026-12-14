@@ -466,6 +466,12 @@ const LOOK_SINCE = new Date("2026-12-10T01:19:00Z");
 // pass and enter packs again; real problems are rejected again.
 const RECHECK = "auto:recheck";
 const RECHECK_SINCE = new Date("2026-12-10T03:30:00Z");
+// Card-back check fix (Trevor, Dec 14 2026 "Deploy fix and re-render the 4"; Modal render_slab a8e4919 live 22:44:11Z):
+// blue card fronts were wrongly called card backs, and swapped front/back photos are now swapped back by the worker.
+// Renders held for "Front photo shows the back of the card" before then go round once more.
+const BACKCHECK = "auto:backcheck";
+const BACKCHECK_SINCE = new Date("2026-12-14T22:45:00Z");
+const BACKCHECK_ISSUE = "Front photo shows the back of the card";
 
 export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; limit?: number } = {}) {
   const fetcher = opts.fetcher ?? fetch;
@@ -476,7 +482,7 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
   if (!slabs.length) return { queued: 0, ready: 0, skipped: 0 };
   const renders = await db.siteSlabRender.findMany({
     where: { OR: slabs.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })) },
-    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true, doneAt: true, checkOk: true, approvedAt: true },
+    select: { id: true, grader: true, cert: true, version: true, status: true, videoSize: true, posterBackSize: true, webmSize: true, alphaSize: true, requestedBy: true, doneAt: true, checkOk: true, approvedAt: true, checkIssues: true },
   });
   // Renders finished before the worker made the free-floating version (transparent stills + WebM, back still) go round
   // once more for it; the old video keeps showing meanwhile.
@@ -493,6 +499,14 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
     await db.siteSlabRender.updateMany({
       where: { id: { in: recheck.map((r) => r.id) }, status: "DONE" },
       data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: RECHECK },
+    });
+  }
+  const backcheck = renders.filter((r) => r.status === "DONE" && r.checkOk === false && !r.approvedAt && r.requestedBy !== BACKCHECK && (!r.doneAt || r.doneAt < BACKCHECK_SINCE)
+    && Array.isArray(r.checkIssues) && r.checkIssues.includes(BACKCHECK_ISSUE) && !recheck.includes(r) && !backless.includes(r) && !oldLook.includes(r));
+  if (backcheck.length) {
+    await db.siteSlabRender.updateMany({
+      where: { id: { in: backcheck.map((r) => r.id) }, status: "DONE" },
+      data: { status: "QUEUED", attempts: 0, claimedBy: null, claimedAt: null, heartbeatAt: null, requestedBy: BACKCHECK },
     });
   }
   const byKey = new Map(renders.map((r) => [slabKey(r.grader, r.cert), r]));
