@@ -85,7 +85,15 @@
       buy.setAttribute('aria-label', cover ? label.replace(' · ', ' for ') : label + ' for ' + fmt(total) + ' Cardbits');
       // Phone pack page (Dec 11 2026): the price on the button follows the order total; Buy & Open names dollars instead.
       const tot = buy.querySelector('[data-cb-buy-total]');
-      if (tot) { if (tot.dataset.total !== String(total)) { tot.dataset.total = String(total); tot.textContent = fmt(total) + ' Cardbits'; } tot.hidden = !!cover; }
+      if (tot) {
+        if (tot.dataset.total !== String(total)) {
+          tot.dataset.total = String(total);
+          // Pack Sale (Dec 13 2026): the normal price for the same quantity stays struck out beside the sale total.
+          const was = Number(tot.dataset.wasUnit) > 0 ? '<s class="cb-buy-was"><span class="cb-sr-only">Normally </span>' + fmt(Number(tot.dataset.wasUnit) * n) + '</s>' : '';
+          tot.innerHTML = was + fmt(total) + ' Cardbits';
+        }
+        tot.hidden = !!cover;
+      }
     }
     guaranteeLine(box);
   }

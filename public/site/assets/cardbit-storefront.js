@@ -156,6 +156,9 @@
     return '<p class="cb-sale-tags"><span class="cb-sale-deal">'+esc(saleDeal(p))+'</span>'+(clock && p.saleEndsAt ? '<span class="cb-sale-clock" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>' : '')+'</p>';
   }
   const saleLeft = p => { const ms = Date.parse(p.saleEndsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000)); return '<span class="cb-sale-left" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>'; };
+  /* SITE (Trevor, Dec 13 2026: "Need to put the sale here too on the product page"): the pack page shows the sale like
+     the box banner, a cyan deal line with time left, and the normal price struck out on the Buy button. */
+  const saleLine = p => onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '';
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
   const describeDate = value => {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
@@ -1944,7 +1947,7 @@
     let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
     /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
        quantity picker keeps it equal to the order total. */
-    if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total>' + money(pack.priceBits) + '</span>$1</button>');
+    if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total' + (onSale(pack) ? ' data-was-unit="' + Number(pack.listPriceBits) + '"><s class="cb-buy-was"><span class="cb-sr-only">Normally </span>' + number(pack.listPriceBits) + '</s>' : '>') + money(pack.priceBits) + '</span>$1</button>');
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
@@ -1956,7 +1959,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleTag(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

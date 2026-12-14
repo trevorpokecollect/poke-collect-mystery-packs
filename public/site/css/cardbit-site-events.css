@@ -167,3 +167,9 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
   #cardbit-store .cb-feature-was { font-size:13px; }
 }
 @media (prefers-reduced-motion:reduce) { #cardbit-store .cb-sale-dot { animation:none; } }
+/* Pack page sale line + struck normal price on the Buy button (Trevor, Dec 13 2026 6:10 PM CT). */
+#cardbit-store .cb-detail-sale { display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px; margin:8px 0 4px; color:#35e1ff; font:800 13px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+#cardbit-store .cb-detail-sale .cb-sale-left { color:#e9f6f8; opacity:.8; font-variant-numeric:tabular-nums; }
+#cardbit-store .cb-buy-was { margin-right:6px; opacity:.55; font-weight:700; text-decoration:line-through; text-decoration-thickness:2px; }
+#cardbit-store .cb-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+@media (max-width:760px) { #cardbit-store .cb-detail-sale { font-size:11.5px; letter-spacing:.04em; } }
