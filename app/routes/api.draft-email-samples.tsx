@@ -63,7 +63,8 @@ export async function action({ request }: { request: Request }) {
   const out: Record<string, string> = {};
   for (const kind of Object.keys(samples) as EmailKind[]) {
     if (only.length && !only.includes(kind)) continue;
-    const r = renderEmail(kind, samples[kind] as never, { ...env, CARDBIT_SITE_URL: B, SITE_ORIGIN: B });
+    const site = url.searchParams.get("base") || B; // ?base=<this draft URL> to show pictures not yet on cardbit.com
+    const r = renderEmail(kind, samples[kind] as never, { ...env, CARDBIT_SITE_URL: site, SITE_ORIGIN: site });
     const html = url.searchParams.get("old") === "1" ? r.html.replace(GMAIL_STYLE, OLD_STYLE).replace(/<link href="https:\/\/fonts[^>]*>\n?/, "") : r.html;
     try {
       const res = await mailer.send({ to, subject: `[${tag}] ${r.subject}`, html, text: r.text, attachments: r.attachments, idempotencyKey: `draft-sample:${tag}:${kind}:${to}`, tags: { kind } });
