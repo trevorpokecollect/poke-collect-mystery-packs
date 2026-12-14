@@ -13,7 +13,7 @@
 .cbr .cbr-cta{font-family:var(--cbr-display);font-weight:800}
 .cbr .cb-primary:disabled,.cbr .cb-secondary:disabled{opacity:.55;cursor:not-allowed}
 /* Tabs */
-.cbr .cbr-tabs{display:flex;gap:8px}
+.cbr .cbr-tabs{display:flex;gap:8px;align-items:flex-start;align-self:start}
 .cbr .cbr-tabs a,#cardbit-store .cbr-tabs a{padding:9px 16px;border-radius:999px;border:1px solid var(--cbr-line);color:var(--cbr-muted);text-decoration:none;font:800 14px/1 var(--cbr-display)}
 .cbr .cbr-tabs a[aria-current=page],#cardbit-store .cbr-tabs a[aria-current=page]{background:var(--cbr-cyan);border-color:var(--cbr-cyan);color:#092022}
 /* Hero */

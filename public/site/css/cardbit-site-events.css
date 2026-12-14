@@ -3,7 +3,7 @@
 .cbe-inner { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; padding-top:8px; padding-bottom:8px; }
 .cbe-inner strong { font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#FFB65C; }
 .cbe-time { margin-left:auto; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; font-variant-numeric:tabular-nums; }
-.cbe-inner a { color:#17213B; background:#FFB65C; border-radius:8px; padding:6px 10px; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-decoration:none; }
+.cbe-inner a, #cardbit-store .cbe-inner a { color:#17213B; background:#FFB65C; border-radius:8px; padding:6px 10px; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-decoration:none; }
 .cbe-inner a:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .cb-pack-tile { position:relative; }
 .cbe-limited { position:absolute; z-index:3; top:10px; left:10px; padding:5px 9px; border-radius:99px; background:#FFB65C; color:#17213B; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.35); pointer-events:none; }
