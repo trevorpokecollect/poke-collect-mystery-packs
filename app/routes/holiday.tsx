@@ -602,7 +602,7 @@ async function render(request: Request, err?: string, status = 200) {
         <li>Doors open at 12:00 AM Central and lock at 11:59 PM. A missed door can't be reopened. The Bonus Door can be opened on any one day Dec 7–13.</li>
         <li>Door rewards are fixed. The Door 25 card is for collectors who opened ${ADVENT_CARD_MIN_DOORS}+ doors and have bought Cardbits (a top-up or a paid Pack Pass month) by Christmas Day, and is picked at random from the Advent card pool. If the pool is empty, or you don't qualify, you get 50 Bonus Cardbits instead. A free mail-in postcard also qualifies, no purchase needed.</li>
         <li>Free Mega Giveaway entry by mail: ${MEGA_MAIL_IN_ENTRIES} entry per postcard marked "Mega Giveaway", one per person per day, received Dec 7–22. A postcard also joins you to the drawing. See the <a href="/official-rules#mega">Official Rules</a>.</li>
-        <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Cool-off and self-exclusion pause doors. Staff can't win.</li>
+        <li>Bonus Cardbits and prizes have no cash value and show as a bonus in your history. Doors still open during a cool-off; self-exclusion pauses them. Staff can't win.</li>
         ${mega.commitment ? `<li>Mega drawing commitment (SHA-256 of the secret seed, shown before the drawing): <span class="hd-hash">${esc(mega.commitment)}</span></li>` : ""}
         <li><a href="/official-rules#advent">Official Rules</a> · <a href="/help">How It Works</a> · <a href="/policies">Policies</a></li>
       </ul></details>${reveal}</div><script>${SCRIPT}</script><script src="/site/js/cardbit-holiday-hero.js?v=${HERO_V}" defer></script>`,

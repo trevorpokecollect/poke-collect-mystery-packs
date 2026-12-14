@@ -5,9 +5,11 @@
 // - Lowering or adding a limit applies at once. Raising or removing one waits 24 hours, so a limit
 //   can't be undone in the moment.
 // - Cool-Off (24h, 72h, 7d, 30d) and Self-Exclusion (6 months, 1 year, 5 years) pause top-ups,
-//   pack purchases, single purchases, Daily Spins and subscriptions. They can't be shortened or
-//   canceled early. During a pause the customer can still sign in, view the Vault, ship cards and
-//   sell cards back.
+//   pack purchases, single purchases and subscriptions. They can't be shortened or canceled early.
+//   During a pause the customer can still sign in, view the Vault, ship cards and sell cards back.
+// - Free rewards (Daily Spins, Advent Calendar doors, Spark Shop) keep working during a Cool-Off
+//   (Trevor, Dec 14 2026: a customer chose a 30-day cool-off and lost the Advent Calendar). They
+//   cost no money. Self-Exclusion still pauses them: use assertNotExcluded for free rewards.
 // - Limits are rolling windows: day = last 24h, week = last 7 days, month = last 30 days.
 // - Every change writes a SitePlayEvent for audit.
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -36,7 +38,7 @@ export class PlayPaused extends Error {
     super(
       kind === "self_exclusion"
         ? `Your self-exclusion is active until ${fmtDate(until)}. You can still view your Vault, ship cards and sell cards back.`
-        : `Your cool-off is active until ${fmtDate(until)}. You can still view your Vault, ship cards and sell cards back.`,
+        : `Your cool-off is active until ${fmtDate(until)}. You can still use free rewards like Daily Spins, view your Vault, ship cards and sell cards back.`,
     );
     this.name = "PlayPaused";
   }
@@ -122,6 +124,15 @@ export async function assertNotPaused(db: Db, customerId: string, now = new Date
   const row = await db.sitePlayControl.findUnique({ where: { customerId }, select: { coolOffUntil: true, excludedUntil: true } });
   const p = row && activePause(row, now);
   if (p) throw new PlayPaused(p.kind, p.until);
+}
+
+/**
+ * Free rewards (Daily Spins, Advent doors, Spark Shop): blocked only by Self-Exclusion.
+ * A Cool-Off pauses spending money, not free rewards (Trevor, Dec 14 2026).
+ */
+export async function assertNotExcluded(db: Db, customerId: string, now = new Date()) {
+  const row = await db.sitePlayControl.findUnique({ where: { customerId }, select: { excludedUntil: true } });
+  if (row?.excludedUntil && row.excludedUntil > now) throw new PlayPaused("self_exclusion", row.excludedUntil);
 }
 
 async function logEvent(db: Db, customerId: string, kind: string, detail: Record<string, unknown>) {

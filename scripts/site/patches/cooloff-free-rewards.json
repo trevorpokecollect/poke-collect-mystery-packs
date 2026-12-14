@@ -1,0 +1,12 @@
+{
+ "policies.html": [
+  [
+   "While either is active you can't buy Cardbits, packs or singles, use Daily Spins or renew a subscription, but you can still view your Vault, ship cards and sell cards back.",
+   "While either is active you can't buy Cardbits, packs or singles or renew a subscription, but you can still view your Vault, ship cards and sell cards back. During a cool-off, free rewards (Daily Spins, Advent Calendar doors and the Spark Shop) still work; a self-exclusion pauses them too."
+  ],
+  [
+   "Doors are limited to three accounts per internet connection and pause during a cool-off or self-exclusion.",
+   "Doors are limited to three accounts per internet connection and pause during a self-exclusion (not during a cool-off)."
+  ]
+ ]
+}

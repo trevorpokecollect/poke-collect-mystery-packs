@@ -55,7 +55,9 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
       : "";
   const pause = s.pause
     ? `<div class="sum" role="status"><span>${s.pause.kind === "self_exclusion" ? "Self-Exclusion" : "Cool-Off"} Active</span><b>Until ${esc(fmtDate(s.pause.until))}</b></div>
-       <p class="fine">Top-ups, pack and single purchases, Daily Spins, Spark Shop redemptions and subscriptions are paused. You can still view your Vault, ship cards and sell cards back. A break can't be shortened.</p>`
+       <p class="fine">${s.pause.kind === "self_exclusion"
+         ? "Top-ups, pack and single purchases, subscriptions and free rewards (Daily Spins, Advent Calendar doors, Spark Shop) are paused."
+         : "Top-ups, pack and single purchases and subscriptions are paused. Free rewards like Daily Spins, Advent Calendar doors and the Spark Shop still work."} You can still view your Vault, ship cards and sell cards back. A break can't be shortened.</p>`
     : "";
 
   const limitBlocks = KINDS.map((kind) => {
@@ -92,9 +94,9 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
      <form method="post">${limitBlocks}</form>
      <h2>Cool-Off</h2><p class="fine">Take a short break. You can't undo it early.</p>
      <form method="post"><label for="cool">Length</label><select id="cool" name="hours">${cool}</select>
-       <label class="chk"><input type="checkbox" name="confirm" value="yes" required> I understand I can't buy Cardbits, packs or singles, or spin, until it ends.</label>
+       <label class="chk"><input type="checkbox" name="confirm" value="yes" required> I understand I can't buy Cardbits, packs or singles until it ends. Free rewards like Daily Spins still work.</label>
        <button class="btn" name="op" value="cool">Start Cool-Off</button></form>
-     <h2>Self-Exclusion</h2><p class="fine">A longer break. It can't be shortened or canceled. Your Vault, shipping and sell-backs stay available. Email Support@cardbit.com if you'd also like your account closed.</p>
+     <h2>Self-Exclusion</h2><p class="fine">A longer break that also pauses free rewards like Daily Spins. It can't be shortened or canceled. Your Vault, shipping and sell-backs stay available. Email Support@cardbit.com if you'd also like your account closed.</p>
      <form method="post"><label for="excl">Length</label><select id="excl" name="months">${excl}</select>
        <label class="chk"><input type="checkbox" name="confirm" value="yes" required> I understand this can't be undone until it ends.</label>
        <button class="btn warn" name="op" value="exclude">Self-Exclude</button></form>

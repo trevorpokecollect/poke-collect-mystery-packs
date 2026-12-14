@@ -10,7 +10,7 @@ import { LevelError, dailyCheckIn, rewardsView, setAvatar } from "../lib/cardbit
 import { iconUnlocked } from "../lib/cardbit-levels";
 import { SpinError, dailySpin, spinStreakView } from "../lib/cardbit-spinner.server";
 import { AGE_REQUIRED, ageConfirmed, confirmAge } from "../lib/cardbit-age.server";
-import { PlayPaused, assertNotPaused } from "../site/play/limits.server";
+import { PlayPaused, assertNotExcluded } from "../site/play/limits.server";
 import { activeTier } from "../site/play/subscriptions.server";
 import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
 import { emoteView } from "../site/play/emotes.server";
@@ -140,7 +140,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (input?.action === "spin") {
       if (spinLockOn()) { const lock = await lockedResponse(db, customer, "Daily Spins"); if (lock) return json(lock.body, lock.status); }
       if (!(await ageConfirmed(db, SITE_SHOP, customer.id))) return json(AGE_REQUIRED, 403);
-      await assertNotPaused(db, customer.id);
+      await assertNotExcluded(db, customer.id); // a cool-off keeps free spins; self-exclusion pauses them
       // Online spins (Dec 3 2026): no VPN/proxy/Tor, and a few accounts per connection per day. Staff are exempt.
       const staff = staffEmails().has(customer.email.trim().toLowerCase());
       const ip = staff ? null : clientIp(request);

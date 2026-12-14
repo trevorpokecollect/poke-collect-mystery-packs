@@ -12,7 +12,7 @@ import { SITE_ENABLED, htmlResponse, notFound } from "../site/shell.server";
 import { sparkShopPage, type SparkShopView } from "../site/pages.server";
 import { SparkShopError, redeemSparkCard, sparkBalance, sparkShopCards } from "../site/rewards/spark-shop.server";
 import { siteSparksOn } from "../site/rewards/rewards.server";
-import { PlayPaused, assertNotPaused } from "../site/play/limits.server";
+import { PlayPaused, assertNotExcluded } from "../site/play/limits.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 
 /** Form posts must come from this site (blocks cross-site posts riding the session cookie). */
@@ -60,7 +60,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return err("Too Many Tries. Wait a Minute and Try Again.", 429);
   if (!(await unlocked(db, customer))) return err("Spark Shop Cards Unlock With Your First Top-Up. Buy Cardbits to Unlock Them.", 403);
   try {
-    await assertNotPaused(db, customer.id);
+    await assertNotExcluded(db, customer.id); // Sparks are free rewards: only self-exclusion pauses the Spark Shop
     const r = await redeemSparkCard(db, customer.id, fd.get("card"), fd.get("sparks"), fd.get("requestId"));
     return htmlResponse(
       sparkShopPage(

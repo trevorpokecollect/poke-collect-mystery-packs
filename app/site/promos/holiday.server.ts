@@ -17,13 +17,13 @@
 // 12 Days of Cardbit (4) runs on SiteEvent rows (series "12days-2026"); see app/site/engage/events.server.ts.
 //
 // Money rules: Advent Cardbits are promotional (ledger BONUS, ref promo:advent); Mega Giveaway prizes are REWARD rows
-// (ref promo:mega-giveaway), like the Daily Giveaway prize. Neither can be cashed out. Cool-off and self-exclusion
-// pause the doors like Daily Spins. Online doors allow ADVENT_ACCOUNTS_PER_IP accounts per connection per door, like
+// (ref promo:mega-giveaway), like the Daily Giveaway prize. Neither can be cashed out. Self-exclusion pauses
+// the doors like Daily Spins; a cool-off doesn't (free rewards, Trevor Dec 14 2026). Online doors allow ADVENT_ACCOUNTS_PER_IP accounts per connection per door, like
 // Daily Spins.
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
-import { assertNotPaused } from "../play/limits.server";
+import { assertNotExcluded } from "../play/limits.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
@@ -321,7 +321,7 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
   if (existing) return { claim: existing, replay: true };
   if (n === CATCH_UP_DOOR ? !catchUp : n !== today)
     throw new HolidayError(n === CATCH_UP_DOOR ? "The Bonus Door was open Dec 7-13." : n < (today ?? 99) ? "This door is locked. Doors open only on their own day." : "This door opens on its day. Come back then.");
-  await assertNotPaused(db, customerId, now);
+  await assertNotExcluded(db, customerId, now); // a cool-off keeps free doors; self-exclusion pauses them
   const result = await db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-advent:" + customerId}, 0))::text`;

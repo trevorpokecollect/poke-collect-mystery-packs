@@ -78,8 +78,10 @@
     b.className = 'cb-play-banner';
     b.setAttribute('role', 'status');
     b.innerHTML = '<span></span> <a href="' + LIMITS + '">Limits &amp; Breaks</a>';
-    b.firstChild.textContent = (paused.kind === 'self_exclusion' ? 'Self-Exclusion' : 'Cool-Off') + ' active until ' + fmt(paused.until) +
-      '. Purchases and spins are paused; your Vault, shipping and sell-backs still work.';
+    // A cool-off pauses purchases only; free rewards keep working (Trevor, Dec 14 2026). Self-exclusion pauses both.
+    b.firstChild.textContent = paused.kind === 'self_exclusion'
+      ? 'Self-Exclusion active until ' + fmt(paused.until) + '. Purchases and free rewards are paused; your Vault, shipping and sell-backs still work.'
+      : 'Cool-Off active until ' + fmt(paused.until) + '. Purchases are paused; free rewards, your Vault, shipping and sell-backs still work.';
     document.body.prepend(b);
   }
 
@@ -161,7 +163,8 @@
       (need ? '<em aria-label="Not Entered Today">!</em>' : '') + '</button>';
   }
   function drawerHtml() {
-    const paused = window.CardbitPlay.state && window.CardbitPlay.state.paused;
+    const pause = window.CardbitPlay.state && window.CardbitPlay.state.paused;
+    const paused = !!(pause && pause.kind === 'self_exclusion'); // a cool-off keeps free spins
     const rules = '<p class="cb-lr-fine">No purchase necessary \u00b7 <a href="/official-rules">Official Rules</a></p>';
     const close = '<button type="button" class="cb-lr-close" data-launch-close aria-label="Close Daily Rewards">\u00d7</button>';
     const latch = asset('latch-cheer.webp') || asset('icon-latch.webp');

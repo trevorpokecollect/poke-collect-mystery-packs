@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   LimitReached,
   PlayPaused,
+  assertNotExcluded,
   assertNotPaused,
   assertWithinLimits,
   cancelPending,
@@ -93,6 +94,14 @@ describe.skipIf(!url)("site responsible-play controls", () => {
     expect((await selfExclude(db, "c5", 6, at(81))).getTime()).toBeGreaterThanOrEqual(ex.getTime());
     await expect(assertNotPaused(db, "c5", at(24 * 100))).rejects.toThrow(/self-exclusion is active/);
     await expect(startCoolOff(db, "c5", 5, t0)).rejects.toThrow(/cool-off length/);
+  });
+
+  it("a cool-off keeps free rewards; self-exclusion pauses them", async () => {
+    await startCoolOff(db, "c7", 720, t0);
+    await expect(assertNotPaused(db, "c7", at(1))).rejects.toBeInstanceOf(PlayPaused);
+    await expect(assertNotExcluded(db, "c7", at(1))).resolves.toBeUndefined();
+    await selfExclude(db, "c7", 6, at(2));
+    await expect(assertNotExcluded(db, "c7", at(3))).rejects.toThrow(/self-exclusion is active/);
   });
 
   it("rejects out-of-range limits", async () => {
