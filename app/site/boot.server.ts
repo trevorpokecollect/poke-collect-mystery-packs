@@ -90,6 +90,9 @@ startPackGiftClock(db, packGiftOrigin, () => packGiftMailer());
 // is marked ready for packs once its video lands. SITE_SLAB_AUTO_RENDER=off stops it.
 import { startSlabRenderClock } from "./slabs/renders.server";
 startSlabRenderClock(db);
+// Slab Invasion (Dec 14 2026): slabs into the event's packs while it runs, back to Drafts when it ends. SITE_SLAB_INVASION=off stops it.
+import { startSlabInvasionClock } from "./engage/slab-invasion.server";
+startSlabInvasionClock(db);
 // Seasonal theme (Dec 5 2026): keeps the staff Winter Theme switch fresh in every copy (re-read every 30 s).
 import { loadSeasonMode, watchSeason } from "./core/season.server";
 if (process.env.CARDBIT_SITE === "on") {

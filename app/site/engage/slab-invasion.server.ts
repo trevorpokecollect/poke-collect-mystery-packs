@@ -1,0 +1,135 @@
+/* Slab Invasion start and end (Trevor, Dec 14 2026: "get as many slabs into the invasion as possible across all
+   packs", first run Dec 14 6-8 PM CT).
+   While a slab_invasion event is live, every 2 minutes:
+     - the packs it names also take slabs (SitePack.itemKinds gets "slab"; the kinds before are saved to restore later),
+     - the Slab Pack's pooled slabs go back to Drafts once (that pack is inactive; its slabs are needed here),
+     - rendered draft slabs are added to those packs, biggest first, as long as each pack stays at or under its EV
+       ceiling and inside its value range (the normal pool rules still check every one).
+   Once the event has ended (or was ended early), the slabs still in those pools go back to Drafts and each pack's item
+   kinds are restored. Auto-Fill refills the packs with singles as usual.
+   State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
+import type { PrismaClient } from "@prisma/client";
+import { ceilingFor, publishRestock, retailOf, stageRestock } from "../core/restock.server";
+import { slabInvasion } from "./events.server";
+
+const KEY = "site:slab-invasion";
+const ACTOR = "auto:slab-invasion";
+
+type State = { eventId: string; packs: Record<string, string[]>; slabPackCleared?: boolean; ended?: boolean; added?: number; returned?: number };
+
+async function readState(db: PrismaClient): Promise<State | null> {
+  const row = await db.appValue.findUnique({ where: { key: KEY } });
+  try { return row ? (JSON.parse(row.value) as State) : null; } catch { return null; }
+}
+async function writeState(db: PrismaClient, s: State) {
+  const value = JSON.stringify(s);
+  await db.appValue.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
+}
+const kindsOf = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : ["card"]);
+
+/** Draft slabs with a finished 360° video, free to pool. */
+async function waitingSlabs(db: PrismaClient) {
+  const slabs = await db.siteCopy.findMany({
+    where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } },
+  });
+  const vals = await retailOf(db, slabs);
+  return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+}
+
+async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string }; v: number }[]) {
+  const pack = await db.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || !pack.active || !pack.priceBits) return 0;
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null } });
+  let sum = (await retailOf(db, pool)).reduce<number>((a, b) => a + (b ?? 0), 0), n = pool.length;
+  const cap = ceilingFor(pack) / 100, price = pack.priceBits;
+  const take: string[] = [];
+  for (const x of [...left]) {
+    if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
+    if ((sum + x.v) / ((n + 1) * price) > cap) continue;
+    sum += x.v; n++; take.push(x.c.id); left.splice(left.indexOf(x), 1);
+  }
+  if (!take.length) return 0;
+  const st = await stageRestock(db, ACTOR, packId, take, "add");
+  if (!st.staged) return 0;
+  await publishRestock(db, ACTOR, packId, `Slab Invasion: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`).catch((e) => {
+    console.error("[slab-invasion] publish failed", packId, (e as Error).message);
+  });
+  return st.staged;
+}
+
+async function returnSlabs(db: PrismaClient, packId: string) {
+  const slabs = await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } });
+  if (!slabs.length) return 0;
+  const st = await stageRestock(db, ACTOR, packId, slabs.map((c) => c.id), "remove");
+  if (!st.staged) return 0;
+  await publishRestock(db, ACTOR, packId, "Slab Invasion ended: slabs back to Drafts");
+  return st.staged;
+}
+
+export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
+  const ev = await slabInvasion(db, now);
+  let state = await readState(db);
+  // End: the event this state belongs to is over (or another one replaced it).
+  if (state && !state.ended && (!ev || ev.id !== state.eventId)) {
+    let returned = 0;
+    for (const [packId, kinds] of Object.entries(state.packs)) {
+      returned += await returnSlabs(db, packId).catch((e) => { console.error("[slab-invasion] return failed", packId, (e as Error).message); return 0; });
+      await db.sitePack.update({ where: { id: packId }, data: { itemKinds: kinds } }).catch(() => {});
+    }
+    state = { ...state, ended: true, returned };
+    await writeState(db, state);
+    console.log(`[slab-invasion] ended ${state.eventId}: ${returned} slabs back to Drafts`);
+  }
+  if (!ev) return { live: false };
+  if (!state || state.eventId !== ev.id) state = { eventId: ev.id, packs: {} };
+  if (state.ended) return { live: true, ended: true };
+  // Start: each named pack also takes slabs (kinds before are saved once).
+  for (const packId of ev.packIds) {
+    const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { itemKinds: true } });
+    if (!pack) continue;
+    const kinds = kindsOf(pack.itemKinds);
+    if (!(packId in state.packs)) state.packs[packId] = kinds;
+    if (!kinds.includes("slab")) await db.sitePack.update({ where: { id: packId }, data: { itemKinds: [...kinds, "slab"] } });
+  }
+  await writeState(db, state);
+  if (!state.slabPackCleared) {
+    await returnSlabs(db, "slab").catch((e) => console.error("[slab-invasion] slab pack clear failed", (e as Error).message));
+    state.slabPackCleared = true;
+    await writeState(db, state);
+  }
+  // Fill: biggest slabs first, each pack in the event's order (Grail first takes the biggest ones).
+  const left = await waitingSlabs(db);
+  let added = 0;
+  for (const packId of ev.packIds) {
+    if (!left.length) break;
+    added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
+  }
+  if (added) {
+    state.added = (state.added ?? 0) + added;
+    await writeState(db, state);
+    console.log(`[slab-invasion] ${added} slabs in (${state.added} total)`);
+  }
+  return { live: true, added, waiting: left.length };
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+let running = false;
+/** Every 2 minutes on the site (SITE_SLAB_INVASION=off stops it). */
+export function startSlabInvasionClock(db: PrismaClient) {
+  if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_SLAB_INVASION === "off") return;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const { onceAcrossCopies } = await import("../core/lease.server");
+      await onceAcrossCopies(db, "slab-invasion", 110_000, () => syncSlabInvasion(db));
+    } catch (e) {
+      console.error("[slab-invasion] sync failed", (e as Error).message);
+    } finally {
+      running = false;
+    }
+  };
+  timer = setInterval(() => void tick(), 120_000);
+  timer.unref?.();
+  setTimeout(() => void tick(), 20_000).unref?.();
+}
