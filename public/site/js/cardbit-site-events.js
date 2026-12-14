@@ -41,7 +41,8 @@
 
   function banner() {
     // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
-    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus');
+    // Slab Invasion has its own bar above Shop Packs only (Trevor, Dec 14 2026 5:02 PM CT: "This is the only banner we need").
+    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus' && e.kind !== 'slab_invasion');
     // Pack Sales show only in their own bar (below); a not-yet-live one isn't announced.
     const ownSale = e => e.kind === 'pack_sale' || (e.kind === 'double_xp' && e.packId);
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());
@@ -55,7 +56,7 @@
     // no longer takes this bar (the sale shows on that pack's own banner, tile and page); the Advent bar shows as usual.
     const sale = null && live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
     // Slab Invasion (Dec 14 2026): while it runs it takes the bar, ahead of the day's 12 Days deal.
-    const invasion = live.find(e => e.kind === 'slab_invasion');
+    const invasion = null;
     const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;

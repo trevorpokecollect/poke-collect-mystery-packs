@@ -167,7 +167,7 @@
       (xp ? '<span class="cb-sale-sticker cb-xp-sticker"><b>' + xp + '</b>XP</span>' : '') + '</span>';
   };
   /* SITE: the pack page's sale line also carries the Slab Invasion line (Dec 14 2026). */
-  const saleLine = p => (onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '') + invasionNote(p);
+  const saleLine = p => (onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '') ;
   /* SITE Slab Invasion (Trevor, Dec 14 2026: "add slabs into the current packs ... a slab invasion event"): while the
      event runs, a pack holding graded slabs gets a "Slabs Inside" pill on its art and, on the pack page, a line with
      the slab count, the chance one pack holds a slab and the time left. Text only (no icons). */
@@ -494,7 +494,7 @@
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
-      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+invasionNote(pack,true)+'</div>';
+      '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
     return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
@@ -968,7 +968,7 @@
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Slab Invasion</h2>'+
       '<p class="cbi-text">'+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'Graded Slabs')+' Are Hiding in the '+list+' Packs. Pull One and It Spins Out in 3D.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
-      link('packs/'+enc(packs[0].id),'Open '+esc(packTitle(packs[0]))+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+      link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
@@ -981,7 +981,6 @@
     const rewards = root.dataset.rewardsView ? '<a class="cb-primary" href="'+esc(root.dataset.rewardsView)+'">See Your Level'+icon('arrow',17)+'</a>' : '';
     const step = (n, label, short) => '<button type="button" class="cbh-how-step" data-how-step aria-pressed="'+(n===1)+'"><b>'+n+'</b><span>'+label+'</span><span class="cbh-how-short" aria-hidden="true">'+short+'</span></button>';
     return [
-      /* SITE */...invasionSlide(),
       {name:'Digital Packs, Real Cards', kind:'packs', html:
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},
