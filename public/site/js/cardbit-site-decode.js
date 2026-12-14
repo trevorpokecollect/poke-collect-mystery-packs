@@ -731,13 +731,19 @@
         await ctx.tween(R, 'seek', target - .22, 700, easeOut); R.flicker = rk + 1; await ctx.wait(480); R.flicker = -1; sfx.miss(); vib(8); ro.textContent = 'SIGNAL CAPPED';
         await ctx.tween(R, 'seek', target - .7, 260, easeOut);
       }
+      if (isSlab(c) && !S.reduced) { // Graded slab tease (Trevor, Dec 14 2026: "a special effect in the animation when you pull a slab")
+        const pc = '#eafcff'; readout('GRADED SLAB DETECTED'); stage.classList.add('cbd-slabfx'); ctx.tween(W, 'dim', 1, 300);
+        tierlab.style.setProperty('--tc', pc); scramble(tierTxt, 'GRADED SLAB', 300);
+        for (let b = 0; b < 3; b++) { const bc = b % 2 ? CY : pc; W.core.color = bc; wave(L.cx, L.cy, bc, L.R * (1.5 + b * .5)); sparks(L.cx, L.cy, pc, 16 + b * 14, .8 + b * .3, 0); sfx.lock(Math.min(4, 2 + b)); vib(18 + b * 12); W.shake = 3 + b * 3; await ctx.wait(440 - b * 80); }
+        stage.classList.remove('cbd-slabfx'); const tcol = tc(TIERS[Math.min(rk, 4)]); W.core.color = tcol; tierlab.style.setProperty('--tc', tcol); tierTxt.textContent = TIERS[Math.min(rk, 4)].toUpperCase();
+      }
       if (c.mythic) { // Mythic surge: the Legendary lock breaks open into the Mythic color
         // Overload tease (Trevor, Dec 10 2026: "we didn't update the animation for cards to have another tier"): after the
         // Legendary lock the ring overloads. The stage goes dark and pink heartbeats build before it breaks through.
         if (!S.reduced) {
           const mc0 = tc('Mythic'); readout('SIGNAL OVERLOAD'); ctx.tween(W, 'dim', 1, 300); stage.classList.add('cbd-overload');
           for (let b = 0; b < 3; b++) { R.flicker = -1; W.core.color = b % 2 ? tc('Legendary') : mc0; wave(L.cx, L.cy, mc0, L.R * (1.4 + b * .5)); sparks(L.cx, L.cy, mc0, 10 + b * 10, .7 + b * .2, 0); sfx.beat(b); vib(20 + b * 15); W.shake = 3 + b * 3; await ctx.wait(520 - b * 110); }
-          stage.classList.remove('cbd-overload');
+          stage.classList.remove('cbd-overload', 'cbd-slabfx');
         }
         await ctx.wait(S.reduced ? 80 : 160); const mc = tc('Mythic'); W.core.color = mc; R.locked = 5; R.final = mc;
         tierlab.style.setProperty('--tc', mc); scramble(tierTxt, 'MYTHIC', 320); sfx.lock(4); vib([30, 30, 60, 30, 90]);
@@ -869,7 +875,8 @@
       if (c.mythic) { n.classList.add('is-mythic'); if (!S.reduced) { const fl = document.createElement('div'); fl.className = 'cbd-mflash'; fl.setAttribute('aria-hidden', 'true'); stage.append(fl); fl.addEventListener('animationend', () => fl.remove(), { once: true }); setTimeout(() => fl.remove(), 2000); } sfx.mythic(); }
       scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
       revealBurst(rk); sfx.stinger(rk); if (c.mythic && !S.reduced) { sparks(L.cx, L.cy, '#ffffff', 90, 2.1); setTimeout(() => { if (!S.destroyed) { wave(L.cx, L.cy, col, L.ch * 1.8); sparks(L.cx, L.cy, col, 120, 2); } }, 260); } sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
-      if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
+      const slabPull = isSlab(c); if (slabPull && !S.reduced) { const fl = document.createElement('div'); fl.className = 'cbd-slabflash'; fl.setAttribute('aria-hidden', 'true'); stage.append(fl); setTimeout(() => fl.remove(), 1600); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([dx, dy], q) => setTimeout(() => { if (!S.destroyed) sparks(L.cx + dx * L.cw * .46, L.cy + dy * L.ch * .46, '#ffffff', 16, .9, 0); }, 260 + q * 140)); }
+      if (rk >= 3 || slabPull) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = slabPull ? (c.mythic ? 'MYTHIC SLAB' : rk === 4 ? 'LEGENDARY SLAB' : rk === 3 ? 'EPIC SLAB' : 'GRADED SLAB') : rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : '') + (slabPull ? ' is-slab' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');
       const chip = n.querySelector('.cbd-bits');
       if (chip) setTimeout(() => { if (S.destroyed || !chip.isConnected) return; chip.classList.add('on'); countUp(chip, 0, bitsOf(c), [520, 650, 800, 1100, 1400][rk], rk).then(() => { if (!S.reduced && chip.isConnected) { const p = center(chip); sparks(p.x, p.y, col, [6, 8, 12, 20, 32][rk], .6, .02); } }); }, S.reduced ? 0 : 420);
@@ -909,7 +916,7 @@
 
     /* ---------- results ---------- */
     function finish(instant) {
-      if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload');
+      if (done || S.destroyed) return; done = true; RUN++; tapRes = null; holdAction = null; stage.classList.remove('cbd-overload', 'cbd-slabfx');
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;

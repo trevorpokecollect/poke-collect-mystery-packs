@@ -926,6 +926,32 @@
     viewer.querySelector('.cb-inspect-front').setAttribute('aria-hidden',String(back));
   }
   // Home hero: four rotating banners at half the old hero height. Copy stays truthful while features are off.
+  /* SITE: Slab Invasion announcement (Trevor, Dec 14 2026: "We also need an event announcement somewhere on the website" and
+     show the 360° spin to people who haven't pulled a slab). While the event runs it is the first home slide: the biggest
+     invading slab turns in its 360° video (stacked-alpha MP4 drawn transparent by cardbit-site-alphavid.js; WebM/MP4 as
+     fallbacks; Reduce Motion shows the still). */
+  function invasionSlide() {
+    if (!site()) return [];
+    const packs=(state.packs||[]).filter(p=>p.slabInvasion);
+    if (!packs.length) return [];
+    const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    const top=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&c.spin).map(c=>({c,p}))).sort((a,b)=>(Number(b.c.cardbitValue)||0)-(Number(a.c.cardbitValue)||0))[0];
+    const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
+    let art='';
+    if (top) {
+      const c=top.c, ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
+      const stacked=window.CardbitAlphaVideo?.ok()?safeImage(c.spin.alpha):'', vid=stacked||(webmAlpha&&safeImage(c.spin.webm))||'';
+      const still=safeImage(c.image)||safeImage(c.spin.poster), label=esc(cardName(c)+(c.grader?' · '+c.grader+' '+(c.grade||''):''));
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      art='<a class="cbh-slabshow" href="/packs/'+esc(enc(top.p.id))+'" aria-label="'+label+', in the '+esc(packTitle(top.p))+'">'+
+        (vid&&!reduced?'<video muted playsinline loop autoplay preload="metadata"'+(stacked?' data-alpha':'')+' src="'+esc(vid)+'" aria-hidden="true"></video>':(still?'<img alt="" src="'+esc(still)+'" decoding="async">':''))+
+        '<span class="cbh-slabcap">'+label+'</span></a>';
+    }
+    return [{name:'Slab Invasion', kind:'invasion', html:
+      '<div class="cbh-copy" data-sub="'+(slabs?slabs.toLocaleString('en-US')+' ':'')+'Graded Slabs Hiding in '+list+' Packs">'+'<p class="cbh-kicker">Limited Event · '+saleLeft({saleEndsAt:ev.endsAt})+'</p><h2>Slab <em>Invasion</em></h2>'+
+      '<p>'+(slabs?slabs.toLocaleString('en-US')+' ':'')+'Graded Slabs Are Hiding in the '+list+' Packs. Pull One and It Spins Out in 3D.</p>'+
+      '<div class="cb-actions">'+link('packs/'+enc(packs[0].id),'Open '+esc(packTitle(packs[0]))+icon('arrow',17),'cb-primary')+'</div></div>'+art}];
+  }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -937,6 +963,7 @@
     const rewards = root.dataset.rewardsView ? '<a class="cb-primary" href="'+esc(root.dataset.rewardsView)+'">See Your Level'+icon('arrow',17)+'</a>' : '';
     const step = (n, label, short) => '<button type="button" class="cbh-how-step" data-how-step aria-pressed="'+(n===1)+'"><b>'+n+'</b><span>'+label+'</span><span class="cbh-how-short" aria-hidden="true">'+short+'</span></button>';
     return [
+      /* SITE */...invasionSlide(),
       {name:'Digital Packs, Real Cards', kind:'packs', html:
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},

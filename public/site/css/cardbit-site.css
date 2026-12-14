@@ -1554,3 +1554,23 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbx-lp li.cbx-r5:nth-child(3n) .cb-mini-scan::before,#cardbit-store .cbx-bht-item.cbx-r5:nth-child(3n) .cbx-bht-pic::before,#cardbit-store li:nth-child(3n)>.cb-tier-glow .cb-mini-scan::before{animation-delay:-2.2s}
 @keyframes cb-mythic-foil{0%{-webkit-mask-position:100% 0;mask-position:100% 0}70%,100%{-webkit-mask-position:0 0;mask-position:0 0}}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan{animation:none}#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan::before,#cardbit-store .cbx-lp li.cbx-r5:not(.cbx-new) .cb-mini-scan::before,#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::before{display:none}}
+
+/* Slab Invasion home slide (Trevor, Dec 14 2026): event announcement + the biggest invading slab turning in 360°. */
+#cardbit-store .cbh-invasion{background:radial-gradient(60% 90% at 74% 50%,rgba(143,243,255,.22),rgba(69,227,236,.06) 45%,transparent 70%),linear-gradient(115deg,#061214 0%,#0a1d21 55%,#071416 100%)}
+#cardbit-store .cbh-invasion::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(234,252,255,.10) 50%,transparent 60%);background-size:260% 100%;animation:cbh-slab-sweep 5s ease-in-out infinite}
+@keyframes cbh-slab-sweep{0%,40%{background-position:130% 0}80%,100%{background-position:-30% 0}}
+#cardbit-store .cbh-invasion .cbh-inner{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#cardbit-store .cbh-invasion .cbh-kicker{color:#dff7ff}
+#cardbit-store .cbh-invasion h2 em{font-style:italic;color:#eafcff;text-shadow:0 0 18px #45e3ec,0 0 40px #8ff3ff88}
+#cardbit-store .cbh-slabshow{position:relative;z-index:2;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;height:min(330px,86%);aspect-ratio:1;text-decoration:none;color:#dff7ff}
+#cardbit-store .cbh-slabshow :is(video,canvas,img){width:100%;height:calc(100% - 26px);object-fit:contain;filter:drop-shadow(0 0 22px #45e3ec66)}
+#cardbit-store .cbh-slabshow video.is-src{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+#cardbit-store .cbh-slabcap{font:800 12.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.03em;padding:3px 10px;border-radius:99px;background:rgba(6,18,20,.8);border:1px solid #c9f6ff88;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-180px;left:auto;right:4%;height:180px;width:auto;padding:6px 0}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabcap{display:none}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow :is(video,canvas,img){height:100%}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy::before{content:'Slab Invasion';position:absolute;left:14px;top:-150px;font:800 28px/1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#eafcff;text-shadow:0 0 16px #45e3ec;white-space:nowrap}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:14px;top:-112px;width:52%;font:600 13px/1.3 var(--cb-body,system-ui,sans-serif);color:#cfeff3}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before{animation:none}}
