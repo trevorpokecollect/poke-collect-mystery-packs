@@ -303,6 +303,59 @@ def card_back_share(rgb, cbox):
     return round(float(blue.mean()), 4), round(float((per_row >= 0.15).mean()), 4)
 
 
+CARD_BACK_LOGO = float(os.environ.get("SLAB_CHECK_CARD_BACK_LOGO", "0.04"))
+
+
+def card_back_logo(rgb, cbox):
+    """Share of yellow logo pixels in the top and bottom bands of the card's inner area (the smaller of the two).
+    Every modern Pokemon card back (English and Japanese) prints the yellow "Pokemon" logo at both ends; a blue card
+    front (Dark Gyarados, Blastoise ex SIR, Gyarados GX, Dec 14 2026) has none there, so blue alone wrongly called those
+    fronts card backs. Measured Dec 14: backs 0.25-0.27 (TAG product shots 0.05-0.11), fronts 0.00-0.01."""
+    sh, sw = rgb.shape[:2]
+    y0, y1 = int(cbox[1] * sh), int(cbox[3] * sh)
+    x0, x1 = int(cbox[0] * sw), int(cbox[2] * sw)
+    dy, dx = (y1 - y0) // 10, (x1 - x0) // 10
+    c = rgb[y0 + dy:y1 - dy, x0 + dx:x1 - dx, :3]
+    if c.shape[0] < 20 or c.shape[1] < 20:
+        return None
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    yel = (r > 0.55) & (g > 0.42) & (r > b + 0.28) & (g > b + 0.18) & (r - g < 0.3)
+    n = c.shape[0]
+    top, bot = yel[:int(n * 0.3)], yel[int(n * 0.7):]
+    return round(float(min(top.mean(), bot.mean())), 4)
+
+
+def is_card_back(rgb, cbox):
+    """(verdict, blue, logo): a Pokemon card back is blue all over AND has the yellow logo at both ends."""
+    blue = card_back_share(rgb, cbox)
+    logo = card_back_logo(rgb, cbox)
+    back = blue is not None and logo is not None and blue[0] > CARD_BACK_SHARE and blue[1] >= CARD_BACK_ROWS and logo >= CARD_BACK_LOGO
+    return back, blue, logo
+
+
+# Where the card sits inside a trimmed slab photo, roughly (label on top), for the swapped-photos test below.
+ROUGH_CARD = (0.10, 0.27, 0.90, 0.95)
+
+
+def photo_card_rgb(img, crop):
+    """Top-down RGB of the trimmed slab photo, about 300 px wide (enough for colour shares)."""
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, :3]
+    x0, y0, x1, y1 = crop
+    sub = px[int(y0 * h):max(int(y0 * h) + 1, int(round(y1 * h))), int(x0 * w):max(int(x0 * w) + 1, int(round(x1 * w)))]
+    k = max(1, sub.shape[1] // 300)
+    return sub[::k, ::k]
+
+
+def photos_swapped(front, back):
+    """True when the front photo shows the card's back and the back photo shows a card front: staff uploaded the two
+    photos the wrong way round (Charizard 187/184 CGC 10, Dec 9-14 2026). The render then just uses them swapped."""
+    f_back, f_blue, f_logo = is_card_back(photo_card_rgb(front[0], front[1]), ROUGH_CARD)
+    b_back, b_blue, b_logo = is_card_back(photo_card_rgb(back[0], back[1]), ROUGH_CARD)
+    QUALITY["metrics"]["swapTest"] = {"front": [f_blue, f_logo], "back": [b_blue, b_logo]}
+    return f_back and not b_back
+
+
 def check_side(name, how, rgb, cbox, label_ink=None):
     side = "front" if name.startswith("front") else "back"
     m = QUALITY["metrics"]
@@ -311,9 +364,10 @@ def check_side(name, how, rgb, cbox, label_ink=None):
     # good CGC slabs were wrongly rejected), so a missed box only counts for TAG.
     if how == "template" and side == "front" and GRADER["name"] == "TAG":
         QUALITY["issues"].append("Couldn't find the card and label in the front photo")
-    back = card_back_share(rgb, cbox)
+    is_back, back, logo = is_card_back(rgb, cbox)
     m[side + "CardBack"] = back
-    if side == "front" and back is not None and back[0] > CARD_BACK_SHARE and back[1] >= CARD_BACK_ROWS:
+    m[side + "CardBackLogo"] = logo
+    if side == "front" and is_back:
         QUALITY["issues"].append("Front photo shows the back of the card")
     sharp = card_sharpness(rgb, cbox)
     m[side + "Sharpness"] = sharp
@@ -1373,6 +1427,18 @@ def main():
         back = synth_back(args.front, front[1], front[2])
     else:
         back = load_trimmed(args.back, "back", H0 / W0)
+        if photos_swapped(front, back):
+            # front and back photos uploaded the wrong way round: load them again swapped (names drive the trim rules)
+            print("[cardbit-slab] front photo shows the card back and the back photo a card front: using them swapped", flush=True)
+            for im in (front[0], back[0]):
+                bpy.data.images.remove(im)
+            PALE.clear()
+            QUALITY["issues"].clear()
+            test = QUALITY["metrics"].get("swapTest")
+            front = load_trimmed(args.back, "front", H0 / W0)
+            back = load_trimmed(args.front, "back", H0 / W0)
+            QUALITY["metrics"]["swapTest"] = test
+            QUALITY["metrics"]["photosSwapped"] = True
     root, W, H = build_slab(front, back, args.grader)
     write_quality(args.out)
     build_world_and_stage(H)
