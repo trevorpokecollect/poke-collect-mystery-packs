@@ -1223,7 +1223,10 @@
         if (Math.abs(dx) < 8) return;
         if (Math.abs(dy) > Math.abs(dx)) { const d = drag; drag = null; if (d.frozen) resume(d.track, d.start); return; }
         drag.moved = true;
-        try { drag.view.setPointerCapture(e.pointerId); } catch {}
+        /* Mouse/pen only. A finger is already held by the element it touched (implicit capture), and on iPhone Safari moving
+           the capture to the bar fires lostpointercapture on that card, which ended the swipe after ~8px: "it moves slightly
+           then freezes" (Trevor, Dec 13 2026). */
+        if (e.pointerType !== 'touch') { try { drag.view.setPointerCapture(e.pointerId); drag.captured = true; } catch {} }
         drag.track.style.animation = 'none';
         drag.track.closest('[data-cbcr]')?.classList.add('is-dragging');
       }
@@ -1260,7 +1263,8 @@
     };
     root.addEventListener('pointerup', end, {signal});
     root.addEventListener('pointercancel', end, {signal});
-    root.addEventListener('lostpointercapture', e => { if (drag && e.pointerId === drag.id) end({type:'pointercancel', pointerId:e.pointerId}); }, {capture:true, signal});
+    /* Only the bar losing a capture it was given ends the swipe; a card handing its implicit touch capture over does not. */
+    root.addEventListener('lostpointercapture', e => { if (drag && drag.captured && e.pointerId === drag.id && e.target === drag.view) end({type:'pointercancel', pointerId:e.pointerId}); }, {capture:true, signal});
     root.addEventListener('click', e => {
       if (performance.now() - swipedAt < 400 && e.target.closest?.('[data-cbcr] .cbcr-view')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, {capture:true, signal});
@@ -1273,6 +1277,9 @@
     if (old && old.dataset.cbcrSig === reelSignature(items)) return;
     if (!old) return;
     if (old.contains(document.activeElement)) return;
+    /* Never swap the bar out under a finger: wait while it is dragged, gliding or holding (the next poll catches up). */
+    const tr = old.querySelector('.cbcr-track');
+    if (old.classList.contains('is-dragging') || (tr && (tr.style.animationName === 'none' || tr.style.transform))) return;
     const paused = old.classList.contains('is-paused');
     const tmp = document.createElement('div');
     tmp.innerHTML = chaseReel(items);
