@@ -23,14 +23,12 @@
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { EXCLUDED_STATES, type GeoLookup } from "../../region.server";
-import { assertNotPaused, PlayPaused } from "../../play/limits.server";
-import { ageConfirmed } from "../../../lib/cardbit-age.server";
-import { SITE_SHOP } from "../../rewards/rewards.server";
 import { addNotice } from "../notices.server";
 import { registerCopies } from "../dex.server";
 import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
 import { openTradeCardIds, paidCollector } from "./binders.server";
+import { assertTrader } from "./trade-eligibility.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
@@ -51,26 +49,6 @@ const HOUR = 3_600_000;
 export type TradeViewer = { id: string; email: string | null; frozenAt: Date | null; closedAt?: Date | null; riskStatus?: string | null };
 
 // ---------- Eligibility ----------
-
-async function assertTrader(db: Db | Tx, id: string, who: "you" | "them") {
-  const c = await db.siteCustomer.findUnique({ where: { id }, select: { frozenAt: true, closedAt: true, riskStatus: true, username: true } });
-  const you = who === "you";
-  if (!c || c.closedAt) throw new SocialError("unavailable", you ? "Sign In to trade." : "This collector can't trade right now.", 403);
-  if (c.frozenAt) throw new SocialError("on_hold", you ? "This account is on hold. Contact Support@cardbit.com." : "This collector can't trade right now.", 403);
-  if (c.riskStatus === "review") throw new SocialError("review", you ? "Trading is paused on your account while we check a recent purchase. Contact Support@cardbit.com." : "This collector can't trade right now.", 403);
-  if (!c.username) throw new SocialError("username", you ? "Pick a username first." : "This collector can't trade right now.", 403);
-  try {
-    await assertNotPaused(db as Db, id);
-  } catch (e) {
-    if (e instanceof PlayPaused) throw new SocialError("paused", you ? "Trading is paused during your break." : "This collector can't trade right now.", 403);
-    throw e;
-  }
-  if (!(await ageConfirmed(db as Db, SITE_SHOP, id))) throw new SocialError("age", you ? "Confirm you're 18 or older to trade." : "This collector can't trade right now.", 403);
-  // Excluded states: the state on their latest top-up.
-  const last = await db.siteTopup.findFirst({ where: { customerId: id }, orderBy: { createdAt: "desc" }, select: { billingState: true } });
-  if (last && (EXCLUDED_STATES as readonly string[]).includes(last.billingState.toUpperCase()))
-    throw new SocialError("region", you ? "Trading isn't available in your state." : "This collector can't trade right now.", 403);
-}
 
 /** The request's connection must not be outside the US or in an excluded state (when a lookup is configured). */
 async function assertIp(ip: string | null | undefined, geo: GeoLookup | null | undefined) {
@@ -172,6 +150,8 @@ export async function tradeBuilder(db: Db, v: TradeViewer, friendId: unknown, en
   await assertTrader(db, v.id, "you");
   const pt = await party(db, v.id, friendId);
   const other = pt.other;
+  // Say so when the trade opens, not after cards are picked (Dec 14 2026: offers to collectors in a purchase review 403'd on Send).
+  await assertTrader(db, other, "them");
   const them = await db.siteCustomer.findUnique({ where: { id: other }, select: { username: true } });
   const [mine, all] = await Promise.all([cardsOf(db, v.id, now, env), cardsOf(db, other, now, env)]);
   const orig = counterOf ? await counterable(db, v.id, other, counterOf, now) : null;
