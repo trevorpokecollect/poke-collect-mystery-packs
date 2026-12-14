@@ -158,6 +158,14 @@
   const saleLeft = p => { const ms = Date.parse(p.saleEndsAt) - Date.now(), h = Math.floor(ms/3600000), m = Math.max(1, Math.floor(ms%3600000/60000)); return '<span class="cb-sale-left" data-cb-sale-end="'+esc(p.saleEndsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span>'; };
   /* SITE (Trevor, Dec 13 2026: "Need to put the sale here too on the product page"): the pack page shows the sale like
      the box banner, a cyan deal line with time left, and the normal price struck out on the Buy button. */
+  /* SITE (Trevor, Dec 13 2026 6:26 PM CT: "Just put a 2x XP on the product image itself in a clean way"): the sale stickers on
+     the box picture (banner + pack page): "5% Off", plus "2× XP" when a pack-only Double XP runs with the sale. */
+  const saleStickers = p => {
+    if (!onSale(p)) return '';
+    const xp = Number(p.saleXp) > 1 ? (Number(p.saleXp) === 2 ? '2×' : Number(p.saleXp) + '×') : '';
+    return '<span class="cb-sale-stickers" aria-hidden="true"><span class="cb-sale-sticker"><b>' + Number(p.salePct) + '%</b>Off</span>' +
+      (xp ? '<span class="cb-sale-sticker cb-xp-sticker"><b>' + xp + '</b>XP</span>' : '') + '</span>';
+  };
   const saleLine = p => onSale(p) ? '<p class="cb-sale-kicker cb-detail-sale"><span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(p))+' ·</span>'+saleLeft(p)+'</p>' : '';
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
@@ -456,7 +464,7 @@
        sealed packs still in the box, under the box on phones and under the copy on desktop. */
     const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
-      '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+(sale ? '<span class="cb-sale-sticker" aria-hidden="true"><b>'+Number(pack.salePct)+'%</b>Off</span>' : '')+'</div>';
+      '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i></span>'+countChip(pack)+saleStickers(pack)+'</div>';
     return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
       '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : 'New · Mystery Box')+'</p>'+
@@ -1928,7 +1936,7 @@
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
     const portrait = '<div class="cb-detail-stage" style="--foil:' + edition.hue + '"><div class="cb-stage-ring"></div>' +
-      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high"></div>';
+      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">' + /* SITE */ (site() ? saleStickers(pack) : '') + '</div>';
     if (pack.remaining === 0 && (!pack.cards || !pack.cards.length)) {
       return '<div class="cb-wrap cb-page">'+bread('packs','All Packs')+'<div class="cb-detail">'+portrait+
         '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">Sold Out</p>'+
