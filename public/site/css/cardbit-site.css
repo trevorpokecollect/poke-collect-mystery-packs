@@ -1610,7 +1610,9 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-bar{grid-template-columns:96px minmax(0,1fr);gap:10px 12px;padding:12px 12px 12px 8px;border-radius:14px}
   #cardbit-store .cbi-art{width:96px;height:92px}
   #cardbit-store .cbi-slab{height:88px}
-  #cardbit-store .cbi-slab-0{left:22px}#cardbit-store .cbi-slab-2{left:46px}
+  #cardbit-store .cbi-slab-0{left:18px}#cardbit-store .cbi-slab-2{left:38px}
+  /* Text centered in its column, clear of the slab fan (Trevor, Dec 14 2026 5:46 PM CT) */
+  #cardbit-store .cbi-copy{text-align:center;align-self:center;padding:0 4px 0 6px}
   #cardbit-store .cbi-copy h2{font-size:24px}
   #cardbit-store .cbi-text{font-size:13px;margin-top:4px}
   #cardbit-store .cbi-side{grid-column:1 / -1;flex-direction:row;align-items:center;gap:8px}
