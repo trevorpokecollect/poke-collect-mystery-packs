@@ -344,6 +344,10 @@
     // the first frame upload, the poster decoding). Now, once a slab's file is in memory, its reveal video + canvas are
     // built off screen during the opening and its first frame is drawn there; the reveal just moves them into the card.
     // The poster still is decoded up front too.
+    // Dec 14 2026 (Trevor: "pushing the button though did stutter some"): building the warm video + WebGL canvas landed
+    // right on the tap / charge animation. It now waits for the quiet "DETECTED" beat after the scan (the reveal is
+    // still seconds away), so the tap stays smooth. Skip and other paths fall back to the poster-then-video reveal.
+    let calmGo = null; const calm = new Promise(r => { calmGo = r; });
     const slabWarm = new Map();
     const warmBox = document.createElement('div');
     warmBox.className = 'cbd-warm';
@@ -356,7 +360,7 @@
       const u = slabAlpha(c), e = u && slabFile(u);
       if (!e || slabWarm.has(u)) continue;
       slabWarm.set(u, null);
-      e.p.then(b => {
+      Promise.all([e.p, calm]).then(([b]) => {
         if (!b || S.destroyed || slabWarm.get(u)) return;
         const v = document.createElement('video');
         v.className = 'cbd-slab-vid'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
@@ -691,7 +695,7 @@
       readout('SCANNING'); W.scanOn = true; sfx.scan(1.15);
       let shown = 0; const counter = setInterval(() => { const c = Math.min(n, Math.floor(W.scan * n + .2)); if (c > shown) { shown = c; ro.textContent = `SCANNING · ${c} ${UNIT}${c > 1 ? 'S' : ''} FOUND`; sfx.tick(c * 2); } }, 40);
       try { await ctx.tween(W, 'scan', 1, 1150, k => k); } finally { clearInterval(counter); }
-      W.scanOn = false; sfx.detect(); readout(`${n} ${UNIT}${n > 1 ? 'S' : ''} DETECTED`); await ctx.wait(420);
+      W.scanOn = false; sfx.detect(); readout(`${n} ${UNIT}${n > 1 ? 'S' : ''} DETECTED`); calmGo(); await ctx.wait(420);
       readout('COMPRESSING'); sfx.implode();
       const box = W.pack.box || { x: L.cx - L.pw / 2, y: L.cy - L.ph / 2 };
       if (W.pack.im && !S.reduced) {
