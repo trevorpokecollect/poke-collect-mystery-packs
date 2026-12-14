@@ -116,6 +116,37 @@
     if (!t || typeof t.link !== 'string' || !/^\/(?![\/\\])/.test(t.link)) return '';
     return '<a class="cb-chat-tip-cta" href="' + esc(t.link) + '"' + (t.link === '/?giveaway=open' ? ' data-chat-tip-giveaway' : '') + '>' + esc(t.cta || 'Learn More') + '</a>';
   }
+  // Profile card (Trevor, Dec 13 2026): tapping a collector's picture or name opens a small card with View Profile,
+  // Ask to Trade and Add Friend (or Message for friends). Staff, Latch and announcements have no card.
+  const whoable = m => !team(m) && !m.announce && !m.mine;
+  function friendOf(m) {
+    const fr = social && social.friends;
+    if (!fr) return null;
+    const hit = f => (m.profile && f.profile === m.profile) || f.name === m.name;
+    return { friend: (fr.friends || []).find(hit) || null, sent: (fr.outgoing || []).some(hit), asked: (fr.incoming || []).some(hit) };
+  }
+  function whoPop(m) {
+    const pub = !!(m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile));
+    const rel = friendOf(m);
+    const f = rel && rel.friend;
+    const signedIn = data && data.access && data.access.canRead;
+    const btns = [];
+    if (pub) btns.push('<a class="cb-chat-who-btn" href="' + esc(m.profile) + '">' + svg(I.people, 16) + 'View Profile</a>');
+    if (socialOn() && signedIn && (f || pub)) {
+      const h = f ? f.id : 'p:' + m.profile.slice('/collector/'.length);
+      btns.push('<a class="cb-chat-who-btn" href="/friends?tab=trades&amp;with=' + encodeURIComponent(h) + '">' + svg(I.swap, 16) + 'Ask to Trade</a>');
+    }
+    if (socialOn() && signedIn) {
+      btns.push(f ? '<button type="button" class="cb-chat-who-btn" data-chat-dm="' + esc(f.id) + '">' + svg(I.chat, 16) + 'Message</button>'
+        : rel && rel.sent ? '<span class="cb-chat-who-btn is-done">' + svg(I.addf, 16) + 'Request Sent</span>'
+        : '<button type="button" class="cb-chat-who-btn is-main" data-chat-addf="' + esc(m.id) + '">' + svg(I.addf, 16) + (rel && rel.asked ? 'Accept Friend' : 'Add Friend') + '</button>');
+    }
+    const note = !pub && !f ? '<p class="cb-chat-muted">Their profile is private.</p>' : '';
+    const lead = !signedIn ? '<p class="cb-chat-muted">Sign in to add friends and trade.</p>' : '';
+    return '<div class="cb-chat-pop cb-chat-whopop" role="dialog" aria-label="' + esc(m.name) + '">' +
+      '<div class="cb-chat-who-top">' + avatar(m) + '<span><b>' + esc(m.name) + '</b>' + (m.level ? '<small>Level ' + esc(m.level) + (f ? ' · Friend' : '') + '</small>' : f ? '<small>Friend</small>' : '') + '</span></div>' +
+      note + lead + (btns.length ? '<div class="cb-chat-who-btns">' + btns.join('') + '</div>' : '') + '</div>';
+  }
   function messageHtml(m) {
     const badge = m.announce ? '<span class="cb-chat-badge cb-chat-badge-announce">Announcement</span>'
       : m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
@@ -134,11 +165,11 @@
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
         '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
       '</span>';
-    return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.announce ? ' is-announce' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + avatar(m) +
-      '<div class="cb-chat-main"><p class="cb-chat-who">' + (m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
+    return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.announce ? ' is-announce' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + (whoable(m) ? '<button type="button" class="cb-chat-avbtn" data-chat-menu="who:' + esc(m.id) + '" aria-expanded="' + (menu === 'who:' + m.id) + '" aria-label="' + esc(m.name) + ': profile, trade and friend options">' + avatar(m) + '</button>' : avatar(m)) +
+      '<div class="cb-chat-main"><p class="cb-chat-who">' + (whoable(m) ? '<button type="button" class="cb-chat-name" data-chat-menu="who:' + esc(m.id) + '" aria-expanded="' + (menu === 'who:' + m.id) + '"><b>' + esc(m.name) + '</b></button>' : m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
       (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') + tipCta(m) +
       (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
-      (menu === 'react:' + m.id ? reactPop('chat-react', m.id) : '') + '</li>';
+      (menu === 'react:' + m.id ? reactPop('chat-react', m.id) : '') + (menu === 'who:' + m.id ? whoPop(m) : '') + '</li>';
   }
   // An emote message: the sender's BitBot, 72px. New ones play once (kept playing across repaints), then rest.
   function emoteBody(m) {
@@ -766,7 +797,15 @@
       const zm = t.closest('[data-chat-zoom]');
       if (zm) { const p = pulls.find(x => x.id === zm.dataset.chatZoom); if (p && p.image) zoomPull(p, zm); return; }
       const m = t.closest('[data-chat-menu]');
-      if (m) { const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; return paint(); }
+      if (m) {
+        const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; paint();
+        if (menu && menu.startsWith('who:')) {
+          const pop = root.querySelector('.cb-chat-whopop'); if (pop) pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          // Friend status for the card's buttons: fetched once, then the card repaints.
+          if (!social && socialOn() && data.access && data.access.canRead) { await loadSocial(); if (menu === v) { paint(); const p2 = root.querySelector('.cb-chat-whopop'); if (p2) p2.scrollIntoView({ block: 'nearest' }); } }
+        }
+        return;
+      }
       const em = t.closest('[data-chat-emoji]');
       if (em) { insertEmoji(em.dataset.chatEmoji); return; }
       const tab = t.closest('[data-chat-room]');
@@ -798,7 +837,7 @@
       const addf = t.closest('[data-chat-addf]');
       if (addf) {
         const d = await socialPost({ action: 'request', messageId: addf.dataset.chatAddf });
-        if (d) flash(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.');
+        if (d) { if (menu && menu.startsWith('who:')) await loadSocial(); flash(d.status === 'friends' ? 'You’re friends now!' : 'Friend request sent.'); }
         return;
       }
       const blk = t.closest('[data-chat-block]');

@@ -364,3 +364,28 @@ dialog.cb-chat-zoom::backdrop{background:#000c;backdrop-filter:blur(3px);-webkit
 .cb-chat-zoom-go{background:#00e6e1;color:#04201f}
 .cb-chat-zoom-alt{border:1px solid #ffffff2a!important;color:#fff;background:#ffffff0a}
 @media (prefers-reduced-motion:reduce){.cb-chat-pull-pic{transition:none}}
+
+/* Profile card (Dec 13 2026): tap a collector's picture or name for View Profile / Ask to Trade / Add Friend. */
+.cb-chat-avbtn{flex:none;align-self:flex-start;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;line-height:0}
+.cb-chat-avbtn:hover .cb-chat-av{filter:brightness(1.12)}
+.cb-chat-avbtn[aria-expanded="true"]{box-shadow:0 0 0 2px var(--ch-cyan)}
+button.cb-chat-name{min-width:0;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left;display:flex}
+.cb-chat-whopop{left:8px;top:44px;width:min(250px,calc(100% - 16px));padding:12px;z-index:7;animation:cb-chat-who-in .14s ease-out}
+@keyframes cb-chat-who-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.cb-chat-whopop{animation:none}}
+.cb-chat-who-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;min-width:0}
+.cb-chat-who-top .cb-chat-av{width:44px;height:44px}
+.cb-chat-who-top>span:last-child{min-width:0;display:flex;flex-direction:column}
+.cb-chat-who-top b{font:800 1rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-chat-who-top small{color:var(--ch-dim);font-size:.76rem}
+.cb-chat-whopop .cb-chat-muted{margin:0 0 8px;font-size:.78rem}
+.cb-chat-who-btns{display:flex;flex-direction:column;gap:6px}
+.cb-chat-who-btn{display:flex;align-items:center;gap:9px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--ch-line);background:#16232a;color:var(--ch-text);font:800 .88rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-decoration:none;cursor:pointer;text-align:left}
+.cb-chat-who-btn svg{flex:none;color:var(--ch-cyan)}
+.cb-chat-who-btn:hover{border-color:#2e5a5d;background:#1b2c33}
+.cb-chat-who-btn.is-main{background:var(--ch-cyan);border-color:var(--ch-cyan);color:#062022}
+.cb-chat-who-btn.is-main svg{color:#062022}
+.cb-chat-who-btn.is-main:hover{filter:brightness(1.08)}
+.cb-chat-who-btn.is-done{color:var(--ch-dim);cursor:default}
+#cardbit-store .cb-chat-who-btn{color:var(--ch-text);text-decoration:none}
+.cb-chat-msg:has(.cb-chat-whopop) .cb-chat-acts{display:none}
