@@ -323,6 +323,8 @@
   const I_SHOP = NEON('<rect x="8.2" y="3.4" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".1" stroke-width="1.5" opacity=".7"/><rect x="4.8" y="5.8" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".16"/><path d="M10.3 10.6l1.1 2.2 2.4.35-1.75 1.7.42 2.4-2.17-1.14-2.17 1.14.42-2.4-1.75-1.7 2.4-.35z" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-width=".9"/>');
   const I_CHASE = NEON('<circle cx="12" cy="12" r="8" fill="#00E6E1" fill-opacity=".16"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.2" fill="#fff" stroke="#fff"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4" stroke-width="1.6"/>');
   const I_TRADE = NEON('<rect x="2.8" y="5" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><rect x="13.8" y="8.8" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><path d="M11.4 6.4h4.8l-1.7-1.7M12.6 17.6H7.8l1.7 1.7" stroke="#fff" stroke-width="1.6"/>');
+  // Shipped Hits (Dec 14 2026): an open shipping box with a card coming out, same neon style.
+  const I_HITS = NEON('<path d="M3.6 11.2h16.8v8.4a1.4 1.4 0 0 1-1.4 1.4H5a1.4 1.4 0 0 1-1.4-1.4z" fill="#00E6E1" fill-opacity=".16"/><path d="M3.6 11.2l-1.4-3 5.2-1.4M20.4 11.2l1.4-3-5.2-1.4" stroke-width="1.5"/><rect x="8.6" y="2.6" width="6.8" height="9.2" rx="1.1" fill="#0f2a2b" stroke="#fff" stroke-width="1.5"/><path d="M12 5.3l.7 1.4 1.5.2-1.1 1.05.27 1.5L12 8.75l-1.37.7.27-1.5-1.1-1.05 1.5-.2z" fill="#fff" stroke="none"/><path d="M9.4 15.6h5.2" stroke-width="1.5"/>');
   // My BitBots row (Trevor, Dec 12 2026: "an actual bitbot", then "get rid of the circle around the bitbot and make it
   // bigger"): the player's equipped BitBot (header Rewards badge picture), else Latch, drawn inline from its idle SVG
   // with the round backdrop, grid and floor shadow taken out and the view cropped to the bot. An idle pick keeps its
@@ -442,9 +444,10 @@
         SVG_ROW('vault', I_VAULT, 'My Vault', signedIn ? 'Your Cards, Sell Back & Ship' : 'Sign In to See Your Cards', '', '/vault') +
         SVG_ROW('shop', I_SHOP, 'Card Shop', 'Buy Singles With Cardbits', '', '/shop') +
         SVG_ROW('chase', I_CHASE, 'Chase', 'Top Cards & Your Want List', '', '/chase') +
-        SVG_ROW('trade', I_TRADE, 'Trade Market', 'Every Card Up for Trade', '', '/trade');
+        SVG_ROW('trade', I_TRADE, 'Trade Market', 'Every Card Up for Trade', '', '/trade') +
+        SVG_ROW('hits', I_HITS, 'Shipped Hits', 'Real Pulls Mailed Home', '', '/hits');
       const cur = location.pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
-      const here = { shop: 'shop', 'card-shop': 'shop', singles: 'shop', vault: 'vault', binder: 'vault', chase: 'chase', friends: 'trade', trade: 'trade' }[cur];
+      const here = { shop: 'shop', 'card-shop': 'shop', singles: 'shop', vault: 'vault', binder: 'vault', chase: 'chase', friends: 'trade', trade: 'trade', hits: 'hits' }[cur];
       const it = here && m.querySelector('[data-item="' + here + '"]');
       if (it) it.setAttribute('aria-current', 'page');
     } else {

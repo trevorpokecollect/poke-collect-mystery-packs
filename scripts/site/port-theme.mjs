@@ -380,6 +380,9 @@ for (const name of Object.keys(SEO_TITLE)) (PATCHES[name] ||= []).push(...SEO_TI
 // Card shine (Dec 12 2026): Live Pulls keeps rows already on screen (no picture reload, no shine restart on every read).
 const SHINE_DEC12 = JSON.parse(readFileSync(join(here, 'patches/shine-dec12.json'), 'utf8'));
 for (const name of Object.keys(SHINE_DEC12)) (PATCHES[name] ||= []).push(...SHINE_DEC12[name]);
+// Shipped Hits link in the footer Help & Trust column (Trevor, Dec 14 2026; page app/site/promos/hits.server.ts).
+const HITS_LINK = JSON.parse(readFileSync(join(here, 'patches/hits-link-dec14.json'), 'utf8'));
+for (const name of Object.keys(HITS_LINK)) (PATCHES[name] ||= []).push(...HITS_LINK[name]);
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
 mkdirSync(outAssets, { recursive: true });

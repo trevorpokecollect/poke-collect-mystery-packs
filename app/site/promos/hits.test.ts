@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { SHIPPED_HITS, hitImage, shortCardName, type ShippedHit } from "./hits";
 import { hitsPage, loadHitTiles } from "./hits.server";
+import { siteFooter } from "../pages.server";
 
 describe("shipped hits", () => {
   it("image ?v= matches each file's sha256 prefix", () => {
@@ -54,5 +55,12 @@ describe("shipped hits", () => {
     const tiles = await loadHitTiles(db, [{ shipmentId: "z", v480: "", v1080: "", alt: "" }], Date.now(), async () => new Map());
     expect(tiles).toEqual([]);
     expect(hitsPage(tiles)).toContain("First Hits Landing Soon");
+  });
+  it("is linked from both footers and the Cards menu (phone tab + desktop header), Dec 14 2026", () => {
+    expect(siteFooter()).toContain('<a href="/verified-shuffle">Verified Shuffle</a><a href="/hits">Shipped Hits</a>');
+    const store = readFileSync("public/site/assets/cardbit-storefront.js", "utf8");
+    expect(store).toContain('<a href="/verified-shuffle">Verified Shuffle</a><a href="/hits">Shipped Hits</a>');
+    const nav = readFileSync("public/site/js/cardbit-site-appnav.js", "utf8");
+    expect(nav).toContain("SVG_ROW('hits', I_HITS, 'Shipped Hits'");
   });
 });
