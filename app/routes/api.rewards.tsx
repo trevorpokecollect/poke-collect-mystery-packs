@@ -31,11 +31,29 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   if (!siteLevelsOn()) return json({ enabled: false });
-  const customer = await currentCustomer(db, request);
-  const board = siteLeaderboardOn() ? siteWeeklyStandings(db, customer?.id) : Promise.resolve(null);
-  if (!customer) return json({ enabled: true, signedIn: false, leaderboard: await board });
-  const [view, leaderboard] = await Promise.all([viewWithClub(customer.id), board]);
-  return json({ signedIn: true, ...view, initials: memberInitials(customer), leaderboard });
+  const timing = new Timing();
+  const customer = await timing.time("auth", currentCustomer(db, request));
+  const board = siteLeaderboardOn() ? timing.time("board", siteWeeklyStandings(db, customer?.id)) : Promise.resolve(null);
+  if (!customer) return timing.respond(json({ enabled: true, signedIn: false, leaderboard: await board }));
+  const [view, leaderboard] = await Promise.all([viewWithClub(customer.id, timing), board]);
+  return timing.respond(json({ signedIn: true, ...view, initials: memberInitials(customer), leaderboard }));
+}
+
+/** Server-Timing for /api/rewards (Dec 13 2026 home speed: it was the slowest call on every page, ~0.8 s for members).
+ *  Durations only, no data; visible in the browser's network panel. */
+class Timing {
+  private parts: [string, number][] = [];
+  private t0 = performance.now();
+  time<T>(name: string, p: Promise<T>): Promise<T> {
+    const t = performance.now();
+    return p.finally(() => this.parts.push([name, performance.now() - t]));
+  }
+  mark = (name: string, ms: number) => { this.parts.push([name, ms]); };
+  respond(res: Response) {
+    this.parts.push(["total", performance.now() - this.t0]);
+    res.headers.set("Server-Timing", this.parts.map(([n, d]) => `${n};dur=${d.toFixed(1)}`).join(", "));
+    return res;
+  }
 }
 
 /** Letters for the header/tab-bar badge when the member hasn't picked a BitBot (same rule as the Rewards page avatar).
@@ -53,20 +71,21 @@ async function ownedRings(customerId: string) {
 }
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
-async function viewWithClub(customerId: string) {
+async function viewWithClub(customerId: string, timing?: Timing) {
+  const tm = <T,>(name: string, p: Promise<T>) => (timing ? timing.time(name, p) : p);
   // Speed pass (Dec 8 2026): everything below only needs the customer id, so it runs as one round of queries instead of
   // seven in a row (this endpoint took ~1.1 s for signed-in members and every page asks for it).
   const [view, tier, saved, hats, earned, owned, tree, emotes] = await Promise.all([
-    rewardsView(db, SITE_SHOP, customerId),
-    activeTier(db, customerId),
-    db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { sleeveId: true, revealFx: true, ringId: true } }),
+    tm("view", rewardsView(db, SITE_SHOP, customerId, new Date(), undefined, timing?.mark)),
+    tm("tier", activeTier(db, customerId)),
+    tm("style", db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { sleeveId: true, revealFx: true, ringId: true } })),
     // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
-    hatHolders(db, [customerId]),
-    hatEarners(db, [customerId]),
-    ownedRings(customerId), // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
+    tm("hats", hatHolders(db, [customerId])),
+    tm("earned", hatEarners(db, [customerId])),
+    tm("rings", ownedRings(customerId)), // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
     // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
-    treeView(db, customerId),
-    emoteView(db, customerId),
+    tm("tree", treeView(db, customerId)),
+    tm("emotes", emoteView(db, customerId)),
   ]);
   // Pack Pass BitBots (Dec 2026): unlocked while the plan (or a higher one) is active. Judged here, once the plan is known.
   view.icons = view.icons.map((i) => (i.pass ? { ...i, unlocked: iconUnlocked(i, view.level, undefined, tier?.id) } : i));
@@ -84,7 +103,7 @@ async function viewWithClub(customerId: string) {
   }
   // emotes: the Emote Tray (Dec 1 2026). Emotes are reactions for chat and pack openings, never the icon.
   // Spin Streaks (Dec 4 2026): only while Sparks are on, since the bonus is paid in Sparks.
-  const spinStreak = view.features.spinner && view.sparks ? await spinStreakView(db, SITE_SHOP, customerId) : null;
+  const spinStreak = view.features.spinner && view.sparks ? await tm("streak", spinStreakView(db, SITE_SHOP, customerId)) : null;
   // Customize (Dec 2026): earned looks go on automatically; looks lists what the member can switch off or back on.
   const hat = hats.has(customerId);
   const looks = {

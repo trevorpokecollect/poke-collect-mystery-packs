@@ -185,12 +185,23 @@ export async function setAvatar(
   return db.cardbitProfile.update({ where: { shop_customerId: { shop, customerId } }, data });
 }
 
-export async function rewardsView(db: PrismaClient, shop: string, customerId: string, at = new Date(), tier?: string | null) {
+export async function rewardsView(
+  db: PrismaClient,
+  shop: string,
+  customerId: string,
+  at = new Date(),
+  tier?: string | null,
+  /** Optional timing hook (Server-Timing on /api/rewards). */
+  mark?: (name: string, ms: number) => void,
+) {
+  let t = performance.now();
+  const lap = (name: string) => { const now = performance.now(); mark?.(name, now - t); t = now; };
   const [profile, sparkWallet, iconMissions] = await Promise.all([
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop, customerId } } }),
     sparksEnabled(shop, customerId) ? db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop, customerId } } }) : null,
     iconMissionsOf(db, customerId),
   ]);
+  lap("v-profile");
   const features = engagementFlags(shop, customerId);
   const xp = profile?.xp ?? 0;
   const progress = levelProgress(xp);
@@ -205,6 +216,9 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     _sum: { xp: true },
   });
   const monthXp = Math.max(0, month._sum.xp ?? 0);
+  lap("v-month");
+  const spins = features.spinner ? await spinsView(db, shop, customerId, progress.level, streak, at) : null;
+  lap("v-spins");
   return {
     enabled: true,
     ...progress,
@@ -232,7 +246,7 @@ export async function rewardsView(db: PrismaClient, shop: string, customerId: st
     },
     rules: XP_RULES,
     features,
-    spins: features.spinner ? await spinsView(db, shop, customerId, progress.level, streak, at) : null,
+    spins,
     sparks: features.sparks ? { balance: sparkWallet?.balance ?? 0 } : null,
   };
 }
