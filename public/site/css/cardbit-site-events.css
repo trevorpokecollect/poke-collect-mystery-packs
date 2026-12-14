@@ -200,3 +200,16 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 }
 /* Desktop: the sale line sat under the price facts; keep it under the title like on phones. */
 @media (min-width:761px) { #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-detail-sale { order:1; align-self:flex-start; } }
+
+/* Pack cards on sale (Dec 14 2026, Collector sale): the same round stickers as the box and pack page, low on the wrapper's
+   left and right edges, instead of the pill row under the title (which pushed Top Chases out of line). */
+#cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers { left:-16px; right:-16px; top:auto; bottom:12%; height:42px; display:block; }
+#cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker { position:absolute; top:0; width:42px; height:42px; }
+#cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker:first-child { left:0 !important; right:auto !important; }
+#cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-xp-sticker { right:0 !important; left:auto !important; }
+#cardbit-store .cb-pack-tile .cb-niche:has(.cb-sale-stickers) { overflow:visible; }
+@media (max-width:760px) {
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers { left:-10px; right:-10px; bottom:8%; height:30px; }
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker { width:30px; height:30px; font-size:5.5px; }
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker b { font-size:10.5px; }
+}
