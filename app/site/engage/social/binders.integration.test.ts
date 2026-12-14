@@ -241,6 +241,9 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     // Exact printing (Chase card page key)
     const key = JSON.stringify(wantKeyParts({ language: "English", setName: "Binder Set", number: "199", name: "Charizard ex", finish: "Holofoil" }));
     expect((await searchTradeBinders(db, c.id, { key })).results).toHaveLength(1);
+    // Card pages ask for every member, also ones who haven't picked a username yet (Dec 14 2026).
+    const plain = await make("plain@binder.test");
+    expect((await searchTradeBinders(db, plain.id, { key })).results.map((x) => x.name)).toEqual(["BrockBinder"]);
     // Unpaid: no open trade.
     const slug = await ensureSlug(db, b.id);
     await expect(proposeTrade(db, a, { friendId: "p:" + slug, give: [mine], get: [zard] })).rejects.toMatchObject({ code: "paid_only" });

@@ -26,11 +26,12 @@ const fail = (e: unknown) => {
   throw e;
 };
 
-async function who(request: Request) {
+// needUsername false = read-only lookups (Up For Trade on card pages, Dec 14 2026): members who haven't picked a username yet still see them.
+async function who(request: Request, needUsername = true) {
   const c = await currentCustomer(db, request);
   if (!c) return { res: json({ error: "Sign In to use binders.", code: "sign_in" }, 401) };
   if (c.closedAt || c.frozenAt) return { res: json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "on_hold" }, 403) };
-  if (!c.username) return { res: json({ error: "Pick a username first.", code: "username" }, 403) };
+  if (needUsername && !c.username) return { res: json({ error: "Pick a username first.", code: "username" }, 403) };
   return { c };
 }
 
@@ -44,11 +45,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const [market, posts] = await Promise.all([tradeMarket(db, ok), marketPosts(db, ok)]);
     return json({ ...market, posts });
   }
-  const { c, res } = await who(request);
+  const q = new URL(request.url).searchParams;
+  const lookup = q.has("search") || q.has("key");
+  if (lookup && !(await currentCustomer(db, request))) {
+    // Card pages ask on every visit; a signed-out visitor gets a quiet empty answer instead of a 401 in the console.
+    return json({ query: String(q.get("search") ?? ""), results: [], paid: false, signedIn: false });
+  }
+  const { c, res } = await who(request, !lookup);
   if (!c) return res;
   try {
-    const q = new URL(request.url).searchParams;
-    if (q.has("search") || q.has("key")) return json(await searchTradeBinders(db, c.id, { q: q.get("search"), key: q.get("key") }));
+    if (lookup) return json(await searchTradeBinders(db, c.id, { q: q.get("search"), key: q.get("key") }));
     if (q.get("lite")) return json(await binderSummary(db, c.id, String(q.get("ids") ?? "").split(",").filter(Boolean)));
     return json(q.get("matches") ? await tradeMatches(db, c.id) : await myBinders(db, c.id));
   } catch (e) {
