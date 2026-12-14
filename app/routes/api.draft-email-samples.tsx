@@ -3,7 +3,19 @@
 // shows exactly what customers get. 404 unless CARDBIT_DRAFT_SITE=on; DraftMailer still limits recipients to
 // CARDBIT_DRAFT_MAIL_ONLY. Images and links point at live cardbit.com.
 import { mailerFromEnv } from "../site/email/mailer.server";
-import { renderEmail, type EmailData, type EmailKind } from "../site/email/templates";
+import { GMAIL_STYLE, renderEmail, type EmailData, type EmailKind } from "../site/email/templates";
+
+// The style block site emails sent before the fix (control copy for side-by-side checks): ?old=1
+const OLD_STYLE = `<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap');
+html,body{margin:0!important;padding:0!important;background:#0b1114}
+table{border-spacing:0;border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt}
+img{border:0;outline:none;display:block;height:auto}
+a{color:#f6faf9}
+u + .body .gs{background:#000;mix-blend-mode:screen}
+u + .body .gd{background:#000;mix-blend-mode:difference}
+@media(max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.h1{font-size:32px!important;line-height:36px!important}.h2{font-size:22px!important;line-height:27px!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-gap{display:block!important;height:10px!important;width:100%!important}.btn,.btn a{display:block!important;text-align:center!important}}
+</style>`;
 
 const U = "https://cdn.klaviyomail.com/company/VxYnct/images/1c2dccc4-3cd3-46eb-8cd1-3058dcd521d9.jpeg";
 const P = "https://cdn.klaviyomail.com/company/VxYnct/images/6b38def7-724d-4a06-a521-b36d28337922.jpeg";
@@ -52,8 +64,9 @@ export async function action({ request }: { request: Request }) {
   for (const kind of Object.keys(samples) as EmailKind[]) {
     if (only.length && !only.includes(kind)) continue;
     const r = renderEmail(kind, samples[kind] as never, { ...env, CARDBIT_SITE_URL: B, SITE_ORIGIN: B });
+    const html = url.searchParams.get("old") === "1" ? r.html.replace(GMAIL_STYLE, OLD_STYLE).replace(/<link href="https:\/\/fonts[^>]*>\n?/, "") : r.html;
     try {
-      const res = await mailer.send({ to, subject: `[${tag}] ${r.subject}`, html: r.html, text: r.text, attachments: r.attachments, idempotencyKey: `draft-sample:${tag}:${kind}:${to}`, tags: { kind } });
+      const res = await mailer.send({ to, subject: `[${tag}] ${r.subject}`, html, text: r.text, attachments: r.attachments, idempotencyKey: `draft-sample:${tag}:${kind}:${to}`, tags: { kind } });
       out[kind] = res.id ?? "skipped";
     } catch (e) {
       out[kind] = `error: ${(e as Error).message}`;
