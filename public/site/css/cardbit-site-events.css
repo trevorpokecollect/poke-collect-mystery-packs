@@ -156,15 +156,15 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 #cardbit-store .cb-sale-dot { width:7px; height:7px; flex:0 0 7px; border-radius:50%; background:#35e1ff; box-shadow:0 0 0 0 rgba(53,225,255,.6); animation:cbSaleDot 1.8s ease-out infinite; }
 @keyframes cbSaleDot { 0% { box-shadow:0 0 0 0 rgba(53,225,255,.55); } 80%,100% { box-shadow:0 0 0 7px rgba(53,225,255,0); } }
 #cardbit-store .cb-feature-box .cb-niche { position:relative; }
-#cardbit-store .cb-sale-stickers { position:absolute; top:6%; left:6%; z-index:3; display:flex; flex-direction:column; align-items:flex-start; pointer-events:none; }
-#cardbit-store .cb-sale-sticker { position:relative; width:58px; height:58px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#35e1ff; color:#03161b; transform:rotate(-12deg); box-shadow:0 6px 18px rgba(0,0,0,.45), 0 0 22px rgba(53,225,255,.45); font:800 10px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-transform:uppercase; letter-spacing:.06em; pointer-events:none; }
-#cardbit-store .cb-sale-sticker b { font-size:20px; letter-spacing:-.01em; margin-bottom:1px; }
+#cardbit-store .cb-sale-stickers { position:absolute; left:19%; right:19%; bottom:16%; z-index:3; display:flex; justify-content:space-between; align-items:center; pointer-events:none; }
+#cardbit-store .cb-sale-sticker { position:relative; width:44px; height:44px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#35e1ff; color:#03161b; transform:rotate(-12deg); box-shadow:0 6px 18px rgba(0,0,0,.45), 0 0 22px rgba(53,225,255,.45); font:800 8px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-transform:uppercase; letter-spacing:.06em; pointer-events:none; }
+#cardbit-store .cb-sale-sticker b { font-size:15px; letter-spacing:-.01em; margin-bottom:1px; }
 #cardbit-store .cb-feature-was { align-self:center; color:rgba(233,246,248,.5); font:700 15px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-decoration:line-through; text-decoration-thickness:2px; font-variant-numeric:tabular-nums; }
 #cardbit-store .cb-feature-was .cb-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 @media (max-width:760px) {
-  #cardbit-store .cb-sale-stickers { top:2%; left:auto; right:0; align-items:flex-end; }
-  #cardbit-store .cb-sale-sticker { width:46px; height:46px; font-size:8.5px; }
-  #cardbit-store .cb-sale-sticker b { font-size:16px; }
+  #cardbit-store .cb-sale-stickers { left:0; right:0; bottom:10%; }
+  #cardbit-store .cb-sale-sticker { width:34px; height:34px; font-size:6.5px; }
+  #cardbit-store .cb-sale-sticker b { font-size:12px; }
   #cardbit-store .cb-feature-box .cb-sale-kicker { gap:2px 5px; letter-spacing:.04em; }
   #cardbit-store .cb-feature-was { font-size:13px; }
 }
@@ -175,18 +175,17 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 #cardbit-store .cb-buy-was { margin-right:6px; opacity:.55; font-weight:700; text-decoration:line-through; text-decoration-thickness:2px; }
 #cardbit-store .cb-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 @media (max-width:760px) { #cardbit-store .cb-detail-sale { font-size:11.5px; letter-spacing:.04em; } }
-/* 2× XP sticker (Trevor, Dec 13 2026 6:26 PM CT): pairs with the 5% Off sticker, tucked under it and tilted the other
-   way; dark with a cyan ring and white text so the two read as one set. Banner + pack page picture, phone + desktop. */
-#cardbit-store .cb-xp-sticker { margin:-10px 0 0 20px; background:#03161b; color:#fff; transform:rotate(10deg); box-shadow:inset 0 0 0 2.5px #35e1ff, 0 6px 18px rgba(0,0,0,.5), 0 0 18px rgba(53,225,255,.35); }
+/* 2× XP sticker (Trevor, Dec 13 2026 6:26 PM CT; 6:36 PM CT "Needs to be smaller and not cover the packs or box"): small
+   round stickers in the empty space either side of the box, "5% Off" left, "2× XP" right. Banner + pack page, phone + desktop. */
+#cardbit-store .cb-xp-sticker { background:#03161b; color:#fff; transform:rotate(10deg); box-shadow:inset 0 0 0 2px #35e1ff, 0 6px 18px rgba(0,0,0,.5), 0 0 14px rgba(53,225,255,.3); }
 #cardbit-store .cb-xp-sticker b { color:#35e1ff; }
-/* Pack page: the stickers sit on the box picture's top-left corner (the stage is a centered one-cell grid). */
 #cardbit-store .cb-detail-stage { position:relative; }
-#cardbit-store .cb-detail-stage .cb-sale-stickers { top:8%; left:calc(50% - 150px); }
-@media (max-width:760px) { #cardbit-store .cb-xp-sticker { margin:-8px 14px 0 0; } #cardbit-store .cb-detail-stage:has(.cb-sale-stickers) { overflow:visible; }
-  #cardbit-store .cb-detail-stage .cb-sale-stickers { top:-8px; right:auto; left:-8px; align-items:flex-start; }
-  #cardbit-store .cb-detail-stage .cb-sale-sticker { width:40px; height:40px; font-size:7.5px; }
-  #cardbit-store .cb-detail-stage .cb-sale-sticker b { font-size:14px; }
-  #cardbit-store .cb-detail-stage .cb-xp-sticker { margin:-7px 0 0 18px; }
+#cardbit-store .cb-detail-stage .cb-sale-stickers { left:calc(50% - 170px); right:calc(50% - 170px); bottom:16%; }
+@media (max-width:760px) {
+  #cardbit-store .cb-detail-stage .cb-sale-stickers { left:-9px; right:-9px; bottom:-9px; }
+  #cardbit-store .cb-detail-stage:has(.cb-sale-stickers) { overflow:visible; }
+  #cardbit-store .cb-detail-stage .cb-sale-sticker { width:28px; height:28px; font-size:5.5px; }
+  #cardbit-store .cb-detail-stage .cb-sale-sticker b { font-size:10px; }
   /* Sale line (6:10 PM CT fix) sat at the very bottom on phones: put it under the title, beside the picture. */
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-detail-sale { grid-column:2; order:0; margin:0 0 6px; }
 }
