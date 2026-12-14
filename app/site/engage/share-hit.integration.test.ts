@@ -108,7 +108,8 @@ describe.skipIf(!url)("Shared Hit reward", () => {
     expect(await db.siteNotice.count({ where: { customerId: me.id, title: "Shared Hit Reward" } })).toBe(1);
     expect(await shareHitInfo(db, me, o.id, ORIGIN, env, now)).toMatchObject({ status: "paid", paidBits: 200 });
     expect(await visitShareHit(db, token, req("vid-friend-000000003", "4.4.4.4"), env, now)).toMatchObject({ counted: false, why: "paid" });
-    const report = await shareHitReport(db, new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 86_400_000));
+    // Rows carry the real createdAt, so the report window spans both the fixed test clock and today.
+    const report = await shareHitReport(db, new Date(Math.min(now.getTime(), Date.now()) - 86_400_000), new Date(Math.max(now.getTime(), Date.now()) + 86_400_000));
     expect(report).toMatchObject({ shared: 1, paid: 1, paidBits: 200 });
     expect(report.linkOpens).toBeGreaterThanOrEqual(9);
 

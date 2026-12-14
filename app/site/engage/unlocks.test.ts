@@ -16,7 +16,9 @@ describe("reward unlock toasts (Dec 4 2026)", () => {
   });
   it("only fires after real rips, never Demo Openings or mid-run packs", () => {
     const decode = readFileSync("public/site/js/cardbit-site-decode.js", "utf8");
-    expect(decode).toContain("if (!sample && !seqMore) { try { window.dispatchEvent(new CustomEvent('cardbit:opening-done'))");
+    // quiet = Demo Opening (sample) or a replay: neither fires unlock toasts.
+    expect(decode).toContain("const quiet = sample || !!replay;");
+    expect(decode).toContain("if (!quiet && !seqMore) { try { window.dispatchEvent(new CustomEvent('cardbit:opening-done'))");
     const js = readFileSync("public/site/js/cardbit-site-unlocks.js", "utf8");
     expect(js).toContain("if (!last) return; // first visit on this browser: silent baseline");
     expect(js).not.toMatch(/innerHTML\s*=\s*[^;]*\b(m|e|t)\.(title|name|badge)\b(?![^;]*esc)/);
