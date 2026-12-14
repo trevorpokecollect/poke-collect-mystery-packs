@@ -224,18 +224,36 @@ async function chartRows(p: Printing, card: CatalogCard): Promise<Prices> {
   });
 }
 
+// Card Broker's Site API rate-limits catalog reads (429). Vault charts asked for every held printing at once, six at a
+// time, from five copies, so a busy minute turned into dozens of 429s and charts missing cards (Dec 14 2026). After a
+// 429 every copy of this process waits (Retry-After, else 30 s) and charts use the last good answer meanwhile.
+let pausedUntil = 0;
+export const chartPause = { until: () => pausedUntil, reset: () => { pausedUntil = 0; } };
+const rateLimited = (e: unknown) => (e as { status?: number } | null)?.status === 429;
+
 async function cachedPrinting(p: Printing) {
   // One entry per printing: held copies in different conditions share the printing's market.
   const id = [p.product, p.game, p.finish].join("|");
   const item = cache.get(id);
   if (item && item.expires > Date.now()) return item.data;
+  // While paused, a stale answer (kept past its hour) beats none; with none, skip this printing for now.
+  if (Date.now() < pausedUntil) return item ? item.data : null;
   if (cache.size >= 4096) cache.delete(cache.keys().next().value!);
   const data = loadPrinting(p);
   cache.set(id, { expires: Date.now() + 3600000, data });
   try {
     return await data;
   } catch (error) {
-    if (cache.get(id)?.data === data) cache.delete(id);
+    if (cache.get(id)?.data === data) {
+      // Keep the last good answer (as stale) instead of a failed one.
+      if (item) cache.set(id, { expires: 0, data: item.data });
+      else cache.delete(id);
+    }
+    if (rateLimited(error)) {
+      const wait = Math.min(300, Math.max(30, Number((error as { retryAfter?: number }).retryAfter) || 0));
+      pausedUntil = Math.max(pausedUntil, Date.now() + wait * 1000);
+      if (item) return item.data;
+    }
     throw error;
   }
 }
@@ -243,19 +261,23 @@ async function cachedPrinting(p: Printing) {
 export async function marketChartHistory(prints: Printing[]) {
   const history: Record<string, Prices> = {};
   let next = 0,
-    errors = 0;
+    errors = 0,
+    skipped = 0;
   async function read() {
     while (next < prints.length) {
       const p = prints[next++];
       try {
         const prices = await cachedPrinting(p);
-        if (prices.length) history[p.key] = prices;
-      } catch {
-        errors++;
+        if (prices === null) skipped++;
+        else if (prices.length) history[p.key] = prices;
+      } catch (e) {
+        if (rateLimited(e)) skipped++;
+        else errors++;
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(6, prints.length) }, read));
+  // Three at a time (was six): fewer bursts against Card Broker's rate limit.
+  await Promise.all(Array.from({ length: Math.min(3, prints.length) }, read));
   if (errors)
     console.warn(
       "Cardbit Market chart read failures:",
@@ -263,6 +285,8 @@ export async function marketChartHistory(prints: Printing[]) {
       "of",
       prints.length,
     );
+  if (skipped)
+    console.info("Cardbit Market chart: Card Broker busy, skipped", skipped, "of", prints.length, "for now");
   return history;
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { catalogPoint, marketChartHistory } from "./market-chart.server";
+import { catalogPoint, chartPause, marketChartHistory } from "./market-chart.server";
 import { site } from "./sources.server";
 vi.mock("./sources.server", () => ({ site: vi.fn() }));
 afterEach(() => {
@@ -190,4 +190,26 @@ it("gives played copies their printing's market with one lookup per printing", a
   const point = [[fetchedAt.slice(0, 10), 805]];
   expect(await marketChartHistory([nm, lp])).toEqual({ [nm.key]: point, [lp.key]: point });
   expect(site).toHaveBeenCalledTimes(1);
+});
+
+it("backs off after Card Broker's rate limit (429) instead of retrying every printing (Dec 14 2026)", async () => {
+  chartPause.reset();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.mocked(site).mockRejectedValue(Object.assign(Error("Cardbroker could not refresh the catalog (429)."), { status: 429, retryAfter: 0 }));
+  vi.stubGlobal("fetch", vi.fn());
+  const prints = Array.from({ length: 12 }, (_, i) => ({ key: "k" + i, product: 9000 + i, game: "pokemon", finish: "holofoil" }));
+  expect(await marketChartHistory(prints)).toEqual({});
+  // Only the reads already in flight hit Card Broker; the rest wait out the pause.
+  expect(vi.mocked(site).mock.calls.length).toBeLessThanOrEqual(3);
+  expect(chartPause.until()).toBeGreaterThan(Date.now() + 25_000);
+  expect(warn).not.toHaveBeenCalled();
+  expect(info).toHaveBeenCalled();
+  // A second Vault view during the pause asks Card Broker nothing.
+  vi.mocked(site).mockClear();
+  await marketChartHistory(prints);
+  expect(site).not.toHaveBeenCalled();
+  chartPause.reset();
+  warn.mockRestore();
+  info.mockRestore();
 });

@@ -85,8 +85,10 @@ export async function site<T>(path: string, params: URLSearchParams) {
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok)
-    throw Error(
-      "Cardbroker could not refresh the catalog (" + res.status + ").",
+    throw Object.assign(
+      Error("Cardbroker could not refresh the catalog (" + res.status + ")."),
+      // status + retryAfter (seconds) let callers back off on Card Broker's rate limit (429) (Dec 14 2026).
+      { status: res.status, retryAfter: Number(res.headers.get("retry-after")) || 0 },
     );
   return (await res.json()) as T;
 }
