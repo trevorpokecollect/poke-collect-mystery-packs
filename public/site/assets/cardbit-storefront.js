@@ -932,6 +932,8 @@
      fallbacks; Reduce Motion shows the still). */
   function invasionSlide() {
     if (!site()) return [];
+    // Phones: no home slide tonight, the Slab Invasion bar above Shop Packs carries it (Trevor, Dec 14 2026 5:36 PM CT).
+    if (window.matchMedia('(max-width: 760px)').matches) return [];
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return [];
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
