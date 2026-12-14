@@ -1603,6 +1603,14 @@
   // (and, with maxJapanese, no more than that many Japanese items) is equally likely; one is picked at random. The pool
   // is the pack view's own copies (the same POOLED copies a paid opening draws from). Demos write and award nothing.
   function pickSeriesSample(cards, size, maxJapanese) {
+    // DRAFT SITE ONLY (test host, never cardbit.com): ?slab=1 makes every Demo Opening land on a graded slab so the slab reveal can be checked on a phone.
+    if (/site-draft/.test(location.hostname) && size === 1) {
+      const qs = new URLSearchParams(location.search);
+      if (qs.has('slab')) try { sessionStorage.setItem('cbDemoSlab', qs.get('slab') === '0' ? '0' : '1'); } catch {}
+      let on = false; try { on = sessionStorage.getItem('cbDemoSlab') === '1'; } catch {}
+      const slabs = on ? cards.filter(c => c.kind === 'slab' && c.spin && Number(c.remaining) > 0) : [];
+      if (slabs.length) return [{...slabs[Math.floor(Math.random()*slabs.length)], copyId:'sample-mystery-1'}];
+    }
     const printing = card => card.sameCard ? card.sameCard : window.CardbitCollectorRules?.printingKey ? window.CardbitCollectorRules.printingKey(card) : String(card.id);
     const groups = new Map();
     for (const card of cards) {
