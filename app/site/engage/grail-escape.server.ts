@@ -156,6 +156,10 @@ export async function pickPack(db: Db, day: string, now: Date, want?: string | n
 }
 
 const freeForSale = (): Prisma.SiteCopyWhereInput => ({ status: "FOR_SALE", ownerId: null, restockId: null, packId: null, orderId: null, demo: false, kind: "card" });
+// Trevor, Dec 14 2026: "Hide pikachu until the event". A named override card is held out of the Card Shop all day (an escape
+// lock in restockId, so the shop, Buy, Want alerts and restocks skip it) and only the escape itself may take it.
+export const holdLockOf = (day: string) => ESCAPE_LOCK + "hold:" + day;
+const heldOrFree = (day: string): Prisma.SiteCopyWhereInput => ({ ...freeForSale(), restockId: undefined, OR: [{ restockId: null }, { restockId: holdLockOf(day) }] });
 
 /** Card Shop singles that fit tonight's pack (language, era, condition, kind) and the $75-150 range, not already in its pool. */
 export async function escapeCandidates(db: Db, pack: PackRow, opts: { min?: number; max?: number } = {}) {
@@ -198,7 +202,7 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
   if (!pack) throw new EscapeError("No rotation pack can run Grail Escape tonight.");
   let pick: { copy: SiteCopy; value: number } | undefined;
   if (opts.copyId) {
-    const c = await db.siteCopy.findFirst({ where: { id: opts.copyId, ...freeForSale() } });
+    const c = await db.siteCopy.findFirst({ where: { id: opts.copyId, ...heldOrFree(day) } });
     if (!c) throw new EscapeError("That copy isn't a free Card Shop single.");
     if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) throw new EscapeError(`That card doesn't fit the ${pack.title} rules (language, era or condition).`);
     pick = { copy: c, value: (await retailOf(db, [c]))[0] ?? 0 };
@@ -220,7 +224,7 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
       throw new EscapeError("Tonight's Grail Escape already ran.", 409);
     });
     const prev = await ensureBaseline(tx, pack.id, actor);
-    const n = await tx.siteCopy.updateMany({ where: { id: c.id, ...freeForSale() }, data: { status: "POOLED", packId: pack.id, restockId: ESCAPE_LOCK + day, autoRestock: false } });
+    const n = await tx.siteCopy.updateMany({ where: { id: c.id, ...heldOrFree(day) }, data: { status: "POOLED", packId: pack.id, restockId: ESCAPE_LOCK + day, autoRestock: false } });
     if (n.count !== 1) throw new EscapeError("That card was just bought or moved. Try again.", 409);
     const version = prev.version! + 1;
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "FOR_SALE", toStatus: "POOLED", actor, reason: `restock v${version}: Grail Escape added to ${pack.id} pool until ${endsAt.toISOString()}` } });
@@ -383,6 +387,7 @@ export async function escapeTick(db: Db, now = new Date(), env: Env = process.en
   const day = centralDay(now);
   const startAt = centralAt(day, startHour(env));
   let started: EscapeState | null = null;
+  await holdTick(db, day, now, startAt, env).catch((e) => console.error("[grail-escape] hold", (e as Error).message));
   if (now >= startAt && now.getTime() < startAt.getTime() + 30 * 60_000 && !(await readState(db, day))) {
     const o = (await readOverride(db, day)) ?? envOverride(env, day);
     if (!o?.skip) {
@@ -401,6 +406,21 @@ export async function escapeTick(db: Db, now = new Date(), env: Env = process.en
   if (ended && after) console.log(`[grail-escape] ${after.id} ${after.status.toLowerCase()} at ${now.toISOString()} (ends ${after.endsAt})`);
   if (after && (started || ended)) await announce(db, after, env, fetcher, now);
   return after;
+}
+
+/** Keep tonight's named override card out of the Card Shop until the escape takes it; put any other held card back. */
+export async function holdTick(db: Db, day: string, now: Date, startAt: Date, env: Env = process.env) {
+  const hold = holdLockOf(day);
+  const o = (await readOverride(db, day)) ?? envOverride(env, day);
+  const waiting = !!o?.copyId && !o.skip && now.getTime() < startAt.getTime() + 30 * 60_000 && !(await readState(db, day));
+  if (waiting) {
+    const n = await db.siteCopy.updateMany({ where: { id: o!.copyId!, ...freeForSale() }, data: { restockId: hold } });
+    if (n.count) console.log(`[grail-escape] ${day} holding ${o!.copyId} out of the Card Shop until the escape`);
+  }
+  // Anything still held that isn't tonight's waiting card (an old day, a changed override, a start that fell back) goes back on sale.
+  const keep = waiting ? { NOT: { id: o!.copyId!, restockId: hold } } : {};
+  const back = await db.siteCopy.updateMany({ where: { restockId: { startsWith: ESCAPE_LOCK + "hold:" }, status: "FOR_SALE", packId: null, ...keep }, data: { restockId: null } });
+  if (back.count) console.log(`[grail-escape] released ${back.count} held card(s) back to the Card Shop`);
 }
 
 async function announce(db: Db, s: EscapeState, env: Env, fetcher: typeof fetch, now: Date) {
