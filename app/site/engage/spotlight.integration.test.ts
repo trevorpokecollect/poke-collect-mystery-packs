@@ -96,4 +96,15 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(98);
     expect(await spotlightView(db, new Date("2026-12-14T12:01:00Z"), both)).toBeNull();
   });
+
+  it("holds cards added to the list after it started, and returns them at the end", async () => {
+    await spotlightTick(db, START, env);
+    const late = await copy("POOLED", 9_000, { packId: "grail" });
+    const env2 = { ...process.env, SITE_SPOTLIGHT: JSON.stringify({ ...ev, hold: [...ev.hold, late.id] }) };
+    const s = await spotlightTick(db, new Date("2026-12-14T01:00:00Z"), env2);
+    expect(s?.heldIds).toContain(late.id);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("DRAFT");
+    await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), env2);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("POOLED");
+  });
 });

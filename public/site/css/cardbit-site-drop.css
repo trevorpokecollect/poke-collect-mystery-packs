@@ -268,6 +268,11 @@
 .cbsp-pill b { color: #ff7ae6; font-weight: 800; text-transform: uppercase; font-size: 10px; }
 .cbsp-pill [data-cbsp-clock] { font-variant-numeric: tabular-nums; }
 .cb-topchase.cbsp-on .cbsp-pill { top: auto; bottom: -9px; }
+/* Fit (Trevor, Dec 13 2026 6:05 PM CT, "fix the timer on the umbreon": the one-line pill was wider than the Grail tile's
+   card and got cut off). On card tiles it stacks the label over the clock and never gets wider than the card. */
+.cbsp-on:not(.cb-topchase) .cbsp-pill { flex-direction: column; gap: 1px; max-width: calc(100% - 8px); padding: 3px 7px 4px; border-radius: 9px; text-align: center; line-height: 1; }
+.cbsp-on:not(.cb-topchase) .cbsp-pill b { font-size: 9px; letter-spacing: .03em; }
+.cbsp-on:not(.cb-topchase) .cbsp-pill [data-cbsp-clock] { font-size: 12px; }
 @keyframes cbsp-breathe { 50% { box-shadow: 0 0 0 1px rgba(255,43,214,.45), 0 0 22px rgba(255,43,214,.85); } }
 @media (prefers-reduced-motion: reduce) { .cbsp-pill { animation: none; } }
 @media (max-width: 600px) { .cbsp-pill { font-size: 10px; padding: 2px 6px; } .cbsp-pill b { font-size: 9px; } }

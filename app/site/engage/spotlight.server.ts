@@ -81,6 +81,22 @@ export const BOX_DOUBLE_MYTHIC: SpotlightEvent = {
     "cmxfn47m6002tro3r8p3kmb47", "cmxfmsb8s000yro3qwoekhd9v", "cmxhvh8r90080pl3qz7ig8b8x", "cmxfn2nl0007no43sc6gqh4u0",
     "cmxfn1vav7nkeo83s7mj8c3rd", "cmxi15iiouiuzph3rnvyotzfh", "cmxfn25tk0032qy3qgyhldm9t", "cmxgf5c8p000dp63r3vnv35ts",
     "cmxgjju85000do13rded66pz2", "cmxgjkmac000ysy3rpzooefv4", "cmxl9m494016hp63snvecdn86",
+    // Second trim (Trevor 6:05 PM CT "Trim another 2.5%"): a pre-6 PM restock added ~270 packs, so the first trim only
+    // got back to the afternoon value. 54 more 1,000-4,999 packs (at most half of any product; held mid-event, holdMore).
+    "cmxfn55st002qqy3sdbk86s5q", "cmxfn4var007kmt3s5j6pfzak", "cmxfn47mx002xro3r46n8oh9o", "cmxfmsb960010ro3q0jo2y4l0",
+    "cmxhvh8ro0082pl3qtese8inw", "cmxfn2nl9007po43skdgzzf8b", "cmxfn1vb97nkgo83s5x8h7f1e", "cmxfn25rh002qqy3qdlwtfh0m",
+    "cmxmen06z001vmh3s5woqa2ko", "cmxgf5c7i0003p63rsiikkn4t", "cmxgjkman0010sy3r1kab35yp", "cmxi15ii6uiuxph3r8jbbirzd",
+    "cmxl9m49l016jp63s9ejtcobs", "cmxmem3b5001tpa3rcpsbh9ap", "cmxgjju8j000fo13rf05e7haa", "cmxl9luyg018jlc3rbwjrq35a",
+    "cmxgjk94k000bsy3ql52p68sc", "cmxi1fbwh008lld3s25aa6cgj", "cmxl9kteh0e5olc3qgi9lhdmm", "cmxfn55t8002sqy3s2f69xhfn",
+    "cmxfn4vb2007mmt3sutx4lqxx", "cmxfn47o50033ro3rba84ejzo", "cmxfmsb9i0012ro3qev0foq0a", "cmxhvh8rz0084pl3ql6yt3rv1",
+    "cmxfn2nm1007vo43sdzhekhz3", "cmxfn1vbl7nkio83svas12mp0", "cmxfn25rw002sqy3qkz5u3k3d", "cmxmen07c001xmh3s4lz32fd3",
+    "cmxgf5c890009p63r4c5kc0rn", "cmxgjkmb20012sy3rh6zzcnvn", "cmxi15ij0uiv1ph3rkg5xf1pi", "cmxl9m4a1016lp63sqxz0r327",
+    "cmxmem3bl001vpa3re9540luz", "cmxgzedw18cfbl13qauly9aos", "cmxl9luyz018llc3rbpn5ybqm", "cmxfn55tm002uqy3s9oixm034",
+    "cmxfn4vbj007qmt3s2avyxsxm", "cmxfn47om0035ro3rmlbu5j9g", "cmxfmsb9r0014ro3qqnglidut", "cmxhvh8sd0086pl3qday8rmda",
+    "cmxfn2nmd007xo43skybfjkfi", "cmxfn1vc07nkko83so4zx7h8j", "cmxfn25t70030qy3q1u6bnvkf", "cmxmen07m001zmh3s0dvyu4os",
+    "cmxgf5c9o000np63r4e6ny8pd", "cmxgjkmbb0014sy3re3vo5ode", "cmxi15ijfuiv3ph3r4bt4ujn4", "cmxl9m4ag016np63sik39jx6k",
+    "cmxmem3c2001xpa3r4wa6xk4i", "cmxfn55tx002wqy3sk4aiy071", "cmxfn4vch007wmt3sh8klvg46", "cmxfn47pd0039ro3r3yrjo4a0",
+    "cmxfmsba00016ro3qdz7r3x7w", "cmxhvh8sq0088pl3qrk8jctet",
   ],
   startsAt: "2026-12-14T00:00:00.000Z",
   endsAt: "2026-12-14T12:00:00.000Z",
@@ -222,6 +238,39 @@ async function finish(db: Db, e: SpotlightEvent, s: SpotlightState, now: Date, w
   }, { timeout: 20_000 });
 }
 
+/** Hold cards added to the event's list after it started (Trevor, Dec 13 2026 6:05 PM CT: trim the box another 2.5% mid-
+ *  sale). Same lock and Draft wait as the first holds; they come back with the rest at the end. */
+async function holdMore(db: Db, e: SpotlightEvent, s: SpotlightState) {
+  const want = [...e.swapOut, ...e.hold].filter((id) => !s.heldIds.includes(id));
+  if (!want.length) return s;
+  const pooled = await db.siteCopy.count({ where: { id: { in: want }, status: "POOLED", packId: s.packId, ownerId: null } });
+  if (!pooled) return s;
+  const pack = await db.sitePack.findUnique({ where: { id: s.packId } });
+  if (!pack) return s;
+  return db.$transaction(async (tx) => {
+    await lockPack(tx, pack.id);
+    const cur = await readState(tx as unknown as Db, s.id);
+    if (!cur || cur.status !== "LIVE") return cur ?? s;
+    const out = await tx.siteCopy.findMany({ where: { id: { in: want.filter((id) => !cur.heldIds.includes(id)) }, status: "POOLED", packId: pack.id, ownerId: null } });
+    if (!out.length) return cur;
+    const prev = await ensureBaseline(tx, pack.id, ACTOR);
+    const version = prev.version! + 1;
+    const held: string[] = [];
+    for (const h of out) {
+      const n = await tx.siteCopy.updateMany({ where: { id: h.id, status: "POOLED", packId: pack.id, ownerId: null }, data: { status: "DRAFT", packId: null, restockId: holdLockOf(e) } });
+      if (n.count !== 1) continue;
+      held.push(h.id);
+      await tx.siteCopyEvent.create({ data: { copyId: h.id, fromStatus: "POOLED", toStatus: "DRAFT", actor: ACTOR, reason: `restock v${version}: held out of ${pack.id} for ${e.label} (back at ${e.endsAt})` } });
+    }
+    if (!held.length) return cur;
+    await recordVersion(tx, pack, version, [], held, null, { actor: ACTOR, note: e.label, auto: true });
+    const next: SpotlightState = { ...cur, heldIds: [...cur.heldIds, ...held] };
+    await tx.appValue.update({ where: { key: KEY + s.id }, data: { value: JSON.stringify(next) } });
+    console.log(`[spotlight] ${e.id} held ${held.length} more`);
+    return next;
+  }, { timeout: 20_000 });
+}
+
 async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
   let s = await readState(db, e.id);
   const start = Date.parse(e.startsAt), end = Date.parse(e.endsAt);
@@ -231,7 +280,7 @@ async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
   const stillIn = c && c.status === "POOLED" && c.packId === s.packId && c.restockId === lockOf(e);
   if (!stillIn) return finish(db, e, s, now, "gone");
   if (now.getTime() >= end) return finish(db, e, s, now, "time");
-  return s;
+  return holdMore(db, e, s);
 }
 
 /** Runs every event; returns the first event's state (one event per call in tests). */

@@ -47,7 +47,9 @@
     // a Double XP on the same pack ("5% Off + 2× XP").
     // Only for a pack this visitor can see (store state), so a Staff Test pack's sale never shows to customers.
     const seen = Array.isArray(window.CardbitPackStock) ? new Set(window.CardbitPackStock.map(p => p.id)) : null;
-    const sale = live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
+    // Trevor, Dec 13 2026 6:05 PM CT: "Remove the top sale banner, makes it seem like everything is 5% off": a pack sale
+    // no longer takes this bar (the sale shows on that pack's own banner, tile and page); the Advent bar shows as usual.
+    const sale = null && live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
     const pick = sale || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
