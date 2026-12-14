@@ -33,6 +33,7 @@ import { hasFirstPurchase } from "../../promos/promos.server";
 import { activeTier } from "../../play/subscriptions.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { staffEmails } from "../../shipping/staff.server";
+import { canTrade } from "./trade-eligibility.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -373,6 +374,7 @@ export async function tradeMatches(db: Db, me: string) {
     const pub = new Set((await db.siteCustomer.findMany({ where: { id: { in: shown }, profilePublic: true }, select: { id: true } })).map((c) => c.id));
     for (const o of shown) openOk.set(o, pub.has(o) && (await paidCollector(db, o)));
   }
+  const canGet = await tradableSet(db, shown);
   const list = shown
     .map((o) => {
       const v = vis.get(o)!;
@@ -387,7 +389,7 @@ export async function tradeMatches(db: Db, me: string) {
         friend: v.friend,
         friendId: friends ? v.friendId : v.friend === "incoming" ? v.friendId : null,
         canAdd: v.friend === "none" && v.takesRequests && !!mine?.username,
-        tradeWith: friends && v.friendId ? v.friendId : openOk.get(o) ? "p:" + v.slug : null,
+        tradeWith: !canGet.has(o) ? null : friends && v.friendId ? v.friendId : openOk.get(o) ? "p:" + v.slug : null,
         theyHave: have.map((c) => tile(c, friends || !!openOk.get(o))),
         theyWant: want.map((c) => tile(c, true)), // my own cards: ids are mine
         twoWay: have.length > 0 && want.length > 0,
@@ -482,6 +484,12 @@ export async function notifyWanters(db: Db, ownerId: string, copyIds: string[], 
 // the other collector's public Open To Trades binders can be asked for. Friend trades are unchanged.
 
 /** A paying customer: a credited top-up or paid order, or an active Pack Pass. Staff count for testing. */
+/** Collectors (of `ids`) who could receive a trade right now; others get no "Offer a Trade" button (Dec 14 2026). */
+async function tradableSet(db: Db | Tx, ids: string[]) {
+  const ok = await Promise.all(ids.map(async (id) => [id, await canTrade(db, id)] as const));
+  return new Set(ok.filter(([, y]) => y).map(([id]) => id));
+}
+
 export async function paidCollector(db: Db | Tx, id: string) {
   const c = await db.siteCustomer.findUnique({ where: { id }, select: { email: true } });
   if (!c) return false;
@@ -526,7 +534,7 @@ export async function searchTradeBinders(db: Db, me: string, input: { q?: unknow
   for (const c of hits) { const l = byOwner.get(c.ownerId!) ?? []; l.push(c); byOwner.set(c.ownerId!, l); }
   const vis = await visibleOwners(db, me, [...byOwner.keys()]);
   const shown = [...byOwner.keys()].filter((o) => vis.has(o));
-  const [who, mePaid] = await Promise.all([people(db, shown), paidCollector(db, me)]);
+  const [who, mePaid, canGet] = await Promise.all([people(db, shown), paidCollector(db, me), tradableSet(db, shown)]);
   const paid = new Map(await Promise.all(shown.map(async (o) => [o, await paidCollector(db, o)] as const)));
   const results = [];
   for (const o of shown) {
@@ -542,7 +550,7 @@ export async function searchTradeBinders(db: Db, me: string, input: { q?: unknow
       profile: "/collector/" + v.slug,
       slug: v.slug,
       friend: v.friend,
-      tradeWith: friends && v.friendId ? v.friendId : open ? "p:" + v.slug : null,
+      tradeWith: !canGet.has(o) ? null : friends && v.friendId ? v.friendId : open ? "p:" + v.slug : null,
       count: byOwner.get(o)!.length,
       cards: cards.map((c) => tile(c, canTrade)),
     });
@@ -582,6 +590,7 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
   const me = viewerId ? await db.siteCustomer.findUnique({ where: { id: viewerId }, select: { username: true } }) : null;
   const friendRule = process.env.SITE_FRIEND_TRADE_PAID !== "off"; // Dec 13 2026: friend trades need both paid too
   const theyPaid = new Map(await Promise.all(shown.map(async (o) => [o, mePaid ? await paidCollector(db, o) : false] as const)));
+  const canGet = viewerId ? await tradableSet(db, shown) : new Set<string>();
   const paid = new Map(shown.map((o) => [o, !!theyPaid.get(o) && pub.has(o)] as const));
   const collectors: Array<Record<string, unknown>> = [];
   const keyOf = new Map<string, number>();
@@ -590,7 +599,7 @@ export async function tradeMarket(db: Db, viewerId: string | null) {
     const p = who.get(o)!;
     if (!v.slug) v.slug = (await ensureSlug(db, o)).toString();
     const friends = v.friend === "friends";
-    const tradeWith = friends && v.friendId && (!friendRule || theyPaid.get(o)) ? v.friendId : paid.get(o) ? "p:" + v.slug : null;
+    const tradeWith = !canGet.has(o) ? null : friends && v.friendId && (!friendRule || theyPaid.get(o)) ? v.friendId : paid.get(o) ? "p:" + v.slug : null;
     keyOf.set(o, collectors.length);
     collectors.push({
       name: p.name, iconId: p.iconId, bg: p.bg, fg: p.fg, tier: p.tier, ring: p.ring, level: p.level, online: friends && p.online, noScarf: p.noScarf,

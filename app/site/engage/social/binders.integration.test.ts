@@ -252,6 +252,12 @@ describe.skipIf(!url)("showcase binders + trade matches", () => {
     await pay(b.id);
     r = await searchTradeBinders(db, a.id, { q: "charizard" });
     expect(r.results[0].tradeWith).toBe("p:" + slug);
+    // A collector in a purchase review can't receive offers: no Offer button, and the builder says so up front (Dec 14 2026).
+    await db.siteCustomer.update({ where: { id: b.id }, data: { riskStatus: "review" } });
+    expect((await searchTradeBinders(db, a.id, { q: "charizard" })).results[0].tradeWith).toBeNull();
+    expect(((await tradeMarket(db, a.id)).collectors as { name: string; tradeWith: unknown }[]).find((x) => x.name === "BrockBinder")?.tradeWith).toBeNull();
+    await expect(tradeBuilder(db, a, "p:" + slug, env)).rejects.toMatchObject({ code: "review" });
+    await db.siteCustomer.update({ where: { id: b.id }, data: { riskStatus: "ok" } });
     expect(r.results[0].cards[0].id).toBe(zard);
     const bld = await tradeBuilder(db, a, "p:" + slug, env);
     expect(bld.theirs.map((x) => x.id)).toEqual([zard]); // only Open To Trades cards
