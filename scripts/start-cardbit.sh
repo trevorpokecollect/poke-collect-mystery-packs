@@ -3,6 +3,11 @@
 set -eu
 # The stripe-test environment has its own guarded entry point (test keys, its own database).
 # The standalone site has its own guarded entry point (cardbit-site branch, its own database).
+# Draft cardbit.com (Dec 14 2026): a forked environment with CARDBIT_DRAFT_SITE=on runs the guarded draft entry point,
+# which refuses the live site/production environments and cuts off everything outgoing.
+if [ "${CARDBIT_DRAFT_SITE:-}" = "on" ] && [ "${RAILWAY_ENVIRONMENT_NAME:-}" != "site" ] && [ "${RAILWAY_ENVIRONMENT_NAME:-}" != "production" ]; then
+  exec sh scripts/start-cardbit-draft.sh
+fi
 if [ "${RAILWAY_ENVIRONMENT_NAME:-}" = "site" ]; then
   exec sh scripts/start-cardbit-site.sh
 fi
