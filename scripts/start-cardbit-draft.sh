@@ -19,6 +19,16 @@ case "${DATABASE_URL:-}" in
   *postgres*) ;;
   *) echo "The draft needs its own Postgres (DATABASE_URL)." >&2; exit 1 ;;
 esac
+# A forked environment reaches its OWN copy of the database only over its private network (*.railway.internal).
+# A public proxy address could be the live database, so the draft refuses to start on one.
+for u in "${DATABASE_URL:-}" "${DATABASE_DIRECT_URL:-}"; do
+  [ -z "$u" ] && continue
+  host=$(printf '%s' "$u" | sed -E 's#^[a-z]+://[^@]*@([^:/?]+).*#\1#')
+  case "$host" in
+    *.railway.internal) ;;
+    *) echo "The draft only uses a database on its own private network (got $host)." >&2; exit 1 ;;
+  esac
+done
 for v in SITE_STRIPE_SECRET_KEY SITE_STRIPE_PUBLISHABLE_KEY SITE_STRIPE_WEBHOOK_SECRET SITE_STRIPE_LIVE_APPROVED \
   STRIPE_SECRET_KEY CARDBIT_STRIPE_LIVE_APPROVED COINFLOW_API_KEY COINFLOW_WEBHOOK_SECRET COINFLOW_MERCHANT_ID \
   KLAVIYO_PRIVATE_KEY KLAVIYO_EMAIL_LIST_ID KLAVIYO_WAITLIST_LIST_ID KLAVIYO_SMS_LIST_ID CARDBIT_DESK_SECRET MARKET_VERIFY_SECRET CRON_SECRET \
