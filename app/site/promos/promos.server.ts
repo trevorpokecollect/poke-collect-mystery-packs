@@ -65,8 +65,8 @@ async function welcomeLocked(db: PrismaClient | Tx, customerId: string) {
  * a Founding Collector whose founding bonus for that channel is paid gets nothing more (1,000 total).
  */
 /**
- * Text signup reward timing (Trevor, Dec 10 2026): paid once the number is confirmed (the customer replied Y to
- * Klaviyo's confirmation text). SITE_SMS_PAY_ON=consent restores the Dec 3 rule (paid when the number is entered).
+ * Text signup reward timing (Trevor, Dec 10 2026): paid once the number is confirmed (Klaviyo shows it on the text
+ * list; the list is single opt-in since Dec 13 2026, so no reply is needed). SITE_SMS_PAY_ON=consent restores the Dec 3 rule (paid when the number is entered).
  */
 export const smsPaysOnConfirm = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SMS_PAY_ON !== "consent";
 const smsEarned = (m: { smsPhone: string | null; smsRequestedAt: Date | null; smsConfirmedAt: Date | null } | null) =>
@@ -153,7 +153,7 @@ export async function welcomeView(db: PrismaClient, customer: SiteCustomer | nul
       status: smsOn ? "subscribed" : smsPending ? "pending" : m?.smsOptOutAt ? "unsubscribed" : null,
       last4: m?.smsPhone ? m.smsPhone.slice(-4) : null,
       awardedAt: awarded("sms"),
-      // The 300 waits for the customer's "Y" reply to the confirmation text (Dec 10 2026).
+      // The 300 waits for Klaviyo to show the number on the text list (Dec 10 2026; single opt-in since Dec 13 2026, no reply needed).
       confirmToEarn: smsPaysOnConfirm() && !m?.smsConfirmedAt && !awarded("sms"),
     },
   };
@@ -205,8 +205,10 @@ export async function requestSms(db: PrismaClient, customer: SiteCustomer, phone
       // A Founding Collector whose 600 text bonus is already paid gets no extra 300 (1,000 total, not 1,300).
       if (await tx.siteLedger.findFirst({ where: { customerId: customer.id, idempotencyKey: { startsWith: "founding:sms-phone:" } } }))
         return { pending: true, credited: 0 };
-      // Paid by confirmSms once the customer replies Y (Dec 10 2026), unless SITE_SMS_PAY_ON=consent.
-      if (smsPaysOnConfirm()) return { pending: true, credited: 0, confirmToEarn: WELCOME.sms };
+      // Paid by confirmSms once Klaviyo shows the number on the text list (single opt-in since Dec 13 2026: within a
+      // sync pass, about 5 minutes; no reply needed), unless SITE_SMS_PAY_ON=consent.
+      if (smsPaysOnConfirm())
+        return { pending: true, credited: 0, confirmToEarn: WELCOME.sms, ...((await welcomeLocked(tx, customer.id)) ? { locked: WELCOME.sms } : {}) };
       if (await welcomeLocked(tx, customer.id)) return { pending: true, credited: 0, locked: WELCOME.sms };
       const { replay } = await applyLedger(tx, {
         customerId: customer.id, delta: WELCOME.sms, kind: "BONUS",

@@ -95,9 +95,9 @@
     const button = (action, text, style) => '<button type="button" class="' + style + '" data-cbw-action="' + action + '">' + text + '</button>';
     let controls;
     if (c.status === 'pending') {
-      // Dec 10 2026: the 300 waits for the "Y" reply to Cardbit's confirmation text.
+      // The 300 is added once Klaviyo shows the number on the text list (no reply needed since Dec 13 2026).
       controls = c.confirmToEarn
-        ? '<div class="cbw-confirmed"><b>Number Saved · Reply Y</b><p>Reply Y to the Text From Cardbit to the Number Ending in ' + esc(c.last4 || '') + ' to Get Your ' + m.amount + ' Cardbits.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>'
+        ? '<div class="cbw-confirmed"><b>You’re Signed Up</b><p>Cardbit Text Alerts Go to the Number Ending in ' + esc(c.last4 || '') + '. Your ' + m.amount + ' Cardbits Are Added Within a Few Minutes' + (lockedNow() ? ' and Unlock With Your First Top-Up.' : '.') + '</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>'
         : '<div class="cbw-confirmed"><b>' + (c.awardedAt ? 'Reward Earned' : lockedNow() ? 'Number Saved · ' + m.amount + ' Locked' : 'Number Saved') + '</b><p>' + (c.awardedAt ? m.amount + ' Cardbits Added to Your Wallet. ' : lockedNow() ? 'Your ' + m.amount + ' Cardbits Unlock With Your First Top-Up. ' : '') +
         'Cardbit Text Alerts Go to the Number Ending in ' + esc(c.last4 || '') + '.</p></div><div class="cbw-controls">' + button('leave', 'Turn Off Texts', 'cbw-quiet') + '</div>';
     } else if (c.status === 'subscribed') {
