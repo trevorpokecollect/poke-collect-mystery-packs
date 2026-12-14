@@ -420,11 +420,12 @@ const fmtDate = (iso: string) =>
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" });
 
-/** The five-edition shelf panel the Klaviyo emails end with. */
+/** Pack shelf panel: the always-on cardbit.com/packs lineup (art: design/site-email/packs-shelf/). Limited packs are
+ * left out of the picture because emails outlive them; the copy points to /packs for those. */
 const editionsPanel = (base: string): Panel => ({
-  title: "Meet The Five Editions",
-  sub: "Compare the pack artwork and see what each edition contains.",
-  body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-shelf.jpg")}" width="536" alt="Mystery, Booster, Gold, Japanese and Wildcard Edition packs" style="width:100%;max-width:536px;border-radius:14px"></a>`,
+  title: "Shop Every Pack",
+  sub: "Mystery, Booster, Gold, Japanese and Wildcard Packs, plus the Booster Mystery Box. Limited packs rotate in on the Packs page.",
+  body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-shelf-v2.jpg")}" width="536" alt="Mystery, Booster, Gold, Japanese and Wildcard Packs and the Booster Mystery Box" style="width:100%;max-width:536px;border-radius:14px"></a>`,
   cta: { label: "Browse Pack Editions", href: `${base}/packs` },
 });
 

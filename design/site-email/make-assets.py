@@ -100,5 +100,6 @@ for i, p in enumerate(packs):
     cx = 106 + i * 213
     floor_shadow(shelf, cx, 262, 120)
     shelf.paste(im, (cx - im.width // 2, 262 - im.height), im)
+# Retired Dec 14 2026 (old lineup): emails use cb-packs-shelf-v2.jpg from design/site-email/packs-shelf/shelf.html
 shelf.save(O + "cb-packs-shelf.jpg", "JPEG", quality=86, optimize=True)
 print("ok")

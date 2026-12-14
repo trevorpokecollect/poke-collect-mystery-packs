@@ -1,0 +1,13 @@
+<!-- Source of public/site/assets/email/cb-packs-shelf-v2.jpg (Dec 14 2026): the always-on cardbit.com/packs lineup in
+     live order (Mystery, Booster, Gold, Japanese, Wildcard, Booster Mystery Box) from public/site/fast/pack-*.webp.
+     Limited packs (Grail, Collector, Bit) are left out on purpose: emails outlive them. Re-render when the lineup changes:
+     google-chrome --headless=new --hide-scrollbars --window-size=1072,340 --screenshot=out.png shelf.html, save JPEG q86. -->
+<!doctype html><html><head><style>
+html,body{margin:0;width:1072px;height:340px;overflow:hidden;background:#161e21}
+.s{position:relative;width:1072px;height:340px;border-radius:0;background:radial-gradient(70% 110% at 50% 85%,#0f5a5c 0%,#0b2d30 50%,#161e21 100%)}
+.floor{position:absolute;left:40px;right:40px;top:292px;height:3px;background:linear-gradient(90deg,transparent,rgba(0,230,225,.65),transparent);box-shadow:0 0 18px rgba(0,230,225,.45)}
+.row{position:absolute;left:0;right:0;bottom:46px;display:flex;justify-content:space-evenly;align-items:flex-end}
+.row img{height:256px;filter:drop-shadow(0 14px 16px rgba(0,0,0,.6))}
+</style></head><body><div class="s"><div class="floor"></div><div class="row">
+<img src="../../../public/site/fast/pack-mystery.webp"><img src="../../../public/site/fast/pack-booster.webp"><img src="../../../public/site/fast/pack-gold.webp"><img src="../../../public/site/fast/pack-japanese.webp"><img src="../../../public/site/fast/pack-wildcard.webp"><div style="width:216px;height:224px;overflow:hidden;position:relative;filter:drop-shadow(0 14px 16px rgba(0,0,0,.6))"><img src="../../../public/site/fast/pack-booster-box.webp" style="position:absolute;height:400px;left:-3px;top:-88px;filter:none"></div>
+</div></div></body></html>
