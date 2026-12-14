@@ -1568,12 +1568,16 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbh-slabshow video.is-src{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 #cardbit-store .cbh-slabcap{font:800 12.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.03em;padding:3px 10px;border-radius:99px;background:rgba(6,18,20,.8);border:1px solid #c9f6ff88;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:760px){
-  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-176px;left:auto;right:5%;height:172px;width:112px;aspect-ratio:auto;padding:4px 0;perspective:600px}
+  #cardbit-store .cbh .cbh-invasion .cbh-slabshow{position:absolute;top:-146px;left:auto;right:5%;height:150px;width:100px;aspect-ratio:auto;padding:0;perspective:600px}
   #cardbit-store .cbh .cbh-invasion .cbh-slabcap{display:none}
   #cardbit-store .cbh .cbh-invasion .cbh-slabshow :is(video,canvas,img){width:100%;height:100%;object-fit:contain}
   /* Phones: still render with a light float + sway so it isn't frozen (Trevor, Dec 14 2026 5:26 PM CT). Transform-only = cheap on iPhone. */
   #cardbit-store .cbh .cbh-invasion .cbh-slabshow img{animation:cbh-slab-sway 4.8s ease-in-out infinite;transform-origin:50% 60%;will-change:transform}
-  #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:18px;top:-112px;width:50%;font:700 15px/1.35 var(--cb-body,system-ui,sans-serif);color:#eafcff;text-shadow:0 1px 10px #000c}
+  /* Phone layout like the Slab Invasion bar (Trevor, Dec 14 2026 5:33 PM CT): title + line on the left, slab on the right, ends-in + Open Packs row below. */
+  #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:18px;top:-92px;width:calc(100% - 150px);font:600 14px/1.35 var(--cb-body,system-ui,sans-serif);color:#cfeff3;text-shadow:0 1px 10px #000c}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy h2{position:absolute;left:18px;top:-134px;font-size:32px;line-height:1;white-space:nowrap;overflow:visible;color:#fff;text-shadow:0 0 16px #45e3ec88}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy h2 em{text-shadow:0 0 14px #45e3ec,0 0 30px #8ff3ff88}
+  #cardbit-store .cbh .cbh-invasion .cbh-copy .cbh-kicker{display:block;flex:1 1 auto;min-width:0;margin:0;font:800 11.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.07em;text-transform:uppercase;color:#8ff3ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @keyframes cbh-slab-sway{0%,100%{transform:translateY(0) rotateY(-14deg) rotateZ(-1.5deg)}50%{transform:translateY(-7px) rotateY(14deg) rotateZ(1.5deg)}}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before,#cardbit-store .cbh-slabshow img{animation:none}}
