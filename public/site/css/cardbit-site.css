@@ -1607,19 +1607,22 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-page-shelf + .cbi-bar,#cardbit-store .cbi-bar + .cb-feature-box{margin-top:16px}
 #cardbit-store .cb-pack-page-head + .cbi-bar{margin-bottom:18px}
 @media (max-width:760px){
-  #cardbit-store .cbi-bar{grid-template-columns:96px minmax(0,1fr);gap:10px 12px;padding:12px 12px 12px 8px;border-radius:14px}
-  #cardbit-store .cbi-art{width:96px;height:92px}
-  #cardbit-store .cbi-slab{height:88px}
-  #cardbit-store .cbi-slab-0{left:18px}#cardbit-store .cbi-slab-2{left:38px}
-  /* Text centered in its column, clear of the slab fan (Trevor, Dec 14 2026 5:46 PM CT) */
-  #cardbit-store .cbi-copy{text-align:center;align-self:center;padding:0 4px 0 6px}
-  #cardbit-store .cbi-copy h2{font-size:24px}
-  #cardbit-store .cbi-text{font-size:13px;margin-top:4px}
-  #cardbit-store .cbi-side{grid-column:1 / -1;flex-direction:row;align-items:center;gap:8px}
+  /* Phones: centered card, bigger slab fan on top (Trevor, Dec 14 2026 5:49 PM CT: "make it look better") */
+  #cardbit-store .cbi-bar{grid-template-columns:minmax(0,1fr);justify-items:center;gap:10px;padding:16px 14px 14px;border-radius:16px;text-align:center;background:radial-gradient(80% 60% at 50% 0%,rgba(143,243,255,.26),transparent 70%),linear-gradient(180deg,#0b2226,#081517 70%,#0a1f23)}
+  #cardbit-store .cbi-art{width:176px;height:118px;margin-top:2px}
+  #cardbit-store .cbi-slab{height:114px}
+  #cardbit-store .cbi-slab-0{left:50%;margin-left:-36px}
+  #cardbit-store .cbi-slab-1{left:4px}
+  #cardbit-store .cbi-slab-2{left:auto;right:4px}
+  #cardbit-store .cbi-copy{text-align:center;max-width:340px}
+  #cardbit-store .cbi-kicker{letter-spacing:.18em}
+  #cardbit-store .cbi-copy h2{font-size:30px}
+  #cardbit-store .cbi-text{font-size:14px;margin-top:6px}
+  #cardbit-store .cbi-side{width:100%;flex-direction:row;align-items:center;gap:8px}
   #cardbit-store .cbi-clock{flex:none;gap:4px}
-  #cardbit-store .cbi-u{min-width:42px;padding:4px 3px}
-  #cardbit-store .cbi-u b{font-size:18px}
+  #cardbit-store .cbi-u{min-width:44px;padding:5px 3px}
+  #cardbit-store .cbi-u b{font-size:19px}
   #cardbit-store .cbi-u small{font-size:9px}
-  #cardbit-store .cbi-go{flex:1 1 auto;min-height:40px}
+  #cardbit-store .cbi-go{flex:1 1 auto;min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-bar::after,#cardbit-store .cbi-slab-0{animation:none}}
