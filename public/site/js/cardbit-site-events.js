@@ -240,6 +240,15 @@
       if (el.textContent !== t) el.textContent = t;
     }
   }
+  // Slab Invasion bar countdown (Dec 14 2026): hours / minutes / seconds, every second.
+  function countdowns() {
+    for (const el of document.querySelectorAll('[data-cb-countdown]')) {
+      const ms = Math.max(0, Date.parse(el.dataset.cbCountdown) - now()), v = [Math.floor(ms / 3600000), Math.floor(ms % 3600000 / 60000), Math.floor(ms % 60000 / 1000)];
+      el.querySelectorAll('b').forEach((b, i) => { const t = String(v[i] ?? 0).padStart(2, '0'); if (b.textContent !== t) b.textContent = t; });
+      if (!ms) el.closest('.cbi-bar')?.classList.add('is-over');
+    }
+  }
+  setInterval(countdowns, 1000);
   // Layout-shift pass (Dec 5 2026): the banner sits under the header, so drawing it only after /api/events answered
   // pushed every page down a moment after it appeared. The last answer (up to 10 minutes old) draws it right away;
   // the fresh answer then updates it in place. The very first visit slides it in instead of jumping.

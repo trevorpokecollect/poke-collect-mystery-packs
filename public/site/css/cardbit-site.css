@@ -1574,3 +1574,43 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbh .cbh-invasion .cbh-copy::after{content:attr(data-sub);position:absolute;left:14px;top:-112px;width:52%;font:600 13px/1.3 var(--cb-body,system-ui,sans-serif);color:#cfeff3}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbh-invasion::before{animation:none}}
+
+/* Slab Invasion bar above the packs (Trevor, Dec 14 2026). Platinum glass, the top slabs fanned out, a live countdown. */
+#cardbit-store .cbi-bar{position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:22px;padding:16px 22px;border-radius:18px;border:2px solid #dff7ffcc;background:radial-gradient(70% 140% at 10% 50%,rgba(143,243,255,.22),transparent 60%),linear-gradient(115deg,#0a1f23,#081517 60%,#0b2226);box-shadow:0 0 0 5px #45e3ec22,0 0 34px #45e3ec44,inset 0 0 40px rgba(69,227,236,.10)}
+#cardbit-store .cbi-bar::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(234,252,255,.16) 48%,rgba(143,243,255,.08) 54%,transparent 62%);background-size:280% 100%;animation:cbi-sweep 4.2s ease-in-out infinite}
+@keyframes cbi-sweep{0%,35%{background-position:130% 0}80%,100%{background-position:-30% 0}}
+#cardbit-store .cbi-art{position:relative;width:150px;height:120px}
+#cardbit-store .cbi-slab{position:absolute;bottom:0;height:118px;width:auto;filter:drop-shadow(0 6px 14px #000a) drop-shadow(0 0 10px #8ff3ff66);transform-origin:50% 100%}
+#cardbit-store .cbi-slab-0{left:38px;z-index:3;animation:cbi-float 3.2s ease-in-out infinite}
+#cardbit-store .cbi-slab-1{left:0;z-index:2;transform:rotate(-12deg) scale(.88);opacity:.92}
+#cardbit-store .cbi-slab-2{left:78px;z-index:1;transform:rotate(12deg) scale(.88);opacity:.92}
+@keyframes cbi-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+#cardbit-store .cbi-copy{position:relative;z-index:1;min-width:0}
+#cardbit-store .cbi-kicker{margin:0 0 2px;font:800 11.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:#8ff3ff}
+#cardbit-store .cbi-copy h2{margin:0;font:800 clamp(26px,3vw,38px)/1.05 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);font-style:italic;color:#f4feff;text-shadow:0 0 16px #45e3ec,0 0 36px #8ff3ff77}
+#cardbit-store .cbi-text{margin:6px 0 0;font-size:15px;line-height:1.35;color:#cfe9ec}
+#cardbit-store .cbi-text b{color:#eafcff}
+#cardbit-store .cbi-side{position:relative;z-index:1;display:flex;flex-direction:column;align-items:stretch;gap:10px}
+#cardbit-store .cbi-clock{display:flex;gap:6px;justify-content:center}
+#cardbit-store .cbi-u{display:flex;flex-direction:column;align-items:center;min-width:54px;padding:6px 4px 5px;border-radius:10px;background:rgba(4,14,16,.85);border:1px solid #8ff3ff66}
+#cardbit-store .cbi-u b{font:800 24px/1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#f4feff;font-variant-numeric:tabular-nums}
+#cardbit-store .cbi-u small{margin-top:3px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8fb9be}
+#cardbit-store .cbi-go{justify-content:center;white-space:nowrap}
+#cardbit-store .cbi-bar.is-over{display:none}
+#cardbit-store .cb-page-shelf + .cbi-bar,#cardbit-store .cbi-bar + .cb-feature-box{margin-top:16px}
+#cardbit-store .cb-pack-page-head + .cbi-bar{margin-bottom:18px}
+@media (max-width:760px){
+  #cardbit-store .cbi-bar{grid-template-columns:96px minmax(0,1fr);gap:10px 12px;padding:12px 12px 12px 8px;border-radius:14px}
+  #cardbit-store .cbi-art{width:96px;height:92px}
+  #cardbit-store .cbi-slab{height:88px}
+  #cardbit-store .cbi-slab-0{left:22px}#cardbit-store .cbi-slab-2{left:46px}
+  #cardbit-store .cbi-copy h2{font-size:24px}
+  #cardbit-store .cbi-text{font-size:13px;margin-top:4px}
+  #cardbit-store .cbi-side{grid-column:1 / -1;flex-direction:row;align-items:center;gap:8px}
+  #cardbit-store .cbi-clock{flex:none;gap:4px}
+  #cardbit-store .cbi-u{min-width:42px;padding:4px 3px}
+  #cardbit-store .cbi-u b{font-size:18px}
+  #cardbit-store .cbi-u small{font-size:9px}
+  #cardbit-store .cbi-go{flex:1 1 auto;min-height:40px}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbi-bar::after,#cardbit-store .cbi-slab-0{animation:none}}

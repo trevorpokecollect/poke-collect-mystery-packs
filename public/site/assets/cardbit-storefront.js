@@ -952,6 +952,24 @@
       '<p>'+(slabs?slabs.toLocaleString('en-US')+' ':'')+'Graded Slabs Are Hiding in the '+list+' Packs. Pull One and It Spins Out in 3D.</p>'+
       '<div class="cb-actions">'+link('packs/'+enc(packs[0].id),'Open '+esc(packTitle(packs[0]))+icon('arrow',17),'cb-primary')+'</div></div>'+art}];
   }
+  /* SITE: Slab Invasion bar above the packs (Trevor, Dec 14 2026: "a new bar above the pack section that shows a slab and
+     says 'Slab Invasion' then explains that slabs can be found in the packs, and a countdown timer"). The countdown ticks
+     every second (cardbit-site-events.js, data-cb-countdown). */
+  function invasionBar() {
+    const packs=(state.packs||[]).filter(p=>p.slabInvasion);
+    if (!packs.length) return '';
+    const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
+    const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
+    const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
+    const ms=Math.max(0,Date.parse(ev.endsAt)-Date.now()), two=n=>String(n).padStart(2,'0');
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    return '<section class="cbi-bar" aria-label="Slab Invasion"><div class="cbi-art" aria-hidden="true">'+pics+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Slab Invasion</h2>'+
+      '<p class="cbi-text">'+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'Graded Slabs')+' Are Hiding in the '+list+' Packs. Pull One and It Spins Out in 3D.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(packs[0].id),'Open '+esc(packTitle(packs[0]))+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+  }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1343,7 +1361,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      '<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1365,7 +1383,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? featureBox()+'<div class="cb-shelf cb-page-shelf">'+shelfPacks().map(packTile).join('')+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+featureBox()+'<div class="cb-shelf cb-page-shelf">'+shelfPacks().map(packTile).join('')+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
