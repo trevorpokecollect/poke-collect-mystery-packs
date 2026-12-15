@@ -11,7 +11,8 @@
  * Image files: public/site/img/hits/<last 8 of shipment id>-480.webp and -1080.webp (the packing slip code).
  * ?v= is the file's sha256 prefix (checked in hits.test.ts).
  */
-export type ShippedHit = { shipmentId: string; v480: string; v1080: string; alt: string };
+/** src: automatic Mail Day photos (mailday-auto.server.ts) are served from the database instead of public/. */
+export type ShippedHit = { shipmentId: string; v480: string; v1080: string; alt: string; src?: { 480: string; 1080: string } };
 
 export const SHIPPED_HITS: ShippedHit[] = [
   { shipmentId: "cmxbulpybeh78li3qnjl9b4qh", v480: "8931625213", v1080: "b9aa8ff123", alt: "Japanese Charizard and Team Rocket's Mewtwo ex in top loaders" },
@@ -22,7 +23,7 @@ export const SHIPPED_HITS: ShippedHit[] = [
 
 export const hitCode = (shipmentId: string) => shipmentId.slice(-8);
 export const hitImage = (h: ShippedHit, size: 480 | 1080) =>
-  `/site/img/hits/${hitCode(h.shipmentId)}-${size}.webp?v=${size === 480 ? h.v480 : h.v1080}`;
+  h.src ? h.src[size] : `/site/img/hits/${hitCode(h.shipmentId)}-${size}.webp?v=${size === 480 ? h.v480 : h.v1080}`;
 
 /** "Charizard ex - 183/165 · Holofoil (SV: Scarlet & Violet 151)" -> "Charizard ex - 183/165". */
 export const shortCardName = (title: string) => title.split(" · ")[0].trim();
