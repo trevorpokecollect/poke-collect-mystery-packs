@@ -5,6 +5,7 @@
 // landscape frame. Same-origin copies make the canvas path work. Only TCGplayer product image URLs are accepted.
 import type { LoaderFunctionArgs } from "react-router";
 import { siteOn } from "../site/store/http.server";
+import { boxCutoutCached } from "../site/core/box-cutout.server";
 
 const ALLOWED: Array<[string, RegExp]> = [
   ["product-images.tcgplayer.com", /^\/fit-in\/\d{2,4}x\d{2,4}\/\d{1,10}\.jpg$/],
@@ -22,7 +23,8 @@ export function cardImageSource(raw: string | null): URL | null {
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
-  const source = cardImageSource(new URL(request.url).searchParams.get("u"));
+  const params = new URL(request.url).searchParams;
+  const source = cardImageSource(params.get("u"));
   if (!source) return new Response("Bad image", { status: 400 });
   try {
     const upstream = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(8000) });
@@ -30,6 +32,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     if (!upstream.ok || !/^image\/(jpeg|png|webp)$/.test(type.split(";")[0].trim())) return new Response("Not found", { status: 404 });
     const body = await upstream.arrayBuffer();
     if (body.byteLength > MAX_BYTES) return new Response("Too large", { status: 413 });
+    // Booster boxes (Dec 15 2026): the box cut out of its white background (see site/core/box-cutout.server.ts).
+    if (params.get("cut") === "box") {
+      const out = await boxCutoutCached(source.href, body);
+      if (out) return new Response(out as unknown as BodyInit, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
+    }
     return new Response(body, {
       headers: { "Content-Type": type, "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" },
     });

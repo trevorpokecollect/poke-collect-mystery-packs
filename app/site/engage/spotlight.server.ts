@@ -17,6 +17,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import { ESCAPE_LOCK, ensureBaseline, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
 import { displayName } from "./social/usernames.server";
+import { boxPicture } from "../core/box-cutout.server";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -400,7 +401,7 @@ async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightV
     state: s.status === "LIVE" ? "live" : "found",
     packSlug: s.packId,
     label: e.label,
-    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: s.card.image ?? null } : {}) },
+    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}) },
     endsAt: s.endsAt,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
   };

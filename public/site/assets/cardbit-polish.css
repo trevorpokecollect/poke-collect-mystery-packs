@@ -137,6 +137,30 @@
 #cardbit-store .cb-chase-link.cb-is-slab { outline:0; box-shadow:none; animation:none; }
 #cardbit-store .cb-chase-link.cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
 
+/* Booster box border (Trevor, Dec 15 2026 Box Hunt: "a special border like the slabs but remain in the tiers they would
+   qualify for based on value"): the slab ring's shape in the Box Hunt pink, outside the tier outline, with a "Booster Box"
+   pill. Same still shadow + breathing ::after layer as the slabs (phones repaint nothing). */
+#cardbit-store .cb-pcard-box.cb-pcard-box, #cardbit-store .cb-topchase.is-box, #cardbit-store .cb-is-box {
+  outline:3px solid #ffe6fa; outline-offset:3px;
+  box-shadow:0 0 0 7px #ff2bd666, 0 0 26px 4px #ff8fe9aa, 0 0 54px 6px #ff2bd644;
+}
+#cardbit-store .cb-pcard-box.cb-pcard-box::after, #cardbit-store .cb-topchase.is-box::after {
+  content:""; display:block; position:absolute; inset:0; z-index:3; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,236,252,.24) 48%,rgba(255,150,235,.12) 54%,transparent 70%);
+  box-shadow:0 0 34px 7px #ffc8f4cc, 0 0 70px 10px #ff2bd666;
+  opacity:.3; will-change:opacity; animation:cb-slab-breathe 2.6s ease-in-out infinite;
+}
+#cardbit-store .cb-pcard-box::before, #cardbit-store .cb-topchase.is-box::before {
+  content:"Booster Box"; position:absolute; z-index:4; top:6px; left:6px; right:auto; padding:3px 9px; border-radius:99px;
+  background:linear-gradient(135deg,#ffffff,#ffc8f4 55%,#ff8fe9); color:#3a0430; font:800 11px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;
+  letter-spacing:.05em; text-transform:uppercase; pointer-events:none; box-shadow:0 0 0 1px #ffffffaa, 0 0 14px #ff8fe9cc;
+}
+#cardbit-store .cb-pcard-box, #cardbit-store .cb-topchase.is-box { position:relative; }
+.cbd-pull.is-box { outline:3px solid #ffe6fa; outline-offset:3px; box-shadow:0 0 0 7px #ff2bd666, 0 0 26px 4px #ff8fe9aa; }
+#cardbit-store .cb-chase-link.cb-is-box { outline:0; box-shadow:none; animation:none; }
+#cardbit-store .cb-chase-link.cb-is-box .cb-mini-scan { box-shadow:0 0 0 2px #ffe6fa, 0 0 10px 2px #ff8fe9aa !important; }
+@media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-box::after, #cardbit-store .cb-topchase.is-box::after { animation:none; } }
+
 /* Lag behind windows (Trevor, Dec 14 2026: the free pack window on a fresh iPhone was "almost unusable"): while any window
    (dialog) is open, the page behind it stops its CSS animations, so the phone spends its time on the window. The window's
    own animations keep running. The home banner and snow pause too (CardbitPageCovered). */

@@ -267,6 +267,9 @@
   const wrapper = p => asset('latch-pack-' + (skin(p.id).art || skin(p.id).slug || 'mystery') + '.webp');
   /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
+  /* SITE Box Hunt (Trevor, Dec 15 2026: boxes "should have a special border like the slabs but remain in the tiers they
+     would qualify for based on value"): a whole sealed booster box gets the pink box border everywhere it's listed. */
+  const isBigBox = c => !!c && c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || ''));
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';
   /* SITE */ const site = () => window.CardbitStore?.site === true;
@@ -451,7 +454,7 @@
     /* SITE (Trevor, Dec 14 2026: "When I click on a slab it takes me to the card and not the slab"): a slab shares its
        printing with the raw card, so its tap opens Slab Details (handleClick, data-cb-slab) and its link points at its pack. */
     if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('chase/'+enc('slab:'+card.id),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
-    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card'),attributes);
+    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+(isBigBox(card)?' cb-is-box':''),attributes);
   }
 
   /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
@@ -1044,6 +1047,26 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Box Hunt bar above the packs (Trevor, Dec 15 2026: "let's make a banner above the packs section like we did
+     yesterday for the booster box hunt"). Same bar as Slab Invasion: the boxes fanned on the left, what the event is, a
+     countdown and a button straight to the pack. Shows only while a box is still in the pack (pack.boxHunt from the server). */
+  function boxHuntBar() {
+    const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.boxes?.length);
+    if (!p) return '';
+    const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const pics=h.boxes.filter(b=>safeImage(b.image)).slice(0,3);
+    const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
+    const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const word=n===1?'1 Sealed Booster Box':n+' Sealed Booster Boxes';
+    const odds=h.chance>0?' About 1 in '+Math.max(1,Math.round(1/h.chance)).toLocaleString('en-US')+' Boxes Has One.':'';
+    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
+      '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+  }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1437,7 +1460,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1459,7 +1482,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
@@ -1609,7 +1632,7 @@
       // A slab opens its own Card Details (its render, front and back), not the raw card's printing page (Dec 8 2026).
       productCard(card,{tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:'cb-pcard-slab',
         attrs:'role="button" tabindex="0" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+esc(cardName(card))+', Slab Details"'}) :
-      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
+      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:isBigBox(card)?'cb-pcard-box':'',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -2158,7 +2181,7 @@
     const style = color ? ' style="--tc:' + color + '"' : '';
     /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
     if (top.kind === 'slab') return '<button type="button" class="cb-topchase is-slab" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '"' + style + '>' + inner + '</button>';
-    return link(printingRoute(top), inner, 'cb-topchase', ('aria-label="' + label + '"' + style).trim());
+    return link(printingRoute(top), inner, 'cb-topchase'+(isBigBox(top)?' is-box':''), ('aria-label="' + label + '"' + style).trim());
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [

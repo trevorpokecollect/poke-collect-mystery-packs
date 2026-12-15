@@ -11,6 +11,7 @@ import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
 import { eventMultiplier, slabInvasion, withSalePrice } from "../engage/events.server";
+import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -23,7 +24,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
-import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
+import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
@@ -78,6 +79,7 @@ async function pricesFor(db: PrismaClient | Tx, keys: string[]): Promise<Prices>
 export { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { cardImage } from "../core/card-image";
+import { boxPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
@@ -100,7 +102,8 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     game: c.game,
     // Slabs and sealed show staff's own front photo first (the catalog picture is the bare card / product art).
     // A rendered slab shows its render's front still instead (Trevor, Dec 8 2026), everywhere.
-    image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c),
+    // Booster boxes (Box Hunt, Dec 15 2026): the TCGplayer box shot cut out of its white square.
+    image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? boxPicture(cardImage(c), c.kind, c.sealedType, c.name),
     rarity: c.rarity ?? null,
     // Chase appeal 0-2 (Dec 14 2026): which Legendary+ cards headline a pack's top 3 (see core/chase-appeal.ts).
     appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind }),
@@ -193,6 +196,9 @@ async function loadShopCatalog(db: PrismaClient) {
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
   // Slab Invasion (Dec 14 2026): the live event, if any (cached 30 s like the other events).
   const invasion = await slabInvasion(db).catch(() => null);
+  // Box Hunt (Dec 15 2026): whole sealed booster boxes live as timed hits (one spotlight per box).
+  const huntIds = new Set(boxHuntEvents().map((e) => e.id));
+  const hunts = huntIds.size ? (await spotlightViews(db).catch(() => [])).filter((v) => huntIds.has(v.id) && v.state === "live") : [];
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
@@ -230,6 +236,18 @@ async function loadShopCatalog(db: PrismaClient) {
       slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
         ? { endsAt: invasion.endsAt, title: invasion.title, slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }
         : null,
+      // Box Hunt (Dec 15 2026): live boxes in this pack (for the bar above the packs), latest end time, chance one is inside.
+      boxHunt: (() => {
+        const live = hunts.filter((h) => h.packSlug === p.id);
+        if (!live.length) return null;
+        const ids = new Set(live.map((h) => ESCAPE_LOCK + "spotlight:" + h.id));
+        const chance = odds ? pool.reduce((t, c, i) => t + (c.restockId && ids.has(c.restockId) ? odds.copy[i] ?? 0 : 0), 0) : 0;
+        return {
+          endsAt: live.map((h) => h.endsAt).sort().pop()!,
+          boxes: live.map((h) => ({ name: h.card.name, set: h.card.set, image: h.card.image ?? null, valueBits: h.card.valueBits })).sort((a, b) => b.valueBits - a.valueBits),
+          chance,
+        };
+      })(),
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),

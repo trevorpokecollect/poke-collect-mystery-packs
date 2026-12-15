@@ -943,7 +943,7 @@
       const order = cards.map((c, i) => i).sort((a, b) => (cards[b].mythic ? 1 : 0) - (cards[a].mythic ? 1 : 0) || a - b);
       order.forEach((i, pos) => {
         const c = cards[i];
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' + (/booster box/i.test(String(c.sealedType || c.name || '')) ? ' is-box' : '') : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
         b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
         b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
