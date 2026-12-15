@@ -283,7 +283,7 @@
 .cbsp-hunt-clock { margin-left: auto; font-variant-numeric: tabular-nums; color: #fff; }
 .cbsp-hunt-sub { flex-basis: 100%; font: 400 12px/1.35 'Atkinson Hyperlegible Next', system-ui, sans-serif; color: #c9d6dc; letter-spacing: 0; }
 .cb-tier-odds > .cbsp-hunt { margin-bottom: 12px; }
-.cbsp-hunt-tag { position: absolute; z-index: 3; left: 50%; bottom: 8px; transform: translateX(-50%); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+.cbsp-hunt-tag { position: absolute; z-index: 4; left: 50%; bottom: 4px; transform: translateX(-50%); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
   padding: 3px 9px; border-radius: 999px; background: #1a0716; border: 1px solid #ff2bd6; color: #fff; pointer-events: none;
   font: 800 11px/1.1 Outfit, system-ui, sans-serif; box-shadow: 0 0 14px rgba(255,43,214,.55); }
 .cbsp-hunt-tag b { color: #ff7ae6; text-transform: uppercase; font-size: 10px; }
