@@ -136,3 +136,10 @@
    on the slab picture itself, no ring around the whole tile. */
 #cardbit-store .cb-chase-link.cb-is-slab { outline:0; box-shadow:none; animation:none; }
 #cardbit-store .cb-chase-link.cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
+
+/* Lag behind windows (Trevor, Dec 14 2026: the free pack window on a fresh iPhone was "almost unusable"): while any window
+   (dialog) is open, the page behind it stops its CSS animations, so the phone spends its time on the window. The window's
+   own animations keep running. The home banner and snow pause too (CardbitPageCovered). */
+html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *),
+html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::before,
+html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::after { animation-play-state:paused !important; }
