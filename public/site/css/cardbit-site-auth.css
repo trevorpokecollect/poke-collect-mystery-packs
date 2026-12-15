@@ -265,6 +265,11 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-firsttopup .cbx-ft-head{display:block;font:800 16px/1.2 Outfit,'Cardbit Outfit',sans-serif;color:#FFB65C}
 #cardbit-store .cbx-firsttopup .cbx-ft-sub{display:block;margin-top:2px;font-size:12.5px;color:#e9d6bd}
 #cardbit-store .cbx-firsttopup .cbx-ft-unlock{display:block;margin-top:4px;font-size:12.5px;font-weight:700;color:#fff}
+/* Top-Up Bonus event (Dec 15 2026): same box as the First Top-Up Bonus, in Latch cyan so the two read apart. */
+#cardbit-store .cbx-firsttopup.cbx-topupevent{border-color:#35e1ff;background:rgba(53,225,255,.09)}
+#cardbit-store .cbx-firsttopup.cbx-topupevent .cbx-ft-head{color:#35e1ff}
+#cardbit-store .cbx-firsttopup.cbx-topupevent .cbx-ft-sub{color:#cfe9ee}
+#cardbit-store .cbx-sheet .cbx-topupevent + .cbx-firsttopup{margin-top:8px}
 #cardbit-store .cbx-total .cbx-unlock-line{color:#FFB65C}
 /* First Top-Up bar (Dec 6 2026): one slim line above the header for accounts that never bought Cardbits. */
 #cardbit-store .cbx-topbar{display:flex;align-items:center;justify-content:center;gap:12px;min-height:36px;padding:5px 40px 5px 14px;position:relative;background:linear-gradient(90deg,#3a2a12,#5a3d14 50%,#3a2a12);border-bottom:1px solid rgba(255,182,92,.45);color:#fff;font-size:14px;line-height:1.25}
