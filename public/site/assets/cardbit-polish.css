@@ -108,19 +108,18 @@
 #cardbit-store .cbcr-card[data-cb-do="slab-detail"] {
   outline:3px solid #eafcff; outline-offset:3px;
   box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa, 0 0 54px 6px #45e3ec44;
-  animation:cb-slab-glow 2.6s ease-in-out infinite;
 }
-@keyframes cb-slab-glow {
-  0%,100% { box-shadow:0 0 0 7px #45e3ec55, 0 0 22px 3px #8ff3ff88, 0 0 46px 4px #45e3ec33; }
-  50% { box-shadow:0 0 0 7px #8ff3ffaa, 0 0 34px 7px #c9f6ffcc, 0 0 70px 10px #45e3ec66; }
-}
-/* A light sweep across slab tiles, so they read as glass at a glance. */
+/* Phone lag (Trevor, Dec 14 2026 6:37 PM CT "laggy"): the glow used to pulse by changing these big blurred shadows every
+   frame, and the glass sweep moved a background, so the phone repainted every slab tile 60 times a second. Now the tile's
+   shadow stays still and the pulse + glass shine live on the ::after layer and change only its opacity (the GPU does that
+   without repainting). Same look at its brightest, a breathing shine instead of a sliding one. */
 #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after {
   content:""; position:absolute; inset:0; z-index:3; border-radius:inherit; pointer-events:none;
-  background:linear-gradient(115deg,transparent 38%,rgba(234,252,255,.32) 48%,rgba(143,243,255,.18) 52%,transparent 62%);
-  background-size:280% 100%; animation:cb-slab-sweep 3.4s ease-in-out infinite;
+  background:linear-gradient(115deg,transparent 30%,rgba(234,252,255,.26) 48%,rgba(143,243,255,.14) 54%,transparent 70%);
+  box-shadow:0 0 34px 7px #c9f6ffcc, 0 0 70px 10px #45e3ec66;
+  opacity:.3; will-change:opacity; animation:cb-slab-breathe 2.6s ease-in-out infinite;
 }
-@keyframes cb-slab-sweep { 0%,35% { background-position:130% 0; } 75%,100% { background-position:-30% 0; } }
+@keyframes cb-slab-breathe { 0%,100% { opacity:.3; } 50% { opacity:1; } }
 #cardbit-store .cb-pcard-slab::before, #cardbit-store .cb-topchase.is-slab::before {
   content:"Graded Slab"; position:absolute; z-index:4; top:6px; left:6px; right:auto; padding:3px 9px; /* left: clear of the grade tag (Trevor, Dec 14 2026 6:03 PM CT) */ border-radius:99px;
   background:linear-gradient(135deg,#ffffff,#bdf3fa 55%,#7fe6ef); color:#04252b; font:800 11px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;
@@ -128,7 +127,7 @@
 }
 #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab { position:relative; }
 /* Slab Invasion (Dec 14 2026): opening results mark a slab with the same platinum border as the pool. */
-.cbd-pull.is-slab { outline:3px solid #eafcff; outline-offset:3px; box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa; animation:cb-slab-glow 2.6s ease-in-out infinite; }
+.cbd-pull.is-slab { outline:3px solid #eafcff; outline-offset:3px; box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa; }
 @media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab, #cardbit-store .cbcr-card[data-cb-do="slab-detail"], .cbd-pull.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
 /* Compact Top Chase tiles (Trevor, Dec 14 2026 6:05 PM CT: the doubled ring "looks a bit odd"): one clean platinum edge
    on the slab picture itself, no ring around the whole tile. */
