@@ -114,6 +114,7 @@
     if (!state || slugState === state || !window.CardbitCollectorRules) return;
     slugState = state; slugByKey = new Map(); keyBySlug = new Map();
     for (const c of [...(state.packs || []).flatMap(p => p.cards || []), ...(state.singles || [])]) {
+      if (c.kind === 'slab') continue; // slabs have no card page (Slab Details instead)
       const key = window.CardbitCollectorRules.printingKey(c);
       if (slugByKey.has(key)) continue;
       const lang = String(c.language || '').toLowerCase();
@@ -404,6 +405,9 @@
      showing the Sell Back offer, since that is the number you act on there. */
   function shelfPrice(card) { const v = Number(card?.priceBits); return Number.isSafeInteger(v) && v > 0 ? v : null; }
   function poolValue(card) { return site() ? (shelfPrice(card) ?? cardBuyback(card).amount) : cardBuyback(card).amount; }
+  const slabSeen = new Map(); // slab id -> card, for Slab Details from Top Chases / feeds
+  // A slab is its own entry (never grouped with, or linked to, the raw card of the same printing).
+  const entryKey = c => c && c.kind === 'slab' ? 'slab:' + c.id : window.CardbitCollectorRules.printingKey(c);
   function pullCardLink(card, key, pack, isChase, available = true) {
     const {amount, label:quote} = /* SITE */ isChase && site() && available && shelfPrice(card) ? {amount:shelfPrice(card), label:money(shelfPrice(card))} : cardBuyback(card, available);
     const hasOffer = amount !== null;
@@ -420,7 +424,10 @@
       quote].filter(Boolean).join(' · ');
     const attributes = 'aria-label="'+esc(description)+'"'+(color ? ' style="--cb-pull-tier:'+color+'"' : '');
     /* SITE Slab Invasion (Trevor, Dec 14 2026): slabs get the platinum slab border everywhere they're listed. */
-    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+(card.kind === 'slab' ? ' cb-is-slab' : ''),attributes);
+    /* SITE (Trevor, Dec 14 2026: "When I click on a slab it takes me to the card and not the slab"): a slab shares its
+       printing with the raw card, so its tap opens Slab Details (handleClick, data-cb-slab) and its link points at its pack. */
+    if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('packs/'+enc(pack?.id || ''),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
+    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card'),attributes);
   }
 
   /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
@@ -531,10 +538,11 @@
         const price = Number(pack.priceBits) || 0;
         const short = acct && Number.isFinite(bal) && price > bal ? price - bal : 0;
         const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Open'+(price ? ' · '+money(price) : '');
+        const slab = card.kind === 'slab'; if (slab) slabSeen.set(String(card.id), card);
         return '<li class="cbtc-item"'+(color ? ' style="--cbtc-tier:'+color+'"' : '')+'>'+
-          link('chase/'+enc(top.key), '<span class="cbtc-art">'+(src ? '<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'">' : icon('single',28))+'</span>'+
+          link(slab ? 'packs/'+enc(pack.id) : 'chase/'+enc(top.key), '<span class="cbtc-art">'+(src ? '<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'">' : icon('single',28))+'</span>'+
             '<span class="cbtc-copy"><em>'+esc(packTitle(pack))+'</em><strong>'+esc(shortName(card))+'</strong><span class="cbtc-meta">'+tierMarkup(card)+'</span>'+
-            (offer ? '<span class="cbtc-offer">'+money(offer)+'</span>' : '')+'</span>', 'cbtc-card', 'aria-label="'+esc([cardName(card), packTitle(pack), tier?.name || ''].filter(Boolean).join(' · '))+'"')+
+            (offer ? '<span class="cbtc-offer">'+money(offer)+'</span>' : '')+'</span>', 'cbtc-card', 'aria-label="'+esc([cardName(card), packTitle(pack), tier?.name || ''].filter(Boolean).join(' · '))+'"'+(slab ? ' data-cb-slab="'+esc(card.id)+'"' : ''))+
           '<div class="cbtc-buy"><button type="button" class="cb-primary" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'">'+esc(label)+'</button>'+
           '<button type="button" class="cb-secondary" data-cb-buy-cardbits>Buy Cardbits</button></div></li>';
       }).join('')+'</ul></section>';
@@ -689,7 +697,7 @@
         const printings = new Set();
         for (const pack of packs) for (const card of pack.cards || []) {
           if (!feedEligible(pack, card)) continue;
-          const key = window.CardbitCollectorRules.printingKey(card);
+          const key = entryKey(card);
           const ref = pack.id+'/'+key;
           if (!source.has(ref)) source.set(ref,{card,key,pack,ref});
           printings.add(key);
@@ -1232,7 +1240,7 @@
         if (!(card.remaining > 0)) continue;
         const tier = tierName(card);
         if (rank(tier) < floor) continue;
-        const key = window.CardbitCollectorRules.printingKey(card);
+        const key = entryKey(card);
         if (seen.has(key)) continue;
         seen.add(key);
         list.push({pack, card, key, tier, value: poolValue(card) ?? 0});
@@ -2005,7 +2013,7 @@
   /* SITE */ function mergeCopies(cards) {
     const groups = new Map();
     for (const card of cards || []) {
-      const key = [window.CardbitCollectorRules.printingKey(card), card.condition || '', tierName(card)].join('|');
+      const key = [entryKey(card), card.condition || '', tierName(card)].join('|');
       const group = groups.get(key);
       if (!group) { groups.set(key, {...card}); continue; }
       group.remaining = (Number(group.remaining) || 0) + (Number(card.remaining) || 0);
@@ -2642,6 +2650,8 @@
   function handleClick(e){
     if(!(e.target instanceof Element))return;
     const skip=e.target.closest('[data-cb-skip]');if(skip){e.preventDefault();root.querySelector('#cb-stage')?.focus();return;}
+    /* SITE */ const slabA=e.target.closest('[data-cb-slab]');
+    if(slabA&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.button===0){const c=slabSeen.get(slabA.dataset.cbSlab)||(state?.packs||[]).flatMap(p=>p.cards||[]).find(x=>String(x.id)===slabA.dataset.cbSlab);if(c){e.preventDefault();slabInspect(c);return;}}
     const anchor=e.target.closest('[data-cb-route]');
     if(anchor&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.button===0){e.preventDefault();if(working)return;navigate(anchor.dataset.cbRoute);return;}
     const jump = e.target.closest('a[href="#cb-pack-counter"]');
