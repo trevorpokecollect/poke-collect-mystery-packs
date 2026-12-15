@@ -1055,7 +1055,7 @@
     if (!p) return '';
     const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
-    const pics=h.boxes.filter(b=>safeImage(b.image)).slice(0,3);
+    const seen=new Set(), pics=h.boxes.filter(b=>safeImage(b.image)&&!seen.has(b.image)&&seen.add(b.image)).slice(0,3); // one of each product
     const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
     const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
