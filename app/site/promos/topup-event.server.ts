@@ -1,0 +1,36 @@
+// Top-Up Bonus event (Trevor, Dec 15 2026: "a 10% unlimited top up bonus tonight would really drive cash flow").
+//
+// SiteEvent kind topup_bonus: multiplier = % bonus (1-25) on the paid Cardbits of every Cardbits top-up whose
+// checkout is STARTED while the event runs (SiteTopup.createdAt, so a checkout begun at 11:59 PM still earns it).
+// capBits = most bonus per top-up (null = no cap). Gift card purchases (kind GIFT) and Pack Pass payments don't get it.
+// It stacks with the $500 5% bonus, promo codes (ROUND2NOW etc.), the First Top-Up Bonus and Pack Pass bonuses.
+//
+// The bonus rides inside SiteTopup.bonusBits (so Stripe's line item, the receipt and refund/chargeback claw-back all
+// include it) and SiteTopup.eventBits/eventId record the part that came from the event. At credit it gets its own
+// ledger BONUS row (idempotency topup:<id>:event, note "Top-Up Bonus Event (+N%)"), separate from the package/promo
+// bonus row, so promotional credit stays identifiable.
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { liveEvent } from "../engage/events.server";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+
+export const TOPUP_EVENT_MAX_PCT = 25;
+const pctOf = (m: number) => Math.min(TOPUP_EVENT_MAX_PCT, Math.max(1, Math.round(m)));
+
+/** Bonus for a checkout started at `at` (fresh database read: money path). Null when no event or nothing to add. */
+export async function topupEventBonus(db: Db, baseBits: number, at = new Date()) {
+  if (!Number.isSafeInteger(baseBits) || baseBits <= 0) return null;
+  const ev = await liveEvent(db, "topup_bonus", at, { fresh: true });
+  if (!ev) return null;
+  const pct = pctOf(ev.multiplier);
+  let bits = Math.floor((baseBits * pct) / 100);
+  if (ev.capBits != null && ev.capBits > 0) bits = Math.min(bits, ev.capBits);
+  return bits > 0 ? { id: ev.id, pct, bits } : null;
+}
+
+/** What the Buy Cardbits window and site bar show (30 s cache), or null. */
+export async function topupEventView(db: Db, now = new Date()) {
+  const ev = await liveEvent(db, "topup_bonus", now);
+  if (!ev) return null;
+  return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, endsAt: ev.endsAt.toISOString() };
+}
