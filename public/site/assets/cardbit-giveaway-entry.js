@@ -28,6 +28,9 @@
   });
   const clockLabel = el('clock-label'), clockValue = el('clock'), clockCaption = el('clock-caption');
   let view = null, mode = 'loading', visitedLive = false, reading = false, writing = false;
+  // Today's prize as last seen by the home bar, the banner or this window (Dec 15 2026: opening the window flashed the
+  // old 10,000 Cardbits prize until /api/giveaway answered). Until a prize is known the prize area stays empty.
+  let knownPrize = null;
   let activeExtra = '', eligibleForm = false, opener = null, timer = 0;
   let nextDrawCheck = 0, welcome = null;
   const siteMode = endpoint === '/api/giveaway';
@@ -307,7 +310,13 @@
   }
   function renderPrize() {
     if (!el('card-prize') || !el('amount')) return; // older dialog markup (Shopify theme copy)
-    const p = siteMode ? view?.prizeInfo : null, card = p?.kind === 'card';
+    if (siteMode && view?.prizeInfo) knownPrize = view.prizeInfo;
+    const p = siteMode ? view?.prizeInfo || (mode === 'loading' || mode === 'error' ? knownPrize : null) : null, card = p?.kind === 'card';
+    if (siteMode && !p && (mode === 'loading' || mode === 'error')) {
+      // Not known yet: show no prize rather than a stale 10,000 Cardbits.
+      el('card-prize').hidden = true; el('amount').hidden = true; el('overline').textContent = 'Today\u2019s Prize';
+      stage.show('', false); return;
+    }
     el('card-prize').hidden = !card; el('amount').hidden = card;
     el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
     if (card) {
@@ -333,7 +342,7 @@
     try {
       const r = await fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
       const d = r.ok ? await r.json().catch(() => null) : null;
-      if (d && (d.enabled === false || validState(d))) barData = d;
+      if (d && (d.enabled === false || validState(d))) { barData = d; if (d.prizeInfo) knownPrize = d.prizeInfo; }
     } catch { /* keep the last copy */ } finally { barBusy = false; paintBar(); }
   }
   function barSet(bar, name, text) { const n = bar.querySelector('[data-cbx-gw-' + name + ']'); if (n && n.textContent !== text) n.textContent = text; }
@@ -638,7 +647,7 @@
     if (!siteMode || !heads.length) return;
     if (Date.now() - bannerAt > 300000) {
       bannerAt = Date.now();
-      try { const r = await fetch(endpoint + '?view=prompt', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); bannerPrize = r.ok ? (await r.json()).prizeInfo || null : null; } catch { bannerPrize = null; }
+      try { const r = await fetch(endpoint + '?view=prompt', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); bannerPrize = r.ok ? (await r.json()).prizeInfo || null : null; if (bannerPrize) knownPrize = bannerPrize; } catch { bannerPrize = null; }
     }
     if (bannerPrize?.kind !== 'card' || !bannerPrize.title) return;
     const name = shortName(bannerPrize.title); // "Win Mega Darkrai ex", never the set, number or finish (Trevor, Dec 9 2026)
