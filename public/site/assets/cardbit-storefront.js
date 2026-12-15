@@ -367,7 +367,7 @@
     return displayTitle(root.dataset.shelfTitle) || 'Shop Packs';
   }
 
-  function chaseCards(pack, limit = 3) {
+  function ownChases(pack, limit = 3) {
     if (!(pack.remaining > 0)) return [];
     const printings = new Map();
     for (const card of pack.cards || []) {
@@ -398,6 +398,44 @@
     if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
     const rest = all.slice(1);
     return [all[0], ...rest.filter(x => x.card.kind === 'slab'), ...rest.filter(x => x.card.kind !== 'slab')].filter(Boolean).slice(0,limit);
+  }
+  /* SITE (Trevor, Dec 15 2026: "the top 3 chases of a pack cannot share the same card as another pack"): a card (same
+     printing, any condition) headlines only one pack's top chases. When two packs would show it, the pack where it's the
+     bigger hit for the price (card Cardbits / pack price) keeps it; the other pack shows its next chase. Every card stays
+     in its pools and odds; only which cards are shown as top chases changes. */
+  const CHASE_SLOTS = 3;
+  let chaseClaims = null;
+  function sharedChases() {
+    const packs = state?.packs || [];
+    const sig = packs.map(p => p.id + ':' + p.remaining + ':' + (p.cards || []).length + ':' + p.priceBits).join('|');
+    if (chaseClaims && chaseClaims.packs === packs && chaseClaims.sig === sig) return chaseClaims.byPack;
+    const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
+    const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);
+    // Settle which pack shows each shared card: each pack shows its first CHASE_SLOTS cards that no other pack owns;
+    // a card two packs would both show goes to the higher card-to-pack-price ratio; repeat until nothing changes.
+    let owner = new Map(), shown = new Map();
+    for (let pass = 0; pass < 12; pass++) {
+      shown = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+      const best = new Map();
+      for (const p of packs) for (const x of shown.get(p.id)) {
+        const b = best.get(x.key);
+        if (!b || ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)) best.set(x.key, {id: p.id, r: ratio(p, x)});
+      }
+      const nextOwner = new Map([...owner].filter(([k, id]) => best.get(k)?.id === id || !best.has(k) && [...shown.get(id) || []].some(x => x.key === k)));
+      for (const [k, b] of best) nextOwner.set(k, b.id);
+      const same = nextOwner.size === owner.size && [...nextOwner].every(([k, id]) => owner.get(k) === id);
+      owner = nextOwner;
+      if (same) break;
+    }
+    const picked = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+    const byPack = new Map(packs.map(p => [p.id, {picked: picked.get(p.id), rest: lists.get(p.id).filter(x => !owner.has(x.key))}]));
+    chaseClaims = {packs, sig, byPack};
+    return byPack;
+  }
+  function chaseCards(pack, limit = 3) {
+    const own = sharedChases().get(pack.id);
+    if (!own) return ownChases(pack, limit);
+    return [...own.picked, ...own.rest].slice(0, limit);
   }
 
   function shortName(card) {
