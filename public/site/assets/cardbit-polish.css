@@ -130,3 +130,7 @@
 /* Slab Invasion (Dec 14 2026): opening results mark a slab with the same platinum border as the pool. */
 .cbd-pull.is-slab { outline:3px solid #eafcff; outline-offset:3px; box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa; animation:cb-slab-glow 2.6s ease-in-out infinite; }
 @media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab, #cardbit-store .cbcr-card[data-cb-do="slab-detail"], .cbd-pull.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
+/* Compact Top Chase tiles (Trevor, Dec 14 2026 6:05 PM CT: the doubled ring "looks a bit odd"): one clean platinum edge
+   on the slab picture itself, no ring around the whole tile. */
+#cardbit-store .cb-chase-link.cb-is-slab { outline:0; box-shadow:none; animation:none; }
+#cardbit-store .cb-chase-link.cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
