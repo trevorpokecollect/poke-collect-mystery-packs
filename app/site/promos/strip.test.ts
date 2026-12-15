@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PROMO_ART, homePromos as allPromos, homePromosAttr, HOLIDAY_PATH } from "./strip";
 
-// After the Grail launch tile comes off (Dec 18 2026), so these checks see the standing tiles.
-const LATER = new Date("2026-12-20T12:00:00Z");
+// After the Pixel launch tile comes off (Dec 22 2026), so these checks see the standing tiles.
+const LATER = new Date("2026-12-23T12:00:00Z");
 const homePromos = (env: NodeJS.ProcessEnv, path: string = HOLIDAY_PATH) => allPromos(env, path, LATER);
 
 describe("home promotions strip", () => {
@@ -33,13 +33,15 @@ describe("home promotions strip", () => {
     expect(live).toMatchObject({ href: "/holiday", cta: "See the Event" });
   });
 
-  it("leads with the Grail Pack launch tile until its NEW badge comes off (Dec 11 2026)", () => {
-    const launch = allPromos({}, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z"));
-    expect(launch.map((p) => p.kind)).toEqual(["grail", "gift", "whatnot", "holiday"]);
-    expect(launch[0]).toMatchObject({ href: "/packs/grail", cta: "Open Grail" });
+  it("leads with the Pixel Pack launch tile until its NEW badge comes off (Dec 15 2026)", () => {
+    const launch = allPromos({}, HOLIDAY_PATH, new Date("2026-12-16T12:00:00Z"));
+    expect(launch.map((p) => p.kind)).toEqual(["pixel", "gift", "whatnot", "holiday"]);
+    expect(launch[0]).toMatchObject({ href: "/packs/pixel", cta: "Open Pixel", chasePack: "pixel" });
     expect(launch[0].text.length).toBeLessThanOrEqual(42);
-    expect(launch[0].art).toMatch(/^\/site\/fast\/pack-grail\.webp\?v=/);
-    expect(allPromos({ SITE_PROMO_GRAIL: "off" }, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z")).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
+    expect("Chases up to 999x the pack price.".length).toBeLessThanOrEqual(42);
+    expect(launch[0].art).toMatch(/^\/site\/fast\/pack-pixel\.webp\?v=/);
+    expect(allPromos({ SITE_PROMO_PIXEL: "off" }, HOLIDAY_PATH, new Date("2026-12-16T12:00:00Z")).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
+    expect(allPromos({}, HOLIDAY_PATH, new Date("2026-12-23T12:00:00Z")).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
   });
 
   it("versions the promo art by content", () => {

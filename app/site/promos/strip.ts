@@ -29,6 +29,8 @@ export type Promo = {
   href: string;
   cta: string;
   art?: string;
+  /** Pack whose live Top Chase multiplier the storefront adds to `text`. */
+  chasePack?: string;
 };
 
 /** The holiday events page (app/routes/holiday.tsx; shows "Opens Monday, Dec 7" until staff turn the Advent on). "" = Coming Soon teaser. */
@@ -55,6 +57,21 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       href: "/packs/grail",
       cta: "Open Grail",
       art: fastUrl("pack-grail.webp"),
+    });
+  // Pixel Pack launch (Trevor, Dec 15 2026: "put an announcement on the website for the new pack, and the chase card pack
+  // multiplier"): first tile while its NEW badge is up. The storefront swaps `text` for the live Top Chase multiplier
+  // (chasePack) once the pool has loaded. SITE_PROMO_PIXEL=off hides it.
+  if (env.SITE_PROMO_PIXEL !== "off" && NEW_PACKS.pixel && now.getTime() < Date.parse(NEW_PACKS.pixel))
+    list.unshift({
+      kind: "pixel",
+      kicker: "New Pack",
+      title: "The Pixel Pack Is Here",
+      short: "New Pixel Pack",
+      text: "One card, 400 Cardbits.",
+      href: "/packs/pixel",
+      cta: "Open Pixel",
+      art: fastUrl("pack-pixel.webp"),
+      chasePack: "pixel",
     });
   // Welcome Rewards tile (Dec 5 2026) is OFF by default since Trevor, Dec 9 2026: a fourth tile squeezed the bar on
   // phones and the free Welcome Pack now leads sign-ups. SITE_PROMO_WELCOME=on puts it back first in the strip;

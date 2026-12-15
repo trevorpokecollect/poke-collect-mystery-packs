@@ -1243,6 +1243,9 @@
     if (!list.length && !gw) return '';
     if (!list.length) return '<section class="cbx-promos" aria-label="Promotions">'+gw+'</section>';
     return '<section class="cbx-promos" aria-label="Promotions"><ul class="cbx-promo-list" style="--cbx-count:'+list.length+'">'+list.map(p => {
+      /* SITE (Trevor, Dec 15 2026): a new-pack tile names its live Top Chase multiplier ("Chases up to 35x the pack price."),
+         read from the pool the same way the pack page's Top Chase bar does, so it is always what's really left. */
+      if (p.chasePack) { const m = topChaseMult((state?.packs || []).find(x => x.id === p.chasePack)); if (m >= 2) p = {...p, text: 'Chases up to '+Math.floor(m)+'x the pack price.'}; }
       const art = '<span class="cbx-promo-art" aria-hidden="true">'+(p.art ? '<img src="'+esc(p.art)+'" alt="" loading="lazy" decoding="async">' : '')+
         (p.badge ? '<b class="cbx-promo-badge">'+esc(p.badge)+'</b>' : '')+'</span>';
       const copy = '<span class="cbx-promo-copy">'+(p.kicker ? '<em>'+esc(p.kicker)+'</em>' : '')+'<strong>'+esc(p.title)+'</strong><b class="cbx-promo-short">'+esc(p.short || p.title)+'</b><small>'+esc(p.text || '')+'</small></span>';
@@ -2128,6 +2131,15 @@
   /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card
      still in the pool, its Cardbits and its multiplier of the pack price ("6.2x Pack Value"). Not on multi-card packs
      (Booster). The "X% Chance of 2x+" line was removed (Trevor, Dec 6 2026): just the chase, Cardbits and multiplier. */
+  /* Highest Top Chase multiplier of a one-card pack (the same card topChaseSpot shows), or 0. */
+  function topChaseMult(pack) {
+    const rows = pack?.cards;
+    if (!pack || pack.cardsPerPack !== 1 || !(pack.remaining > 0) || !rows?.length || !(pack.priceBits > 0)) return 0;
+    const pickable = rows.filter(c => c.appeal !== 0);
+    const pool = pickable.length ? pickable : rows;
+    const value = Math.max(0, ...pool.map(c => poolValue(c) ?? 0));
+    return value / pack.priceBits;
+  }
   function topChaseSpot(pack, rows) {
     if (!(pack.cardsPerPack === 1) || !(pack.remaining > 0) || !rows?.length || !(pack.priceBits > 0)) return '';
     /* SITE (Dec 14 2026): the biggest card that isn't a LEGEND half, BREAK or Energy card (chase appeal 0). */
