@@ -392,3 +392,8 @@ button.cb-chat-name{min-width:0;padding:0;border:0;background:none;font:inherit;
 .cb-chat-who-btn.is-done{color:var(--ch-dim);cursor:default}
 #cardbit-store .cb-chat-who-btn{color:var(--ch-text);text-decoration:none}
 .cb-chat-msg:has(.cb-chat-whopop) .cb-chat-acts{display:none}
+
+/* Typing lag on phones (Trevor, Dec 14 2026): while the chat covers the page (below 1180 px), everything behind it stops
+   animating, and on phones (full-screen chat) the page behind stops painting once the chat has slid in. */
+@media (max-width:1179px){html.cb-chat-open #cardbit-store,html.cb-chat-open #cardbit-store *,html.cb-chat-open #cardbit-store *::before,html.cb-chat-open #cardbit-store *::after{animation-play-state:paused!important}}
+@media (max-width:640px){html.cb-chat-open #cardbit-store{visibility:hidden;transition:visibility 0s .3s}}

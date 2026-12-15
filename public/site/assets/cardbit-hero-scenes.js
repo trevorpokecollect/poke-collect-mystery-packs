@@ -1061,7 +1061,9 @@
     }
     function frame(now) {
       raf = 0; if (!running) return;
-      const S = window.CardbitStage; if (S?.frameGate && !S.frameGate(now)) { raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
+      const S = window.CardbitStage; if (S?.frameGate && !S.frameGate(now)) { raf = requestAnimationFrame(frame); return; }
+      // Phones/tablets: the chat covers the banner, so it stops drawing until the chat closes (Dec 14 2026 typing lag).
+      if (window.CardbitChatCovers?.()) { last = now; raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
       const dt = last ? Math.min(isLite() ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt;
       const t0 = performance.now(); draw(dt); S?.frameCost?.(performance.now() - t0, now);
       raf = requestAnimationFrame(frame);

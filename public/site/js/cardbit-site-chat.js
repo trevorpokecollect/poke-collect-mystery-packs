@@ -17,6 +17,8 @@
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
  * the tab is visible. The server enforces every rule (18+, breaks, links, rate limits, mutes, Pass room).
  */
+// True while the chat covers the page (phones and tablets): the home banner and snow skip drawing (Dec 14 2026).
+window.CardbitChatCovers = () => document.documentElement.classList.contains('cb-chat-open') && matchMedia('(max-width: 1179px)').matches;
 (() => {
   'use strict';
   // Top-Up Lock (Dec 6 2026): the chat API says so itself (access.topupLocked), so the lock note shows before the
@@ -688,6 +690,9 @@
     btn.setAttribute('aria-expanded', String(open));
     root.querySelector('.cb-chat-rail').hidden = !open;
     document.documentElement.classList.toggle('cb-chat-open', open);
+    // Typing lag on phones (Trevor, Dec 14 2026): with the chat over the page, the banner, snow and every CSS animation
+    // behind it kept running and left the phone no time for the keyboard. Below 1180 px the chat covers the page, so the
+    // page pauses (cardbit-site-chat.css; the banner and snow ask CardbitChatCovers) until the chat closes.
     if (open) {
       unread = 0; stopPeek = false; lastId = null;
       paint(); load();
