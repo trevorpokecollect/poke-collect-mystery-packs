@@ -1,0 +1,108 @@
+// Booster box pictures (Trevor, Dec 15 2026 Box Hunt: "make sure that they are cropped well and work with the openings").
+// TCGplayer's booster box shots are the box (often with display art rising above it) on a white square. On Cardbit's dark
+// pages, the opening and the 3D Mystery Box that white square showed as a white card. This cuts the box out: the white
+// that touches the picture's edge is made clear (flood fill, so white artwork inside the box is never touched), the soft
+// light fringe next to it fades out, and the picture is trimmed to the box with a small margin. Served as WebP with alpha
+// from /api/card-image?u=…&cut=box and kept in memory.
+
+const WHITE = 232; // min(r,g,b) at or above this, with little color, is background
+const FRINGE = 196; // light neutral pixels next to the background fade out between FRINGE and WHITE
+const PAD = 0.02;
+const CACHE_MAX = 60;
+const cache = new Map<string, Uint8Array>();
+const work = new Map<string, Promise<Uint8Array | null>>();
+
+type Img = { data: Uint8Array; width: number; height: number };
+
+/** Clear the edge-connected white of an RGBA picture in place; returns the box's bounding box (or null if nothing left). */
+export function keyEdgeWhite(img: Img) {
+  const { data: p, width: w, height: h } = img;
+  const n = w * h;
+  const bg = new Uint8Array(n);
+  const neutral = (i: number) => {
+    const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2];
+    return Math.max(r, g, b) - Math.min(r, g, b) < 24;
+  };
+  const white = (i: number) => Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) >= WHITE && neutral(i);
+  const st: number[] = [];
+  for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+  while (st.length) {
+    const i = st.pop()!;
+    if (bg[i] || !white(i)) continue;
+    bg[i] = 1;
+    const x = i % w;
+    if (x > 0) st.push(i - 1);
+    if (x < w - 1) st.push(i + 1);
+    if (i >= w) st.push(i - w);
+    if (i < n - w) st.push(i + w);
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < n; i++) {
+    if (bg[i]) { p[i * 4 + 3] = 0; continue; }
+    const x = i % w, y = (i / w) | 0;
+    // fringe: a light neutral pixel touching the background fades by how light it is
+    const nearBg = (x > 0 && bg[i - 1]) || (x < w - 1 && bg[i + 1]) || (y > 0 && bg[i - w]) || (y < h - 1 && bg[i + w]);
+    if (nearBg && neutral(i)) {
+      const m = Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+      if (m > FRINGE) p[i * 4 + 3] = Math.round(255 * Math.min(1, (WHITE - m) / (WHITE - FRINGE)));
+    }
+    if (p[i * 4 + 3] < 24) continue;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  const pad = Math.round((y1 - y0 + 1) * PAD);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  return { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+type Sharp = (input: Buffer, o?: Record<string, unknown>) => {
+  ensureAlpha(): ReturnType<Sharp>;
+  raw(): ReturnType<Sharp>;
+  extract(r: { left: number; top: number; width: number; height: number }): ReturnType<Sharp>;
+  webp(o: Record<string, unknown>): ReturnType<Sharp>;
+  toBuffer(o?: { resolveWithObject: true }): Promise<Buffer & { data?: Buffer; info?: { width: number; height: number; channels: number } }>;
+};
+let sharpMod: Promise<Sharp | null> | null = null;
+const loadSharp = () => (sharpMod ??= import("sharp").then((m) => ((m as { default?: unknown }).default ?? m) as unknown as Sharp).catch(() => null));
+
+async function cut(data: ArrayBuffer): Promise<Uint8Array | null> {
+  const sharp = await loadSharp();
+  if (!sharp) return null;
+  const res = (await sharp(Buffer.from(data)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })) as unknown as { data: Buffer; info: { width: number; height: number; channels: number } };
+  if (res.info.channels !== 4) return null;
+  const px = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
+  const box = keyEdgeWhite({ data: px, width: res.info.width, height: res.info.height });
+  if (!box) return null;
+  const out = await sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), { raw: { width: res.info.width, height: res.info.height, channels: 4 } })
+    .extract(box).webp({ quality: 86, alphaQuality: 90, effort: 4 }).toBuffer();
+  return new Uint8Array(out);
+}
+
+/** The box cut out of its white background, as WebP; null when it can't be done (caller serves the original). */
+export function boxCutoutCached(key: string, data: ArrayBuffer): Promise<Uint8Array | null> {
+  const hit = cache.get(key);
+  if (hit) return Promise.resolve(hit);
+  let job = work.get(key);
+  if (!job) {
+    job = cut(data).then((out) => {
+      if (out) {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(key, out);
+      }
+      return out;
+    }).catch(() => null).finally(() => work.delete(key));
+    work.set(key, job);
+  }
+  return job;
+}
+
+const TCG = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//;
+/** A booster box's TCGplayer picture, served cut out (other pictures unchanged). */
+export const boxPicture = (image: string | null, kind: string, sealedType: string | null | undefined) =>
+  image && kind === "sealed" && /booster box/i.test(sealedType ?? "") && TCG.test(image)
+    ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
+    : image;

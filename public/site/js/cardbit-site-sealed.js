@@ -26,7 +26,10 @@
   // background, like White Flare's Reshiram). Columns and rows that are mostly pack mark the body; the crimped top and bottom
   // and a thin inset are cut, corners rounded, and an enclosed hang hole near the top center is made clear. Nothing inside
   // the pack is ever keyed out. mode 'trim' = the pack alone (static product view); otherwise centered in a card frame.
+  // Booster boxes come already cut out by the server (/api/card-image?cut=box, Dec 15 2026): never reframed as a pack.
+  const isCut = src => /[?&]cut=box(&|$)/.test(String(src || ''));
   function frame(im, mode) {
+    if (isCut(im.currentSrc || im.src)) return null;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
     if (!isTall(w, h)) return null;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -151,6 +154,7 @@
     if (done.has(img) || img.dataset.cbSealed) return;
     if (!isTall(img.naturalWidth, img.naturalHeight)) return; // any tall TCGplayer product picture (Top Chases, pools, Vault, opening, chat)
     const src = img.currentSrc || img.src;
+    if (isCut(src)) return;
     if (!TCG.test(src) && !/\/api\/card-image\?/.test(src)) return; // only product pictures, never site art
     done.add(img);
     // Hide the raw picture while it's worked out, unless it's card-shaped (a scan shows at once) or known not to be a pack.
