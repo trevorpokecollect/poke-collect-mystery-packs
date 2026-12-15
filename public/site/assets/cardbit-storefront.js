@@ -2477,6 +2477,13 @@
   function noteBar(){
     return '<div role="status" aria-live="polite" data-message class="'+(message?'cb-note':'')+'">'+esc(message)+'</div>';
   }
+  /* SITE (Dec 14 2026, Trevor: the home page's loading bar crawls and pictures go missing while scrolling): on the home page
+     every picture after the first `keep` (banner, promos, giveaway, the first Big Chases) loads as it comes near the screen,
+     so the ~250 pictures further down stop competing with what is on screen. The footer's pictures do the same everywhere. */
+  function lazyRest(html, keep){
+    let n=0;
+    return String(html).replace(/<img\b(?![^>]*\bloading=)/g, m => (n++ < keep ? m : '<img loading="lazy"'));
+  }
   function render(){
     if(!root||!root.isConnected)return;
     detachSeriesPool();
@@ -2501,7 +2508,7 @@
       /* Unknown address (server answered 404): say so right away, no store load needed (nightly check, Dec 7 2026). */
       else if(root.dataset.notFound==='1'){body='<div class="cb-wrap cb-page">'+empty('Page Not Found','We Couldn’t Find That Page. The Link May Be Mistyped or the Page May Have Moved.','Browse Packs','packs')+'</div>';title='Page Not Found';}
       else if(!state && !isMysteryRoute(path)){body='<div class="cb-wrap cb-page">'+(message?empty('Store Unavailable',message,'','','clock')+btn('retry','Try Again','cb-primary'):'<div class="cb-loading" role="status">'+icon('pack',30)+'Loading Packs…</div>')+'</div>';title='Cardbit';}
-      else if(!base){body=home();title='Mystery Packs';}
+      else if(!base){body=/* SITE */ lazyRest(home(), 12);title='Mystery Packs';}
       else if(base==='welcome' && (window.CardbitWelcome?.isSample || (site() && window.CardbitWelcome))){body=window.CardbitWelcome.page(state);title='Welcome Rewards';}
       else if(base==='packs'&&!id){body=packsPage();title='Browse Packs';}
       else if(base==='packs'&&id==='compare'){body=pages.compare(sub,parts[3]);title='Compare Editions';}
@@ -2544,7 +2551,7 @@
     }catch(e){body='<div class="cb-wrap cb-page">'+empty('View Unavailable','Please Retry Loading the Storefront.','','','clock')+btn('retry','Reload','cb-secondary')+'</div>';title='Unavailable';console.warn('Cardbit Page Unavailable',e);}
     detachBrand();
     const oldFocus=root.contains(document.activeElement);
-    root.innerHTML=header(path)+'<main class="cb-main" id="cb-stage" tabindex="-1">'+(state?noteBar():'')+body+'</main>'+footer();
+    root.innerHTML=header(path)+'<main class="cb-main" id="cb-stage" tabindex="-1">'+(state?noteBar():'')+body+'</main>'+/* SITE */ lazyRest(footer(), 0);
     window.dispatchEvent(new Event('cardbit:storefront-rendered'));
     const walletPanel=root.querySelector('[data-real-wallet]');
     if(walletPanel && window.CardbitWallet)window.CardbitWallet.load(walletPanel,id && editionProducts[id]?'gid://shopify/Product/'+editionProducts[id]:null);
