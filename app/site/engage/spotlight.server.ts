@@ -34,8 +34,10 @@ export type SpotlightEvent = {
   label: string;
   /** Box Hunt (Trevor, Dec 15 2026): instead of a hand-picked `hold` list, hold mid-value pool items worth at least the
    *  spotlight item when it starts, so the pack's EV stays where it was. Items worth minBits..maxBits that aren't locked,
-   *  at most `maxShare` (default half) of any one product, products with the most copies first. */
-  autoHold?: { minBits: number; maxBits: number; maxShare?: number };
+   *  at most `maxShare` (default half) of any one product, products with the most copies first. `factor` (default 1.15)
+   *  scales the value held: a one-copy item is drawn a little more often than a copy of a many-copy product (the box's
+   *  five different products rule), measured Dec 15 2026 on the draft box pool (0.00220 vs 0.00196 per item). */
+  autoHold?: { minBits: number; maxBits: number; maxShare?: number; factor?: number };
 };
 
 /** Umbreon VMAX night: Sun Dec 13 2026 6 PM CT to Mon Dec 14 6 AM CT in the Grail Pack. */
@@ -239,7 +241,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
       const vals = await retailOf(tx as unknown as Db, free);
       const others = await tx.siteCopy.groupBy({ by: ["printingKey"], where: { status: "DRAFT", packId: null, restockId: { startsWith: ESCAPE_LOCK + "spotlight-hold:" } }, _count: { _all: true } });
       const before = new Map(others.map((o) => [o.printingKey, o._count._all]));
-      outIds = [...outIds, ...pickAutoHold(free.map((f, i) => ({ id: f.id, key: f.printingKey, v: vals[i] ?? 0 })), cValue, e.autoHold, before).ids];
+      outIds = [...outIds, ...pickAutoHold(free.map((f, i) => ({ id: f.id, key: f.printingKey, v: vals[i] ?? 0 })), Math.round(cValue * (e.autoHold.factor ?? 1.15)), e.autoHold, before).ids];
     }
     const out = await tx.siteCopy.findMany({ where: { id: { in: outIds }, status: "POOLED", packId: pack.id, ownerId: null } });
     const held: string[] = [];

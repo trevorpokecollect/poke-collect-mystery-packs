@@ -19,6 +19,9 @@ try {
     };
     const have = await db.siteCopy.findUnique({ where: { id: b.id } });
     if (!have) await db.siteCopy.create({ data: { id: b.id, ...data } });
+    // Sell Back offer (90% of the Cardbit price), as Card Broker's price sync would write it for a listed product.
+    const pkey = key + "|near mint";
+    await db.sitePrice.upsert({ where: { printingKey: pkey }, create: { printingKey: pkey, retailBits: b.bits, buybackBits: Math.round(b.bits * 0.9), source: "draft" }, update: {} });
   }
   console.log("Draft: Box Hunt sample boxes ready (" + BOXES.map((b) => b.id).join(", ") + ").");
 } catch (e) {
