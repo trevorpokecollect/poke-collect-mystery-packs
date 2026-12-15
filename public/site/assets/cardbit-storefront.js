@@ -114,7 +114,12 @@
     if (!state || slugState === state || !window.CardbitCollectorRules) return;
     slugState = state; slugByKey = new Map(); keyBySlug = new Map();
     for (const c of [...(state.packs || []).flatMap(p => p.cards || []), ...(state.singles || [])]) {
-      if (c.kind === 'slab') continue; // slabs have no card page (Slab Details instead)
+      if (c.kind === 'slab') { // a slab's own page: /card/<name>-<grader>-<grade>-<cert>
+        const k = 'slab:' + c.id; if (slugByKey.has(k)) continue;
+        let s = [String(c.name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+[-·]\s+.*$/, ''), c.grader, c.grade, c.certNumber || c.id].map(slugify).filter(Boolean).join('-').slice(0, 120) || 'slab';
+        if (keyBySlug.has(s)) s += '-' + slugify(c.id);
+        slugByKey.set(k, s); keyBySlug.set(s, k); continue;
+      }
       const key = window.CardbitCollectorRules.printingKey(c);
       if (slugByKey.has(key)) continue;
       const lang = String(c.language || '').toLowerCase();
@@ -426,7 +431,7 @@
     /* SITE Slab Invasion (Trevor, Dec 14 2026): slabs get the platinum slab border everywhere they're listed. */
     /* SITE (Trevor, Dec 14 2026: "When I click on a slab it takes me to the card and not the slab"): a slab shares its
        printing with the raw card, so its tap opens Slab Details (handleClick, data-cb-slab) and its link points at its pack. */
-    if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('packs/'+enc(pack?.id || ''),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
+    if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('chase/'+enc('slab:'+card.id),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
     return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card'),attributes);
   }
 
@@ -540,7 +545,7 @@
         const label = short ? 'Buy & Open · $'+(cover(short) / 100).toLocaleString('en-US') : 'Open'+(price ? ' · '+money(price) : '');
         const slab = card.kind === 'slab'; if (slab) slabSeen.set(String(card.id), card);
         return '<li class="cbtc-item"'+(color ? ' style="--cbtc-tier:'+color+'"' : '')+'>'+
-          link(slab ? 'packs/'+enc(pack.id) : 'chase/'+enc(top.key), '<span class="cbtc-art">'+(src ? '<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'">' : icon('single',28))+'</span>'+
+          link(slab ? 'chase/'+enc('slab:'+card.id) : 'chase/'+enc(top.key), '<span class="cbtc-art">'+(src ? '<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'">' : icon('single',28))+'</span>'+
             '<span class="cbtc-copy"><em>'+esc(packTitle(pack))+'</em><strong>'+esc(shortName(card))+'</strong><span class="cbtc-meta">'+tierMarkup(card)+'</span>'+
             (offer ? '<span class="cbtc-offer">'+money(offer)+'</span>' : '')+'</span>', 'cbtc-card', 'aria-label="'+esc([cardName(card), packTitle(pack), tier?.name || ''].filter(Boolean).join(' · '))+'"'+(slab ? ' data-cb-slab="'+esc(card.id)+'"' : ''))+
           '<div class="cbtc-buy"><button type="button" class="cb-primary" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'">'+esc(label)+'</button>'+
@@ -898,7 +903,7 @@
     return o.route ? link(o.route, body, cls, attrs.trim()) : '<article class="' + cls + '"' + attrs + '>' + body + '</article>';
   }
   // A pool card opens its printing's card page; remember the pack so that page's back link returns there.
-  const printingRoute = c => 'chase/' + enc(window.CardbitCollectorRules.printingKey(c));
+  const printingRoute = c => 'chase/' + enc(c && c.kind === 'slab' ? 'slab:' + c.id : window.CardbitCollectorRules.printingKey(c));
   function rememberCardOrigin(event) {
     const a = event.target.closest?.('a[data-card-from]');
     if (!a) return;
@@ -2297,6 +2302,14 @@
   }
   /* SITE: a slab in a pack pool (Dec 8 2026): its render front and back with the grade and cert. */
   function slabInspect(card){
+    /* SITE (Trevor, Dec 14 2026: tapping a card brings up the card page but a slab "brings up a different type of product
+       page"): a slab still in a pack opens its own full product page (chase/slab:<id>, same layout as a card page). */
+    if(site()&&(state?.packs||[]).some(p=>(p.cards||[]).some(x=>String(x.id)===String(card.id)))){
+      const r='chase/'+enc('slab:'+card.id), here=readRoute();
+      if(here!==r){try{sessionStorage.setItem('cardbit:card-from',JSON.stringify({route:r,from:here,label:'Back'}));}catch{}}
+      document.querySelector('dialog[open].cb-modal, .cb-modal dialog[open]')?.close?.();
+      navigate(r);return;
+    }
     const grade=[card.grader,card.grade].filter(Boolean).join(' ');
     modal('<p class="cb-kicker">Slab Details</p><h2>'+esc(cardName(card))+'</h2>'+tierMarkup(card)+'<p>'+esc(cardSet(card))+'</p><div class="cb-sample-image cb-slab-image">'+cardViewer(card)+'</div>'+
       facts([['Grade',grade],['Cert Number',card.certNumber],['Card Number',card.number],['Printing',card.printing]]));

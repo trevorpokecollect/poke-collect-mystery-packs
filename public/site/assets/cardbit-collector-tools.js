@@ -225,15 +225,16 @@
   const rules=root.CardbitCollectorRules;
   const language=c=>({en:'English',ja:'Japanese',jp:'Japanese'})[c.language]||c.language||'Language Unlisted';
   const metadata=c=>[c.set,c.number,c.printing,language(c)].filter(Boolean).join(' · ');
+  // SITE (Dec 14 2026): a graded slab is its own product (page chase/slab:<id>), never merged with the raw printing.
+  const keyOf=card=>card&&card.kind==='slab'?'slab:'+card.id:rules.printingKey(card);
   function buildIndex(state) {
     const index=new Map();
     function row(card) {
-      const key=rules.printingKey(card);
+      const key=keyOf(card);
       if(!index.has(key)) index.set(key,{key,card,packs:[],singles:[],recorded:false,samples:[],tiersByPack:new Map(),filterSources:new Map()});
       return index.get(key);
     }
     for(const pack of state.packs||[]) for(const card of pack.cards||[]){
-      if(card.kind==='slab')continue; // SITE Dec 14 2026: a slab never joins the raw card's page (it opens Slab Details)
       const item=row(card);
       if(pack.remaining>0 && card.remaining>0) {
         if(!item.tiersByPack.has(pack.id)) { item.tiersByPack.set(pack.id,new Set()); item.packs.push(pack); }
@@ -321,7 +322,7 @@
     function siteCardPage(key){
       const r=index().get(key);
       if(!r)return pageStart('Printing Unavailable','This Card Is No Longer in a Pack or the Card Shop.','chase','Chase')+link('chase','Find Another Card','cb-secondary')+'</div>';
-      const c=r.card, saved=wants().includes(key), st=get();
+      const c=r.card, saved=wants().includes(key), st=get(), slab=c.kind==='slab', grade=slab?[c.grader,c.grade].filter(Boolean).join(' '):'';
       let from=null; try{from=JSON.parse(sessionStorage.getItem('cardbit:card-from')||'null');}catch{}
       const back=from&&from.route==='chase/'+enc(key)&&from.from?[from.from,from.label||'Back']:['chase','Chase'];
       const tiersOrder=['Common','Uncommon','Rare','Epic','Legendary'];
@@ -331,7 +332,7 @@
       const packRows=[];
       for(const pack of st.packs||[]){
         if(!(pack.remaining>0))continue;
-        const copies=(pack.cards||[]).filter(x=>x.remaining>0&&x.kind!=='slab'&&rules.printingKey(x)===key);
+        const copies=(pack.cards||[]).filter(x=>x.remaining>0&&keyOf(x)===key);
         if(!copies.length)continue;
         const tiers=[...new Set(copies.map(x=>typeof x.tier==='string'?x.tier.trim():'').filter(Boolean))].sort((a,b)=>rank(b)-rank(a));
         const conds=new Map();
@@ -350,19 +351,19 @@
       const lang=ctx.languageName(c)||'Language Unlisted';
       const copies=n=>n===1?'1 Copy':Number(n).toLocaleString('en-US')+' Copies';
       const chip=(t,cls='')=>'<span class="cp-chip'+(cls?' '+cls:'')+'">'+t+'</span>';
-      const chips=[allTiers.map(t=>ctx.tierMarkup({tier:t})).join(''),c.rarity?chip(esc(c.rarity)):'',chip(esc(lang)),c.printing?chip(esc(c.printing)):''].join('');
+      const chips=[allTiers.map(t=>ctx.tierMarkup({tier:t})).join(''),grade?chip(esc(grade),'cp-grade'):'',c.rarity?chip(esc(c.rarity)):'',chip(esc(lang)),c.printing?chip(esc(c.printing)):''].join('');
       /* SITE: Card Shop price first, Sell Back offer under it (Trevor, Dec 5 2026). Highest price among this printing's copies in packs. */
       const shop=ctx.shelfPrice?packRows.flatMap(p=>p.copies).map(x=>ctx.shelfPrice(x)).filter(v=>v!=null):[];
       const shopTop=shop.length?Math.max(...shop):null;
-      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h">'+(shopTop!=null?'<h2 class="cp-shop-h">Card Shop Price</h2><p class="cp-value-big cp-shop-big">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id="cp-value-h">Sell-Back Offer</h2>'+
+      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h">'+(shopTop!=null?'<h2 class="cp-shop-h">'+(slab?'Slab Value':'Card Shop Price')+'</h2><p class="cp-value-big cp-shop-big">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id="cp-value-h">Sell-Back Offer</h2>'+
         (best==null?'<p class="cp-value-big is-off">No Offer Right Now</p>':
           '<p class="cp-value-big">'+esc(ctx.money(best))+'</p>'+(offerList.length>1?'<ul class="cp-offers">'+offerList.map(([k,v])=>'<li><span>'+esc(k)+'</span><b>'+esc(ctx.money(v))+'</b></li>').join('')+'</ul>':'<p class="cp-value-note">'+esc(offerList[0][0])+'</p>'))+
-        '<p class="cp-value-fine">What Cardbit Pays in Cardbits If You Pull This Card and Sell It Back. Offers Follow Each Card’s Condition and Can Change Daily.</p></section>';
+        '<p class="cp-value-fine">What Cardbit Pays in Cardbits If You Pull This '+(slab?'Slab':'Card')+' and Sell It Back. Offers Follow Each Card’s Condition and Can Change Daily.</p></section>';
       const fact=(k,v)=>v?'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>':'';
       const condNames=[...new Set(packRows.flatMap(p=>[...p.conds.keys()]).concat(r.singles.map(s=>s.condition||'Near Mint')))].sort((a,b)=>condOrder.indexOf(a)-condOrder.indexOf(b));
       const copiesLeft=packRows.reduce((a,p)=>a+p.count,0)+r.singles.reduce((a,s)=>a+(Number(s.available)||0),0);
-      const facts='<dl class="cp-facts">'+fact('Set',c.set)+fact('Card Number',c.number?String(c.number).replace(/^#/,''):'')+fact('Rarity',c.rarity)+fact('Printing',c.printing)+
-        fact('Language',lang)+fact('Game',c.game==='pokemon'||!c.game?'Pokémon TCG':c.game)+fact(condNames.length>1?'Conditions Available':'Condition',condNames.join(', '))+
+      const facts='<dl class="cp-facts">'+(slab?fact('Grade',grade)+fact('Grading Company',c.grader)+fact('Cert Number',c.certNumber):'')+fact('Set',c.set)+fact('Card Number',c.number?String(c.number).replace(/^#/,''):'')+fact('Rarity',c.rarity)+fact('Printing',c.printing)+
+        fact('Language',lang)+fact('Game',c.game==='pokemon'||!c.game?'Pokémon TCG':c.game)+(slab?'':fact(condNames.length>1?'Conditions Available':'Condition',condNames.join(', ')))+
         fact('Copies Available',copiesLeft?copies(copiesLeft):'')+fact('Artist',c.artist||c.illustrator)+'</dl>';
       const where=packRows.sort((a,b)=>b.chance-a.chance).map(p=>{
         const odds=pct(p.chance);
@@ -385,12 +386,12 @@
         '<div class="cp-hero"><div class="cp-art'+(color?' has-tier':'')+'"'+(color?' style="--pc-tier:'+color+'"':'')+'>'+ctx.cardViewer({...c,condition:''},' ')+'</div>'+
         '<div class="cp-info"><p class="cb-kicker">'+esc(c.set||'Card')+(c.number?' · '+esc(String(c.number).replace(/^#/,'')):'')+'</p><h1>'+esc(ctx.displayName(c))+'</h1><div class="cp-chips">'+chips+'</div>'+
         valueBox+'<div class="cp-actions">'+(packRows.length?link('packs/'+enc(packRows[0].pack.id),'Open '+esc(packTitle(packRows[0].pack))+' '+icon('arrow',16),'cb-primary'):'')+
-        btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"')+'</div><p data-want-status role="status" class="cb-sub"></p></div></div>'+
+        (slab?'':btn('chase-save',saved?'Remove from Want List':'Save to Want List','cb-secondary','data-key="'+esc(key)+'" aria-pressed="'+saved+'"'))+'</div><p data-want-status role="status" class="cb-sub"></p></div></div>'+
         '<div class="cp-grid"><section class="cp-section"><h2>Where to Find It</h2>'+(where+singles||'<p class="cb-sub">This Card Has No Pack or Single Listing Right Now.</p>')+
         (packRows.length?'<p class="cp-fine">Pull Odds Are Live: the Chance That a Pack Opened Right Now Has This Card, Based on the Cards Still in the Pool.</p>':'')+'</section>'+
-        '<section class="cp-section"><h2>Card Details</h2>'+facts+'</section></div>'+
+        '<section class="cp-section"><h2>'+(slab?'Slab Details':'Card Details')+'</h2>'+facts+'</section></div>'+
         /* SITE Dec 13 2026 (Trevor: search everyone's binders from Chase): collectors with this exact printing in an Open To Trades binder. */
-        '<section class="cp-section cp-trade" data-cp-trade="'+esc(key)+'" data-cp-name="'+esc(ctx.displayName(c).replace(/\s*\(.*\)\s*$/,''))+'" hidden></section>'+othersHtml+
+        (slab?'':'<section class="cp-section cp-trade" data-cp-trade="'+esc(key)+'" data-cp-name="'+esc(ctx.displayName(c).replace(/\s*\(.*\)\s*$/,''))+'" hidden></section>')+othersHtml+
         (samples?'<div class="ct-reference"><strong>Demo Opening</strong><p>See This Card in the Opening Sequence.</p>'+samples+'</div>':'')+'</div>';
     }
     /* SITE */ // Fills the Up For Trade section after the card page renders. Signed out or binders off: stays hidden.
