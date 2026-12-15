@@ -16,7 +16,8 @@ import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
-import { distinctOdds, printingGroups } from "../play/fair.server";
+import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
+import { blendSources, blendState, isBlend } from "../store/blend";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 
 type Tx = Prisma.TransactionClient;
@@ -248,7 +249,9 @@ export function capBreak(pack: RulePack, m: Mix, total: number, added?: Pick<Sit
 export async function recomputeTiers(tx: Tx, packId: string) {
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack) return null;
-  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED", ...notEscapeLocked() }, select: { printingKey: true, condition: true, retailBits: true } });
+  // Shared-pool pack (Dec 14 2026): its tiers rank the union it really draws from, not just its own chases.
+  const ids = isBlend(packId) ? [packId, ...blendSources(packId)] : [packId];
+  const pool = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { printingKey: true, condition: true, retailBits: true } });
   const auto = autoTierRules(await retailOf(tx, pool), tierMix(pack.tierMix), pack.topTierMin);
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
@@ -2196,6 +2199,26 @@ export async function poolVersion(db: Db, packId: string, version: number) {
   };
 }
 
+/** Staff view of a shared-pool pack: sources lending/resting, union size and live union EV (internal). */
+async function blendStaffView(
+  db: Db,
+  p: { id: string; priceBits: number; cardsPerPack: number },
+  packs: readonly { id: string; cardsPerPack: number; maxJapanese?: number | null; active?: boolean; limitedEnds?: boolean; limitedUntil?: Date | null }[],
+  pooled: readonly { id: string; packId: string | null; printingKey: string; condition: string; retailBits: number | null; language?: string | null }[],
+) {
+  const ids = new Set([p.id, ...blendSources(p.id)]);
+  const rows = pooled.filter((c) => c.packId != null && ids.has(c.packId));
+  const vals = await retailOf(db, rows);
+  const valueOf = new Map(rows.map((c, i) => [c.id, vals[i] ?? 0]));
+  const left = (pool: readonly { printingKey: string }[], pack: { cardsPerPack: number }) => {
+    const m = new Map<string, number>();
+    for (const c of pool) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
+    return maxDistinctPacks([...m.values()], pack.cardsPerPack);
+  };
+  const st = blendState(p, packs, rows, (c) => valueOf.get(c.id) ?? 0, left);
+  return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, paused: st.paused };
+}
+
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
 export async function stagedRestocks(db: PrismaClient) {
   await refreshDrawFactors(db);
@@ -2230,6 +2253,8 @@ export async function stagedRestocks(db: PrismaClient) {
         return { cards: cards.length, packs: Math.floor(cards.length / p.cardsPerPack), tiers: counts, retailBits: retail, evPct: evPct(retail, cards.length, p) };
       };
       const nowOdds = await odds(now);
+      // Shared-pool pack (Dec 14 2026): its own pool is only chases, so staff see the live union it really draws from.
+      const blend = isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
       const nowVals = await retailOf(db, now);
       // Pooled cards the pack's Pool Rules now block (rules changed after they were pooled). Reshuffle takes them out.
       const breakers = isPrizePool(p) ? [] : now.filter((c, i) => (nowVals[i] ?? 0) > 0 && ruleBreak(p, c, nowVals[i]));
@@ -2295,6 +2320,7 @@ export async function stagedRestocks(db: PrismaClient) {
               // What the hourly add-only fix could do with today's Drafts; false = staff need to press Reshuffle.
               draftsCanFix: needsRestock ? addOnly.inBand : null,
             },
+        blend,
         restockId: r?.id ?? null,
         adds: adds.map((c) => ({ id: c.id, title: c.title, condition: c.condition, slot: c.slot, pocket: c.pocket })),
         removes: removes.map((c) => ({ id: c.id, title: c.title, condition: c.condition, slot: c.slot, pocket: c.pocket })),

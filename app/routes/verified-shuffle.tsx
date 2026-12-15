@@ -75,7 +75,19 @@ function verifierScript() {
       var ok=picks.join()===d.pickIds.join();
       if(!ok){out.textContent='✗ Picks do not match.';out.className='vr err';return}
       var extra='';
-      if(d.poolVersion&&d.packId){
+      if(d.poolVersions&&d.poolVersions.length){
+        // Shared-pool pack (Dec 14 2026): the pool is the union of several packs' published versions.
+        var inAny=new Set();
+        for(var k=0;k<d.poolVersions.length;k++){
+          var pv=d.poolVersions[k];
+          var w=await (await fetch('/api/pool-version?pack='+encodeURIComponent(pv.packId)+'&v='+pv.version)).json();
+          var wids=(w.poolIds||[]).slice().sort();
+          if(await sha(wids.join(String.fromCharCode(10)))!==w.poolHash){out.textContent='✗ Pool version '+pv.version+' of '+pv.packId+' does not match its hash.';out.className='vr err';return}
+          wids.forEach(function(id){inAny.add(id)});
+        }
+        if(!d.poolIds.every(function(id){return inAny.has(id)})){out.textContent='✗ This pool has cards that are not in its published versions.';out.className='vr err';return}
+        extra=' The pool came from '+d.poolVersions.length+' published pool versions.';
+      }else if(d.poolVersion&&d.packId){
         var v=await (await fetch('/api/pool-version?pack='+encodeURIComponent(d.packId)+'&v='+d.poolVersion)).json();
         var ids=(v.poolIds||[]).slice().sort();
         if(await sha(ids.join(String.fromCharCode(10)))!==v.poolHash){out.textContent='✗ Pool version '+d.poolVersion+' does not match its hash.';out.className='vr err';return}
@@ -140,7 +152,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     ? v.openings
         .map((o) => {
           const when = new Date(o.at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-          const data = o.serverSeed && !o.sealed ? esc(JSON.stringify({ serverSeed: o.serverSeed, serverSeedHash: o.serverSeedHash, clientSeed: o.clientSeed, nonce: o.nonce, poolIds: o.poolIds, pickIds: o.pickIds, packId: o.packId, poolVersion: o.poolVersion, drawRule: o.drawRule, poolGroups: o.poolGroups, drawCap: o.drawCap })) : "";
+          const data = o.serverSeed && !o.sealed ? esc(JSON.stringify({ serverSeed: o.serverSeed, serverSeedHash: o.serverSeedHash, clientSeed: o.clientSeed, nonce: o.nonce, poolIds: o.poolIds, pickIds: o.pickIds, packId: o.packId, poolVersion: o.poolVersion, poolVersions: o.poolVersions, drawRule: o.drawRule, poolGroups: o.poolGroups, drawCap: o.drawCap })) : "";
           return `<div class="op"><h3>${esc(o.packTitle)} · ${esc(when)} CT</h3>
             <div class="fine">${o.poolVersion ? `Pool version <a href="/api/pool-version?pack=${encodeURIComponent(o.packId)}&amp;v=${o.poolVersion}">${o.poolVersion}</a> · ` : ""}${o.drawRule === 3 ? `Different-cards rule, at most ${o.drawCap?.max ?? 3} Japanese · ` : o.drawRule === 2 ? "Different-cards rule · " : ""}Nonce ${o.nonce} · Client seed <span class="mono">${esc(o.clientSeed)}</span></div>
             <div class="fine">Fingerprint <span class="mono">${esc(o.serverSeedHash)}</span></div>

@@ -13,6 +13,8 @@
     grail: { name: 'Grail Edition', slug: 'grail', hue: '#b58cff', line: 'One Grail English or Japanese Single', detail: 'Latch Holds a Glowing Card Overhead on a Violet Crystal Summit in White-Gold Light.' },
     /* SITE: Collector + Bit packs (Trevor, Dec 3 2026), built from Card Shop singles no pack took. */
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
+    /* SITE: shared-pool pack (Trevor, Dec 14 2026): draws from Bit, Wildcard and Booster pools + its own chases. Named Pixel Pack by Trevor (Dec 14 2026, 10:25 PM CT). */
+    pixel: { name: 'Pixel Edition', slug: 'pixel', hue: '#ff4fb4', line: 'One English or Japanese Single', detail: 'Latch Leaps Mid-Air With a Glowing Pixel Card on Hot Pink Pixel Foil.' },
     bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },
     /* SITE: Holiday Mystery Box (Trevor, Dec 6 2026): one slab, sealed product or single per box. */
     'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' },
@@ -70,6 +72,7 @@
     grail:['pokemon','modern','vintage','english','japanese'],
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
+    pixel:['pokemon','modern','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
     slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
     'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese']
@@ -256,8 +259,8 @@
     mount.append(note);
   }
   const skin = id => editions[poolKey(id)] || {name:titleCase(id),hue:'#7391d2',line:'Foil Edition',detail:''};
-  const wrapper = p => asset('latch-pack-' + (skin(p.id).slug || 'mystery') + '.webp');
-  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
+  const wrapper = p => asset('latch-pack-' + (skin(p.id).art || skin(p.id).slug || 'mystery') + '.webp');
+  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';

@@ -12,6 +12,7 @@
 // Sparks) already skip priceBits 0, and it never counts as the First Pack Guarantee's pack.
 //
 // One per person: once per account, and once per browser (Dec 6 2026; see sameBrowserClaimed).
+import { isBlend } from "../store/blend";
 import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -143,7 +144,8 @@ export async function welcomeCandidates(db: Db) {
   // The Holiday Mystery Box (style "box", Dec 6 2026) is never a free Welcome Pack: it can hold slabs and sealed.
   // Neither is any pack that holds slabs or sealed product, such as the Slab Pack (Dec 8 2026).
   const rawOnly = (p: { itemKinds?: unknown }) => !Array.isArray(p.itemKinds) || p.itemKinds.every((k) => k === "card");
-  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p));
+  // A shared-pool pack (Dec 14 2026) is never a Welcome Pack: its own pool is only its chases.
+  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && !isBlend(p.id));
   if (!live.length) return [];
   // Pools are small, so read each pooled copy; a copy without its own retail falls back to the printing's SitePrice.
   const copies = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: live.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
