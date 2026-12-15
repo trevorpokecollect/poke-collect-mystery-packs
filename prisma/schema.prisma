@@ -2805,3 +2805,30 @@ model SiteTradeInterest {
   @@index([customerId, createdAt])
   @@index([ownerId, createdAt])
 }
+
+// Automatic Mail Day Reward (Trevor, Dec 15 2026, "Fully automatic"): the support inbox script matches a customer's
+// photo to a delivered shipment on their own account, pays MAILDAY_BITS once per shipment and posts the cropped photo
+// on /hits. One row per shipment (the unique key is what keeps the reward to one per shipment). Staff can hide a photo
+// on /staff/mailday; hiding never takes the Cardbits back.
+model SiteMailDayHit {
+  id            String    @id @default(cuid())
+  shipmentId    String    @unique
+  customerId    String
+  status        String    @default("LIVE") // LIVE | HIDDEN
+  alt           String
+  img480        Bytes
+  img1080       Bytes
+  v480          String // sha256 prefix, for ?v= cache busting
+  v1080         String
+  ledgerId      String?
+  gmailThreadId String?
+  fromEmail     String
+  aiNote        String?
+  hiddenBy      String?
+  hiddenAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
