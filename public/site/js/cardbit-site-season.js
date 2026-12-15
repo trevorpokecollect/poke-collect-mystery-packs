@@ -99,6 +99,8 @@
     raf = 0; if (!canvas || !visible || document.hidden || motion.matches) return;
     const gate = window.CardbitStage && window.CardbitStage.frameGate; // lite: same frames as the banner (cardbit-site-stage.js)
     if (gate && !gate(now)) { raf = requestAnimationFrame(frame); return; }
+    // Phones/tablets: the chat covers the page, so the snow waits until it closes (Dec 14 2026 typing lag).
+    if (window.CardbitChatCovers && window.CardbitChatCovers()) { last = now; raf = requestAnimationFrame(frame); return; }
     const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now;
     draw(dt, now / 1000); raf = requestAnimationFrame(frame);
   }
