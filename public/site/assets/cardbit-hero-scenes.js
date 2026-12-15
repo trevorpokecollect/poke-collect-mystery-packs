@@ -1017,6 +1017,16 @@
     return { frame, stage, reset, duration: CYCLE - .4, stillAt: CHEER + .9, lay: () => lastLay };
   }
 
+  /* Page load (Dec 14 2026, Trevor: "just the homepage struggles when you refresh or load it"): the banner draws its first
+     frame, then holds still while the page is still loading (scripts, pictures, store data), and starts moving once
+     the page has loaded or 4 s have passed, whichever is first. The phone's main thread goes to the page first. */
+  let pageWarm = document.readyState === 'complete';
+  if (!pageWarm) {
+    const warm = () => { pageWarm = true; };
+    addEventListener('load', () => setTimeout(warm, 600), { once: true });
+    setTimeout(warm, 4000);
+  }
+
   /* ---------- mounting ---------- */
   function mount(slide, kind, opts = {}) {
     const asset = opts.asset;
@@ -1063,7 +1073,7 @@
       raf = 0; if (!running) return;
       const S = window.CardbitStage; if (S?.frameGate && !S.frameGate(now)) { raf = requestAnimationFrame(frame); return; }
       // A window over the page (chat on phones/tablets, sign-in, free pack spin...) pauses the banner until it closes (Dec 14 2026 lag).
-      if (window.CardbitPageCovered?.()) { last = now; raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
+      if (window.CardbitPageCovered?.() || (!pageWarm && !first)) { last = now; raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
       const dt = last ? Math.min(isLite() ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt;
       const t0 = performance.now(); draw(dt); S?.frameCost?.(performance.now() - t0, now);
       raf = requestAnimationFrame(frame);

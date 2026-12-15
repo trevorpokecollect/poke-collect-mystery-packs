@@ -143,3 +143,13 @@
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *),
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::before,
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::after { animation-play-state:paused !important; }
+
+/* Home page lower sections (Dec 14 2026, Trevor: "just the homepage struggles when you refresh or load it").
+   The browser skips laying out and painting Big Chases, Biggest Hits, Live Pulls and the feature boxes until they
+   come near the screen, so the first screen is drawn without the ~2,000 elements and ~250 pictures below it. */
+@supports (content-visibility: auto) {
+  #cardbit-store .cbcr,
+  #cardbit-store .cbx-bht,
+  #cardbit-store .cb-pull-feed,
+  #cardbit-store .cb-feature-box { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+}
