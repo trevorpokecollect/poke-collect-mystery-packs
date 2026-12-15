@@ -1,0 +1,40 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "    let source = new Map(), visible = [], previousMarkup = null;\n    let paused = motion.matches, hover = false, available = true;\n    /* SITE */ let live = null;\n\n",
+   "    let source = new Map(), visible = [], previousMarkup = null;\n    let paused = motion.matches, hover = false, available = true;\n    /* SITE */ let live = null, liveEmpty = false;\n\n"
+  ],
+  [
+   "    function draw() {\n      /* SITE */ if (live) return drawLive();\n      const markup = visible.map(ref => {\n",
+   "    function draw() {\n      /* SITE */ if (live) return drawLive();\n      /* SITE (Trevor, Dec 14 2026: a fresh visit showed Gold's Togepi Mythic as \"just pulled\" when nobody had pulled it):\n         Live Pulls never shows pool cards. Until real pulls load it shows empty placeholder tiles (no card, no name),\n         or \"No Pulls Yet\" when the server answers with none. Pool cards in this row read as real pulls. */\n      if (site()) {\n        const markup = liveEmpty\n          ? '<li class=\"cb-feed-empty\">No Pulls Yet. Open a Pack and Be the First.</li>'\n          : Array.from({length:5},()=>'<li class=\"cb-feed-skel\" aria-hidden=\"true\"><span></span></li>').join('');\n        if (markup === previousMarkup) return;\n        feed.innerHTML = markup; previousMarkup = markup;\n        feed.setAttribute('aria-busy', String(!liveEmpty));\n        return;\n      }\n      const markup = visible.map(ref => {\n"
+  ],
+  [
+   "    }\n\n    /* SITE: Live Pulls. Real revealed pulls from /api/recent; until there are any, the feed cycles cards\n       from the pack pools. Booster Edition commons never show (feedEligible), live or not. */\n    function livePullLink(p){\n",
+   "    }\n\n    /* SITE: Live Pulls. Real revealed pulls from /api/recent only; until they load the row shows empty placeholders\n       (Dec 14 2026; it used to cycle pool cards, which looked like real pulls). Booster Edition commons never show (feedEligible). */\n    function livePullLink(p){\n"
+  ],
+  [
+   "      const title=root.querySelector('#cb-feed-title');\n      if(title)title.textContent='Live Pulls';\n      const readLive=async()=>{\n",
+   "      const title=root.querySelector('#cb-feed-title');\n      if(title)title.textContent='Live Pulls';\n      /* A failed read (deploy restart, slow moment) retries in 3 s, then 6, 12 and 24 s, until real pulls load;\n         after that the regular 30 s poll takes over and a failed poll keeps the pulls already on screen. */\n      let retry=0,retryWait=3000;\n      const again=()=>{if(live||signal.aborted)return;clearTimeout(retry);retry=setTimeout(readLive,retryWait);retryWait=Math.min(retryWait*2,24000);};\n      const readLive=async()=>{\n"
+  ],
+  [
+   "        try{\n          const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});\n          if(!res.ok)return;\n          const data=await res.json();\n",
+   "        try{\n          const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});\n          if(!res.ok)return again();\n          const data=await res.json();\n"
+  ],
+  [
+   "          const data=await res.json();\n          const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));\n          if(!pulls.length)return;\n          live=pulls;\n          /* Collector badges for the same rows (cardbit-site-live-pulls.js), so names never wait on a second read. */\n",
+   "          const data=await res.json();\n          const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));\n          if(!pulls.length){if(!live&&Array.isArray(data?.pulls)){liveEmpty=true;draw();}return;}\n          clearTimeout(retry);\n          live=pulls;liveEmpty=false;feed.removeAttribute('aria-busy');\n          /* Collector badges for the same rows (cardbit-site-live-pulls.js), so names never wait on a second read. */\n"
+  ],
+  [
+   "          try{window.dispatchEvent(new CustomEvent('cardbit:live-pulls',{detail:pulls}));}catch{}\n          toggle.hidden=true;previousMarkup=null;draw();\n        }catch{}\n      };\n",
+   "          try{window.dispatchEvent(new CustomEvent('cardbit:live-pulls',{detail:pulls}));}catch{}\n          toggle.hidden=true;previousMarkup=null;draw();\n        }catch{again();}\n      };\n"
+  ],
+  [
+   "      readLive();\n      const livePoll=setInterval(readLive,30000);\n      signal.addEventListener('abort',()=>clearInterval(livePoll),{once:true});\n    }\n",
+   "      readLive();\n      const livePoll=setInterval(readLive,30000);\n      signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});\n    }\n"
+  ],
+  [
+   "    feed.addEventListener('pointerleave',()=>{hover=false;},{signal});\n    const timer = setInterval(()=>{\n      if (!available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;\n      nextPull();draw();\n",
+   "    feed.addEventListener('pointerleave',()=>{hover=false;},{signal});\n    const timer = setInterval(()=>{\n      if (/* SITE: real pulls only */ site() || !available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;\n      nextPull();draw();\n"
+  ]
+ ]
+}
