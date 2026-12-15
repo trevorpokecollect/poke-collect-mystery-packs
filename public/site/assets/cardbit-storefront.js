@@ -525,12 +525,21 @@
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
-  const shelfPacks = () => { const f = featuredBox(); return shelfOrder().filter(p => p !== f); };
+  /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
+     of 5); on phones it keeps its banner, which sits right under the first pack (Pixel leads the page). Both are drawn and
+     CSS shows the right one (.cb-box-tile on desktop, the banner inside the shelf on phones). */
+  const shelfPacks = () => shelfOrder();
+  function shelfTiles(list) {
+    const tiles = list.map(packTile);
+    const fb = featureBox();
+    if (fb) tiles.splice(list[0] && list[0] !== featuredBox() ? 1 : 0, 0, fb);
+    return tiles.join('');
+  }
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
-    return '<article class="cb-pack-tile">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
+    return '<article class="cb-pack-tile'+(/* SITE */ pack === featuredBox() ? ' cb-box-tile' : '')+'">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
   /* SITE: the price pill on each pack card is the Buy button, "Buy" + the Cardbits price, in cyan (Trevor, Dec 5
@@ -827,7 +836,9 @@
     function signature(pack) {
       return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
     }
-    for (const pack of state.packs || []) signatures.set(pack.id, signature(pack));
+    /* SITE: the box has two panels now (banner + shelf card), so each kind keeps its own signature. */
+    const sigKey = panel => panel.dataset.editionInfo + (panel.classList.contains('cb-feature-box') ? ':banner' : '');
+    for (const pack of state.packs || []) { signatures.set(pack.id, signature(pack)); signatures.set(pack.id+':banner', signature(pack)); }
     async function read() {
       if (working || dialog || signal.aborted) return;
       try {
@@ -839,8 +850,8 @@
         for (const panel of panels) {
           const pack = known(next.packs, panel.dataset.editionInfo);
           const key = pack ? signature(pack) : null;
-          if (signatures.get(panel.dataset.editionInfo) === key) continue;
-          signatures.set(panel.dataset.editionInfo,key);
+          if (signatures.get(sigKey(panel)) === key) continue;
+          signatures.set(sigKey(panel),key);
           const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cbRoute : null;
           /* SITE (Dec 13 2026): the featured box banner redraws as a banner (its own layout + Top 5 Packs), never as a shelf tile. */
           if (panel.classList.contains('cb-feature-box')) {
@@ -1418,10 +1429,10 @@
   }
   function home() {
     const counter = /* SITE: featured box sits above the shelf */ shelfPacks();
-    const shelf = counter.length ? '<div class="cb-shelf">'+counter.map(packTile).join('')+'</div>' :
+    const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+featureBox()+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1443,7 +1454,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+featureBox()+'<div class="cb-shelf cb-page-shelf">'+shelfPacks().map(packTile).join('')+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 

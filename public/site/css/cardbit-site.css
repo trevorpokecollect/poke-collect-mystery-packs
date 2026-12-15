@@ -1628,3 +1628,17 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-go{flex:1 1 auto;min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-bar::after,#cardbit-store .cbi-slab-0{animation:none}}
+
+/* Pixel Pack shelf (Trevor, Dec 15 2026): "on desktop push the mystery box into one of the pack rows, and make two rows of
+   5 packs. On mobile just add this pack at the top of the page." The shelf holds both the box's pack card (.cb-box-tile)
+   and its banner (.cb-feature-box, placed right after the first pack): desktop shows the card, phones show the banner. */
+@media (min-width:731px){
+  #cardbit-store .cb-shelf > .cb-feature-box{display:none}
+}
+@media (min-width:1100px){
+  #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media (max-width:730px){
+  #cardbit-store .cb-shelf > .cb-box-tile{display:none}
+  #cardbit-store .cb-shelf > .cb-feature-box{grid-column:1/-1;margin:0}
+}
