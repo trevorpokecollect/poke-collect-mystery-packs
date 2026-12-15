@@ -162,9 +162,7 @@
     const pageAllPicked = sellablePage.length > 0 && sellablePage.every(c => selected.has(String(c.id)));
     // Export to Collectr (Dec 12 2026): Trevor missed the old closed bar, then asked for it at the bottom. A visible row
     // under the cards (above Vault Portfolio) with an Export to Collectr button that opens the panel in place.
-    const exportRow = openingId ? '' : '<div class="sv-export-row"><span><strong>Track Your Cards in Collectr</strong><small>Export Your Vault or a Shipment as a File Collectr Can Import</small></span>' +
-      '<button type="button" class="' + (exportOpen ? 'cb-secondary' : 'cb-primary') + ' sv-btn sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
-      (exportOpen ? 'Hide' : 'Export to Collectr') + '</button></div>' + (exportOpen ? exportPanel() : '');
+    const exportRow = openingId ? '' : exportRowHtml();
     // Binders & Trading (Trevor, Dec 13 2026: "in the vault there's really no easy way to set up binders or know how to
     // trade cards"): one row at the top of My Vault saying how, with My Binders and the Trade Market a tap away.
     const tradeRow = openingId || !window.CardbitBinders ? '' : '<div class="sv-trade-row"><span class="sv-trade-ic" aria-hidden="true">' +
@@ -241,7 +239,7 @@
         exportInfo = j;
         // Nothing left in the Vault but cards on a shipment: start on the newest shipment.
         if (!exportPicked && !j.error && !j.included && exportShips().length) { exportSrc = String(exportShips()[0].id); loadSourceCount(); }
-        if (exportOpen) api?.refresh(); else paintExport();
+        if (exportOpen) rerender(); else paintExport();
       });
   }
   function loadSourceCount() {
@@ -274,6 +272,14 @@
       .catch(() => say('The Email Could Not Be Sent. Try Again or Use Download.'))
       .finally(() => { exportBusy = false; btn.disabled = false; btn.textContent = 'Email Me the File'; });
   }
+  function exportRowHtml() {
+    return '<div class="sv-export-row"><span><strong>Track Your Cards in Collectr</strong><small>Export Your Vault or a Shipment as a File Collectr Can Import</small></span>' +
+      '<button type="button" class="' + (exportOpen ? 'cb-secondary' : 'cb-primary') + ' sv-btn sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
+      (exportOpen ? 'Hide' : 'Export to Collectr') + '</button></div>' + (exportOpen ? exportPanel() : '');
+  }
+  // The export also shows under an empty Held tab when cards sit on a shipment (no results() call there, so no api).
+  const rerender = () => (api ? api.refresh() : window.CardbitSiteRefreshVault?.());
+  const focusEl = sel => document.querySelector('[data-vault-results] ' + sel)?.focus({ preventScroll: true });
   function exportPanel() {
     const e = dexEsc;
     loadExportCount();
@@ -329,14 +335,16 @@
 
   document.addEventListener('change', e => {
     const t = e.target;
+    if (t instanceof HTMLInputElement && t.matches('[data-sv-export-src]') && t.closest('[data-vault-results]')) {
+      exportSrc = t.value; exportPicked = true; exportNote = ''; rerender(); focusEl('[data-sv-export-src][value="' + CSS.escape(t.value) + '"]');
+      return;
+    }
     if (!api || !(t instanceof HTMLElement) || !t.closest('[data-vault-results]')) return;
     if (t.matches('[data-sv-filter]')) {
       F[t.dataset.svFilter] = t.value; pageNo = 1; api.refresh(); refocus('[data-sv-filter="' + t.dataset.svFilter + '"]');
     } else if (t.matches('[data-sv-pick]')) {
       const id = t.dataset.svPick; for (const x of id.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); }
       api.refresh(); refocus('[data-sv-pick="' + CSS.escape(id) + '"]');
-    } else if (t.matches('[data-sv-export-src]')) {
-      exportSrc = t.value; exportPicked = true; exportNote = ''; api.refresh(); refocus('[data-sv-export-src][value="' + CSS.escape(t.value) + '"]');
     } else if (t.matches('[data-sv-pageall]')) {
       const box = api.ctx.root().querySelector('[data-vault-results]');
       box.querySelectorAll('[data-sv-pick]').forEach(cb => { for (const x of cb.dataset.svPick.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); } });
@@ -346,6 +354,11 @@
 
   document.addEventListener('click', e => {
     const el = e.target instanceof Element ? e.target.closest('[data-sv]') : null;
+    if (el && el.closest('[data-vault-results]') && (el.dataset.sv === 'export-toggle' || el.dataset.sv === 'export-email')) {
+      if (el.dataset.sv === 'export-email') sendExportEmail(el);
+      else { exportOpen = !exportOpen; rerender(); focusEl(exportOpen ? '#sv-export-h' : '[data-sv="export-toggle"]'); }
+      return;
+    }
     if (!api || !el || !el.closest('[data-vault-results]') || api.ctx.busy()) return;
     const box = api.ctx.root().querySelector('[data-vault-results]');
     const visible = () => apply(api.matchesNow());
@@ -366,10 +379,11 @@
       case 'sell-stack': seller?.sellMany(String(el.dataset.ids || '').split(',').filter(Boolean).map(id => ({ id }))); break;
       case 'sell-selected': seller?.sellMany([...selected].map(id => ({ id }))); break;
       case 'sell-all': seller?.sellMany(visible()); break;
-      case 'export-email': sendExportEmail(el); break;
-      case 'export-toggle': exportOpen = !exportOpen; api.refresh(); refocus(exportOpen ? '#sv-export-h' : '[data-sv="export-toggle"]'); break;
     }
   });
 
-  window.CardbitSiteVault = Object.freeze({ results, perPage: PER_PAGE, dexTile: () => dexTile() });
+  window.CardbitSiteVault = Object.freeze({ results, perPage: PER_PAGE, dexTile: () => dexTile(), exportRow: () => exportRowHtml() });
+  // The storefront can draw My Vault before this file runs (all scripts are deferred, this one later), leaving plain
+  // tiles with no filters, Sell Back or Collectr export on a fresh /vault load (seen on the draft, Dec 15 2026). Redraw once.
+  window.CardbitSiteRefreshVault?.();
 })();
