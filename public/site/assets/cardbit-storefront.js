@@ -262,6 +262,9 @@
   const wrapper = p => asset('latch-pack-' + (skin(p.id).art || skin(p.id).slug || 'mystery') + '.webp');
   /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
+  /* SITE Box Hunt (Trevor, Dec 15 2026: boxes "should have a special border like the slabs but remain in the tiers they
+     would qualify for based on value"): a whole sealed booster box gets the pink box border everywhere it's listed. */
+  const isBigBox = c => !!c && c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || ''));
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';
   /* SITE */ const site = () => window.CardbitStore?.site === true;
@@ -446,7 +449,7 @@
     /* SITE (Trevor, Dec 14 2026: "When I click on a slab it takes me to the card and not the slab"): a slab shares its
        printing with the raw card, so its tap opens Slab Details (handleClick, data-cb-slab) and its link points at its pack. */
     if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('chase/'+enc('slab:'+card.id),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
-    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card'),attributes);
+    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+(isBigBox(card)?' cb-is-box':''),attributes);
   }
 
   /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
@@ -515,7 +518,7 @@
     const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
       '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i>'+saleStickers(pack)+'</span>'+countChip(pack)+'</div>';
-    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
+    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+(/* SITE Box Hunt glow (Trevor, Dec 15 2026) */ pack.boxHunt ? ' cb-hunt-glow' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
       '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : 'New · Mystery Box')+'</p>'+
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
@@ -523,7 +526,7 @@
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
-      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
+      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+(chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
      of 5); on phones it keeps its banner, which sits right under the first pack (Pixel leads the page). Both are drawn and
@@ -539,7 +542,7 @@
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
-    return '<article class="cb-pack-tile'+(/* SITE */ pack === featuredBox() ? ' cb-box-tile' : '')+'">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
+    return '<article class="cb-pack-tile'+(/* SITE */ pack === featuredBox() ? ' cb-box-tile'+(pack.boxHunt ? ' cb-hunt-glow' : '') : '')+'">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
   /* SITE: the price pill on each pack card is the Buy button, "Buy" + the Cardbits price, in cyan (Trevor, Dec 5
@@ -1037,6 +1040,26 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Box Hunt bar above the packs (Trevor, Dec 15 2026: "let's make a banner above the packs section like we did
+     yesterday for the booster box hunt"). Same bar as Slab Invasion: the boxes fanned on the left, what the event is, a
+     countdown and a button straight to the pack. Shows only while a box is still in the pack (pack.boxHunt from the server). */
+  function boxHuntBar() {
+    const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.boxes?.length);
+    if (!p) return '';
+    const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const seen=new Set(), pics=h.boxes.filter(b=>safeImage(b.image)&&!seen.has(b.image)&&seen.add(b.image)).slice(0,3); // one of each product
+    const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
+    const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const word=n===1?'1 Sealed Booster Box':n+' Sealed Booster Boxes';
+    const odds=h.chance>0?' About 1 in '+Math.max(1,Math.round(1/h.chance)).toLocaleString('en-US')+' Boxes Has One.':'';
+    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
+      '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+  }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1430,7 +1453,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1452,7 +1475,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
@@ -1602,7 +1625,7 @@
       // A slab opens its own Card Details (its render, front and back), not the raw card's printing page (Dec 8 2026).
       productCard(card,{tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:'cb-pcard-slab',
         attrs:'role="button" tabindex="0" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+esc(cardName(card))+', Slab Details"'}) :
-      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
+      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:isBigBox(card)?'cb-pcard-box':'',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -2151,7 +2174,7 @@
     const style = color ? ' style="--tc:' + color + '"' : '';
     /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
     if (top.kind === 'slab') return '<button type="button" class="cb-topchase is-slab" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '"' + style + '>' + inner + '</button>';
-    return link(printingRoute(top), inner, 'cb-topchase', ('aria-label="' + label + '"' + style).trim());
+    return link(printingRoute(top), inner, 'cb-topchase'+(isBigBox(top)?' is-box':''), ('aria-label="' + label + '"' + style).trim());
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [

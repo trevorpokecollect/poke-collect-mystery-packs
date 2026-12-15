@@ -1628,6 +1628,42 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-go{flex:1 1 auto;min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-bar::after,#cardbit-store .cbi-slab-0{animation:none}}
+/* Box Hunt bar (Trevor, Dec 15 2026): the Slab Invasion bar's shape in the Box Hunt pink, with the sealed boxes fanned. */
+#cardbit-store .cbi-hunt{border-color:#ffd6f6cc;background:radial-gradient(70% 140% at 10% 50%,rgba(255,43,214,.24),transparent 60%),linear-gradient(115deg,#24091f,#160814 60%,#260a21);box-shadow:0 0 0 5px #ff2bd622,0 0 34px #ff2bd644,inset 0 0 40px rgba(255,43,214,.10)}
+#cardbit-store .cbi-hunt::after{background:linear-gradient(115deg,transparent 38%,rgba(255,236,252,.16) 48%,rgba(255,150,235,.08) 54%,transparent 62%);background-size:280% 100%}
+#cardbit-store .cbi-hunt .cbi-art{width:200px}
+#cardbit-store .cbi-hunt .cbi-box{height:112px;filter:drop-shadow(0 6px 14px #000a) drop-shadow(0 0 10px #ff2bd666)}
+#cardbit-store .cbi-hunt .cbi-box-1{left:50%;transform:translateX(-50%);z-index:3;animation:cbi-box-float 3.2s ease-in-out infinite}
+/* Side boxes stand straight, evenly either side of the middle one (Trevor, Dec 15 2026: "need better centering, the pitch black box is crooked") */
+#cardbit-store .cbi-hunt .cbi-box-0{left:50%;bottom:0;z-index:2;transform:translateX(calc(-50% - var(--cbi-gap,58px))) scale(.8);transform-origin:50% 100%;opacity:.95}
+#cardbit-store .cbi-hunt .cbi-box-2{left:50%;right:auto;bottom:0;z-index:1;transform:translateX(calc(-50% + var(--cbi-gap,58px))) scale(.8);transform-origin:50% 100%;opacity:.95}
+@keyframes cbi-box-float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-5px)}}
+#cardbit-store .cbi-hunt .cbi-kicker{color:#ff9cec}
+#cardbit-store .cbi-hunt .cbi-copy h2{color:#fff4fd;text-shadow:0 0 16px #ff2bd6,0 0 36px #ff8fe977}
+#cardbit-store .cbi-hunt .cbi-text{color:#f0d9ec}
+#cardbit-store .cbi-hunt .cbi-text b{color:#fff0fb}
+#cardbit-store .cbi-hunt .cbi-u{background:rgba(20,4,16,.85);border-color:#ff8fe966}
+#cardbit-store .cbi-hunt .cbi-u small{color:#c9a3c0}
+#cardbit-store .cbi-bar + .cbi-bar{margin-top:14px}
+@media (max-width:760px){
+  #cardbit-store .cbi-hunt{background:radial-gradient(80% 60% at 50% 0%,rgba(255,43,214,.28),transparent 70%),linear-gradient(180deg,#260a21,#160814 70%,#24091f)}
+  #cardbit-store .cbi-hunt .cbi-art{width:230px;height:124px}
+  #cardbit-store .cbi-hunt .cbi-box{height:118px}
+  #cardbit-store .cbi-hunt .cbi-art{--cbi-gap:68px}
+  #cardbit-store .cbi-hunt .cbi-box-0,#cardbit-store .cbi-hunt .cbi-box-2{margin-left:0}
+  #cardbit-store .cbi-hunt .cbi-copy h2{background:linear-gradient(180deg,#ffffff 35%,#ffb3f1);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 12px #ff2bd6aa)}
+  #cardbit-store .cbi-hunt .cbi-text b{color:#ff9cec}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbi-hunt .cbi-box-1{animation:none}}
+/* Box Hunt glow on the Booster Mystery Box product (Trevor, Dec 15 2026: "have the mystery box product have a special glow
+   tonight as well around the border"): the featured box banner (phones + desktop) and the desktop shelf tile get the Box
+   Hunt pink edge; the glow breathes on a ::after layer (opacity only, so phones repaint nothing). Only while a box is in it. */
+#cardbit-store .cb-hunt-glow{position:relative;border-color:#ffd6f6 !important;box-shadow:0 0 0 2px #ff2bd6aa,0 0 22px 3px #ff2bd677,0 0 48px 6px #ff2bd633 !important}
+#cardbit-store .cb-hunt-glow::after{content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;z-index:0;box-shadow:0 0 30px 6px #ff8fe9cc,0 0 64px 10px #ff2bd666;opacity:.25;will-change:opacity;animation:cb-hunt-breathe 2.6s ease-in-out infinite}
+@keyframes cb-hunt-breathe{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cb-hunt-glow::after{animation:none;opacity:.6}}
+
+
 
 /* Pixel Pack shelf (Trevor, Dec 15 2026): "on desktop push the mystery box into one of the pack rows, and make two rows of
    5 packs. On mobile just add this pack at the top of the page." The shelf holds both the box's pack card (.cb-box-tile)

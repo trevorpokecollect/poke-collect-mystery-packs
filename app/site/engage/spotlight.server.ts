@@ -17,6 +17,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import { ESCAPE_LOCK, ensureBaseline, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
 import { displayName } from "./social/usernames.server";
+import { boxPicture } from "../core/box-cutout.server";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -32,6 +33,12 @@ export type SpotlightEvent = {
   startsAt: string;
   endsAt: string;
   label: string;
+  /** Box Hunt (Trevor, Dec 15 2026): instead of a hand-picked `hold` list, hold mid-value pool items worth at least the
+   *  spotlight item when it starts, so the pack's EV stays where it was. Items worth minBits..maxBits that aren't locked,
+   *  at most `maxShare` (default half) of any one product, products with the most copies first. `factor` (default 1.15)
+   *  scales the value held: a one-copy item is drawn a little more often than a copy of a many-copy product (the box's
+   *  five different products rule), measured Dec 15 2026 on the draft box pool (0.00220 vs 0.00196 per item). */
+  autoHold?: { minBits: number; maxBits: number; maxShare?: number; factor?: number };
 };
 
 /** Umbreon VMAX night: Sun Dec 13 2026 6 PM CT to Mon Dec 14 6 AM CT in the Grail Pack. */
@@ -109,6 +116,25 @@ const holdLockOf = (e: SpotlightEvent) => ESCAPE_LOCK + "spotlight-hold:" + e.id
 const ACTOR = "system:spotlight";
 const SHOW_ENDED_MS = 2 * 60 * 60_000;
 
+/** Box Hunt (Trevor, Dec 15 2026: "pull entire booster boxes as a big legendary or mythic hit"): a few whole sealed
+ *  booster boxes join the Booster Mystery Box for a set window, one spotlight per box (each ends on its own when
+ *  pulled). Built from SITE_BOX_HUNT = {"copyIds":["…","…"],"startsAt":"…","endsAt":"…","label":"Box Hunt"} so
+ *  staff pick the boxes (free Draft copies) without a code change. autoHold keeps the box's EV where it was. */
+export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
+  const raw = env.SITE_BOX_HUNT?.trim();
+  if (!raw || raw === "off") return [];
+  try {
+    const v = JSON.parse(raw) as { id?: string; packId?: string; copyIds?: string[]; startsAt?: string; endsAt?: string; label?: string; minHoldBits?: number; maxHoldBits?: number };
+    if (!Array.isArray(v.copyIds) || !v.startsAt || !v.endsAt) return [];
+    const id = v.id || "box-hunt-" + v.startsAt.slice(0, 10);
+    return v.copyIds.filter((c) => typeof c === "string" && c).map((copyId, i) => ({
+      id: `${id}-${i + 1}`, packId: v.packId || "booster-box", copyId, fromDraft: true, swapOut: [], hold: [],
+      autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 },
+      startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
+    }));
+  } catch { return []; }
+}
+
 const validEvent = (e: SpotlightEvent | null | undefined): SpotlightEvent | null =>
   e && e.id && e.packId && e.copyId && Array.isArray(e.swapOut) && Array.isArray(e.hold) && Date.parse(e.startsAt) < Date.parse(e.endsAt) ? { ...e, label: e.label || "Limited Time" } : null;
 
@@ -120,10 +146,10 @@ export function spotlightEvents(env: Env = process.env): SpotlightEvent[] {
   if (raw && (raw.startsWith("{") || raw.startsWith("["))) {
     try {
       const v = JSON.parse(raw) as SpotlightEvent | SpotlightEvent[];
-      return (Array.isArray(v) ? v : [v]).map(validEvent).filter((e): e is SpotlightEvent => !!e);
+      return [...(Array.isArray(v) ? v : [v]).map(validEvent).filter((e): e is SpotlightEvent => !!e), ...boxHuntEvents(env)];
     } catch { return []; }
   }
-  return [DEFAULT_EVENT, BOX_DOUBLE_MYTHIC];
+  return [DEFAULT_EVENT, BOX_DOUBLE_MYTHIC, ...boxHuntEvents(env)];
 }
 export const spotlightEvent = (env: Env = process.env): SpotlightEvent | null => spotlightEvents(env)[0] ?? null;
 
@@ -141,8 +167,44 @@ export type SpotlightState = {
   endedAt?: string;
   foundBy?: string | null;
   note?: string;
-  card: { name: string; set: string; number: string; printingKey: string; valueBits: number };
+  card: { name: string; set: string; number: string; printingKey: string; valueBits: number; kind?: string; sealedType?: string | null; image?: string | null };
 };
+
+/** Another spotlight running now in the same pack (Box Hunt runs one per box), so the Target EV is paused once and
+ *  only comes back when the last of them ends. */
+async function otherLive(db: Pick<Db, "appValue">, packId: string, id: string): Promise<SpotlightState[]> {
+  const rows = await db.appValue.findMany({ where: { key: { startsWith: KEY } } });
+  const out: SpotlightState[] = [];
+  for (const r of rows) {
+    try { const s = JSON.parse(r.value) as SpotlightState; if (s.id !== id && s.status === "LIVE" && s.packId === packId) out.push(s); } catch { /* skip */ }
+  }
+  return out;
+}
+
+/** Pool items to hold out so the spotlight item adds no value (autoHold). Pure: picks from `pool` (value per item). */
+export function pickAutoHold(pool: { id: string; key: string; v: number }[], targetBits: number, o: { minBits: number; maxBits: number; maxShare?: number }, heldBefore: Map<string, number> = new Map()) {
+  const share = o.maxShare ?? 0.5;
+  const groups = new Map<string, { id: string; v: number }[]>();
+  // The share cap counts copies other running spotlights already hold out (Box Hunt: one spotlight per box).
+  const total = new Map<string, number>(heldBefore);
+  for (const c of pool) total.set(c.key, (total.get(c.key) ?? 0) + 1);
+  for (const c of pool) if (c.v >= o.minBits && c.v <= o.maxBits) (groups.get(c.key) ?? groups.set(c.key, []).get(c.key)!).push(c);
+  const queues = [...groups.entries()].map(([key, list]) => ({ key, list: list.sort((a, b) => a.id.localeCompare(b.id)), cap: Math.floor((total.get(key) ?? 0) * share) - (heldBefore.get(key) ?? 0), took: 0 }))
+    .filter((q) => q.cap > 0).sort((a, b) => b.cap - a.cap || a.key.localeCompare(b.key));
+  const out: string[] = [];
+  let sum = 0;
+  while (sum < targetBits) {
+    let moved = false;
+    for (const q of queues) {
+      if (sum >= targetBits) break;
+      if (q.took >= q.cap || q.took >= q.list.length) continue;
+      const c = q.list[q.took++];
+      out.push(c.id); sum += c.v; moved = true;
+    }
+    if (!moved) break;
+  }
+  return { ids: out, bits: sum };
+}
 
 async function readState(db: Pick<Db, "appValue">, id: string): Promise<SpotlightState | null> {
   const row = await db.appValue.findUnique({ where: { key: KEY + id } });
@@ -173,7 +235,15 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     const version = prev.version! + 1;
     await tx.siteCopy.update({ where: { id: c.id }, data: { status: "POOLED", packId: pack.id, restockId: lockOf(e), autoRestock: false } });
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: from, toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: ${e.label} added to ${pack.id} pool until ${e.endsAt}` } });
-    const outIds = [...e.swapOut, ...e.hold];
+    const cValue = (await retailOf(tx as unknown as Db, [c]))[0] ?? 0;
+    let outIds = [...e.swapOut, ...e.hold];
+    if (e.autoHold && cValue > 0) {
+      const free = await tx.siteCopy.findMany({ where: { status: "POOLED", packId: pack.id, ownerId: null, restockId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+      const vals = await retailOf(tx as unknown as Db, free);
+      const others = await tx.siteCopy.groupBy({ by: ["printingKey"], where: { status: "DRAFT", packId: null, restockId: { startsWith: ESCAPE_LOCK + "spotlight-hold:" } }, _count: { _all: true } });
+      const before = new Map(others.map((o) => [o.printingKey, o._count._all]));
+      outIds = [...outIds, ...pickAutoHold(free.map((f, i) => ({ id: f.id, key: f.printingKey, v: vals[i] ?? 0 })), Math.round(cValue * (e.autoHold.factor ?? 1.15)), e.autoHold, before).ids];
+    }
     const out = await tx.siteCopy.findMany({ where: { id: { in: outIds }, status: "POOLED", packId: pack.id, ownerId: null } });
     const held: string[] = [];
     for (const h of out) {
@@ -184,10 +254,12 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     }
     await recordVersion(tx, pack, version, [c], held, null, { actor: ACTOR, note: e.label, auto: true });
     await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: null } });
+    // A second spotlight in the same pack finds the Target EV already paused: it keeps the first one's saved value.
+    const prevTarget = pack.targetEvPct ?? (await otherLive(tx as unknown as Db, pack.id, e.id)).find((o) => o.prevTargetEvPct != null)?.prevTargetEvPct ?? null;
     const s: SpotlightState = {
-      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...(e.fromDraft ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: pack.targetEvPct,
+      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...(e.fromDraft ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: prevTarget,
       startsAt: now.toISOString(), endsAt: e.endsAt,
-      card: { name: c.name, set: c.setName, number: c.number, printingKey: c.printingKey, valueBits: (await retailOf(tx as unknown as Db, [c]))[0] ?? 0 },
+      card: { name: c.name, set: c.setName, number: c.number, printingKey: c.printingKey, valueBits: cValue, kind: c.kind, sealedType: c.sealedType, image: c.image },
     };
     await tx.appValue.update({ where: { key: KEY + e.id }, data: { value: JSON.stringify(s) } });
     console.log(`[spotlight] ${e.id} live in ${pack.id}: ${c.name} (held ${held.length})`);
@@ -222,9 +294,11 @@ async function finish(db: Db, e: SpotlightEvent, s: SpotlightState, now: Date, w
       await tx.siteCopyEvent.create({ data: { copyId: id, fromStatus: "DRAFT", toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: back in ${pack.id} after ${e.label}` } });
     }
     if (removed.length || back.length) await recordVersion(tx, pack, version, back, removed, null, { actor: ACTOR, note: e.label + " Ended", auto: true });
-    // Restore the Target EV only if nobody changed it during the event.
+    // Restore the Target EV only if nobody changed it during the event, and only once no other spotlight in this pack
+    // is still running (Box Hunt: one spotlight per box).
     const p = await tx.sitePack.findUnique({ where: { id: pack.id }, select: { targetEvPct: true } });
-    if (p?.targetEvPct == null && s.prevTargetEvPct != null) await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: s.prevTargetEvPct } });
+    const stillRunning = (await otherLive(tx as unknown as Db, pack.id, s.id)).length > 0;
+    if (!stillRunning && p?.targetEvPct == null && s.prevTargetEvPct != null) await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: s.prevTargetEvPct } });
     let next: SpotlightState;
     if (removed.length || why === "time" || why === "staff") next = { ...s, status: removed.length ? "ENDED" : "CANCELED", endedAt: now.toISOString() };
     else next = { ...s, status: "CANCELED", endedAt: now.toISOString() };
@@ -313,7 +387,7 @@ export async function spotlightStaffView(db: Db, env: Env = process.env) {
 export type SpotlightView = {
   id: string; state: "live" | "found" | "ended";
   packSlug: string; label: string;
-  card: { name: string; number: string; set: string; valueBits: number };
+  card: { name: string; number: string; set: string; valueBits: number; kind?: string; sealedType?: string | null; image?: string | null };
   endsAt: string; foundBy: string | null;
 };
 
@@ -327,7 +401,7 @@ async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightV
     state: s.status === "LIVE" ? "live" : "found",
     packSlug: s.packId,
     label: e.label,
-    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits },
+    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}) },
     endsAt: s.endsAt,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
   };

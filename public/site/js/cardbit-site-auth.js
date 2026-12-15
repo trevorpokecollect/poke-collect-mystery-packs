@@ -289,7 +289,7 @@
   const coverFor = need => {
     const n = Number(need) || 0;
     let c = Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(n / 100) * 100));
-    while (c - 100 >= TOPUP_MIN && (c - 100) + bonusFor(c - 100) + firstTopupBonus(c - 100) >= n) c -= 100;
+    while (c - 100 >= TOPUP_MIN && (c - 100) + bonusFor(c - 100) + eventBonus(c - 100) + firstTopupBonus(c - 100) >= n) c -= 100;
     return c;
   };
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
@@ -311,6 +311,12 @@
   const passCard = () => { const v = passInvite(true); if (!v) return ''; const b = v.bonus || {};
     return '<a class="cbx-passcard" href="/pass?from=topup-done"><span class="cbx-passcard-k">Pack Pass</span><b>Get Cardbits Every Month, +' + Number(v.pct) + '% on Month 1</b>' +
       '<span class="cbx-passcard-t">Plus +' + num(b.plus || 0) + ' · Pro +' + num(b.pro || 0) + ' · Ultimate +' + num(b.ultimate || 0) + ' Bonus Cardbits on Your First Month. Cancel Any Time.</span><span class="cbx-passcard-cta">See Plans</span></a>'; };
+  // Top-Up Bonus event (Trevor, Dec 15 2026: "+10% unlimited top up bonus tonight"): state.account.topupEvent while it
+  // runs. The server adds it to the checkout's bonus (SiteTopup.eventBits) on top of every other bonus.
+  const topupEvent = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupEvent; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
+  const eventBonus = bits => { const v = topupEvent(); if (!v || !(bits > 0)) return 0; const b = Math.floor(bits * Number(v.pct) / 100); return v.capBits ? Math.min(Number(v.capBits), b) : b; };
+  const endsCT = iso => { const t = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }); return t === '12:00 AM' ? 'at Midnight CT' : t + ' CT'; };
+  const eventLine = () => { const v = topupEvent(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">+' + Number(v.pct) + '% Bonus On Every Top-Up Tonight</b><span class="cbx-ft-sub">' + (v.capBits ? 'Up to ' + num(v.capBits) + ' Bonus Cardbits' : 'No Cap') + '. Ends ' + endsCT(v.endsAt) + '.' + (firstTopup() ? ' Adds to Your First Top-Up Bonus.' : '') + '</span></span>' : ''; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
@@ -333,7 +339,7 @@
     let start = 1000;
     if (pack) start = coverFor(need);
     else if (need > 0) {
-      const fit = PRESETS.find(b => b + bonusFor(b) >= need);
+      const fit = PRESETS.find(b => b + bonusFor(b) + eventBonus(b) >= need);
       start = fit || Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100));
     } else if (validCustom(Number(amount))) start = Number(amount);
     try { window.CardbitPay?.preload(); } catch {}
@@ -354,7 +360,7 @@
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
       '<p class="cbs-opens" data-cbs-opens></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
-firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
+eventLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
       '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
@@ -391,12 +397,12 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '</div></div>' + (fp ? '<p class="cbs-pack-guarantee"><b>First Pack Guarantee:</b> Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + num(fp.capBits) + ' Bonus Cardbits.</p>' : '');
   }
   function packNote(pack, cents, need) {
-    const left = cents + bonusFor(cents) + firstTopupBonus(cents) - need;
+    const left = cents + bonusFor(cents) + eventBonus(cents) + firstTopupBonus(cents) - need;
     const bal = balance();
     return (pack.count > 1 ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
   }
   // Valid amount for the sheet: $10–max whole dollars, and in Buy & Open enough to cover the pack(s).
-  const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || S.amount + bonusFor(S.amount) >= S.need);
+  const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || S.amount + bonusFor(S.amount) + eventBonus(S.amount) >= S.need);
 
   // ---- what the sheet shows ----
   const matched = () => S.pay && S.pay.amount === S.amount && normPromo(S.promo) === (S.pay.promo || '');
@@ -406,7 +412,9 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     const ok = amountOk();
     q('[data-cbs-dollars]').textContent = '$' + num(S.typed !== '' ? Number(S.typed) : S.amount / 100);
     q('.cbs-amount').classList.toggle('is-bad', !ok);
-    const bits = ok ? (matched() ? S.pay.bits : S.amount + bonusFor(S.amount)) : 0;
+    const bits = ok ? (matched() ? S.pay.bits : S.amount + bonusFor(S.amount) + eventBonus(S.amount)) : 0;
+    // The event's part of the bonus: the server's number once the checkout matches, else the estimate.
+    const evb = ok ? (matched() && Number.isFinite(Number(S.pay.eventBits)) ? Number(S.pay.eventBits) : eventBonus(S.amount)) : 0;
     const tax = ok && matched() && S.pay.taxCents > 0;
     const total = tax ? S.pay.cents : S.amount;
     q('[data-cbs-pay-total]').textContent = ok ? (tax ? '$' + (total / 100).toFixed(2) : usd(total)) : '—';
@@ -417,7 +425,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
     const un = ok ? unlockNow() : { signup: 0, sell: 0 };
     q('[data-cbs-bits]').textContent = ok ? num(bits + ft + un.signup + un.sell) : '—';
     const extra = ok ? bits - S.amount : 0;
-    const parts = [].concat(extra > 0 ? [num(extra) + ' Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : [],
+    const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], evb > 0 ? [num(evb) + ' Tonight’s Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Sell Back Cardbits Unlocked'] : []);
     if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
     q('[data-cbs-opens]').innerHTML = !ok
@@ -436,7 +444,7 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
         '<form class="cbs-promo-form" data-cbs-promo-form novalidate><label class="cbx-sr" for="cbs-promo">Promo Code</label><input id="cbs-promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(S.promo) + '" placeholder="Enter Code">' +
         '<button type="submit" class="cb-secondary">Apply</button></form>' + (S.promoError ? '<p class="cbs-promo-err" role="alert">' + esc(S.promoError) + '</p>' : '')
       : '<button type="button" class="cbs-promo-head" data-cbx="promo-toggle">' + ICON.tag + '<span>' + (applied ? esc(applied) : 'Promo Code') + '</span>' +
-        (applied ? '<em>+' + num(S.pay.bits - S.amount - bonusFor(S.amount)) + ' Bonus</em>' : S.promo && !matched() ? '<em class="cbs-muted">Checking…</em>' : '<em class="cbs-muted">Add</em>') + ICON.chevron + '</button>' +
+        (applied ? '<em>+' + num(S.pay.bits - S.amount - bonusFor(S.amount) - evb) + ' Bonus</em>' : S.promo && !matched() ? '<em class="cbs-muted">Checking…</em>' : '<em class="cbs-muted">Add</em>') + ICON.chevron + '</button>' +
         (S.promoError ? '<p class="cbs-promo-err" role="alert">' + esc(S.promoError) + '</p>' : '');
     if (promoEl.dataset.html !== promoHtml) { const focusIn = promoEl.contains(document.activeElement); promoEl.innerHTML = promoHtml; promoEl.dataset.html = promoHtml; if (S.promoOpen && focusIn) promoEl.querySelector('input')?.focus(); }
     // amount keypad (only after "Other" or a tap on the amount) + pay methods
@@ -711,14 +719,14 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       const fit = PACKAGES.find(p => p.bits === cover);
       buyState = fit ? { amount: fit.bits, custom: false } : { amount: cover, custom: true };
     } else if (need > 0) {
-      const fit = PACKAGES.find(p => p.bits + p.bonus >= need);
+      const fit = PACKAGES.find(p => p.bits + p.bonus + eventBonus(p.bits) >= need);
       buyState = fit ? { amount: fit.bits, custom: false } : { amount: Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100)), custom: true };
     } else if (PACKAGES.some(p => p.bits === Number(amount))) buyState = { amount: Number(amount), custom: false };
     else if (validCustom(Number(amount))) buyState = { amount: Number(amount), custom: true };
     try { window.CardbitPay?.preload(); } catch {} // fetch Stripe.js while they pick an amount
     const billing = local.get(BILLING_KEY) || {};
     const bal = balance();
-    const tiles = PACKAGES.map(p => { const ft = firstTopupBonus(p.bits), extra = p.bonus + ft; return (
+    const tiles = PACKAGES.map(p => { const ft = firstTopupBonus(p.bits), extra = p.bonus + eventBonus(p.bits) + ft; return (
       '<label class="cbx-pack' + (extra ? ' cbx-pack-bonus' : '') + '">' +
       '<input type="radio" name="amount" value="' + p.bits + '"' + (!buyState.custom && p.bits === buyState.amount ? ' checked data-cbx-focus' : '') + '>' +
       (p.bits === 50000 ? '<span class="cbx-flag">Best Value</span>' : '') +
@@ -733,11 +741,11 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
           (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
           (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
-          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + firstTopupLine(), false)
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + eventLine() + firstTopupLine(), false)
       : '';
     open('Buy Cardbits',
       // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).
-      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + firstTopupLine(), false)) +
+      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + eventLine() + firstTopupLine(), false)) +
       '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
       (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
       '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
@@ -772,9 +780,9 @@ firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
       buyState = { amount: p.bits, custom: false };
     }
-    const ft = firstTopupBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : []);
+    const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : []);
     const unlock = ft ? lockedOf(firstTopup()) : 0;
-    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ft) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') +
+    el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ev + ft) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') +
       (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }

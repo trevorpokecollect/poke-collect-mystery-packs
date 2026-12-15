@@ -29,6 +29,8 @@
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
       case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
+      // Top-Up Bonus (Trevor, Dec 15 2026): +N% Bonus Cardbits on every top-up while it runs.
+      case 'topup_bonus': return '+' + n + '% Bonus Cardbits on Every Top-Up' + (e.capBits ? ' (Up to ' + Number(e.capBits).toLocaleString('en-US') + ')' : '');
       case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
       // Slab Invasion (Trevor, Dec 14 2026): graded slabs inside regular packs for the event.
       case 'slab_invasion': { const names = String(e.packId || '').split(',').map(id => ({ grail: 'Grail', gold: 'Gold', collector: 'Collector', cobalt: 'Mystery', prism: 'Booster', ember: 'Japanese', amethyst: 'Wildcard', bit: 'Bit' }[id.trim()])).filter(Boolean);
@@ -57,7 +59,9 @@
     const sale = null && live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
     // Slab Invasion (Dec 14 2026): while it runs it takes the bar, ahead of the day's 12 Days deal.
     const invasion = null;
-    const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
+    // Top-Up Bonus (Dec 15 2026): a live one takes the bar, ahead of the Advent bar and the day's 12 Days deal.
+    const topup = live.find(e => e.kind === 'topup_bonus');
+    const pick = topup || sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
@@ -72,7 +76,13 @@
     // twinkling lights. Desktop: gift art · title · "Door 7 Is Open" · +10 Entries chip · button. Phones keep the
     // door line and the button only, so it stays one thin row. Gift art is ChatGPT-made (icon rule, Dec 6 2026).
     const gift = '<img class="cbe-gift" src="/site/img/holiday/v2/icon-gift.webp" alt="" width="34" height="34" decoding="async">';
-    if (sale && pick === sale) {
+    if (topup && pick === topup) {
+      const n = topup.multiplier;
+      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">+' + esc(n) + '%<span class="cbe-x"> Top-Up</span> Bonus</strong>' +
+        '<span class="cbe-deal">On Every Top-Up<span class="cbe-x">' + esc(topup.capBits ? ', Up to ' + Number(topup.capBits).toLocaleString('en-US') : ' · No Cap') + '</span></span>' +
+        '<span class="cbe-time">Ends in ' + left(topup.endsAt) + '</span>' +
+        '<button type="button" class="cbe-go" data-cb-buy-cardbits>Buy<span class="cbe-x"> Cardbits</span></button></div>';
+    } else if (sale && pick === sale) {
       const xp = live.find(e => e.kind === 'double_xp' && e.packId === sale.packId);
       const deal = sale.multiplier + '% Off' + (xp ? ' + ' + (xp.multiplier === 2 ? '2×' : xp.multiplier + '×') + ' XP' : '');
       html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t"><span class="cbe-x">' + esc(String(sale.title || '').replace(/ Sale$/i, '')) + ' </span>Sale</strong>' +
@@ -97,7 +107,7 @@
         '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
-    const cls = 'cbe-bar' + (sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
+    const cls = 'cbe-bar' + (topup && pick === topup ? ' cbe-sale cbe-topup' : sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
     // Speed pass (Dec 14 2026): measure the bar only when it changed. This runs after every page change, and reading
     // offsetHeight each time forced a full page layout again and again while the home page loaded.
     let changed = false;

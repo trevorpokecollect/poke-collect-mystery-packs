@@ -3,6 +3,7 @@
 // it needs CARDBIT_DRAFT_SITE=on, a non-live Railway environment and "Authorization: Bearer <DRAFT_TOOLS_TOKEN>" (20+ chars).
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
+import { EventError, createEvent, endEvent } from "../site/engage/events.server";
 import { applyRestock, currentPoolVersion, lockPack, retailOf } from "../site/core/restock.server";
 
 const LIVE_ENV = "4356cf43-d584-4844-981f-dd6276eed503";
@@ -32,7 +33,17 @@ export async function loader({ request }: LoaderFunctionArgs) {
 /** POST {packId, copyIds, note} -> moves those copies into packId's pool (out of their own pool first). */
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !allowed(request)) return notFound();
-  const b = (await request.json()) as { packId?: string; copyIds?: string[]; note?: string; removeTo?: "FOR_SALE" | "DRAFT" };
+  const b = (await request.json()) as { op?: string; packId?: string; copyIds?: string[]; note?: string; removeTo?: "FOR_SALE" | "DRAFT"; [k: string]: unknown };
+  // Draft event previews (Dec 15 2026): {op:"event-create", kind, multiplier, startsAt, endsAt, capBits?, title?} and
+  // {op:"event-end", id}, the same code staff use through Card Broker, so an evening event can be tried on the draft now.
+  if (b.op === "event-create" || b.op === "event-end") {
+    try {
+      return Response.json(b.op === "event-create" ? await createEvent(db, "draft-tools", b) : await endEvent(db, b.id));
+    } catch (e) {
+      if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422 });
+      throw e;
+    }
+  }
   const ids = Array.isArray(b.copyIds) ? b.copyIds.filter((x) => typeof x === "string").slice(0, 300) : [];
   const target = await db.sitePack.findUnique({ where: { id: String(b.packId ?? "") } });
   if (!target || !ids.length) return Response.json({ error: "packId and copyIds needed" }, { status: 422 });
