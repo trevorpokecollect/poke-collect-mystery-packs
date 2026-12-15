@@ -26,7 +26,7 @@
   const cache = new Map();
   function image(url) {
     if (!url) return Promise.resolve(null);
-    if (!cache.has(url)) cache.set(url, new Promise(res => { const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; }));
+    if (!cache.has(url)) cache.set(url, new Promise(res => { const im = new Image(); im.decoding = 'async'; try { im.fetchPriority = 'high'; } catch (e) { /* older browsers */ } im.onload = () => res(im); im.onerror = () => res(null); im.src = url; }));
     return cache.get(url);
   }
   const xrays = new Map();
@@ -1090,7 +1090,7 @@
       if (loading) return loading; live = true;
       const files = pre.map(f => image(asset(f)).then(i => imgs[f] = i));
       loading = Promise.all([image(asset('latch-rig-cut.webp')).then(i => art.latch = i), image(asset('brand-emblem.png')).then(i => art.emblem = i), ...files])
-        .then(() => (document.fonts?.ready || Promise.resolve())).then(() => { ready = true; size(); if (want) { want = false; scene.reset(); T = 0; first = true; start(); } /* size() fast-forwarded a still, so begin again from frame one */ });
+        .then(() => Promise.race([document.fonts?.ready || Promise.resolve(), new Promise(r => setTimeout(r, 400))])).then(() => { ready = true; /* fonts: wait at most 0.4 s (Dec 14 2026) */ size(); if (want) { want = false; scene.reset(); T = 0; first = true; start(); } /* size() fast-forwarded a still, so begin again from frame one */ });
       return loading;
     }
     new ResizeObserver(() => size()).observe(host);

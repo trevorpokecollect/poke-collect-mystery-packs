@@ -385,6 +385,13 @@ function speedHints(indexPath?: string): string {
     const thumb = fastUrl(`pack-${pack}.webp`);
     tags.push(`<link rel="preload" as="image" href="${thumb}" imagesrcset="${thumb} 480w, ${assetUrl(`cardbit-latch-pack-${pack}.webp`)} 842w" imagesizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">`);
   }
+  // Home banner (Dec 14 2026, Trevor's incognito iPhone video: the banner stayed an empty starfield for ~9 s): its first
+  // slide's pictures start downloading from <head>, ahead of the ~400 pictures further down the page.
+  if (indexPath === "/") {
+    for (const f of ["latch-rig-cut.webp", "brand-emblem.png", "latch-pack-gold.webp", "card-gold-charizard-ex-151-199.webp", "latch-pack-booster.webp", "card-booster-venusaur-ex-151-182.webp"]) {
+      if (files[`cardbit-${f}`]) tags.push(`<link rel="preload" as="image" href="${assetUrl(`cardbit-${f}`)}" fetchpriority="high">`);
+    }
+  }
   return tags.join("\n    ");
 }
 
