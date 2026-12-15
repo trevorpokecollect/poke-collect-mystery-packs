@@ -15,6 +15,9 @@
     collector: { name: 'Collector Edition', slug: 'collector', hue: '#3ee0a5', line: 'One English or Japanese Single', detail: 'Latch Stands Heart-Eyed Holding Open a Card Binder on Emerald Foil.' },
     /* SITE: shared-pool pack (Trevor, Dec 14 2026): draws from Bit, Wildcard and Booster pools + its own chases. Named Pixel Pack by Trevor (Dec 14 2026, 10:25 PM CT). */
     pixel: { name: 'Pixel Edition', slug: 'pixel', hue: '#ff4fb4', line: 'One English or Japanese Single', detail: 'Latch Leaps Mid-Air With a Glowing Pixel Card on Hot Pink Pixel Foil.' },
+    /* SITE: shared-pool packs taking over from Collector + Bit (Trevor, Dec 15 2026): Gold + Collector + Japanese pools (Japanese at most 40%), and English cards of the Bit, Wildcard and Booster pools. */
+    crown: { name: 'Crown Edition', slug: 'crown', hue: '#ffc94d', line: 'One Premium English or Japanese Single', detail: 'Latch Holds Up a Glowing Gold Card Under a Crown.' },
+    sapphire: { name: 'Sapphire Edition', slug: 'sapphire', hue: '#4f8dff', line: 'One English Single', detail: 'Latch Holds Up a Glowing Blue Card on Sapphire Foil.' },
     bit: { name: 'Bit Edition', slug: 'bit', hue: '#ffb65c', line: 'One English or Japanese Single', detail: 'Latch Rides a Rolling Gold Coin on Tangerine Pixel Foil.' },
     /* SITE: Holiday Mystery Box (Trevor, Dec 6 2026): one slab, sealed product or single per box. */
     'holiday-box': { name: 'Holiday Mystery Box', slug: 'holiday-box', hue: '#ff5a5f', line: 'One Slab, Sealed Product or Single', detail: 'Latch Lifts the Lid of a Wrapped Gift Box With Both Clamps, Eyes Glinting.' },
@@ -73,6 +76,8 @@
     collector:['pokemon','modern','vintage','english','japanese'],
     bit:['pokemon','modern','vintage','english','japanese'],
     pixel:['pokemon','modern','vintage','english','japanese'],
+    crown:['pokemon','modern','vintage','english','japanese'],
+    sapphire:['pokemon','modern','vintage','english'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
     slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
     'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese']
