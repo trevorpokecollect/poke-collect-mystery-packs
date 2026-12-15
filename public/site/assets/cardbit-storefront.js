@@ -362,8 +362,12 @@
       if (!(card.remaining > 0)) continue;
       const key = window.CardbitCollectorRules.printingKey(card);
       const value = retailAmount(card);
-      if (value == null || printings.has(key)) continue;
-      printings.set(key, {card, key, value: /* SITE */ poolValue(card) ?? value});
+      if (value == null) continue;
+      // SITE (Dec 14 2026): a graded slab shares its printing key with the raw card, so each slab is its own entry and
+      // a printing keeps its most valuable copy (the Grail Latios PSA 8 was hidden behind the raw Latios).
+      const slot = card.kind === 'slab' ? 'slab:' + card.id : key, v = /* SITE */ poolValue(card) ?? value;
+      if (printings.has(slot) && printings.get(slot).value >= v) continue;
+      printings.set(slot, {card, key, value: v});
     }
     // SITE (Trevor, Dec 14 2026 6:02 PM CT: "More slabs need to be shown in the top 3 chases"): during a Slab Invasion the
     // pack's biggest chase stays first, the next spots go to its biggest slabs, then the biggest cards.
