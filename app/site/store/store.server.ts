@@ -233,7 +233,8 @@ async function loadShopCatalog(db: PrismaClient) {
       conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),
       // Shared-pool pack: which packs' pools it draws from right now (no EV or values here; display only).
-      blend: blend ? { sources: blend.lending, paused: blend.paused } : null,
+      // A retired pool (Bit and Collector after Dec 18 2026) lends but is no longer sold, so the page doesn't name it.
+      blend: blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
       remainingCards: n,

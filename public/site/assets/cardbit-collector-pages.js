@@ -357,7 +357,7 @@
         ? '<p class="cg-note cg-cond-note">Every card in this pack is '+esc(conds[0] || 'Near Mint')+'.</p>'
         : '<p class="cg-note cg-cond-note"><strong>Card condition: '+esc(condText)+'.</strong> Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition. See the Condition Guide above.</p>';
       /* SITE: shared-pool pack (Trevor, Dec 14 2026): say which packs' cards it draws from, right now. */
-      const blendNames = {bit:'Bit',amethyst:'Wildcard',prism:'Booster'};
+      const blendNames = {bit:'Bit',amethyst:'Wildcard',prism:'Booster',gold:'Gold',collector:'Collector',ember:'Japanese',cobalt:'Mystery'};
       const blendList = sitePack?.blend ? (sitePack.blend.sources || []).map(id => blendNames[id] || id) : [];
       const blendNote = !sitePack?.blend ? '' : sitePack.blend.paused || !blendList.length
         ? '<p class="cg-note cg-cond-note cg-blend-note"><strong>Restocking right now.</strong> This pack opens again after the next restock.</p>'
