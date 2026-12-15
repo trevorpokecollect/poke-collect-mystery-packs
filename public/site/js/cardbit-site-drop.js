@@ -296,6 +296,7 @@
   const spotText = el => { let t = (el.getAttribute('href') || '') + ' ' + (el.getAttribute('data-cb-route') || ''); try { t = decodeURIComponent(t); } catch (e) { /* keep raw */ } return t.toLowerCase().replace(/-/g, ' '); };
   function spot() {
     const list = data ? (Array.isArray(data.spotlights) ? data.spotlights : (data.spotlight ? [data.spotlight] : [])) : [];
+    hunt(list.filter(sp => sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0));
     const live = list.filter(sp => sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0 && sp.card && sp.card.number && String(sp.card.number).includes('/'));
     if (!live.length) { document.querySelectorAll('.cbsp-pill').forEach(p => p.remove()); document.querySelectorAll('.cbsp-on').forEach(a => a.classList.remove('cbsp-on')); return; }
     const match = live.map(sp => ({
@@ -316,6 +317,41 @@
       const c = pill.querySelector('[data-cbsp-clock]');
       if (c && c.textContent !== txt) c.textContent = txt;
     });
+  }
+
+  // ---------- Box Hunt (Trevor, Dec 15 2026: "pull entire booster boxes as a big legendary or mythic hit") ----------
+  // Spotlights whose item is a whole sealed box, grouped by pack: a glowing "Box Hunt" line with how many boxes are still
+  // inside and the time left, on the pack's banner and desktop tile (art tag) and on its pack page (above the odds).
+  const isBox = sp => sp && sp.card && sp.card.kind === 'sealed' && /\bbox\b/i.test(sp.card.sealedType || sp.card.name || '');
+  function hunt(list) {
+    const by = new Map();
+    for (const sp of list) if (isBox(sp)) { const k = safeSlug(sp.packSlug); if (k) (by.get(k) || by.set(k, []).get(k)).push(sp); }
+    document.querySelectorAll('[data-cbsp-hunt]').forEach(el => { if (!by.has(el.getAttribute('data-cbsp-hunt'))) el.remove(); });
+    for (const [slug, sps] of by) {
+      const ends = Math.max(...sps.map(sp => Date.parse(sp.endsAt))), txt = clock(ends - now()), n = sps.length;
+      const what = n + ' Booster Box' + (n === 1 ? '' : 'es') + ' Inside';
+      const label = 'Box Hunt: ' + what + ', ends in ' + txt;
+      const put = (host, cls, where, html) => {
+        if (!host) return;
+        let el = host.querySelector(':scope > .' + cls + '[data-cbsp-hunt="' + slug + '"]');
+        if (!el) { el = document.createElement(cls === 'cbsp-hunt-tag' ? 'span' : 'p'); el.className = cls; el.setAttribute('data-cbsp-hunt', slug); el.setAttribute('role', 'note'); host[where](el); }
+        if (el.dataset.n !== String(n)) { el.dataset.n = String(n); el.innerHTML = html; }
+        el.setAttribute('aria-label', label);
+        const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
+      };
+      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>Box Hunt</b><span class="cbsp-hunt-n">' + esc(what) + '</span><span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      // Featured banner (Home + Packs) and the pack page header copy.
+      document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
+      if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
+        const box = document.querySelector('.cb-tier-odds');
+        if (box) put(box, 'cbsp-hunt', 'prepend', line + '<span class="cbsp-hunt-sub">A whole factory sealed booster box can take one of the five spots until the timer ends.</span>');
+      }
+      // Pack tiles (desktop rows): a tag on the art.
+      document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]').forEach(a => {
+        const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
+        if (href === '/packs/' + slug) put(a, 'cbsp-hunt-tag', 'append', '<b>Box Hunt</b><span data-cbsp-hunt-clock></span>');
+      });
+    }
   }
 
   let lastLoad = 0;

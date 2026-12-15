@@ -273,3 +273,20 @@
 @media (max-width: 600px) { .cbsp-pill { font-size: 10px; padding: 2px 6px; } .cbsp-pill b { font-size: 9px; } }
 /* Trevor, Dec 13 2026 6:17 PM CT: "leave off the timer in the big chase section". */
 .cbcr-card .cbsp-pill { display: none !important; }
+
+/* Box Hunt (Dec 15 2026): whole sealed booster boxes in a Mystery Box for a set time. */
+.cbsp-hunt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255,43,214,.16), rgba(255,43,214,.04)); border: 1px solid rgba(255,43,214,.7); color: #fff;
+  font: 800 12.5px/1.2 Outfit, system-ui, sans-serif; letter-spacing: .02em; box-shadow: 0 0 16px rgba(255,43,214,.35); animation: cbsp-breathe 2.4s ease-in-out infinite; }
+.cbsp-hunt b { color: #ff7ae6; text-transform: uppercase; letter-spacing: .06em; }
+.cbsp-hunt-dot { width: 7px; height: 7px; border-radius: 50%; background: #ff2bd6; box-shadow: 0 0 8px #ff2bd6; }
+.cbsp-hunt-clock { margin-left: auto; font-variant-numeric: tabular-nums; color: #fff; }
+.cbsp-hunt-sub { flex-basis: 100%; font: 400 12px/1.35 'Atkinson Hyperlegible Next', system-ui, sans-serif; color: #c9d6dc; letter-spacing: 0; }
+.cb-tier-odds > .cbsp-hunt { margin-bottom: 12px; }
+.cbsp-hunt-tag { position: absolute; z-index: 3; left: 50%; bottom: 8px; transform: translateX(-50%); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; background: #1a0716; border: 1px solid #ff2bd6; color: #fff; pointer-events: none;
+  font: 800 11px/1.1 Outfit, system-ui, sans-serif; box-shadow: 0 0 14px rgba(255,43,214,.55); }
+.cbsp-hunt-tag b { color: #ff7ae6; text-transform: uppercase; font-size: 10px; }
+.cbsp-hunt-tag span { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .cbsp-hunt { font-size: 11px; padding: 5px 8px; margin-bottom: 6px; } .cbsp-hunt-sub { font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .cbsp-hunt { animation: none; } }
