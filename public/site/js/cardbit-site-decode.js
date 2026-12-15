@@ -69,7 +69,11 @@
   // Graded slabs (Slab Pack, Dec 8 2026): a slab holder is narrower than a card (about 0.6 wide per 1 tall).
   const SLAB_AR = .6;
   const isSlab = c => c && c.kind === 'slab';
-  const slabAlpha = c => (isSlab(c) && window.CardbitAlphaVideo?.ok() && safeUrl(c.spin?.alpha)) || '';
+  // Phone-light slab reveal (Trevor, Dec 14 2026: "you can tell when you get a slab in a pack because it stutters before
+  // the reveal"): on phones the 3D turntable video (download + video decoder + WebGL canvas) is skipped. The slab's own
+  // render stills (front + back) spin in CSS 3D instead, which the phone draws on the GPU with nothing to load or decode.
+  const SLAB_LITE = (() => { try { return matchMedia('(max-width: 760px)').matches || /iP(hone|od)/.test(navigator.userAgent); } catch { return false; } })();
+  const slabAlpha = c => (!SLAB_LITE && isSlab(c) && window.CardbitAlphaVideo?.ok() && safeUrl(c.spin?.alpha)) || '';
   const slabLabel = c => [c.name, [c.grader, c.grade].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 
   /* ---------- Sound: one shared graph, made live (no audio files) ---------- */
@@ -355,8 +359,8 @@
     document.body.append(warmBox);
     if (!S.reduced) for (const c of cards) {
       if (!isSlab(c)) continue;
-      const still = safeUrl(c.spin?.poster);
-      if (still) { const im = new Image(); im.decoding = 'async'; im.src = still; if (im.decode) im.decode().catch(() => {}); }
+      const stills = SLAB_LITE ? [safeUrl(c.image), safeUrl(c.backImageUrl)] : [safeUrl(c.spin?.poster)];
+      for (const still of stills) if (still) { const im = new Image(); im.decoding = 'async'; im.src = still; if (im.decode) im.decode().catch(() => {}); }
       const u = slabAlpha(c), e = u && slabFile(u);
       if (!e || slabWarm.has(u)) continue;
       slabWarm.set(u, null);
@@ -789,6 +793,11 @@
     // (1.5 turns, slowing down) and then keep turning slowly like a turntable. Reduce Motion shows the front, still.
     // Looks only: the slab, its tier and its value are the stored result passed in.
     function slabFace(c) {
+      if (SLAB_LITE) { // phones: the render stills spin in CSS 3D (no video); photos only when there is no render
+        const f = safeUrl(c.image) || safeUrl(c.photos?.[0]), b = safeUrl(c.backImageUrl) || safeUrl(c.photos?.[1]) || f;
+        const sd = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '" decoding="sync">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
+        return '<div class="cbd-face cbd-slab is-lite"><div class="cbd-slab3d">' + sd('cbd-slab-front', f, slabLabel(c)) + sd('cbd-slab-back', b, '') + '</div></div>';
+      }
       const front = safeUrl(c.photos?.[0]) || c.image, back = safeUrl(c.photos?.[1]) || front;
       // Free-floating (Dec 8 2026): the transparent WebM where the browser plays VP9 alpha (not Safari), else the MP4.
       // Dec 8 2026 later: the stacked-alpha MP4 drawn through WebGL (cardbit-site-alphavid.js) is transparent in every
