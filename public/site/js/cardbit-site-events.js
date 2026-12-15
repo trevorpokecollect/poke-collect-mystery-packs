@@ -98,9 +98,12 @@
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
     const cls = 'cbe-bar' + (sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
-    if (bar.className !== cls) bar.className = cls;
-    if (bar.innerHTML !== html) bar.innerHTML = html;
-    reserve(bar.offsetHeight);
+    // Speed pass (Dec 14 2026): measure the bar only when it changed. This runs after every page change, and reading
+    // offsetHeight each time forced a full page layout again and again while the home page loaded.
+    let changed = false;
+    if (bar.className !== cls) { bar.className = cls; changed = true; }
+    if (bar.innerHTML !== html) { bar.innerHTML = html; changed = true; }
+    if (changed || !bar.dataset.cbeMeasured) { bar.dataset.cbeMeasured = '1'; reserve(bar.offsetHeight); }
   }
   // Speed + layout pass (Dec 8 2026): this script runs after the page first draws, so the bar pushed every page down
   // ~44px a moment after it appeared (the 10-minute cache only helped right after the last visit). The page's early
@@ -264,6 +267,7 @@
     setInterval(load, 5 * 60 * 1000);
     setInterval(draw, 30 * 1000);
     new MutationObserver(() => draw()).observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', () => { const b = document.querySelector('.cbe-bar'); if (b) delete b.dataset.cbeMeasured; draw(); }, { passive: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();

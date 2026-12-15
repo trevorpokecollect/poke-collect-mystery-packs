@@ -392,7 +392,11 @@
     line.classList.toggle('is-ready', !!(sv.unlocked && (sv.ready || sv.protecting)));
     if (line.textContent !== text) line.textContent = text;
   }
-  const tick = () => { addAccountLink(); addFooterLink(); queueDock(); fillMember(); fillProfile(); fillSaver(); };
+  // Speed pass (Dec 14 2026): re-dock only when the footer itself is new, not after every page change (each dock reads
+  // the footer's position, which forced a full layout many times while the home page loaded). Scroll/resize still dock.
+  let dockFoot = null;
+  const footChanged = () => { const f = document.querySelector('footer.cb-footer, footer'); if (f === dockFoot) return false; dockFoot = f; return true; };
+  const tick = () => { addAccountLink(); addFooterLink(); if (footChanged()) queueDock(); fillMember(); fillProfile(); fillSaver(); };
   new MutationObserver(tick).observe(document.documentElement, { childList: true, subtree: true });
   tick();
 })();

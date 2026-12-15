@@ -45,18 +45,27 @@
     img.after(holo);
     /* SITE */ fitHolo(img, holo);
   }
-  /* SITE */ function fitHolo(img, holo) {
-    const sync = () => {
-      const host = img.parentElement;
-      if (!host || !holo.isConnected || !img.offsetWidth) return;
-      const t = getComputedStyle(img).transform;
-      const turned = t && t !== 'none';
-      if (!turned && img.offsetWidth >= host.clientWidth - 2 && img.offsetHeight >= host.clientHeight - 2) return;
-      Object.assign(holo.style, {inset:'auto', left:img.offsetLeft+'px', top:img.offsetTop+'px', width:img.offsetWidth+'px', height:img.offsetHeight+'px', transform:turned ? t : ''});
-    };
-    sync();
-    if (!img.complete) img.addEventListener('load', sync, {once:true});
-    if (window.ResizeObserver) new ResizeObserver(sync).observe(img);
+  /* SITE */ /* Speed pass (Dec 14 2026): holos are fitted from one shared ResizeObserver, which reports right after the
+     browser's own layout. Measuring each wrapper as it was found forced a full page layout per wrapper while the home
+     page loaded. All reads happen first, then all writes. */
+  const holoOf = new WeakMap();
+  const fitAll = entries => {
+    const jobs = [];
+    for (const e of entries) {
+      const img = e.target, holo = holoOf.get(img), host = img.parentElement;
+      if (!holo || !host || !holo.isConnected || !img.offsetWidth) continue;
+      const t = getComputedStyle(img).transform, turned = t && t !== 'none';
+      if (!turned && img.offsetWidth >= host.clientWidth - 2 && img.offsetHeight >= host.clientHeight - 2) continue;
+      jobs.push([holo, {inset:'auto', left:img.offsetLeft+'px', top:img.offsetTop+'px', width:img.offsetWidth+'px', height:img.offsetHeight+'px', transform:turned ? t : ''}]);
+    }
+    for (const [holo, style] of jobs) Object.assign(holo.style, style);
+  };
+  const holoRO = window.ResizeObserver ? new ResizeObserver(fitAll) : null;
+  function fitHolo(img, holo) {
+    holoOf.set(img, holo);
+    if (holoRO) holoRO.observe(img);
+    else fitAll([{target: img}]);
+    /* A picture that loads later changes size, which the observer reports. */
   }
   function bindTilt(scope) {
     scope.querySelectorAll('.cb-shelf-wrapper > img, .cb-pack-portrait, .cc-pack-art > img').forEach(holoFor);

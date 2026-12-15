@@ -712,11 +712,17 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
 
   // Phones: the toggle sits bottom-left, just above the Daily Giveaway button (measured, so they never overlap).
   let placing = 0;
+  let placeKey = '';
   function place() {
     placing = 0;
     const root = document.querySelector('.cb-chat');
     if (!root) return;
     const g = document.querySelector('.cbg-shortcut');
+    // Speed pass (Dec 14 2026): skip the measure when nothing about the shortcut changed (this runs after every page
+    // change, and each measure forced a full layout while the home page loaded).
+    const key = (g ? (g.hidden ? 'h' : 's') + g.className : '-') + '|' + innerWidth + 'x' + innerHeight;
+    if (key === placeKey) return;
+    placeKey = key;
     const gr = g && !g.hidden && getComputedStyle(g).display !== 'none' ? g.getBoundingClientRect() : null;
     root.style.setProperty('--ch-bottom', Math.round(gr && gr.height ? innerHeight - gr.top + 10 : 16) + 'px');
   }
