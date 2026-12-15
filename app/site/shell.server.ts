@@ -522,8 +522,9 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     // Promotions strip between Live Pulls and Shop Packs (Dec 4 2026): Gift Cards, 2,000 Bonus, Holiday Event.
     "data-promos": homePromosAttr(),
     "data-shelf-title": "Shop Packs",
-    // Limited-time packs first (Trevor, Dec 4 2026): Chase, Collector and Bit lead the shelf; the rest keep their order.
-    "data-order": "grail,chase,collector,bit,mystery,booster,gold,japanese,wildcard",
+    // Shelf order. Pixel Pack leads (Trevor, Dec 15 2026: top of the page on phones); on desktop the Booster Mystery Box
+    // sits in the rows (5th, ending row one of two rows of 5). Limited packs (Chase, Collector, Bit) come next (Dec 4).
+    "data-order": "pixel,grail,chase,collector,bit,booster-box,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.
