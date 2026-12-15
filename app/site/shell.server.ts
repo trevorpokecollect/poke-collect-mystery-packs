@@ -361,11 +361,13 @@ function assetMap(): string {
 /** Vault Portfolio (React, ~107 KB gzipped) and its chart library (TradingView Lightweight Charts) are only used on
  *  My Vault, inside <cardbit-vault-portfolio>. Speed pass (Dec 4 2026): they load right after the page has rendered
  *  instead of holding up every first render; the custom element upgrades itself when the file arrives. Chart first,
- *  in order (async=false), because the portfolio reads window.LightweightCharts when it draws. */
+ *  in order (async=false), because the portfolio reads window.LightweightCharts when it draws.
+ *  Dec 14 2026 (slow first visits): ~100 KB that every page downloaded right after it drew. Now it loads at once only
+ *  when a <cardbit-vault-portfolio> is on the page (My Vault), otherwise 2.5 s after the page has fully loaded. */
 function portfolioLateTag(): string {
   const chart = JSON.stringify(assetUrl("cardbit-market-chart.js"));
   const portfolio = JSON.stringify(assetUrl("cardbit-portfolio.js"));
-  return `<script>(function(){function go(){[[${chart}],[${portfolio},"/api/portfolio"]].forEach(function(f){var s=document.createElement("script");s.src=f[0];s.async=false;if(f[1])s.setAttribute("data-portfolio-endpoint",f[1]);document.head.appendChild(s)})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(go,0)},{once:true});else setTimeout(go,0)})();</script>`;
+  return `<script>(function(){function go(){[[${chart}],[${portfolio},"/api/portfolio"]].forEach(function(f){var s=document.createElement("script");s.src=f[0];s.async=false;if(f[1])s.setAttribute("data-portfolio-endpoint",f[1]);document.head.appendChild(s)})}var done=0;function once(){if(done)return;done=1;go()}function need(){return document.querySelector("cardbit-vault-portfolio")}function start(){if(need())return once();new MutationObserver(function(_,o){if(need()){o.disconnect();once()}}).observe(document.documentElement,{childList:true,subtree:true});addEventListener("load",function(){setTimeout(once,2500)},{once:true})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()})();</script>`;
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
