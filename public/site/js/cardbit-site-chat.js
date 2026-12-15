@@ -17,7 +17,7 @@
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
  * the tab is visible. The server enforces every rule (18+, breaks, links, rate limits, mutes, Pass room).
  */
-// True while the chat covers the page (phones and tablets): the home banner and snow skip drawing (Dec 14 2026).
+// True while the chat covers the page (phones and tablets); CardbitPageCovered (shell) asks it (Dec 14 2026).
 window.CardbitChatCovers = () => document.documentElement.classList.contains('cb-chat-open') && matchMedia('(max-width: 1179px)').matches;
 (() => {
   'use strict';

@@ -254,8 +254,11 @@ export const fastNavOn = (env: NodeJS.ProcessEnv = process.env) => String(env.SI
 const FAST_NAV = `<script>addEventListener("pageshow",function(e){if(!e.persisted)return;var m=false;try{m=!!localStorage.getItem("cbMember")}catch(x){}if(m!==document.documentElement.classList.contains("cb-member"))location.reload()})</script>` +
   `<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/checkout/*","/sign-in*","/sign-out*","/auth/*","/staff/*","/internal/*","/app/*"]}},{"not":{"selector_matches":"[download],[target=_blank],[rel~=nofollow]"}}]},"eagerness":"moderate"}]}</script>`;
 const FAST_NAV_OFF = `<script>document.documentElement.dataset.fastNav="off"</script>`;
+// A window over the page (Dec 14 2026 lag): any open dialog (sign-in, free pack spin, Buy...) or the chat covering the page on
+// phones/tablets. The home banner and snow skip drawing while this is true; CSS pauses the page's animations (polish/chat css).
+const PAGE_COVERED = `<script>window.CardbitPageCovered=function(){return!!document.querySelector("dialog[open]")||!!(window.CardbitChatCovers&&window.CardbitChatCovers())}</script>`;
 export const appNavTags = () =>
-  APP_EARLY + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
+  APP_EARLY + PAGE_COVERED + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
