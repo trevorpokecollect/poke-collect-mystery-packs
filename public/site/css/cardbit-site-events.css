@@ -130,7 +130,6 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 .cbe-sale .cbe-t { color:#fff; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 .cbe-sale .cbe-deal { color:#35e1ff; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 .cbe-sale .cbe-time { margin-left:0; color:#b9cdd3; font-weight:700; }
-.cbe-sale .cbe-only { color:#d7e6ea; font:700 12px/1.2 'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif; padding:3px 9px; border:1px solid rgba(53,225,255,.35); border-radius:999px; }
 .cbe-bar.cbe-sale a.cbe-go, #cardbit-store .cbe-sale a.cbe-go { color:#03161b; background:#35e1ff; border-radius:999px; padding:6px 14px; }
 .cbe-sale .cbe-go:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 @media (max-width:640px) {
@@ -139,7 +138,6 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
   .cbe-sale .cbe-x { display:none; }
   .cbe-sale a.cbe-go { padding:5px 11px; }
 }
-@media (max-width:640px) { .cbe-sale .cbe-only { display:none; } }
 @media (max-width:360px) { .cbe-sale .cbe-time { display:none; } }
 /* Pack Sale tags on the box banner, pack tiles and the pack page (Dec 13 2026; drawn by cardbit-storefront.js). */
 #cardbit-store .cb-sale-tags { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 4px; padding:0; }
