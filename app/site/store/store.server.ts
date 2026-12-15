@@ -102,7 +102,7 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     // Slabs and sealed show staff's own front photo first (the catalog picture is the bare card / product art).
     // A rendered slab shows its render's front still instead (Trevor, Dec 8 2026), everywhere.
     // Booster boxes (Box Hunt, Dec 15 2026): the TCGplayer box shot cut out of its white square.
-    image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? boxPicture(cardImage(c), c.kind, c.sealedType),
+    image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? boxPicture(cardImage(c), c.kind, c.sealedType, c.name),
     rarity: c.rarity ?? null,
     // Chase appeal 0-2 (Dec 14 2026): which Legendary+ cards headline a pack's top 3 (see core/chase-appeal.ts).
     appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind }),

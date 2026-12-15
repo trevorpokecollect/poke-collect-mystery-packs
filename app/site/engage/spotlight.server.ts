@@ -401,7 +401,7 @@ async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightV
     state: s.status === "LIVE" ? "live" : "found",
     packSlug: s.packId,
     label: e.label,
-    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType) } : {}) },
+    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}) },
     endsAt: s.endsAt,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
   };
