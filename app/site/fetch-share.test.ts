@@ -53,4 +53,26 @@ describe("shared account GETs", () => {
     await Promise.all([a, b, c, d]);
     expect(p.calls.map((x) => x.url)).toEqual(["/api/store/state", "/api/store/action", "/api/store/state", "/api/chat?room=main", "/api/chat?room=main"]);
   });
+
+  it("an early state read from <head> is handed to the first identical GET, once", async () => {
+    const p = page();
+    (p.fetch as unknown as { early: (u: string) => void }).early("/api/store/state?packed=1");
+    p.flush();
+    await new Promise((r) => setTimeout(r, 0));
+    const a = p.fetch("/api/store/state?packed=1", { credentials: "same-origin", cache: "no-store" });
+    expect(await (await a).json()).toEqual({ n: 1 });
+    const b = p.fetch("/api/store/state?packed=1");
+    p.flush();
+    expect(await (await b).json()).toEqual({ n: 2 });
+    expect(p.calls).toHaveLength(2);
+  });
+
+  it("a POST drops an unused early read", async () => {
+    const p = page();
+    (p.fetch as unknown as { early: (u: string) => void }).early("/api/store/state?packed=1");
+    void p.fetch("/api/store/action?packed=1", { method: "POST", body: "{}" });
+    const a = p.fetch("/api/store/state?packed=1");
+    p.flush();
+    expect(await (await a).json()).toEqual({ n: 3 });
+  });
 });

@@ -243,7 +243,10 @@ const APP_EARLY = `<script>(function(){var d=document.documentElement,p=matchMed
 // giveaway prompt and Free Pack checks twice), so signed-in pages waited on the slowest endpoints two or three times.
 // Identical GETs to these endpoints that start while one is still loading now share that one response (each caller
 // gets its own copy). Any POST/PUT/DELETE clears the shared list, so a read after an action is always fresh.
-const FETCH_SHARE = `<script>(function(){var f=window.fetch;if(!f||f.__cbShared)return;var live={},re=/^\\/api\\/(store\\/state|rewards|giveaway|welcome|missions|notices|play|social|events)(\\?|$)/;function g(i,o){try{var m=(o&&o.method)||(i&&i.method)||"GET",u=typeof i==="string"?i:i&&i.url;if(String(m).toUpperCase()!=="GET"){live={};return f.apply(this,arguments)}if(!u||(o&&o.signal)||(i&&i.signal&&typeof i!=="string"))return f.apply(this,arguments);var a=new URL(u,location.href);if(a.origin!==location.origin||!re.test(a.pathname+a.search))return f.apply(this,arguments);var k=a.pathname+a.search,p=live[k];if(!p){p=live[k]=f.apply(this,arguments);var d=function(){if(live[k]===p)delete live[k]};p.then(d,d)}return p.then(function(r){return r.clone()})}catch(e){return f.apply(this,arguments)}}g.__cbShared=1;window.fetch=g})()</script>`;
+// fetch.early(url) (Dec 14 2026, slow first load on phones): the storefront page asks for its store state from <head>, while
+// its ~60 scripts are still downloading; store.js's first identical GET takes that response (once, within 15 s) instead of
+// starting a new request after every script has run. SITE_EARLY_STATE=off removes the head kick.
+const FETCH_SHARE = `<script>(function(){var f=window.fetch;if(!f||f.__cbShared)return;var live={},early={},re=/^\\/api\\/(store\\/state|rewards|giveaway|welcome|missions|notices|play|social|events)(\\?|$)/;function g(i,o){try{var m=(o&&o.method)||(i&&i.method)||"GET",u=typeof i==="string"?i:i&&i.url;if(String(m).toUpperCase()!=="GET"){live={};early={};return f.apply(this,arguments)}if(!u||(o&&o.signal)||(i&&i.signal&&typeof i!=="string"))return f.apply(this,arguments);var a=new URL(u,location.href);if(a.origin!==location.origin||!re.test(a.pathname+a.search))return f.apply(this,arguments);var k=a.pathname+a.search,p=live[k];if(!p&&early[k]){p=early[k];delete early[k];return p.then(function(r){return r.clone()})}if(!p){p=live[k]=f.apply(this,arguments);var d=function(){if(live[k]===p)delete live[k]};p.then(d,d)}return p.then(function(r){return r.clone()})}catch(e){return f.apply(this,arguments)}}g.__cbShared=1;g.early=function(u){try{var a=new URL(u,location.href),k=a.pathname+a.search;if(early[k]||live[k])return;var p=early[k]=f.call(window,u,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});p.catch(function(){if(early[k]===p)delete early[k]});var t=window.setTimeout;if(t)t(function(){if(early[k]===p)delete early[k]},15000)}catch(e){}};window.fetch=g})()</script>`;
 // Fast page switching (Trevor, Dec 13 2026). SITE_FAST_NAV=off turns all of it off without a code change: the in-app
 // links (cardbit-site-appnav.js), the saved store state (cardbit-site-store.js) and the link prefetching below.
 export const fastNavOn = (env: NodeJS.ProcessEnv = process.env) => String(env.SITE_FAST_NAV ?? "").trim().toLowerCase() !== "off";
@@ -566,7 +569,7 @@ export function storefrontShell({ title = "cardbit · Packs and Singles", data =
     ${protectionScript()}
     ${scripts}
     ${pulseTag()}
-    ${appNavTags()}
+    ${appNavTags()}${process.env.SITE_EARLY_STATE === "off" ? "" : `\n    <script>window.fetch&&window.fetch.early&&window.fetch.early("/api/store/state?packed=1")</script>`}
   </head>
   <body>
     <div ${rootAttrs}>
