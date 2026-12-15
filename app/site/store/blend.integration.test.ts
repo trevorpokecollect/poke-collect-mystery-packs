@@ -78,7 +78,7 @@ describe.skipIf(!url)("shared-pool pack", () => {
     const state = await storeState(db, c);
     const mega = state.packs.find((p) => p.id === "bt-mega")!;
     expect(mega.remaining).toBe(45 + 45 + 205 + 1);
-    expect(mega.blend).toEqual({ sources: ["bt-bit", "bt-wild", "bt-boost"], paused: false });
+    expect(mega.blend).toEqual({ sources: ["bt-bit", "bt-wild", "bt-boost"], paused: false, lending: 3, englishOnly: false, maxJapanesePct: null });
     expect(mega.cards.reduce((s, x) => s + x.chanceInPack, 0)).toBeCloseTo(1, 6);
     // Sources still show only their own pools.
     expect(state.packs.find((p) => p.id === "bt-bit")!.remaining).toBe(45);

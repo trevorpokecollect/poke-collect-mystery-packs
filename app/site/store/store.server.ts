@@ -25,7 +25,7 @@ import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinc
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
-import { blendLockIds, blendState, isBlend } from "./blend";
+import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -234,7 +234,7 @@ async function loadShopCatalog(db: PrismaClient) {
       cardIds: pool.map((c) => c.id),
       // Shared-pool pack: which packs' pools it draws from right now (no EV or values here; display only).
       // A retired pool (Bit and Collector after Dec 18 2026) lends but is no longer sold, so the page doesn't name it.
-      blend: blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused } : null,
+      blend: blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
       remainingCards: n,
