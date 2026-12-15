@@ -365,7 +365,12 @@
       if (value == null || printings.has(key)) continue;
       printings.set(key, {card, key, value: /* SITE */ poolValue(card) ?? value});
     }
-    return [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key)).slice(0,limit);
+    // SITE (Trevor, Dec 14 2026 6:02 PM CT: "More slabs need to be shown in the top 3 chases"): during a Slab Invasion the
+    // pack's biggest chase stays first, the next spots go to its biggest slabs, then the biggest cards.
+    const all = [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key));
+    if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
+    const rest = all.slice(1);
+    return [all[0], ...rest.filter(x => x.card.kind === 'slab'), ...rest.filter(x => x.card.kind !== 'slab')].filter(Boolean).slice(0,limit);
   }
 
   function shortName(card) {
