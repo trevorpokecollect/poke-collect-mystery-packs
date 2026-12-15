@@ -770,6 +770,8 @@
       };
       readLive();
       const livePoll=setInterval(readLive,30000);
+      /* A tab opened in the background skips its first read (document.hidden); read as soon as it is shown. */
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!live)readLive();},{signal});
       signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});
     }
     toggle.addEventListener('click',()=>{paused=!paused;syncControl();},{signal});
