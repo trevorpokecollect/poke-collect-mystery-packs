@@ -5,7 +5,8 @@
  * Selling goes through window.CardbitSellBack (server buyback rules, exact offer, confirmation,
  * reconfirm on a changed offer, one request reference per confirmation).
  * The theme's collector pages call results() from vaultCards() on the site only.
- *   - Track Your Vault in Collectr: a CSV download for Collectr and other trackers (Dec 12 2026).
+ *   - Track Your Vault in Collectr: a CSV download for Collectr and other trackers (Dec 12 2026). Since Dec 15 2026 the
+ *     collector picks My Vault or one of their shipments (waiting to ship, on the way or delivered).
  */
 (() => {
   'use strict';
@@ -161,7 +162,7 @@
     const pageAllPicked = sellablePage.length > 0 && sellablePage.every(c => selected.has(String(c.id)));
     // Export to Collectr (Dec 12 2026): Trevor missed the old closed bar, then asked for it at the bottom. A visible row
     // under the cards (above Vault Portfolio) with an Export to Collectr button that opens the panel in place.
-    const exportRow = openingId ? '' : '<div class="sv-export-row"><span><strong>Track Your Vault in Collectr</strong><small>Get Your Cards as a File Collectr Can Import</small></span>' +
+    const exportRow = openingId ? '' : '<div class="sv-export-row"><span><strong>Track Your Cards in Collectr</strong><small>Export Your Vault or a Shipment as a File Collectr Can Import</small></span>' +
       '<button type="button" class="' + (exportOpen ? 'cb-secondary' : 'cb-primary') + ' sv-btn sv-export-open" data-sv="export-toggle" aria-expanded="' + exportOpen + '" aria-controls="sv-export">' +
       (exportOpen ? 'Hide' : 'Export to Collectr') + '</button></div>' + (exportOpen ? exportPanel() : '');
     // Binders & Trading (Trevor, Dec 13 2026: "in the vault there's really no easy way to set up binders or know how to
@@ -213,51 +214,86 @@
   // option because most collectors are on phones, where forwarding an email beats attaching a downloaded file;
   // Download (GET /api/vault-export) stays as the backup. Other trackers that take TCGplayer or Collectr CSVs read the
   // same file. Counts come from /api/vault-export?summary=1 when the panel opens.
+  // Which cards (Trevor, Dec 15 2026: "options for just vault or shipped cards per shipment"): 'vault' or a shipment id.
+  // Counts are asked once per choice; the Vault answer also lists the shipments (GET ?summary=1).
   let exportInfo = null, exportAsked = false, exportOpen = false, exportNote = '', exportBusy = false;
+  let exportSrc = 'vault', exportPicked = false;
+  const exportBySrc = new Map();
+  const srcQuery = () => exportSrc === 'vault' ? '' : 'shipment=' + encodeURIComponent(exportSrc);
+  const exportShips = () => (exportInfo && Array.isArray(exportInfo.shipments) ? exportInfo.shipments : []);
   function exportCount() {
-    const d = exportInfo;
+    const d = exportSrc === 'vault' ? exportInfo : exportBySrc.get(exportSrc);
     if (!d) return 'Counting Your Cards…';
     if (d.error) return 'Your Card Count Could Not Be Loaded. The File Still Works.';
     const left = [];
     if (d.skipped?.slabs) left.push(d.skipped.slabs + (d.skipped.slabs === 1 ? ' Slab' : ' Slabs'));
     if (d.skipped?.noId) left.push(d.skipped.noId + (d.skipped.noId === 1 ? ' Card' : ' Cards') + ' Without a TCGplayer Match');
+    if (!d.included && exportSrc === 'vault') return 'No Cards in Your Vault to Export' + (exportShips().length ? '. Pick a Shipment Above.' : '.');
     return fmt(d.included) + (d.included === 1 ? ' Card' : ' Cards') + ' Ready to Export' + (left.length ? ' · Not Included: ' + left.join(', ') : '') + '.';
   }
+  const paintExport = () => document.querySelectorAll('[data-sv-export-count]').forEach(el => { el.textContent = exportCount(); });
   function loadExportCount() {
     if (exportAsked) return;
     exportAsked = true;
     fetch('/api/vault-export?summary=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(r => (r.ok ? r.json() : { error: true })).catch(() => ({ error: true }))
-      .then(j => { exportInfo = j; document.querySelectorAll('[data-sv-export-count]').forEach(el => { el.textContent = exportCount(); }); });
+      .then(j => {
+        exportInfo = j;
+        // Nothing left in the Vault but cards on a shipment: start on the newest shipment.
+        if (!exportPicked && !j.error && !j.included && exportShips().length) { exportSrc = String(exportShips()[0].id); loadSourceCount(); }
+        if (exportOpen) api?.refresh(); else paintExport();
+      });
+  }
+  function loadSourceCount() {
+    if (exportSrc === 'vault' || exportBySrc.has(exportSrc)) return;
+    const src = exportSrc;
+    exportBySrc.set(src, null);
+    fetch('/api/vault-export?summary=1&' + srcQuery(), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : { error: true })).catch(() => ({ error: true }))
+      .then(j => { exportBySrc.set(src, j); paintExport(); });
+  }
+  function exportChooser() {
+    const e = dexEsc, ships = exportShips();
+    if (!ships.length) return '';
+    const day = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+    const opt = (v, title, sub) => '<label class="sv-export-src' + (exportSrc === v ? ' is-on' : '') + '"><input type="radio" name="sv-export-src" data-sv-export-src value="' + e(v) + '"' +
+      (exportSrc === v ? ' checked' : '') + '><span><strong>' + e(title) + '</strong><small>' + e(sub) + '</small></span></label>';
+    const v = exportInfo && !exportInfo.error ? exportInfo.included : null;
+    return '<fieldset class="sv-export-srcs"><legend>Which Cards?</legend><div class="sv-export-srclist">' +
+      opt('vault', 'My Vault', v == null ? 'Cards Held in Your Vault' : fmt(v) + (v === 1 ? ' Card' : ' Cards') + ' Held in Your Vault') +
+      ships.map(s => opt(String(s.id), s.name, fmt(s.cards) + (s.cards === 1 ? ' Card' : ' Cards') + ' · ' + s.status + ' · Requested ' + day(s.at))).join('') +
+      '</div></fieldset>';
   }
   function sendExportEmail(btn) {
     if (exportBusy) return;
     exportBusy = true; btn.disabled = true; btn.textContent = 'Sending…';
     const say = msg => { exportNote = msg; document.querySelectorAll('[data-sv-export-note]').forEach(el => { el.textContent = msg; }); };
-    fetch('/api/vault-export', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{}' })
+    fetch('/api/vault-export', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(exportSrc === 'vault' ? {} : { shipment: exportSrc }) })
       .then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j })))
       .then(({ ok, j }) => say(ok ? 'Sent to ' + (j.to || 'Your Email') + '. Forward It to import@getcollectr.com.' : (j.error || 'The Email Could Not Be Sent. Try Again or Use Download.')))
       .catch(() => say('The Email Could Not Be Sent. Try Again or Use Download.'))
-      .finally(() => { exportBusy = false; btn.disabled = false; btn.textContent = 'Email Me My Vault File'; });
+      .finally(() => { exportBusy = false; btn.disabled = false; btn.textContent = 'Email Me the File'; });
   }
   function exportPanel() {
     const e = dexEsc;
     loadExportCount();
+    loadSourceCount();
+    const ship = exportSrc !== 'vault';
     return '<section class="sv-export" id="sv-export" aria-labelledby="sv-export-h">' +
-      '<div class="sv-export-body">' +
+      '<div class="sv-export-body">' + exportChooser() +
       '<p class="sv-export-count" id="sv-export-h" tabindex="-1" data-sv-export-count role="status" aria-live="polite">' + e(exportCount()) + '</p>' +
       '<ol class="sv-export-steps">' +
-      '<li>Tap Email Me My Vault File. It Goes to the Email on Your Cardbit Account.</li>' +
+      '<li>Tap Email Me the File. It Goes to the Email on Your Cardbit Account.</li>' +
       '<li>Forward That Email to <a href="mailto:import@getcollectr.com">import@getcollectr.com</a> From the Email on Your Collectr Account.</li>' +
       '<li>Collectr Adds the Cards to Your Portfolio, Usually in 2 to 3 Business Days.</li>' +
       '</ol>' +
       '<div class="sv-export-acts">' +
-      '<button type="button" class="cb-primary sv-btn sv-export-get" data-sv="export-email">Email Me My Vault File</button>' +
-      '<a class="cb-secondary sv-btn sv-export-get" href="/api/vault-export" download>Download File (CSV)</a>' +
+      '<button type="button" class="cb-primary sv-btn sv-export-get" data-sv="export-email">Email Me the File</button>' +
+      '<a class="cb-secondary sv-btn sv-export-get" href="/api/vault-export' + (ship ? '?' + e(srcQuery()) : '') + '" download>Download File (CSV)</a>' +
       '</div>' +
       '<p class="sv-export-sent" data-sv-export-note role="status" aria-live="polite">' + e(exportNote) + '</p>' +
       '<p class="sv-export-note">The File Lists Each Card\'s TCGplayer Product, Printing, Condition and Language. Graded Slabs Aren\'t Included. ' +
-      'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. Send a New One Any Time After New Pulls.</p>' +
+      'Other Trackers That Import TCGplayer or Collectr Files Can Use It Too. ' + (ship ? 'A Shipment File Lists Only That Shipment\'s Cards.' : 'Send a New One Any Time After New Pulls.') + '</p>' +
       '</div></section>';
   }
 
@@ -299,6 +335,8 @@
     } else if (t.matches('[data-sv-pick]')) {
       const id = t.dataset.svPick; for (const x of id.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); }
       api.refresh(); refocus('[data-sv-pick="' + CSS.escape(id) + '"]');
+    } else if (t.matches('[data-sv-export-src]')) {
+      exportSrc = t.value; exportPicked = true; exportNote = ''; api.refresh(); refocus('[data-sv-export-src][value="' + CSS.escape(t.value) + '"]');
     } else if (t.matches('[data-sv-pageall]')) {
       const box = api.ctx.root().querySelector('[data-vault-results]');
       box.querySelectorAll('[data-sv-pick]').forEach(cb => { for (const x of cb.dataset.svPick.split(',')) { if (t.checked) selected.add(x); else selected.delete(x); } });
