@@ -491,7 +491,7 @@
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
       '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
-    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
+    /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')/* SITE (Dec 15 2026): the 5-across desktop shelf shows "Mystery Box" */.replace(/^Booster (Mystery Box)$/,'<span class="cb-tile-pre">Booster </span>$1')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
   }
