@@ -339,7 +339,7 @@
         el.setAttribute('aria-label', label);
         const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
       };
-      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>Box Hunt</b><span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + ' Inside</span></span><span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>Box Hunt</b><span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span><span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
       // Featured banner (Home + Packs) and the pack page header copy.
       document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
