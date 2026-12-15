@@ -110,9 +110,9 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
 
   it("Box Hunt: one spotlight per sealed box, auto holds match each box's value, Target EV comes back after the last one", async () => {
     await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 104 } });
-    // Pool: 3 products x 6 copies at 2,000 (mid value) + cheap filler + a 30,000 Mythic pack (never held: above range).
+    // Pool: 3 products x 10 copies at 2,000 (mid value) + cheap filler + a 30,000 Mythic pack (never held: above range).
     const mid: Record<string, string[]> = {};
-    for (const p of ["a", "b", "c"]) { mid[p] = []; for (let i = 0; i < 6; i++) mid[p].push((await copy("POOLED", 2_000, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack", printingKey: `bh-${p}-${n}` })).id); }
+    for (const p of ["a", "b", "c"]) { mid[p] = []; for (let i = 0; i < 10; i++) mid[p].push((await copy("POOLED", 2_000, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack", printingKey: `bh-${p}-${n}` })).id); }
     // same product key per group
     for (const p of ["a", "b", "c"]) await db.siteCopy.updateMany({ where: { id: { in: mid[p] } }, data: { printingKey: "bh-" + p } });
     for (let i = 0; i < 10; i++) await copy("POOLED", 400, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
@@ -130,13 +130,13 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     const st = states.map((r) => JSON.parse(r.value)).sort((a, b) => a.id.localeCompare(b.id));
     expect(st.map((s) => s.status)).toEqual(["LIVE", "LIVE"]);
     expect(st.map((s) => s.prevTargetEvPct)).toEqual([104, 104]); // second one keeps the first one's saved Target EV
-    // Holds: at least each box's value, 2,000-value packs only, at most half of any product (3 of 6).
+    // Holds: at least each box's value, 2,000-value packs only, at most half of any product (5 of 10).
     const held = [...st[0].heldIds, ...st[1].heldIds];
-    expect(st[0].heldIds.length * 2_000).toBeGreaterThanOrEqual(9_000);
-    expect(st[1].heldIds.length * 2_000).toBeGreaterThanOrEqual(7_000);
+    expect(st[0].heldIds.length * 2_000).toBeGreaterThanOrEqual(9_000 * 1.15);
+    expect(st[1].heldIds.length * 2_000).toBeGreaterThanOrEqual(7_000 * 1.15);
     expect(new Set(held).size).toBe(held.length);
     expect(held).not.toContain(mythic.id);
-    for (const p of ["a", "b", "c"]) expect(mid[p].filter((id) => held.includes(id)).length).toBeLessThanOrEqual(3);
+    for (const p of ["a", "b", "c"]) expect(mid[p].filter((id) => held.includes(id)).length).toBeLessThanOrEqual(5);
     const views = await spotlightViews(db, START, envH);
     expect(views.map((v) => v.card.kind)).toEqual(["sealed", "sealed"]);
     expect(views[0].card).toMatchObject({ sealedType: "Booster Box", name: "Surging Sparks Booster Box" });
