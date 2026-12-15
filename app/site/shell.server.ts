@@ -455,7 +455,30 @@ export interface ShellOptions {
   head?: string;
 }
 
-export function storefrontShell({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "" }: ShellOptions = {}): string {
+/** Home/storefront first load (Dec 14 2026, Trevor: "the home page still loads slow"): extras that nothing on the first
+ *  screen needs (snow, card shine/confetti, Daily Rewards bubble and header streak, chat, Ask Latch, the bell, review ask,
+ *  unlock toasts, Mythic alert, game music) no longer run before the page draws. They are parked as type="cb/late" and
+ *  the inline loader at the end of <body> adds them, in their original order, right after the store first draws
+ *  (cardbit:storefront-rendered) or the page loads, at most 3 s in. Every caller reaches them with ?. so a moment's
+ *  absence is safe. SITE_LATE_SCRIPTS=off keeps the old order. */
+const LATE_SCRIPT = /cardbit-(?:site-season|flair|site-play|site-chat|site-help|site-bell|site-review|site-unlocks|site-unlocked|site-mythic-alert|site-music)\.js/;
+const LATE_LOADER = `<script>(function(){var done=0;function go(){if(done)return;done=1;var list=document.querySelectorAll('script[type="cb/late"]');for(var i=0;i<list.length;i++){var o=list[i],s=document.createElement("script");for(var j=0;j<o.attributes.length;j++){var a=o.attributes[j];if(a.name==="type"||a.name==="data-late-src")continue;s.setAttribute(a.name,a.value)}s.async=false;s.src=o.getAttribute("data-late-src");o.parentNode.insertBefore(s,o.nextSibling)}}function soon(){var r=window.requestIdleCallback;r?r(go,{timeout:400}):setTimeout(go,50)}addEventListener("cardbit:storefront-rendered",soon,{once:true});addEventListener("load",soon,{once:true});setTimeout(go,3000)})()</script>`;
+export function lateScripts(html: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SITE_LATE_SCRIPTS === "off") return html;
+  let parked = 0;
+  const out = html.replace(/<script src="([^"]+)"([^>]*?) defer><\/script>/g, (tag, src: string, attrs: string) => {
+    if (!LATE_SCRIPT.test(src)) return tag;
+    parked++;
+    return `<script type="cb/late" data-late-src="${src}"${attrs}></script>`;
+  });
+  return parked ? out.replace("</body>", `${LATE_LOADER}\n  </body>`) : out;
+}
+
+export function storefrontShell(opts: ShellOptions = {}): string {
+  return lateScripts(storefrontShellHtml(opts));
+}
+
+function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "" }: ShellOptions = {}): string {
   const attrs: Record<string, string> = {
     id: "cardbit-store",
     "data-routing": "path",
