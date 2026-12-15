@@ -281,3 +281,9 @@
   #cardbit-store .cb-pack-page-head:has(.cbx-count) h1{white-space:nowrap}
   #cardbit-store .cb-pack-page-head>.cbx-count{order:3;margin:0}
 }
+/* Live Pulls placeholders while real pulls load (Dec 14 2026): plain card-shaped tiles, no card picture or name. */
+#cardbit-store .cb-feed-items li.cb-feed-skel{min-height:210px;border-radius:12px;border:1px solid #22343a;background:linear-gradient(170deg,#142228,#0e171b 80%);position:relative;overflow:hidden}
+#cardbit-store .cb-feed-items li.cb-feed-skel span{position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.05) 50%,transparent 70%);background-size:200% 100%;animation:cb-skel 1.6s linear infinite}
+@keyframes cb-skel{from{background-position:120% 0}to{background-position:-80% 0}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cb-feed-items li.cb-feed-skel span{animation:none}}
+#cardbit-store .cb-feed-items li.cb-feed-empty{grid-column:1/-1;padding:18px 6px;color:#9fb0b6}

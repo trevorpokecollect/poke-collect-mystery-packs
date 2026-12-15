@@ -634,10 +634,22 @@
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let source = new Map(), visible = [], previousMarkup = null;
     let paused = motion.matches, hover = false, available = true;
-    /* SITE */ let live = null;
+    /* SITE */ let live = null, liveEmpty = false;
 
     function draw() {
       /* SITE */ if (live) return drawLive();
+      /* SITE (Trevor, Dec 14 2026: a fresh visit showed Gold's Togepi Mythic as "just pulled" when nobody had pulled it):
+         Live Pulls never shows pool cards. Until real pulls load it shows empty placeholder tiles (no card, no name),
+         or "No Pulls Yet" when the server answers with none. Pool cards in this row read as real pulls. */
+      if (site()) {
+        const markup = liveEmpty
+          ? '<li class="cb-feed-empty">No Pulls Yet. Open a Pack and Be the First.</li>'
+          : Array.from({length:5},()=>'<li class="cb-feed-skel" aria-hidden="true"><span></span></li>').join('');
+        if (markup === previousMarkup) return;
+        feed.innerHTML = markup; previousMarkup = markup;
+        feed.setAttribute('aria-busy', String(!liveEmpty));
+        return;
+      }
       const markup = visible.map(ref => {
         const {card, key, pack} = source.get(ref);
         return '<li data-feed-ref="'+esc(ref)+'">'+pullCardLink(card,key,pack,false,available)+'</li>';
@@ -690,8 +702,8 @@
       draw();
     }
 
-    /* SITE: Live Pulls. Real revealed pulls from /api/recent; until there are any, the feed cycles cards
-       from the pack pools. Booster Edition commons never show (feedEligible), live or not. */
+    /* SITE: Live Pulls. Real revealed pulls from /api/recent only; until they load the row shows empty placeholders
+       (Dec 14 2026; it used to cycle pool cards, which looked like real pulls). Booster Edition commons never show (feedEligible). */
     function livePullLink(p){
       const pack=(state.packs||[]).find(x=>x.id===p.packId);
       const match=pack&&(pack.cards||[]).find(c=>cardName(c)===p.name&&String(c.number||'')===String(p.number||''));
@@ -737,30 +749,35 @@
     if(site()){
       const title=root.querySelector('#cb-feed-title');
       if(title)title.textContent='Live Pulls';
+      /* A failed read (deploy restart, slow moment) retries in 3 s, then 6, 12 and 24 s, until real pulls load;
+         after that the regular 30 s poll takes over and a failed poll keeps the pulls already on screen. */
+      let retry=0,retryWait=3000;
+      const again=()=>{if(live||signal.aborted)return;clearTimeout(retry);retry=setTimeout(readLive,retryWait);retryWait=Math.min(retryWait*2,24000);};
       const readLive=async()=>{
         if(signal.aborted||document.hidden)return;
         try{
           const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});
-          if(!res.ok)return;
+          if(!res.ok)return again();
           const data=await res.json();
           const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));
-          if(!pulls.length)return;
-          live=pulls;
+          if(!pulls.length){if(!live&&Array.isArray(data?.pulls)){liveEmpty=true;draw();}return;}
+          clearTimeout(retry);
+          live=pulls;liveEmpty=false;feed.removeAttribute('aria-busy');
           /* Collector badges for the same rows (cardbit-site-live-pulls.js), so names never wait on a second read. */
           try{window.dispatchEvent(new CustomEvent('cardbit:live-pulls',{detail:pulls}));}catch{}
           toggle.hidden=true;previousMarkup=null;draw();
-        }catch{}
+        }catch{again();}
       };
       readLive();
       const livePoll=setInterval(readLive,30000);
-      signal.addEventListener('abort',()=>clearInterval(livePoll),{once:true});
+      signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});
     }
     toggle.addEventListener('click',()=>{paused=!paused;syncControl();},{signal});
     motion.addEventListener('change',event=>{if(event.matches){paused=true;syncControl();}},{signal});
     feed.addEventListener('pointerenter',event=>{hover=event.pointerType==='mouse';},{signal});
     feed.addEventListener('pointerleave',()=>{hover=false;},{signal});
     const timer = setInterval(()=>{
-      if (!available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;
+      if (/* SITE: real pulls only */ site() || !available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;
       nextPull();draw();
     },8000);
     signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
