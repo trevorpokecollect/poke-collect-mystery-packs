@@ -151,5 +151,5 @@ html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::after { animation
   #cardbit-store .cbcr,
   #cardbit-store .cbx-bht,
   #cardbit-store .cb-pull-feed,
-  #cardbit-store .cb-feature-box { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+  #cardbit-store .cb-feature-box { content-visibility: auto; contain-intrinsic-height: auto 640px; }
 }
