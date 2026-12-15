@@ -493,7 +493,7 @@
      Buy links) or on opening pages. Kill switch: SITE_FAST_NAV=off (<html data-fast-nav="off">). */
   const SNAP_KEY = 'cbStoreSnap', SNAP_MAX_MS = 10 * 60 * 1000;
   const SNAP_ROUTES = new Set(['', 'packs', 'chase', 'card', 'shop', 'ship-together', 'account', 'shipments', 'vault', 'binder', 'cardbits', 'help', 'collector-profiles']);
-  let snapBody = null, snapAt = 0, snapTimer = 0, firstRead = true, liveFirst = null;
+  let snapBody = null, snapAt = 0, snapTimer = 0, firstRead = true, liveFirst = null, snapText = '';
   const fastOff = () => document.documentElement.dataset.fastNav === 'off';
   function dropSnap() { snapBody = null; clearTimeout(snapTimer); try { sessionStorage.removeItem(SNAP_KEY); } catch (e) { /* private mode */ } }
   function keepSnap(body) {
@@ -512,8 +512,11 @@
     if (!SNAP_ROUTES.has(location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase())) return null;
     try {
       if (!localStorage.getItem('cbMember')) return null;
-      const s = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
+      const raw = sessionStorage.getItem(SNAP_KEY) || 'null', s = JSON.parse(raw);
       if (!s || !s.body || !s.body.account || !(Date.now() - s.t < SNAP_MAX_MS) || s.t > Date.now() + 60000) return null;
+      // The saved body's own text ({"t":...,"body":<this>}), to tell whether the live state changed anything.
+      const at = raw.indexOf('"body":');
+      snapText = at > 0 && raw.endsWith('}') ? raw.slice(at + 7, -1) : '';
       return s.body;
     } catch (e) { return null; }
   }
@@ -528,10 +531,14 @@
       if (snap) {
         const live = liveFirst = liveState();
         // Once the live state is in, the storefront asks again (and gets this same reply, no second download) and redraws.
-        const redraw = () => {
+        // Speed pass (Dec 14 2026): a refresh within a few minutes usually gets back exactly the saved state; then the
+        // page is already right, so skip the second full redraw (it rebuilt the whole page ~1 s after it appeared).
+        const same = body => { try { return !!snapText && JSON.stringify(body) === snapText; } catch (e) { return false; } };
+        const redraw = body => {
+          if (body && same(body)) { if (liveFirst === live) liveFirst = null; try { performance.mark('cb-state-same'); } catch (e) { /* */ } return; }
           const ctx = window.CardbitStoreContext;
           if (!ctx || typeof ctx.refresh !== 'function') { liveFirst = null; return; }
-          if (ctx.busy && ctx.busy()) { setTimeout(redraw, 250); return; }
+          if (ctx.busy && ctx.busy()) { setTimeout(() => redraw(body), 250); return; }
           // Mid-opening or with a window open: swap in the live state without redrawing the page under the collector.
           const d = ctx.dialog && ctx.dialog();
           if ((root && root.querySelector('section.cbd, [data-cb-opening], .cb-opening')) || (d && d.open)) {
@@ -540,7 +547,7 @@
           }
           ctx.refresh();
         };
-        live.then(redraw, redraw);
+        live.then(redraw, () => redraw());
         return shape(snap);
       }
     }
