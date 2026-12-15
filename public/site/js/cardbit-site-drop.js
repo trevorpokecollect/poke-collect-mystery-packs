@@ -349,7 +349,7 @@
       // Pack tiles (desktop rows): a tag on the art.
       document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]').forEach(a => {
         const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
-        if (href === '/packs/' + slug) put(a, 'cbsp-hunt-tag', 'append', '<b>Box Hunt</b><span data-cbsp-hunt-clock></span>');
+        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>Box Hunt</b><span data-cbsp-hunt-clock></span>');
       });
     }
   }
