@@ -1634,8 +1634,9 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cbi-hunt .cbi-art{width:200px}
 #cardbit-store .cbi-hunt .cbi-box{height:112px;filter:drop-shadow(0 6px 14px #000a) drop-shadow(0 0 10px #ff2bd666)}
 #cardbit-store .cbi-hunt .cbi-box-1{left:50%;transform:translateX(-50%);z-index:3;animation:cbi-box-float 3.2s ease-in-out infinite}
-#cardbit-store .cbi-hunt .cbi-box-0{left:0;bottom:4px;z-index:2;transform:rotate(-9deg) scale(.8);transform-origin:100% 100%;opacity:.95}
-#cardbit-store .cbi-hunt .cbi-box-2{right:0;bottom:4px;z-index:1;transform:rotate(9deg) scale(.8);transform-origin:0 100%;opacity:.95}
+/* Side boxes stand straight, evenly either side of the middle one (Trevor, Dec 15 2026: "need better centering, the pitch black box is crooked") */
+#cardbit-store .cbi-hunt .cbi-box-0{left:50%;bottom:0;z-index:2;transform:translateX(calc(-50% - var(--cbi-gap,58px))) scale(.8);transform-origin:50% 100%;opacity:.95}
+#cardbit-store .cbi-hunt .cbi-box-2{left:50%;right:auto;bottom:0;z-index:1;transform:translateX(calc(-50% + var(--cbi-gap,58px))) scale(.8);transform-origin:50% 100%;opacity:.95}
 @keyframes cbi-box-float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-5px)}}
 #cardbit-store .cbi-hunt .cbi-kicker{color:#ff9cec}
 #cardbit-store .cbi-hunt .cbi-copy h2{color:#fff4fd;text-shadow:0 0 16px #ff2bd6,0 0 36px #ff8fe977}
@@ -1648,6 +1649,8 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-hunt{background:radial-gradient(80% 60% at 50% 0%,rgba(255,43,214,.28),transparent 70%),linear-gradient(180deg,#260a21,#160814 70%,#24091f)}
   #cardbit-store .cbi-hunt .cbi-art{width:230px;height:124px}
   #cardbit-store .cbi-hunt .cbi-box{height:118px}
+  #cardbit-store .cbi-hunt .cbi-art{--cbi-gap:68px}
+  #cardbit-store .cbi-hunt .cbi-box-0,#cardbit-store .cbi-hunt .cbi-box-2{margin-left:0}
   #cardbit-store .cbi-hunt .cbi-copy h2{background:linear-gradient(180deg,#ffffff 35%,#ffb3f1);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 12px #ff2bd6aa)}
   #cardbit-store .cbi-hunt .cbi-text b{color:#ff9cec}
 }
