@@ -197,7 +197,7 @@
  "cardbit-spin-silver-still.svg": "5cfecd350c",
  "cardbit-spin-silver.svg": "b1acd1f212",
  "cardbit-storefront.css": "dd3ac95c2f",
- "cardbit-storefront.js": "b7ad809d93",
+ "cardbit-storefront.js": "088faa0380",
  "cardbit-style.css": "415c4a5c17",
  "cardbit-topups.css": "767d517e06",
  "cardbit-type-atkinson.woff": "c51eccf38d",
@@ -223,5 +223,7 @@
  "cardbit-icon-ripsnap.svg": "9975b1060c",
  "cardbit-icon-supernoxx.svg": "50bf563a48",
  "cardbit-icon-voltara.svg": "484feefd74",
- "cardbit-latch-pack-pixel.webp": "05802991a0"
+ "cardbit-pc-launch-banner.js": "8d94494e56",
+ "cardbit-latch-pack-pixel.webp": "05802991a0",
+ "trustpilot-logo-white.svg": "d76bcdc596"
 }

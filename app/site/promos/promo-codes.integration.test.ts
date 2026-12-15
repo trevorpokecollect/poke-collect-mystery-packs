@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listPromos, promoBonus, quotePromo, releasePendingUses, savePromo, setPromoActive } from "./promo-codes.server";
+import { firstWindowHours, listPromos, promoBonus, quotePromo, releasePendingUses, savePromo, setPromoActive } from "./promo-codes.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -12,6 +12,16 @@ describe("promoBonus", () => {
     expect(promoBonus({ kind: "PERCENT", value: 15, maxBonusBits: null }, 1001)).toBe(150);
     expect(promoBonus({ kind: "PERCENT", value: 20, maxBonusBits: 2000 }, 50000)).toBe(2000);
     expect(promoBonus({ kind: "FLAT", value: 500, maxBonusBits: null }, 1000)).toBe(500);
+  });
+});
+
+describe("firstWindowHours", () => {
+  it("reads CODE:HOURS pairs and defaults to ROUND2:72", () => {
+    expect(firstWindowHours("ROUND2", "ROUND2:72")).toBe(72);
+    expect(firstWindowHours("PT-WIN2", "round2:72, pt-win2:48")).toBe(48);
+    expect(firstWindowHours("COMEBACK10", "ROUND2:72")).toBeNull();
+    expect(firstWindowHours("ROUND2", "")).toBeNull();
+    expect(firstWindowHours("ROUND2", "ROUND2:abc")).toBeNull();
   });
 });
 
@@ -101,5 +111,36 @@ describe.skipIf(!url)("promo codes", () => {
     await savePromo(db, { code: "PT-LIST", kind: "PERCENT", value: 10, maxUses: 100 }, null); // limits can still change
     const row = (await listPromos(db)).find((r) => r.code === "PT-LIST");
     expect(row).toMatchObject({ uses: 1, bonusBits: 500, cents: 5000, maxUses: 100, createdBy: "staff@example.com" });
+  });
+  it("window codes work only within the hours after the first paid top-up", async () => {
+    const prev = process.env.SITE_PROMO_FIRST_WINDOW;
+    process.env.SITE_PROMO_FIRST_WINDOW = "PT-R2:72";
+    try {
+      await savePromo(db, { code: "PT-R2", kind: "PERCENT", value: 15, maxBonusBits: 1500, repeatOnly: true }, null);
+      await expect(q("PT-R2", a)).rejects.toThrow("second top-up");
+      await topup(a, { status: "CREDITED", createdAt: new Date("2026-12-10T00:00:00Z") });
+      expect(await q("PT-R2", a, 5000, new Date("2026-12-12T23:00:00Z"))).toEqual({ code: "PT-R2", bonusBits: 750 });
+      await expect(q("PT-R2", a, 5000, new Date("2026-12-13T01:00:00Z"))).rejects.toThrow("72 hours");
+      await topup(b, { status: "CREDITED", kind: "GIFT", createdAt: new Date("2026-12-12T00:00:00Z") });
+      await expect(q("PT-R2", b, 5000, new Date("2026-12-12T01:00:00Z"))).rejects.toThrow("second top-up");
+    } finally {
+      if (prev === undefined) delete process.env.SITE_PROMO_FIRST_WINDOW;
+      else process.env.SITE_PROMO_FIRST_WINDOW = prev;
+    }
+  });
+  it("second-only codes need exactly one earlier paid top-up", async () => {
+    const prev = process.env.SITE_PROMO_SECOND_ONLY;
+    process.env.SITE_PROMO_SECOND_ONLY = "PT-R2N";
+    try {
+      await savePromo(db, { code: "PT-R2N", kind: "PERCENT", value: 15, maxBonusBits: 1500, repeatOnly: true }, null);
+      await expect(q("PT-R2N", a)).rejects.toThrow("second top-up");
+      await topup(a, { status: "CREDITED" });
+      expect(await q("PT-R2N", a, 5000)).toEqual({ code: "PT-R2N", bonusBits: 750 });
+      await topup(a, { status: "CREDITED" });
+      await expect(q("PT-R2N", a, 5000)).rejects.toThrow("second top-up only");
+    } finally {
+      if (prev === undefined) delete process.env.SITE_PROMO_SECOND_ONLY;
+      else process.env.SITE_PROMO_SECOND_ONLY = prev;
+    }
   });
 });

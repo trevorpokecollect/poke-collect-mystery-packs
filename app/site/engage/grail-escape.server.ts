@@ -21,6 +21,7 @@
 // The chance per pack shown on the site is exact: 1 card in a 1-card pack of N pooled copies = 1 in N.
 // Off unless SITE_GRAIL_ESCAPE=on (Trevor: "build it out but don't push it live yet").
 // Client: public/site/js/cardbit-site-drop.js (+ css, prefix cbdr-), fed by GET /api/drop (grailEscapeView).
+import { chaseAppeal } from "../core/chase-appeal";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import {
@@ -210,7 +211,10 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
     // Trevor, Dec 12 2026: "make it more exciting... we can increase the EV of the pack up to 5%". The biggest Card Shop
     // single that lifts the pack's EV by at most 5 points for the hour (a fresh printing first), so it is the night's top chase.
     const cap = await escapeCap(db, pack);
-    const cands = (await escapeCandidates(db, pack, { min: Math.max(ESCAPE_FLOOR_PACKS * pack.priceBits, 1), max: cap })).sort((a, b) => b.value - a.value);
+    // Never a LEGEND half, BREAK or Energy card as the night's top chase (chaseAppeal, Dec 14 2026).
+    const cands = (await escapeCandidates(db, pack, { min: Math.max(ESCAPE_FLOOR_PACKS * pack.priceBits, 1), max: cap }))
+      .filter((x) => chaseAppeal(x.copy) > 0)
+      .sort((a, b) => b.value - a.value);
     const recent = await recentPrintings(db, day);
     pick = cands.find((x) => !recent.has(x.copy.printingKey)) ?? cands[0];
   }
