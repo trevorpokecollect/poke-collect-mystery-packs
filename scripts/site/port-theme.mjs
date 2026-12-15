@@ -380,6 +380,9 @@ for (const name of Object.keys(SEO_TITLE)) (PATCHES[name] ||= []).push(...SEO_TI
 // Card shine (Dec 12 2026): Live Pulls keeps rows already on screen (no picture reload, no shine restart on every read).
 const SHINE_DEC12 = JSON.parse(readFileSync(join(here, 'patches/shine-dec12.json'), 'utf8'));
 for (const name of Object.keys(SHINE_DEC12)) (PATCHES[name] ||= []).push(...SHINE_DEC12[name]);
+// Live Pulls real pulls only (Dec 14 2026): placeholders while loading, never pool cards; quick retry.
+const LIVE_PULLS_REAL = JSON.parse(readFileSync(join(here, 'patches/live-pulls-real-dec14.json'), 'utf8'));
+for (const name of Object.keys(LIVE_PULLS_REAL)) (PATCHES[name] ||= []).push(...LIVE_PULLS_REAL[name]);
 // 1. Assets
 // Theme files are replaced; site-only subfolders (email/) are kept.
 mkdirSync(outAssets, { recursive: true });
