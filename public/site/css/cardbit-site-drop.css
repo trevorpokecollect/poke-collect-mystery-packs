@@ -291,5 +291,5 @@
 .cbsp-hunt-short { display: none; }
 .cbsp-hunt > b, .cbsp-hunt-n, .cbsp-hunt-clock { white-space: nowrap; }
 @media (max-width: 760px) { .cbsp-hunt { font-size: 11px; padding: 5px 8px; margin-bottom: 6px; gap: 3px 6px; } .cbsp-hunt-sub { font-size: 11px; }
-  .cbsp-hunt-long { display: none; } .cbsp-hunt-short { display: inline; } .cbsp-hunt-dot { display: none; } }
+  .cbsp-hunt-long { display: none; } .cbsp-hunt-short { display: inline; } .cbsp-hunt-dot { display: none; } .cbsp-hunt > b { letter-spacing: .03em; } }
 @media (prefers-reduced-motion: reduce) { .cbsp-hunt { animation: none; } }
