@@ -35,6 +35,10 @@
   [
    "    feed.addEventListener('pointerleave',()=>{hover=false;},{signal});\n    const timer = setInterval(()=>{\n      if (!available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;\n      nextPull();draw();\n",
    "    feed.addEventListener('pointerleave',()=>{hover=false;},{signal});\n    const timer = setInterval(()=>{\n      if (/* SITE: real pulls only */ site() || !available || paused || hover || document.hidden || feed.contains(document.activeElement) || feed.scrollLeft > 1) return;\n      nextPull();draw();\n"
+  ],
+  [
+   "      signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});",
+   "      /* A tab opened in the background skips its first read (document.hidden); read as soon as it is shown. */\n      document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!live)readLive();},{signal});\n      signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});"
   ]
  ]
 }
