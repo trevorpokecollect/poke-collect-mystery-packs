@@ -43,3 +43,13 @@ describe("Vault export email", () => {
     expect(r.attachments).toEqual([{ filename: "cardbit-vault-2026-12-12.csv", content: Buffer.from("Quantity\r\n1\r\n").toString("base64"), contentType: "text/csv" }]);
   });
 });
+
+describe("Shipment export email", () => {
+  it("names the shipment instead of the Vault", async () => {
+    const { renderEmail } = await import("../email/templates");
+    const r = renderEmail("vault_export", { cards: 57, slabs: 0, noId: 0, filename: "cardbit-shipment-ABC123-2026-12-15.csv", csv: "Quantity\r\n", shipment: "Parcel · ABC123" }, { SITE_ORIGIN: "https://cardbit.com" } as never);
+    expect(r.subject).toBe("Your Shipment File for Collectr (57 Cards)");
+    expect(r.html).toContain("in your shipment Parcel · ABC123");
+    expect(r.text).toContain("Parcel · ABC123");
+  });
+});
