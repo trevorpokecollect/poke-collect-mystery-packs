@@ -517,12 +517,14 @@
       return s.body;
     } catch (e) { return null; }
   }
-  async function liveState() { const body = await call('state'); keepSnap(body); return body; }
+  async function liveState() { const body = await call('state'); try { performance.mark('cb-state-live'); } catch (e) { /* */ } keepSnap(body); return body; }
   async function readState() {
     if (liveFirst) { const p = liveFirst; liveFirst = null; return shape(await p); }
     if (firstRead) {
       firstRead = false;
       const snap = readSnap();
+      // Load timing marks (Dec 14 2026 speed pass): read with performance.getEntriesByType('mark').
+      try { performance.mark('cb-state-first:' + (snap ? 'snap' : 'live')); } catch (e) { /* old browsers */ }
       if (snap) {
         const live = liveFirst = liveState();
         // Once the live state is in, the storefront asks again (and gets this same reply, no second download) and redraws.
