@@ -1256,17 +1256,19 @@
     return out;
   }
   const reelSignature = items => items.map(x => x.pack.id+'|'+x.key+'|'+x.value+'|'+x.pack.priceBits).join(',');
-  function reelStop({pack, card, tier, value}, copy) {
+  function reelStop({pack, card, tier, value}, copy, lazy) {
+    /* SITE (Dec 14 2026, slow home load): stops past the first four, and the loop's copy, load their pictures as they slide in. */
+    const ld = lazy || copy ? ' loading="lazy"' : '';
     const color = tierColor(tier), src = smallArt(safeImage(card.thumbnail) || artURL(card));
     const name = displayName(card), packName = packTitle(pack), price = Number(pack.priceBits);
     const hide = copy ? ' tabindex="-1"' : '';
-    const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async" src="'+esc(src)+'">' : icon('single',24))+'</span>'+
+    const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async"'+ld+' src="'+esc(src)+'">' : icon('single',24))+'</span>'+
       '<span class="cbcr-card-copy"><em class="cbcr-tier">'+esc(tier)+'</em><strong>'+esc(name)+'</strong>'+(value ? '<span class="cbcr-value">'+money(value)+'</span>' : '')+'</span>';
     const label = esc(name+', '+tier+(value ? ', '+number(value)+' Cardbits' : '')+', in the '+packName);
     const cardLink = card.kind === 'slab' ?
       '<button type="button" class="cbcr-card" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+label+'"'+hide+'>'+art+'</button>' :
       link(printingRoute(card), art, 'cbcr-card', 'aria-label="'+label+'"'+hide);
-    const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async" src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
+    const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async"'+ld+' src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
     const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
@@ -1275,7 +1277,7 @@
     /* The loop scrolls one full set, then shows the copy, so a short list repeats until a set is wide enough. */
     let set = items;
     while (set.length < 8) set = set.concat(items);
-    const stops = set.map(x => reelStop(x, false)).join(''), copy = set.map(x => reelStop(x, true)).join('');
+    const stops = set.map((x, i) => reelStop(x, false, i >= 4)).join(''), copy = set.map(x => reelStop(x, true)).join('');
     const legend = items.some(x => x.tier === 'Mythic') ? 'Legendary &amp; Mythic Cards Still in Packs' : 'Legendary Cards Still in Packs';
     return '<section class="cbcr" aria-labelledby="cbcr-title" data-cbcr data-cbcr-sig="'+esc(reelSignature(items))+'">'+
       '<div class="cbcr-head"><h2 id="cbcr-title"><span class="cbcr-live" aria-hidden="true"></span>Big Chases</h2><p>'+legend+'</p>'+
