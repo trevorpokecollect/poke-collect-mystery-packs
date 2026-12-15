@@ -33,19 +33,21 @@ describe("shared-pool packs", () => {
     expect(st.pool.map((c) => c.id)).toEqual([...st.pool.map((c) => c.id)].sort());
     // (100*245 + 100*490 + 250*240 + 2*15000) / (452 * 400)
     expect(st.evPct).toBeCloseTo((100 * 163500) / (452 * 400), 5);
-    expect(st.paused).toBe(true); // ~90% is below the 95% floor
+    expect(st.outOfBand).toBe(true); // ~90% is below the 95% floor
   });
 
-  it("stops borrowing from a thin source and pauses outside the EV band", () => {
+  it("stops borrowing from a thin source and flags EV outside the band (no pause unless SITE_BLEND_PAUSE=on)", () => {
     const pooled = [...copies("bit", 300, 400), ...copies("amethyst", 300, 400), ...copies("prism", 5 * (BLEND_MIN_SOURCE_PACKS - 1), 100)];
     const st = blendState({ id: "mega", priceBits: 400, cardsPerPack: 1 }, packs, pooled, val, left, env);
     expect(st.resting).toEqual(["prism"]);
     expect(st.pool.every((c) => c.packId !== "prism")).toBe(true);
     expect(st.evPct).toBeCloseTo(100, 5);
-    expect(st.paused).toBe(true); // 100% is over the 98.89% ceiling
+    expect(st.outOfBand).toBe(true); // 100% is over the 98.89% ceiling
+    expect(st.paused).toBe(false); // keeps selling; the automatic Reshuffle fixes the EV (Dec 15 2026)
+    expect(blendState({ id: "mega", priceBits: 400, cardsPerPack: 1 }, packs, pooled, val, left, { ...env, SITE_BLEND_PAUSE: "on" }).paused).toBe(true);
     const ok = blendState({ id: "mega", priceBits: 400, cardsPerPack: 1 }, packs, pooled.map((c) => ({ ...c, value: 390 })), val, left, env);
     expect(ok.evPct).toBeCloseTo(97.5, 5);
-    expect(ok.paused).toBe(false);
+    expect(ok.outOfBand).toBe(false);
   });
 
   it("skips inactive or ended sources", () => {
@@ -55,6 +57,6 @@ describe("shared-pool packs", () => {
     expect(st.lending).toEqual([]);
     expect(st.resting).toEqual(["bit", "amethyst", "prism"]);
     expect(st.pool).toHaveLength(0);
-    expect(st.paused).toBe(true);
+    expect(st.outOfBand).toBe(true);
   });
 });

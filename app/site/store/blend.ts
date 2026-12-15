@@ -18,8 +18,8 @@ type SourcePack = { id: string; cardsPerPack: number; maxJapanese?: number | nul
 type PoolCopy = { id: string; packId: string | null; printingKey: string; language?: string | null };
 
 /** A source lends cards only while it has at least this many packs left. */
-export const BLEND_MIN_SOURCE_PACKS = 40;
-/** SITE_BLEND_MIN_PACKS overrides the floor (the draft site's smaller pools); 40 otherwise. */
+export const BLEND_MIN_SOURCE_PACKS = 20; // Trevor, Dec 15 2026 9:09 AM CT (was 40)
+/** SITE_BLEND_MIN_PACKS overrides the floor (the draft site's smaller pools); 20 otherwise. */
 export const minSourcePacks = (env: Env = process.env) => {
   const n = Number(env.SITE_BLEND_MIN_PACKS);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : BLEND_MIN_SOURCE_PACKS;
@@ -47,6 +47,9 @@ export const blendSources = (packId: string, env: Env = process.env) => blendCon
 /** Every pack id whose lock a blended opening must hold, in lock order. */
 export const blendLockIds = (packId: string, env: Env = process.env) => [packId, ...blendSources(packId, env)].sort();
 
+/** The live EV band a blended pack sells inside (%, internal; SITE_BLEND_EV_MIN / _MAX override). */
+export const blendBand = (env: Env = process.env) => bandFrom(env);
+
 function bandFrom(env: Env) {
   const lo = Number(env.SITE_BLEND_EV_MIN);
   const hi = Number(env.SITE_BLEND_EV_MAX);
@@ -61,7 +64,12 @@ export type BlendState<T> = {
   resting: string[];
   /** Live EV (%) of the union at the list price; null when the union has no priced card. */
   evPct: number | null;
-  /** True when the live EV is outside the band: the pack shows sold out until restocks bring it back. */
+  /** True when the live EV is outside the band. The automatic Reshuffle then moves the pack's own chase cards. */
+  outOfBand: boolean;
+  /**
+   * Sold out until restocks bring the EV back. Off by default (Trevor, Dec 15 2026: "let's not have it pause either,
+   * let's just have the EV swing trigger a reshuffle"); SITE_BLEND_PAUSE=on brings the pause back as a safety switch.
+   */
   paused: boolean;
 };
 
@@ -95,6 +103,7 @@ export function blendState<T extends PoolCopy>(
   const cards = pool.length;
   const evPct = cards && blend.priceBits > 0 && sum > 0 ? (100 * sum) / ((cards / Math.max(1, blend.cardsPerPack)) * blend.cardsPerPack * blend.priceBits) : null;
   const band = bandFrom(env);
-  const paused = evPct == null || evPct < band.min || evPct > band.max;
-  return { pool, lending, resting, evPct, paused };
+  const outOfBand = evPct == null || evPct < band.min || evPct > band.max;
+  const paused = outOfBand && (env.SITE_BLEND_PAUSE ?? "").trim().toLowerCase() === "on";
+  return { pool, lending, resting, evPct, outOfBand, paused };
 }
