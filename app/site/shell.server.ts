@@ -483,8 +483,26 @@ export function lateScripts(html: string, env: NodeJS.ProcessEnv = process.env):
   return parked ? out.replace("</body>", `${LATE_LOADER}\n  </body>`) : out;
 }
 
+/** Speed pass (Dec 14 2026): every page head carried a run of 26 render-blocking /site/ stylesheets (38 in all), so a
+ *  first visit on a phone waited on dozens of requests before drawing anything. A run of two or more plain /site/css or
+ *  /site/assets stylesheets (only whitespace between them, so the cascade order with the inline <style> blocks is
+ *  unchanged) becomes one link that scripts/site/serve.mjs joins in the same order. The ?v= is a hash of the files'
+ *  own versions, so any file change gives a new URL. SITE_CSS_BUNDLE=off keeps separate files. */
+const CSS_RUN = /(?:<link rel="stylesheet" href="\/site\/(?:css|assets)\/[a-z0-9][a-z0-9-]*\.css\?v=[A-Za-z0-9_-]+">\s*){2,}/g;
+const CSS_ONE = /<link rel="stylesheet" href="\/site\/((?:css|assets)\/[a-z0-9][a-z0-9-]*)\.css\?v=([A-Za-z0-9_-]+)">/g;
+export function cssBundle(html: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SITE_CSS_BUNDLE === "off") return html;
+  return html.replace(CSS_RUN, (run) => {
+    const files: string[] = [], versions: string[] = [];
+    for (const m of run.matchAll(CSS_ONE)) { files.push(m[1]); versions.push(m[2]); }
+    if (files.length < 2) return run;
+    const v = createHash("sha256").update(files.join(",") + "|" + versions.join(",")).digest("hex").slice(0, 10);
+    return `<link rel="stylesheet" href="/site/assets/cb-bundle.css?f=${files.join(",")}&amp;v=${v}">`;
+  });
+}
+
 export function storefrontShell(opts: ShellOptions = {}): string {
-  return lateScripts(storefrontShellHtml(opts));
+  return cssBundle(lateScripts(storefrontShellHtml(opts)));
 }
 
 function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "" }: ShellOptions = {}): string {
