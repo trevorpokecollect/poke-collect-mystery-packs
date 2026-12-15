@@ -237,7 +237,8 @@
       }
       if (best) spotlight(best.li, best.r);
       if (whoAt) askWho(items);
-      seen = refs;
+      // Placeholders (no data-feed-ref) don't count as seen, so the first real pulls to load don't all flip in as "new".
+      if (items.length) seen = refs;
       if (!liveHit) feedHit(items);
     }
 
