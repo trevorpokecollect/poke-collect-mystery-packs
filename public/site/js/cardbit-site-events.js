@@ -15,7 +15,7 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box' };
+  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box', collector: 'Collector Pack', bit: 'Bit Pack', grail: 'Grail Pack' };
   const onPack = id => PACKS[id] ? ' on ' + PACKS[id] + (/Box$/.test(PACKS[id]) ? 'es' : 's') : ' on Every Paid Pack';
   // Same wording as dealText() in app/site/engage/events.server.ts (12 Days of Cardbit deals, Dec 2026).
   function what(e) {
@@ -54,7 +54,9 @@
     const seen = Array.isArray(window.CardbitPackStock) ? new Set(window.CardbitPackStock.map(p => p.id)) : null;
     // Trevor, Dec 13 2026 6:05 PM CT: "Remove the top sale banner, makes it seem like everything is 5% off": a pack sale
     // no longer takes this bar (the sale shows on that pack's own banner, tile and page); the Advent bar shows as usual.
-    const sale = null && live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId));
+    // Trevor, Dec 14 2026 6:15 PM CT: "I thought there was a thin banner at the top for it": back, but it always names the
+    // pack on every screen size ("Collector Sale ... Collector Packs Only") so it never reads as a site-wide sale.
+    const sale = live.find(e => e.kind === 'pack_sale' && seen?.has(e.packId) && PACKS[e.packId]);
     // Slab Invasion (Dec 14 2026): while it runs it takes the bar, ahead of the day's 12 Days deal.
     const invasion = null;
     const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
@@ -75,9 +77,11 @@
     if (sale && pick === sale) {
       const xp = live.find(e => e.kind === 'double_xp' && e.packId === sale.packId);
       const deal = sale.multiplier + '% Off' + (xp ? ' + ' + (xp.multiplier === 2 ? '2×' : xp.multiplier + '×') + ' XP' : '');
-      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t"><span class="cbe-x">' + esc(String(sale.title || '').replace(/ Sale$/i, '')) + ' </span>Sale</strong>' +
-        '<span class="cbe-deal">' + esc(deal) + '</span><span class="cbe-time">Ends in ' + left(sale.endsAt) + '</span>' +
-        '<a class="cbe-go" href="/packs/' + encodeURIComponent(sale.packId || '') + '">Shop<span class="cbe-x">' + (PACKS[sale.packId] && /Box$/.test(PACKS[sale.packId]) ? ' the Box' : ' Now') + '</span></a></div>';
+      const name = PACKS[sale.packId], short = name.replace(/ (Pack|Mystery Box)$/, ''), box = /Box$/.test(name);
+      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">' + esc(short) + '<span class="cbe-x"> ' + (box ? 'Box' : 'Pack') + '</span> Sale</strong>' +
+        '<span class="cbe-deal">' + esc(deal) + '</span><span class="cbe-only">' + esc(short) + (box ? ' Boxes' : ' Packs') + ' Only</span>' +
+        '<span class="cbe-time">Ends in ' + left(sale.endsAt) + '</span>' +
+        '<a class="cbe-go" href="/packs/' + encodeURIComponent(sale.packId || '') + '">Shop<span class="cbe-x"> ' + esc(short) + '</span></a></div>';
     } else if (!isLive && hol) {
       // Holiday events (Dec 7-25): today's Advent door when no deal is live.
       const n = Number(hol.door), ent = Number(hol.entries) || 10;
