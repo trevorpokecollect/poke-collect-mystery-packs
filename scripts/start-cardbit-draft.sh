@@ -87,4 +87,5 @@ else
   npm run setup
 fi
 if [ "${DRAFT_SEED_BOX_HUNT:-}" = "on" ]; then node scripts/draft/seed-box-hunt.mjs || true; fi
+if [ -n "${DRAFT_SEED_MAILDAY:-}" ]; then node scripts/draft/seed-mailday.mjs || true; fi
 exec node scripts/site/serve.mjs build/server/index.js
