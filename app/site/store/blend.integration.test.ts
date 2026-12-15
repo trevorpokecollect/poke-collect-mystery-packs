@@ -7,7 +7,8 @@ import { receiveSiteIntake } from "../core/stock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { forget } from "../core/memo.server";
 import { CATALOG_KEY, storeAction, storeState } from "./store.server";
-import { stagedRestocks } from "../core/restock.server";
+import { reshufflePack, stagedRestocks } from "../core/restock.server";
+import { BLEND_MIN_SOURCE_PACKS } from "./blend";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -101,10 +102,10 @@ describe.skipIf(!url)("shared-pool pack", () => {
   });
 
   it("never sells a copy twice when many buyers race for the last cards", async () => {
-    // Bit + Wild exactly at the lending minimum: 40 each; Booster too thin (39 packs) lends nothing.
-    await pool("bt-bit", 40, 390);
-    await pool("bt-wild", 40, 390);
-    await pool("bt-boost", 5 * 39, 390);
+    // Bit + Wild exactly at the lending minimum; Booster one pack short of it lends nothing.
+    await pool("bt-bit", BLEND_MIN_SOURCE_PACKS, 390);
+    await pool("bt-wild", BLEND_MIN_SOURCE_PACKS, 390);
+    await pool("bt-boost", 5 * (BLEND_MIN_SOURCE_PACKS - 1), 390);
     const buyers = await Promise.all(Array.from({ length: 6 }, (_, i) => buyer(`r${i}@blend.test`)));
     // Bit and Wild buyers race the Mega buyers for the same cards.
     const runs = buyers.flatMap((b, i) =>
@@ -115,7 +116,7 @@ describe.skipIf(!url)("shared-pool pack", () => {
     const vaulted = await db.siteCopy.findMany({ where: { status: "VAULTED" } });
     expect(vaulted).toHaveLength(ok);
     expect(new Set(vaulted.map((v) => v.id)).size).toBe(ok);
-    expect(await db.siteCopy.count({ where: { packId: "bt-boost", status: "POOLED" } })).toBe(195); // Booster untouched
+    expect(await db.siteCopy.count({ where: { packId: "bt-boost", status: "POOLED" } })).toBe(5 * (BLEND_MIN_SOURCE_PACKS - 1)); // Booster untouched
     const megaOpenings = await db.siteOpening.findMany({ where: { packId: "bt-mega" } });
     const fromMega = await db.siteCopy.findMany({ where: { openingId: { in: megaOpenings.map((o) => o.id) } } });
     expect(fromMega.length).toBe(megaOpenings.length);
@@ -123,19 +124,54 @@ describe.skipIf(!url)("shared-pool pack", () => {
     expect((await db.siteOpening.count())).toBe(ok);
   });
 
-  it("pauses (sold out) when the live EV leaves the band; thin sources rest", async () => {
+  it("keeps selling when the live EV leaves the band (no pause); staff view flags it; thin sources rest", async () => {
     await pool("bt-bit", 50, 500); // 125% at 400
     await pool("bt-wild", 50, 500);
     const c = await buyer("p@blend.test");
     const state = await storeState(db, c);
     const mega = state.packs.find((p) => p.id === "bt-mega")!;
-    expect(mega.remaining).toBe(0);
-    expect(mega.blend?.paused).toBe(true);
-    await expect(storeAction(db, c, { action: "open", requestId: randomUUID(), id: "bt-mega" })).rejects.toMatchObject({ code: "sold_out" });
-    expect(await balanceOf(db, c.id)).toBe(100000);
-    // Staff view reports the union.
+    expect(mega.remaining).toBe(100);
+    expect(mega.blend?.paused).toBe(false);
+    await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "bt-mega" });
+    expect(await balanceOf(db, c.id)).toBe(100000 - 400);
+    // Staff view reports the union and flags the band.
     const view = (await stagedRestocks(db)).find((p) => p.packId === "bt-mega")!;
-    expect(view.blend).toMatchObject({ lending: ["bt-bit", "bt-wild"], resting: ["bt-boost"], cards: 100, evPct: 125, paused: true });
+    expect(view.blend).toMatchObject({ lending: ["bt-bit", "bt-wild"], resting: ["bt-boost"], cards: 99, evPct: 125, outOfBand: true, paused: false });
+    expect(view.now.cards).toBe(99);
+    expect(view.ev.needsRestock).toBe(true);
+  });
+
+  it("Reshuffle brings a low union EV back into the band by adding chases to its own pool only", async () => {
+    await db.sitePack.update({ where: { id: "bt-mega" }, data: { minValueBits: 1000 } });
+    await pool("bt-bit", 100, 300); // 75% at 400
+    await pool("bt-wild", 100, 300);
+    // Drafts: cheap ones (below the pack's minimum) and chases.
+    for (const v of [200, 200, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000]) {
+      const n = ++seq;
+      await receiveSiteIntake(db, { eventKey: `bl:${n}`, quantity: 1, title: `Card ${n} - ${n}/999`, game: "pokemon", setName: "Blend Set", number: `${n}/999`, name: `Card ${n}`, finish: "Holofoil", language: "English", condition: "Near Mint" });
+      await db.siteCopy.updateMany({ where: { status: { not: "POOLED" }, ownerId: null, retailBits: null }, data: { status: "DRAFT", retailBits: v } });
+    }
+    const r = (await reshufflePack(db, "test", "bt-mega", true)) as { adds: { retailBits: number }[]; removes: unknown[]; evAfter: number | null; inBand: boolean };
+    expect(r.removes).toHaveLength(0);
+    expect(r.adds.length).toBeGreaterThan(0);
+    expect(r.adds.every((a) => a.retailBits === 2000)).toBe(true);
+    expect(r.inBand).toBe(true);
+    expect(await db.siteCopy.count({ where: { packId: "bt-mega", status: "POOLED" } })).toBe(r.adds.length);
+    expect(await db.siteCopy.count({ where: { packId: "bt-bit", status: "POOLED" } })).toBe(100);
+    expect(await db.siteCopy.count({ where: { packId: "bt-wild", status: "POOLED" } })).toBe(100);
+  });
+
+  it("Reshuffle brings a high union EV back down by taking out its own chases, never a source card", async () => {
+    await pool("bt-mega", 10, 2000);
+    await pool("bt-bit", 100, 390);
+    await pool("bt-wild", 100, 390); // (200*390 + 20000) / (210*400) = 116.7%
+    const r = (await reshufflePack(db, "test", "bt-mega", true)) as { adds: unknown[]; removes: { id: string }[]; inBand: boolean };
+    expect(r.removes.length).toBeGreaterThan(0);
+    expect(r.inBand).toBe(true);
+    const gone = await db.siteCopy.findMany({ where: { id: { in: r.removes.map((x) => x.id) } } });
+    expect(gone.every((c) => c.packId !== "bt-bit" && c.packId !== "bt-wild")).toBe(true);
+    expect(await db.siteCopy.count({ where: { packId: "bt-bit", status: "POOLED" } })).toBe(100);
+    expect(await db.siteCopy.count({ where: { packId: "bt-wild", status: "POOLED" } })).toBe(100);
   });
 
   it("multi-buy draws distinct copies across sources", async () => {

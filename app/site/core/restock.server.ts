@@ -17,7 +17,7 @@ import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { blendSources, blendState, isBlend } from "../store/blend";
+import { blendBand, blendSources, blendState, isBlend } from "../store/blend";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 
 type Tx = Prisma.TransactionClient;
@@ -1619,14 +1619,26 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
  * removals only when adding can't fix it; loop margin kept). Packs with cards staged by staff are left alone so a
  * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
  */
+/** Live union EV of a shared-pool pack (null when nothing is priced). */
+async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+  const lent = await blendLent(db, p);
+  const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" } });
+  const all = [...own, ...lent];
+  const vals = await retailOf(db, all);
+  const ev = evPct(vals.reduce<number>((a, v) => a + (v ?? 0), 0), all.length, p);
+  return ev == null ? null : { evPct: ev };
+}
+
 async function autoRebalance(db: PrismaClient) {
   const out: { packId: string; version?: number; evBefore: number; evAfter?: number | null; error?: string }[] = [];
   const states = await poolStates(db);
   for (const st of states.values()) {
     const p = st.pack;
-    if (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards) continue;
-    const band = evBand(p);
-    const ev = evPct(st.retail, st.cards, p);
+    // Shared-pool packs (Dec 15 2026) have no Target EV or Auto-Fill: their union EV decides, see blendRebalanceEv.
+    const blendEv = isBlend(p.id) && p.active && !packEnded(p) ? await blendRebalanceEv(db, p) : null;
+    if (!blendEv && (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards)) continue;
+    const band = blendEv ? evBand(blendPlanPack(p)) : evBand(p);
+    const ev = blendEv ? blendEv.evPct : evPct(st.retail, st.cards, p);
     if (!band || ev == null) continue;
     const inBand = ev >= band.lo && ev <= band.hi;
     if (inBand && !sealedOnly(p)) continue;
@@ -2002,13 +2014,47 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * take, together with anything already staged for this pack, and publishes it as a new pool version (new list
  * and hash). Pulled, vaulted and shipped cards are never touched, and past openings keep the version they drew.
  */
+/**
+ * The pack a shared-pool pack's Reshuffle plans with: its band is the blend band (95–98.89 by default) with the aim in
+ * the middle, so planRebalance's band checks work although the pack itself has no Target EV.
+ */
+function blendPlanPack<P extends { targetEvPct: number | null; evBandPct: number }>(pack: P): P {
+  const b = blendBand();
+  const aim = Math.round(((b.min + b.max) / 2) * 100) / 100;
+  return { ...pack, targetEvPct: aim, evBandPct: Math.round((aim - b.min) * 100) / 100 };
+}
+
+/** Live pooled cards of every source a shared-pool pack is borrowing from right now (same lending rule as the store). */
+async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
+  const ids = blendSources(pack.id);
+  if (!ids.length) return [];
+  const [rows, sources] = await Promise.all([
+    tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED" } }),
+    tx.sitePack.findMany({ where: { id: { in: ids } } }),
+  ]);
+  const left = (pool: readonly { printingKey: string }[], p: { cardsPerPack: number }) => {
+    const m = new Map<string, number>();
+    for (const c of pool) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
+    return maxDistinctPacks([...m.values()], p.cardsPerPack);
+  };
+  const st = blendState(pack, sources, rows, () => 0, left);
+  return rows.filter((c) => c.packId != null && st.lending.includes(c.packId));
+}
+
 export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean) {
   await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   if (isPrizePool(pack)) throw new RestockError("Prize pools have no EV. Use Fill Rules instead.");
-  if (pack.targetEvPct == null) throw new RestockError("Set a Target EV for this pack first.");
+  // Shared-pool pack (Trevor, Dec 15 2026: "have the EV swing trigger a reshuffle"): the plan runs on the whole union
+  // (its chases + every source still lending) against the blend band, but only moves the pack's OWN chase cards: Drafts
+  // and Card Shop cards from its minimum value up to (not including) Mythic come in when EV is low, and its own
+  // non-Mythic chases go back out when EV is high. Source cards are never touched (their own Reshuffle keeps them in band).
+  const blend = isBlend(packId);
+  if (pack.targetEvPct == null && !blend) throw new RestockError("Set a Target EV for this pack first.");
+  const planPack = blend ? blendPlanPack(pack) : pack;
   const run = async (tx: Db) => {
     const restock = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
+    const lent = blend ? await blendLent(tx, pack) : [];
     // The pool as it will be after anything already staged: live pool minus staged removals plus staged adds.
     const pool = await tx.siteCopy.findMany({
       where: {
@@ -2019,13 +2065,19 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       },
     });
     const drafts = await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 });
-    const [poolVals, draftVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts)]);
+    const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);
+    // Cards already staged to add can't be "removed" by the plan; only live pooled cards can.
+    const keep = new Set(pool.filter((c) => c.status !== "POOLED").map((c) => c.id));
+    if (blend) {
+      for (const c of lent) keep.add(c.id);
+      // One Mythic at a time (Trevor, Dec 15 2026): the plan never takes the pack's Mythic out.
+      pool.forEach((c, i) => mythicOnlyByRefill(pack, poolVals[i] ?? 0) && keep.add(c.id));
+    }
     const plan = planRebalance(
-      pack,
-      pool.map((c, i) => rebalanceCard(c, poolVals[i])),
+      planPack,
+      [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))],
       drafts.map((c, i) => rebalanceCard(c, draftVals[i])),
-      // Cards already staged to add can't be "removed" by the plan; only live pooled cards can.
-      { allowRemove: true, keep: new Set(pool.filter((c) => c.status !== "POOLED").map((c) => c.id)) },
+      { allowRemove: true, keep },
     );
     return { restock, pool, drafts, plan };
   };
@@ -2216,7 +2268,7 @@ async function blendStaffView(
     return maxDistinctPacks([...m.values()], pack.cardsPerPack);
   };
   const st = blendState(p, packs, rows, (c) => valueOf.get(c.id) ?? 0, left);
-  return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, paused: st.paused };
+  return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, outOfBand: st.outOfBand, paused: st.paused };
 }
 
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
@@ -2252,9 +2304,13 @@ export async function stagedRestocks(db: PrismaClient) {
         const retail = await retailSum(db, cards);
         return { cards: cards.length, packs: Math.floor(cards.length / p.cardsPerPack), tiers: counts, retailBits: retail, evPct: evPct(retail, cards.length, p) };
       };
-      const nowOdds = await odds(now);
       // Shared-pool pack (Dec 14 2026): its own pool is only chases, so staff see the live union it really draws from.
       const blend = isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
+      // Card Broker's Pools row for a shared-pool pack (Trevor, Dec 15 2026: "make sure it stays in the EV range"): Cards,
+      // Packs, tier counts and EV now/after cover the whole union (its chases + every source still lending), not just
+      // its own chase cards, and the row is flagged when that EV leaves the band (the pack then shows Sold Out).
+      const lent = blend ? pooled.filter((c) => c.packId != null && blend.lending.includes(c.packId)) : [];
+      const nowOdds = await odds(blend ? [...now, ...lent] : now);
       const nowVals = await retailOf(db, now);
       // Pooled cards the pack's Pool Rules now block (rules changed after they were pooled). Reshuffle takes them out.
       const breakers = isPrizePool(p) ? [] : now.filter((c, i) => (nowVals[i] ?? 0) > 0 && ruleBreak(p, c, nowVals[i]));
@@ -2266,10 +2322,10 @@ export async function stagedRestocks(db: PrismaClient) {
         ? targets.map((t) => ({ ...t, have: nowValues.filter((v) => v != null && inRange(v, t)).length }))
         : null;
       const band = evBand(p);
-      const afterOdds = await odds(after, projected.cards ? projected.rules : rules);
-      const needsRestock = Boolean(band && nowOdds.evPct != null && (nowOdds.evPct < band.lo || nowOdds.evPct > band.hi));
+      const afterOdds = blend ? await odds([...after, ...lent]) : await odds(after, projected.cards ? projected.rules : rules);
+      const needsRestock = blend ? blend.outOfBand : Boolean(band && nowOdds.evPct != null && (nowOdds.evPct < band.lo || nowOdds.evPct > band.hi));
       const addOnly =
-        needsRestock && !prize
+        needsRestock && !prize && !blend
           ? planRebalance(
               p,
               nowVals.map((v, i) => rebalanceCard(now[i], v)),
@@ -2314,7 +2370,9 @@ export async function stagedRestocks(db: PrismaClient) {
               targetMaxPct: LOOP_MARGIN_TARGET_MAX,
               evCeilingPct: ceilingFor(p),
               evLoopFloorPct: EV_LOOP_FLOOR,
-              band: band ? { lo: band.lo, hi: band.hi, aim: band.aim, capped: band.capped } : null,
+              band: blend
+                ? { lo: blendBand().min, hi: blendBand().max, aim: Math.round(((blendBand().min + blendBand().max) / 2) * 100) / 100, capped: false }
+                : band ? { lo: band.lo, hi: band.hi, aim: band.aim, capped: band.capped } : null,
               marginNowPct: loopMarginPct(nowOdds.evPct),
               marginAfterPct: loopMarginPct(afterOdds.evPct),
               // What the hourly add-only fix could do with today's Drafts; false = staff need to press Reshuffle.

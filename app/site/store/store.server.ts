@@ -202,7 +202,7 @@ async function loadShopCatalog(db: PrismaClient) {
     const n = pool.length;
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
-    // A paused blend (live EV outside the band) shows sold out until restocks bring it back.
+    // A paused blend (EV outside the band with SITE_BLEND_PAUSE=on) shows sold out until restocks bring it back.
     const remaining = blend?.paused ? 0 : packsLeft(pool, p);
     const odds = remaining
       ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
@@ -608,7 +608,7 @@ export async function openOnePack(
 
 /**
  * Lock a pack and read its pool for a paid opening. A shared-pool pack (Dec 14 2026) locks itself and every source pack
- * (sorted, the same order every multi-pack lock uses) and draws from the live union; paused (EV outside the band) = empty.
+ * (sorted, the same order every multi-pack lock uses) and draws from the live union; paused (SITE_BLEND_PAUSE=on and EV outside the band) = empty.
  */
 async function lockedPool(tx: Tx, pack: { id: string; priceBits: number; cardsPerPack: number; active?: boolean }): Promise<SiteCopy[]> {
   if (!isBlend(pack.id)) {
