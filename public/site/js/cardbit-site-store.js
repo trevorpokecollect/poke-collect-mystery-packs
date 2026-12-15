@@ -128,8 +128,21 @@
   // Never show internal environment words to collectors.
   const publicText = text => /\b(?:demo|test|fixture|sandbox|preview|simulated|staging)\b/i.test(text) ? '' : text;
 
+  /* Packed pack cards (Dec 14 2026, app/site/store/packed-state.ts): with ?packed=1 the server sends each pack's repeated
+     card bodies once (the Booster Mystery Box alone was 3,355 copies of ~50 sealed products, 2.2 MB of the 4.3 MB state).
+     Expanded here to the exact cards / cardIds the storefront always had, before anything reads them. */
+  function unpackCards(p) {
+    const k = p && p.cardsPacked;
+    if (!k || k.v !== 1 || !Array.isArray(k.order)) return p;
+    const cards = k.order.map((g, i) => ({ id: k.ids[i], ...k.groups[g], chanceInPack: k.chance[i] }));
+    const { cardsPacked, cardIdsFromCards, ...rest } = p;
+    return cardIdsFromCards ? { ...rest, cards, cardIds: cards.map(c => c.id) } : { ...rest, cards };
+  }
+  const stateEndpoint = endpoint => endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=1' : endpoint;
+
   function shape(state) {
     if (!state || typeof state !== 'object') throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.');
+    if (Array.isArray(state.packs) && state.packs.some(p => p && p.cardsPacked)) state = { ...state, packs: state.packs.map(unpackCards) };
     lastAccount = state.account || null;
     // Only N Left / Just Restocked chips on pack tiles (cardbit-site-events.js), from the same live pool counts.
     if (Array.isArray(state.packs)) window.CardbitPackStock = state.packs.map(p => ({ id: String(p.id), remaining: p.remaining, restocks: p.restocks || [], staffTest: !!p.staffTest }));
@@ -164,7 +177,7 @@
       options.body = JSON.stringify(payload);
     }
     let response, body;
-    try { response = await fetch(apiBase + '/store/' + endpoint, options); }
+    try { response = await fetch(apiBase + '/store/' + stateEndpoint(endpoint), options); }
     catch { throw codeError('CONNECTION', 'Cardbit could not be reached. Check your connection and try again.'); }
     try { body = await response.json(); }
     catch { throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.'); }

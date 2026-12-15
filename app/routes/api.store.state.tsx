@@ -10,6 +10,7 @@ import { siteProgress } from "../site/rewards/rewards.server";
 import { storeState } from "../site/store/store.server";
 import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
+import { packState, wantsPacked } from "../site/store/packed-state";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -20,5 +21,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const [bits, progress] = await Promise.all([balanceOf(db, customer.id), siteProgress(db, customer.id)]);
     return json({ site: true, lite: true, account: { id: customer.id, bits, sparks: progress.sparks, level: progress.level } });
   }
-  return json(await storeState(db, customer));
+  // ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
+  const state = await storeState(db, customer);
+  return json(wantsPacked(request) ? packState(state) : state);
 }

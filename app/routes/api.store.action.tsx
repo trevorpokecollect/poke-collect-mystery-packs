@@ -11,6 +11,10 @@ import { siteShippingDeps } from "../site/shipping/wire.server";
 import { staffEmails } from "../site/shipping/staff.server";
 import { GuardRefused, assertRate, assertShipAllowed } from "../site/core/guard.server";
 import { gateApi } from "../site/waitlist/gate.server";
+import { packState, wantsPacked } from "../site/store/packed-state";
+
+// ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
+const packIf = <T extends { packs?: unknown }>(request: Request, state: T) => (wantsPacked(request) ? packState(state) : state);
 import { TurnstileFailed, assertTurnstile } from "../site/promos/turnstile.server";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -79,7 +83,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const shipped = await ship(request, customer, input);
     if (shipped instanceof Response) return shipped;
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
-    return json({ ...shipped, state: await storeState(db, fresh, { fresh: true }) });
+    return json({ ...shipped, state: packIf(request, await storeState(db, fresh, { fresh: true })) });
   }
   if (input?.action === "welcome-open") {
     try {
@@ -95,7 +99,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const result = await storeAction(db, customer, input);
     if (input?.action === "welcome-open") console.info("[welcome-open] opened");
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
-    return json({ ...result, state: await storeState(db, fresh, { fresh: true }) });
+    return json({ ...result, state: packIf(request, await storeState(db, fresh, { fresh: true })) });
   } catch (e) {
     logRefusal(input?.action, e);
     return storeErrorResponse(e);
