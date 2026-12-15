@@ -53,6 +53,9 @@ case "${DRAFT_STRIPE_SECRET_KEY:-}" in
     esac ;;
 esac
 unset DRAFT_STRIPE_SECRET_KEY DRAFT_STRIPE_WEBHOOK_SECRET DRAFT_STRIPE_PUBLISHABLE_KEY
+# Draft-only support-tasks secret (Mail Day automation tests). Never the live SUPPORT_TASKS_SECRET.
+if [ "${#DRAFT_SUPPORT_TASKS_SECRET}" -ge 32 ]; then export SUPPORT_TASKS_SECRET="$DRAFT_SUPPORT_TASKS_SECRET"; echo "Draft: support-tasks endpoint on (draft secret)."; fi
+unset DRAFT_SUPPORT_TASKS_SECRET
 # The Shopify library needs values at start-up; the draft never calls Shopify, so these are placeholders.
 export SHOPIFY_API_KEY=draft-disabled
 export SHOPIFY_API_SECRET=draft-disabled
