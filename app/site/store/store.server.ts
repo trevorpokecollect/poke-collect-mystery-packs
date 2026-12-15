@@ -1,6 +1,7 @@
 // Store API for the standalone site: the server-side twin of the theme adapter's view()/actions.
 // Balances live in SiteLedger, physical cards in SiteCopy. Every paid action is idempotent per
 // (customer, requestId) and runs in one transaction with the ledger debit.
+import { chaseAppeal } from "../core/chase-appeal";
 import { registerCopies } from "../engage/dex.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { holdView } from "../shipping/service.server";
@@ -99,6 +100,8 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     // A rendered slab shows its render's front still instead (Trevor, Dec 8 2026), everywhere.
     image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c),
     rarity: c.rarity ?? null,
+    // Chase appeal 0-2 (Dec 14 2026): which Legendary+ cards headline a pack's top 3 (see core/chase-appeal.ts).
+    appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind }),
     kind: c.kind, // card | slab | sealed
     ...(c.kind === "slab" ? { grader: c.grader, grade: c.grade, certNumber: c.certNumber } : {}),
     // Show Back: the render's back still, else the slab's back photo (never the generic card back).

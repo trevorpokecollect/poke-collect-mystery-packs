@@ -7,6 +7,7 @@
 //   left in the pool (ascending) and its SHA-256 hash. Each opening records the version it drew from.
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
+import { chaseAppeal, type AppealCard } from "./chase-appeal";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -728,7 +729,8 @@ export function isChase(value: number | null, pack: { tierMix?: unknown; topTier
 }
 /** Count a card in (sign 1) or out of (sign -1) a pool state's chase tally (no-op below Legendary). */
 export function noteChase(st: PoolState, c: object, value: number | null, sign: 1 | -1 = 1) {
-  if (!isChase(value, st.pack)) return;
+  // A LEGEND half, BREAK or Energy card never counts as one of the pack's chases (chaseAppeal, Dec 14 2026).
+  if (!isChase(value, st.pack) || chaseAppeal(c as AppealCard) === 0) return;
   st.chases ??= new Map();
   const k = chaseKey(c as { printingKey?: string | null; condition?: string | null });
   const n = (st.chases.get(k) ?? 0) + sign;
@@ -738,7 +740,7 @@ export function noteChase(st: PoolState, c: object, value: number | null, sign: 
 export const chasesShort = (st: PoolState) => (st.chases?.size ?? 0) < MIN_CHASES;
 /** True when this card would add a new chase card to a pack that is short of MIN_CHASES. */
 export const fillsChase = (st: PoolState, c: object, value: number) =>
-  chasesShort(st) && isChase(value, st.pack) && !st.chases?.has(chaseKey(c as { printingKey?: string | null; condition?: string | null }));
+  chasesShort(st) && isChase(value, st.pack) && chaseAppeal(c as AppealCard) > 0 && !st.chases?.has(chaseKey(c as { printingKey?: string | null; condition?: string | null }));
 
 /** Openings per hour per pack over the last DEMAND_WINDOW_HOURS (reversed ones left out; staff demo gifts too). */
 export async function openingsPerHour(db: Db, now = new Date()) {
@@ -752,7 +754,7 @@ export async function poolStates(db: Db) {
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { not: null }, ...notEscapeLocked() },
-    select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true },
+    select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, name: true, finish: true, kind: true },
   });
   const values = await retailOf(db, pooled);
   const opens = await openingsPerHour(db);
@@ -936,12 +938,13 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const lowWant = (aim / 100) * per * (st.cards + 1) - st.retail - due * nextTop;
     const order = mix.map((_, t) => t).sort((a, b) => (mix[b].pct / 100) * (st.cards + 1) - st.tiers![b] - ((mix[a].pct / 100) * (st.cards + 1) - st.tiers![a]));
     let pick: { c: C; v: number; i: number; t: number } | null = null;
-    // Top Chases: while the pack holds fewer than MIN_CHASES different Legendary cards, take the cheapest new one that
-    // fits (EV ceiling, caps, copy limit) before anything else.
+    // Top Chases: while the pack holds fewer than MIN_CHASES different Legendary cards, take the most desirable
+    // (chaseAppeal, Dec 14 2026), then cheapest, new one that fits (EV ceiling, caps, copy limit) before anything else.
     const ct = mix.findIndex((m) => m.name === LEGENDARY);
     if (ct >= 0 && chasesShort(st))
       for (const x of lane.bands[ct]) {
-        if (used[x.i] || (pick && pick.v <= x.v) || !fillsChase(st, x.c, x.v)) continue;
+        if (used[x.i] || !fillsChase(st, x.c, x.v)) continue;
+        if (pick && (chaseAppeal(pick.c as AppealCard) > chaseAppeal(x.c as AppealCard) || (chaseAppeal(pick.c as AppealCard) === chaseAppeal(x.c as AppealCard) && pick.v <= x.v))) continue;
         const after = evPct(st.retail + x.v, st.cards + 1, p)!;
         if (after > ceilingFor(p) && !(before != null && Math.abs(after - aim) < Math.abs(before - aim))) continue;
         if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
@@ -1367,7 +1370,7 @@ export const DRAFT_HOLD_MIN = 120;
 /**
  * Mythic refill (Trevor, Dec 9 2026: "If someone pulls the mythic please replace it and adjust EVs accordingly").
  * A pack with a Mythic tier (6-entry mix, topTierMin) and Auto-Fill on whose pool holds no Mythic-value copy gets
- * one back: the cheapest waiting copy at or above topTierMin that passes Pool Rules and keeps EV (with the rest of
+ * one back: the most desirable (chaseAppeal), then cheapest, waiting copy at or above topTierMin that passes Pool Rules and keeps EV (with the rest of
  * this run's plan) at or under the pack's ceiling. Opening the Mythic lowered EV by about its share, so the next
  * one usually fits; when none fits, the pack page's Needs Restock flag stays for staff (Reshuffle makes room).
  */
@@ -1380,7 +1383,10 @@ export function pickMythicRefill(
   // Alternate vintage and modern Mythics (Trevor, Dec 9 2026: "a gym heroes pack for the next vintage, then back to
   // generations"): the preferred era first, cheapest first within an era.
   const rank = (x: { c: SiteCopy }) => (eraOf(x.c) === preferEra ? 0 : 1);
-  for (const x of [...candidates].sort((a, b) => rank(a) - rank(b) || a.v - b.v)) {
+  // Chase appeal (Trevor, Dec 14 2026: "make sure that the top chase cards are all more desirable"): a Low card (LEGEND
+  // half, BREAK, Energy) is never a Mythic, and a fan favorite goes first, ahead of the era turn and the price.
+  const pool = candidates.filter((x) => chaseAppeal(x.c) > 0);
+  for (const x of pool.sort((a, b) => chaseAppeal(b.c) - chaseAppeal(a.c) || rank(a) - rank(b) || a.v - b.v)) {
     if (ruleBreak(p, x.c, x.v)) continue;
     if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
     const after = evPct(st.retail + x.v, st.cards + 1, p);
