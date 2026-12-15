@@ -143,24 +143,3 @@
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *),
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::before,
 html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::after { animation-play-state:paused !important; }
-
-/* Phones and tablets (Trevor, Dec 14 2026: "the website is basically unusable" on iPhone): these looping glows and shines
-   change shadows, filters or background positions, which makes a phone repaint them every frame for as long as the page
-   is open. On touch screens they hold their normal look without looping. Pack openings, reveals and windows keep theirs.
-   Desktop and Mac are unchanged. */
-@media (pointer:coarse) {
-  #cardbit-store .cb-tier-glow .cb-mini-scan, #cardbit-store .cb-tier-glow .cb-mini-scan::before,
-  #cardbit-store .cbx-lp .cb-mini-scan::before, #cardbit-store .cbx-bht-pic::before,
-  #cardbit-store .cbx-lp li .cb-feed-card, #cardbit-store .cbx-badge.is-mythic,
-  #cardbit-store .cb-topchase-art .cb-scan-face,
-  #cardbit-store .cb-odds-grid .cb-odds-link, #cardbit-store .cb-odds-grid .cb-odds-link::after,
-  #cardbit-store .cbh-invasion::before, #cardbit-store .cbi-bar::after,
-  #cardbit-store .cb-pack-tile.cbdr-tile, #cardbit-store .cb-sale-dot,
-  #cardbit-store .cbe-new::after, #cardbit-store .cbe-bar::after,
-  #cardbit-store .cb-pcard-slab.cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab,
-  #cardbit-store .cbcr-card[data-cb-do="slab-detail"], #cardbit-store .cb-pcard-slab.cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after,
-  #cardbit-store .cbcr-stop::after { animation:none !important; }
-  /* The slab shine and the Big Chases glow hold at their brightest instead of their dimmest. */
-  #cardbit-store .cb-pcard-slab.cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { opacity:.75; }
-  #cardbit-store .cbcr-stop::after { opacity:.75; }
-}
