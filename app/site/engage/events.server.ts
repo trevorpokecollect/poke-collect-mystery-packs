@@ -277,6 +277,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
     case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
     case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
+    case "topup_bonus": return `+${n}% Bonus Cardbits on Every Top-Up${e.capBits ? ` (Up to ${e.capBits.toLocaleString("en-US")})` : ""}`;
     default: return "";
   }
 }
