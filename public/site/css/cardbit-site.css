@@ -1637,6 +1637,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 }
 @media (min-width:1100px){
   #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
+  /* 5 across: a slightly smaller name + Buy pill so every name fits beside its Buy button ("Booster Mystery Box" reads "Mystery Box"). */
+  #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)) .cb-tile-head h3{font-size:17px}
+  #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)) .cb-edition-buy button.cb-tile-buy{font-size:13px;padding:5px 9px 5px 10px}
+  #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)) .cb-tile-pre{display:none}
 }
 @media (max-width:730px){
   #cardbit-store .cb-shelf > .cb-box-tile{display:none}
