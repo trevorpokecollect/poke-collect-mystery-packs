@@ -681,6 +681,9 @@ for (const name of Object.keys(PACK_GIFTS)) (name.endsWith('.html') ? PAGE_COPY[
 // Cool-off keeps free rewards (Daily Spins, Advent doors, Spark Shop); self-exclusion still pauses them (Trevor, Dec 14 2026).
 const COOLOFF_FREE = JSON.parse(readFileSync(join(here, 'patches/cooloff-free-rewards.json'), 'utf8'));
 PAGE_COPY['policies.html'].push(...COOLOFF_FREE['policies.html']);
+// Chase appeal (Trevor, Dec 14 2026): pack tiles' top 3 lead with the biggest non-LEGEND-half card, then the most wanted Legendary+ cards; HIW note.
+const CHASE_APPEAL = JSON.parse(readFileSync(join(here, 'patches/chase-appeal-dec14.json'), 'utf8'));
+for (const name of Object.keys(CHASE_APPEAL)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...CHASE_APPEAL[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

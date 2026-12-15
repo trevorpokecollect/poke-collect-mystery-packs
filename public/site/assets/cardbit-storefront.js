@@ -377,7 +377,18 @@
     }
     // SITE (Trevor, Dec 14 2026 6:02 PM CT: "More slabs need to be shown in the top 3 chases"): during a Slab Invasion the
     // pack's biggest chase stays first, the next spots go to its biggest slabs, then the biggest cards.
-    const all = [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key));
+    const byValue = [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key));
+    /* SITE (Trevor, Dec 14 2026: "Those three top chases we see really dictate what people spend on that pack, so having
+       the most desirable cards there should be priority"): the first spot stays the biggest hit (never a LEGEND half,
+       BREAK or Energy card while anything else is left); the next spots go to the pack's Legendary-or-better cards with
+       the most chase appeal (fan favorites, then the rest), biggest first, then the biggest of everything else. */
+    const appeal = x => Number.isFinite(x.card.appeal) ? x.card.appeal : 1;
+    const big = x => /^(Legendary|Mythic)$/.test(typeof x.card.tier === 'string' ? x.card.tier.trim() : '');
+    const lead = byValue.find(x => appeal(x) > 0) || byValue[0];
+    const others = byValue.filter(x => x !== lead);
+    const all = lead ? [lead,
+      ...others.filter(big).sort((a,b) => appeal(b) - appeal(a) || b.value - a.value || a.key.localeCompare(b.key)),
+      ...others.filter(x => !big(x)).sort((a,b) => (appeal(b) > 0) - (appeal(a) > 0) || b.value - a.value || a.key.localeCompare(b.key))] : [];
     if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
     const rest = all.slice(1);
     return [all[0], ...rest.filter(x => x.card.kind === 'slab'), ...rest.filter(x => x.card.kind !== 'slab')].filter(Boolean).slice(0,limit);
@@ -2107,7 +2118,10 @@
      (Booster). The "X% Chance of 2x+" line was removed (Trevor, Dec 6 2026): just the chase, Cardbits and multiplier. */
   function topChaseSpot(pack, rows) {
     if (!(pack.cardsPerPack === 1) || !(pack.remaining > 0) || !rows?.length || !(pack.priceBits > 0)) return '';
-    const top = rows.reduce((best, c) => (poolValue(c) ?? -1) > (poolValue(best) ?? -1) ? c : best, rows[0]);
+    /* SITE (Dec 14 2026): the biggest card that isn't a LEGEND half, BREAK or Energy card (chase appeal 0). */
+    const pickable = rows.filter(c => c.appeal !== 0);
+    const pool = pickable.length ? pickable : rows;
+    const top = pool.reduce((best, c) => (poolValue(c) ?? -1) > (poolValue(best) ?? -1) ? c : best, pool[0]);
     const value = poolValue(top);
     if (!(value > 0)) return '';
     const mult = Math.floor((value / pack.priceBits) * 10) / 10;
