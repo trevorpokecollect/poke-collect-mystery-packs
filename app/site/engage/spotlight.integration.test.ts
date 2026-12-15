@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, type SpotlightEvent } from "./spotlight.server";
+import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, boxHuntEvents, pickAutoHold, type SpotlightEvent } from "./spotlight.server";
 import { poolStates } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -106,5 +106,60 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("DRAFT");
     await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), env2);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("POOLED");
+  });
+
+  it("Box Hunt: one spotlight per sealed box, auto holds match each box's value, Target EV comes back after the last one", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 104 } });
+    // Pool: 3 products x 10 copies at 2,000 (mid value) + cheap filler + a 30,000 Mythic pack (never held: above range).
+    const mid: Record<string, string[]> = {};
+    for (const p of ["a", "b", "c"]) { mid[p] = []; for (let i = 0; i < 10; i++) mid[p].push((await copy("POOLED", 2_000, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack", printingKey: `bh-${p}-${n}` })).id); }
+    // same product key per group
+    for (const p of ["a", "b", "c"]) await db.siteCopy.updateMany({ where: { id: { in: mid[p] } }, data: { printingKey: "bh-" + p } });
+    for (let i = 0; i < 10; i++) await copy("POOLED", 400, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const mythic = await copy("POOLED", 30_000, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const box1 = await copy("DRAFT", 9_000, { kind: "sealed", sealedType: "Booster Box", name: "Surging Sparks Booster Box", number: "" });
+    const box2 = await copy("DRAFT", 7_000, { kind: "sealed", sealedType: "Booster Box", name: "Stellar Crown Booster Box", number: "" });
+    const hunt = { SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: "bh-" + n, copyIds: [box1.id, box2.id], startsAt: ev.startsAt, endsAt: ev.endsAt }) };
+    const envH = { ...process.env, ...hunt };
+    const events = spotlightEvents(envH);
+    expect(events.map((e) => [e.copyId, e.packId, e.label, e.fromDraft])).toEqual([[box1.id, "booster-box", "Box Hunt", true], [box2.id, "booster-box", "Box Hunt", true]]);
+    expect(boxHuntEvents({ SITE_BOX_HUNT: "off" })).toEqual([]);
+    expect(boxHuntEvents({ SITE_BOX_HUNT: "{bad" })).toEqual([]);
+    await spotlightTick(db, START, envH);
+    const states = await db.appValue.findMany({ where: { key: { startsWith: "cardbit-site:spotlight:bh-" } } });
+    const st = states.map((r) => JSON.parse(r.value)).sort((a, b) => a.id.localeCompare(b.id));
+    expect(st.map((s) => s.status)).toEqual(["LIVE", "LIVE"]);
+    expect(st.map((s) => s.prevTargetEvPct)).toEqual([104, 104]); // second one keeps the first one's saved Target EV
+    // Holds: at least each box's value, 2,000-value packs only, at most half of any product (5 of 10).
+    const held = [...st[0].heldIds, ...st[1].heldIds];
+    expect(st[0].heldIds.length * 2_000).toBeGreaterThanOrEqual(9_000 * 1.15);
+    expect(st[1].heldIds.length * 2_000).toBeGreaterThanOrEqual(7_000 * 1.15);
+    expect(new Set(held).size).toBe(held.length);
+    expect(held).not.toContain(mythic.id);
+    for (const p of ["a", "b", "c"]) expect(mid[p].filter((id) => held.includes(id)).length).toBeLessThanOrEqual(5);
+    const views = await spotlightViews(db, START, envH);
+    expect(views.map((v) => v.card.kind)).toEqual(["sealed", "sealed"]);
+    expect(views[0].card).toMatchObject({ sealedType: "Booster Box", name: "Surging Sparks Booster Box" });
+    // Box 1 is pulled: its holds come back, Target EV stays paused while box 2 is still in.
+    await db.siteCopy.update({ where: { id: box1.id }, data: { status: "VAULTED", packId: null, restockId: null } });
+    await spotlightTick(db, new Date("2026-12-14T03:00:00Z"), envH);
+    for (const id of st[0].heldIds) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("POOLED");
+    for (const id of st[1].heldIds) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("DRAFT");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBeNull();
+    // Time's up: box 2 back to Drafts, its holds back, Target EV restored.
+    await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), envH);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: box2.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
+    for (const id of st[1].heldIds) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("POOLED");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(104);
+  });
+
+  it("pickAutoHold spreads across products, respects the share cap and the value range", () => {
+    const pool = [
+      ...Array.from({ length: 4 }, (_, i) => ({ id: "x" + i, key: "x", v: 1_500 })),
+      ...Array.from({ length: 2 }, (_, i) => ({ id: "y" + i, key: "y", v: 3_000 })),
+      { id: "z", key: "z", v: 900 }, { id: "big", key: "big", v: 9_000 },
+    ];
+    expect(pickAutoHold(pool, 4_000, { minBits: 1_000, maxBits: 4_999 })).toEqual({ ids: ["x0", "y0"], bits: 4_500 });
+    expect(pickAutoHold(pool, 99_000, { minBits: 1_000, maxBits: 4_999 }).ids.sort()).toEqual(["x0", "x1", "y0"]);
   });
 });
