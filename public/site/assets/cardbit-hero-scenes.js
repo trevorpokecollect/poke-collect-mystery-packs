@@ -1046,9 +1046,16 @@
     let cols = null, W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const reduced = () => opts.reduced ? opts.reduced() : motion.matches;
-    function size() {
-      const r = host.getBoundingClientRect(), dpr = Math.min(isLite() ? 1.5 : 2, window.devicePixelRatio || 1);
+    // Speed pass (Dec 14 2026): the size comes from the ResizeObserver's own report (taken right after the browser's
+    // layout) instead of measuring the page again; five slides each measuring after the last one resized its canvas
+    // forced five full page layouts while the home page loaded. A size that didn't change writes nothing.
+    let box = null;
+    function size(entry) {
+      const b = entry?.borderBoxSize?.[0];
+      if (b) box = { width: b.inlineSize, height: b.blockSize };
+      const r = box || host.getBoundingClientRect(), dpr = Math.min(isLite() ? 1.5 : 2, window.devicePixelRatio || 1);
       if (!r.width) return;
+      if (r.width === W && r.height === H && canvas._dpr === dpr) { if (!running && ready) still(); return; }
       W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas._dpr = dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; resized = true;
       if (!running && ready) still();
     }
@@ -1093,7 +1100,7 @@
         .then(() => Promise.race([document.fonts?.ready || Promise.resolve(), new Promise(r => setTimeout(r, 400))])).then(() => { ready = true; /* fonts: wait at most 0.4 s (Dec 14 2026) */ size(); if (want) { want = false; scene.reset(); T = 0; first = true; start(); } /* size() fast-forwarded a still, so begin again from frame one */ });
       return loading;
     }
-    new ResizeObserver(() => size()).observe(host);
+    new ResizeObserver(es => size(es[es.length - 1])).observe(host);
     opts.signal?.addEventListener('abort', stop);
     return { start, stop, restart, seek: (t, adv) => { stop(); scene.reset(adv); T = 0; first = true; const step = 1 / 30; while (T < t) { T += step; draw(step); } }, duration: scene.duration, load, get ready() { return ready; }, get running() { return running; } };
   }

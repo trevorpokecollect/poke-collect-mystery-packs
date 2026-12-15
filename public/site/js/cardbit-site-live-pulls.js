@@ -31,7 +31,8 @@
     const cv = document.createElement('canvas'); cv.className = 'cbx-fx'; cv.setAttribute('aria-hidden', 'true'); host.prepend(cv);
     const g = cv.getContext('2d'), bgSt = { own: true }, P = [], waves = [];
     let W = 0, H = 0, raf = 0, want = false, seen = false, last = 0, T = 0, nextWave = 1.4, burst = 0, color = COLORS[4], rank = 4, gpu = true;
-    function size() { const r = host.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); if (!r.width) return; W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); if (!raf) draw(0, performance.now()); }
+    // Speed pass (Dec 14 2026): size from the ResizeObserver's own report, not a fresh page measure (forced layout).
+    function size(es) { const b = es?.[es.length - 1]?.borderBoxSize?.[0], r = b ? { width: b.inlineSize, height: b.blockSize } : host.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); if (!r.width) return; if (r.width === W && r.height === H) return; W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); if (!raf) draw(0, performance.now()); }
     new ResizeObserver(size).observe(host);
     new IntersectionObserver(es => { seen = es[0].isIntersecting; tick(); }, { threshold: 0.05 }).observe(host);
     document.addEventListener('visibilitychange', () => tick());
