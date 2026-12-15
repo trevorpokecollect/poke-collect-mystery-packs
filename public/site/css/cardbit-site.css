@@ -1655,6 +1655,14 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-hunt .cbi-text b{color:#ff9cec}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-hunt .cbi-box-1{animation:none}}
+/* Box Hunt glow on the Booster Mystery Box product (Trevor, Dec 15 2026: "have the mystery box product have a special glow
+   tonight as well around the border"): the featured box banner (phones + desktop) and the desktop shelf tile get the Box
+   Hunt pink edge; the glow breathes on a ::after layer (opacity only, so phones repaint nothing). Only while a box is in it. */
+#cardbit-store .cb-hunt-glow{position:relative;border-color:#ffd6f6 !important;box-shadow:0 0 0 2px #ff2bd6aa,0 0 22px 3px #ff2bd677,0 0 48px 6px #ff2bd633 !important}
+#cardbit-store .cb-hunt-glow::after{content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;z-index:0;box-shadow:0 0 30px 6px #ff8fe9cc,0 0 64px 10px #ff2bd666;opacity:.25;will-change:opacity;animation:cb-hunt-breathe 2.6s ease-in-out infinite}
+@keyframes cb-hunt-breathe{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cb-hunt-glow::after{animation:none;opacity:.6}}
+
 
 
 /* Pixel Pack shelf (Trevor, Dec 15 2026): "on desktop push the mystery box into one of the pack rows, and make two rows of
