@@ -552,3 +552,14 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-banner.is-slab{color:#f4feff;text-shadow:0 0 12px #45e3ec,0 0 34px #8ff3ff,0 0 2px #fff,0 2px 0 #000}
 .cbd-banner.is-slab.is-mythic{color:#fff;text-shadow:0 0 14px #ff2bd6,0 0 36px #8ff3ff,0 0 2px #fff,0 2px 0 #000}
 @media (prefers-reduced-motion:reduce){.cbd-slabfx::after{animation:none}.cbd-slabflash{display:none}}
+/* Cardbits value pill never squeezed (Trevor, Dec 15 2026): the reveal tag sits at left:50% of the card, so on a smaller
+   card (phones, laptops) its width was capped at half the card and the pill shrank; the number spilled out of it and
+   the icon shrank. The tag now takes its content's width, and the pill, icon and number never shrink. The results
+   tiles get the same pill (dark fill, tier border) instead of a bare glow behind the number. */
+.cbd-tag{width:max-content;max-width:min(90cqw,130%)}
+.cbd-bits,.cbd-bits img{flex-shrink:0}
+:is(#cardbit-store,html) .cbd-bits img{max-width:none}
+.cbd-bits em{white-space:nowrap}
+:is(#cardbit-store,html) .cbd-pull .cbd-pv{flex-shrink:0;white-space:nowrap;line-height:1;gap:5px;padding:2px 8px 2px 3px;margin:-3px 0;border:1px solid color-mix(in srgb,var(--tc) 70%,transparent);border-radius:999px;background:linear-gradient(180deg,rgba(8,30,34,.92),rgba(3,14,16,.92));box-shadow:0 0 12px -4px var(--tc),inset 0 0 10px -6px var(--tc)}
+:is(#cardbit-store,html) .cbd-pull .cbd-pv img{flex-shrink:0;max-width:none}
+:is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull .cbd-pv{gap:3px;padding:1px 6px 1px 2px;margin:-1px 0}
