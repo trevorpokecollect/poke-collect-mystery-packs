@@ -239,8 +239,12 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         return "credited:gift";
       }
       await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: t.provider === "stripe" ? "Stripe top-up" : "Coinflow card top-up" });
-      if (t.bonusBits > 0)
-        await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
+      // The Top-Up Bonus event's part (eventBits, Dec 15 2026) gets its own row so promotional credit stays identifiable.
+      const eventBits = Math.max(0, Math.min(t.eventBits ?? 0, t.bonusBits));
+      if (t.bonusBits - eventBits > 0)
+        await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits - eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
+      if (eventBits > 0)
+        await applyLedger(tx, { customerId: t.customerId, delta: eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:event`, ref: d.id, note: `Top-Up Bonus Event (+${t.baseBits > 0 ? Math.round((eventBits * 100) / t.baseBits) : 0}%)` });
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up

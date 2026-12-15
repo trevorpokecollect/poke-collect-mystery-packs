@@ -1622,6 +1622,8 @@ model SiteTopup {
   userAgent        String?
   promoCode        String? // SitePromoCode.code used at checkout; its bonus is already inside bonusBits
   promoBits        Int      @default(0) // the part of bonusBits that came from the promo code
+  eventBits        Int      @default(0) // the part of bonusBits from a Top-Up Bonus event (SiteEvent topup_bonus, Dec 15 2026)
+  eventId          String? // that SiteEvent's id
   riskLevel        String? // normal | elevated | highest, set when credited (risk.server.ts)
   riskReasons      Json?
   clawedBits       Int      @default(0) // Cardbits taken back on refund/chargeback
