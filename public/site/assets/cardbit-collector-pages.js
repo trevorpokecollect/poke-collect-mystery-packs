@@ -357,11 +357,13 @@
         ? '<p class="cg-note cg-cond-note">Every card in this pack is '+esc(conds[0] || 'Near Mint')+'.</p>'
         : '<p class="cg-note cg-cond-note"><strong>Card condition: '+esc(condText)+'.</strong> Each card\'s condition is shown when you pull it and in My Vault, and its Cardbit value and sell-back offer use the price for that condition. See the Condition Guide above.</p>';
       /* SITE: shared-pool pack (Trevor, Dec 14 2026): say which packs' cards it draws from, right now. */
-      const blendNames = {bit:'Bit',amethyst:'Wildcard',prism:'Booster'};
+      const blendNames = {bit:'Bit',amethyst:'Wildcard',prism:'Booster',gold:'Gold',collector:'Collector',ember:'Japanese',cobalt:'Mystery'};
       const blendList = sitePack?.blend ? (sitePack.blend.sources || []).map(id => blendNames[id] || id) : [];
-      const blendNote = !sitePack?.blend ? '' : sitePack.blend.paused || !blendList.length
+      // Dec 15 2026: language rules (English only / Japanese cap) are stated here; a pool whose limited pack has ended can still lend, unnamed.
+      const blendRule = !sitePack?.blend ? '' : sitePack.blend.englishOnly ? ' This pack has English cards only.' : sitePack.blend.maxJapanesePct != null ? ' At most '+Number(sitePack.blend.maxJapanesePct)+'% of the cards this pack can draw are Japanese.' : '';
+      const blendNote = !sitePack?.blend ? '' : sitePack.blend.paused || sitePack.blend.lending === 0
         ? '<p class="cg-note cg-cond-note cg-blend-note"><strong>Restocking right now.</strong> This pack opens again after the next restock.</p>'
-        : '<p class="cg-note cg-cond-note cg-blend-note">Cards in this pack also appear in the '+esc(blendList.slice(0,-1).join(', ')+(blendList.length > 1 ? ' and ' : '')+blendList[blendList.length-1])+' '+(blendList.length > 1 ? 'packs' : 'pack')+'. Each card can be pulled only once, and the odds above count what\'s left right now.</p>';
+        : '<p class="cg-note cg-cond-note cg-blend-note">'+(blendList.length ? 'Cards in this pack also appear in the '+esc(blendList.slice(0,-1).join(', ')+(blendList.length > 1 ? ' and ' : '')+blendList[blendList.length-1])+' '+(blendList.length > 1 ? 'packs' : 'pack')+'. ' : 'Cards in this pack also appear in other pools. ')+'Each card can be pulled only once, and the odds above count what\'s left right now.'+blendRule+'</p>';
       return info+stats+header+rows+condNote+blendNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? (model?.box ? 'Each box has '+pool.cardsPerPack+' different booster packs. Each Pack is the tier odds for each pack (they add up to 100%); Per Box is the chance of at least one pack of that tier in a box' : 'Each pack has '+pool.cardsPerPack+' different cards. Each Card is the tier odds for each card (they add up to 100%); Per Pack is the chance of at least one card of that tier in a pack')+(model?.hit ? '. '+model.hit+' of '+(model?.box ? 'boxes' : 'packs')+' have at least one Rare or better' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
     }
 

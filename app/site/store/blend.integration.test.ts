@@ -12,7 +12,7 @@ import { BLEND_MIN_SOURCE_PACKS } from "./blend";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const PACKS = ["bt-bit", "bt-wild", "bt-boost", "bt-mega"];
+const PACKS = ["bt-bit", "bt-wild", "bt-boost", "bt-mega", "bt-mid", "bt-eng"];
 const wipe = async () => {
   await db.siteRequest.deleteMany();
   await db.siteOpeningFair.deleteMany();
@@ -31,12 +31,12 @@ const wipe = async () => {
 };
 // One card per printing, priced on the copy itself (retailBits), pooled straight into `packId`.
 let seq = 0;
-async function pool(packId: string, count: number, retailBits: number) {
+async function pool(packId: string, count: number, retailBits: number, language = "English") {
   for (let i = 0; i < count; i++) {
     const n = ++seq;
-    await receiveSiteIntake(db, { eventKey: `bl:${n}`, quantity: 1, title: `Card ${n} - ${n}/999`, game: "pokemon", setName: "Blend Set", number: `${n}/999`, name: `Card ${n}`, finish: "Holofoil", language: "English", condition: "Near Mint" });
+    await receiveSiteIntake(db, { eventKey: `bl:${n}`, quantity: 1, title: `Card ${n} - ${n}/999`, game: "pokemon", setName: "Blend Set", number: `${n}/999`, name: `Card ${n}`, finish: "Holofoil", language, condition: "Near Mint" });
   }
-  await db.siteCopy.updateMany({ where: { status: { not: "POOLED" }, ownerId: null }, data: { status: "POOLED", packId, retailBits } });
+  await db.siteCopy.updateMany({ where: { status: { not: "POOLED" }, ownerId: null }, data: { status: "POOLED", packId, retailBits, language } });
 }
 
 describe.skipIf(!url)("shared-pool pack", () => {
@@ -78,7 +78,7 @@ describe.skipIf(!url)("shared-pool pack", () => {
     const state = await storeState(db, c);
     const mega = state.packs.find((p) => p.id === "bt-mega")!;
     expect(mega.remaining).toBe(45 + 45 + 205 + 1);
-    expect(mega.blend).toEqual({ sources: ["bt-bit", "bt-wild", "bt-boost"], paused: false });
+    expect(mega.blend).toEqual({ sources: ["bt-bit", "bt-wild", "bt-boost"], paused: false, lending: 3, englishOnly: false, maxJapanesePct: null });
     expect(mega.cards.reduce((s, x) => s + x.chanceInPack, 0)).toBeCloseTo(1, 6);
     // Sources still show only their own pools.
     expect(state.packs.find((p) => p.id === "bt-bit")!.remaining).toBe(45);
@@ -182,5 +182,51 @@ describe.skipIf(!url)("shared-pool pack", () => {
     const v = await db.siteCopy.findMany({ where: { ownerId: c.id } });
     expect(v).toHaveLength(10);
     expect(await db.siteCopy.count({ where: { status: "POOLED", packId: { in: ["bt-bit", "bt-wild"] } } })).toBe(110);
+  });
+  it("Dec 15 2026: Japanese cap, English only, and an ended retired pool keeps lending", async () => {
+    process.env.SITE_BLEND_PACKS = "bt-mega=bt-bit,bt-wild,bt-boost;bt-mid=bt-wild,bt-bit*|jp40;bt-eng=bt-bit*,bt-wild|en";
+    try {
+      await db.sitePack.createMany({
+        data: [
+          { id: "bt-mid", title: "Test Mid", priceBits: 400, cardsPerPack: 1, active: true, kind: "pack" },
+          { id: "bt-eng", title: "Test Eng", priceBits: 400, cardsPerPack: 1, active: true, kind: "pack" },
+        ],
+      });
+      // Bit's limited run is over: it leaves the shelf, but bt-mid and bt-eng mark it retired.
+      await db.sitePack.update({ where: { id: "bt-bit" }, data: { limitedEnds: true, limitedUntil: new Date(Date.now() - 60_000) } });
+      await pool("bt-bit", 30, 390, "English");
+      await pool("bt-bit", 30, 390, "Japanese");
+      await pool("bt-wild", 30, 390, "English");
+      await pool("bt-wild", 30, 390, "Japanese");
+      const c = await buyer("cap@blend.test");
+      const state = await storeState(db, c);
+      expect(state.packs.find((p) => p.id === "bt-bit")).toBeUndefined(); // off the shelf
+      const mid = state.packs.find((p) => p.id === "bt-mid")!;
+      expect(mid.blend?.sources).toEqual(["bt-wild"]); // the retired Bit pool lends, but the page names only packs on sale
+      expect(mid.remaining).toBe(60 + 40); // 60 English + floor(60*40/60) Japanese
+      const eng = state.packs.find((p) => p.id === "bt-eng")!;
+      expect(eng.remaining).toBe(60);
+      expect(state.packs.find((p) => p.id === "bt-mega")!.remaining).toBe(60); // mega: ended Bit rests (not retired there)
+      for (let i = 0; i < 5; i++) {
+        const res = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "bt-eng" });
+        const pulled = await db.siteCopy.findMany({ where: { openingId: (res as { openingId: string }).openingId } });
+        expect(pulled[0].language).toBe("English");
+        const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: (res as { openingId: string }).openingId } });
+        const ids = fair.poolIds as string[];
+        expect(await db.siteCopy.count({ where: { id: { in: ids }, language: "Japanese" } })).toBe(0);
+      }
+      const res = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "bt-mid" });
+      const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: (res as { openingId: string }).openingId } });
+      const ids = fair.poolIds as string[];
+      const jp = await db.siteCopy.count({ where: { id: { in: ids }, language: "Japanese" } });
+      expect(jp / ids.length).toBeLessThanOrEqual(0.4);
+      expect(ids.length).toBe(55 + Math.floor((55 * 40) / 60));
+      // Staff view: union with the cap applied.
+      const view = (await stagedRestocks(db)).find((p) => p.packId === "bt-mid")!;
+      const enLeft = await db.siteCopy.count({ where: { status: "POOLED", packId: { in: ["bt-bit", "bt-wild"] }, language: "English" } });
+      expect(view.blend).toMatchObject({ lending: ["bt-wild", "bt-bit"], cards: enLeft + Math.floor((enLeft * 40) / 60) });
+    } finally {
+      process.env.SITE_BLEND_PACKS = "bt-mega=bt-bit,bt-wild,bt-boost";
+    }
   });
 });

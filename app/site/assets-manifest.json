@@ -32,7 +32,7 @@
  "cardbit-cobalt.webp": "6bf91a91a8",
  "cardbit-collector-edition.webp": "e05ef1d383",
  "cardbit-collector-pages.css": "75df9a058e",
- "cardbit-collector-pages.js": "c82e59232b",
+ "cardbit-collector-pages.js": "1dfd892856",
  "cardbit-collector-rules.js": "8056ff7459",
  "cardbit-collector-tools.css": "a769e3af2d",
  "cardbit-collector-tools.js": "b50c40a2f2",
@@ -197,7 +197,7 @@
  "cardbit-spin-silver-still.svg": "5cfecd350c",
  "cardbit-spin-silver.svg": "b1acd1f212",
  "cardbit-storefront.css": "dd3ac95c2f",
- "cardbit-storefront.js": "fa035db135",
+ "cardbit-storefront.js": "d34107d08a",
  "cardbit-style.css": "415c4a5c17",
  "cardbit-topups.css": "767d517e06",
  "cardbit-type-atkinson.woff": "c51eccf38d",
@@ -225,5 +225,7 @@
  "cardbit-icon-voltara.svg": "484feefd74",
  "cardbit-pc-launch-banner.js": "8d94494e56",
  "cardbit-latch-pack-pixel.webp": "05802991a0",
- "trustpilot-logo-white.svg": "d76bcdc596"
+ "trustpilot-logo-white.svg": "d76bcdc596",
+ "cardbit-latch-pack-crown.webp": "48fe12e180",
+ "cardbit-latch-pack-sapphire.webp": "e46db9fa48"
 }

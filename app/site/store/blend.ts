@@ -12,6 +12,16 @@
 //   the blended pack pauses (shows sold out) instead of selling at a loss or at a bad deal.
 //
 // Config: SITE_BLEND_PACKS="mega=bit,amethyst,prism" (several separated by ";"). Unset = no blended packs.
+// Dec 15 2026 (Trevor: a Gold + Collector + Japanese blend "capped at 40% Japanese", and an English-only pack):
+// - "|en" after the sources: English only. Japanese cards in the sources are left out of this pack's draw.
+// - "|jp40": at most 40% of the cards this pack draws from are Japanese. When the union holds more, a fixed random
+//   share of its Japanese copies (ranked by a hash of the copy id, so the store, the draw and the odds agree) sits
+//   out; as Japanese cards are pulled the next ones in that ranking come in.
+// - A source written "collector*" is a retired pool: it keeps lending (and keeps taking restocks) after its own pack
+//   ends or is switched off. Bit and Collector leave the shop on Dec 18 2026 but their pools feed the new packs.
+//   e.g. SITE_BLEND_PACKS="pixel=bit*,amethyst,prism;summit=gold,collector*,ember|jp40;eng=bit*,amethyst,prism|en"
+
+import { createHash } from "node:crypto";
 
 export type BlendPack = { id: string; priceBits: number; cardsPerPack: number; active?: boolean };
 type SourcePack = { id: string; cardsPerPack: number; maxJapanese?: number | null; active?: boolean; limitedEnds?: boolean; limitedUntil?: Date | null };
@@ -30,16 +40,74 @@ export const BLEND_EV_MAX = 98.89;
 
 type Env = Record<string, string | undefined>;
 
-/** blended pack id -> its source pack ids, from SITE_BLEND_PACKS. */
-export function blendConfig(env: Env = process.env): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+/** What a blended pack draws: English only, and/or a cap on the Japanese share (%) of the cards it draws from. */
+export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null };
+type BlendEntry = { sources: string[]; retired: Set<string>; rules: BlendRules };
+
+function parse(env: Env): Map<string, BlendEntry> {
+  const out = new Map<string, BlendEntry>();
   for (const part of (env.SITE_BLEND_PACKS ?? "").split(";")) {
-    const [id, list] = part.split("=").map((s) => s?.trim() ?? "");
+    const [head, ...ruleParts] = part.split("|");
+    const [id, list] = (head ?? "").split("=").map((s) => s?.trim() ?? "");
     if (!id || !list) continue;
-    const sources = [...new Set(list.split(",").map((s) => s.trim()).filter((s) => s && s !== id))];
-    if (sources.length) out.set(id, sources);
+    const retired = new Set<string>();
+    const names = list.split(",").map((s) => s.trim()).map((s) => {
+      if (!s.endsWith("*")) return s;
+      const name = s.slice(0, -1).trim();
+      if (name) retired.add(name);
+      return name;
+    });
+    const sources = [...new Set(names.filter((s) => s && s !== id))];
+    if (!sources.length) continue;
+    const rules: BlendRules = { englishOnly: false, maxJapanesePct: null };
+    for (const r of ruleParts.map((x) => x.trim().toLowerCase())) {
+      if (r === "en") rules.englishOnly = true;
+      const m = /^jp(\d{1,2})$/.exec(r);
+      if (m) rules.maxJapanesePct = Number(m[1]);
+    }
+    out.set(id, { sources, retired, rules });
   }
   return out;
+}
+
+/** blended pack id -> its source pack ids, from SITE_BLEND_PACKS. */
+export function blendConfig(env: Env = process.env): Map<string, string[]> {
+  return new Map([...parse(env)].map(([id, e]) => [id, e.sources]));
+}
+/** A blended pack's draw rules (English only, Japanese cap). */
+export const blendRules = (packId: string, env: Env = process.env): BlendRules => parse(env).get(packId)?.rules ?? { englishOnly: false, maxJapanesePct: null };
+/** Retired pools: sources that keep lending and taking restocks after their own pack ends or is switched off. */
+export function retiredSources(env: Env = process.env): Set<string> {
+  const out = new Set<string>();
+  for (const e of parse(env).values()) for (const id of e.retired) out.add(id);
+  return out;
+}
+export const isRetiredSource = (packId: string, env: Env = process.env) => retiredSources(env).has(packId);
+const retiredIn = (blendId: string, sourceId: string, env: Env) => parse(env).get(blendId)?.retired.has(sourceId) ?? false;
+
+const isJapanese = (c: { language?: string | null }) => c.language === "Japanese";
+/** Stable rank for the Japanese cap: a hash of the copy id (same order on every server, unrelated to age or value). */
+const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).digest("hex");
+
+/**
+ * Apply a blended pack's draw rules to its union (sorted by copy id; the result keeps that order).
+ * English only drops Japanese copies; a Japanese cap keeps every non-Japanese copy plus the Japanese copies ranked
+ * first by capRank, up to max% of the result.
+ */
+export function applyBlendRules<T extends { id: string; language?: string | null }>(pool: readonly T[], rules: BlendRules): { pool: T[]; leftOut: number } {
+  if (rules.englishOnly) {
+    const kept = pool.filter((c) => !isJapanese(c));
+    return { pool: kept, leftOut: pool.length - kept.length };
+  }
+  const max = rules.maxJapanesePct;
+  if (max == null || max >= 100) return { pool: [...pool], leftOut: 0 };
+  const jp = pool.filter(isJapanese);
+  const others = pool.length - jp.length;
+  const allowed = max <= 0 ? 0 : Math.floor((others * max) / (100 - max));
+  if (jp.length <= allowed) return { pool: [...pool], leftOut: 0 };
+  const keep = new Set(jp.map((c) => ({ id: c.id, r: capRank(c.id) })).sort((a, b) => (a.r < b.r ? -1 : a.r > b.r ? 1 : 0)).slice(0, allowed).map((x) => x.id));
+  const kept = pool.filter((c) => !isJapanese(c) || keep.has(c.id));
+  return { pool: kept, leftOut: pool.length - kept.length };
 }
 
 export const isBlend = (packId: string | null | undefined, env: Env = process.env) => !!packId && blendConfig(env).has(packId);
@@ -64,6 +132,8 @@ export type BlendState<T> = {
   resting: string[];
   /** Live EV (%) of the union at the list price; null when the union has no priced card. */
   evPct: number | null;
+  /** Copies in the lending pools this pack leaves out (English only, or over its Japanese cap). */
+  leftOut: number;
   /** True when the live EV is outside the band. The automatic Reshuffle then moves the pack's own chase cards. */
   outOfBand: boolean;
   /**
@@ -92,18 +162,20 @@ export function blendState<T extends PoolCopy>(
   for (const id of ids) {
     const p = sources.find((s) => s.id === id);
     const ended = !!p && p.limitedEnds && !!p.limitedUntil && p.limitedUntil <= now;
-    if (!p || p.active === false || ended) { resting.push(id); continue; }
+    // A retired pool ("bit*", Dec 15 2026) keeps lending after its own pack ends or is switched off.
+    if (!p || ((p.active === false || ended) && !retiredIn(blend.id, id, env))) { resting.push(id); continue; }
     const own = pooled.filter((c) => c.packId === id);
     if (packsLeft(own, p) < minSourcePacks(env)) resting.push(id);
     else lending.push(id);
   }
   const take = new Set([blend.id, ...lending]);
-  const pool = pooled.filter((c) => c.packId != null && take.has(c.packId)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const union = pooled.filter((c) => c.packId != null && take.has(c.packId)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const { pool, leftOut } = applyBlendRules(union, blendRules(blend.id, env));
   const sum = pool.reduce((s, c) => s + Math.max(0, value(c) || 0), 0);
   const cards = pool.length;
   const evPct = cards && blend.priceBits > 0 && sum > 0 ? (100 * sum) / ((cards / Math.max(1, blend.cardsPerPack)) * blend.cardsPerPack * blend.priceBits) : null;
   const band = bandFrom(env);
   const outOfBand = evPct == null || evPct < band.min || evPct > band.max;
   const paused = outOfBand && (env.SITE_BLEND_PAUSE ?? "").trim().toLowerCase() === "on";
-  return { pool, lending, resting, evPct, outOfBand, paused };
+  return { pool, lending, resting, leftOut, evPct, outOfBand, paused };
 }

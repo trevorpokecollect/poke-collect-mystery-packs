@@ -17,7 +17,7 @@ import { BUYBACK_SHARE } from "./buyback";
 import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
-import { blendBand, blendSources, blendState, isBlend } from "../store/blend";
+import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 
 type Tx = Prisma.TransactionClient;
@@ -185,6 +185,13 @@ const conditionsText = (pack: { conditions?: unknown }) => {
 export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date | null }, now = new Date()) {
   return p.limitedEnds === true && p.limitedUntil != null && p.limitedUntil <= now;
 }
+/**
+ * Restocks stop for an ended limited pack, except a retired pool (Dec 15 2026: Bit and Collector leave the shop on
+ * Dec 18 but keep restocking because shared-pool packs still draw from them; SITE_BLEND_PACKS marks them "bit*").
+ */
+function restockEnded(p: { id?: string; limitedEnds?: boolean | null; limitedUntil?: Date | null }, now = new Date()) {
+  return packEnded(p, now) && !(p.id && isRetiredSource(p.id));
+}
 
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
@@ -251,7 +258,9 @@ export async function recomputeTiers(tx: Tx, packId: string) {
   if (!pack) return null;
   // Shared-pool pack (Dec 14 2026): its tiers rank the union it really draws from, not just its own chases.
   const ids = isBlend(packId) ? [packId, ...blendSources(packId)] : [packId];
-  const pool = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { printingKey: true, condition: true, retailBits: true } });
+  const rows = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { id: true, language: true, printingKey: true, condition: true, retailBits: true } });
+  // English-only / Japanese-capped blends (Dec 15 2026) rank only the cards they can draw.
+  const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId)).pool : rows;
   const auto = autoTierRules(await retailOf(tx, pool), tierMix(pack.tierMix), pack.topTierMin);
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
@@ -774,6 +783,18 @@ export async function poolStates(db: Db) {
     noteChase(st, c, values[i] ?? 0);
     if (tierFor(values[i], tierRules(st.pack.tierRules)) === st.topTier) st.top++;
   });
+  // Shared-pool demand (Dec 15 2026): a blended opening takes its cards from the source pools, so each source's
+  // opening rate includes its share of the blend's draws (by cards in pool). A retired pool (Bit, Collector after
+  // Dec 18) has no openings of its own, yet still counts as busy for "busiest packs first" routing.
+  for (const [blendId, sources] of blendConfig()) {
+    const b = states.get(blendId);
+    if (!b?.opensPerHour) continue;
+    const srcs = sources.map((id) => states.get(id)).filter((x): x is PoolState => !!x && x.cards > 0);
+    const total = srcs.reduce((a, x) => a + x.cards, 0);
+    if (!total) continue;
+    const cardsPerHour = b.opensPerHour * Math.max(1, b.pack.cardsPerPack);
+    for (const x of srcs) x.opensPerHour = (x.opensPerHour ?? 0) + (cardsPerHour * x.cards) / total / Math.max(1, x.pack.cardsPerPack);
+  }
   return states;
 }
 
@@ -785,7 +806,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
-    if (isPrizePool(p) || p.targetEvPct == null || packEnded(p) || ruleBreak(p, card, value)) continue;
+    if (isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || ruleBreak(p, card, value)) continue;
     if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) continue;
     const before = evPct(st.retail, st.cards, p);
     const after = evPct(st.retail + value, st.cards + 1, p)!;
@@ -828,7 +849,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   const p = st.pack;
   if (isPrizePool(p)) return "Prize pool";
   if (p.targetEvPct == null) return "No Target EV set";
-  if (packEnded(p)) return "This limited pack has ended";
+  if (restockEnded(p)) return "This limited pack has ended";
   if (!kindOk(p, card)) return "Not an item type this pack takes";
   if (waitingForVideo(p, card)) return VIDEO_WAIT;
   if (!eligible(p, card)) return "Not an eligible language or era";
@@ -886,7 +907,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
   for (const st of states) {
     const p = st.pack;
     const floors = routeFloors(p);
-    if (!floors || isPrizePool(p) || p.targetEvPct == null || packEnded(p) || !evBand(p)) continue;
+    if (!floors || isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || !evBand(p)) continue;
     const mix = tierMix(p.tierMix);
     const bands: Lane["bands"] = floors.map(() => []);
     cards.forEach((x, i) => {
@@ -1408,7 +1429,7 @@ async function mythicRefill(
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const st of states.values()) {
     const p = st.pack;
-    if (!p.autoDrafts || isPrizePool(p) || p.targetEvPct == null || packEnded(p) || p.topTierMin == null) continue;
+    if (!p.autoDrafts || isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || p.topTierMin == null) continue;
     if (!Array.isArray(p.tierMix) || p.tierMix.length !== MYTHIC_MIX_LEN) continue;
     const min = p.topTierMin;
     const mine = plan.get(p.id) ?? [];
@@ -1635,8 +1656,8 @@ async function autoRebalance(db: PrismaClient) {
   for (const st of states.values()) {
     const p = st.pack;
     // Shared-pool packs (Dec 15 2026) have no Target EV or Auto-Fill: their union EV decides, see blendRebalanceEv.
-    const blendEv = isBlend(p.id) && p.active && !packEnded(p) ? await blendRebalanceEv(db, p) : null;
-    if (!blendEv && (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards)) continue;
+    const blendEv = isBlend(p.id) && p.active && !restockEnded(p) ? await blendRebalanceEv(db, p) : null;
+    if (!blendEv && (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || restockEnded(p) || !st.cards)) continue;
     const band = blendEv ? evBand(blendPlanPack(p)) : evBand(p);
     const ev = blendEv ? blendEv.evPct : evPct(st.retail, st.cards, p);
     if (!band || ev == null) continue;
@@ -1730,7 +1751,7 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
   if (!short.size) return 0;
   let borrowed = 0;
   const states = await poolStates(db);
-  const donors = PRIZE_DONORS.map((id) => states.get(id)).filter((st): st is PoolState => !!st && !packEnded(st.pack));
+  const donors = PRIZE_DONORS.map((id) => states.get(id)).filter((st): st is PoolState => !!st && !restockEnded(st.pack));
   if (!donors.length) return 0;
   const pooled = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: donors.map((d) => d.pack.id) }, ownerId: null, restockId: null, demo: false } });
   const vals = await retailOf(db, pooled);
@@ -1794,7 +1815,7 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
 }
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
-  const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !packEnded(st.pack) && evBand(st.pack));
+  const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !restockEnded(st.pack) && evBand(st.pack));
   if (!packs.length) return [];
   const pooled = await db.siteCopy.findMany({
     where: { status: "POOLED", packId: { in: packs.map((st) => st.pack.id) } },
@@ -2028,8 +2049,9 @@ function blendPlanPack<P extends { targetEvPct: number | null; evBandPct: number
 async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
   const ids = blendSources(pack.id);
   if (!ids.length) return [];
+  // Its own pool too: an English-only or Japanese-capped pack's rules apply to the whole union (Dec 15 2026).
   const [rows, sources] = await Promise.all([
-    tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED" } }),
+    tx.siteCopy.findMany({ where: { packId: { in: [pack.id, ...ids] }, status: "POOLED" } }),
     tx.sitePack.findMany({ where: { id: { in: ids } } }),
   ]);
   const left = (pool: readonly { printingKey: string }[], p: { cardsPerPack: number }) => {
@@ -2038,7 +2060,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
     return maxDistinctPacks([...m.values()], p.cardsPerPack);
   };
   const st = blendState(pack, sources, rows, () => 0, left);
-  return rows.filter((c) => c.packId != null && st.lending.includes(c.packId));
+  return st.pool.filter((c) => c.packId !== pack.id);
 }
 
 export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean) {
@@ -2268,7 +2290,7 @@ async function blendStaffView(
     return maxDistinctPacks([...m.values()], pack.cardsPerPack);
   };
   const st = blendState(p, packs, rows, (c) => valueOf.get(c.id) ?? 0, left);
-  return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, outOfBand: st.outOfBand, paused: st.paused };
+  return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, poolIds: new Set(st.pool.map((c) => c.id)), leftOut: st.leftOut, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, outOfBand: st.outOfBand, paused: st.paused };
 }
 
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
@@ -2309,7 +2331,7 @@ export async function stagedRestocks(db: PrismaClient) {
       // Card Broker's Pools row for a shared-pool pack (Trevor, Dec 15 2026: "make sure it stays in the EV range"): Cards,
       // Packs, tier counts and EV now/after cover the whole union (its chases + every source still lending), not just
       // its own chase cards, and the row is flagged when that EV leaves the band (the pack then shows Sold Out).
-      const lent = blend ? pooled.filter((c) => c.packId != null && blend.lending.includes(c.packId)) : [];
+      const lent = blend ? pooled.filter((c) => c.packId != null && c.packId !== p.id && blend.poolIds.has(c.id)) : [];
       const nowOdds = await odds(blend ? [...now, ...lent] : now);
       const nowVals = await retailOf(db, now);
       // Pooled cards the pack's Pool Rules now block (rules changed after they were pooled). Reshuffle takes them out.
@@ -2378,7 +2400,7 @@ export async function stagedRestocks(db: PrismaClient) {
               // What the hourly add-only fix could do with today's Drafts; false = staff need to press Reshuffle.
               draftsCanFix: needsRestock ? addOnly.inBand : null,
             },
-        blend,
+        blend: blend ? (({ poolIds: _ids, ...rest }) => rest)(blend) : null,
         restockId: r?.id ?? null,
         adds: adds.map((c) => ({ id: c.id, title: c.title, condition: c.condition, slot: c.slot, pocket: c.pocket })),
         removes: removes.map((c) => ({ id: c.id, title: c.title, condition: c.condition, slot: c.slot, pocket: c.pocket })),
