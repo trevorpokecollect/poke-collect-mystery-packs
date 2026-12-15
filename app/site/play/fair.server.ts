@@ -265,6 +265,8 @@ export async function drawForOpening<T extends { id: string; printingKey: string
   count: number,
   poolVersion: number | null = null,
   capRule: { counts: (c: T) => boolean; max: number } | null = null,
+  /** Shared-pool pack: the published version of every pool the union came from. */
+  poolVersions: { packId: string; version: number }[] | null = null,
 ) {
   const seed = await activeSeed(tx, customerId);
   const ordered = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -285,6 +287,7 @@ export async function drawForOpening<T extends { id: string; printingKey: string
       poolIds: ordered.map((c) => c.id),
       pickIds: picks.map((c) => c.id),
       poolVersion,
+      ...(poolVersions ? { poolVersions } : {}),
       drawRule: rule3 ? DRAW_RULE_CAPPED : DRAW_RULE,
       poolGroups: groups,
       // Rule 3: the limit and the group labels (see printingGroups) that count toward it.
@@ -339,6 +342,7 @@ export async function fairView(db: Db, customerId: string, take = 50, packId?: s
       clientSeed: r.clientSeed,
       nonce: r.nonce,
       poolVersion: r.poolVersion,
+      poolVersions: (r.poolVersions as { packId: string; version: number }[] | null) ?? null,
       drawRule: r.drawRule,
       poolGroups: r.opening.sealed || !Array.isArray(r.poolGroups) ? [] : (r.poolGroups as number[]),
       drawCap: r.opening.sealed ? null : ((r.drawCap as { max: number; groups: number[] } | null) ?? null),

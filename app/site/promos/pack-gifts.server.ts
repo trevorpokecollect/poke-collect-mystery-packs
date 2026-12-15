@@ -22,6 +22,7 @@
 //   they can open it), "email" (we email the link to the address typed), or "link" (the buyer texts/shares it).
 // - The link carries the buyer's invite code: a new friend who later tops up $20+ is a normal referral (the referral
 //   checks, holds and linked-account rules all still apply).
+import { isBlend } from "../store/blend";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SitePackGift } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
@@ -151,7 +152,8 @@ export async function sendPackGift(db: PrismaClient, buyer: Buyer, g: PackGiftIn
       await guardPlay(() => assertNotPaused(tx, buyer.id));
       const friend = g.sendTo === "friend" ? await giftFriend(tx, buyer.id, g.friendId) : null;
       const pack = await openablePack(tx, g.packId, buyer.email);
-      if (!pack || pack.kind !== "pack" || !pack.active) throw new PackGiftError("not_found", "This Pack Can't Be Gifted Right Now.", 404);
+      // Shared-pool packs (Dec 14 2026) aren't giftable yet: a gift opens later from one pool, a blend draws from several.
+      if (!pack || pack.kind !== "pack" || !pack.active || isBlend(pack.id)) throw new PackGiftError("not_found", "This Pack Can't Be Gifted Right Now.", 404);
       if (packEnded(pack, now)) throw new PackGiftError("pack_ended", "This Limited Pack Has Ended.", 410);
       if (pack.priceBits !== g.priceBits) throw new PackGiftError("catalog_changed", "The Pack Price Changed. Review It Again.");
       const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, select: { printingKey: true, language: true } });
@@ -232,7 +234,7 @@ export async function giftSwapChoices(db: PrismaClient, priceBits: number, now =
   const packs = await db.sitePack.findMany({ where: { active: true, kind: "pack", priceBits: { gt: 0, lte: priceBits } }, orderBy: { sortOrder: "asc" } });
   const out: typeof packs = [];
   for (const p of packs) {
-    if (packEnded(p, now)) continue;
+    if (packEnded(p, now) || isBlend(p.id)) continue;
     const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, language: true } });
     if (anyPack(pool, p)) out.push(p);
   }

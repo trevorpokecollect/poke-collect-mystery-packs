@@ -19,6 +19,7 @@ export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   grail: { name: "Grail", line: "One grail Pokémon card per pack, for a limited time" },
   collector: { name: "Collector", line: "One Pokémon card per pack" },
   bit: { name: "Bit", line: "One Pokémon card per pack" },
+  pixel: { name: "Pixel", line: "One Pokémon card per pack" },
   "holiday-box": { name: "Holiday Mystery Box", line: "One graded slab, sealed product or Pokémon card per box, for a limited time" },
   slab: { name: "Slab Pack", line: "One graded Pokémon slab per pack, spinning in 3D when you open it" },
   "booster-box": { name: "Booster Mystery Box", line: "Five different real sealed Pokémon booster packs per box" },

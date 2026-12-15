@@ -24,6 +24,7 @@ import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinc
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
+import { blendLockIds, blendState, isBlend } from "./blend";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -191,12 +192,15 @@ async function loadShopCatalog(db: PrismaClient) {
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
+    // Shared-pool pack (Dec 14 2026): its own chases + every source pool still lending, as one pool.
+    const blend = isBlend(p.id) ? blendState(p, packs, pooled, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0, packsLeft) : null;
     // Same order as the draw (copy id ascending), so odds and draw count the same packs.
-    const pool = pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const pool = blend ? blend.pool : pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const n = pool.length;
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
-    const remaining = packsLeft(pool, p);
+    // A paused blend (live EV outside the band) shows sold out until restocks bring it back.
+    const remaining = blend?.paused ? 0 : packsLeft(pool, p);
     const odds = remaining
       ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
       : null;
@@ -225,6 +229,8 @@ async function loadShopCatalog(db: PrismaClient) {
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),
+      // Shared-pool pack: which packs' pools it draws from right now (no EV or values here; display only).
+      blend: blend ? { sources: blend.lending, paused: blend.paused } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
       remainingCards: n,
@@ -559,9 +565,12 @@ export async function openOnePack(
   const value = (c: SiteCopy) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
   // The published pool version this draw comes from (records the starting pool on first use).
   const poolVersion = await currentPoolVersion(tx, pack.id);
+  // Shared-pool pack (Dec 14 2026): the union spans several pools, so record each one's published version too.
+  const fromPacks = [...new Set(pool.map((c) => c.packId).filter((id): id is string => !!id && id !== pack.id))].sort();
+  const poolVersions = fromPacks.length ? [{ packId: pack.id, version: poolVersion }, ...(await Promise.all(fromPacks.map(async (id) => ({ packId: id, version: await currentPoolVersion(tx, id) }))))] : null;
   let picks: SiteCopy[];
   try {
-    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null);
+    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersions ? null : poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null, poolVersions);
   } catch (e) {
     if (e instanceof NoDistinctPack) throw new StoreError("sold_out", "This pack has sold out.");
     throw e;
@@ -572,7 +581,8 @@ export async function openOnePack(
   const tierOf = (c: SiteCopy) => tierFor(c.retailBits ?? prices.get(pk(c))?.retailBits ?? prices.get(pk(c))?.buybackBits ?? null, rulesNow);
   for (const [i, c] of drawn.entries()) {
     const n = await tx.siteCopy.updateMany({
-      where: { id: c.id, status: "POOLED", packId: pack.id },
+      // A shared-pool pack draws copies that stay in their own pack's pool until this claim (all those locks are held).
+      where: { id: c.id, status: "POOLED", packId: c.packId ?? pack.id },
       data: { status: "VAULTED", ownerId: customerId, packId: null, restockId: null, openingId: opening.id, position: i + 1, orderId: opening.id, pulledTier: tierOf(c) },
     });
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
@@ -591,6 +601,28 @@ export async function openOnePack(
   // First Pack Guarantee (Dec 5 2026): the first pack after a first purchase gets the gap back as Bonus Cardbits.
   const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
   return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}) }, copyIds: drawn.map((c) => c.id) };
+}
+
+/**
+ * Lock a pack and read its pool for a paid opening. A shared-pool pack (Dec 14 2026) locks itself and every source pack
+ * (sorted, the same order every multi-pack lock uses) and draws from the live union; paused (EV outside the band) = empty.
+ */
+async function lockedPool(tx: Tx, pack: { id: string; priceBits: number; cardsPerPack: number; active?: boolean }): Promise<SiteCopy[]> {
+  if (!isBlend(pack.id)) {
+    await lockKey(tx, `site-pack:${pack.id}`);
+    return tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+  }
+  const ids = blendLockIds(pack.id);
+  for (const id of ids) await lockKey(tx, `site-pack:${id}`);
+  const [rows, sources] = await Promise.all([
+    tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED" }, orderBy: { id: "asc" } }),
+    tx.sitePack.findMany({ where: { id: { in: ids.filter((id) => id !== pack.id) } } }),
+  ]);
+  const prices = await pricesFor(tx, rows.map(pk));
+  // Price list price, not the sale price: the band is about the pool, a Pack Sale is a separate decision.
+  const listPrice = (await tx.sitePack.findUnique({ where: { id: pack.id }, select: { priceBits: true } }))?.priceBits ?? pack.priceBits;
+  const st = blendState({ ...pack, priceBits: listPrice }, sources, rows, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0, packsLeft);
+  return st.paused ? [] : st.pool;
 }
 
 function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId: string, fingerprint: string, key: string): Promise<Result> {
@@ -648,8 +680,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // The price the buyer saw (sent since Dec 13 2026): a Pack Sale that just started or ended asks them to review.
         if (typeof a.amount === "number" && a.amount !== pack.priceBits) throw new StoreError("catalog_changed", "The pack price changed. Review it again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", pack.priceBits));
-        await lockKey(tx, `site-pack:${pack.id}`);
-        const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+        const pool = await lockedPool(tx, pack);
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
         const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
@@ -667,8 +698,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const total = pack.priceBits * qty!;
         if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
-        await lockKey(tx, `site-pack:${pack.id}`);
-        let pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+        let pool = await lockedPool(tx, pack);
         const left = packsLeft(pool, pack);
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
