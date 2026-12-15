@@ -233,6 +233,7 @@
       return index.get(key);
     }
     for(const pack of state.packs||[]) for(const card of pack.cards||[]){
+      if(card.kind==='slab')continue; // SITE Dec 14 2026: a slab never joins the raw card's page (it opens Slab Details)
       const item=row(card);
       if(pack.remaining>0 && card.remaining>0) {
         if(!item.tiersByPack.has(pack.id)) { item.tiersByPack.set(pack.id,new Set()); item.packs.push(pack); }
@@ -330,7 +331,7 @@
       const packRows=[];
       for(const pack of st.packs||[]){
         if(!(pack.remaining>0))continue;
-        const copies=(pack.cards||[]).filter(x=>x.remaining>0&&rules.printingKey(x)===key);
+        const copies=(pack.cards||[]).filter(x=>x.remaining>0&&x.kind!=='slab'&&rules.printingKey(x)===key);
         if(!copies.length)continue;
         const tiers=[...new Set(copies.map(x=>typeof x.tier==='string'?x.tier.trim():'').filter(Boolean))].sort((a,b)=>rank(b)-rank(a));
         const conds=new Map();
