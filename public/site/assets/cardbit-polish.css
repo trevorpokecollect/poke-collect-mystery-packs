@@ -156,6 +156,8 @@
   letter-spacing:.05em; text-transform:uppercase; pointer-events:none; box-shadow:0 0 0 1px #ffffffaa, 0 0 14px #ff8fe9cc;
 }
 #cardbit-store .cb-pcard-box, #cardbit-store .cb-topchase.is-box { position:relative; }
+/* the pill says what it is: the "Sealed" condition badge would sit under it */
+#cardbit-store .cb-pcard-box .cb-cond-badge { display:none; }
 .cbd-pull.is-box { outline:3px solid #ffe6fa; outline-offset:3px; box-shadow:0 0 0 7px #ff2bd666, 0 0 26px 4px #ff8fe9aa; }
 #cardbit-store .cb-chase-link.cb-is-box { outline:0; box-shadow:none; animation:none; }
 #cardbit-store .cb-chase-link.cb-is-box .cb-mini-scan { box-shadow:0 0 0 2px #ffe6fa, 0 0 10px 2px #ff8fe9aa !important; }
