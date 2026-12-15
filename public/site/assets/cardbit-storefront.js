@@ -2486,6 +2486,7 @@
   }
   function render(){
     if(!root||!root.isConnected)return;
+    /* SITE: load timing mark (Dec 14 2026) */ try{performance.mark("cb-render-start");}catch{}
     detachSeriesPool();
     detachSeriesPool = () => {};
     if(destroyOpening){destroyOpening();destroyOpening=null;}
@@ -2552,6 +2553,7 @@
     detachBrand();
     const oldFocus=root.contains(document.activeElement);
     root.innerHTML=header(path)+'<main class="cb-main" id="cb-stage" tabindex="-1">'+(state?noteBar():'')+body+'</main>'+/* SITE */ lazyRest(footer(), 0);
+    /* SITE: load timing mark (Dec 14 2026) */ try{performance.mark('cb-render:'+(state?'state':'empty'));}catch{}
     window.dispatchEvent(new Event('cardbit:storefront-rendered'));
     const walletPanel=root.querySelector('[data-real-wallet]');
     if(walletPanel && window.CardbitWallet)window.CardbitWallet.load(walletPanel,id && editionProducts[id]?'gid://shopify/Product/'+editionProducts[id]:null);

@@ -230,8 +230,9 @@
         host.classList.add('has-boxfx');
         return true;
       };
-      host.append(fx); fit();
-      if (window.ResizeObserver) new ResizeObserver(fit).observe(img);
+      host.append(fx);
+      // Speed pass (Dec 14 2026): the observer's first report fits it right after the browser's own layout (no forced layout).
+      if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(img); else fit();
     }).catch(() => {});
   }
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) boxFx(e.target); }, true);
