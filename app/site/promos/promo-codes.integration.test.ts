@@ -128,4 +128,19 @@ describe.skipIf(!url)("promo codes", () => {
       else process.env.SITE_PROMO_FIRST_WINDOW = prev;
     }
   });
+  it("second-only codes need exactly one earlier paid top-up", async () => {
+    const prev = process.env.SITE_PROMO_SECOND_ONLY;
+    process.env.SITE_PROMO_SECOND_ONLY = "PT-R2N";
+    try {
+      await savePromo(db, { code: "PT-R2N", kind: "PERCENT", value: 15, maxBonusBits: 1500, repeatOnly: true }, null);
+      await expect(q("PT-R2N", a)).rejects.toThrow("second top-up");
+      await topup(a, { status: "CREDITED" });
+      expect(await q("PT-R2N", a, 5000)).toEqual({ code: "PT-R2N", bonusBits: 750 });
+      await topup(a, { status: "CREDITED" });
+      await expect(q("PT-R2N", a, 5000)).rejects.toThrow("second top-up only");
+    } finally {
+      if (prev === undefined) delete process.env.SITE_PROMO_SECOND_ONLY;
+      else process.env.SITE_PROMO_SECOND_ONLY = prev;
+    }
+  });
 });

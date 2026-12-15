@@ -34,6 +34,12 @@ export function firstWindowHours(code: string, raw = process.env.SITE_PROMO_FIRS
   return null;
 }
 
+/** Second-top-up-only codes (SITE_PROMO_SECOND_ONLY, comma-separated; unset = ROUND2NOW): the customer must have
+ * exactly one earlier paid, non-gift top-up. Trevor Dec 14 2026: catch-up email to one-time buyers. */
+export function isSecondOnly(code: string, raw = process.env.SITE_PROMO_SECOND_ONLY ?? "ROUND2NOW") {
+  return raw.split(",").some((c) => c.trim() && normalizeCode(c) === code);
+}
+
 /** Uses that are paid or still being paid (pending under an hour). */
 function usesWhere(code: string, now: Date): Prisma.SiteTopupWhereInput {
   return {
@@ -81,6 +87,10 @@ export async function quotePromo(db: Db, input: { code: unknown; customerId: str
     if (!first) throw new PromoCodeError("That promo code works on your second top-up.");
     if (now.getTime() - first.createdAt.getTime() > windowHours * 3_600_000)
       throw new PromoCodeError(`That bonus was for the ${windowHours} hours after your first top-up, and it has ended.`);
+  }
+  if (isSecondOnly(code)) {
+    const paid = await db.siteTopup.count({ where: { customerId: input.customerId, kind: { not: "GIFT" }, status: { in: PAID } } });
+    if (paid !== 1) throw new PromoCodeError(paid ? "That promo code is for your second top-up only." : "That promo code works on your second top-up.");
   }
   const others = { ...usesWhere(code, now), customerId: { not: input.customerId } };
   if (p.maxUses != null && (await db.siteTopup.count({ where: others })) >= p.maxUses) throw new PromoCodeError("That promo code has been fully used.");
