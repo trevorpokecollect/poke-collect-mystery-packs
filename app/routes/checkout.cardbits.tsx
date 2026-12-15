@@ -12,6 +12,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from ".
 import { createStripeCheckout, embeddedCheckout, openTopupSession, siteStripe, siteStripeConfig, topupProvider, updateStripeTopupSession } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
+import { topupEventBonus } from "../site/promos/topup-event.server";
 import { CheckoutCodeError, inviteCodeAtCheckout, referralFriendAmount } from "../site/engage/referrals.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
 import { topupMaxBits } from "../site/core/ledger.server";
@@ -202,8 +203,11 @@ async function startCheckout({ request }: ActionFunctionArgs) {
         await releasePendingUses(tx, promo.code, g.customer.id);
         p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
       }
+      // Top-Up Bonus event (Dec 15 2026): on top of every other bonus, for checkouts started while it runs.
+      const ev = await topupEventBonus(tx, pkg.baseBits);
+      if (ev) p = { ...p, bonusBits: p.bonusBits + ev.bits };
       return tx.siteTopup.create({
-        data: { customerId: g.customer.id, ...p, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, provider, billingState: state, billingZip: zip, ip, ipRegion: region.ipRegion, deviceId, userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null, adMatch: adMatchFromRequest(request) ?? undefined },
+        data: { customerId: g.customer.id, ...p, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, eventBits: ev?.bits ?? 0, eventId: ev?.id ?? null, provider, billingState: state, billingZip: zip, ip, ipRegion: region.ipRegion, deviceId, userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null, adMatch: adMatchFromRequest(request) ?? undefined },
       });
     });
   } catch (e) {
@@ -243,6 +247,7 @@ async function startCheckout({ request }: ActionFunctionArgs) {
             taxLabel: start.taxCents ? `${STATE_NAMES[state] ?? state} Sales Tax` : null,
             bits: p.baseBits + p.bonusBits + (invite?.bits ?? 0),
             amount: p.baseBits,
+            eventBits: topup.eventBits, // Top-Up Bonus event's part of bits (Dec 15 2026)
             promo: topup.promoCode ?? invite?.code ?? null,
             state,
             stateFromIp,
@@ -319,9 +324,12 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
           await releasePendingUses(tx, promo.code, customer.id);
           p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
         }
+        // Top-Up Bonus event: judged by when this checkout started, like a new one.
+        const ev = await topupEventBonus(tx, pkg.baseBits, t.createdAt);
+        if (ev) p = { ...p, bonusBits: p.bonusBits + ev.bits };
         const updated = await tx.siteTopup.update({
           where: { id: t.id },
-          data: { baseBits: p.baseBits, bonusBits: p.bonusBits, cents: p.cents, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0 },
+          data: { baseBits: p.baseBits, bonusBits: p.bonusBits, cents: p.cents, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, eventBits: ev?.bits ?? 0, eventId: ev?.id ?? null },
         });
         // Stripe last: if it fails, the row rolls back and the sheet keeps the old amount.
         const totals = await updateStripeTopupSession(stripe, sessionId, updated);
@@ -340,6 +348,7 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
         taxLabel: totals.taxCents ? `${STATE_NAMES[updated.billingState] ?? updated.billingState} Sales Tax` : null,
         bits: updated.baseBits + updated.bonusBits + (invite?.bits ?? 0),
         amount: updated.baseBits,
+        eventBits: updated.eventBits,
         promo: updated.promoCode ?? invite?.code ?? null,
       },
     });

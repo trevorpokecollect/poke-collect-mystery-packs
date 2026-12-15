@@ -131,12 +131,14 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 .cbe-sale .cbe-deal { color:#35e1ff; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 .cbe-sale .cbe-time { margin-left:0; color:#b9cdd3; font-weight:700; }
 .cbe-bar.cbe-sale a.cbe-go, #cardbit-store .cbe-sale a.cbe-go { color:#03161b; background:#35e1ff; border-radius:999px; padding:6px 14px; }
+.cbe-bar.cbe-topup button.cbe-go, #cardbit-store .cbe-topup button.cbe-go { color:#03161b; background:#35e1ff; border:0; border-radius:999px; padding:6px 14px; font:800 14px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; cursor:pointer; }
+.cbe-topup .cbe-t { color:#35e1ff; }
 .cbe-sale .cbe-go:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 @media (max-width:640px) {
   .cbe-sale .cbe-inner { gap:8px; padding-top:7px; padding-bottom:7px; }
   .cbe-sale .cbe-t, .cbe-sale .cbe-deal { font-size:13px; }
   .cbe-sale .cbe-x { display:none; }
-  .cbe-sale a.cbe-go { padding:5px 11px; }
+  .cbe-sale a.cbe-go, .cbe-topup button.cbe-go { padding:5px 11px; font-size:13px; }
 }
 @media (max-width:360px) { .cbe-sale .cbe-time { display:none; } }
 /* Pack Sale tags on the box banner, pack tiles and the pack page (Dec 13 2026; drawn by cardbit-storefront.js). */
