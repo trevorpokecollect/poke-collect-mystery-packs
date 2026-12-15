@@ -19,6 +19,11 @@ type PoolCopy = { id: string; packId: string | null; printingKey: string; langua
 
 /** A source lends cards only while it has at least this many packs left. */
 export const BLEND_MIN_SOURCE_PACKS = 40;
+/** SITE_BLEND_MIN_PACKS overrides the floor (the draft site's smaller pools); 40 otherwise. */
+export const minSourcePacks = (env: Env = process.env) => {
+  const n = Number(env.SITE_BLEND_MIN_PACKS);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : BLEND_MIN_SOURCE_PACKS;
+};
 /** Live EV band (%, internal). Outside it the blended pack pauses. Same band as every other pack's buyback loop. */
 export const BLEND_EV_MIN = 95;
 export const BLEND_EV_MAX = 98.89;
@@ -81,7 +86,7 @@ export function blendState<T extends PoolCopy>(
     const ended = !!p && p.limitedEnds && !!p.limitedUntil && p.limitedUntil <= now;
     if (!p || p.active === false || ended) { resting.push(id); continue; }
     const own = pooled.filter((c) => c.packId === id);
-    if (packsLeft(own, p) < BLEND_MIN_SOURCE_PACKS) resting.push(id);
+    if (packsLeft(own, p) < minSourcePacks(env)) resting.push(id);
     else lending.push(id);
   }
   const take = new Set([blend.id, ...lending]);
