@@ -52,3 +52,44 @@ export function trimStillCached(key: string, data: Uint8Array): Uint8Array {
   cache.set(key, out);
   return out;
 }
+
+// WebP stills (Trevor, Dec 14 2026: "everything is loading much slower ... the slabs are definitely part of the issue"):
+// the tight transparent PNGs average ~530 KB each, so a pool with 70+ slabs downloaded ~35 MB of pictures. The same
+// cropped still re-encoded as lossy WebP with alpha is ~50-130 KB at the same size. Encoded once per render version and
+// kept in memory; the URL is immutable, so browsers and the CDN cache it for a year. PNG stays served for old links.
+const webpCache = new Map<string, Uint8Array>();
+const webpWork = new Map<string, Promise<Uint8Array | null>>();
+type SharpFn = ((input: Buffer) => { webp(o: Record<string, unknown>): { toBuffer(): Promise<Buffer> } }) & { cache?(o: boolean): void; concurrency?(n: number): void };
+let sharpMod: Promise<SharpFn | null> | null = null;
+const loadSharp = () => (sharpMod ??= import("sharp").then((m) => {
+  const s = ((m as { default?: unknown }).default ?? m) as unknown as SharpFn;
+  try { s.cache?.(false); s.concurrency?.(1); } catch {}
+  return s;
+}).catch(() => null));
+
+/** The still as WebP (alpha kept), or null when it can't be encoded (caller serves the PNG instead). */
+export async function webpStillCached(key: string, data: Uint8Array): Promise<Uint8Array | null> {
+  const hit = webpCache.get(key);
+  if (hit) return hit;
+  let job = webpWork.get(key);
+  if (!job) {
+    job = (async () => {
+      const sharp = await loadSharp();
+      if (!sharp) return null;
+      try {
+        const buf = await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength))
+          .webp({ quality: 82, alphaQuality: 90, effort: 4 }).toBuffer();
+        const out = new Uint8Array(buf);
+        if (webpCache.size >= CACHE_MAX) webpCache.delete(webpCache.keys().next().value as string);
+        webpCache.set(key, out);
+        return out;
+      } catch {
+        return null;
+      } finally {
+        webpWork.delete(key);
+      }
+    })();
+    webpWork.set(key, job);
+  }
+  return job;
+}

@@ -5,7 +5,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { eraOf } from "../core/restock.server";
 import { shelfLabel } from "../core/stock.server";
-import { trimStillCached } from "./trim.server";
+import { trimStillCached, webpStillCached } from "./trim.server";
 
 export class SlabRenderError extends Error {}
 
@@ -395,6 +395,9 @@ export const FILES = {
   "back.jpg": { column: "back", type: null },
   "still.png": { column: "poster", type: null, trim: true },
   "still-back.png": { column: "posterBack", type: null, trim: true },
+  // Dec 14 2026: the same tight stills as WebP (~5x smaller); product tiles and reveals use these.
+  "still.webp": { column: "poster", type: null, trim: true, webp: true },
+  "still-back.webp": { column: "posterBack", type: null, trim: true, webp: true },
 } as const;
 
 export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
@@ -406,7 +409,11 @@ export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
   if (!r) return null;
   const raw = r[spec.column] as Uint8Array | null;
   if (!raw) return { version: r.version, data: null, type: "" };
-  const data = "trim" in spec && spec.trim ? trimStillCached(`${id}/${r.version}/${file}`, raw) : raw;
+  let data = "trim" in spec && spec.trim ? trimStillCached(`${id}/${r.version}/${file.replace(/\.webp$/, ".png")}`, raw) : raw;
+  if ("webp" in spec && spec.webp) {
+    const w = await webpStillCached(`${id}/${r.version}/${file}`, data);
+    if (w) return { version: r.version, data: w, type: "image/webp" };
+  }
   const type = spec.type ?? (spec.column === "front" ? r.frontType : spec.column === "back" ? r.backType : sniffImage(data) ?? "image/jpeg");
   return { version: r.version, data, type };
 }
