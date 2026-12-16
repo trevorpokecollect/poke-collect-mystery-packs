@@ -3,7 +3,7 @@
 //   - the same browser: a cb_vid visitor cookie (SiteVisit) or a Welcome Pack browser id that the other account used, OR
 //   - the same internet connection (an IP either account signed in from) AND the same full name (letters only, word order
 //     ignored, at least two words), e.g. "Tony Jones" and "Jones Tony".
-// The older account must have entered in the last 7 days (it is the one in use).
+// Accounts that have paid are never blocked. The older account must have entered in the last 7 days (it is the one in use).
 // A shared connection alone never blocks (households, phone carriers, dorms). Only the NEWER account is refused; the
 // older one keeps entering. Test/staff accounts never count. Kill switch SITE_GIVEAWAY_TWIN_CHECK=off; staff overrides
 // SITE_GIVEAWAY_TWIN_ALLOW = comma-separated customer ids.
@@ -36,6 +36,15 @@ const allowed = (id: string, env: NodeJS.ProcessEnv) =>
 export type Twin = { otherId: string; via: "browser" | "connection+name" };
 
 /** The older giveaway account this one duplicates, or null. */
+/** True once the account has paid real money (a credited top-up or a Pack Pass payment, including later chargebacks won). */
+export async function hasPaid(db: Db, customerId: string): Promise<boolean> {
+  const [topup, pass] = await Promise.all([
+    db.siteTopup.findFirst({ where: { customerId, status: { in: ["CREDITED", "CHARGEBACK_WON"] } }, select: { id: true } }),
+    db.siteSubscriptionPayment.findFirst({ where: { customerId, status: "CREDITED" }, select: { id: true } }),
+  ]);
+  return Boolean(topup || pass);
+}
+
 export const ACTIVE_DAYS = 7;
 /** Giveaway day keys (YYYY-MM-DD) covering the last ACTIVE_DAYS days, with a day of slack for the Central-time roll. */
 export function recentDays(now: Date): string[] {
@@ -50,6 +59,8 @@ export async function giveawayTwin(db: Db, customerId: string, env: NodeJS.Proce
   if (!me) return null;
   const testers = new Set(await testCustomerIds(db, env));
   if (testers.has(customerId)) return null;
+  // Trevor, Dec 15 2026: never block a paying customer. Any credited top-up or Pack Pass payment exempts the account.
+  if (await hasPaid(db, customerId)) return null;
 
   // Accounts linked to this one, by signal. Kept small: newest 40 sessions / 60 visits / 5 Welcome openings.
   const [visits, sessions, welcome] = await Promise.all([
