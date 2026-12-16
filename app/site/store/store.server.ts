@@ -24,7 +24,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
-import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
+import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendState, isBlend } from "./blend";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
@@ -210,7 +210,10 @@ async function loadShopCatalog(db: PrismaClient) {
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
     // A paused blend (EV outside the band with SITE_BLEND_PAUSE=on) shows sold out until restocks bring it back.
-    const remaining = blend?.paused ? 0 : packsLeft(pool, p);
+    // EV hard stop (Dec 16 2026): a pack over its stop shows "Restocking" (0 left) until restocks bring it back. Same check
+    // the opening runs; values at the list price (p.priceBits here is before any Pack Sale).
+    const stopped = !blend && n ? overHardStop(p, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0)) : null;
+    const remaining = blend?.paused || stopped ? 0 : packsLeft(pool, p);
     const odds = remaining
       ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
       : null;
@@ -255,6 +258,8 @@ async function loadShopCatalog(db: PrismaClient) {
       blend: blend ? { sources: blend.lending, paused: blend.paused } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
+      // Hard stop (Dec 16 2026): sold out for now because the pool is being restocked, not empty.
+      restocking: !!stopped,
       remainingCards: n,
       drawModel: "distinct-printings",
       // Chance of at least one card from each tier in one pack (exact, from the same count the draw uses).
@@ -626,6 +631,26 @@ export async function openOnePack(
   return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
+/** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
+export const RESTOCKING_MESSAGE = "This pack is restocking. Try again in a few minutes.";
+/**
+ * EV hard stop (Trevor, Dec 16 2026: "it should have never gotten above the normal range"): a pack whose exact EV is more
+ * than SITE_EV_HARD_STOP points over its band can't be opened (paid, multi or gift) until restocks bring it back. Checked
+ * inside the opening transaction under the pack lock, before anything is charged. Shared-pool packs have their own pause.
+ */
+export async function assertUnderHardStop(
+  tx: Tx,
+  pack: Parameters<typeof overHardStop>[0] & { id: string; listPriceBits?: number },
+  pool: SiteCopy[],
+) {
+  if (isBlend(pack.id)) return;
+  const prices = await pricesFor(tx, pool.map(pk));
+  const hit = overHardStop({ ...pack, priceBits: pack.listPriceBits ?? pack.priceBits }, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0));
+  if (!hit) return;
+  console.warn(`[cardbit-site] ev hard stop ${pack.id}: exact EV ${hit.ev}% > ${hit.stop}%, openings paused`);
+  throw new StoreError("restocking", RESTOCKING_MESSAGE, 409);
+}
+
 /**
  * Lock a pack and read its pool for a paid opening. A shared-pool pack (Dec 14 2026) locks itself and every source pack
  * (sorted, the same order every multi-pack lock uses) and draws from the live union; paused (SITE_BLEND_PAUSE=on and EV outside the band) = empty.
@@ -706,6 +731,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const pool = await lockedPool(tx, pack);
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
+        await assertUnderHardStop(tx, pack, pool);
         const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
         result = { openingId: one.openingId, sealed: one.sealed, rewards: one.rewards };
       } else if (a.action === "open-many") {
@@ -726,6 +752,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
         if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
+        await assertUnderHardStop(tx, pack, pool);
         const openings: { openingId: string; sealed: boolean; rewards: { xp: number; sparks: number } }[] = [];
         for (let i = 0; i < qty!; i++) {
           const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, `${note} (${i + 1} of ${qty})`, `${key}:${i + 1}`));
