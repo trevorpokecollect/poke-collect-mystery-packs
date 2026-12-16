@@ -1118,20 +1118,21 @@
     const ms=Math.max(0,Date.parse(g.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
-    const d=g.deals||{}, x=n=>(Number(n)===2?'2':String(Number(n)))+'×';
-    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP on Gold':'', d.sparks?x(d.sparks)+' Sparks':'', d.spinMinDollars?'Free Pack Spin With a $'+Number(d.spinMinDollars)+'+ Top-Up':'']
+    // Short chips (Trevor, Dec 16 2026 12:38 PM CT: "clean up the banner"), each only while its deal is live.
+    const d=g.deals||{}, x=n=>String(Number(n))+'×';
+    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':'', d.spinMinDollars?'Free Spin on $'+Number(d.spinMinDollars)+'+ Top-Ups':'']
       .filter(Boolean).map(t=>'<span class="cbr-chip">'+esc(t)+'</span>').join('');
-    const done=state.account&&Number(g.progress)>=Number(g.goal);
-    const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+esc(g.goal)+'" aria-valuenow="'+esc(g.progress)+'">'+
-      '<span class="cbr-steps">'+Array.from({length:Number(g.goal)||5},(_,i)=>'<i'+(i<Number(g.progress)?' class="on"':'')+'></i>').join('')+'</span>'+
-      '<b>'+(done?'Prospix Unlocked! Claim in Missions':esc(g.progress)+' / '+esc(g.goal)+' Gold Packs')+'</b></div>':'';
-    const art='<img class="cbr-pack" alt="" src="'+esc(wrapperThumb(p))+'" decoding="async"><img class="cbr-bot" alt="" src="'+esc(safeImage(g.bitbot?.art)||'')+'" decoding="async">';
+    const goal=Number(g.goal)||5, have=Math.min(goal,Number(g.progress)||0), done=state.account&&have>=goal;
+    const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+
+      '<span class="cbr-steps">'+Array.from({length:goal},(_,i)=>'<i'+(i<have?' class="on"':'')+'></i>').join('')+'</span>'+
+      '<b>'+(done?'Prospix Unlocked! Claim It in Missions':have+' of '+goal+' Opened')+'</b></div>':'';
+    const art='<img class="cbr-pack" alt="" src="'+esc(wrapperThumb(p))+'" decoding="async"><span class="cbr-medal"><img class="cbr-bot" alt="" src="'+esc(safeImage(g.bitbot?.art)||'')+'" decoding="async"></span>';
     return '<section class="cbi-bar cbi-rush" aria-label="Gold Rush">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
-      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event · Tonight Only</p><h2>Gold Rush</h2>'+
-      '<p class="cbi-text">Open <b>'+esc(g.goal)+' Paid Gold Packs</b> Before Midnight CT to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot You Can\'t Get Any Other Way.</p>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Limited Event</p><h2>Gold Rush</h2>'+
+      '<p class="cbi-text">Open <b>'+goal+' Paid Gold Packs</b> to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot Exclusive to This Event.</p>'+
       (chips?'<div class="cbr-chips">'+chips+'</div>':'')+prog+'</div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
-      link('packs/'+enc(p.id),(done?'Open Gold':'Start Mining')+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+      link('packs/'+enc(p.id),'Open Gold Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
   }
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')

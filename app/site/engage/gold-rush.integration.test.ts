@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ICONS, iconUnlocked } from "../../lib/cardbit-levels";
 import { claimMission, missionsView, GOLD_RUSH, LIMITED_BADGES } from "./missions.server";
+import { goldRushProgress, goldRushView } from "./gold-rush-view.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -61,5 +62,14 @@ describe.skipIf(!url)("Gold Rush", () => {
     expect(iconUnlocked(nugget, 1, new Set([GOLD_RUSH.id]))).toBe(true);
     expect(iconUnlocked(nugget, 99, new Set())).toBe(false);
     expect(LIMITED_BADGES.find((b) => b.id === GOLD_RUSH.id)?.art).toBe("/site/assets/cardbit-icon-prospix.svg");
+  });
+
+  it("Gold Rush bar: only inside the window, deals from the Gold pack view, progress counts paid Gold openings", async () => {
+    expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.startUtc - 1000))).toBeNull();
+    expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.endUtc))).toBeNull();
+    const v = await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, IN);
+    expect(v).toMatchObject({ packId: "gold", goal: 5, endsAt: "2026-12-17T06:00:00.000Z", bitbot: { name: "Prospix" }, deals: { salePct: 5, xp: 2 } });
+    const base = { packId: "gold", priceBits: 3325, demo: false, reversedAt: null, createdAt: IN };
+    expect(goldRushProgress([base, base, { ...base, priceBits: 0 }, { ...base, demo: true }, { ...base, packId: "bit" }, { ...base, reversedAt: IN }, { ...base, createdAt: new Date(GOLD_RUSH.startUtc - 1) }])).toBe(2);
   });
 });
