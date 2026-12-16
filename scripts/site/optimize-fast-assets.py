@@ -34,6 +34,8 @@ for p in ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase"
     # inside a bar that moves every frame, so a 120 px copy covers 3x screens and decodes ~15x less than the 480 px one.
     webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}-xs.webp", 120, 78)
 webp("assets/cardbit-card-back-en.webp", "card-back-en.webp", 400, 78)
+# Live Pulls card backs are ~60-75 CSS px wide (Dec 16 2026 iPhone memory pass): 240 px covers 3x screens.
+webp("assets/cardbit-card-back-en.webp", "card-back-en-sm.webp", 240, 78)
 webp("assets/cardbit-card-back-ja-modern.webp", "card-back-ja-modern.webp", 400, 78)
 # Card scans: 400 px for the big flips, 200 px for the small Vault / Daily Spin / closing tiles.
 for path in sorted(glob.glob(os.path.join(ROOT, "waitlist", "cards", "*.webp"))):

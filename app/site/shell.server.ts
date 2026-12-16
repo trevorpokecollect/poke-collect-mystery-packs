@@ -575,7 +575,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     (binderKitTags() ? `\n    ${binderKitTags()}` : "") +
     `\n    <script src="/site/js/cardbit-site-multi.js?v=${SITE_MULTI_V}"${spinV2On() ? ` data-spin="/site/js/cardbit-site-spin.js?v=${SITE_SPIN_V}"` : ""} defer></script>` +
     (gameMusicOn() ? `\n    <script src="/site/js/cardbit-site-music.js?v=${SITE_MUSIC_V}" data-music="${OPENING_MUSIC}" defer></script>` : "") +
-    `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${assetUrl("cardbit-card-back-en.webp")}" defer></script>` +
+    `\n    <script src="/site/js/cardbit-site-live-pulls.js?v=${SITE_LIVE_PULLS_V}" data-back="${fastUrl("card-back-en-sm.webp")}" defer></script>` +
     (pullCardOn() ? `\n    <script src="/site/js/cardbit-site-pull-card.js?v=${SITE_PULL_CARD_V}" defer></script>` : "") +
     (stageFxOn() ? `\n    <script src="/site/js/cardbit-site-stage.js?v=${SITE_STAGE_V}" defer></script>` : "") +
     (decodeOn() ? `\n    <script src="/site/js/cardbit-site-decode.js?v=${SITE_DECODE_V}" data-bits="${assetUrl("cardbit-bits-card-emblem.png")}" data-music="${OPENING_MUSIC}" defer></script>` : "") +

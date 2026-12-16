@@ -16,7 +16,7 @@
   const TCG = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//;
   // the biggest TCGplayer rendition (listings often carry fit-in/400x400; packs need the 1000px picture to stay sharp)
   const big = src => src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/');
-  const readable = src => TCG.test(src) ? '/api/card-image?u=' + encodeURIComponent(big(src)) : src;
+  const readable = (src, mode) => TCG.test(src) ? '/api/card-image?u=' + encodeURIComponent(mode === 'thumb' ? src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/400x400/') : big(src)) : src;
   // a picture that might hold a pack (some pack shots have wide white margins, ~.72); frame() decides from the trimmed pack
   // Some pack shots come as a square with a small pack in the middle (Abyss Eye, Dec 9 2026), so square pictures are
   // checked too; card scans still pass through untouched because the trimmed shape decides.
@@ -86,7 +86,11 @@
       if (!edge && area > bw * bh * .01 && area < bw * bh * .35) for (const i of blob) b[i * 4 + 3] = 0;
     }
     pg.putImageData(band, bx, 0);
-    const H = mode === 'trim' ? Math.min(1400, ph) : Math.min(1200, Math.round(ph / FILL));
+    /* 'thumb' (Dec 16 2026, Trevor, iPhone: "low FPS ... images not loading quickly"): small tiles (Big Chases, Live Pulls,
+       Top Chases, Biggest Hits) showed a 751x1049 framed pack at ~54x75, ~3 MB of decoded memory each, and the home page
+       held ~26 of them, so iPhone Safari kept throwing decoded pictures away and decoding them again while scrolling.
+       Small tiles now get a 400 px tall frame (still sharp at 3x); the opening, results and product views keep the big one. */
+    const H = mode === 'trim' ? Math.min(1400, ph) : Math.min(mode === 'thumb' ? 400 : 1200, Math.round(ph / FILL));
     const W = mode === 'trim' ? Math.round(H * pw / ph) : Math.round(H * CARD_AR);
     const k = mode === 'trim' ? H / ph : Math.min((H * FILL) / ph, (W * .96) / pw), dw = pw * k, dh = ph * k;
     const out = document.createElement('canvas'); out.width = W; out.height = H;
@@ -185,7 +189,7 @@
             remember(src); return '';
           }
         }
-        const im = await load(readable(src));
+        const im = await load(readable(src, mode));
         const c = im && frame(im, mode);
         if (!c) return '';
         return await new Promise(res => c.toBlob(b => { if (b) { toCache(mode, src, b); rememberYes(src); } res(b ? URL.createObjectURL(b) : ''); }, 'image/webp', .95));
@@ -207,7 +211,9 @@
     const r = img.naturalWidth / img.naturalHeight, id = idOf(src);
     const wait = yes.has(id) || boxIds.has(id) || (!nope.has(id) && (r < .66 || r > .8));
     if (wait) { img.classList.add('cb-sealed-wait'); setTimeout(() => { if (!img.dataset.cbSealed) img.classList.remove('cb-sealed-wait'); }, 4000); } // never hidden for long
-    const url = await framedUrl(src, img.closest('.cb-sealed-view') ? 'trim' : 'card').catch(() => '');
+    const shown = img.getBoundingClientRect().width || img.width || 0;
+    const mode = img.closest('.cb-sealed-view') ? 'trim' : (shown > 0 && shown <= 150 && !img.closest('.cbd') ? 'thumb' : 'card');
+    const url = await framedUrl(src, mode).catch(() => '');
     if (!img.isConnected || !url) { img.classList.remove('cb-sealed-wait'); return; }
     img.dataset.cbSealed = 'framed';
     img.removeAttribute('srcset');
