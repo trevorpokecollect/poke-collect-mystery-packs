@@ -334,7 +334,7 @@ export const CHARACTERS = [
     fx: "Leaves",
   },
   {
-    id: "nuggetron", name: "Nuggetron", element: "gold", base: "cardbit-icon-nuggetron.svg",
+    id: "prospix", name: "Prospix", element: "gold", base: "cardbit-icon-prospix.svg",
     colors: { rim: "#FFC93D", accent: "#FFF0A0", deep: "#3D2C0E", pop: "#8B5E34" },
     face: { crownY: 60, cx: 132, eyeY: 146, dx: 18, mouthY: 172, eyeW: 20 },
     strip: ['rect x="104" y="138"', 'rect x="140" y="138"', 'path d="M118.0,170'],

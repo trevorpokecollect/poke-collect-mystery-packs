@@ -69,7 +69,7 @@ export type Customer = { id: string; email: string; closedAt?: Date | null; froz
  */
 export async function welcomeBuybackFor(db: Db, customer: Customer, now = new Date(), env: NodeJS.ProcessEnv = process.env) {
   if (env.SITE_WELCOME_EXPIRY === "off" || customer.closedAt || customer.frozenAt) return null;
-  const openings = await db.siteOpening.findMany({ where: { customerId: customer.id, priceBits: 0, demo: false, reversedAt: null }, select: { id: true, createdAt: true } });
+  const openings = await db.siteOpening.findMany({ where: { customerId: customer.id, priceBits: 0, demo: false, promo: null, reversedAt: null }, select: { id: true, createdAt: true } });
   if (!openings.length) return null;
   let soonest: Date | null = null, cards = 0;
   for (const o of openings) {
@@ -94,7 +94,7 @@ export async function welcomeBuybackFor(db: Db, customer: Customer, now = new Da
  */
 export async function welcomeShipFeeCopyIds(db: Db, customer: { id: string; email: string }, copyIds?: string[], env: NodeJS.ProcessEnv = process.env) {
   if (env.SITE_WELCOME_SHIP_FEE === "off") return [];
-  const openings = await db.siteOpening.findMany({ where: { customerId: customer.id, priceBits: 0, demo: false, reversedAt: null }, select: { id: true } });
+  const openings = await db.siteOpening.findMany({ where: { customerId: customer.id, priceBits: 0, demo: false, promo: null, reversedAt: null }, select: { id: true } });
   if (!openings.length) return [];
   const copies = await db.siteCopy.findMany({
     where: { ownerId: customer.id, openingId: { in: openings.map((o) => o.id) }, ...(copyIds ? { id: { in: copyIds } } : { status: "VAULTED" }) },

@@ -1716,10 +1716,13 @@ model SiteOpening {
   createdAt      DateTime         @default(now())
   /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
   welcomeBrowser String?
+  /// A free opening that is not a Welcome Pack, e.g. "topup-spin:<SiteEvent id>" (Free Pack Spin on a $20+ top-up, Dec 16 2026).
+  promo          String?
   fair           SiteOpeningFair?
 
   @@index([customerId, createdAt])
   @@index([welcomeBrowser])
+  @@index([promo])
   @@index([revealedAt])
 }
 
@@ -1808,7 +1811,7 @@ model SiteReferral {
 // F11 events (Double Sparks Weekend, Double XP...) set by staff. Packs can also be marked Limited (SitePack.limitedUntil).
 model SiteEvent {
   id         String   @id @default(cuid())
-  kind       String // double_xp | double_sparks | free_shipping | spark_shop_off | bits_back | mega_entries | spin_sparks
+  kind       String // double_xp | double_sparks | free_shipping | spark_shop_off | bits_back | mega_entries | spin_sparks | pack_sale | topup_bonus | topup_spin
   title      String
   multiplier Float    @default(2) // x for double_*; % for spark_shop_off / bits_back; entries or Sparks for mega_entries / spin_sparks
   capBits    Int? // bits_back: most Bonus Cardbits one customer can get from this event

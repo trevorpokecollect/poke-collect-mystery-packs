@@ -317,6 +317,10 @@
   const eventBonus = bits => { const v = topupEvent(); if (!v || !(bits > 0)) return 0; const b = Math.floor(bits * Number(v.pct) / 100); return v.capBits ? Math.min(Number(v.capBits), b) : b; };
   const endsCT = iso => { const t = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }); return t === '12:00 AM' ? 'at Midnight CT' : t + ' CT'; };
   const eventLine = () => { const v = topupEvent(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">+' + Number(v.pct) + '% Bonus On Every Top-Up Tonight</b><span class="cbx-ft-sub">' + (v.capBits ? 'Up to ' + num(v.capBits) + ' Bonus Cardbits' : 'No Cap') + '. Ends ' + endsCT(v.endsAt) + '.' + (firstTopup() ? ' Adds to Your First Top-Up Bonus.' : '') + '</span></span>' : ''; };
+  // Free Pack Spin (Trevor, Dec 16 2026): state.account.topupSpin.offer while a topup_spin event runs and this account
+  // hasn't earned it yet: a $20+ top-up earns one free pack spin (the spin window opens after the top-up is credited).
+  const spinOffer = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.offer; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
+  const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin"><b class="cbx-ft-head">Free Pack Spin With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One per Account, Averaging About $' + Math.round(Number(v.target) / 100) + ' in Cards. Ends ' + endsCT(v.endsAt) + '.</span></span>' : ''; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
@@ -360,7 +364,7 @@
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
       '<p class="cbs-opens" data-cbs-opens></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
-eventLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
+eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
       '<div class="cbs-presets" role="radiogroup" aria-label="Amount">' + PRESETS.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
@@ -741,11 +745,11 @@ eventLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amo
       ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
           (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
           (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
-          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + eventLine() + firstTopupLine(), false)
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + eventLine() + spinLine() + firstTopupLine(), false)
       : '';
     open('Buy Cardbits',
       // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).
-      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + eventLine() + firstTopupLine(), false)) +
+      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + eventLine() + spinLine() + firstTopupLine(), false)) +
       '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
       (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
       '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +

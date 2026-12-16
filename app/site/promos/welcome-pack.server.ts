@@ -33,7 +33,8 @@ export function welcomeTarget(env: Record<string, string | undefined> = process.
   return Number.isSafeInteger(n) && n >= 100 && n <= 10_000 ? n : 800;
 }
 
-const WELCOME = { priceBits: 0, demo: false } as const;
+// promo: null leaves out other free openings such as the Free Pack Spin on a $20+ top-up (Dec 16 2026).
+const WELCOME = { priceBits: 0, demo: false, promo: null } as const;
 
 /**
  * Trevor, Dec 5 2026 7:25 PM CT: "We should probably lock the free pack behind email and SMS marketing sign up"
@@ -173,10 +174,11 @@ export async function welcomeCandidates(db: Db) {
 }
 
 /** Pick the Welcome Pack's edition (pack id) at random, or null when nothing is in stock. */
-export async function pickWelcomePack(db: Db, env: Record<string, string | undefined> = process.env, rand: (n: number) => number = randomInt, exclude: ReadonlySet<string> = new Set()) {
+/** `target` overrides the average card value (the Free Pack Spin on a $20+ top-up uses its event's, Dec 16 2026). */
+export async function pickWelcomePack(db: Db, env: Record<string, string | undefined> = process.env, rand: (n: number) => number = randomInt, exclude: ReadonlySet<string> = new Set(), target?: number) {
   const c = (await welcomeCandidates(db)).filter((x) => !exclude.has(x.id));
   if (!c.length) return null;
-  const w = welcomeWeights(c.map((x) => x.value), welcomeTarget(env));
+  const w = welcomeWeights(c.map((x) => x.value), target ?? welcomeTarget(env));
   const r = rand(1_000_000) / 1_000_000;
   let acc = 0;
   for (let i = 0; i < c.length; i++) {
