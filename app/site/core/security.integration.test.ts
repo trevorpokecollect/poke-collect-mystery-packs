@@ -21,6 +21,11 @@ describe("security rules (pure)", () => {
     expect(riskLevel([m("a"), m("b")])).toBe("elevated");
     expect(riskLevel([m("processor_elevated")])).toBe("elevated");
     expect(riskLevel([m("a"), m("b"), m("c")])).toBe("highest");
+    // Soft signals (state mismatch, many top-ups) never pause shipping without Stripe risk.
+    expect(riskLevel([m("state_mismatch"), m("velocity")])).toBe("normal");
+    expect(riskLevel([m("state_mismatch"), m("velocity"), m("new_account_big")])).toBe("normal");
+    expect(riskLevel([m("velocity"), m("new_account_big"), m("first_topup_big")])).toBe("elevated");
+    expect(riskLevel([m("processor_elevated"), m("state_mismatch"), m("velocity")])).toBe("highest");
     expect(riskLevel([{ code: "shared_device", weight: "strong" }])).toBe("highest");
   });
   it("uses Railway's X-Real-IP over a client-supplied X-Forwarded-For", () => {
@@ -121,13 +126,27 @@ describe.skipIf(!url)("security (database)", () => {
     expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: trusted.id } })).frozenAt).toBeNull();
   });
 
-  it("state mismatch plus a big first top-up on a brand-new account adds up to a review", async () => {
+  it("state mismatch plus a big first top-up on a brand-new account adds up to a review (state mismatch alone doesn't count)", async () => {
     const c = await db.siteCustomer.create({ data: { email: "new@cardbit.test" } });
     const t = await db.siteTopup.create({ data: { customerId: c.id, baseBits: 50000, bonusBits: 5000, cents: 50000, billingState: "TX", billingZip: "75001", ip: "6.6.6.6", ipRegion: "FL" } });
     const { riskAlert } = await settle(t);
-    // new_account_big + first_topup_big + state_mismatch = 3 medium → highest
+    // new_account_big + first_topup_big = 2 medium → elevated; state_mismatch is recorded but soft (no Stripe risk)
     expect(riskAlert.mock.calls[0]![2].signals.map((s) => s.code).sort()).toEqual(["first_topup_big", "new_account_big", "state_mismatch"]);
-    expect(riskAlert.mock.calls[0]![2].level).toBe("highest");
+    expect(riskAlert.mock.calls[0]![2]).toMatchObject({ level: "elevated", action: "review" });
+  });
+
+  it("a Kansas City buyer with several top-ups and a card billed across the state line keeps shipping", async () => {
+    const c = await db.siteCustomer.create({ data: { email: "kc@cardbit.test", createdAt: new Date(Date.now() - 10 * 86_400_000) } });
+    for (let i = 0; i < 4; i++) await db.siteTopup.create({ data: { customerId: c.id, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", billingState: "MO", billingZip: "64114", ipRegion: "KS" } });
+    const t = await db.siteTopup.create({ data: { customerId: c.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "MO", billingZip: "64114", ip: "8.8.4.4", ipRegion: "KS" } });
+    const { riskAlert } = await settle(t);
+    expect(riskAlert.mock.calls[0]![2].signals.map((s) => s.code).sort()).toEqual(["state_mismatch", "velocity"]);
+    expect(riskAlert.mock.calls[0]![2]).toMatchObject({ level: "normal", action: "none" });
+    expect((await db.siteCustomer.findUniqueOrThrow({ where: { id: c.id } })).riskStatus).toBe("ok");
+    // The same top-up with Stripe Radar "elevated" is still reviewed.
+    const t2 = await db.siteTopup.create({ data: { customerId: c.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "MO", billingZip: "64114", ip: "8.8.4.4", ipRegion: "KS" } });
+    const second = await settle(t2, { level: "elevated" });
+    expect(second.riskAlert.mock.calls[0]![2]).toMatchObject({ level: "highest", action: "freeze" });
   });
 
   it("top-up caps are off unless SITE_TOPUP_CAPS=on", async () => {

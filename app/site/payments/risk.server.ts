@@ -7,7 +7,8 @@
 //
 // Signals: the processor's own risk level (Stripe Radar: elevated / highest), plus ours: brand-new
 // account with a big top-up, a big first top-up, connection state ≠ billing state, a device or IP
-// shared by several customers, and many top-ups in a day.
+// shared by several customers, and many top-ups in a day. State mismatch and many top-ups are "soft":
+// they only count when Stripe also rates the payment risky (see riskLevel).
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { mailerFromEnv, type Mailer } from "../email/mailer.server";
 import { staffEmails } from "../shipping/staff.server";
@@ -63,10 +64,20 @@ export async function riskSignals(db: Db, t: SiteTopup, processor: ProcessorRisk
   return out;
 }
 
-/** highest: any strong signal or 3+ medium. elevated: processor elevated or 2+ medium. */
+// Soft signals (Trevor, Dec 16 2026: "make sure the rules are not too strict to where we block paying
+// customers"). A connection in a neighbouring state (Kansas City, DC suburbs, travel, mobile carrier IPs)
+// and several top-ups in a day are normal for good repeat buyers, so on their own they never pause
+// shipping. They still count, and are still recorded on the top-up, when Stripe Radar also rates the
+// payment elevated or highest. (A card that fails 3DS never reaches this check: the charge fails.)
+export const SOFT_SIGNALS = new Set(["state_mismatch", "velocity"]);
+
+/** highest: any strong signal or 3+ medium. elevated: processor elevated or 2+ medium.
+ *  Soft signals only count when the processor itself rated the payment elevated or highest. */
 export function riskLevel(signals: RiskSignal[]): RiskLevel {
-  const strong = signals.filter((s) => s.weight === "strong").length;
-  const medium = signals.filter((s) => s.weight === "medium").length;
+  const processorRisky = signals.some((s) => s.code === "processor_elevated" || s.code === "processor_highest");
+  const counted = processorRisky ? signals : signals.filter((s) => !SOFT_SIGNALS.has(s.code));
+  const strong = counted.filter((s) => s.weight === "strong").length;
+  const medium = counted.filter((s) => s.weight === "medium").length;
   if (strong > 0 || medium >= 3) return "highest";
   if (medium >= 2 || signals.some((s) => s.code === "processor_elevated")) return "elevated";
   return "normal";
