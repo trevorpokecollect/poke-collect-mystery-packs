@@ -36,7 +36,7 @@
     }
     if (b.shelf === 'mission') {
       const m = missions[b.mission];
-      if (!m) return { owned: false, ratio: 0, text: b.limited ? 'Back Next Holiday' : 'Not Started', hidden: b.limited };
+      if (!m) return { owned: false, ratio: 0, text: b.limited ? (b.mission === 'winter-full-tree-2026' ? 'Back Next Holiday' : 'Event Ended') : 'Not Started', hidden: b.limited };
       if (m.state === 'ready' || m.state === 'claimed') return { owned: false, ratio: 1, ready: true, text: 'Ready to Claim', mission: m };
       return { owned: false, ratio: m.goal ? m.progress / m.goal : 0, text: fmt(m.progress) + ' of ' + fmt(m.goal), mission: m };
     }
@@ -113,7 +113,7 @@
     if (D.signedIn && !st.owned && !st.pass && !st.hidden)
       prog = '<div class="bb-d-prog"><div class="bb-meter is-big" role="progressbar" aria-label="' + esc(b.name) + ' Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(st.ratio * 100) + '"><span style="width:' + (st.ratio * 100).toFixed(1) + '%"></span></div><p>' +
         (b.shelf === 'level' ? 'Level ' + (rw ? rw.level : 1) + ' Now · ' + esc(st.text) + ' (Level ' + b.minLevel + ')' : esc(st.text)) + '</p></div>';
-    const shelfName = { level: 'Level BitBot', mission: b.limited ? 'Limited Holiday BitBot' : 'Mission BitBot', pass: 'Pack Pass BitBot' }[b.shelf];
+    const shelfName = { level: 'Level BitBot', mission: b.limited ? (b.mission === 'winter-full-tree-2026' ? 'Limited Holiday BitBot' : 'Limited Event BitBot') : 'Mission BitBot', pass: 'Pack Pass BitBot' }[b.shelf];
     const keep = b.shelf === 'pass' ? 'Usable while your Pack Pass ' + PASS_NAME[b.pass] + ' (or higher) plan is active.' : b.shelf === 'mission' ? 'Yours to keep for good once you claim the mission.' : b.minLevel <= 1 ? 'Free for every collector.' : 'Yours to keep once you reach Level ' + b.minLevel + '.';
     $('[data-bb-d-body]').innerHTML =
       '<button type="button" class="bb-d-close" data-close aria-label="Close">&times;</button>' +
