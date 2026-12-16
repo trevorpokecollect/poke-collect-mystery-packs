@@ -8,7 +8,7 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
-import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, mythicCapFor, type GuardViolation } from "./pool-guard";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -590,8 +590,10 @@ function guardState(
 ) {
   const idx = pool.map((_, i) => i).filter((i) => evCounted(pool[i]));
   const ev = idx.length >= Math.max(pack.cardsPerPack, 1) ? exactEvPct(pack, idx.map((i) => pool[i]), idx.map((i) => vals[i] ?? 0)) : null;
-  const mythics = pool.filter((c, i) => !(c.restockId ?? "").startsWith(SPOTLIGHT_LOCK) && mythicOnlyByRefill(pack, vals[i] ?? 0)).length;
-  return { ev, mythics };
+  const my = pool.map((_, i) => i).filter((i) => !(pool[i].restockId ?? "").startsWith(SPOTLIGHT_LOCK) && mythicOnlyByRefill(pack, vals[i] ?? 0));
+  const packsLeft = Math.floor(idx.length / Math.max(pack.cardsPerPack, 1));
+  const mythicPct = packsLeft && pack.priceBits ? (my.reduce((t, i) => t + (vals[i] ?? 0), 0) / (packsLeft * pack.priceBits)) * 100 : 0;
+  return { ev, mythics: my.length, mythicPct, packsLeft };
 }
 /** Sell Back share the loop rule uses: the normal offer plus Pack Pass Ultimate's +3% (the most anyone can get). */
 export const GUARD_LOOP_SHARE = BUYBACK_SHARE + 0.03;
@@ -621,10 +623,10 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   // Removed copies had restockId cleared by the move; a removed Box Hunt item came out at its event's end, so it's counted.
   const beforePool = [...keep.map((i) => pool[i]), ...removed.map((c) => ({ ...c, restockId: null }))];
   const beforeVals = [...keep.map((i) => vals[i]), ...removedVals];
-  const mythicCap = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicCapFor(packId, Math.floor(pool.filter(evCounted).length / Math.max(pack.cardsPerPack, 1))) : null;
+  const mythicRule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(packId) : null;
   const before = guardState(pack, beforePool, beforeVals);
   const after = guardState(pack, pool, vals);
-  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicCap: meta.event ? null : mythicCap, slack: meta.event ? guardEventSlack() : guardSlack() });
+  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() : guardSlack() });
   if (!violations.length) return;
   const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
   const refused = mode === "on" && !override;
@@ -1674,6 +1676,11 @@ export function pickMythicRefill(
   }
   return null;
 }
+/** Most Cardbits one refill Mythic may be worth in this pack: its Mythic value share of (packs left × price). */
+function mythicRoom(p: { id: string; cardsPerPack: number; priceBits: number }, cards: number) {
+  const share = mythicRuleFor(p.id).sharePct;
+  return share == null ? Infinity : (share / 100) * Math.floor(cards / Math.max(p.cardsPerPack, 1)) * p.priceBits;
+}
 async function mythicRefill(
   db: PrismaClient,
   states: Map<string, PoolState>,
@@ -1699,7 +1706,9 @@ async function mythicRefill(
     const last = (await db.appValue.findUnique({ where: { key } }))?.value === "Vintage" ? "Vintage" : "Modern";
     const pick = pickMythicRefill(
       now,
-      waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min).map((c) => ({ c, v: valueOf.get(c.id)! })),
+      // Within the pack's Mythic value share (pool-guard mythicRuleFor), so the pool safety check doesn't refuse the
+      // whole batch and stall this pack's restock (Dec 16 2026).
+      waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= mythicRoom(p, now.cards + 1)).map((c) => ({ c, v: valueOf.get(c.id)! })),
       last === "Vintage" ? "Modern" : "Vintage",
     );
     if (!pick) continue;
