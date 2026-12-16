@@ -31,7 +31,7 @@ import { packEnded } from "../core/restock.server";
 import { forget } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../play/limits.server";
-import { CATALOG_KEY, SITE_SHOP_KEY, anyPack, lockKey, openOnePack, openablePack } from "../store/store.server";
+import { CATALOG_KEY, SITE_SHOP_KEY, StoreError, anyPack, assertUnderHardStop, lockKey, openOnePack, openablePack } from "../store/store.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
 import { hasFirstPurchase } from "./promos.server";
@@ -285,6 +285,13 @@ export async function openPackGift(db: PrismaClient, opener: Opener, token: unkn
       await lockKey(tx, `site-pack:${pack.id}`);
       const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
       if (!anyPack(pool, pack)) throw new PackGiftError(packId === g.packId ? "gift_pack_gone" : "sold_out", packId === g.packId ? "This Pack Just Sold Out. Pick Another Pack Below." : "That Pack Just Sold Out. Pick Another One.");
+      // EV hard stop (Dec 16 2026): the gift waits (nothing is used up) while the pack restocks.
+      try {
+        await assertUnderHardStop(tx, pack, pool);
+      } catch (e) {
+        if (e instanceof StoreError && e.code === "restocking") throw new PackGiftError("restocking", "This Pack Is Restocking. Try Again in a Few Minutes, or Pick Another Pack Below.");
+        throw e;
+      }
       const one = await openOnePack(tx, opener.id, { ...pack, priceBits: valueBits, title: `Gift Pack: ${pack.title}` }, pool, false, async () => {}, { gift: true });
       const returnedBits = g.priceBits - valueBits;
       if (returnedBits > 0)

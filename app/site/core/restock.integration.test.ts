@@ -338,6 +338,28 @@ describe.skipIf(!url)("verified restocks", () => {
     expect((await stageRestock(db, "staff:a", "gold", [d[5].id, d[6].id], "add")).blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
   });
 
+  it("EV hard stop (Dec 16 2026): a pool far above its band can't be opened and shows Restocking; nothing is charged", async () => {
+    const a = await stock("Pricey", 4, 5000);
+    await stageRestock(db, "staff:a", "cobalt", a.map((c) => c.id), "add");
+    await publishRestock(db, "staff:a", "cobalt", "pricey");
+    await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
+    const before = await db.siteLedger.aggregate({ where: { customerId: customer.id }, _sum: { delta: true } });
+    await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" })).rejects.toMatchObject({ code: "restocking" });
+    await expect(storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: "cobalt", quantity: 2, amount: 2 * (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits })).rejects.toMatchObject({ code: "restocking" });
+    const after = await db.siteLedger.aggregate({ where: { customerId: customer.id }, _sum: { delta: true } });
+    expect(after._sum.delta).toBe(before._sum.delta);
+    expect(await db.siteOpening.count({ where: { customerId: customer.id } })).toBe(0);
+    const view = (await storeState(db, null, { fresh: true })).packs.find((p) => p.id === "cobalt");
+    expect(view).toMatchObject({ remaining: 0, restocking: true });
+    // "off" turns the stop off.
+    process.env.SITE_EV_HARD_STOP = "off";
+    try {
+      expect((await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" })).openingId).toBeTruthy();
+    } finally {
+      delete process.env.SITE_EV_HARD_STOP;
+    }
+  });
+
   it("stages, locks and publishes versioned pools; openings record the version they drew from", async () => {
     const a = await stock("Alpha", 4, 500);
     const b = await stock("Beta", 2, 2000);
@@ -745,9 +767,15 @@ describe.skipIf(!url)("verified restocks", () => {
     // Pull every card (11 + nothing published yet for the Japanese) and check stamped tiers.
     await db.sitePack.update({ where: { id: "cobalt" }, data: { cardsPerPack: 1 } });
     const pulls: string[] = [];
-    for (let i = 0; i < 11; i++) {
-      const r = await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
-      pulls.push(String(r.openingId));
+    // Pulling the pool dry walks its EV far above the band; the EV hard stop (Dec 16 2026) has its own tests.
+    process.env.SITE_EV_HARD_STOP = "off";
+    try {
+      for (let i = 0; i < 11; i++) {
+        const r = await storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" });
+        pulls.push(String(r.openingId));
+      }
+    } finally {
+      delete process.env.SITE_EV_HARD_STOP;
     }
     const pulled = await db.siteCopy.findMany({ where: { openingId: { in: pulls } } });
     expect(pulled.every((c) => c.pulledTier)).toBe(true);
