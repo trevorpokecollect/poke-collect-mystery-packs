@@ -140,7 +140,9 @@
   function missionPanel(c) {
     const all = data.missions.filter(m => c.groups.includes(m.group));
     const groups = c.groups.map(g => {
-      const list = visible(all.filter(m => m.group === g).sort((a, b) => a.goal - b.goal));
+      // Open limited missions (Gold Rush, Dec 16 2026) lead their group, so they're never hidden under Show More.
+      const lim = m => (m.limited && m.state !== 'claimed' ? 1 : 0);
+      const list = visible(all.filter(m => m.group === g).sort((a, b) => lim(b) - lim(a) || a.goal - b.goal));
       if (!list.length) return '';
       const open = openGroups.has(g), cut = !open && list.length > GROUP_SHOW + 1;
       const more = list.length > GROUP_SHOW + 1 ? '<button type="button" class="cbms-more" data-more-group="' + esc(g) + '" aria-expanded="' + open + '">' + (open ? 'Show Less' : 'Show ' + (list.length - GROUP_SHOW) + ' More') + '</button>' : '';
