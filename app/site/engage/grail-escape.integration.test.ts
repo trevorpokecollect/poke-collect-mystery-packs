@@ -29,6 +29,7 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     const ids = (await db.siteCopy.findMany({ where: { receiptKey: { startsWith: "ge:" } }, select: { id: true } })).map((c) => c.id);
     await db.siteCopyEvent.deleteMany({ where: { copyId: { in: ids } } });
     await db.siteCopy.deleteMany({ where: { id: { in: ids } } });
+    await db.siteRestock.deleteMany({ where: { packId: "pixel" } });
     await db.siteRestock.deleteMany({ where: { packId: "bit" } });
     await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:grail-escape:" } } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@grail-escape.test" } } });
@@ -102,6 +103,29 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     await expect(endEscapeNow(db, new Date(NIGHT.getTime() + 7 * 60_000))).rejects.toThrow("No Grail Escape is running");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: a.id } })).status).toBe("FOR_SALE");
   });
+  it("runs in a shared-pool pack (Pixel) with a card pulled out of another pool into Drafts (Dec 15 2026)", async () => {
+    const prev = process.env.SITE_BLEND_PACKS;
+    process.env.SITE_BLEND_PACKS = "pixel=bit";
+    try {
+      await db.sitePack.update({ where: { id: "pixel" }, data: { active: true, limitedUntil: null, cardsPerPack: 1, languages: Prisma.DbNull, eras: Prisma.DbNull, conditions: Prisma.DbNull } });
+      for (let i = 0; i < 2; i++) await copy("POOLED", 2_600, { packId: "pixel" });
+      const ray = await copy("DRAFT", 26_775);
+      const env = { ...ON, SITE_BLEND_PACKS: "pixel=bit", SITE_GRAIL_ESCAPE_OVERRIDE: `2026-12-11 pixel ${ray.id}` } as NodeJS.ProcessEnv;
+      // Before 9 PM the Draft card is held so no restock can pool it.
+      await escapeTick(db, new Date(NIGHT.getTime() - 60 * 60_000), env, async () => new Response("{}"));
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ray.id } })).restockId).toBe(ESCAPE_LOCK + "hold:2026-12-11");
+      const s = await escapeTick(db, NIGHT, env, async () => new Response("{}"));
+      expect(s).toMatchObject({ status: "LIVE", packId: "pixel", copyId: ray.id });
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: ray.id } })).toMatchObject({ status: "POOLED", packId: "pixel", restockId: ESCAPE_LOCK + "2026-12-11" });
+      // Odds count the union one opening draws from: 100 Bit + 2 Pixel chases + the escape card.
+      expect(await grailEscapeView(db, new Date(NIGHT.getTime() + 60_000), env)).toMatchObject({ state: "live", pack: { id: "pixel", slug: "pixel" }, odds: { oneIn: 103 } });
+    } finally {
+      if (prev === undefined) delete process.env.SITE_BLEND_PACKS; else process.env.SITE_BLEND_PACKS = prev;
+      await db.sitePack.update({ where: { id: "pixel" }, data: { active: false } });
+      await db.siteRestock.deleteMany({ where: { packId: "pixel" } });
+    }
+  });
+
   it("reads a one-night Railway override", () => {
     const env = { SITE_GRAIL_ESCAPE_OVERRIDE: "2026-12-13 collector abc" } as NodeJS.ProcessEnv;
     expect(envOverride(env, "2026-12-13")).toMatchObject({ packId: "collector", copyId: "abc" });
