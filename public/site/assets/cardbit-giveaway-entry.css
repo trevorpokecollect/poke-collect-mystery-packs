@@ -260,3 +260,5 @@ a.cbg-method { text-decoration:none; }
 @keyframes cbg-limited-pulse { 0% { box-shadow:0 0 0 0 rgba(255,92,170,.55); } 70%,100% { box-shadow:0 0 0 9px rgba(255,92,170,0); } }
 @media (prefers-reduced-motion: reduce) { .cbg-discord[data-limited] .cbg-rate { animation:none; } }
 @media (max-width: 480px) { .cbg-limited { display:table; margin:3px 0 1px; } }
+/* Still prize (Trevor, Dec 16 2026 4:42 PM). */
+.cbg-stage-float, .cbg-stage-img { animation: none !important; }
