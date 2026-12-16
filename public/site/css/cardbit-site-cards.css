@@ -33,7 +33,7 @@
 }
 #cardbit-store .cb-pcard-art > .cb-cond-badge {
   position: absolute; top: 8px; right: 8px; margin: 0; z-index: 2;
-  background: #0b1215e6; border-color: #9df9ff80; backdrop-filter: blur(4px);
+  background: #0b1215f2; border-color: #9df9ff80; /* no backdrop blur (Dec 16 2026): one blur layer per card made long card lists scroll slowly on iPhone */
 }
 
 /* Text block */
