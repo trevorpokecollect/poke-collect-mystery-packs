@@ -1621,8 +1621,10 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
  */
 /** Live union EV of a shared-pool pack (null when nothing is priced). */
 async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
-  const lent = await blendLent(db, p);
-  const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" } });
+  // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the
+  // Reshuffle doesn't strip the pack's own chases to "pay" for it (Dec 15 2026, Rayquaza escape into Pixel).
+  const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
+  const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
   const all = [...own, ...lent];
   const vals = await retailOf(db, all);
   const ev = evPct(vals.reduce<number>((a, v) => a + (v ?? 0), 0), all.length, p);
