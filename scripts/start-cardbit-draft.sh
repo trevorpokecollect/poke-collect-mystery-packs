@@ -90,4 +90,5 @@ if [ "${DRAFT_SEED_BOX_HUNT:-}" = "on" ]; then node scripts/draft/seed-box-hunt.
 if [ -n "${DRAFT_SEED_MAILDAY:-}" ]; then node scripts/draft/seed-mailday.mjs || true; fi
 if [ -n "${DRAFT_SEED_EXPORT:-}" ]; then node scripts/draft/seed-export.mjs || true; fi
 if [ -n "${DRAFT_SEED_EVENTS:-}" ]; then node scripts/draft/seed-events.mjs || true; fi
+if [ -n "${DRAFT_SEED_PREVIEW_SESSION:-}" ]; then node scripts/draft/seed-preview-account.mjs || true; fi
 exec node scripts/site/serve.mjs build/server/index.js
