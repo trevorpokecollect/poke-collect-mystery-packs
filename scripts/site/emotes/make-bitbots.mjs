@@ -333,6 +333,25 @@ const BOTS = {
       `<circle cx="114" cy="138" r="9" fill="#fff"/><circle cx="150" cy="138" r="9" fill="#fff"/>` +
       `<path d="M122.0,158 Q132,166 142.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
+  // Gold / Gold Rush night (Trevor, Dec 16 2026: limited mission reward): a lumpy gold nugget wearing a miner's hard hat
+  // with a glowing headlamp, a pickaxe over one shoulder and gold dust sparkling around it.
+  nuggetron: (id) => {
+    const rim = "#FFC93D";
+    return head(id, rim, "#3D2C0E", "#120d06") +
+      `<path d="M150,62 L226,40 L232,50 L156,76 Z" fill="#FFF3B0" opacity=".18"/>` +
+      feet(rim, 100, 148) +
+      screen(id, rim, "M92,108 C100,94 120,92 132,98 C146,90 170,94 182,110 C194,124 190,140 194,154 C198,174 182,198 158,200 C144,204 120,204 104,200 C82,196 70,178 74,158 C70,140 80,120 92,108 Z") +
+      `<g fill="${rim}" opacity=".35"><path d="M160,176 l10,-6 6,10 -10,6 Z"/><path d="M94,182 l8,-4 4,8 -8,4 Z"/></g>` +
+      `<path d="M96,104 Q100,62 132,60 Q164,62 168,104 Z" fill="#F2B21E" stroke="#9c6b10" stroke-width="3"/><rect x="86" y="100" width="92" height="10" rx="5" fill="#E0A114" stroke="#9c6b10" stroke-width="3"/><path d="M132,62 V100" stroke="#9c6b10" stroke-width="3" opacity=".6"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="150" cy="80" r="9" fill="#FFF7C8"/><circle cx="150" cy="80" r="4.5" fill="#fff"/></g>` +
+      `<g filter="url(#glow-${id})" fill="${rim}"><path d="M56,88 l3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 7,-3 Z"/><path d="M212,188 l2.5,6 6,2.5 -6,2.5 -2.5,6 -2.5,-6 -6,-2.5 6,-2.5 Z"/></g>` +
+      `<g fill="#fff" opacity=".85"><rect x="70" y="132" width="4" height="4"/><rect x="48" y="196" width="3" height="3"/><rect x="216" y="128" width="3" height="3"/></g>` +
+      `<path d="M198,176 L224,92" stroke="#8B5E34" stroke-width="8" stroke-linecap="round"/>` +
+      `<path d="M196,74 Q226,78 246,104 L238,108 Q222,90 198,84 Z" fill="${WHITE}" stroke="#9aa3b2" stroke-width="2" stroke-linejoin="round"/><path d="M196,74 Q190,70 186,80 L198,84 Z" fill="#c4cad4"/>` +
+      hands(rim, 68, 200, 168) +
+      `<rect x="104" y="138" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="138" width="20" height="16" rx="4" fill="#fff"/>` +
+      `<path d="M118.0,170 Q132,180 146.0,170" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
   // Electric / Pack Pass Pro: a processor chip with pins on every side and a lightning crest.
   voltara: (id) => {
     const rim = "#9A5CFF";

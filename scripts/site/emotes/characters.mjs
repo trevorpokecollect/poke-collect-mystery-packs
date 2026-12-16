@@ -334,6 +334,16 @@ export const CHARACTERS = [
     fx: "Leaves",
   },
   {
+    id: "nuggetron", name: "Nuggetron", element: "gold", base: "cardbit-icon-nuggetron.svg",
+    colors: { rim: "#FFC93D", accent: "#FFF0A0", deep: "#3D2C0E", pop: "#8B5E34" },
+    face: { crownY: 60, cx: 132, eyeY: 146, dx: 18, mouthY: 172, eyeW: 20 },
+    strip: ['rect x="104" y="138"', 'rect x="140" y="138"', 'path d="M118.0,170'],
+    body: "A lumpy gold nugget with a gold neon rim, a miner's hard hat with a glowing headlamp, a pickaxe and gold dust sparkles.",
+    traits: ["Nugget silhouette", "Miner's hard hat + headlamp", "Pickaxe"],
+    personality: "Strikes gold every Gold Rush night. Only found by miners who opened 5 Gold Packs.",
+    fx: "Gold dust and sparkles",
+  },
+  {
     id: "haggleby", name: "Haggleby", element: "wind", base: "cardbit-icon-haggleby.svg",
     colors: { rim: "#FF6BC8", accent: "#FFB3E3", deep: "#4a1a3c", pop: "#3DE6E0" },
     face: { crownY: 66, cx: 132, eyeY: 138, dx: 18, mouthY: 164, eyeW: 20 },
