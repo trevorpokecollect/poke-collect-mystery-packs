@@ -38,7 +38,10 @@ export const RATE_LIMITS: Record<GuardAction, { perMinute: number; perHour: numb
   ship: { perMinute: 5, perHour: 20 },
   "ship-cancel": { perMinute: 5, perHour: 20 },
   "spark-shop": { perMinute: 10, perHour: 120 },
-  topup: { perMinute: 5, perHour: 20 },
+  // Opening the Buy Cardbits window starts a checkout, so a shopper who opens it, closes it and retries on a slow phone used up
+  // 20 an hour and was locked out with "going a little fast" (Dec 16 2026 Gold Rush night: 2 customers, ~45 refusals). Sessions
+  // cost nothing until paid; the daily purchase cap, Radar and 3D Secure still guard real charges.
+  topup: { perMinute: 15, perHour: 120 },
   // Buy Cardbits sheet: changing the amount or promo on an open checkout (keypad taps are debounced).
   "topup-amount": { perMinute: 40, perHour: 400 },
   giveaway: { perMinute: 10, perHour: 60 },
