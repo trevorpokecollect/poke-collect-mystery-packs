@@ -1113,7 +1113,7 @@
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     // Short chips (Trevor, Dec 16 2026 12:38 PM CT: "clean up the banner"), each only while its deal is live.
     const d=g.deals||{}, x=n=>String(Number(n))+'×';
-    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':'', d.spinMinDollars?'Free Spin on $'+Number(d.spinMinDollars)+'+ Top-Ups':'']
+    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':''/* no spin chip: it read like a free Gold Pack (Trevor, Dec 16 2026 1:01 PM CT) */]
       .filter(Boolean).map(t=>'<span class="cbr-chip">'+esc(t)+'</span>').join('');
     const goal=Number(g.goal)||5, have=Math.min(goal,Number(g.progress)||0), done=state.account&&have>=goal;
     const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+

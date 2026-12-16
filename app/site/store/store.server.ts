@@ -39,6 +39,7 @@ import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
+import { previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -298,7 +299,8 @@ export async function openablePack(tx: Pick<PrismaClient, "sitePack" | "siteEven
   const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
   if (!pack || (!pack.active && !isTestEmail(email))) return null;
   // Pack Sale (Dec 13 2026): priceBits is what this buyer pays right now (read fresh, so the sale starts and ends on time).
-  return withSalePrice(tx, pack);
+  // Staff preview (Dec 16 2026): staff pay what the preview shows them.
+  return withSalePrice(tx, pack, staffPreviewAt(email) ?? new Date());
 }
 
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
@@ -309,11 +311,13 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const shown = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
   // Pack Sale (Dec 13 2026): show the sale price (priceBits) with the normal price (listPriceBits) and the end time.
   const now = new Date();
+  const preview = staffPreviewAt(customer?.email, now); // staff preview of tonight's events (Dec 16 2026)
   const packViews = await Promise.all(
     shown.map(async (p) => {
-      const v = await withSalePrice(db, p, now, false);
+      // Staff preview: read fresh at the preview time (the events cache stays keyed to the real time).
+      const v = await withSalePrice(db, p, preview ?? now, !!preview);
       // A pack-only Double XP shows on that pack's sale tag ("5% Off + 2× XP"); site-wide events keep the site bar.
-      return v.salePct ? { ...v, saleXp: await eventMultiplier(db, "double_xp", now, p.id) } : v;
+      return v.salePct ? { ...v, saleXp: preview ? Math.max(1, ...(await db.siteEvent.findMany({ where: { kind: "double_xp", startsAt: { lte: preview }, endsAt: { gt: preview }, OR: [{ packId: null }, { packId: p.id }] }, select: { multiplier: true } })).map((r) => r.multiplier)) : await eventMultiplier(db, "double_xp", now, p.id) } : v;
     }),
   );
   // Gold Rush bar (Dec 16 2026): null outside the mission window.
@@ -361,7 +365,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
     topupEventView(db).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
-    topupSpinFor(db, customer.id).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
+    topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -800,7 +804,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the
         // Welcome Pack's pick and draw at the event's average, price 0, marked promo "topup-spin:<event id>".
         await lockKey(tx, `topup-spin:${customer.id}`);
-        const spin = await topupSpinToUse(tx, customer.id);
+        const pv = staffPreviewAt(customer.email); // staff preview (Dec 16 2026)
+        const spin = await topupSpinToUse(tx, customer.id, pv ?? new Date(), pv ? previewFrom() : undefined);
         if (!spin) throw new StoreError("topup_spin_none", "Top Up $20 or More During a Free Pack Spin Event to Earn a Spin.", 409);
         const skip = new Set<string>();
         let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;

@@ -22,6 +22,7 @@ export const goldRushLive = (now = new Date()) => now.getTime() >= GOLD_RUSH.sta
  */
 export async function goldRushView(db: Db, gold: GoldPack, now = new Date(), staffPreview = false) {
   const early = staffPreview && now.getTime() >= GOLD_RUSH.startUtc - 6 * 3600_000 && now.getTime() < GOLD_RUSH.startUtc;
+  // The pack view a staff preview passes in already carries tonight's sale (store state reads it at the preview time).
   if ((!goldRushLive(now) && !early) || !gold) return null;
   // A staff preview before 6 PM shows tonight's deals: read the events live at the window's first minute straight from
   // the table (never through the events cache, which must stay keyed to the real time).

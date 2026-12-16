@@ -36,7 +36,7 @@ async function spinEvents(db: Db, now: Date): Promise<Ev[]> {
  * This account's Free Pack Spin state: `ready` = an earned, unused spin (oldest first), `offer` = a live event the
  * account hasn't earned yet (for the Buy window line). Both null when nothing applies.
  */
-export async function topupSpinFor(db: Db, customerId: string, now = new Date()) {
+export async function topupSpinFor(db: Db, customerId: string, now = new Date(), earliest?: Date) {
   const evs = await spinEvents(db, now);
   if (!evs.length) return { ready: null, offer: null };
   const used = new Set(
@@ -47,7 +47,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date())
   for (const e of evs) {
     if (used.has(spinPromo(e.id))) continue;
     const earned = await db.siteTopup.findFirst({
-      where: { customerId, kind: "CARDBITS", status: "CREDITED", cents: { gte: minCents(e) }, createdAt: { gte: e.startsAt, lt: e.endsAt } },
+      where: { customerId, kind: "CARDBITS", status: "CREDITED", cents: { gte: minCents(e) }, createdAt: { gte: earliest && earliest < e.startsAt ? earliest : e.startsAt, lt: e.endsAt } }, // earliest: staff preview (staff-preview.server.ts)
       select: { id: true },
     });
     if (earned && !ready) ready = { eventId: e.id, title: e.title, target: targetOf(e), minDollars: minCents(e) / 100, endsAt: e.endsAt.toISOString() };
@@ -57,7 +57,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date())
 }
 
 /** The earned spin to use now, or null. Call inside the store transaction after lockKey(`topup-spin:<customer>`). */
-export async function topupSpinToUse(db: Db, customerId: string, now = new Date()) {
-  const { ready } = await topupSpinFor(db, customerId, now);
+export async function topupSpinToUse(db: Db, customerId: string, now = new Date(), earliest?: Date) {
+  const { ready } = await topupSpinFor(db, customerId, now, earliest);
   return ready;
 }
