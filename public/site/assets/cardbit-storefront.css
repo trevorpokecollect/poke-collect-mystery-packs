@@ -477,4 +477,5 @@
 #cardbit-store .cb-slab-tab[aria-pressed="true"]{background:var(--cb-accent);color:#041014}
 #cardbit-store .cb-slab-tab:focus-visible{outline:3px solid var(--cb-accent);outline-offset:2px}
 /* EV hard stop (Dec 16 2026): note under a "Restocking" button */
-#cardbit-store .cb-restocking-note{margin:8px 0 0;font-size:13px;color:var(--cb-muted);text-align:center}
+#cardbit-store .cb-restocking-note{grid-column:1/-1;order:9;margin:2px 0 0;font-size:13px;color:var(--cb-muted);text-align:center}
+#cardbit-store .cb-primary.cb-restocking-btn,#cardbit-store .cb-primary.cb-restocking-btn:hover{background:rgba(255,255,255,.08);color:var(--cb-muted);box-shadow:none;cursor:not-allowed}
