@@ -1184,9 +1184,19 @@
     let index = 0, userPaused = motion.matches, hovering = false, focused = false, countTimer = 0, onScreen = true;
     let elapsed = 0, last = 0, raf = 0, preloaded = -1, dragging = false;
     // Scenes download their art on first start(), so only the slide on screen (plus the next one, just before it slides in) loads anything.
+    window.CardbitHeroStill = window.CardbitHeroStill || (() => {
+        /* Still hero banners on touch phones (Trevor, Dec 16 2026: "I don't necessarily want to get rid of the animated hero
+           banners, but we may need a still option"). Phones show each banner's finished still frame and no snowfall; computers
+           keep the animation. Test switch: ?hero=live (remembered in this browser) / ?hero=still. */
+        let live = false;
+        try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'live') localStorage.setItem('cbHeroLive', '1'); else if (q === 'still') localStorage.removeItem('cbHeroLive'); live = localStorage.getItem('cbHeroLive') === '1'; } catch (e) {}
+        const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+        return () => phone && !live;
+      })();
+    const heroReduced = () => motion.matches || window.CardbitHeroStill();
     const scenes = slides.map(slide => {
       const kind = (/\bcbh-(packs|giveaway|levels|how|whatnot)\b/.exec(slide.className) || [])[1];
-      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
+      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root, reduced: heroReduced}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
     });
     box._scenes = scenes;
     const clock = box.querySelector('[data-draw-clock]');
@@ -1387,8 +1397,10 @@
     const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
+  /* Big Chases is off on touch phones (Trevor, Dec 16 2026: "the big chase banner is not working right on iphone"). */
+  const touchPhone = () => !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   function chaseReel(items = reelItems()) {
-    if (!site() || !items.length) return '';
+    if (!site() || !items.length || touchPhone()) return '';
     /* The loop scrolls one full set, then shows the copy, so a short list repeats until a set is wide enough. */
     let set = items;
     while (set.length < 8) set = set.concat(items);

@@ -12,6 +12,16 @@
 (() => {
   if (!window.cardbitSeason || window.CardbitSeasonFx) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  window.CardbitHeroStill = window.CardbitHeroStill || (() => {
+      /* Still hero banners on touch phones (Trevor, Dec 16 2026: "I don't necessarily want to get rid of the animated hero
+         banners, but we may need a still option"). Phones show each banner's finished still frame and no snowfall; computers
+         keep the animation. Test switch: ?hero=live (remembered in this browser) / ?hero=still. */
+      let live = false;
+      try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'live') localStorage.setItem('cbHeroLive', '1'); else if (q === 'still') localStorage.removeItem('cbHeroLive'); live = localStorage.getItem('cbHeroLive') === '1'; } catch (e) {}
+      const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+      return () => phone && !live;
+    })();
+  const calm = () => motion.matches || window.CardbitHeroStill();
   const lite = () => !!(window.CardbitStage && window.CardbitStage.lite);
   const css = document.createElement('style');
   css.textContent = '.cbs-snow{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;display:block}';
@@ -96,7 +106,7 @@
     if (drift) g.drawImage(drift, 0, H - drift.height / dpr, W, drift.height / dpr);
   }
   function frame(now) {
-    raf = 0; if (!canvas || !visible || document.hidden || motion.matches) return;
+    raf = 0; if (!canvas || !visible || document.hidden || calm()) return;
     const gate = window.CardbitStage && window.CardbitStage.frameGate; // lite: same frames as the banner (cardbit-site-stage.js)
     if (gate && !gate(now)) { raf = requestAnimationFrame(frame); return; }
     // A window over the page (chat on phones/tablets, sign-in, free pack spin...) pauses the snow (Dec 14 2026 lag).
@@ -107,7 +117,7 @@
   function run() {
     if (raf) cancelAnimationFrame(raf); raf = 0; last = 0;
     if (!canvas) return;
-    if (motion.matches) { draw(0, 0); return; } // still dusting
+    if (calm()) { draw(0, 0); return; } // still dusting (reduced motion, or still banners on phones)
     if (visible && !document.hidden) raf = requestAnimationFrame(frame);
   }
   // Point the snow at the active slide's canvas (slides change by swipe, arrows or autoplay).
@@ -123,7 +133,7 @@
   function watch(hero) {
     if (box === hero) return; box = hero;
     new MutationObserver(attach).observe(hero, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    new ResizeObserver(() => { size(); if (motion.matches) draw(0, 0); }).observe(hero);
+    new ResizeObserver(() => { size(); if (calm()) draw(0, 0); }).observe(hero);
     new IntersectionObserver((e) => { visible = e[0].isIntersecting; run(); }).observe(hero);
     attach();
   }

@@ -1733,3 +1733,37 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbx-gw-stage::before,#cardbit-store .cbx-gw-stage::after,#cardbit-store .cbx-gw-float,#cardbit-store .cbx-gw-float::before,#cardbit-store .cbx-gw-float img{animation:none!important}
 /* Gold Rush phone: Open Gold Packs stays inside the bar's padding (Trevor, Dec 16 2026 4:42 PM: button touching the border). */
 @media (max-width:760px){#cardbit-store .cbi-rush .cbi-side .cbr-go{min-width:0;flex:1 1 0;padding-left:10px;padding-right:10px;font-size:15px}}
+
+/* Lighter phone version (Trevor, Dec 16 2026 4:40 PM CT, iPhone laggy in checkout, spin, openings and home: "I'm okay with
+   getting rid of things like the sparkles on the mythics, the glowing frame animations, they can just be still, the big
+   chase banner is not working right on iphone"). Touch screens only; computers are unchanged and pack openings keep
+   every effect. Mythic sparkles and shine sweeps are gone; glowing frames keep their glow but hold still. */
+@media (hover: none) and (pointer: coarse) {
+  #cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan::before,
+  #cardbit-store .cbx-lp li.cbx-r5:not(.cbx-new) .cb-mini-scan::before,
+  #cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::before,
+  #cardbit-store :is(.cbx-lp .cb-mini-scan,.cbx-bht-pic).cbg-on::after,
+  #cardbit-store .cbx-hit-card::after,
+  #cardbit-store .cb-odds-grid .cb-odds-link[title="Mythic"]::after,
+  #cardbit-store .cbh-invasion::before,
+  #cardbit-store .cbi-bar::after,
+  #cardbit-store .cb-pack-tile .cb-shelf-wrapper i::after,
+  .cb-chat-pull-mythic::before,
+  .cbe-hol .cbe-go::after,
+  .cbe-new::after { display: none !important; }
+  #cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan,
+  #cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card,
+  #cardbit-store .cbx-badge.is-mythic,
+  #cardbit-store .cb-odds-grid .cb-odds-link[title="Mythic"],
+  #cardbit-store .cb-topchase-art .cb-scan-face,
+  #cardbit-store .cbx-gw-stage::before,
+  #cardbit-store .cbx-gw-stage::after,
+  #cardbit-store .cbx-gw-float,
+  #cardbit-store .cbx-gw-float::before,
+  #cardbit-store .cbx-live::after,
+  #cardbit-store .cbx-count-live::after,
+  .cbg-stage-img,
+  .cb-chat-pull-mythic { animation: none !important; }
+  /* Big Chases moving bar: off on phones (storefront.js skips building it too). */
+  #cardbit-store .cbcr { display: none !important; }
+}
