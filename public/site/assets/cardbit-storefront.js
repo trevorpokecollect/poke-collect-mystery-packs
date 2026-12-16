@@ -1186,12 +1186,12 @@
     // Scenes download their art on first start(), so only the slide on screen (plus the next one, just before it slides in) loads anything.
     window.CardbitHeroStill = window.CardbitHeroStill || (() => {
         /* Still hero banners on touch phones (Trevor, Dec 16 2026: "I don't necessarily want to get rid of the animated hero
-           banners, but we may need a still option"). Phones show each banner's finished still frame and no snowfall; computers
-           keep the animation. Test switch: ?hero=live (remembered in this browser) / ?hero=still. */
-        let live = false;
-        try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'live') localStorage.setItem('cbHeroLive', '1'); else if (q === 'still') localStorage.removeItem('cbHeroLive'); live = localStorage.getItem('cbHeroLive') === '1'; } catch (e) {}
-        const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
-        return () => phone && !live;
+           banners, but we may need a still option"). Trevor 5:00 PM: the still banner "looks bad", so phones animate again;
+           the still version (finished frame, no snowfall) is only a test switch now;
+           ?hero=still (remembered in this browser) / ?hero=live. */
+        let still = false;
+        try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'still') localStorage.setItem('cbHeroStill', '1'); else if (q === 'live') localStorage.removeItem('cbHeroStill'); localStorage.removeItem('cbHeroLive'); still = localStorage.getItem('cbHeroStill') === '1'; } catch (e) {}
+        return () => still;
       })();
     const heroReduced = () => motion.matches || window.CardbitHeroStill();
     const scenes = slides.map(slide => {
