@@ -549,6 +549,9 @@ eventLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amo
     if (gen !== S.gen || !sheetOpen()) return;
     S.ctrl = ctrl; S.loading = false;
     if (!ctrl) S.wallets = S.wallets || [];
+    // Card form loads now, hidden, alongside the wallet buttons (Dec 16 2026: it used to start only after Stripe answered for
+    // the wallets, so on a slow phone the two waits stacked up to ~20 s). Shown when the shopper picks Card, as before.
+    else { try { ctrl.showCard(); } catch {} }
     // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
     setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, WALLET_WAIT_MS);
     render();
@@ -628,7 +631,9 @@ eventLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amo
   function setAmount(bits, typed) {
     S.amount = bits; S.typed = typed;
     setError('');
-    queueUpdate();
+    // A tapped amount goes to Stripe at once; typing still waits a beat (Dec 16 2026: the wallet buttons stay dimmed until the
+    // new total is set, and the extra 0.4 s made Google Pay feel "touchy").
+    queueUpdate(typed === '' ? 0 : undefined);
   }
   function keypad(key) {
     if (key === 'done') { S.keypad = false; S.fresh = true; render(); S.dlg.querySelector('.cbs-amount')?.focus(); return; }
