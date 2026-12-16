@@ -265,7 +265,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
       held.push(h.id);
       await tx.siteCopyEvent.create({ data: { copyId: h.id, fromStatus: "POOLED", toStatus: "DRAFT", actor: ACTOR, reason: `restock v${version}: held out of ${pack.id} for ${e.label} (back at ${e.endsAt})` } });
     }
-    await recordVersion(tx, pack, version, [c], held, null, { actor: ACTOR, note: e.label, auto: true });
+    await recordVersion(tx, pack, version, [c], held, null, { actor: ACTOR, note: e.label, auto: true, event: true });
     if (!e.keepTargetEv) await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: null } });
     // A second spotlight in the same pack finds the Target EV already paused: it keeps the first one's saved value.
     const prevTarget = e.keepTargetEv ? null : pack.targetEvPct ?? (await otherLive(tx as unknown as Db, pack.id, e.id)).find((o) => o.prevTargetEvPct != null)?.prevTargetEvPct ?? null;
@@ -306,7 +306,7 @@ async function finish(db: Db, e: SpotlightEvent, s: SpotlightState, now: Date, w
       if (h) back.push(h);
       await tx.siteCopyEvent.create({ data: { copyId: id, fromStatus: "DRAFT", toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: back in ${pack.id} after ${e.label}` } });
     }
-    if (removed.length || back.length) await recordVersion(tx, pack, version, back, removed, null, { actor: ACTOR, note: e.label + " Ended", auto: true });
+    if (removed.length || back.length) await recordVersion(tx, pack, version, back, removed, null, { actor: ACTOR, note: e.label + " Ended", auto: true, event: true });
     // Restore the Target EV only if nobody changed it during the event, and only once no other spotlight in this pack
     // is still running (Box Hunt: one spotlight per box).
     const p = await tx.sitePack.findUnique({ where: { id: pack.id }, select: { targetEvPct: true } });
@@ -350,7 +350,7 @@ async function holdMore(db: Db, e: SpotlightEvent, s: SpotlightState) {
       await tx.siteCopyEvent.create({ data: { copyId: h.id, fromStatus: "POOLED", toStatus: "DRAFT", actor: ACTOR, reason: `restock v${version}: held out of ${pack.id} for ${e.label} (back at ${e.endsAt})` } });
     }
     if (!held.length) return cur;
-    await recordVersion(tx, pack, version, [], held, null, { actor: ACTOR, note: e.label, auto: true });
+    await recordVersion(tx, pack, version, [], held, null, { actor: ACTOR, note: e.label, auto: true, event: true });
     const next: SpotlightState = { ...cur, heldIds: [...cur.heldIds, ...held] };
     await tx.appValue.update({ where: { key: KEY + s.id }, data: { value: JSON.stringify(next) } });
     console.log(`[spotlight] ${e.id} held ${held.length} more`);

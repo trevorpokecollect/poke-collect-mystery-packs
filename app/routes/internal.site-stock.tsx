@@ -122,7 +122,7 @@ export async function action({ request }: ActionFunctionArgs) {
       case "restock-unstage":
         return Response.json({ ok: true, ...(await unstageRestock(db, actor, b.copyIds)) });
       case "restock-publish": {
-        const r = await publishRestock(db, actor, String(b.packId || ""), b.note);
+        const r = await publishRestock(db, actor, String(b.packId || ""), b.note, b.override);
         return Response.json({ ok: true, restock: { packId: r.packId, version: r.version, poolHash: r.poolHash, poolSize: r.poolSize, added: (r.addIds as string[]).length, removed: (r.removeIds as string[]).length } });
       }
       // Auto-pick packs (Trevor, Nov 27 2026): staff don't choose the pack; nothing is live until published.

@@ -86,7 +86,7 @@ export async function action({ request }: ActionFunctionArgs) {
   } else if (intent === "restock-publish" || intent === "restock-unstage") {
     try {
       if (intent === "restock-publish") {
-        const v = await publishRestock(prisma, actor, String(fd.get("packId") || ""), fd.get("note"));
+        const v = await publishRestock(prisma, actor, String(fd.get("packId") || ""), fd.get("note"), fd.get("override"));
         note = `Restock published: ${v.packId} pool version ${v.version}, ${v.poolSize} cards.`;
       } else {
         const u = await unstageRestock(prisma, actor, fd.getAll("copyId").map(String));
