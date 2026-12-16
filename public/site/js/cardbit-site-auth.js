@@ -380,7 +380,7 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
       '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>Loading Payment Options…</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
       '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
-      '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card</span></button>' +
+      '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card or Cash App</span></button>' +
       '<div class="cbs-card" data-cbs-card-wrap hidden><div data-cbs-card></div></div>' +
       '<button type="button" class="cb-primary cbx-wide cbs-card-pay" data-cbs-pay hidden disabled>' + LOCK + '<span data-cbs-pay-label>Pay</span></button>' +
       '<button type="button" class="cb-primary cbx-wide cbs-retry" data-cbx="sheet-retry" hidden>Try Again</button>' +
