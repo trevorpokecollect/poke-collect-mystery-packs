@@ -1318,7 +1318,9 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) scenes[index]?.stop(); else if (onScreen) scenes[index]?.start(); }, {signal});
     motion.addEventListener('change', e => { if (e.matches) { userPaused = true; syncPause(); } }, {signal});
     signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearInterval(countTimer); io.disconnect(); scenes.forEach(sc => sc?.stop()); }, {once:true});
-    syncPause(); place(); scenes[0]?.start(); raf = requestAnimationFrame(tick);
+    /* Still banners on phones: no autoplay and no per-frame progress loop; swipe, arrows and dots still change slides. */
+    if (window.CardbitHeroStill()) { userPaused = true; pauseBtn.hidden = true; box.classList.add('is-still'); }
+    syncPause(); place(); scenes[0]?.start(); if (!window.CardbitHeroStill()) raf = requestAnimationFrame(tick);
   }
   /* SITE U7 (Trevor, Nov 30): signed-in members get a slim Welcome strip under the header (streak and spins filled by cardbit-site-play.js). */
   function memberStrip() {
