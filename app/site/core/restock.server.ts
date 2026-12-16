@@ -8,6 +8,7 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -24,6 +25,18 @@ type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
 
 export class RestockError extends Error {}
+/** Who is writing a pool version, and (staff only) a typed override of the pool safety check. `event` = a spotlight / Box
+ *  Hunt start or end, whose locked items the Mythic cap leaves out. */
+export type PoolWriteMeta = { actor: string; note: string | null; auto: boolean; override?: string | null; event?: boolean };
+/** A pool change the pool safety check (pool-guard.ts) refused; the transaction rolls back. */
+export class PoolGuardRefused extends RestockError {
+  constructor(
+    public packId: string,
+    public violations: GuardViolation[],
+  ) {
+    super(guardMessage(violations));
+  }
+}
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** Pool hash: SHA-256 of the copy ids, ascending, one per line. The browser verifier uses the same rule. */
@@ -498,7 +511,7 @@ export async function applyRestock(
   prev: { version: number | null },
   staged: SiteCopy[],
   restockId: string | null,
-  meta: { actor: string; note: string | null; auto: boolean },
+  meta: PoolWriteMeta,
   // Where removed cards go: back on the market by default; a pool fix holds them in Draft.
   removeTo: "FOR_SALE" | "DRAFT" = "FOR_SALE",
 ) {
@@ -532,16 +545,19 @@ export async function applyRestock(
 /** Save pool version `version` for the pack as it stands now (after the moves): full id list, hash, re-ranked tiers, EV. */
 export async function recordVersion(
   tx: Tx,
-  pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number },
+  pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
   version: number,
   added: Pick<SiteCopy, "id" | "printingKey" | "condition" | "retailBits">[],
   removed: string[],
   restockId: string | null,
-  meta: { actor: string; note: string | null; auto: boolean },
+  meta: PoolWriteMeta,
 ) {
   const packId = pack.id;
-  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
   const ids = pool.map((c) => c.id).sort(cmp);
+  const poolVals = await retailOf(tx, pool);
+  // Pool safety check (Dec 16 2026): one check for every path that writes a pool version. Throws to roll back.
+  await guardPoolWrite(tx, packId, pool, poolVals, added.map((c) => c.id), removed, meta);
   // Auto tiers (Trevor, Nov 25): new cutoffs from the pool as published, saved with this version.
   const tiered = await recomputeTiers(tx, packId);
   const rules = tiered ? tiered.rules : tierRules(pack.tierRules);
@@ -558,14 +574,73 @@ export async function recordVersion(
     note: meta.note,
     actor: meta.actor,
     auto: meta.auto,
-    evPct: evPct(await retailSum(tx, pool), ids.length, pack),
+    // Multi-item packs record the EXACT EV of this pool (Dec 16 2026: the stored draw factor read 103% on a 1,282% pool).
+    evPct: pack.cardsPerPack > 1 ? exactEvPct(pack, pool, poolVals.map((v) => v ?? 0)) : evPct(poolVals.reduce<number>((a, v) => a + (v ?? 0), 0), ids.length, pack),
     liveAt: new Date(),
   };
   return restockId ? tx.siteRestock.update({ where: { id: restockId }, data }) : tx.siteRestock.create({ data: { packId, ...data } });
 }
 
+type GuardCopy = { id: string; printingKey: string; language?: string | null; restockId: string | null };
+/** Exact EV (evCounted copies) and Mythic count (copies at or over topTierMin, events' locked items left out when `event`). */
+function guardState(
+  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null },
+  pool: readonly GuardCopy[],
+  vals: readonly (number | null)[],
+) {
+  const idx = pool.map((_, i) => i).filter((i) => evCounted(pool[i]));
+  const ev = idx.length >= Math.max(pack.cardsPerPack, 1) ? exactEvPct(pack, idx.map((i) => pool[i]), idx.map((i) => vals[i] ?? 0)) : null;
+  const my = pool.map((_, i) => i).filter((i) => !(pool[i].restockId ?? "").startsWith(SPOTLIGHT_LOCK) && mythicOnlyByRefill(pack, vals[i] ?? 0));
+  const packsLeft = Math.floor(idx.length / Math.max(pack.cardsPerPack, 1));
+  const mythicPct = packsLeft && pack.priceBits ? (my.reduce((t, i) => t + (vals[i] ?? 0), 0) / (packsLeft * pack.priceBits)) * 100 : 0;
+  return { ev, mythics: my.length, mythicPct, packsLeft };
+}
+/** Sell Back share the loop rule uses: the normal offer plus Pack Pass Ultimate's +3% (the most anyone can get). */
+export const GUARD_LOOP_SHARE = BUYBACK_SHARE + 0.03;
+let guardSink: ((row: { packId: string; actor: string; note: string | null; refused: boolean; override: string | null; violations: GuardViolation[]; before: unknown; after: unknown }) => void) | null = null;
+/** Where pool-guard alerts are written (outside the refused transaction, so the record survives the rollback). */
+export function setPoolGuardSink(fn: typeof guardSink) {
+  guardSink = fn;
+}
+
+/**
+ * The pool safety check (pool-guard.ts) for one pool version: `pool`/`vals` = the pool after the change (moves done),
+ * `addedIds`/`removedIds` = this version's moves. Refuses (throws PoolGuardRefused, rolling the transaction back) unless
+ * SITE_POOL_GUARD is alert/off or staff typed an override; every refusal and override is reported to the sink.
+ */
+export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly GuardCopy[], vals: readonly (number | null)[], addedIds: readonly string[], removedIds: readonly string[], meta: PoolWriteMeta) {
+  const mode = guardMode();
+  if (mode === "off") return;
+  // Shared-pool packs: their own pool is only the chases (the union is what's drawn), so the money watch checks them.
+  if (isBlend(packId)) return;
+  const pack = await tx.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || isPrizePool(pack)) return;
+  const band = evBand(pack);
+  const added = new Set(addedIds);
+  const removed = removedIds.length ? await tx.siteCopy.findMany({ where: { id: { in: [...removedIds] } }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } }) : [];
+  const removedVals = removed.length ? await retailOf(tx, removed) : [];
+  const keep = pool.map((_, i) => i).filter((i) => !added.has(pool[i].id));
+  // Removed copies had restockId cleared by the move; a removed Box Hunt item came out at its event's end, so it's counted.
+  const beforePool = [...keep.map((i) => pool[i]), ...removed.map((c) => ({ ...c, restockId: null }))];
+  const beforeVals = [...keep.map((i) => vals[i]), ...removedVals];
+  const mythicRule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(packId) : null;
+  const before = guardState(pack, beforePool, beforeVals);
+  const after = guardState(pack, pool, vals);
+  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() : guardSlack() });
+  if (!violations.length) return;
+  const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
+  const refused = mode === "on" && !override;
+  console.warn(`[pool-guard] ${refused ? "REFUSED" : override ? "OVERRIDDEN" : "ALERT"} ${packId} by ${meta.actor} (${meta.note ?? ""}): ${violations.map((v) => v.message).join("; ")}`);
+  try {
+    guardSink?.({ packId, actor: meta.actor, note: meta.note, refused, override, violations, before, after });
+  } catch {
+    /* alerts never break a pool write */
+  }
+  if (refused) throw new PoolGuardRefused(packId, violations);
+}
+
 /** Publish the pack's staged restock now: apply it and save the next pool version. */
-export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown) {
+export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown, override?: unknown) {
   await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   const text = typeof note === "string" ? note.trim().slice(0, 200) || null : null;
@@ -576,7 +651,9 @@ export async function publishRestock(db: PrismaClient, actor: string, packId: st
       const restock = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
       const staged = restock ? await tx.siteCopy.findMany({ where: { restockId: restock.id } }) : [];
       if (!restock || !staged.length) throw new RestockError("Stage cards for this restock first.");
-      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: text, auto: false });
+      // Staff override of the pool safety check (Dec 16 2026): a typed reason, logged and alerted.
+      const why = typeof override === "string" && override.trim().length >= 4 ? override.trim().slice(0, 200) : null;
+      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: text, auto: false, override: why });
       if (!out) throw new RestockError("None of the staged cards can be applied. Review the restock.");
       return out;
     },
@@ -636,6 +713,93 @@ export function computeDrawFactor(
   const naive = (total * k) / ordered.length;
   return exact > 0 && naive > 0 ? exact / naive : 1;
 }
+/**
+ * Exact EV % of a pool (Dec 16 2026, Box Hunt incident): the pool's value at the odds the draw really uses (different
+ * printings per pack, Japanese cap), computed for THIS set of copies. evPct() reuses a draw factor measured on the live
+ * pool, which goes stale as soon as a plan adds or removes whole printings: on Dec 16 the automatic Reshuffle kept
+ * reporting "103%" while it stripped the Booster Mystery Box from ~40 products to 13 and the real EV went to 1,282%.
+ */
+export function exactEvPct(
+  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pool: readonly { id: string; printingKey: string; language?: string | null }[],
+  values: readonly number[],
+) {
+  if (!pool.length || !pack.priceBits) return null;
+  const total = values.reduce<number>((a, v) => a + (v ?? 0), 0);
+  const k = Math.max(pack.cardsPerPack, 1);
+  const f = k > 1 ? computeDrawFactor(pool, values, pack) : 1;
+  return Math.round(((total * k * f) / (pool.length * pack.priceBits)) * 10_000) / 100;
+}
+
+/**
+ * Hard stop (Trevor, Dec 16 2026: "it should have never gotten above the normal range"): a pack whose exact EV is more
+ * than SITE_EV_HARD_STOP points (default 5) over the top of its band can't be opened until restocks bring it back.
+ * "off" turns the stop off. Packs without a Target EV (prize pools, shared-pool packs) have no stop here.
+ */
+export function evHardStop(pack: { targetEvPct: number | null; evBandPct: number; itemKinds?: unknown }, env: NodeJS.ProcessEnv = process.env) {
+  const raw = (env.SITE_EV_HARD_STOP ?? "").trim().toLowerCase();
+  if (raw === "off") return null;
+  const band = evBand(pack);
+  if (!band) return null;
+  const n = Number(raw);
+  const over = raw && Number.isFinite(n) && n >= 0 && n <= 50 ? n : 5;
+  return band.hi + over;
+}
+/** Copies counted in a pool's EV: everything but a Grail Escape card riding in for the hour (spotlight locks count). */
+export const evCounted = (c: { restockId: string | null }) => !isEscapeLock(c.restockId) || c.restockId!.startsWith(SPOTLIGHT_LOCK);
+/** Exact EV % of planner cards (RebalanceCard: key = printing). */
+export const exactEvCards = (pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null }, cards: readonly { id: string; key: string; language?: string | null; v: number }[]) =>
+  exactEvPct(pack, cards.map((c) => ({ id: c.id, printingKey: c.key, language: c.language })), cards.map((c) => c.v));
+/**
+ * Is this pool over its pack's hard stop? (pure; the open paths and the catalog call it). `priceBits` must be the LIST
+ * price (a Pack Sale is a separate decision). Returns { ev, stop } when openings must pause, else null.
+ */
+export function overHardStop(
+  pack: { kind?: string | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pool: readonly { id: string; printingKey: string; language?: string | null; restockId: string | null }[],
+  values: readonly number[],
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  if (isPrizePool(pack)) return null;
+  const stop = evHardStop(pack, env);
+  if (stop == null) return null;
+  const idx = pool.map((_, i) => i).filter((i) => evCounted(pool[i]));
+  if (idx.length < Math.max(pack.cardsPerPack, 1)) return null;
+  const ev = exactEvPct(pack, idx.map((i) => pool[i]), idx.map((i) => values[i] ?? 0));
+  return ev != null && ev > stop ? { ev, stop } : null;
+}
+
+/** Most pooled copies one automatic Reshuffle may take out of a multi-item pack: 10% of the pool (Dec 16 2026). */
+export const AUTO_REMOVE_SHARE = 0.1;
+
+/**
+ * Pick the biggest version of a plan whose EXACT result is safe (Dec 16 2026). `plan(m)` = the plan limited to m moves.
+ * Safe = exact EV after lands inside the band, or moves closer to the aim without going above max(before, band top).
+ * Tries the full plan, then halves the move limit until a safe one is found (0 moves = change nothing).
+ */
+export function safestPlan<P extends { adds: { id: string }[]; removes: { id: string }[] }>(
+  band: { lo: number; hi: number; aim: number },
+  before: number | null,
+  plan: (maxMoves: number) => P,
+  exactAfter: (p: P) => number | null,
+  full = 500,
+) {
+  const dist = (ev: number) => Math.abs(ev - band.aim);
+  const ok = (ev: number | null) => {
+    if (ev == null) return false;
+    if (ev >= band.lo && ev <= band.hi) return true;
+    if (before == null) return false;
+    return dist(ev) < dist(before) - 1e-9 && ev <= Math.max(before, band.hi);
+  };
+  for (let m = full; m >= 1; m = Math.floor(m / 2)) {
+    const p = plan(m);
+    if (!p.adds.length && !p.removes.length) return { plan: p, after: before, moves: 0 };
+    const after = exactAfter(p);
+    if (ok(after)) return { plan: p, after, moves: m };
+  }
+  return { plan: plan(0), after: before, moves: 0 };
+}
+
 export async function refreshDrawFactors(db: Db) {
   const packs = await db.sitePack.findMany({ where: { cardsPerPack: { gt: 1 } }, select: { id: true, cardsPerPack: true, maxJapanese: true } });
   for (const p of packs) {
@@ -792,6 +956,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   for (const st of states) {
     const p = st.pack;
     if (isPrizePool(p) || p.targetEvPct == null || packEnded(p) || ruleBreak(p, card, value)) continue;
+    if (mythicOnlyByRefill(p, value)) continue; // Mythics only via the Mythic refill (Dec 16 2026)
     if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) continue;
     const before = evPct(st.retail, st.cards, p);
     const after = evPct(st.retail + value, st.cards + 1, p)!;
@@ -896,7 +1061,9 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const mix = tierMix(p.tierMix);
     const bands: Lane["bands"] = floors.map(() => []);
     cards.forEach((x, i) => {
-      if (x.v > 0 && !ruleBreak(p, x.c, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
+      // Mythic-value copies join only through the Mythic refill, one at a time (Dec 16 2026: Auto-Pick put a 55,495
+      // Legendary Treasures pack into the Booster Mystery Box beside its Mythic, EV 102.5 -> 105.1).
+      if (x.v > 0 && !ruleBreak(p, x.c, x.v) && !mythicOnlyByRefill(p, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
     });
     st.tiers ??= floors.map(() => 0);
     // Typical hit: the median free top-tier card, but never more than the pack can afford once the other tiers sit at
@@ -1143,10 +1310,26 @@ export function planRebalance(
   pack: RebalancePack,
   pool: RebalanceCard[],
   drafts: RebalanceCard[],
-  opts: { allowRemove: boolean; maxMoves?: number; keep?: Set<string> },
+  opts: {
+    allowRemove: boolean;
+    maxMoves?: number;
+    keep?: Set<string>;
+    /** Draw factor measured on THIS pool (Dec 16 2026); default = the live pack's stored factor. */
+    factor?: number;
+    /** Most EV removals + variety swap-outs (rule-break removals don't count). Automatic Reshuffle: 10% of the pool. */
+    maxRemoves?: number;
+    /** Multi-item packs (Dec 16 2026, Trevor: take out "packs with high quantity", not printings): removals only come
+     *  from printings holding more than the pool's average copies per printing, and never take a printing's last copy. */
+    spreadRemoves?: boolean;
+  },
 ) {
   const band = evBand(pack);
-  const before = evPct(pool.reduce((a, c) => a + c.v, 0), pool.length, pack);
+  const evOf = (r: number, n: number) => {
+    if (opts.factor == null) return evPct(r, n, pack);
+    const e = evPct(r, n, { ...pack, id: undefined });
+    return e == null ? null : Math.round(e * opts.factor * 100) / 100;
+  };
+  const before = evOf(pool.reduce((a, c) => a + c.v, 0), pool.length);
   const out = { band, before, after: before, adds: [] as RebalanceCard[], removes: [] as RebalanceCard[], ruleRemoves: 0, inBand: false };
   if (!band || isPrizePool(pack)) return out;
   const rules = tierRules(pack.tierRules);
@@ -1170,7 +1353,7 @@ export function planRebalance(
   /** True when one more copy of this product would break the pricey sealed limit (copyCap). */
   const full = (c: RebalanceCard) => (perKey.get(c.key) ?? 0) >= copyCap(pack, c.v);
   const gapOf = (r: number, n: number) => {
-    const ev = evPct(r, n, pack);
+    const ev = evOf(r, n);
     return ev == null ? Infinity : Math.abs(ev - band.aim);
   };
   const takeOut = (rem: RebalanceCard) => {
@@ -1207,8 +1390,20 @@ export function planRebalance(
       out.ruleRemoves++;
     }
   const max = opts.maxMoves ?? 500;
+  let evRemoves = 0;
+  const canRemove = () => opts.maxRemoves == null || evRemoves < opts.maxRemoves;
+  /** spreadRemoves: may this copy come out? (its printing keeps copies, and holds more than average when `strict`). */
+  const spreadOk = (c: RebalanceCard, strict: boolean) => {
+    if (!opts.spreadRemoves || pack.cardsPerPack <= 1) return true;
+    const have = perKey.get(c.key) ?? 0;
+    if (have <= 1) return false;
+    if (!strict) return true;
+    let keys = 0;
+    for (const n of perKey.values()) if (n > 0) keys++;
+    return have > cards / Math.max(keys, 1);
+  };
   for (let step = 0; step < max; step++) {
-    const ev = evPct(retail, cards, pack);
+    const ev = evOf(retail, cards);
     const gap = ev == null ? Infinity : Math.abs(ev - band.aim);
     if (gap <= 0.5) break;
     // Best add.
@@ -1249,14 +1444,14 @@ export function planRebalance(
       continue;
     }
     // Removing is a last resort, only to get back inside the band (never just to fine-tune).
-    if (!opts.allowRemove || (ev != null && ev >= band.lo && ev <= band.hi) || cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
+    if (!opts.allowRemove || !canRemove() || (ev != null && ev >= band.lo && ev <= band.hi) || cards - 1 < Math.max(pack.cardsPerPack, 1)) break;
     // Top Chases: first look for a card that isn't one of the pack's last MIN_CHASES chase cards; only if no such card
     // helps does a chase card come out (the EV ceiling / loop margin always wins).
-    const pickRem = (guardChases: boolean) => {
+    const pickRem = (guardChases: boolean, strict = false) => {
       let rem: RebalanceCard | null = null;
       let remGap = gap;
       for (const c of inPool.values()) {
-        if (keep.has(c.id)) continue;
+        if (keep.has(c.id) || !spreadOk(c, strict)) continue;
         const t = isTop(c);
         if (t && pack.minTopPer100 != null && top - 1 < Math.ceil(((cards - 1) * pack.minTopPer100) / 100)) continue;
         if (t && top - 1 < 1) continue; // keep at least one top-tier card
@@ -1269,15 +1464,16 @@ export function planRebalance(
       }
       return rem;
     };
-    const rem = pickRem(true) ?? pickRem(false);
+    const rem = pickRem(true, true) ?? pickRem(false, true) ?? pickRem(true) ?? pickRem(false);
     if (!rem) break;
     takeOut(rem);
+    evRemoves++;
   }
   // Variety swaps (sealed boxes only, Trevor Dec 9 2026): while a product the pool holds 2+ more copies of has a Draft
   // product priced close to it (VARIETY_CLOSE), swap one copy out for one in, as long as EV stays inside the band. Evens the
   // products out without changing the box size.
   if (opts.allowRemove && sealedOnly(pack)) {
-    for (let step = 0; step < max; step++) {
+    for (let step = 0; step < max && canRemove(); step++) {
       const byKey = new Map<string, RebalanceCard[]>();
       for (const c of inPool.values()) if (!keep.has(c.id)) (byKey.get(c.key) ?? byKey.set(c.key, []).get(c.key)!).push(c);
       const draftBy = new Map<string, RebalanceCard>();
@@ -1290,7 +1486,7 @@ export function planRebalance(
           if (dk === k || full(d) || Math.abs(d.v - rem.v) > Math.max(d.v, rem.v) * VARIETY_CLOSE) continue;
           const diff = have - (perKey.get(dk) ?? 0);
           if (diff < 2) continue;
-          const ev = evPct(retail - rem.v + d.v, cards, pack);
+          const ev = evOf(retail - rem.v + d.v, cards);
           if (ev == null || ev < band.lo || ev > band.hi) continue;
           if (isTop(rem) && !isTop(d) && top - 1 < 1) continue;
           const dv = Math.abs(d.v - rem.v);
@@ -1299,6 +1495,7 @@ export function planRebalance(
       }
       if (!pick) break;
       takeOut(pick.rem);
+      evRemoves++;
       used.add(pick.add.id);
       out.adds.push(pick.add);
       cards++;
@@ -1308,9 +1505,85 @@ export function planRebalance(
       if (isTop(pick.add)) top++;
     }
   }
-  out.after = evPct(retail, cards, pack);
+  out.after = evOf(retail, cards);
   out.inBand = out.after != null && out.after >= band.lo && out.after <= band.hi;
   return out;
+}
+
+/**
+ * planRebalance checked against the EXACT EV of the pool it plans (Dec 16 2026, Box Hunt night: the automatic Reshuffle
+ * took the Booster Mystery Box from ~40 products to 13 while reporting 103%; real EV 1,282%). Multi-item packs only:
+ * the plan starts from this pool's own draw factor, removes from high-quantity printings first, the automatic run
+ * removes at most AUTO_REMOVE_SHARE of the pool, and the biggest plan whose exact result is safe (safestPlan) wins.
+ * before/after/inBand are exact. Single-item packs plan as before (their EV is exact already).
+ */
+export function verifiedRebalance(
+  pack: RebalancePack,
+  pool: RebalanceCard[],
+  drafts: RebalanceCard[],
+  opts: { allowRemove: boolean; keep?: Set<string>; auto?: boolean; maxMoves?: number },
+) {
+  if (pack.cardsPerPack <= 1 || !pool.length) return { ...planRebalance(pack, pool, drafts, opts), exact: false, moves: null as number | null };
+  const band = evBand(pack);
+  const before = exactEvCards(pack, pool);
+  const factor = computeDrawFactor(pool.map((c) => ({ id: c.id, printingKey: c.key, language: c.language })), pool.map((c) => c.v), pack);
+  const maxRemoves = opts.auto && opts.allowRemove ? Math.max(1, Math.floor(pool.length * AUTO_REMOVE_SHARE)) : undefined;
+  const mk = (m: number) => planRebalance(pack, pool, drafts, { allowRemove: opts.allowRemove, keep: opts.keep, maxMoves: m, factor, maxRemoves, spreadRemoves: true });
+  if (!band) return { ...mk(opts.maxMoves ?? 500), exact: true, moves: null };
+  const exactAfter = (p: ReturnType<typeof mk>) => {
+    const rem = new Set(p.removes.map((c) => c.id));
+    return exactEvCards(pack, [...pool.filter((c) => !rem.has(c.id)), ...p.adds]);
+  };
+  const s = safestPlan(band, before, mk, exactAfter, opts.maxMoves ?? 500);
+  let plan = s.plan;
+  let after = s.after;
+  // Variety refill (Dec 16 2026): a pool short on printings is over its band because too few products share the draw;
+  // adding more of a cheap product raises the plain average, so the planner above sees no add that helps. Add Draft
+  // products a printing at a time, picking whichever lowers the exact EV most, while it keeps moving toward the aim.
+  if (after != null && after > band.hi && drafts.length) {
+    const extra = varietyRefill(pack, [...pool.filter((c) => !plan.removes.some((r) => r.id === c.id)), ...plan.adds], drafts.filter((d) => !plan.adds.some((a) => a.id === d.id)), band, after);
+    if (extra.adds.length) {
+      plan = { ...plan, adds: [...plan.adds, ...extra.adds] };
+      after = extra.after;
+    }
+  }
+  return { ...plan, before, after, inBand: after != null && after >= band.lo && after <= band.hi, exact: true, moves: s.moves };
+}
+
+/** Most Draft printings varietyRefill weighs per step, and most steps per run (each step = one exact EV per printing). */
+const REFILL_KEYS = 12;
+const REFILL_STEPS = 10;
+function varietyRefill(pack: RebalancePack, pool: RebalanceCard[], drafts: RebalanceCard[], band: { lo: number; hi: number; aim: number }, start: number) {
+  const ok = (c: RebalanceCard) => c.v > 0 && !ruleBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v);
+  const have = new Map<string, number>();
+  for (const c of pool) have.set(c.key, (have.get(c.key) ?? 0) + 1);
+  const byKey = new Map<string, RebalanceCard[]>();
+  for (const d of drafts) if (ok(d)) (byKey.get(d.key) ?? byKey.set(d.key, []).get(d.key)!).push(d);
+  let cur = [...pool];
+  let ev = start;
+  const adds: RebalanceCard[] = [];
+  for (let step = 0; step < REFILL_STEPS && ev > band.hi && byKey.size; step++) {
+    const per = Math.max(1, Math.round(cur.length / Math.max(have.size, 1)));
+    const keys = [...byKey.keys()].sort((a, b) => (have.get(a) ?? 0) - (have.get(b) ?? 0)).slice(0, REFILL_KEYS);
+    let best: { key: string; take: RebalanceCard[]; ev: number } | null = null;
+    for (const k of keys) {
+      const room = Math.max(0, copyCap(pack, byKey.get(k)![0].v) - (have.get(k) ?? 0));
+      const take = byKey.get(k)!.slice(0, Math.min(per, room));
+      if (!take.length) continue;
+      const e = exactEvCards(pack, [...cur, ...take]);
+      if (e == null || Math.abs(e - band.aim) >= Math.abs(ev - band.aim) - 1e-9) continue;
+      if (!best || Math.abs(e - band.aim) < Math.abs(best.ev - band.aim)) best = { key: k, take, ev: e };
+    }
+    if (!best) break;
+    cur = [...cur, ...best.take];
+    adds.push(...best.take);
+    ev = best.ev;
+    have.set(best.key, (have.get(best.key) ?? 0) + best.take.length);
+    const left = byKey.get(best.key)!.slice(best.take.length);
+    if (left.length) byKey.set(best.key, left);
+    else byKey.delete(best.key);
+  }
+  return { adds, after: ev };
 }
 
 export const rebalanceCard = (
@@ -1403,6 +1676,11 @@ export function pickMythicRefill(
   }
   return null;
 }
+/** Most Cardbits one refill Mythic may be worth in this pack: its Mythic value share of (packs left × price). */
+function mythicRoom(p: { id: string; cardsPerPack: number; priceBits: number }, cards: number) {
+  const share = mythicRuleFor(p.id).sharePct;
+  return share == null ? Infinity : (share / 100) * Math.floor(cards / Math.max(p.cardsPerPack, 1)) * p.priceBits;
+}
 async function mythicRefill(
   db: PrismaClient,
   states: Map<string, PoolState>,
@@ -1428,7 +1706,9 @@ async function mythicRefill(
     const last = (await db.appValue.findUnique({ where: { key } }))?.value === "Vintage" ? "Vintage" : "Modern";
     const pick = pickMythicRefill(
       now,
-      waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min).map((c) => ({ c, v: valueOf.get(c.id)! })),
+      // Within the pack's Mythic value share (pool-guard mythicRuleFor), so the pool safety check doesn't refuse the
+      // whole batch and stall this pack's restock (Dec 16 2026).
+      waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= mythicRoom(p, now.cards + 1)).map((c) => ({ c, v: valueOf.get(c.id)! })),
       last === "Vintage" ? "Modern" : "Vintage",
     );
     if (!pick) continue;
@@ -1605,7 +1885,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
         return { v, fromDrafts: fresh.filter((c) => !c.autoRestock && added.has(c.id)).length };
       },
       { timeout: 20_000 },
-    );
+    ).catch((e) => {
+      // Pool safety check refused this pack's batch (Dec 16 2026): skip it, keep restocking the others.
+      if (e instanceof PoolGuardRefused) return null;
+      throw e;
+    });
     if (out) {
       versions.push({ packId, version: out.v.version! });
       routed += (out.v.addIds as string[]).length;
@@ -1626,7 +1910,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
  * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
  */
 /** Live union EV of a shared-pool pack (null when nothing is priced). */
-async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
   // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the
   // Reshuffle doesn't strip the pack's own chases to "pay" for it (Dec 15 2026, Rayquaza escape into Pixel).
   const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
@@ -1635,6 +1919,13 @@ async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: nu
   const vals = await retailOf(db, all);
   const ev = evPct(vals.reduce<number>((a, v) => a + (v ?? 0), 0), all.length, p);
   return ev == null ? null : { evPct: ev };
+}
+
+/** Exact EV of a multi-item pack's live counted pool (Box Hunt boxes in, Grail Escape riders out). */
+export async function exactPoolEv(db: Db, p: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null }) {
+  const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...evCountedPool() }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+  const vals = await retailOf(db, pool);
+  return exactEvPct(p, pool, vals.map((v) => v ?? 0));
 }
 
 async function autoRebalance(db: PrismaClient) {
@@ -1646,7 +1937,7 @@ async function autoRebalance(db: PrismaClient) {
     const blendEv = isBlend(p.id) && p.active && !packEnded(p) ? await blendRebalanceEv(db, p) : null;
     if (!blendEv && (isPrizePool(p) || !p.autoDrafts || p.targetEvPct == null || packEnded(p) || !st.cards)) continue;
     const band = blendEv ? evBand(blendPlanPack(p)) : evBand(p);
-    const ev = blendEv ? blendEv.evPct : evPct(st.retail, st.cards, p);
+    const ev = blendEv ? blendEv.evPct : p.cardsPerPack > 1 ? await exactPoolEv(db, p) : evPct(st.retail, st.cards, p);
     if (!band || ev == null) continue;
     const inBand = ev >= band.lo && ev <= band.hi;
     if (inBand && !sealedOnly(p)) continue;
@@ -1791,7 +2082,11 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
           return { dv, pv };
         },
         { timeout: 20_000 },
-      );
+      ).catch((e) => {
+        // Lending would have pushed the donor pack over its range (pool safety check): skip this donor.
+        if (e instanceof PoolGuardRefused) return null;
+        throw e;
+      });
       if (!out) continue;
       versions.push({ packId: donorId, version: out.dv.version! }, { packId: prizeId, version: out.pv.version! });
       borrowed += (out.pv.addIds as string[]).length;
@@ -1818,13 +2113,15 @@ async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<stri
       ...planned.map((c) => rebalanceCard(c, valueOf.get(c.id) ?? 0)),
     ];
     const band = evBand(st.pack)!;
-    const ev = evPct(pool.reduce((a, c) => a + c.v, 0), pool.length, st.pack);
+    // Multi-item packs: exact EV of this pool (Dec 16 2026: the stored draw factor hid a stripped box at 103%, so the
+    // hourly fix added nothing for 3 hours while the real EV sat at 111-1,282%).
+    const ev = st.pack.cardsPerPack > 1 ? exactEvCards(st.pack, pool) : evPct(pool.reduce((a, c) => a + c.v, 0), pool.length, st.pack);
     if (ev == null || (ev >= band.lo && ev <= band.hi)) continue;
     // Build Mode: low EV is fine while building; only pull packs above the band back down.
     if (build && ev < band.lo) continue;
     const taken = new Set([...plan.values()].flat().map((c) => c.id));
     const free = waiting.filter((c) => !taken.has(c.id) && (c.autoRestock || !c.demo));
-    const r = planRebalance(st.pack, pool, free.map((c) => rebalanceCard(c, valueOf.get(c.id) ?? 0)), { allowRemove: false });
+    const r = verifiedRebalance(st.pack, pool, free.map((c) => rebalanceCard(c, valueOf.get(c.id) ?? 0)), { allowRemove: false });
     out.push({ packId: st.pack.id, added: r.adds.length, evBefore: ev, evAfter: r.after, inBand: r.inBand });
     if (!r.adds.length) continue;
     const byId = new Map(free.map((c) => [c.id, c]));
@@ -1984,6 +2281,18 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     }
     return { packId: st.pack.id, title: st.pack.title, reasons };
   });
+  // Dec 16 2026 (Auto-Pick put a second Mythic into the Booster Mystery Box and Collector): the same copy caps and
+  // one-Mythic rule the automatic restock uses, then each pack's batch trimmed to its band top (tier fill only checked
+  // the loop ceiling, 105.6% for the box). Build Mode keeps its ceiling-only rule.
+  await capPlanCopies(db, plan);
+  if (!build)
+    for (const [packId, cards] of [...plan]) {
+      const st = states.get(packId)!;
+      const b0 = base.get(packId)!;
+      const kept = trimToBand(st.pack, b0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })));
+      if (kept.length) plan.set(packId, kept.map((x) => x.c));
+      else plan.delete(packId);
+    }
   const results: { packId: string; title: string; staged: number; evAfterPct: number | null }[] = [];
   const blocked: { id: string; reason: string }[] = [];
   let staged = 0;
@@ -2084,12 +2393,12 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       // One Mythic at a time (Trevor, Dec 15 2026): the plan never takes the pack's Mythic out.
       pool.forEach((c, i) => mythicOnlyByRefill(pack, poolVals[i] ?? 0) && keep.add(c.id));
     }
-    const plan = planRebalance(
-      planPack,
-      [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))],
-      drafts.map((c, i) => rebalanceCard(c, draftVals[i])),
-      { allowRemove: true, keep },
-    );
+    const cards = [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))];
+    const draftCards = drafts.map((c, i) => rebalanceCard(c, draftVals[i]));
+    // Multi-item packs: exact-EV checked plan, removals spread over high-quantity printings, automatic run capped (Dec 16 2026).
+    const plan = blend
+      ? planRebalance(planPack, cards, draftCards, { allowRemove: true, keep })
+      : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto: actor === "auto-rebalance" });
     return { restock, pool, drafts, plan };
   };
   const view = (p: Awaited<ReturnType<typeof run>>["plan"], extra: Record<string, unknown> = {}) => ({
@@ -2125,7 +2434,10 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
       const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: "Reshuffle", auto: false });
       if (!out) throw new RestockError("None of the cards could be applied. Refresh and try again.");
-      return view(plan, { applied: true, version: out.version, poolHash: out.poolHash, poolSize: out.poolSize, evAfter: out.evPct, marginAfter: loopMarginPct(out.evPct) });
+      // A shared-pool pack's saved version EV covers only its own chase cards (read 900-1,900% in the logs, Dec 16 2026);
+      // its real EV is the union's, which the plan computed.
+      const evAfter = blend ? plan.after : out.evPct;
+      return view(plan, { applied: true, version: out.version, poolHash: out.poolHash, poolSize: out.poolSize, evAfter, marginAfter: loopMarginPct(evAfter) });
     },
     { timeout: 30_000 },
   );

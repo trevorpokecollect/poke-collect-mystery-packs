@@ -44,6 +44,11 @@ import { startLeaderboardPrizeClock } from "./engage/leaderboard-prizes.server";
 startReferralClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 startLeaderboardPrizeClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
+// Money watch + pool safety check alerts (Trevor, Dec 16 2026): every 10 min, emails staff when a pack is over its range,
+// positive-loop, paying out >150% in the last hour, or a pool write was refused/overridden. SITE_MONEY_WATCH=off stops it.
+import { startMoneyWatchClock } from "./core/money-watch.server";
+startMoneyWatchClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+
 // Welcome Pack cards on accounts that never topped up (Trevor, Dec 5 + Dec 9 2026): hourly, reminder 2 days before, then the free cards are
 // sold back automatically 7 days after the claim unless the account tops up (Dec 9 2026). SITE_WELCOME_EXPIRY=off stops it.
 import { startWelcomeExpiryClock } from "./promos/welcome-expiry.server";

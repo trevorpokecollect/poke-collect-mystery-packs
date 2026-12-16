@@ -13,6 +13,9 @@ import { saveSiteSpinTier, siteSpinTableView, SpinTableError } from "./spin-tabl
 import { spinRulesHtml } from "./spin-rules.server";
 import { DEFAULT_SPIN_TABLE } from "../../lib/cardbit-spinner";
 
+// Fixture pools here have no Target EV and extreme values; the pool safety check has its own suite (pool-guard.integration.test.ts).
+process.env.SITE_POOL_GUARD ??= "off";
+
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 const SHOP = "cardbit-site";

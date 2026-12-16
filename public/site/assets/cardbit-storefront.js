@@ -525,13 +525,16 @@
     if (compact) return '<span class="cb-spotlight cb-spotlight-tile" title="Best Odds For '+esc(s.set)+'"><b>NEW '+esc(s.set)+'</b></span>';
     return '<p class="cb-spotlight"><b>Best Odds For '+esc(s.set)+'</b><span> · 1 In '+number(s.oneIn)+' Cards</span></p>';
   }
+  // EV hard stop (Dec 16 2026): a pack paused while restocks bring its pool back into range reads "Restocking", not "Sold Out".
+  const RESTOCKING_NOTE = 'New Packs Are Being Added. Check Back in a Few Minutes.';
+  function outWord(pack) { return pack && pack.restocking ? 'Restocking' : 'Sold Out'; }
   function packInfo(pack) {
     const name = packTitle(pack);
     const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? wasPrice(pack)+money(pack.priceBits) : 'Price Pending';
     const chases = chaseCards(pack);
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
-      '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
+      '<p class="cb-chase-empty">'+(pack.restocking ? 'Back in a Few Minutes' : pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
     /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')/* SITE (Dec 15 2026): the 5-across desktop shelf shows "Mystery Box" */.replace(/^Booster (Mystery Box)$/,'<span class="cb-tile-pre">Booster </span>$1')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
@@ -587,7 +590,7 @@
      2026), so the card doesn't grow. One tap with enough Cardbits buys and opens the pack (no confirm window); short
      on Cardbits it opens Buy & Open (1,000+ Cardbits) or Buy Cardbits (smaller packs). */
   function tileBuy(pack, price) {
-    if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>Sold Out</button>';
+    if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>'+outWord(pack)+'</button>';
     return '<button type="button" class="cb-tile-price cb-tile-buy" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Buy '+packTitle(pack)+(Number(pack.priceBits) > 0 ? ' for '+Number(pack.priceBits).toLocaleString('en-US')+' Cardbits' : '')+(onSale(pack) ? ', on sale, normally '+Number(pack.listPriceBits).toLocaleString('en-US') : ''))+'"><span class="cb-tile-buy-word">Buy</span>'+price+'</button>';
   }
 
@@ -1973,7 +1976,7 @@
       const buy = panel.querySelector('[data-series-buy]');
       if (buy) {
         if (series.walletOnly && !isDemoShopper()) buy.innerHTML=available ? link('cardbits/'+id,'Buy With Cardbits','cb-primary') : '';
-        else if (staged) buy.innerHTML = purchaseControl('open',id,series.priceBits,available,'Buy Pack');
+        else if (staged) buy.innerHTML = purchaseControl('open',id,series.priceBits,available,'Buy Pack',outWord(series));
         else if (available && (stage || id !== 'cobalt')) buy.innerHTML = link('packs/'+id+'/walkthrough','Buy Pack','cb-primary');
         else buy.replaceChildren();
       }
@@ -2081,7 +2084,7 @@
   /* SITE */ function distinctOdds(pack) {
     // Rule 2 (different cards in every pack): the server counts every possible pack exactly and sends each
     // tier's chance of at least one card and each copy's chance; a merged tile adds its copies' chances.
-    if (!(pack.remaining > 0)) return {message:'There Are No Complete Packs Left.'};
+    if (!(pack.remaining > 0)) return {message:pack.restocking?'Odds Show Again When Restocking Finishes.':'There Are No Complete Packs Left.'};
     /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to
        100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */
     const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;
@@ -2144,7 +2147,7 @@
       '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">' + /* SITE */ (site() ? saleStickers(pack) : '') + '</div>';
     if (pack.remaining === 0 && (!pack.cards || !pack.cards.length)) {
       return '<div class="cb-wrap cb-page">'+bread('packs','All Packs')+'<div class="cb-detail">'+portrait+
-        '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">Sold Out</p>'+
+        '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">'+outWord(pack)+'</p>'+(pack.restocking?'<p class="cb-sub">'+RESTOCKING_NOTE+'</p>':'')+
         link('packs','Browse Packs','cb-secondary')+'</div></div>'+pages.detailsForPack(pack)+'</div>';
     }
     if (!walkthrough && appSeriesEnabled(pack)) return mysteryProduct(pack, portrait);
@@ -2157,7 +2160,7 @@
     const isBox = site() && pack.style === 'box';
     /* SITE: Slab Pack (Dec 8 2026): a pack that only holds graded slabs counts slabs, not cards. */
     const slabOnly = site() && !isBox && Array.isArray(pack.itemKinds) && pack.itemKinds.length === 1 && pack.itemKinds[0] === 'slab';
-    let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
+    let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack', outWord(pack));
     /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
        quantity picker keeps it equal to the order total. */
     if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total' + (onSale(pack) ? ' data-was-unit="' + Number(pack.listPriceBits) + '"><s class="cb-buy-was"><span class="cb-sr-only">Normally </span>' + number(pack.listPriceBits) + '</s>' : '>') + money(pack.priceBits) + '</span>$1</button>');
@@ -2262,8 +2265,8 @@
       '<p class="cb-sub">Cards Join or Leave This Pool Only in a Published Restock. Each Version Lists Every Card With a SHA-256 Hash, and Verified Shuffle Shows Which Version Each Opening Drew From.</p>' +
       '<ol class="cb-restock-list">' + rows + '</ol></div></details>';
   }
-  function purchaseControl(action,id,price,available,label){
-    if(!available && !readRequest(action,id))return '<button class="cb-primary" type="button" disabled>Sold Out</button>';
+  function purchaseControl(action,id,price,available,label,out='Sold Out'){
+    if(!available && !readRequest(action,id))return out==='Restocking'?'<button class="cb-primary cb-restocking-btn" type="button" disabled>Restocking</button><p class="cb-restocking-note">'+RESTOCKING_NOTE+'</p>':'<button class="cb-primary" type="button" disabled>'+esc(out)+'</button>';
     return btn('review',(readRequest(action,id)?'Check Previous Request':label)+icon('arrow'),'cb-primary','data-action="'+action+'" data-id="'+esc(id)+'"');
   }
   let shopPosition=0, restoreShopOnLoad=true;
@@ -2480,7 +2483,7 @@
       if(action==='buy' && (retailAmount(item)==null || item.priceBits!==retailAmount(item))){
         message='Price Unavailable';render();return;
       }
-      if(action==='open'&&!item.remaining||action==='buy'&&!item.available){message='That Item Has Sold Out.';render();return;}
+      if(action==='open'&&!item.remaining||action==='buy'&&!item.available){message=action==='open'&&item.restocking?'This Pack Is Restocking. Try Again in a Few Minutes.':'That Item Has Sold Out.';render();return;}
       if((action==='ship'||action==='buyback')&&!isHeld(item)){message='The Status of This Copy Has Changed.';render();return;}
     }
     if(retry){
