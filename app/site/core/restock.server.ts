@@ -609,10 +609,11 @@ export function setPoolGuardSink(fn: typeof guardSink) {
 export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly GuardCopy[], vals: readonly (number | null)[], addedIds: readonly string[], removedIds: readonly string[], meta: PoolWriteMeta) {
   const mode = guardMode();
   if (mode === "off") return;
+  // Shared-pool packs: their own pool is only the chases (the union is what's drawn), so the money watch checks them.
+  if (isBlend(packId)) return;
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack || isPrizePool(pack)) return;
-  // Shared-pool packs plan with the blend band (their own pool is the chases; the union is checked by the alert clock).
-  const band = isBlend(packId) ? null : evBand(pack);
+  const band = evBand(pack);
   const added = new Set(addedIds);
   const removed = removedIds.length ? await tx.siteCopy.findMany({ where: { id: { in: [...removedIds] } }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } }) : [];
   const removedVals = removed.length ? await retailOf(tx, removed) : [];
@@ -1900,7 +1901,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
  * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
  */
 /** Live union EV of a shared-pool pack (null when nothing is priced). */
-async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
   // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the
   // Reshuffle doesn't strip the pack's own chases to "pay" for it (Dec 15 2026, Rayquaza escape into Pixel).
   const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));

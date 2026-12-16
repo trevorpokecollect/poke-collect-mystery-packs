@@ -13,6 +13,10 @@ import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./r
 import { prioritySets, savePrioritySets } from "./priority.server";
 import { DEFAULT_MIX, autoTierRules, tierFor, tierMix } from "../store/tiers";
 
+// These suites build tiny fixture pools with extreme EVs to test each feature on its own; the pool safety check
+// (pool-guard) has its own suite, pool-guard.integration.test.ts.
+process.env.SITE_POOL_GUARD ??= "off";
+
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 let seq = 0;

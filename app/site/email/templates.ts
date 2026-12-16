@@ -97,6 +97,8 @@ export type EmailData = {
   pack_gift: { fromName: string; recipientName: string | null; packName: string; slug: string; message: string | null; link: string; days: number };
   /** My Vault file for Collectr (Dec 12 2026): the TCGplayer-format CSV as an attachment, to forward to Collectr. */
   /** shipment: the parcel name when the file lists one shipment's cards instead of My Vault (Dec 15 2026). */
+  /** Staff-only money alert (Dec 16 2026, money-watch.server.ts). */
+  money_alert: { lines: { level: "critical" | "warning"; text: string }[]; checkedAt: string };
   vault_export: { cards: number; slabs: number; noId: number; filename: string; csv: string; shipment?: string | null };
   /** Gift card receipt to the buyer (no code: the card goes to the recipient). */
   gift_receipt: {
@@ -958,6 +960,30 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           footnote: "Referral Cardbits are promotional and follow the Referral Terms in our Policies.",
         }),
         text: `${intro}\nBalance: ${bits(d.balanceBits)}${tf}`,
+      };
+    }
+    case "money_alert": {
+      const d = data as EmailData["money_alert"];
+      const crit = d.lines.filter((l) => l.level === "critical").length;
+      const preheader = d.lines.map((l) => l.text).join(" · ").slice(0, 140);
+      return {
+        subject: `${crit ? "URGENT: " : ""}Cardbit Money Alert (${d.lines.length} ${d.lines.length === 1 ? "issue" : "issues"})`,
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          kicker: "Staff Alert",
+          heading: crit ? "Money Is Leaking: Check Now" : "Pack Value Out Of Range",
+          intro: `Checked ${esc(d.checkedAt)}. Nothing was changed automatically except what the pool safety check refused.`,
+          body:
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` +
+            d.lines
+              .map((l) => `<tr><td valign="top" style="padding:0 0 10px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">${l.level === "critical" ? "URGENT: " : ""}${esc(l.text)}</td></tr>`)
+              .join("") +
+            `</table>` +
+            `<p style="margin:8px 0 0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">Card Broker Pools: <a href="https://cardbit.cardbroker.app/staff/cardbit" style="color:#ffffff;text-decoration:underline">cardbit.cardbroker.app/staff/cardbit</a></p>`,
+        }),
+        text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${d.checkedAt}${tf}`,
       };
     }
     case "vault_export": {
