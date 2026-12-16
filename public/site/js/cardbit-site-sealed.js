@@ -124,10 +124,11 @@
   }
   // Booster boxes everywhere (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site").
   // Pages that build a box's picture from the server's card view get it already cut out (/api/card-image?cut=box). Any
-  // other page (profile, chat, trades, binders, emails' web view...) may still show the raw TCGplayer shot: a box on a
-  // white square. When a square TCGplayer product picture isn't a pack but has a white background around it, it's swapped
-  // for the server's cut-out (white made clear, trimmed to the box). Card scans are card-shaped, never square, so they're
-  // never touched. Box ids are remembered so the next page shows the cut-out without checking again.
+  // other page (profile, chat, trades, binders...) may still show the raw TCGplayer shot: the box on white. When a
+  // TCGplayer product picture isn't a pack but has white background touching its edges, it's swapped for the server's
+  // cut-out (white made clear, trimmed to the box). Measured Dec 16 2026 on 200px shots: boxes 14-25% edge white, card
+  // scans 0-0.1% (only their rounded corners), so cards are never touched. Box ids are remembered so the next page shows
+  // the cut-out without checking again.
   const BOX_KEY = 'cbSealedBox';
   const boxIds = (() => { try { return new Set(JSON.parse(localStorage.getItem(BOX_KEY) || '[]')); } catch { return new Set(); } })();
   function rememberBox(src) {
@@ -139,7 +140,7 @@
   // square picture with a real white background touching its edges (flood fill from the border, like the server's cut)
   function boxShot(im) {
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-    if (!w || !h || w / h < .88 || w / h > 1.15) return false;
+    if (!w || !h || w / h < .5 || w / h > 1.6) return false;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const d = g.getImageData(0, 0, w, h).data, n = w * h, bg = new Uint8Array(n), st = [];
