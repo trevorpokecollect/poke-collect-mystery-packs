@@ -89,11 +89,12 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     expect(await pooled()).toBe(10);
   });
 
-  it("refuses a second Mythic in a pack with a Mythic tier (cap 1), allows it when SITE_MYTHIC_CAPS raises the cap", async () => {
+  it("Mythic rule: second Mythic refused (cap 1), allowed when SITE_MYTHIC_RULES raises the cap, refused over the value share", async () => {
     const price = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits;
     const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
     await db.sitePack.update({ where: { id: "cobalt" }, data: { tierMix: mix as never, topTierMin: price * 5 } });
     process.env.SITE_POOL_GUARD_SLACK = "20"; // isolate the Mythic rule from the EV rule
+    process.env.SITE_MYTHIC_RULES = '{"cobalt":{"sharePct":20}}'; // one 6x Mythic in 61 packs = 9.8% of the value
     const base = await stock("MythBase", 60, Math.round(price * 0.88));
     const m1 = await stock("MythOne", 1, price * 6);
     await stageRestock(db, "staff:t", "cobalt", [...ids(base), ...ids(m1)], "add");
@@ -102,11 +103,15 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     await stageRestock(db, "staff:t", "cobalt", ids(m2), "add");
     const err = await publishRestock(db, "staff:t", "cobalt").catch((e) => e);
     expect((err as PoolGuardRefused).violations.map((v) => v.rule)).toEqual(["mythic"]);
-    process.env.SITE_MYTHIC_CAPS = '{"cobalt":2}';
+    process.env.SITE_MYTHIC_RULES = '{"cobalt":{"cap":3,"sharePct":20}}';
     try {
-      await publishRestock(db, "staff:t", "cobalt");
+      await publishRestock(db, "staff:t", "cobalt"); // 2 Mythics = 19.4% of the value: allowed
+      const m3 = await stock("MythThree", 1, price * 6);
+      await stageRestock(db, "staff:t", "cobalt", ids(m3), "add");
+      const share = await publishRestock(db, "staff:t", "cobalt").catch((e) => e); // 3 = 28.6% > 20%
+      expect((share as PoolGuardRefused).violations.map((v) => v.message).join()).toMatch(/of cobalt's value in Mythics/);
     } finally {
-      delete process.env.SITE_MYTHIC_CAPS;
+      delete process.env.SITE_MYTHIC_RULES;
     }
     expect(await pooled()).toBe(62);
   });
