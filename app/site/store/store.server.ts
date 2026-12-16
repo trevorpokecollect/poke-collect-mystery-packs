@@ -934,6 +934,18 @@ export async function latestHit(db: PrismaClient) {
  *  Live Pulls already shows), ties go to the newer pull. Commons and Uncommons are skipped up front so the read stays
  *  small on busy days. Card fields, the pack, the anonymous collector badge (public profiles only) and the time only;
  *  never emails, real names or retail dollars. Empty list = nothing pulled yet today (the strip hides). */
+/**
+ * Pulls kept off Biggest Hits Today (Trevor, Dec 16 2026: one collector's booster boxes from the stripped Booster Mystery
+ * Box filled the strip; keep the Destined Rivals box and the Fossil pack, hide the Pitch Black and Delta Reign boxes).
+ * Display only: ownership, Live Pulls, vaults and shipments are untouched. SITE_HIDDEN_HITS = comma list of copy ids
+ * (replaces the default; "off" = none).
+ */
+const DEFAULT_HIDDEN_HITS = "cmxp61ycp005fmd3q11p0cyci,cmxp61ye9005jmd3qy88k8u90,cmxp61xuo004zpv3rwtq09atx,cmxp61xuc004xpv3r1gdx7chg";
+export function hiddenHits(env: NodeJS.ProcessEnv = process.env) {
+  const raw = (env.SITE_HIDDEN_HITS ?? DEFAULT_HIDDEN_HITS).trim();
+  if (raw.toLowerCase() === "off") return new Set<string>();
+  return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+}
 export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Date()) {
   const take = Math.min(Math.max(Math.floor(limit) || 8, 1), 12);
   const since = centralMidnight(now);
@@ -952,6 +964,8 @@ export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Da
       where: { openingId: { in: ids.slice(i, i + 1000) }, demo: false, OR: [{ pulledTier: null }, { pulledTier: { notIn: ["Common", "Uncommon"] } }] },
     })));
   }
+  const hidden = hiddenHits();
+  if (hidden.size) for (let i = copies.length - 1; i >= 0; i--) if (hidden.has(copies[i].id)) copies.splice(i, 1);
   if (!copies.length) return [];
   const [prices, packs] = await Promise.all([
     pricesFor(db, copies.map(pk)),

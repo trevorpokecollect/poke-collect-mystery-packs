@@ -24,6 +24,7 @@
   if (window.CardbitMissions) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Number(n || 0).toLocaleString('en-US');
+  const boostTag = m => (m && m.sparksBoost > 1 ? ' (' + (m.sparksBoost === 2 ? '2' : m.sparksBoost) + '×)' : ''); // site-wide Double Sparks (Dec 16 2026)
   // Category buttons on Rewards (Trevor, Dec 4 2026): Missions (things you do), Achievements (Pokédex goals) and Badges (the case).
   const CATS = [
     { id: 'missions', label: 'Missions', groups: ['Packs', 'Pulls', 'Daily', 'Levels', 'Vault', 'Shop', 'Community', 'Follow'] },
@@ -44,7 +45,7 @@
   function reward(m) {
     const bits = [];
     if (m.xp) bits.push('+' + fmt(m.xp) + ' XP');
-    if (m.sparks) bits.push('+' + fmt(m.sparks) + ' Sparks');
+    if (m.sparks) bits.push('+' + fmt(m.sparks) + ' Sparks' + boostTag(m));
     if (m.emote) bits.push(m.emote + ' Emote');
     bits.push('Badge: ' + esc(m.badge));
     return bits.join(' · ');
@@ -118,7 +119,7 @@
   const until = ms => { const h = Math.floor(ms / 3600000), d = Math.floor(h / 24); return d >= 1 ? d + 'd ' + (h % 24) + 'h' : h + 'h ' + Math.max(1, Math.floor(ms / 60000) % 60) + 'm'; };
   function periodRow(m) {
     const pct = Math.round((m.progress / m.goal) * 100);
-    const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).join(' · ');
+    const bits = [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks' + boostTag(m)].filter(Boolean).join(' · ');
     // Daily and Weekly missions reset, so they stay claimable before a top-up (only one-time rewards wait).
     const action = m.state === 'ready' ? '<button type="button" class="cb-primary cbms-claim" data-claim="' + esc(m.id) + '">Claim</button>'
       : m.state === 'claimed' ? '<span class="cbms-done">✓ Done</span>' : '<span class="cbms-count">' + fmt(m.progress) + ' / ' + fmt(m.goal) + '</span>';
@@ -291,7 +292,7 @@
         x.claimed ? '<span class="cbcg-done">' + CHECK + 'Claimed</span>' :
         '<button type="button" class="cb-primary cbcg-claim" data-goal="' + esc(g.week) + ':' + x.n + '">Claim</button>';
       return '<li class="cbcg-goal' + (x.reached ? ' is-reached' : '') + (x.claimed ? ' is-claimed' : '') + '"><span class="cbcg-num" aria-hidden="true">' + x.n + '</span>' +
-        '<span class="cbcg-what"><b>+' + fmt(x.sparks) + ' Sparks</b><span>When the Community Opens ' + fmt(x.target) + ' Paid Packs</span>' +
+        '<span class="cbcg-what"><b>+' + fmt(x.sparks) + ' Sparks' + boostTag(x) + '</b><span>When the Community Opens ' + fmt(x.target) + ' Paid Packs</span>' +
         '<span class="cbcg-mini" aria-hidden="true"><i style="width:' + Math.min(100, Math.round((g.opened / x.target) * 100)) + '%"></i></span></span>' + state + '</li>';
     }).join('');
     const you = g.eligible

@@ -18,6 +18,7 @@ import { POTW_WIN } from "./pull-of-week.server";
 import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 import { SANTA_HAT } from "./santa-hat.server";
+import { boostSparks, sparkBoost } from "./events.server";
 import { HOLIDAY_TREE } from "./ornaments.server";
 import { binderMissionStats } from "./social/binders.server";
 import { bindersOn } from "./social/flags";
@@ -297,7 +298,7 @@ async function metrics(db: PrismaClient, customerId: string) {
 }
 
 export async function missionsView(db: PrismaClient, customerId: string) {
-  const [{ value, dex }, claims, period] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId)]);
+  const [{ value, dex }, claims, period, boost] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId), sparkBoost(db)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const now = Date.now();
   const missions = MISSIONS.filter((m) => {
@@ -311,7 +312,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
     return {
       ...(m.limited ? { limited: true, endsAt: new Date(m.limited.endUtc).toISOString(), perk: m.limited.perk ?? null } : {}),
       id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, go: m.go ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
-      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
+      xp: siteLevelsOn() ? m.xp : 0, sparks: c ? c.sparks : siteSparksOn() ? boostSparks(m.sparks, boost) : 0, sparksBoost: !c && boost > 1 && m.sparks > 0 && siteSparksOn() ? boost : undefined, badge: m.badge, art: badgeArt(m.id),
       emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
       claimedAt: c ? c.claimedAt.toISOString() : null,
@@ -346,7 +347,7 @@ export async function claimMission(db: PrismaClient, customerId: string, mission
     if (value(m.metric) < m.goal) throw new MissionError("not_done", "Finish this mission first.");
   }
   const xp = siteLevelsOn() ? m.xp : 0;
-  const sparks = siteSparksOn() ? m.sparks : 0;
+  const sparks = siteSparksOn() ? boostSparks(m.sparks, await sparkBoost(db)) : 0;
   try {
     await db.$transaction(async (tx) => {
       await tx.siteMissionClaim.create({ data: { customerId, missionId, xp, sparks } });
