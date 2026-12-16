@@ -1699,7 +1699,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 /* Gold Rush bar (Trevor, Dec 16 2026; cleaned up 12:38 PM CT): the Box Hunt bar's shape in Gold. Prospix in a gold medallion
    with the Gold wrapper peeking out behind, short outlined deal chips, a slim progress row and a gold button. */
 #cardbit-store .cbi-rush{border-color:#ffe39acc;background:radial-gradient(60% 140% at 8% 50%,rgba(255,201,61,.22),transparent 60%),linear-gradient(115deg,#1f1706,#120e05 60%,#211806);box-shadow:0 0 0 5px #ffc93d1f,0 0 30px #ffc93d3d,inset 0 0 40px rgba(255,201,61,.08)}
-#cardbit-store .cbi-rush::after{background:linear-gradient(115deg,transparent 38%,rgba(255,248,220,.14) 48%,rgba(255,215,110,.06) 54%,transparent 62%);background-size:280% 100%}
+#cardbit-store .cbi-rush::after{background:linear-gradient(115deg,transparent 38%,rgba(255,248,220,.14) 48%,rgba(255,215,110,.06) 54%,transparent 62%);background-size:280% 100%;animation:none;display:none}
 #cardbit-store .cbi-rush .cbi-art{width:168px;height:132px}
 #cardbit-store .cbr-pack{position:absolute;left:4px;top:8px;height:104px;width:auto;transform:rotate(-14deg);filter:drop-shadow(0 6px 12px #000b);opacity:.9}
 #cardbit-store .cbr-medal{position:absolute;right:0;bottom:0;width:124px;height:124px;border-radius:50%;padding:3px;background:linear-gradient(160deg,#fff3c4,#ffc93d 45%,#a8730f);box-shadow:0 6px 18px #000b,0 0 18px #ffc93d66}

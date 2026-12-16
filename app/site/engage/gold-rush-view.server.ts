@@ -40,7 +40,7 @@ export async function goldRushView(db: Db, gold: GoldPack, now = new Date(), sta
     id: GOLD_RUSH.id,
     packId: GOLD_RUSH.packId,
     goal: GOLD_RUSH.goal,
-    bitbot: { id: GOLD_RUSH.bitbot, name: "Prospix", art: "/site/img/idles/prospix-hype.svg" },
+    bitbot: { id: GOLD_RUSH.bitbot, name: "Prospix", art: "/site/assets/cardbit-icon-prospix.svg" },
     startsAt: new Date(GOLD_RUSH.startUtc).toISOString(),
     endsAt: new Date(GOLD_RUSH.endUtc).toISOString(),
     deals: {
