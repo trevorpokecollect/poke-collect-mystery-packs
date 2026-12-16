@@ -51,8 +51,16 @@ export function guardEventSlack(env: NodeJS.ProcessEnv = process.env) {
   const n = Number(env.SITE_POOL_GUARD_EVENT_SLACK);
   return Number.isFinite(n) && n >= 0 && n <= 20 ? n : 5;
 }
-/** Mythic cap per pack: SITE_MYTHIC_CAPS = JSON {"gold":2} or "default=1,gold=2"; default 1. */
-export function mythicCapFor(packId: string, env: NodeJS.ProcessEnv = process.env) {
+/** Packs per Mythic (Trevor, Dec 16 2026: "1 mythic per 200 packs"): SITE_MYTHIC_PER_PACKS, default 200. */
+export function mythicPerPacks(env: NodeJS.ProcessEnv = process.env) {
+  const n = Number(env.SITE_MYTHIC_PER_PACKS);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 200;
+}
+/**
+ * Mythic cap per pack: one Mythic per 200 packs left (at least 1), so a pack never offers better than a 1-in-200 Mythic
+ * from a restock. SITE_MYTHIC_CAPS = JSON {"gold":2} or "default=1,gold=2" pins a fixed cap instead.
+ */
+export function mythicCapFor(packId: string, packsLeft = 0, env: NodeJS.ProcessEnv = process.env) {
   const raw = (env.SITE_MYTHIC_CAPS ?? "").trim();
   let map: Record<string, number> = {};
   if (raw.startsWith("{")) {
@@ -68,7 +76,7 @@ export function mythicCapFor(packId: string, env: NodeJS.ProcessEnv = process.en
     }
   }
   const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
-  return pick(map[packId]) ?? pick(map.default) ?? 1;
+  return pick(map[packId]) ?? pick(map.default) ?? Math.max(1, Math.floor(Math.max(0, packsLeft) / mythicPerPacks(env)));
 }
 
 const pct = (n: number) => `${Math.round(n * 100) / 100}%`;

@@ -621,7 +621,7 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   // Removed copies had restockId cleared by the move; a removed Box Hunt item came out at its event's end, so it's counted.
   const beforePool = [...keep.map((i) => pool[i]), ...removed.map((c) => ({ ...c, restockId: null }))];
   const beforeVals = [...keep.map((i) => vals[i]), ...removedVals];
-  const mythicCap = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicCapFor(packId) : null;
+  const mythicCap = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicCapFor(packId, Math.floor(pool.filter(evCounted).length / Math.max(pack.cardsPerPack, 1))) : null;
   const before = guardState(pack, beforePool, beforeVals);
   const after = guardState(pack, pool, vals);
   const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicCap: meta.event ? null : mythicCap, slack: meta.event ? guardEventSlack() : guardSlack() });

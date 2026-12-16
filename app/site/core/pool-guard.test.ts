@@ -40,9 +40,14 @@ describe("pool safety check (Dec 16 2026)", () => {
     expect(guardMode({ SITE_POOL_GUARD: "OFF" })).toBe("off");
     expect(guardSlack({})).toBe(0.5);
     expect(guardEventSlack({})).toBe(5);
-    expect(mythicCapFor("gold", {})).toBe(1);
-    expect(mythicCapFor("gold", { SITE_MYTHIC_CAPS: '{"gold":2}' })).toBe(2);
-    expect(mythicCapFor("grail", { SITE_MYTHIC_CAPS: "default=3,gold=2" })).toBe(3);
+    expect(mythicCapFor("gold", 0, {})).toBe(1);
+    expect(mythicCapFor("gold", 199, {})).toBe(1);
+    expect(mythicCapFor("gold", 588, {})).toBe(2);
+    expect(mythicCapFor("collector", 448, {})).toBe(2);
+    expect(mythicCapFor("grail", 387, {})).toBe(1);
+    expect(mythicCapFor("gold", 588, { SITE_MYTHIC_PER_PACKS: "300" })).toBe(1);
+    expect(mythicCapFor("gold", 588, { SITE_MYTHIC_CAPS: '{"gold":2}' })).toBe(2);
+    expect(mythicCapFor("grail", 900, { SITE_MYTHIC_CAPS: "default=3,gold=2" })).toBe(3);
   });
 });
 
