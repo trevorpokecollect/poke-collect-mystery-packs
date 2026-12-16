@@ -30,9 +30,6 @@ for p in ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase"
     webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}.webp", 480, 80)
     # Dimmed, blurred side packs in the hero are drawn at most ~290 CSS px under a blur, so 300 px is plenty.
     webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}-side.webp", 300, 72)
-    # Tiny copy for the home Big Chases bar (Dec 16 2026, iPhone scroll smoothness): the pack is drawn ~42 CSS px wide
-    # inside a bar that moves every frame, so a 120 px copy covers 3x screens and decodes ~15x less than the 480 px one.
-    webp(f"assets/cardbit-latch-pack-{p}.webp", f"pack-{p}-xs.webp", 120, 78)
 webp("assets/cardbit-card-back-en.webp", "card-back-en.webp", 400, 78)
 webp("assets/cardbit-card-back-ja-modern.webp", "card-back-ja-modern.webp", 400, 78)
 # Card scans: 400 px for the big flips, 200 px for the small Vault / Daily Spin / closing tiles.

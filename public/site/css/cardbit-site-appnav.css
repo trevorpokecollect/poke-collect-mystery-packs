@@ -27,20 +27,17 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 #cardbit-store .cb-navlink.cb-nav-passlink:hover,#cardbit-store .cb-navlink.cb-nav-passlink[aria-current]{color:#FFB65C}
 
 @media (max-width:640px){
-  /* Dec 16 2026 (Trevor: iPhone scrolling feels low FPS): the fixed tab bar and dock strip no longer blur what scrolls
-     under them. At 94% opacity the blur was barely visible, but iPhone Safari re-blurred the page under both bars on
-     every scroll frame. Now a plain 97% fill, which looks the same. */
   html.cb-app body{padding-bottom:calc(var(--cb-tabbar-total) + 20px)}
 
   /* ---- Slim strip behind the quick-action row (dock style "bar") ---- */
   html.cb-app.cb-app-dock[data-dock="bar"] .cb-dockbar{display:block;position:fixed;left:0;right:0;bottom:var(--cb-tabbar-total);height:var(--cb-dock-h);z-index:865;pointer-events:none;
-    background:rgba(10,18,20,.97);border-top:1px solid #1f3236;box-shadow:0 -8px 24px #0007}
+    background:rgba(10,18,20,.94);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);border-top:1px solid #1f3236;box-shadow:0 -8px 24px #0007}
   html.cb-app.cb-app-dock[data-dock="bar"] .cb-tabbar{border-top-color:#16262a;box-shadow:none}
 
   /* ---- Tab bar ---- */
   .cb-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:880;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
     height:var(--cb-tabbar-total);padding:0 max(4px,env(safe-area-inset-right)) var(--cb-safe-b) max(4px,env(safe-area-inset-left));box-sizing:border-box;
-    background:rgba(10,18,20,.97);
+    background:rgba(10,18,20,.94);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
     border-top:1px solid #1f3236;box-shadow:0 -8px 24px #0007;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
   .cb-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;height:var(--cb-tab-h);
     color:#d3e2e4;text-decoration:none;font-weight:800;font-size:12px;line-height:1;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}

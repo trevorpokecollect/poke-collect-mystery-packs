@@ -260,7 +260,7 @@
   }
   const skin = id => editions[poolKey(id)] || {name:titleCase(id),hue:'#7391d2',line:'Foil Edition',detail:''};
   const wrapper = p => asset('latch-pack-' + (skin(p.id).art || skin(p.id).slug || 'mystery') + '.webp');
-  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); /* SITE (Dec 16 2026, iPhone smoothness): 120 px copy for the ~42 px packs in the moving Big Chases bar. */ const wrapperTiny = p => window.cardbitPackThumbsXs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapperThumb(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
+  /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
   /* SITE Box Hunt (Trevor, Dec 15 2026: boxes "should have a special border like the slabs but remain in the tiers they
      would qualify for based on value"): a whole sealed booster box gets the pink box border everywhere it's listed. */
@@ -443,7 +443,7 @@
   }
 
   // Thumbnails about 50 px wide: a 200px TCGplayer copy instead of the 1000px one (Dec 14 2026 speed).
-  /* SITE (Dec 16 2026): any TCGplayer size (400 or 1000), not just 1000. */ function smallArt(src) { return src ? String(src).replace(/(product-images\.tcgplayer\.com\/fit-in\/)\d{3,4}x\d{3,4}\//, '$1200x200/') : src; }
+  function smallArt(src) { return src ? String(src).replace(/(product-images\.tcgplayer\.com\/fit-in\/)1000x1000\//, '$1200x200/') : src; }
   function miniature(card) {
     const original = artURL(card);
     const src = smallArt(safeImage(card.thumbnail) || original);
@@ -1383,7 +1383,7 @@
     const cardLink = card.kind === 'slab' ?
       '<button type="button" class="cbcr-card" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+label+'"'+hide+'>'+art+'</button>' :
       link(printingRoute(card), art, 'cbcr-card', 'aria-label="'+label+'"'+hide);
-    const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async"'+ld+' src="'+esc(wrapperTiny(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
+    const packArt = link('packs/'+enc(pack.id), '<img alt="" decoding="async"'+ld+' src="'+esc(wrapperThumb(pack))+'">', 'cbcr-pack-art', 'tabindex="-1" aria-hidden="true"');
     const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }

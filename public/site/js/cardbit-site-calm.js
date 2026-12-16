@@ -64,16 +64,11 @@
     if (!saver) {
       const idle = (fn, t) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: t || 1200 }) : setTimeout(fn, 120));
       const eager = im => { if (im.loading === 'lazy' || im.getAttribute('loading') === 'lazy') im.loading = 'eager'; };
-      /* Dec 16 2026 (Trevor, iPhone: "the images pop in instead of being preloaded"): loading early wasn't enough, because
-         iPhone Safari also waits to DECODE a picture until it is on screen, so it still drew a blank frame first. Pictures
-         within about two screens are now decoded ahead too (img.decode()), so they are ready to draw when they scroll in. */
-      const decoded = new WeakSet();
-      const ready = im => { if (decoded.has(im) || !im.decode) return; decoded.add(im); im.decode().catch(() => {}); };
       const near = 'IntersectionObserver' in window
-        ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { eager(e.target); ready(e.target); near.unobserve(e.target); } }), { rootMargin: '100% 100% 200% 100%' })
+        ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { eager(e.target); near.unobserve(e.target); } }), { rootMargin: '100% 100% 200% 100%' })
         : null;
       const looked = new WeakSet();
-      const watch = () => { if (!near) return; document.querySelectorAll('#cardbit-store img, img[loading="lazy"]').forEach(im => { if (looked.has(im)) return; looked.add(im); near.observe(im); }); };
+      const watch = () => { if (!near) return; document.querySelectorAll('img[loading="lazy"]').forEach(im => { if (looked.has(im)) return; looked.add(im); near.observe(im); }); };
       let warm = false;
       const warmRest = () => {
         const left = [...document.querySelectorAll('img[loading="lazy"]')];

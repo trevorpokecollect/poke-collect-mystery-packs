@@ -376,8 +376,6 @@ function portfolioLateTag(): string {
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
 export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "pixel"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
-/** 120 px wrappers for the home Big Chases bar, where packs are drawn ~42 px wide (Dec 16 2026 iPhone smoothness). */
-const packThumbsXs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}-xs.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
 /** Body + heading font preloads. Every page with the site header uses them (Dec 5 2026: the other pages drew in the
@@ -616,7 +614,6 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
       window.cardbitValueIcon = window.cardbitAssets["bits-card-emblem.png"];
       window.cardbitSeoTitle = ${indexPath ? JSON.stringify({ p: indexPath.split(/[?#]/)[0].replace(/\/+$/, "") || "/", t: title }).replace(/</g, "\\u003c") : "null"};
       window.cardbitPackThumbs = ${JSON.stringify(packThumbs())};
-      window.cardbitPackThumbsXs = ${JSON.stringify(packThumbsXs())};
       window.CardbitRewardIcons = ${rewardIcons()};
       window.cardbitPlan = ${planClientJson()};
       window.cardbitTurnstileKey = ${JSON.stringify(turnstileSiteKey())};
