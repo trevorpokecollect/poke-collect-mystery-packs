@@ -22,7 +22,7 @@
     const n = e.multiplier, on = e.packId ? onPack(e.packId) : ' on Every Paid Pack';
     switch (e.kind) {
       case 'double_xp': return (n === 2 ? '2×' : n + '×') + ' XP' + on;
-      case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + on;
+      case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + (e.packId ? on : ' on Packs, Missions & Pokédex'); // Dec 16 2026: site-wide covers missions too
       case 'free_shipping': return 'One Free Ship Request for Collectors Who’ve Bought Cardbits';
       case 'spark_shop_off': return n + '% Off Everything in the Spark Shop';
       case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';

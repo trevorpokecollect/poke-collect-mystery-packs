@@ -279,7 +279,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
   const on = packTitle ? ` on ${packTitle}s` : " on Every Paid Pack";
   switch (e.kind) {
     case "double_xp": return `${n === 2 ? "2×" : n + "×"} XP${on}`;
-    case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${on}`;
+    case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${packTitle ? on : " on Packs, Missions & Pokédex"}`; // site-wide also doubles missions (Dec 16 2026)
     case "free_shipping": return "One Free Ship Request for Collectors Who've Bought Cardbits";
     case "spark_shop_off": return `${n}% Off Everything in the Spark Shop`;
     case "bits_back": return `${n}% Back in Bonus Cardbits${on} (Up to ${(e.capBits ?? 0).toLocaleString("en-US")})`;
