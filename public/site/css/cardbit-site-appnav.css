@@ -57,7 +57,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-tab .cb-ic-me{width:27px;height:27px;filter:drop-shadow(0 0 2.5px #00e6e166);opacity:1}
   .cb-tab-account:is([aria-current="page"],[aria-expanded="true"]) .cb-ic-me{filter:drop-shadow(0 0 5px #00e6e1b3)}
   .cb-tab-account[aria-expanded="true"]{color:#00e6e1}
-  .cb-tab-n{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ff5d73;color:#fff;
+  .cb-tab-n{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#d6243f;color:#fff;
     font:800 10px/17px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
   .cb-tab-n[hidden]{display:none}
   /* ---- Player tab (bottom right): the framed icon in full color with a small level tag ---- */
@@ -93,7 +93,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-friends-n{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#00e6e1;color:#062022;font:800 .66rem/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px #0008}
   .cb-friends-n[hidden]{display:none}
   /* Daily Giveaway: "!" until today's entry is in. Ask Latch: a "?" so it reads as help. */
-  .cb-gw-dot{position:absolute;top:-6px;right:-6px;z-index:2;width:18px;height:18px;border-radius:50%;background:#ff5d73;color:#fff;font:900 12px/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
+  .cb-gw-dot{position:absolute;top:-6px;right:-6px;z-index:2;width:18px;height:18px;border-radius:50%;background:#d6243f;color:#fff;font:900 12px/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
   .cb-gw-dot[hidden]{display:none}
   html.cb-app .cb-help.cb-dock-item .cb-help-btn::before{content:"?";position:absolute;top:-5px;right:-6px;z-index:3;width:17px;height:17px;border-radius:50%;background:#00e6e1;color:#062022;
     font:900 11px/17px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
@@ -140,7 +140,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-tab-rewards[aria-current="page"]::before{display:none}
   .cb-tab-rewards:focus-visible{outline:none}
   .cb-tab-rewards:focus-visible .cb-orb{box-shadow:0 0 0 4px #0a1214,0 0 0 6px #fff}
-  .cb-orb-n{position:absolute;top:-3px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;
+  .cb-orb-n{position:absolute;top:-3px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d6243f;color:#fff;
     font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
   .cb-orb-n[hidden]{display:none}
   /* Social bubble (Chat, Friends & Trades, Ask Latch) at the right, just above the tab bar. */
@@ -148,7 +148,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
     border-radius:50%;border:2px solid #00e6e1;background:linear-gradient(135deg,#123236,#0d1517);color:#00e6e1;box-shadow:0 8px 20px #000c,0 0 14px #00e6e144;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .cb-social-btn[aria-expanded="true"]{background:#00e6e1;color:#062022}
   .cb-social-btn:focus-visible{outline:2px solid #FFB65C;outline-offset:3px}
-  .cb-social-n{position:absolute;top:-5px;right:-6px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
+  .cb-social-n{position:absolute;top:-5px;right:-6px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d6243f;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
   .cb-social-n[hidden]{display:none}
   .cb-pop-menu{position:fixed;z-index:875;width:250px;padding:6px;box-sizing:border-box;border-radius:16px;
     border:1px solid #2c4a4e;background:#0f1d1f;box-shadow:0 14px 34px #000d;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
@@ -173,7 +173,7 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
   .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}
   .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
-  .cb-mi-pill.is-warm{background:#ff5d73;color:#fff}
+  .cb-mi-pill.is-warm{background:#d6243f;color:#fff}
   @media (prefers-reduced-motion:no-preference){.cb-pop-menu:not([hidden]){animation:cb-social-in .16s ease-out}}
   /* Daily Rewards opens above the bar and the raised orb. */
   html.cb-app .cb-launch-panel{bottom:calc(var(--cb-tabbar-total) + 40px)!important;max-height:calc(100dvh - var(--cb-tabbar-total) - 60px)}
@@ -265,7 +265,7 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
   #cardbit-store .cbr-nav::after{content:"";width:6px;height:6px;margin:-3px 1px 0 1px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.65;transition:transform .15s}
   #cardbit-store .cbr-nav[aria-expanded="true"]::after{transform:rotate(225deg);margin-top:3px}
   #cardbit-store .cbr-nav[aria-expanded="true"]{border-color:#FFB65C;box-shadow:0 0 0 1px #ffb65c55}
-  #cardbit-store .cbr-nav-n{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;
+  #cardbit-store .cbr-nav-n{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d6243f;color:#fff;
     font:800 10.5px/18px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214;pointer-events:none}
   #cardbit-store .cbr-nav-n[hidden]{display:none}
   .cb-pop-menu:is(.cb-rewards-menu,.cb-cards-menu).is-desk{position:absolute;z-index:960;width:280px;padding:6px;box-sizing:border-box;border-radius:16px;border:1px solid #6b5432;background:#0f1d1f;
@@ -284,7 +284,7 @@ html.cb-member .cb-head [data-sparks-balance]{display:inline-block;min-width:2ch
   :is(.cb-rewards-menu,.cb-cards-menu).is-desk .cb-mi-t{display:flex;flex-direction:column;gap:2px;min-width:0}
   :is(.cb-rewards-menu,.cb-cards-menu).is-desk .cb-mi-t small{font:700 12px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#9fb6b8}
   :is(.cb-rewards-menu,.cb-cards-menu).is-desk .cb-mi-pill{margin-left:auto;min-width:20px;padding:2px 7px;box-sizing:border-box;border-radius:999px;background:#00e6e1;color:#062022;font-size:11px;text-align:center;flex:none}
-  :is(.cb-rewards-menu,.cb-cards-menu).is-desk .cb-mi-pill.is-warm{background:#ff5d73;color:#fff}
+  :is(.cb-rewards-menu,.cb-cards-menu).is-desk .cb-mi-pill.is-warm{background:#d6243f;color:#fff}
 }
 @media (min-width:641px) and (prefers-reduced-motion:no-preference){:is(.cb-rewards-menu,.cb-cards-menu).is-desk:not([hidden]){animation:cb-social-in .16s ease-out}}
 

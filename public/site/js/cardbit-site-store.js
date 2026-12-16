@@ -520,7 +520,7 @@
       return s.body;
     } catch (e) { return null; }
   }
-  async function liveState() { const body = await call('state'); try { performance.mark('cb-state-live'); } catch (e) { /* */ } keepSnap(body); return body; }
+  async function liveState() { const body = await call('state'); window.__cbStateAt = Date.now(); /* when the page last had live data (pack pages skip a re-check right after) */ try { performance.mark('cb-state-live'); } catch (e) { /* */ } keepSnap(body); return body; }
   async function readState() {
     if (liveFirst) { const p = liveFirst; liveFirst = null; return shape(await p); }
     if (firstRead) {

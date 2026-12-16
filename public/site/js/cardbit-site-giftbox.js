@@ -164,7 +164,9 @@
     // Each pack's own product picture. Store photos usually sit on a white background, so once loaded the white that
     // touches the edges is keyed out (when the picture's host allows reading pixels; otherwise it is drawn as is).
     const pics = many ? many.map(c => {
-      const u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return null;
+      let u = String(c?.image || ''); if (!/^(https?:|\/)/.test(u)) return null;
+      // TCGplayer sends no CORS header: read its pictures through cardbit.com's copy (one download, no console error).
+      if (/^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//.test(u)) u = '/api/card-image?u=' + encodeURIComponent(u);
       const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
       const slot = { img: im };
       im.onload = () => { try { slot.img = keyWhite(im); } catch {} };
