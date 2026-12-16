@@ -633,9 +633,9 @@
   }
   function lcStart() {
     if (lcTimer) return;
+    // Read once per page load, no polling (Trevor, Dec 16 2026 4:44 PM: "just update when you load the page").
+    lcTimer = 1;
     lcRead();
-    lcTimer = setInterval(lcRead, LC_EVERY);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lcRead(); });
   }
 
   // The storefront renders client-side and re-renders on navigation, so watch for the feed.
