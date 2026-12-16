@@ -92,7 +92,7 @@
     exp.on('confirm', async event => {
       if (h.isBusy()) return;
       h.setError(''); h.setBusy(true);
-      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      try { finish(await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event }))); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbx-express-el]'));
@@ -164,7 +164,7 @@
       step('tap', 'wallet');
       if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
       h.setError(''); h.setBusy(true);
-      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      try { finish(await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event }))); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbs-express]'));
@@ -192,6 +192,17 @@
       },
       session: () => actions.getSession(),
     };
+  }
+
+  // After a wallet payment succeeds, Stripe still has to close its Link / wallet window. Our next step swaps the
+  // Buy window for "Confirming Payment", which removed the wallet button mid-close and left Link's window spinning
+  // over the page even though the payment went through (Trevor, Dec 16 2026 1:34 PM CT). Give Stripe a moment,
+  // then take the wallet button down properly before the window changes.
+  async function walletDone(exp, result) {
+    if (result?.type !== 'success') return result;
+    await new Promise(r => setTimeout(r, 700));
+    try { exp.unmount?.(); exp.destroy?.(); } catch {}
+    return result;
   }
 
   window.CardbitPay = Object.freeze({ mount, sheet, preload: () => { loadStripe().catch(() => {}); } });
