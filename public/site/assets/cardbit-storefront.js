@@ -1824,8 +1824,12 @@
     const controller = new AbortController();
     const signal = controller.signal;
     let unavailable = false, reading = false;
-    async function refreshFixture() {
+    async function refreshFixture(fromMount) {
       if (working || dialog || signal.aborted || reading) return;
+      /* SITE (Dec 16 2026, Pixel odds jumped ~8 times on refresh): each redraw mounts this again, and an immediate re-check
+         could get a slightly different count from another server copy (a shared pool settles over a few seconds), redraw,
+         mount, check again... Right after live data arrived the page has nothing newer to ask for: wait for the 30 s check. */
+      if (fromMount === true && Date.now() - (window.__cbStateAt || 0) < 15000) return;
       reading = true;
       try {
         const next = await window.CardbitStore.state();
@@ -1854,7 +1858,7 @@
       } finally { reading = false; }
     }
     watchPoolPage(refreshFixture,signal);
-    refreshFixture();
+    refreshFixture(true);
     return () => controller.abort();
   }
 
