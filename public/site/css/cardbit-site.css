@@ -1682,3 +1682,4 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-shelf > .cb-box-tile{display:none}
   #cardbit-store .cb-shelf > .cb-feature-box{grid-column:1/-1;margin:0}
 }
+a.cbi-art{display:block;color:inherit;text-decoration:none}
