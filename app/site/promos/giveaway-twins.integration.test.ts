@@ -62,10 +62,18 @@ describe.skipIf(!url)("giveaway duplicate accounts", () => {
     expect(await giveawayTwin(db, kid.id, env)).toBeNull();
   });
 
-  it("blocks the same browser even with a different name", async () => {
+  it("blocks the same browser when the names match or the new account has no full name", async () => {
     const old = await account("b1", "Alex Smith", day(15), "10.0.0.3", "v-same");
-    const dup = await account("b2", "Sam Lee", day(18), "10.9.9.9", "v-same");
+    const dup = await account("b2", "Smith Alex", day(18), "10.9.9.9", "v-same");
     expect(await giveawayTwin(db, dup.id, env)).toEqual({ otherId: old.id, via: "browser" });
+    const anon = await account("b3", "", day(19), "10.9.9.8", "v-same");
+    expect(await giveawayTwin(db, anon.id, env)).toEqual({ otherId: old.id, via: "browser" });
+  });
+
+  it("does not block a family member with a different full name on a shared browser", async () => {
+    await account("f1", "Charlie Gonzalez", day(15), "10.0.0.7", "v-family");
+    const kid = await account("f2", "Carlos Gonzalez", day(18), "10.0.0.8", "v-family");
+    expect(await giveawayTwin(db, kid.id, env)).toBeNull();
   });
 
   it("ignores linked accounts that never entered, and honors the off switch and staff allow list", async () => {
