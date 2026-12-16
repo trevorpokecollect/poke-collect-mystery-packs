@@ -82,7 +82,7 @@
         step();
       };
       const settle = () => { warm = true; drawSections(); warmRest(); };
-      let wt = 0; const soonWatch = () => { if (!wt) wt = setTimeout(() => { wt = 0; watch(); if (warm) { drawSections(); warmRest(); } }, 250); };
+      let wt = 0; const soonWatch = () => { if (!wt) wt = setTimeout(() => { wt = 0; watch(); if (warm) { drawSections(); warmRest(); } }, warm ? 1000 : 250); };
       const go = () => { watch(); new MutationObserver(soonWatch).observe(document.body, { childList: true, subtree: true }); };
       if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
       const afterLoad = () => setTimeout(() => idle(settle, 2000), 700);
