@@ -10,6 +10,7 @@ import type { PrismaClient } from "@prisma/client";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { cardbitDay, previousDay } from "../../lib/cardbit-levels";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
+import { boostSparks, sparkBoost } from "./events.server";
 
 type PMetric = "checkin" | "spin" | "packs" | "dex" | "sellbacks" | "checkinDays" | "dailyAll" | "cheers" | "chatDays";
 export type PeriodMission = { id: string; period: "daily" | "weekly"; title: string; detail: string; metric: PMetric; goal: number; xp: number; sparks: number };
@@ -137,14 +138,15 @@ function resetsIn(at: Date) {
 export async function periodView(db: PrismaClient, customerId: string, at = new Date()) {
   const { day, value } = await periodValues(db, customerId, at);
   const keys = PERIOD_MISSIONS.map((m) => `${m.id}:${periodKey(m, day)}`);
-  const claims = await db.siteMissionClaim.findMany({ where: { customerId, missionId: { in: keys } }, select: { missionId: true } });
+  const [claims, boost] = await Promise.all([db.siteMissionClaim.findMany({ where: { customerId, missionId: { in: keys } }, select: { missionId: true } }), sparkBoost(db, at)]);
   const done = new Set(claims.map((c) => c.missionId));
   const list = PERIOD_MISSIONS.map((m) => {
     const progress = Math.min(value(m), m.goal);
     const claimed = done.has(`${m.id}:${periodKey(m, day)}`);
     return {
       id: m.id, period: m.period, title: m.title, detail: m.detail, goal: m.goal, progress,
-      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0,
+      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? (claimed ? m.sparks : boostSparks(m.sparks, boost)) : 0,
+      sparksBoost: !claimed && boost > 1 && m.sparks > 0 && siteSparksOn() ? boost : undefined,
       state: claimed ? "claimed" : progress >= m.goal ? "ready" : "open",
     };
   });
@@ -163,7 +165,7 @@ export async function claimPeriodMission(db: PrismaClient, customerId: string, i
   if (done) return { already: true, xp: done.xp, sparks: done.sparks, badge: null, title: m.title };
   if (value(m) < m.goal) throw Object.assign(new Error("Finish this mission first."), { code: "not_done", status: 409 });
   const xp = siteLevelsOn() ? m.xp : 0;
-  const sparks = siteSparksOn() ? m.sparks : 0;
+  const sparks = siteSparksOn() ? boostSparks(m.sparks, await sparkBoost(db, at)) : 0;
   try {
     await db.$transaction(async (tx) => {
       await tx.siteMissionClaim.create({ data: { customerId, missionId: key, xp, sparks } });

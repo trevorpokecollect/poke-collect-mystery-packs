@@ -432,6 +432,23 @@ describe.skipIf(!url)("pre-launch features", () => {
     await expect(createEvent(db, "test", { kind: "double_odds", startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 1000).toISOString() })).rejects.toThrow();
   });
 
+  it("Dec 16 2026: a site-wide Double Sparks also doubles mission, Pokédex, Daily/Weekly and share Sparks; a pack-only one doesn't", async () => {
+    const { periodView } = await import("./periodic.server");
+    await openOne("Bulbasaur", "fx:sb1");
+    await createEvent(db, "test", { kind: "double_sparks", packId: "gold", startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect((await periodView(db, me.id)).missions.find((m) => m.id === "daily-pack")).toMatchObject({ sparks: 25, sparksBoost: undefined });
+    await createEvent(db, "test", { kind: "double_sparks", startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect((await periodView(db, me.id)).missions.find((m) => m.id === "daily-pack")).toMatchObject({ sparks: 50, sparksBoost: 2 });
+    expect((await missionsView(db, me.id)).missions.find((m) => m.id === "first-pack")).toMatchObject({ sparks: 200, sparksBoost: 2 });
+    expect(await claimMission(db, me.id, "first-pack")).toMatchObject({ already: false, sparks: 200 });
+    expect(await claimMission(db, me.id, "daily-pack")).toMatchObject({ already: false, sparks: 50 });
+    expect(await claimMission(db, me.id, "first-pack")).toMatchObject({ already: true, sparks: 200 }); // a repeat never pays again
+    const claimed = (await missionsView(db, me.id)).missions.find((m) => m.id === "first-pack")!;
+    expect(claimed).toMatchObject({ state: "claimed", sparks: 200, sparksBoost: undefined });
+    expect(await claimShareReward(db, me.id)).toMatchObject({ already: false, sparks: 100 });
+    expect(await db.cardbitSparkTxn.aggregate({ where: { shop: "cardbit-site", customerId: me.id, kind: { in: ["mission", "share"] } }, _sum: { delta: true } })).toMatchObject({ _sum: { delta: 350 } });
+  });
+
   it("F4: profiles show the alias only, can be made private, and link only when public", async () => {
     await openOne("Pikachu", "fx:pf");
     const slug = await ensureSlug(db, me.id);

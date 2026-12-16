@@ -9,6 +9,7 @@ import { cardbitDay } from "../../lib/cardbit-levels";
 import { weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { SITE_SHOP, siteSparksOn } from "../rewards/rewards.server";
+import { boostSparks, sparkBoost } from "./events.server";
 
 export const GOAL_SPARKS = [25, 50, 100] as const;
 const GOAL_PCT = [100, 125, 150] as const;
@@ -45,6 +46,7 @@ async function weekState(db: PrismaClient, start: Date, viewerId: string | null)
   const key = weekKey(start);
   const claims = viewerId ? await db.siteMissionClaim.findMany({ where: { customerId: viewerId, missionId: { in: targets.map((_, i) => `cgoal-${i + 1}:${key}`) } }, select: { missionId: true } }) : [];
   const claimed = new Set(claims.map((c) => c.missionId));
+  const boost = await sparkBoost(db);
   const mine = viewerId ? now.by.get(viewerId) ?? 0 : 0;
   return {
     week: key,
@@ -53,7 +55,7 @@ async function weekState(db: PrismaClient, start: Date, viewerId: string | null)
     yours: mine,
     eligible: mine > 0,
     goals: targets.map((target, i) => ({
-      n: i + 1, target, sparks: siteSparksOn() ? GOAL_SPARKS[i] : 0, reached: now.total >= target,
+      n: i + 1, target, sparks: siteSparksOn() ? boostSparks(GOAL_SPARKS[i], boost) : 0, sparksBoost: boost > 1 && siteSparksOn() ? boost : undefined, reached: now.total >= target,
       claimed: claimed.has(`cgoal-${i + 1}:${key}`),
     })),
   };

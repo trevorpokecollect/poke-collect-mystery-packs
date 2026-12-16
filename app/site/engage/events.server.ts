@@ -1,7 +1,8 @@
 // F11 limited editions and events (Trevor picked Nov 30 2026).
 //
 // - Events: staff schedule Double XP or Double Sparks windows (SiteEvent). During one, paid pack openings earn
-//   that multiple of their pack XP or opening Sparks. Nothing else changes: no effect on spins, giveaway entries,
+//   that multiple of their pack XP or opening Sparks. A site-wide Double Sparks also multiplies Sparks from Missions,
+//   Pokédex achievements, Daily/Weekly Missions, Community Goals and the share reward (Dec 16 2026; sparkBoost). Nothing else changes: no effect on spins, giveaway entries,
 //   the Weekly Leaderboard (Cardbits spent) or pack odds. Demo Openings still earn nothing.
 // - Limited packs: staff can mark a pack Limited until a date (SitePack.limitedUntil + limitedLabel). It shows a
 //   Limited badge and countdown; when the date passes the badge goes away. Staff still decide when to retire it.
@@ -111,6 +112,15 @@ export async function eventMultiplier(db: Db, kind: "double_xp" | "double_sparks
   const live = rows.filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now && (!r.packId || r.packId === packId));
   return live.length ? Math.min(MAX_MULTIPLIER, Math.max(1, ...live.map((r) => r.multiplier))) : 1;
 }
+
+/**
+ * Site-wide Double Sparks for Sparks earned outside pack openings (Trevor, Dec 16 2026: "2x sparks for all purchases,
+ * missions, pokedex etc"): Missions and Pokédex achievements, Daily and Weekly Missions, Community Goals and the daily
+ * share reward. Only site-wide events (no packId) count. Daily Spin prizes are not multiplied.
+ */
+export const sparkBoost = (db: Db, now = new Date()) => eventMultiplier(db, "double_sparks", now);
+/** Sparks after a boost, rounded half up. */
+export const boostSparks = (sparks: number, mult: number) => (sparks > 0 && mult > 1 ? Math.round(sparks * mult) : sparks);
 
 /**
  * The live event of a kind (12 Days deals), the one with the biggest number when several overlap. With `packId`, only
