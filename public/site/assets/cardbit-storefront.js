@@ -1838,7 +1838,10 @@
     let timer, pending = false;
     function schedule() {
       clearTimeout(timer);
-      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh,30000);
+      /* Touch phones re-read every 2 minutes instead of 30 s (Dec 16 2026: iPhone Simulator showed the whole ~3 MB store
+         state downloaded and re-parsed twice a minute on home and /packs). Coming back to the tab still refreshes at once;
+         every purchase is checked against the live pool on the server either way. */
+      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh, matchMedia('(hover: none) and (pointer: coarse)').matches ? 120000 : 30000);
     }
     async function refresh() {
       clearTimeout(timer);
