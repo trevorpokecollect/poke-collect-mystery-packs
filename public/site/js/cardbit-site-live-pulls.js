@@ -23,10 +23,7 @@
   const script = document.currentScript;
   const BACK = script?.dataset.back || '';
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  /* Touch phones get the calm version too (Trevor, Dec 16 2026: cut animations on phones): no spotlight flash, no flip-in,
-     no shine glint, and the Latest Hit stage is one still frame. Pulls still arrive live. */
-  const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
-  const reduced = () => motion.matches || phone;
+  const reduced = () => motion.matches;
 
   /* Live stage behind the Latest Hit tile and the spotlight: nebula sky (CardbitStage.backdrop, own small canvas),
      rays, shockwaves and sparks drawn in 2D on top. Runs only while on screen and visible; reduced motion = one still frame. */
