@@ -59,9 +59,8 @@
   try {
     if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
       const html = document.documentElement, SC = 'cb-scrolling';
-      const st3 = document.createElement('style');
-      st3.textContent = 'html.' + SC + ' body *:not(.cbd):not(.cbd *),html.' + SC + ' body *:not(.cbd):not(.cbd *)::before,html.' + SC + ' body *:not(.cbd):not(.cbd *)::after{animation-play-state:paused!important}';
-      document.head.appendChild(st3);
+      /* Trevor 5:23 PM: CSS animations freezing mid-scroll "looks bad and unintentional", so they keep running now;
+         only the canvases still slow down while the page moves (cardbit-site-stage.js). */
       let t3 = 0;
       const end = () => { t3 = 0; html.classList.remove(SC); };
       addEventListener('scroll', () => { if (!t3) html.classList.add(SC); else clearTimeout(t3); t3 = setTimeout(end, 200); }, { passive: true });
