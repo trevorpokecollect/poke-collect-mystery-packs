@@ -534,7 +534,7 @@
     const chases = chaseCards(pack);
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
-      '<p class="cb-chase-empty">'+(pack.remaining === 0 ? outWord(pack) : 'Chases Unavailable')+'</p>';
+      '<p class="cb-chase-empty">'+(pack.restocking ? 'Back in a Few Minutes' : pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
     /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')/* SITE (Dec 15 2026): the 5-across desktop shelf shows "Mystery Box" */.replace(/^Booster (Mystery Box)$/,'<span class="cb-tile-pre">Booster </span>$1')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
@@ -2084,7 +2084,7 @@
   /* SITE */ function distinctOdds(pack) {
     // Rule 2 (different cards in every pack): the server counts every possible pack exactly and sends each
     // tier's chance of at least one card and each copy's chance; a merged tile adds its copies' chances.
-    if (!(pack.remaining > 0)) return {message:'There Are No Complete Packs Left.'};
+    if (!(pack.remaining > 0)) return {message:pack.restocking?'Odds Show Again When Restocking Finishes.':'There Are No Complete Packs Left.'};
     /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to
        100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */
     const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;
@@ -2266,7 +2266,7 @@
       '<ol class="cb-restock-list">' + rows + '</ol></div></details>';
   }
   function purchaseControl(action,id,price,available,label,out='Sold Out'){
-    if(!available && !readRequest(action,id))return '<button class="cb-primary" type="button" disabled>'+esc(out)+'</button>'+(out==='Restocking'?'<p class="cb-restocking-note">'+RESTOCKING_NOTE+'</p>':'');
+    if(!available && !readRequest(action,id))return out==='Restocking'?'<button class="cb-primary cb-restocking-btn" type="button" disabled>Restocking</button><p class="cb-restocking-note">'+RESTOCKING_NOTE+'</p>':'<button class="cb-primary" type="button" disabled>'+esc(out)+'</button>';
     return btn('review',(readRequest(action,id)?'Check Previous Request':label)+icon('arrow'),'cb-primary','data-action="'+action+'" data-id="'+esc(id)+'"');
   }
   let shopPosition=0, restoreShopOnLoad=true;
