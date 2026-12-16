@@ -281,6 +281,12 @@ export const UNPOOLED_STATUSES = ["DRAFT", "FOR_SALE"];
 export const ESCAPE_LOCK = "grail-escape:";
 export const isEscapeLock = (restockId: string | null | undefined) => typeof restockId === "string" && restockId.startsWith(ESCAPE_LOCK);
 export const notEscapeLocked = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }] });
+/** Spotlight / Box Hunt items (restockId "grail-escape:spotlight:<id>"). Trevor, Dec 15 2026 7:50 PM CT: an event never
+ *  pauses normal restocks, and the WHOLE pack, boxes included, stays in its EV band ("It should stay in that 100-104% EV").
+ *  So EV planners (pool states, the hourly add-only fix, Reshuffle) COUNT these items in the pack's EV, but never take them
+ *  out (removal paths only move copies with no restockId, and Reshuffle keeps them). */
+export const SPOTLIGHT_LOCK = ESCAPE_LOCK + "spotlight:";
+export const evCountedPool = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }, { restockId: { startsWith: SPOTLIGHT_LOCK } }] });
 /** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
 export const unpooledFree = (): Prisma.SiteCopyWhereInput => ({ status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null });
 const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
@@ -756,7 +762,7 @@ export async function poolStates(db: Db) {
   await refreshDrawFactors(db);
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const pooled = await db.siteCopy.findMany({
-    where: { status: "POOLED", packId: { not: null }, ...notEscapeLocked() },
+    where: { status: "POOLED", packId: { not: null }, ...evCountedPool() },
     select: { packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, name: true, finish: true, kind: true },
   });
   const values = await retailOf(db, pooled);
@@ -1799,7 +1805,8 @@ async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<stri
   const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.autoDrafts && !packEnded(st.pack) && evBand(st.pack));
   if (!packs.length) return [];
   const pooled = await db.siteCopy.findMany({
-    where: { status: "POOLED", packId: { in: packs.map((st) => st.pack.id) } },
+    // Box Hunt boxes / spotlight items count in the EV the hourly fix aims at (evCountedPool, Dec 15 2026); adds only.
+    where: { status: "POOLED", packId: { in: packs.map((st) => st.pack.id) }, ...evCountedPool() },
     select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
   });
   const vals = await retailOf(db, pooled);
@@ -2062,6 +2069,8 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       where: {
         OR: [
           { packId, status: "POOLED", restockId: null },
+          // Box Hunt boxes / spotlight items count in the EV but are kept (never removed), Dec 15 2026.
+          { packId, status: "POOLED", restockId: { startsWith: SPOTLIGHT_LOCK } },
           ...(restock ? [{ restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] : []),
         ],
       },
@@ -2069,7 +2078,7 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     const drafts = await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 });
     const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);
     // Cards already staged to add can't be "removed" by the plan; only live pooled cards can.
-    const keep = new Set(pool.filter((c) => c.status !== "POOLED").map((c) => c.id));
+    const keep = new Set(pool.filter((c) => c.status !== "POOLED" || c.restockId != null).map((c) => c.id));
     if (blend) {
       for (const c of lent) keep.add(c.id);
       // One Mythic at a time (Trevor, Dec 15 2026): the plan never takes the pack's Mythic out.
