@@ -881,6 +881,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   for (const st of states) {
     const p = st.pack;
     if (isPrizePool(p) || p.targetEvPct == null || packEnded(p) || ruleBreak(p, card, value)) continue;
+    if (mythicOnlyByRefill(p, value)) continue; // Mythics only via the Mythic refill (Dec 16 2026)
     if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) continue;
     const before = evPct(st.retail, st.cards, p);
     const after = evPct(st.retail + value, st.cards + 1, p)!;
@@ -985,7 +986,9 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     const mix = tierMix(p.tierMix);
     const bands: Lane["bands"] = floors.map(() => []);
     cards.forEach((x, i) => {
-      if (x.v > 0 && !ruleBreak(p, x.c, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
+      // Mythic-value copies join only through the Mythic refill, one at a time (Dec 16 2026: Auto-Pick put a 55,495
+      // Legendary Treasures pack into the Booster Mystery Box beside its Mythic, EV 102.5 -> 105.1).
+      if (x.v > 0 && !ruleBreak(p, x.c, x.v) && !mythicOnlyByRefill(p, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
     });
     st.tiers ??= floors.map(() => 0);
     // Typical hit: the median free top-tier card, but never more than the pack can afford once the other tiers sit at
@@ -2188,6 +2191,18 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
     }
     return { packId: st.pack.id, title: st.pack.title, reasons };
   });
+  // Dec 16 2026 (Auto-Pick put a second Mythic into the Booster Mystery Box and Collector): the same copy caps and
+  // one-Mythic rule the automatic restock uses, then each pack's batch trimmed to its band top (tier fill only checked
+  // the loop ceiling, 105.6% for the box). Build Mode keeps its ceiling-only rule.
+  await capPlanCopies(db, plan);
+  if (!build)
+    for (const [packId, cards] of [...plan]) {
+      const st = states.get(packId)!;
+      const b0 = base.get(packId)!;
+      const kept = trimToBand(st.pack, b0, cards.map((c) => ({ c, v: valueOf.get(c.id)! })));
+      if (kept.length) plan.set(packId, kept.map((x) => x.c));
+      else plan.delete(packId);
+    }
   const results: { packId: string; title: string; staged: number; evAfterPct: number | null }[] = [];
   const blocked: { id: string; reason: string }[] = [];
   let staged = 0;
