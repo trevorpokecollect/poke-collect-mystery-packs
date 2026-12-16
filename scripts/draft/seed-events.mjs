@@ -11,6 +11,7 @@ if (a && b && !Number.isNaN(Date.parse(a)) && !Number.isNaN(Date.parse(b))) {
     { id: "draft_gold_sale_rehearsal", kind: "pack_sale", title: "Gold Pack Sale", multiplier: 5, packId: "gold" },
     { id: "draft_gold_2xp_rehearsal", kind: "double_xp", title: "Gold Pack Double XP", multiplier: 2, packId: "gold" },
     { id: "draft_sparks_rehearsal", kind: "double_sparks", title: "Day 3: Double Sparks", multiplier: 2, packId: null },
+    { id: "draft_topup_spin_rehearsal", kind: "topup_spin", title: "Free Pack Spin", multiplier: 20, capBits: 500, packId: null },
   ];
   try {
     for (const r of rows) await db.siteEvent.upsert({ where: { id: r.id }, update: { startsAt, endsAt }, create: { ...r, startsAt, endsAt, createdBy: "draft rehearsal" } });
