@@ -26,6 +26,7 @@ describe.skipIf(!url)("giveaway duplicate accounts", () => {
   });
   const wipe = async () => {
     const ids = (await db.siteCustomer.findMany({ where: { email: { endsWith: "@twins.test" } }, select: { id: true } })).map((c) => c.id);
+    await db.siteTopup.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteSession.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteVisit.deleteMany({ where: { customerId: { in: ids } } });
     await db.cardbitGiveawayPerson.deleteMany({ where: { shop } });
@@ -95,6 +96,14 @@ describe.skipIf(!url)("giveaway duplicate accounts", () => {
     expect(await giveawayTwin(db, main.id, env)).toBeNull();
     await enteredOn(old.id, new Date(Date.now() - 2 * 864e5)); // both in use again -> the newer one is refused
     expect(await giveawayTwin(db, main.id, env)).toEqual({ otherId: old.id, via: "browser" });
+  });
+
+  it("never blocks an account that has paid", async () => {
+    const old = await account("p1", "Dana Fox", day(15), "10.0.0.9", "v-paid");
+    const payer = await account("p2", "Dana Fox", day(18), "10.0.0.9", "v-paid");
+    expect(await giveawayTwin(db, payer.id, env)).toEqual({ otherId: old.id, via: "browser" });
+    await db.siteTopup.create({ data: { customerId: payer.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "MI", billingZip: "48201", status: "CREDITED" } });
+    expect(await giveawayTwin(db, payer.id, env)).toBeNull();
   });
 
   it("writes one audit note per account per day", async () => {
