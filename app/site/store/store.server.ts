@@ -38,6 +38,7 @@ import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus 
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
+import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -316,8 +317,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       return v.salePct ? { ...v, saleXp: await eventMultiplier(db, "double_xp", now, p.id) } : v;
     }),
   );
+  // Gold Rush bar (Dec 16 2026): null outside the mission window.
+  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now).catch(() => null);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -412,6 +415,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
+    goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings)) } : null,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.
