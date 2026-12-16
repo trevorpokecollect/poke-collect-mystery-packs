@@ -103,8 +103,13 @@
         const step = () => { const el = list.shift(); if (el) { el.classList.add('cb-drawn'); idle(step, 600); } else html.classList.add('cb-cv-ready'); };
         step();
       };
-      const settle = () => { warm = true; drawSections(); warmRest(); };
-      let wt = 0; const soonWatch = () => { if (!wt) wt = setTimeout(() => { wt = 0; watch(); if (warm) { drawSections(); warmRest(); } }, warm ? 1000 : 250); };
+      /* Dec 16 2026 4:32 PM (Trevor, iPhone: checkout, Free Pack Spin, opening and home all laggy after the scroll-ahead
+         change). Fetching every remaining picture on the page (~430 on home) kept them all decoded in a phone's memory.
+         Touch screens now only load about two screens ahead (the near observer above); computers still warm the rest. */
+      const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+      const warmAll = () => { if (!coarse) warmRest(); };
+      const settle = () => { warm = true; drawSections(); warmAll(); };
+      let wt = 0; const soonWatch = () => { if (!wt) wt = setTimeout(() => { wt = 0; watch(); if (warm) { drawSections(); warmAll(); } }, warm ? 1000 : 250); };
       const go = () => { watch(); new MutationObserver(soonWatch).observe(document.body, { childList: true, subtree: true }); };
       if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
       const afterLoad = () => setTimeout(() => idle(settle, 2000), 700);
