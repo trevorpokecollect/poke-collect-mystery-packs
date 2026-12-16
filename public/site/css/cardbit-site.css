@@ -1737,7 +1737,8 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 /* Lighter phone version (Trevor, Dec 16 2026 4:40 PM CT, iPhone laggy in checkout, spin, openings and home: "I'm okay with
    getting rid of things like the sparkles on the mythics, the glowing frame animations, they can just be still, the big
    chase banner is not working right on iphone"). Touch screens only; computers are unchanged and pack openings keep
-   every effect. Mythic sparkles and shine sweeps are gone; glowing frames keep their glow but hold still. */
+   every effect. Mythic sparkles and shine sweeps are gone; glowing frames keep their glow but hold still. The Daily Giveaway
+   and Gold Rush bars are handled in their own still versions (not here). */
 @media (hover: none) and (pointer: coarse) {
   #cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan::before,
   #cardbit-store .cbx-lp li.cbx-r5:not(.cbx-new) .cb-mini-scan::before,
@@ -1756,13 +1757,8 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbx-badge.is-mythic,
   #cardbit-store .cb-odds-grid .cb-odds-link[title="Mythic"],
   #cardbit-store .cb-topchase-art .cb-scan-face,
-  #cardbit-store .cbx-gw-stage::before,
-  #cardbit-store .cbx-gw-stage::after,
-  #cardbit-store .cbx-gw-float,
-  #cardbit-store .cbx-gw-float::before,
   #cardbit-store .cbx-live::after,
   #cardbit-store .cbx-count-live::after,
-  .cbg-stage-img,
   .cb-chat-pull-mythic { animation: none !important; }
   /* Big Chases moving bar: off on phones (storefront.js skips building it too). */
   #cardbit-store .cbcr { display: none !important; }
