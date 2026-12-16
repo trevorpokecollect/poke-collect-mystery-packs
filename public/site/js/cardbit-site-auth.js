@@ -320,7 +320,7 @@
   // Free Pack Spin (Trevor, Dec 16 2026): state.account.topupSpin.offer while a topup_spin event runs and this account
   // hasn't earned it yet: a $20+ top-up earns one free pack spin (the spin window opens after the top-up is credited).
   const spinOffer = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.offer; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
-  const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin"><b class="cbx-ft-head">Free Pack Spin With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One per Account, Averaging About $' + Math.round(Number(v.target) / 100) + ' in Cards. Ends ' + endsCT(v.endsAt) + '.</span></span>' : ''; };
+  const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin"><b class="cbx-ft-head">Free Pack Spin With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One Free Pack per Account. Ends ' + endsCT(v.endsAt) + '.</span></span>' : ''; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
