@@ -67,6 +67,10 @@ describe.skipIf(!url)("Gold Rush", () => {
   it("Gold Rush bar: only inside the window, deals from the Gold pack view, progress counts paid Gold openings", async () => {
     expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.startUtc - 1000))).toBeNull();
     expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.endUtc))).toBeNull();
+    // Staff preview: test accounts see it from 6 hours before the start (noon CT), never after the end.
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.startUtc - 3600_000), true)).not.toBeNull();
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.startUtc - 7 * 3600_000), true)).toBeNull();
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.endUtc), true)).toBeNull();
     const v = await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, IN);
     expect(v).toMatchObject({ packId: "gold", goal: 5, endsAt: "2026-12-17T06:00:00.000Z", bitbot: { name: "Prospix" }, deals: { salePct: 5, xp: 2 } });
     const base = { packId: "gold", priceBits: 3325, demo: false, reversedAt: null, createdAt: IN };

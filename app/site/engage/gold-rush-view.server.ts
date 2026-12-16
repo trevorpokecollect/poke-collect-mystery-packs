@@ -15,12 +15,26 @@ type GoldPack = { id: string; salePct?: number | null; saleXp?: number | null } 
 
 export const goldRushLive = (now = new Date()) => now.getTime() >= GOLD_RUSH.startUtc && now.getTime() < GOLD_RUSH.endUtc;
 
-export async function goldRushView(db: Db, gold: GoldPack, now = new Date()) {
-  if (!goldRushLive(now) || !gold) return null;
-  const [sparks, spin] = await Promise.all([
-    eventMultiplier(db, "double_sparks", now).catch(() => 1),
-    liveEvent(db, "topup_spin", now).catch(() => null),
-  ]);
+/**
+ * `staffPreview` (Trevor, Dec 16 2026 12:39 PM CT: "give me a link ... where I can test this on phone and pc"): staff and
+ * company test accounts see the bar on the live site from noon CT on the event day until the window opens, so the bar
+ * can be checked on real devices before 6 PM. Customers only ever see it inside the window.
+ */
+export async function goldRushView(db: Db, gold: GoldPack, now = new Date(), staffPreview = false) {
+  const early = staffPreview && now.getTime() >= GOLD_RUSH.startUtc - 6 * 3600_000 && now.getTime() < GOLD_RUSH.startUtc;
+  if ((!goldRushLive(now) && !early) || !gold) return null;
+  // A staff preview before 6 PM shows tonight's deals: read the events live at the window's first minute straight from
+  // the table (never through the events cache, which must stay keyed to the real time).
+  let sparks = 1, spinMin = 0, salePct = Number(gold.salePct) || 0, xp = Number(gold.saleXp) > 1 ? Number(gold.saleXp) : 0;
+  if (early) {
+    const at = new Date(GOLD_RUSH.startUtc + 60_000);
+    const rows = await db.siteEvent.findMany({ where: { startsAt: { lte: at }, endsAt: { gt: at }, kind: { in: ["double_sparks", "topup_spin", "pack_sale", "double_xp"] } }, select: { kind: true, multiplier: true, packId: true } }).catch(() => []);
+    const best = (k: string, pack: boolean) => Math.max(0, ...rows.filter((r) => r.kind === k && (pack ? !r.packId || r.packId === GOLD_RUSH.packId : !r.packId)).map((r) => r.multiplier));
+    sparks = best("double_sparks", false); spinMin = best("topup_spin", false); salePct = best("pack_sale", true); xp = best("double_xp", true);
+  } else {
+    const [s1, spin] = await Promise.all([eventMultiplier(db, "double_sparks", now).catch(() => 1), liveEvent(db, "topup_spin", now).catch(() => null)]);
+    sparks = s1; spinMin = spin ? spin.multiplier : 0;
+  }
   return {
     id: GOLD_RUSH.id,
     packId: GOLD_RUSH.packId,
@@ -29,10 +43,10 @@ export async function goldRushView(db: Db, gold: GoldPack, now = new Date()) {
     startsAt: new Date(GOLD_RUSH.startUtc).toISOString(),
     endsAt: new Date(GOLD_RUSH.endUtc).toISOString(),
     deals: {
-      salePct: Number(gold.salePct) || 0,
-      xp: Number(gold.saleXp) > 1 ? Number(gold.saleXp) : 0,
+      salePct,
+      xp: xp > 1 ? xp : 0,
       sparks: sparks > 1 ? sparks : 0,
-      spinMinDollars: spin ? spin.multiplier : 0,
+      spinMinDollars: spinMin,
     },
   };
 }

@@ -317,7 +317,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     }),
   );
   // Gold Rush bar (Dec 16 2026): null outside the mission window.
-  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now).catch(() => null);
+  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, goldRush, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
