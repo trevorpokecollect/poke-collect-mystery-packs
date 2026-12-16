@@ -32,6 +32,7 @@ import { assertTrader } from "./trade-eligibility.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
+import { copyPicture } from "../../core/box-cutout.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -134,7 +135,7 @@ async function cardsOf(db: Db | Tx, ownerId: string, now: Date, env: NodeJS.Proc
         condition: c.condition,
         finish: c.finish,
         language: c.language,
-        image: c.image,
+        image: copyPicture(c),
         tier: null as string | null, // no tiers in trade (Trevor, Dec 13 2026)
         kind: c.kind,
         tradable: !held,
@@ -334,7 +335,7 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   await expireTrades(db, now);
   const rows = await db.siteTrade.findMany({ where: { OR: [{ fromId: v.id }, { toId: v.id }] }, orderBy: { createdAt: "desc" }, take: 100 });
   const ids = [...new Set(rows.flatMap((t) => [...t.fromCopyIds, ...t.toCopyIds]))];
-  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, setName: true, number: true, condition: true, image: true, pulledTier: true, status: true, ownerId: true, printingKey: true, retailBits: true } }) : [];
+  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, setName: true, number: true, condition: true, image: true, photos: true, kind: true, sealedType: true, pulledTier: true, status: true, ownerId: true, printingKey: true, retailBits: true } }) : [];
   const offers = await sellBackOffers(db, copies);
   const people = [...new Set(rows.map((t) => (t.fromId === v.id ? t.toId : t.fromId)))];
   const custs = await db.siteCustomer.findMany({ where: { id: { in: people } }, select: { id: true, username: true, profileSlug: true } });
@@ -353,7 +354,7 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   const tile = (id: string, owner: string, pending: boolean) => {
     const c = copies.find((x) => x.id === id);
     if (!c) return { id, name: "Card", set: "", number: "", condition: "", image: null, tier: null, available: false, sellBack: null };
-    return { id, name: c.name, set: c.setName, number: c.number, condition: c.condition, image: c.image, tier: null as string | null, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
+    return { id, name: c.name, set: c.setName, number: c.number, condition: c.condition, image: copyPicture(c), tier: null as string | null, available: !pending || (c.ownerId === owner && c.status === "VAULTED"), sellBack: offers.get(c.id) ?? null };
   };
   const list = rows.map((t) => {
     const mineSent = t.fromId === v.id;
