@@ -179,7 +179,3 @@ html:has(dialog[open]) #cardbit-store *:not(dialog, dialog *)::after { animation
   #cardbit-store .cb-pull-feed,
   #cardbit-store .cb-feature-box { content-visibility: auto; contain-intrinsic-height: auto 640px; }
 }
-/* Scroll ahead (Dec 16 2026, Trevor: scrolling waited a second for things to load). After the page has loaded,
-   cardbit-site-calm.js draws these sections one at a time while the phone is idle (cb-drawn), so they are ready
-   before they scroll in instead of being drawn at the last moment. */
-#cardbit-store .cb-drawn.cb-drawn { content-visibility: visible; }
