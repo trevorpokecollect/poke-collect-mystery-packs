@@ -8,6 +8,7 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, mythicCapFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -24,6 +25,18 @@ type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
 
 export class RestockError extends Error {}
+/** Who is writing a pool version, and (staff only) a typed override of the pool safety check. `event` = a spotlight / Box
+ *  Hunt start or end, whose locked items the Mythic cap leaves out. */
+export type PoolWriteMeta = { actor: string; note: string | null; auto: boolean; override?: string | null; event?: boolean };
+/** A pool change the pool safety check (pool-guard.ts) refused; the transaction rolls back. */
+export class PoolGuardRefused extends RestockError {
+  constructor(
+    public packId: string,
+    public violations: GuardViolation[],
+  ) {
+    super(guardMessage(violations));
+  }
+}
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** Pool hash: SHA-256 of the copy ids, ascending, one per line. The browser verifier uses the same rule. */
@@ -507,7 +520,7 @@ export async function applyRestock(
   prev: { version: number | null },
   staged: SiteCopy[],
   restockId: string | null,
-  meta: { actor: string; note: string | null; auto: boolean },
+  meta: PoolWriteMeta,
   // Where removed cards go: back on the market by default; a pool fix holds them in Draft.
   removeTo: "FOR_SALE" | "DRAFT" = "FOR_SALE",
 ) {
@@ -546,12 +559,14 @@ export async function recordVersion(
   added: Pick<SiteCopy, "id" | "printingKey" | "condition" | "retailBits">[],
   removed: string[],
   restockId: string | null,
-  meta: { actor: string; note: string | null; auto: boolean },
+  meta: PoolWriteMeta,
 ) {
   const packId = pack.id;
-  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+  const pool = await tx.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
   const ids = pool.map((c) => c.id).sort(cmp);
   const poolVals = await retailOf(tx, pool);
+  // Pool safety check (Dec 16 2026): one check for every path that writes a pool version. Throws to roll back.
+  await guardPoolWrite(tx, packId, pool, poolVals, added.map((c) => c.id), removed, meta);
   // Auto tiers (Trevor, Nov 25): new cutoffs from the pool as published, saved with this version.
   const tiered = await recomputeTiers(tx, packId);
   const rules = tiered ? tiered.rules : tierRules(pack.tierRules);
@@ -575,8 +590,64 @@ export async function recordVersion(
   return restockId ? tx.siteRestock.update({ where: { id: restockId }, data }) : tx.siteRestock.create({ data: { packId, ...data } });
 }
 
+type GuardCopy = { id: string; printingKey: string; language?: string | null; restockId: string | null };
+/** Exact EV (evCounted copies) and Mythic count (copies at or over topTierMin, events' locked items left out when `event`). */
+function guardState(
+  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null },
+  pool: readonly GuardCopy[],
+  vals: readonly (number | null)[],
+) {
+  const idx = pool.map((_, i) => i).filter((i) => evCounted(pool[i]));
+  const ev = idx.length >= Math.max(pack.cardsPerPack, 1) ? exactEvPct(pack, idx.map((i) => pool[i]), idx.map((i) => vals[i] ?? 0)) : null;
+  const mythics = pool.filter((c, i) => !(c.restockId ?? "").startsWith(SPOTLIGHT_LOCK) && mythicOnlyByRefill(pack, vals[i] ?? 0)).length;
+  return { ev, mythics };
+}
+/** Sell Back share the loop rule uses: the normal offer plus Pack Pass Ultimate's +3% (the most anyone can get). */
+export const GUARD_LOOP_SHARE = BUYBACK_SHARE + 0.03;
+let guardSink: ((row: { packId: string; actor: string; note: string | null; refused: boolean; override: string | null; violations: GuardViolation[]; before: unknown; after: unknown }) => void) | null = null;
+/** Where pool-guard alerts are written (outside the refused transaction, so the record survives the rollback). */
+export function setPoolGuardSink(fn: typeof guardSink) {
+  guardSink = fn;
+}
+
+/**
+ * The pool safety check (pool-guard.ts) for one pool version: `pool`/`vals` = the pool after the change (moves done),
+ * `addedIds`/`removedIds` = this version's moves. Refuses (throws PoolGuardRefused, rolling the transaction back) unless
+ * SITE_POOL_GUARD is alert/off or staff typed an override; every refusal and override is reported to the sink.
+ */
+export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly GuardCopy[], vals: readonly (number | null)[], addedIds: readonly string[], removedIds: readonly string[], meta: PoolWriteMeta) {
+  const mode = guardMode();
+  if (mode === "off") return;
+  // Shared-pool packs: their own pool is only the chases (the union is what's drawn), so the money watch checks them.
+  if (isBlend(packId)) return;
+  const pack = await tx.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || isPrizePool(pack)) return;
+  const band = evBand(pack);
+  const added = new Set(addedIds);
+  const removed = removedIds.length ? await tx.siteCopy.findMany({ where: { id: { in: [...removedIds] } }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } }) : [];
+  const removedVals = removed.length ? await retailOf(tx, removed) : [];
+  const keep = pool.map((_, i) => i).filter((i) => !added.has(pool[i].id));
+  // Removed copies had restockId cleared by the move; a removed Box Hunt item came out at its event's end, so it's counted.
+  const beforePool = [...keep.map((i) => pool[i]), ...removed.map((c) => ({ ...c, restockId: null }))];
+  const beforeVals = [...keep.map((i) => vals[i]), ...removedVals];
+  const mythicCap = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicCapFor(packId, Math.floor(pool.filter(evCounted).length / Math.max(pack.cardsPerPack, 1))) : null;
+  const before = guardState(pack, beforePool, beforeVals);
+  const after = guardState(pack, pool, vals);
+  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicCap: meta.event ? null : mythicCap, slack: meta.event ? guardEventSlack() : guardSlack() });
+  if (!violations.length) return;
+  const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
+  const refused = mode === "on" && !override;
+  console.warn(`[pool-guard] ${refused ? "REFUSED" : override ? "OVERRIDDEN" : "ALERT"} ${packId} by ${meta.actor} (${meta.note ?? ""}): ${violations.map((v) => v.message).join("; ")}`);
+  try {
+    guardSink?.({ packId, actor: meta.actor, note: meta.note, refused, override, violations, before, after });
+  } catch {
+    /* alerts never break a pool write */
+  }
+  if (refused) throw new PoolGuardRefused(packId, violations);
+}
+
 /** Publish the pack's staged restock now: apply it and save the next pool version. */
-export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown) {
+export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown, override?: unknown) {
   await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   const text = typeof note === "string" ? note.trim().slice(0, 200) || null : null;
@@ -587,7 +658,9 @@ export async function publishRestock(db: PrismaClient, actor: string, packId: st
       const restock = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
       const staged = restock ? await tx.siteCopy.findMany({ where: { restockId: restock.id } }) : [];
       if (!restock || !staged.length) throw new RestockError("Stage cards for this restock first.");
-      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: text, auto: false });
+      // Staff override of the pool safety check (Dec 16 2026): a typed reason, logged and alerted.
+      const why = typeof override === "string" && override.trim().length >= 4 ? override.trim().slice(0, 200) : null;
+      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: text, auto: false, override: why });
       if (!out) throw new RestockError("None of the staged cards can be applied. Review the restock.");
       return out;
     },
@@ -1824,7 +1897,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
         return { v, fromDrafts: fresh.filter((c) => !c.autoRestock && added.has(c.id)).length };
       },
       { timeout: 20_000 },
-    );
+    ).catch((e) => {
+      // Pool safety check refused this pack's batch (Dec 16 2026): skip it, keep restocking the others.
+      if (e instanceof PoolGuardRefused) return null;
+      throw e;
+    });
     if (out) {
       versions.push({ packId, version: out.v.version! });
       routed += (out.v.addIds as string[]).length;
@@ -1845,7 +1922,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
  * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
  */
 /** Live union EV of a shared-pool pack (null when nothing is priced). */
-async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
   // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the
   // Reshuffle doesn't strip the pack's own chases to "pay" for it (Dec 15 2026, Rayquaza escape into Pixel).
   const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
@@ -2017,7 +2094,11 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
           return { dv, pv };
         },
         { timeout: 20_000 },
-      );
+      ).catch((e) => {
+        // Lending would have pushed the donor pack over its range (pool safety check): skip this donor.
+        if (e instanceof PoolGuardRefused) return null;
+        throw e;
+      });
       if (!out) continue;
       versions.push({ packId: donorId, version: out.dv.version! }, { packId: prizeId, version: out.pv.version! });
       borrowed += (out.pv.addIds as string[]).length;
