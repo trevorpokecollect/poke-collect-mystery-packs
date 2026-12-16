@@ -1091,7 +1091,7 @@
     const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const word=n===1?'A Sealed Booster Box':'Sealed Booster Boxes'; /* Trevor 6:03 PM CT Dec 15: no box count */
-    const odds=h.chance>0?' About 1 in '+Math.max(1,Math.round(1/h.chance)).toLocaleString('en-US')+' Boxes Has One.':'';
+    const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
     return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
       '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+

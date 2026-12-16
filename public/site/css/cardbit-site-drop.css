@@ -297,3 +297,6 @@
 .cbsp-hunt-n { display: none !important; }
 .cbsp-hunt { gap: 4px 14px; }
 .cbsp-hunt-clock { padding-left: 10px; }
+/* Box Hunt line on the Mystery Box (Trevor, Dec 15 2026 6:31 PM CT): sits higher, clear of the "New · Mystery Box" line. */
+.cb-feature-copy > .cbsp-hunt { margin: -6px 0 16px; }
+@media (max-width: 760px) { .cb-feature-copy > .cbsp-hunt { margin: -8px 0 14px; } }
