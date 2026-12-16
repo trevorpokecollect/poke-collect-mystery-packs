@@ -1083,6 +1083,9 @@
       if (window.CardbitPageCovered?.() || (!pageWarm && !first)) { last = now; raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
       const dt = last ? Math.min(isLite() ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt;
       const t0 = performance.now(); draw(dt); S?.frameCost?.(performance.now() - t0, now);
+      // Lighter phone banner (opts.holdAfter, storefront.js): once the scene has played to its composed moment, the last
+      // frame holds and nothing more is drawn until the slide restarts.
+      if (hold && T >= hold) { running = false; raf = 0; return; }
       raf = requestAnimationFrame(frame);
     }
     // Reduced motion: fast-forward to a composed moment and hold it.
@@ -1093,6 +1096,7 @@
     function stop() { want = false; running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
     function restart() { stop(); scene.reset(true); T = 0; first = true; start(); }
     let loading = null, want = false;
+    const hold = opts.holdAfter ? Math.max(1.5, Math.min(opts.holdAfter, (scene.stillAt || 0) + 1.5)) : 0;
     function load() {
       if (loading) return loading; live = true;
       const files = pre.map(f => image(asset(f)).then(i => imgs[f] = i));

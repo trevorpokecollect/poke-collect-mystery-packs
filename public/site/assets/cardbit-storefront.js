@@ -1127,6 +1127,13 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open Gold Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
   }
+  const heroLitePhone = (() => {
+    let full = false;
+    try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'full') localStorage.setItem('cbHeroFull', '1'); else if (q === 'lite') localStorage.removeItem('cbHeroFull'); full = localStorage.getItem('cbHeroFull') === '1'; } catch (e) {}
+    const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+    return () => phone && !full;
+  })();
+  const HERO_LITE_SLIDE = 7, HERO_LITE_HOLD = 6.5;
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1163,7 +1170,12 @@
     ];
   }
   function heroCarousel() {
-    const slides = heroSlides();
+    /* Lighter phone banner (Trevor, Dec 16 2026 5:36 PM: "make a significantly lighter version of that banner, potentially
+       cut some of the slides, and shorten the duration of the animation"). Touch phones skip the two longest scenes (Levels
+       and How It Works, 10 s and 18 s of drawing), and each remaining scene plays its opening (to its composed moment) and
+       then holds that frame, moving on after ~7 s. Computers keep every slide at full length. ?hero=full shows phones the
+       full banner (remembered in this browser; ?hero=lite goes back). */
+    const slides = heroSlides().filter(sl => !heroLitePhone() || !/^(levels|how)$/.test(sl.kind));
     const artBack = safeImage(root.dataset.art);
     const background = artBack ? ' style="--cb-showroom:url(&quot;'+esc(artBack)+'&quot;)"' : '';
     return '<section class="cbh" aria-roledescription="carousel" aria-label="Cardbit Highlights" data-hero-carousel'+background+'>'+
@@ -1196,7 +1208,7 @@
     const heroReduced = () => motion.matches || window.CardbitHeroStill();
     const scenes = slides.map(slide => {
       const kind = (/\bcbh-(packs|giveaway|levels|how|whatnot)\b/.exec(slide.className) || [])[1];
-      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root, reduced: heroReduced}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
+      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root, reduced: heroReduced, holdAfter: heroLitePhone() ? HERO_LITE_HOLD : 0}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
     });
     box._scenes = scenes;
     const clock = box.querySelector('[data-draw-clock]');
@@ -1239,7 +1251,7 @@
     let barAnim = null, barDot = null;
     function bar(k, go) {
       const dot = dots[index], el = dot && dot.querySelector('i'); if (!el) return;
-      const sc = scenes[index], ms = (sc?.duration || 8) * 1000;
+      const sc = scenes[index], ms = (heroLitePhone() ? Math.min(sc?.duration || 8, HERO_LITE_SLIDE) : (sc?.duration || 8)) * 1000;
       if (barDot !== el || !barAnim || barAnim.effect?.getTiming?.().duration !== ms) {
         try { barAnim?.cancel(); } catch {}
         barDot = el; barAnim = null;
@@ -1256,7 +1268,7 @@
     function tick(now) {
       raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
-      const sc = scenes[index], dur = sc?.duration || 8;
+      const sc = scenes[index], dur = heroLitePhone() ? Math.min(sc?.duration || 8, HERO_LITE_SLIDE) : (sc?.duration || 8);
       const go = running() && (!sc || sc.ready);
       if (go) elapsed += dt;
       bar(elapsed / dur, go);
