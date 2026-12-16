@@ -96,7 +96,10 @@ export async function giveawayTwin(db: Db, customerId: string, env: NodeJS.Proce
   const mine = nameKey(me.name);
   for (const o of others) {
     if (!entrants.has(o.id) || allowed(o.id, env)) continue;
-    if (sameBrowser.has(o.id)) return { otherId: o.id, via: "browser" };
+    // Dec 15 2026: a top player shared a browser with a family member under another name. Two different full names on
+    // one browser read as a household, so the browser only links when the names match or one account has no full name.
+    const theirs = nameKey(o.name);
+    if (sameBrowser.has(o.id) && (!mine || !theirs || mine === theirs)) return { otherId: o.id, via: "browser" };
   }
   if (mine) for (const o of others) {
     if (!entrants.has(o.id) || allowed(o.id, env)) continue;
