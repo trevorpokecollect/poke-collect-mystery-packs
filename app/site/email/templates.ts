@@ -974,7 +974,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           preheader,
           kicker: "Staff Alert",
           heading: crit ? "Money Is Leaking: Check Now" : "Pack Value Out Of Range",
-          intro: `Checked ${esc(d.checkedAt)}. Nothing was changed automatically except what the pool safety check refused.`,
+          intro: `Checked ${esc(fmtDate(d.checkedAt))}. Nothing was changed automatically except what the pool safety check refused.`,
+          noPromo: true,
           body:
             `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` +
             d.lines
@@ -983,7 +984,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             `</table>` +
             `<p style="margin:8px 0 0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">Card Broker Pools: <a href="https://cardbit.cardbroker.app/staff/cardbit" style="color:#ffffff;text-decoration:underline">cardbit.cardbroker.app/staff/cardbit</a></p>`,
         }),
-        text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${d.checkedAt}${tf}`,
+        text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${fmtDate(d.checkedAt)}${tf}`,
       };
     }
     case "vault_export": {
