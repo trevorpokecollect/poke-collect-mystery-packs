@@ -50,6 +50,45 @@
     const go = () => { scan(); new MutationObserver(soonScan).observe(document.body, { childList: true, subtree: true }); };
     if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
   }
+  /* Scroll ahead (Dec 16 2026, Trevor: "it feels laggy when you scroll and have to wait a second for everything to load").
+     The Dec 14 home speed pass made pictures below the first screen load lazily and let the browser skip drawing the
+     lower home sections (content-visibility) until they came close. The first screen got faster, but iPhone Safari only
+     starts a lazy picture right before it scrolls in, so pictures popped in late. Now:
+     1. Any lazy picture within about two screens below (one above, one to each side) starts loading right away.
+     2. Once the page has loaded and gone quiet, the skipped home sections are drawn one at a time while the phone is
+        idle, and every remaining lazy picture on the page is fetched in small batches, so scrolling finds them ready.
+     The first screen still loads first, exactly as before. Data Saver keeps the old lazy behaviour. */
+  try {
+    const conn = navigator.connection;
+    const saver = !!(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || '')));
+    if (!saver) {
+      const idle = (fn, t) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: t || 1200 }) : setTimeout(fn, 120));
+      const eager = im => { if (im.loading === 'lazy' || im.getAttribute('loading') === 'lazy') im.loading = 'eager'; };
+      const near = 'IntersectionObserver' in window
+        ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { eager(e.target); near.unobserve(e.target); } }), { rootMargin: '100% 100% 200% 100%' })
+        : null;
+      const looked = new WeakSet();
+      const watch = () => { if (!near) return; document.querySelectorAll('img[loading="lazy"]').forEach(im => { if (looked.has(im)) return; looked.add(im); near.observe(im); }); };
+      let warm = false;
+      const warmRest = () => {
+        const left = [...document.querySelectorAll('img[loading="lazy"]')];
+        const step = () => { left.splice(0, 8).forEach(eager); if (left.length) idle(step, 800); };
+        step();
+      };
+      const drawSections = () => {
+        const html = document.documentElement;
+        const list = [...document.querySelectorAll('#cardbit-store .cbcr, #cardbit-store .cbx-bht, #cardbit-store .cb-pull-feed, #cardbit-store .cb-feature-box')].filter(el => !el.classList.contains('cb-drawn'));
+        const step = () => { const el = list.shift(); if (el) { el.classList.add('cb-drawn'); idle(step, 600); } else html.classList.add('cb-cv-ready'); };
+        step();
+      };
+      const settle = () => { warm = true; drawSections(); warmRest(); };
+      let wt = 0; const soonWatch = () => { if (!wt) wt = setTimeout(() => { wt = 0; watch(); if (warm) { drawSections(); warmRest(); } }, 250); };
+      const go = () => { watch(); new MutationObserver(soonWatch).observe(document.body, { childList: true, subtree: true }); };
+      if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
+      const afterLoad = () => setTimeout(() => idle(settle, 2000), 700);
+      if (document.readyState === 'complete') afterLoad(); else addEventListener('load', afterLoad, { once: true });
+    }
+  } catch (e) { /* old browser: pictures stay lazy */ }
   /* Frame counter for checking a real phone (Dec 10 2026): open any page with ?fpsdebug=1 (?fpsdebug=0 hides it again;
      remembered for this tab). Shows the page's frame rate over the last second, the slowest frame, and the banner's
      phone pace (60 or 30). Nothing is sent anywhere. */
