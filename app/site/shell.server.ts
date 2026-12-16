@@ -161,6 +161,9 @@ const OPENING_MUSIC = ["pixel-rush", "neon-vault", "lucky-shuffle", "holo-hunt",
 const SITE_UPRIGHT_V = version(siteUprightSource);
 /** Sealed booster pack pictures framed the same way everywhere (Trevor, Dec 8 2026). */
 const SITE_SEALED_V = version(siteSealedSource);
+/** Sealed pictures framed/cut out (packs trimmed, booster boxes cut out of white) for standalone pages too: collector
+ *  profiles, binders, Pull of the Week... (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere"). */
+export const sealedTag = () => `<script src="/site/js/cardbit-site-sealed.js?v=${SITE_SEALED_V}" defer></script>`;
 // Card pictures in 3D (Dec 3 2026): bigger pictures, idle tilt, pointer/touch 3D, holo sheen on holofoil only.
 const SITE_CARD3D_V = version(siteCard3dSource + siteCard3dCssSource);
 // Transparent slab turntables in every browser: stacked-alpha MP4 drawn through WebGL (Dec 8 2026).
