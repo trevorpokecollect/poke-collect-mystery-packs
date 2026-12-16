@@ -1696,32 +1696,36 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 }
 a.cbi-art{display:block;color:inherit;text-decoration:none}
 @media (max-width:760px){#cardbit-store .cbi-hunt .cbi-side{margin-top:10px}}
-/* Gold Rush bar (Trevor, Dec 16 2026): the Box Hunt bar's shape in Gold, Prospix in front of the Gold wrapper, deal chips and progress. */
-#cardbit-store .cbi-rush{border-color:#fff0c2cc;background:radial-gradient(70% 140% at 10% 50%,rgba(255,201,61,.26),transparent 60%),linear-gradient(115deg,#241a06,#141006 60%,#271c07);box-shadow:0 0 0 5px #ffc93d22,0 0 34px #ffc93d44,inset 0 0 40px rgba(255,201,61,.10)}
-#cardbit-store .cbi-rush::after{background:linear-gradient(115deg,transparent 38%,rgba(255,248,220,.18) 48%,rgba(255,215,110,.08) 54%,transparent 62%);background-size:280% 100%}
-#cardbit-store .cbi-rush .cbi-art{width:190px;height:130px}
-#cardbit-store .cbr-pack{position:absolute;left:8px;bottom:6px;height:118px;width:auto;transform:rotate(-10deg);transform-origin:50% 100%;filter:drop-shadow(0 6px 14px #000a) drop-shadow(0 0 10px #ffc93d55);opacity:.95}
-#cardbit-store .cbr-bot{position:absolute;right:0;bottom:-4px;width:122px;height:122px;border-radius:50%;filter:drop-shadow(0 6px 14px #000b) drop-shadow(0 0 14px #ffc93d77)}
+/* Gold Rush bar (Trevor, Dec 16 2026; cleaned up 12:38 PM CT): the Box Hunt bar's shape in Gold. Prospix in a gold medallion
+   with the Gold wrapper peeking out behind, short outlined deal chips, a slim progress row and a gold button. */
+#cardbit-store .cbi-rush{border-color:#ffe39acc;background:radial-gradient(60% 140% at 8% 50%,rgba(255,201,61,.22),transparent 60%),linear-gradient(115deg,#1f1706,#120e05 60%,#211806);box-shadow:0 0 0 5px #ffc93d1f,0 0 30px #ffc93d3d,inset 0 0 40px rgba(255,201,61,.08)}
+#cardbit-store .cbi-rush::after{background:linear-gradient(115deg,transparent 38%,rgba(255,248,220,.14) 48%,rgba(255,215,110,.06) 54%,transparent 62%);background-size:280% 100%}
+#cardbit-store .cbi-rush .cbi-art{width:168px;height:132px}
+#cardbit-store .cbr-pack{position:absolute;left:4px;top:8px;height:104px;width:auto;transform:rotate(-14deg);filter:drop-shadow(0 6px 12px #000b);opacity:.9}
+#cardbit-store .cbr-medal{position:absolute;right:0;bottom:0;width:124px;height:124px;border-radius:50%;padding:3px;background:linear-gradient(160deg,#fff3c4,#ffc93d 45%,#a8730f);box-shadow:0 6px 18px #000b,0 0 18px #ffc93d66}
+#cardbit-store .cbr-bot{display:block;width:100%;height:100%;border-radius:50%}
 #cardbit-store .cbi-rush .cbi-kicker{color:#ffd970}
-#cardbit-store .cbi-rush .cbi-copy h2{color:#fffaf0;text-shadow:0 0 16px #ffb81e,0 0 36px #ffd97077}
-#cardbit-store .cbi-rush .cbi-text{color:#f1e6cc}
+#cardbit-store .cbi-rush .cbi-copy h2{color:#fffaf0;text-shadow:0 0 14px #ffb81e,0 0 32px #ffd97066}
+#cardbit-store .cbi-rush .cbi-text{color:#eee3c8}
 #cardbit-store .cbi-rush .cbi-text b{color:#ffe7a3}
-#cardbit-store .cbi-rush .cbi-u{background:rgba(20,14,3,.85);border-color:#ffd97066}
-#cardbit-store .cbi-rush .cbi-u small{color:#c9b68a}
-#cardbit-store .cbr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-#cardbit-store .cbr-chip{padding:4px 10px;border-radius:999px;font:800 12px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#1a1203;background:linear-gradient(180deg,#ffe48a,#ffc93d);box-shadow:0 0 10px #ffc93d55}
+#cardbit-store .cbi-rush .cbi-u{background:rgba(18,13,3,.88);border-color:#ffd97055}
+#cardbit-store .cbi-rush .cbi-u small{color:#c4b184}
+#cardbit-store .cbr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#cardbit-store .cbr-chip{padding:3px 9px;border-radius:999px;font:800 12px/1.3 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#ffe7a3;background:rgba(255,201,61,.10);border:1px solid #ffd97066;white-space:nowrap}
 #cardbit-store .cbr-prog{display:flex;align-items:center;gap:10px;margin-top:10px}
 #cardbit-store .cbr-steps{display:flex;gap:4px}
-#cardbit-store .cbr-steps i{width:22px;height:8px;border-radius:4px;background:rgba(255,217,112,.18);border:1px solid #ffd97055}
-#cardbit-store .cbr-steps i.on{background:linear-gradient(90deg,#ffe48a,#ffc93d);box-shadow:0 0 8px #ffc93d99}
-#cardbit-store .cbr-prog b{font:800 13px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#ffe7a3}
+#cardbit-store .cbr-steps i{width:20px;height:6px;border-radius:3px;background:rgba(255,217,112,.16)}
+#cardbit-store .cbr-steps i.on{background:linear-gradient(90deg,#ffe48a,#ffc93d);box-shadow:0 0 6px #ffc93d88}
+#cardbit-store .cbr-prog b{font:800 12.5px/1.2 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#d9c89c}
+#cardbit-store .cbr-go{background:linear-gradient(180deg,#ffe48a,#ffc12e);color:#1a1203;border-color:transparent;box-shadow:0 0 16px #ffc93d55}
+#cardbit-store .cbr-go:hover,#cardbit-store .cbr-go:focus-visible{background:linear-gradient(180deg,#fff0b0,#ffc93d);color:#1a1203}
 @media (max-width:760px){
-  #cardbit-store .cbi-rush{background:radial-gradient(80% 60% at 50% 0%,rgba(255,201,61,.28),transparent 70%),linear-gradient(180deg,#271c07,#141006 70%,#241a06)}
-  #cardbit-store .cbi-rush .cbi-art{width:200px;height:124px}
-  #cardbit-store .cbr-pack{left:22px;height:112px}
-  #cardbit-store .cbr-bot{right:14px;width:116px;height:116px}
-  #cardbit-store .cbi-rush .cbi-copy h2{background:linear-gradient(180deg,#ffffff 30%,#ffd970);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 12px #ffb81eaa)}
+  #cardbit-store .cbi-rush{background:radial-gradient(80% 55% at 50% 0%,rgba(255,201,61,.24),transparent 70%),linear-gradient(180deg,#211806,#120e05 70%,#1f1706)}
+  #cardbit-store .cbi-rush .cbi-art{width:176px;height:122px}
+  #cardbit-store .cbr-pack{left:10px;top:6px;height:96px}
+  #cardbit-store .cbr-medal{right:6px;width:116px;height:116px}
+  #cardbit-store .cbi-rush .cbi-copy h2{background:linear-gradient(180deg,#ffffff 30%,#ffd970);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px #ffb81e99)}
   #cardbit-store .cbi-rush .cbi-text b{color:#ffd970}
   #cardbit-store .cbr-chips{justify-content:center}
-  #cardbit-store .cbr-prog{justify-content:center;flex-wrap:wrap;gap:6px 10px}
+  #cardbit-store .cbr-prog{justify-content:center}
 }
