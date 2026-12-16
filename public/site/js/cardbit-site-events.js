@@ -81,7 +81,7 @@
       html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">+' + esc(n) + '%<span class="cbe-x"> Top-Up</span> Bonus</strong>' +
         '<span class="cbe-deal">On Every Top-Up<span class="cbe-x">' + esc(topup.capBits ? ', Up to ' + Number(topup.capBits).toLocaleString('en-US') : ' · No Cap') + '</span></span>' +
         '<span class="cbe-time">Ends in ' + left(topup.endsAt) + '</span>' +
-        '<button type="button" class="cbe-go" data-cb-buy-cardbits>Buy<span class="cbe-x"> Cardbits</span></button></div>';
+        '<button type="button" class="cbe-go" data-cb-buy-cardbits="">Buy<span class="cbe-x"> Cardbits</span></button></div>';
     } else if (sale && pick === sale) {
       const xp = live.find(e => e.kind === 'double_xp' && e.packId === sale.packId);
       const deal = sale.multiplier + '% Off' + (xp ? ' + ' + (xp.multiplier === 2 ? '2×' : xp.multiplier + '×') + ' XP' : '');
@@ -112,7 +112,10 @@
     // offsetHeight each time forced a full page layout again and again while the home page loaded.
     let changed = false;
     if (bar.className !== cls) { bar.className = cls; changed = true; }
-    if (bar.innerHTML !== html) { bar.innerHTML = html; changed = true; }
+    // Compare with the markup we last wrote, never bar.innerHTML: the browser's copy can differ (data-x vs data-x=""), and
+    // then every write fired the page MutationObserver below, which drew again, rewrote the bar, forever (Dec 15 2026,
+    // Top-Up Bonus bar: the Buy button was replaced every frame, so taps on iPhone never landed anywhere on the page).
+    if (bar.dataset.cbeHtml !== html || !bar.firstChild) { bar.innerHTML = html; bar.dataset.cbeHtml = html; changed = true; }
     if (changed || !bar.dataset.cbeMeasured) { bar.dataset.cbeMeasured = '1'; reserve(bar.offsetHeight); }
   }
   // Speed + layout pass (Dec 8 2026): this script runs after the page first draws, so the bar pushed every page down
