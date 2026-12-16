@@ -42,7 +42,7 @@ export function bitbotList(stillUrl: (file: string) => string): BotView[] {
     mission: i.mission ?? null,
     pass: i.pass ?? null,
     xpNeeded: !i.mission && !i.pass && i.minLevel > 1 ? LEVEL_XP[i.minLevel - 1] : null,
-    limited: i.mission === "winter-full-tree-2026",
+    limited: i.mission === "winter-full-tree-2026" || i.mission === "gold-rush-2026-12-16",
     still: stillUrl(iconFile(i.id)),
     idles: Object.fromEntries(IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [s.id, `/site/img/idles/${i.id}-${s.id}.svg`])),
   }));
