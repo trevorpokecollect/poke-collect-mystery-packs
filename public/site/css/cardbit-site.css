@@ -1274,7 +1274,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   html.cb-desk-social .cb-social-btn:hover{transform:translateY(-2px)}
   html.cb-desk-social .cb-social-btn[aria-expanded="true"]{background:#00e6e1;color:#062022}
   html.cb-desk-social .cb-social-btn:focus-visible{outline:2px solid #FFB65C;outline-offset:3px}
-  html.cb-desk-social .cb-social-n{position:absolute;top:-4px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ff5d73;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
+  html.cb-desk-social .cb-social-n{position:absolute;top:-4px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d6243f;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
   html.cb-desk-social .cb-social-n[hidden],html.cb-desk-social .cb-pop-menu[hidden]{display:none}
   html.cb-desk-social .cb-pop-menu.cb-social-menu{position:fixed;z-index:875;left:max(16px,env(safe-area-inset-left));bottom:calc(86px + var(--cb-foot-lift,0px));width:260px;padding:6px;box-sizing:border-box;border-radius:16px;
     border:1px solid #2c4a4e;background:#0f1d1f;box-shadow:0 14px 34px #000d;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
@@ -1295,7 +1295,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   .cb-lr-gw img{width:40px;height:40px;object-fit:contain;flex:none}
   .cb-lr-gw span{display:flex;flex-direction:column;gap:2px;min-width:0}
   .cb-lr-gw small{font:700 12.5px/1.2 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:#d7c3a3}
-  .cb-lr-gw em{margin-left:auto;min-width:22px;height:22px;border-radius:999px;background:#ff5d73;color:#fff;font:800 12px/22px "Cardbit Outfit",system-ui,sans-serif;font-style:normal;text-align:center;flex:none}
+  .cb-lr-gw em{margin-left:auto;min-width:22px;height:22px;border-radius:999px;background:#d6243f;color:#fff;font:800 12px/22px "Cardbit Outfit",system-ui,sans-serif;font-style:normal;text-align:center;flex:none}
 
 }
 @media (min-width:761px){

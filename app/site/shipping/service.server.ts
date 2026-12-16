@@ -711,7 +711,7 @@ async function applyStatus(
 ) {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
-  const result = await db.$transaction(async (tx) => {
+  const run = () => db.$transaction(async (tx) => {
     if (dedupeKey) {
       const seen = await tx.siteShipmentEvent.findUnique({ where: { dedupeKey } });
       if (seen) return { changed: false, shipment: await tx.siteShipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { items: true } }) };
@@ -748,6 +748,14 @@ async function applyStatus(
       wasShipped: Boolean(s.shippedAt),
       shipment: await tx.siteShipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { items: true } }),
     };
+  });
+  // Two server copies can take the same tracking event at once (Shippo webhook + hourly sync, Dec 16 2026): the one
+  // that loses the dedupeKey race finds the event already handled, so answer as a duplicate instead of a 500.
+  const result = await run().catch(async (err: unknown) => {
+    const e = err as { code?: string; meta?: { target?: unknown } };
+    if (dedupeKey && e?.code === "P2002" && JSON.stringify(e.meta?.target ?? "").includes("dedupeKey"))
+      return { changed: false as const, shipment: await db.siteShipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { items: true } }) };
+    throw err;
   });
   if (result.changed) {
     if ((to === "IN_TRANSIT" || to === "DELIVERED") && !("wasShipped" in result && result.wasShipped))
