@@ -406,11 +406,27 @@
   // random pack from the lineup (store action "welcome-open") and it opens like any other pack.
   function welcomeBanner() {
     const root = store(), s = liveState();
-    const old = root?.querySelector('[data-cbw-pack]');
+    let old = root?.querySelector('[data-cbw-pack]');
     const wp = s?.account?.welcomePack;
     // Home and the pack shelf only, so a pack page still opens on the pack itself.
     const shelf = /^\/(packs\/?)?$/.test(location.pathname);
     // Signed out (bug test Dec 6 2026, item 5): visitors never heard about the free pack before signing in.
+    // Free Pack Spin earned with a $20+ top-up (Dec 16 2026): its banner comes first, until it's spun.
+    const tr = s?.account?.topupSpin?.ready;
+    if (root && shelf && tr) {
+      if (old?.dataset.cbwPack === 'topup') return;
+      const main = root.querySelector('#cb-stage');
+      if (!main) return;
+      old?.remove();
+      const box = document.createElement('section');
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack Spin');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Top-Up Bonus</p><h2>Your Free Pack Spin Is Ready</h2>' +
+        '<p>Thanks for Topping Up. Spin for One Free Pack on Us: the Reel Lands on a Random Pack From the Packs on Sale. The Cards Are Real and Go Straight to Your Vault.</p></div>' +
+        '<button type="button" class="cb-primary" data-cbw-open="topup">Spin For My Free Pack</button>';
+      main.prepend(box);
+      return;
+    }
+    if (old?.dataset.cbwPack === 'topup') { old.remove(); old = null; }
     const guest = !!window.cardbitWelcomeOn && !!s && !s.account;
     let guestHidden = false; try { guestHidden = !!sessionStorage.getItem('cardbit:free-pack-guest-hidden'); } catch {}
     if (root && shelf && guest && !guestHidden) {
@@ -485,29 +501,34 @@
     else window.CardbitStoreContext?.render?.();
   }
 
-  function openSpin() {
+  // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): the same window in "topup" mode. The spin was
+  // earned by paying, so there is no sign-up step or bot check; the server action is "topup-spin-open".
+  const topupReady = s => s?.account?.topupSpin?.ready || null;
+  function openSpin(mode) {
     const s = liveState();
-    if (spinDlg || !s?.account?.welcomePack) return;
+    const topup = mode === 'topup';
+    if (spinDlg || (topup ? !topupReady(s) : !s?.account?.welcomePack)) return;
     const packs = (s.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0);
     if (!packs.length) return;
     const d = spinDlg = document.createElement('dialog');
     d.className = 'cbws'; d.setAttribute('aria-labelledby', 'cbws-title');
-    d._packs = packs.slice();
+    d._packs = packs.slice(); d._mode = topup ? 'topup' : 'welcome';
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
-      '<p class="cbws-kicker">Free Welcome Pack</p>' +
+      '<p class="cbws-kicker">' + (topup ? 'Top-Up Bonus' : 'Free Welcome Pack') + '</p>' +
       '<h2 id="cbws-title" class="cbws-h"><span>Spin For Your</span><b>Free Pack</b></h2>' +
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
       '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
       '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
-      '<div class="cbws-ts" data-cbws-ts></div>' + gateHtml(s) +
+      '<div class="cbws-ts" data-cbws-ts></div>' + (topup ? '' : gateHtml(s)) +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
-      '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>';
+      (topup ? '<p class="cbws-fine">One Free Pack Spin per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup ? '' : '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
-    gateMode(d, needsOf(s));
+    gateMode(d, topup ? { email: false, sms: false } : needsOf(s));
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
     buildReel(d);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
@@ -522,7 +543,7 @@
     document.documentElement.classList.add('cbws-lock');
     sky(d); kit(d);
     (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
-    botCheck(d);
+    if (!topup) botCheck(d);
   }
 
   /* Trevor, Dec 5 2026 7:25 PM CT: the free pack is locked behind Cardbit email news + text alerts sign-up. The server
@@ -722,8 +743,9 @@
     const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]'), err = d.querySelector('[data-cbws-err]');
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     const au = d._audio; if (au) { au.wake(); au.load(); }
-    btn.textContent = window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
-    let tsToken = await botToken(d);
+    const topup = d._mode === 'topup';
+    btn.textContent = !topup && window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
+    let tsToken = topup ? undefined : await botToken(d);
     if (tsToken === null && !d._tsVisible) {
       // No token yet: show the visible checkbox over the packs and keep waiting, so there's always something to tap.
       botCheck(d, true);
@@ -752,7 +774,7 @@
       // One free pack per browser (Dec 6 2026): a random id kept in this browser goes with the spin.
       let browser = '';
       try { browser = localStorage.getItem('cardbit:browser-id') || ''; if (!/^[A-Za-z0-9_-]{8,64}$/.test(browser)) { browser = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, ''); localStorage.setItem('cardbit:browser-id', browser); } } catch { browser = ''; }
-      const body = { action: 'welcome-open', requestId: req, ...(tsToken ? { turnstile: tsToken } : {}), ...(browser ? { browser } : {}) };
+      const body = topup ? { action: 'topup-spin-open', requestId: req } : { action: 'welcome-open', requestId: req, ...(tsToken ? { turnstile: tsToken } : {}), ...(browser ? { browser } : {}) };
       try { result = await window.CardbitStore.action(body); }
       catch (x) { failure = x; }
     })();
@@ -786,7 +808,7 @@
         (d.querySelector('[data-cbws-gate] input') || btn).focus({ preventScroll: true });
         return;
       }
-      if (code === 'welcome_used' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.textContent = 'Close'; btn.dataset.cbws = 'later'; later.hidden = true; }
+      if (code === 'welcome_used' || code === 'topup_spin_none' || code === 'not_found' || failure?.status === 409 || failure?.status === 404) { btn.textContent = 'Close'; btn.dataset.cbws = 'later'; later.hidden = true; }
       return;
     }
     if (result.state) window.CardbitStoreContext?.setState?.(result.state);
@@ -856,7 +878,8 @@
   }
 
   document.addEventListener('click', e => {
-    if (e.target.closest?.('[data-cbw-open]')) { e.preventDefault(); openSpin(); return; }
+    const opener = e.target.closest?.('[data-cbw-open]');
+    if (opener) { e.preventDefault(); openSpin(opener.dataset.cbwOpen === 'topup' ? 'topup' : undefined); return; }
     if (e.target.closest?.('a[href="/packs?free-pack=1"]') && liveState()?.account?.welcomePack && !e.metaKey && !e.ctrlKey) {
       e.preventDefault(); e.stopPropagation();
       document.querySelector('.cbb-panel [data-cbb-close]')?.click();
@@ -879,8 +902,8 @@
     const k = a.dataset.cbws;
     if (k === 'spin') spin(spinDlg);
     else if (k === 'open') closeSpin(spinDlg._done);
-    else if (k === 'later') { try { sessionStorage.setItem(laterKey(), '1'); } catch {} closeSpin(); }
-    else if (k === 'close') { if (!spinDlg._done) { try { sessionStorage.setItem(laterKey(), '1'); } catch {} } closeSpin(spinDlg._done); }
+    else if (k === 'later') { try { sessionStorage.setItem(spinDlg._mode === 'topup' ? topupSeenKey() : laterKey(), '1'); } catch {} closeSpin(); }
+    else if (k === 'close') { if (!spinDlg._done) { try { sessionStorage.setItem(spinDlg._mode === 'topup' ? topupSeenKey() : laterKey(), '1'); } catch {} } closeSpin(spinDlg._done); }
   });
   window.addEventListener('resize', () => { if (spinDlg && spinDlg.dataset.busy !== '1') placeReel(spinDlg); }, { passive: true });
 
@@ -892,6 +915,7 @@
     clearTimeout(autoTimer);
     const s = liveState();
     if (!s?.account?.welcomePack || spinDlg) return;
+    if (topupReady(s)) { let seen = false; try { seen = !!sessionStorage.getItem(topupSeenKey()); } catch {} if (!seen) return; }
     // Opened from the account menu's Free Pack link (works even after the banner's X).
     if (/[?&]free-pack=1\b/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} if (!document.querySelector('dialog[open]')) { openSpin(); return; } }
     if (hidden()) return;
@@ -907,6 +931,22 @@
     try { localStorage.setItem(autoKey(), today); } catch {}
     openSpin();
   }
+  // Free Pack Spin (Dec 16 2026): opens by itself once a qualifying top-up is credited (on the next page draw), once per
+  // visit per event; Not Now leaves it under the banner on Home and Packs.
+  const topupSeenKey = () => 'cardbit:topup-spin-seen:' + (topupReady(liveState())?.eventId || '') + ':' + (window.CardbitSiteSession?.id || '');
+  let topupTries = 0, topupTimer = 0;
+  function autoTopupSpin() {
+    clearTimeout(topupTimer);
+    const s = liveState();
+    if (!topupReady(s) || spinDlg) return;
+    try { if (sessionStorage.getItem(topupSeenKey())) return; } catch {}
+    const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
+    if (busyPage) return;
+    if (document.querySelector('dialog[open]')) { if (topupTries++ < 60) topupTimer = setTimeout(autoTopupSpin, 1500); return; }
+    try { sessionStorage.setItem(topupSeenKey(), '1'); } catch {}
+    openSpin('topup');
+  }
+  window.addEventListener('cardbit:storefront-rendered', () => { if (topupReady(liveState()) && !spinDlg) { topupTries = 0; clearTimeout(topupTimer); topupTimer = setTimeout(autoTopupSpin, 1200); } });
   let autoArmed = false;
   window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));

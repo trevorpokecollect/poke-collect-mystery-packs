@@ -335,7 +335,7 @@ const BOTS = {
   },
   // Gold / Gold Rush night (Trevor, Dec 16 2026: limited mission reward): a lumpy gold nugget wearing a miner's hard hat
   // with a glowing headlamp, a pickaxe over one shoulder and gold dust sparkling around it.
-  nuggetron: (id) => {
+  prospix: (id) => {
     const rim = "#FFC93D";
     return head(id, rim, "#3D2C0E", "#120d06") +
       `<path d="M150,62 L226,40 L232,50 L156,76 Z" fill="#FFF3B0" opacity=".18"/>` +

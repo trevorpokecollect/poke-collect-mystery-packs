@@ -25,14 +25,14 @@ import { binderMissionStats } from "./social/binders.server";
 /**
  * Gold Rush night (Trevor, Dec 16 2026: "let's do the gold rush but make it 5 packs. Let's create a bitbot reward"):
  * open 5 paid Gold Packs from 6 PM to midnight CT Wed Dec 16 (00:00-06:00Z Dec 17) for the Gold Rush badge, XP, Sparks
- * and Nuggetron, a BitBot only this mission unlocks (app/lib/cardbit-levels.ts). Shows only during the window, or after
+ * and Prospix, a BitBot only this mission unlocks (app/lib/cardbit-levels.ts). Shows only during the window, or after
  * if finished. SITE_GOLD_RUSH_WINDOW="<ISO start>,<ISO end>" moves the window (draft-site rehearsal only).
  */
 const goldRushWindow = () => {
   const [a, b] = String(process.env.SITE_GOLD_RUSH_WINDOW || "").split(",").map((x) => Date.parse(x));
   return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startUtc: a, endUtc: b } : { startUtc: Date.UTC(2026, 11, 17, 0), endUtc: Date.UTC(2026, 11, 17, 6) };
 };
-export const GOLD_RUSH = { id: "gold-rush-2026-12-16", packId: "gold", goal: 5, bitbot: "nuggetron", ...goldRushWindow() };
+export const GOLD_RUSH = { id: "gold-rush-2026-12-16", packId: "gold", goal: 5, bitbot: "prospix", ...goldRushWindow() };
 import { bindersOn } from "./social/flags";
 
 type Metric =
@@ -199,8 +199,8 @@ export const MISSIONS: Mission[] = [
   M("Packs", HOLIDAY_TREE.id, "Full Tree", `Open ${HOLIDAY_TREE.goal} paid packs, any pack, to hang all ${HOLIDAY_TREE.goal} ornaments on your Holiday Tree. Unlocks Baublebit, a BitBot you can't get any other way.`,
     "holidayPacks", HOLIDAY_TREE.goal, 100, 0, "Full Tree", { limited: { startUtc: HOLIDAY_TREE.startUtc, endUtc: HOLIDAY_TREE.endUtc, perk: "Baublebit joined your BitBots. Pick it in Customize." } }),
 
-  M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Nuggetron, a BitBot you can't get any other way.`,
-    "goldRush", GOLD_RUSH.goal, 150, 250, "Gold Rush", { art: "/site/assets/cardbit-icon-nuggetron.svg", limited: { startUtc: GOLD_RUSH.startUtc, endUtc: GOLD_RUSH.endUtc, perk: "Nuggetron joined your BitBots. Pick it in Customize." } }),
+  M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Prospix, a BitBot you can't get any other way.`,
+    "goldRush", GOLD_RUSH.goal, 150, 250, "Gold Rush", { art: "/site/assets/cardbit-icon-prospix.svg", limited: { startUtc: GOLD_RUSH.startUtc, endUtc: GOLD_RUSH.endUtc, perk: "Prospix joined your BitBots. Pick it in Customize." } }),
 
   // ---- Achievements (Pokédex) ----
   ...tiers("Pokédex", "dex", "dex", [

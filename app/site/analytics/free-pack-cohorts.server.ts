@@ -62,7 +62,7 @@ export async function freePackCohorts(db: PrismaClient, input: { days?: unknown 
   >`
     WITH w AS (
       SELECT o.id, o."customerId", o."createdAt" FROM "SiteOpening" o
-      WHERE o."priceBits" = 0 AND NOT o.demo AND o."reversedAt" IS NULL AND o."packId" NOT LIKE 'spin-%' AND NOT (o."packId" = ANY(${NOT_WELCOME}::text[]))
+      WHERE o."priceBits" = 0 AND NOT o.demo AND o."promo" IS NULL AND o."reversedAt" IS NULL AND o."packId" NOT LIKE 'spin-%' AND NOT (o."packId" = ANY(${NOT_WELCOME}::text[]))
         AND NOT (o."customerId" = ANY(${ids}::text[]))
     ),
     fc AS (SELECT "customerId" cid, min("createdAt") claimed FROM w GROUP BY 1),

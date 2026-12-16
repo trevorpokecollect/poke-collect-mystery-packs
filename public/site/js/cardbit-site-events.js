@@ -31,6 +31,8 @@
       case 'sellback_bonus': return n + '% Sell Back on Cards Worth Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ' Cardbits';
       // Top-Up Bonus (Trevor, Dec 15 2026): +N% Bonus Cardbits on every top-up while it runs.
       case 'topup_bonus': return '+' + n + '% Bonus Cardbits on Every Top-Up' + (e.capBits ? ' (Up to ' + Number(e.capBits).toLocaleString('en-US') + ')' : '');
+      // Free Pack Spin (Trevor, Dec 16 2026): a $N+ top-up earns one free pack spin.
+      case 'topup_spin': return 'Free Pack Spin With Your First $' + n + '+ Top-Up';
       case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
       // Slab Invasion (Trevor, Dec 14 2026): graded slabs inside regular packs for the event.
       case 'slab_invasion': { const names = String(e.packId || '').split(',').map(id => ({ grail: 'Grail', gold: 'Gold', collector: 'Collector', cobalt: 'Mystery', prism: 'Booster', ember: 'Japanese', amethyst: 'Wildcard', bit: 'Bit' }[id.trim()])).filter(Boolean);
@@ -61,7 +63,9 @@
     const invasion = null;
     // Top-Up Bonus (Dec 15 2026): a live one takes the bar, ahead of the Advent bar and the day's 12 Days deal.
     const topup = live.find(e => e.kind === 'topup_bonus');
-    const pick = topup || sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
+    // Free Pack Spin (Dec 16 2026): a live one takes the bar next, with a Buy Cardbits button.
+    const spinEv = live.find(e => e.kind === 'topup_spin');
+    const pick = topup || spinEv || sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
     let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
@@ -81,6 +85,11 @@
       html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">+' + esc(n) + '%<span class="cbe-x"> Top-Up</span> Bonus</strong>' +
         '<span class="cbe-deal">On Every Top-Up<span class="cbe-x">' + esc(topup.capBits ? ', Up to ' + Number(topup.capBits).toLocaleString('en-US') : ' · No Cap') + '</span></span>' +
         '<span class="cbe-time">Ends in ' + left(topup.endsAt) + '</span>' +
+        '<button type="button" class="cbe-go" data-cb-buy-cardbits="">Buy<span class="cbe-x"> Cardbits</span></button></div>';
+    } else if (spinEv && pick === spinEv) {
+      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">Free Pack Spin</strong>' +
+        '<span class="cbe-deal">Top Up $' + esc(spinEv.multiplier) + '+<span class="cbe-x">, Spin for a Free Pack</span></span>' +
+        '<span class="cbe-time">Ends in ' + left(spinEv.endsAt) + '</span>' +
         '<button type="button" class="cbe-go" data-cb-buy-cardbits="">Buy<span class="cbe-x"> Cardbits</span></button></div>';
     } else if (sale && pick === sale) {
       const xp = live.find(e => e.kind === 'double_xp' && e.packId === sale.packId);
@@ -107,7 +116,7 @@
         '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
-    const cls = 'cbe-bar' + (topup && pick === topup ? ' cbe-sale cbe-topup' : sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
+    const cls = 'cbe-bar' + ((topup && pick === topup) || (spinEv && pick === spinEv) ? ' cbe-sale cbe-topup' : sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
     // Speed pass (Dec 14 2026): measure the bar only when it changed. This runs after every page change, and reading
     // offsetHeight each time forced a full page layout again and again while the home page loaded.
     let changed = false;

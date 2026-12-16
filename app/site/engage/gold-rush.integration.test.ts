@@ -1,4 +1,4 @@
-// Gold Rush night (Trevor, Dec 16 2026): 5 paid Gold Packs from 6 PM to midnight CT earn the badge and the Nuggetron BitBot.
+// Gold Rush night (Trevor, Dec 16 2026): 5 paid Gold Packs from 6 PM to midnight CT earn the badge and the Prospix BitBot.
 // Runs against TEST_DATABASE_URL.
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
@@ -32,7 +32,7 @@ describe.skipIf(!url)("Gold Rush", () => {
     expect(new Date(GOLD_RUSH.endUtc).toISOString()).toBe("2026-12-17T06:00:00.000Z");
   });
 
-  it("counts only paid, unreversed, non-demo Gold openings inside the window, then unlocks Nuggetron", async () => {
+  it("counts only paid, unreversed, non-demo Gold openings inside the window, then unlocks Prospix", async () => {
     await open(4);
     await open(2, { packId: "booster" });
     await open(2, { demo: true });
@@ -46,7 +46,7 @@ describe.skipIf(!url)("Gold Rush", () => {
     const realNow = Date.now;
     Date.now = () => IN.getTime();
     try {
-      expect(await view()).toMatchObject({ progress: 4, state: "open", limited: true, art: "/site/assets/cardbit-icon-nuggetron.svg" });
+      expect(await view()).toMatchObject({ progress: 4, state: "open", limited: true, art: "/site/assets/cardbit-icon-prospix.svg" });
       await expect(claimMission(db, me.id, GOLD_RUSH.id)).rejects.toMatchObject({ code: "not_done" });
       await open(1);
       expect(await view()).toMatchObject({ progress: 5, state: "ready" });
@@ -56,10 +56,10 @@ describe.skipIf(!url)("Gold Rush", () => {
     await claimMission(db, me.id, GOLD_RUSH.id);
     await claimMission(db, me.id, GOLD_RUSH.id).catch(() => null);
     expect(await db.siteMissionClaim.count({ where: { customerId: me.id, missionId: GOLD_RUSH.id } })).toBe(1);
-    const nugget = ICONS.find((i) => i.id === "nuggetron")!;
+    const nugget = ICONS.find((i) => i.id === "prospix")!;
     expect(nugget.mission).toBe(GOLD_RUSH.id);
     expect(iconUnlocked(nugget, 1, new Set([GOLD_RUSH.id]))).toBe(true);
     expect(iconUnlocked(nugget, 99, new Set())).toBe(false);
-    expect(LIMITED_BADGES.find((b) => b.id === GOLD_RUSH.id)?.art).toBe("/site/assets/cardbit-icon-nuggetron.svg");
+    expect(LIMITED_BADGES.find((b) => b.id === GOLD_RUSH.id)?.art).toBe("/site/assets/cardbit-icon-prospix.svg");
   });
 });

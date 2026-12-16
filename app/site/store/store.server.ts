@@ -37,6 +37,7 @@ import { cleanBrowserId, pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpe
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
+import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -339,7 +340,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Speed pass (Dec 8 2026): the second round (offers, locks, the openings' cards) used to be eight more queries one
   // after another; they only need round one, so they run together now.
   const openingIds = openings.map((o) => o.id);
-  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip, welcomeBuyback, welcomeShipFee, topupEv] = await Promise.all([
+  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip, welcomeBuyback, welcomeShipFee, topupEv, topupSpin] = await Promise.all([
     firstPackStatus(db, customer.id),
     firstPackByOpening(db, customer.id),
     welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]),
@@ -358,6 +359,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
     topupEventView(db).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
+    topupSpinFor(db, customer.id).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -407,7 +409,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
@@ -497,11 +499,11 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   if (!a || typeof a.action !== "string" || typeof a.requestId !== "string" || !UUID.test(a.requestId))
     throw new StoreError("invalid", "Review this action again.", 400);
   if (a.id !== undefined && (typeof a.id !== "string" || a.id.length > 300)) throw new StoreError("invalid", "Review this action again.", 400);
-  const paid = ["open", "open-many", "welcome-open", "buy", "buyback", "buyback-many", "exchange"].includes(a.action);
+  const paid = ["open", "open-many", "welcome-open", "topup-spin-open", "buy", "buyback", "buyback-many", "exchange"].includes(a.action);
   if (paid && (customer.frozenAt || customer.closedAt))
     throw new StoreError("account_frozen", "This account is on hold. Contact Support@cardbit.com.", 403);
   // 18+ only: buying packs or singles needs a recorded age confirmation (sign-up checkbox or prompt).
-  if ((a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "buy" || a.action === "exchange") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
+  if ((a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "topup-spin-open" || a.action === "buy" || a.action === "exchange") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
     throw new StoreError(AGE_REQUIRED.code, AGE_REQUIRED.error, 403);
   const reqId = `${customer.id}:${a.requestId}`;
   const fingerprint = fingerprintOf(a);
@@ -685,7 +687,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       }
       let result: Result = {};
       // Responsible play: no pack or single purchases during a cool-off or self-exclusion.
-      if (a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "buy" || a.action === "exchange") await playGuard(() => assertNotPaused(tx, customer.id));
+      if (a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "topup-spin-open" || a.action === "buy" || a.action === "exchange") await playGuard(() => assertNotPaused(tx, customer.id));
       const debit = async (bits: number, kind: "PACK" | "SINGLE", ref: string, note: string, ledgerKey = key) => {
         try {
           await applyLedger(tx, { customerId: customer.id, delta: -bits, kind, idempotencyKey: ledgerKey, ref, note });
@@ -791,6 +793,29 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
         if (browserId) await tx.siteOpening.update({ where: { id: one.openingId }, data: { welcomeBrowser: browserId } });
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
+      } else if (a.action === "topup-spin-open") {
+        // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the
+        // Welcome Pack's pick and draw at the event's average, price 0, marked promo "topup-spin:<event id>".
+        await lockKey(tx, `topup-spin:${customer.id}`);
+        const spin = await topupSpinToUse(tx, customer.id);
+        if (!spin) throw new StoreError("topup_spin_none", "Top Up $20 or More During a Free Pack Spin Event to Earn a Spin.", 409);
+        const skip = new Set<string>();
+        let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;
+        let pool: SiteCopy[] = [];
+        for (let tries = 0; tries < 4 && !pack; tries++) {
+          const picked = await pickWelcomePack(tx, process.env, undefined, skip, spin.target);
+          if (!picked) break;
+          const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
+          if (!p) { skip.add(picked); continue; }
+          await lockKey(tx, `site-pack:${p.id}`);
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() }, orderBy: { id: "asc" } });
+          if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
+          pack = p; pool = rows;
+        }
+        if (!pack) throw new StoreError("sold_out", "Free Pack Spins are out of stock right now. Your spin will wait for you. Check back soon.");
+        const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Free Pack Spin: " + pack.title }, pool, false, async () => {});
+        await tx.siteOpening.update({ where: { id: one.openingId }, data: { promo: spinPromo(spin.eventId) } });
+        result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, topupSpin: true } };
       } else if (a.action === "reveal") {
         const o = await tx.siteOpening.findFirst({ where: { id: a.id || "", customerId: customer.id } });
         if (!o) throw new StoreError("not_found", "This pack is unavailable.", 404);
