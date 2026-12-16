@@ -50,6 +50,23 @@
     const go = () => { scan(); new MutationObserver(soonScan).observe(document.body, { childList: true, subtree: true }); };
     if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
   }
+  /* Hold still while scrolling (Dec 16 2026, Trevor, iPhone: "scrolling through the website feels like low FPS ... not as
+     smooth as the Mac"). iOS Simulator, live site: home ~22 fps and /packs ~19 fps while scrolling, a plain page 60 fps.
+     The on-screen looping effects (Mythic foil sweeps and glows, giveaway prize float, live dot, event bar shimmer) and
+     the canvases kept repainting every frame under the finger. On touch screens, while the page is moving, html gets
+     cb-scrolling: CSS animations outside a pack opening pause where they are, canvases slow to ~15 fps
+     (cardbit-site-stage.js frameGate), and everything carries on ~200 ms after the scroll stops. Mouse/trackpad unchanged. */
+  try {
+    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
+      const html = document.documentElement, SC = 'cb-scrolling';
+      const st3 = document.createElement('style');
+      st3.textContent = 'html.' + SC + ' body *:not(.cbd):not(.cbd *),html.' + SC + ' body *:not(.cbd):not(.cbd *)::before,html.' + SC + ' body *:not(.cbd):not(.cbd *)::after{animation-play-state:paused!important}';
+      document.head.appendChild(st3);
+      let t3 = 0;
+      const end = () => { t3 = 0; html.classList.remove(SC); };
+      addEventListener('scroll', () => { if (!t3) html.classList.add(SC); else clearTimeout(t3); t3 = setTimeout(end, 200); }, { passive: true });
+    }
+  } catch (e) { /* no matchMedia: unchanged */ }
   /* Frame counter for checking a real phone (Dec 10 2026): open any page with ?fpsdebug=1 (?fpsdebug=0 hides it again;
      remembered for this tab). Shows the page's frame rate over the last second, the slowest frame, and the banner's
      phone pace (60 or 30). Nothing is sent anywhere. */
