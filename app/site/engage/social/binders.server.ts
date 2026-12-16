@@ -34,6 +34,7 @@ import { activeTier } from "../../play/subscriptions.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { staffEmails } from "../../shipping/staff.server";
 import { canTrade } from "./trade-eligibility.server";
+import { copyPicture } from "../../core/box-cutout.server";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -47,7 +48,7 @@ const NOTIFY_CAP = 60; // bell notices per add
 const TRADE_EMAIL_GAP_MS = 12 * 3_600_000;
 
 type CopyRow = { id: string; name: string; setName: string; number: string | null; condition: string; finish: string; language: string; image: string | null; pulledTier: string | null; tcgplayerId: number | null; ownerId: string | null; status: string; demo: boolean; openingId: string | null };
-const COPY_SELECT = { id: true, name: true, setName: true, number: true, condition: true, finish: true, language: true, image: true, pulledTier: true, tcgplayerId: true, ownerId: true, status: true, demo: true, openingId: true } as const;
+const COPY_SELECT = { id: true, name: true, setName: true, number: true, condition: true, finish: true, language: true, image: true, photos: true, kind: true, sealedType: true, pulledTier: true, tcgplayerId: true, ownerId: true, status: true, demo: true, openingId: true } as const;
 
 /** A card as binders and matches show it. Never a value. id only when the viewer may use it (owner or friend). */
 export type BinderCard = { id?: string; name: string; set: string; number: string; condition: string; language: string; image: string | null; tier: string | null; wanted?: boolean };
@@ -58,7 +59,7 @@ const tile = (c: CopyRow, withId: boolean, wanted?: boolean): BinderCard => ({
   number: c.number ?? "",
   condition: c.condition,
   language: c.language,
-  image: c.image,
+  image: copyPicture(c),
   tier: null as string | null, // Trevor Dec 13 2026: no tiers in trade (only Live Pulls, Biggest Hits, pools)
   ...(wanted ? { wanted: true } : {}),
 });
@@ -138,7 +139,7 @@ export async function binderSummary(db: Db, me: string, askIds: unknown = []) {
     ids.length ? db.siteBinderCard.findMany({ where: { copyId: { in: ids }, binder: { customerId: me } }, select: { copyId: true, binderId: true } }) : Promise.resolve([]),
   ]);
   const coverIds = binders.map((b) => b.cards[0]?.copyId).filter((x): x is string => !!x);
-  const covers = new Map((coverIds.length ? await db.siteCopy.findMany({ where: { id: { in: coverIds } }, select: { id: true, image: true } }) : []).map((c) => [c.id, c.image]));
+  const covers = new Map((coverIds.length ? await db.siteCopy.findMany({ where: { id: { in: coverIds } }, select: { id: true, image: true, photos: true, kind: true, sealedType: true, name: true } }) : []).map((c) => [c.id, copyPicture(c)]));
   return {
     binders: binders.map((b) => ({ id: b.id, title: b.title, theme: b.theme, forTrade: b.forTrade, public: b.public, count: b._count.cards, cover: (b.cards[0] && covers.get(b.cards[0].copyId)) || null })),
     inBinder: Object.fromEntries(rows.map((r) => [r.copyId, r.binderId])),

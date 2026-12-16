@@ -17,6 +17,7 @@ import { dexView } from "./dex.server";
 import { hatIcon, hatHolders, scarfField } from "./santa-hat.server";
 import { paidCollector, profileBinders } from "./social/binders.server";
 import { bindersOn } from "./social/flags";
+import { copyPicture } from "../core/box-cutout.server";
 
 const TIER_ORDER = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"];
 
@@ -90,7 +91,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   const pulls = openings.length
     ? await db.siteCopy.findMany({
         where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Mythic", "Legendary", "Epic", "Rare"] } },
-        select: { name: true, setName: true, number: true, image: true, pulledTier: true, condition: true, createdAt: true, openingId: true },
+        select: { name: true, setName: true, number: true, image: true, photos: true, kind: true, sealedType: true, pulledTier: true, condition: true, createdAt: true, openingId: true },
         take: 300,
       })
     : [];
@@ -99,7 +100,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
   const showVault = own || c.vaultPublic;
   const sealed = new Set((await db.siteOpening.findMany({ where: { customerId: c.id, sealed: true }, select: { id: true } })).map((o) => o.id));
   const held = showVault
-    ? (await db.siteCopy.findMany({ where: { ownerId: c.id, status: "VAULTED", demo: false }, select: { name: true, setName: true, number: true, image: true, pulledTier: true, condition: true, openingId: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 600 }))
+    ? (await db.siteCopy.findMany({ where: { ownerId: c.id, status: "VAULTED", demo: false }, select: { name: true, setName: true, number: true, image: true, photos: true, kind: true, sealedType: true, pulledTier: true, condition: true, openingId: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 600 }))
         .filter((x) => !(x.openingId && sealed.has(x.openingId)))
     : [];
   held.sort((a, b) => TIER_ORDER.indexOf(a.pulledTier ?? "Common") - TIER_ORDER.indexOf(b.pulledTier ?? "Common"));
@@ -140,8 +141,8 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
       progress: dex.collections.map((x: { title: string; have: number; total: number }) => ({ title: x.title, have: x.have, total: x.total })),
       recent: [...dex.entries].sort((x: { at: string }, y: { at: string }) => y.at.localeCompare(x.at)).filter((e: { image: string | null }) => e.image).slice(0, 12).map((e: { dex: number; name: string; image: string | null }) => ({ dex: e.dex, name: e.name, image: e.image })),
     },
-    best: pulls.slice(0, 8).map((p) => ({ name: p.name, set: p.setName, number: p.number, image: p.image, tier: p.pulledTier, condition: p.condition })),
-    vault: showVault ? { count: held.length, cards: held.slice(0, 36).map((p) => ({ name: p.name, set: p.setName, number: p.number, image: p.image, tier: p.pulledTier, condition: p.condition })) } : null,
+    best: pulls.slice(0, 8).map((p) => ({ name: p.name, set: p.setName, number: p.number, image: copyPicture(p), tier: p.pulledTier, condition: p.condition })),
+    vault: showVault ? { count: held.length, cards: held.slice(0, 36).map((p) => ({ name: p.name, set: p.setName, number: p.number, image: copyPicture(p), tier: p.pulledTier, condition: p.condition })) } : null,
   };
 }
 

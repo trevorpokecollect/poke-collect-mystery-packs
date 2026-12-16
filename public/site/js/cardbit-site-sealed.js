@@ -102,7 +102,8 @@
   // (home: ~23 extra downloads, ~4 MB, plus long tasks). Now a 200px copy decides first (frame() only uses proportions, so
   // the answer is the same); only real pack shots load the 1000px picture. "Not a pack" answers are remembered.
   const small = src => src.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/200x200/').replace(/_in_\d+x\d+\.jpg$/, '_in_200x200.jpg');
-  const NOPE_KEY = 'cbSealedNo';
+  // v2 (Dec 16 2026): booster box shots were remembered as "not a pack" and never looked at again; v2 checks them once more.
+  const NOPE_KEY = 'cbSealedNo2';
   const nope = (() => { try { return new Set(JSON.parse(localStorage.getItem(NOPE_KEY) || '[]')); } catch { return new Set(); } })();
   const idOf = src => (String(src).match(/(\d{3,10})(?:_in_\d+x\d+)?\.jpg/) || [])[1] || '';
   function remember(src) {
@@ -121,6 +122,43 @@
     yes.add(id);
     try { localStorage.setItem(YES_KEY, JSON.stringify([...yes].slice(-300))); } catch { /* storage full or off */ }
   }
+  // Booster boxes everywhere (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site").
+  // Pages that build a box's picture from the server's card view get it already cut out (/api/card-image?cut=box). Any
+  // other page (profile, chat, trades, binders, emails' web view...) may still show the raw TCGplayer shot: a box on a
+  // white square. When a square TCGplayer product picture isn't a pack but has a white background around it, it's swapped
+  // for the server's cut-out (white made clear, trimmed to the box). Card scans are card-shaped, never square, so they're
+  // never touched. Box ids are remembered so the next page shows the cut-out without checking again.
+  const BOX_KEY = 'cbSealedBox';
+  const boxIds = (() => { try { return new Set(JSON.parse(localStorage.getItem(BOX_KEY) || '[]')); } catch { return new Set(); } })();
+  function rememberBox(src) {
+    const id = idOf(src); if (!id || boxIds.has(id)) return;
+    boxIds.add(id);
+    try { localStorage.setItem(BOX_KEY, JSON.stringify([...boxIds].slice(-300))); } catch { /* storage full or off */ }
+  }
+  const cutUrl = src => '/api/card-image?cut=box&u=' + encodeURIComponent(big(src));
+  // square picture with a real white background touching its edges (flood fill from the border, like the server's cut)
+  function boxShot(im) {
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    if (!w || !h || w / h < .88 || w / h > 1.15) return false;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data, n = w * h, bg = new Uint8Array(n), st = [];
+    const white = i => { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], mn = Math.min(r, gg, b); return mn >= 232 && Math.max(r, gg, b) - mn < 24; };
+    for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+    let count = 0;
+    while (st.length) {
+      const i = st.pop();
+      if (bg[i] || !white(i)) continue;
+      bg[i] = 1; count++;
+      const x = i % w;
+      if (x > 0) st.push(i - 1);
+      if (x < w - 1) st.push(i + 1);
+      if (i >= w) st.push(i - w);
+      if (i < n - w) st.push(i + w);
+    }
+    return count / n >= .06 && count / n <= .9;
+  }
   const CACHE = 'cb-sealed-v1';
   const cacheKey = (mode, src) => location.origin + '/__cb-sealed/' + (mode || 'card') + '?u=' + encodeURIComponent(src);
   async function fromCache(mode, src) {
@@ -134,12 +172,17 @@
     const key = (mode || 'card') + '|' + src;
     if (!cache.has(key)) cache.set(key, (async () => {
       try {
+        if (TCG.test(src) && boxIds.has(idOf(src))) return cutUrl(src);
         if (TCG.test(src) && nope.has(idOf(src))) return '';
         const hit = await fromCache(mode, src);
         if (hit) return hit;
         if (TCG.test(src)) {
           const probe = await load('/api/card-image?u=' + encodeURIComponent(small(src)));
-          if (!probe || !frame(probe, mode)) { if (probe) remember(src); return ''; }
+          if (!probe) return '';
+          if (!frame(probe, mode)) {
+            if (boxShot(probe)) { rememberBox(src); return cutUrl(src); }
+            remember(src); return '';
+          }
         }
         const im = await load(readable(src));
         const c = im && frame(im, mode);
@@ -152,7 +195,8 @@
 
   async function fix(img) {
     if (done.has(img) || img.dataset.cbSealed) return;
-    if (!isTall(img.naturalWidth, img.naturalHeight)) return; // any tall TCGplayer product picture (Top Chases, pools, Vault, opening, chat)
+    // any tall or square TCGplayer product picture (Top Chases, pools, Vault, opening, chat); square ones may be booster boxes
+    if (!(img.naturalWidth > 0 && img.naturalHeight > 0 && img.naturalWidth / img.naturalHeight <= 1.15)) return;
     const src = img.currentSrc || img.src;
     if (isCut(src)) return;
     if (!TCG.test(src) && !/\/api\/card-image\?/.test(src)) return; // only product pictures, never site art
@@ -160,7 +204,7 @@
     // Hide the raw picture while it's worked out, unless it's card-shaped (a scan shows at once) or known not to be a pack.
     // A known pack, or a square/very tall product shot, would otherwise show raw and jump when the framed one lands.
     const r = img.naturalWidth / img.naturalHeight, id = idOf(src);
-    const wait = yes.has(id) || (!nope.has(id) && (r < .66 || r > .8));
+    const wait = yes.has(id) || boxIds.has(id) || (!nope.has(id) && (r < .66 || r > .8));
     if (wait) { img.classList.add('cb-sealed-wait'); setTimeout(() => { if (!img.dataset.cbSealed) img.classList.remove('cb-sealed-wait'); }, 4000); } // never hidden for long
     const url = await framedUrl(src, img.closest('.cb-sealed-view') ? 'trim' : 'card').catch(() => '');
     if (!img.isConnected || !url) { img.classList.remove('cb-sealed-wait'); return; }
@@ -172,7 +216,7 @@
   }
 
   const style = document.createElement('style');
-  style.textContent = 'img.cb-sealed-framed{object-fit:contain!important;background:none!important}img.cb-sealed-wait{opacity:0!important}';
+  style.textContent = 'img.cb-sealed-framed{object-fit:contain!important;background:none!important}img.cb-sealed-wait{opacity:0!important}img[src*="cut=box"]{object-fit:contain!important;background:none!important}';
   (document.head || document.documentElement).append(style);
   const check = img => { if (img.complete && img.naturalWidth) fix(img); };
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) check(e.target); }, true);

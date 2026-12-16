@@ -18,6 +18,7 @@ import { weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { copyValues } from "../rewards/spin-pools.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { displayNames } from "./social/usernames.server";
+import { copyPicture } from "../core/box-cutout.server";
 
 export const POTW_VOTE = "potw_vote";
 export const POTW_WIN = "potw_win";
@@ -96,13 +97,13 @@ async function pick(db: PrismaClient, start: Date, end: Date): Promise<string[]>
 /** Nominee cards for copy ids, in that order; a pull whose opening was reversed since drops out. */
 async function build(db: PrismaClient, ids: string[]): Promise<Nominee[]> {
   if (!ids.length) return [];
-  const copies = await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, openingId: true, pulledTier: true, name: true, setName: true, image: true } });
+  const copies = await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, openingId: true, pulledTier: true, name: true, setName: true, image: true, photos: true, kind: true, sealedType: true } });
   const openings = await db.siteOpening.findMany({ where: { id: { in: copies.map((c) => c.openingId!).filter(Boolean) }, reversedAt: null }, select: { id: true, customerId: true, packId: true } });
   const oById = new Map(openings.map((o) => [o.id, o]));
   const cById = new Map(copies.map((c) => [c.id, c]));
   const rows = ids.map((id) => cById.get(id)).filter((c): c is NonNullable<typeof c> => !!c && !!c.openingId && oById.has(c.openingId)).map((c) => ({ c, o: oById.get(c.openingId!)! }));
   const names = await displayNames(db, rows.map((r) => r.o.customerId));
-  return rows.map(({ c, o }) => ({ copyId: c.id, ownerId: o.customerId, owner: names.get(o.customerId) ?? "Collector", name: c.name, setName: c.setName, tier: c.pulledTier ?? "Rare", image: c.image, packId: o.packId }));
+  return rows.map(({ c, o }) => ({ copyId: c.id, ownerId: o.customerId, owner: names.get(o.customerId) ?? "Collector", name: c.name, setName: c.setName, tier: c.pulledTier ?? "Rare", image: copyPicture(c), packId: o.packId }));
 }
 
 const weekOfDetail = (d: unknown) => (d && typeof d === "object" ? (d as { week?: unknown; copyId?: unknown }) : {});

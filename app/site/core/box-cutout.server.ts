@@ -108,3 +108,8 @@ export const boxPicture = (image: string | null, kind: string | null | undefined
   image && isBoosterBox(kind, sealedType, name) && TCG.test(image)
     ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
     : image;
+
+/** A copy's picture for a list (profile Best Pulls, Vault): a sealed product's own photo first, and a booster box cut out
+ *  of its white square (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site"). */
+export const copyPicture = (c: { image?: string | null; photos?: unknown; kind?: string | null; sealedType?: string | null; name?: string | null }) =>
+  boxPicture((c.kind === "sealed" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? c.image ?? null, c.kind, c.sealedType, c.name);

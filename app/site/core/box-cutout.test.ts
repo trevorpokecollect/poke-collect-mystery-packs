@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxPicture, keyEdgeWhite } from "./box-cutout.server";
+import { boxPicture, copyPicture, keyEdgeWhite } from "./box-cutout.server";
 
 describe("booster box cutout", () => {
   it("clears edge white, keeps white inside the box, trims to the box", () => {
@@ -22,5 +22,13 @@ describe("booster box cutout", () => {
     expect(boxPicture(u, "sealed", "Booster Pack")).toBe(u);
     expect(boxPicture(u, "card", null)).toBe(u);
     expect(boxPicture("https://example.com/x.jpg", "sealed", "Booster Box")).toBe("https://example.com/x.jpg");
+  });
+  it("copyPicture: a pulled box in lists (profile, trades, binders) is cut out; cards unchanged", () => {
+    const u = "https://tcgplayer-cdn.tcgplayer.com/product/624679_in_1000x1000.jpg";
+    const cut = "/api/card-image?cut=box&u=" + encodeURIComponent(u);
+    expect(copyPicture({ image: null, photos: [u], kind: "sealed", sealedType: null, name: "Destined Rivals Booster Box" })).toBe(cut);
+    expect(copyPicture({ image: u, photos: [], kind: "sealed", sealedType: "Booster Box", name: "x" })).toBe(cut);
+    expect(copyPicture({ image: u, photos: [], kind: "card", sealedType: null, name: "Lillie" })).toBe(u);
+    expect(copyPicture({ image: u, photos: ["https://example.com/slab.jpg"], kind: "slab", sealedType: null, name: "Booster Box" })).toBe(u);
   });
 });
