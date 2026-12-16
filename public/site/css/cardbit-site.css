@@ -372,6 +372,18 @@
 @media (max-width:640px){ #cardbit-store .sv-export-open{width:100%} }
 #cardbit-store .sv-export-body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 #cardbit-store .sv-export-count{margin:0;font-weight:700}
+/* Which Cards? (Dec 15 2026): My Vault or one shipment. Phone: one tappable row each; wider screens: two columns. */
+#cardbit-store .sv-export-srcs{margin:0;padding:0;border:0;width:100%;min-width:0}
+#cardbit-store .sv-export-srclist{display:grid;gap:8px}
+#cardbit-store .sv-export-srcs legend{padding:0;margin:0 0 6px;font-family:var(--cb-display,inherit);font-weight:800}
+#cardbit-store .sv-export-src{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 12px;border:1px solid var(--cb-border);border-radius:10px;background:rgba(255,255,255,.02);cursor:pointer}
+#cardbit-store .sv-export-src.is-on{border-color:var(--cb-accent);background:rgba(0,230,225,.08)}
+#cardbit-store .sv-export-src input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--cb-accent)}
+#cardbit-store .sv-export-src:focus-within{outline:2px solid var(--cb-accent);outline-offset:2px}
+#cardbit-store .sv-export-src>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+#cardbit-store .sv-export-src strong{font-weight:800}
+#cardbit-store .sv-export-src small{color:var(--cb-muted);font-size:.86rem}
+@media (min-width:720px){ #cardbit-store .sv-export-srclist{grid-template-columns:repeat(2,minmax(0,1fr))} }
 #cardbit-store .sv-export-steps{margin:0;padding-left:20px;display:grid;gap:4px;color:var(--cb-text)}
 #cardbit-store .sv-export-steps a{color:var(--cb-accent);overflow-wrap:anywhere}
 #cardbit-store .sv-export-get{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
@@ -1682,3 +1694,5 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-shelf > .cb-box-tile{display:none}
   #cardbit-store .cb-shelf > .cb-feature-box{grid-column:1/-1;margin:0}
 }
+a.cbi-art{display:block;color:inherit;text-decoration:none}
+@media (max-width:760px){#cardbit-store .cbi-hunt .cbi-side{margin-top:10px}}

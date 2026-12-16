@@ -103,7 +103,7 @@ export function boxCutoutCached(key: string, data: ArrayBuffer): Promise<Uint8Ar
 const TCG = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//;
 /** A booster box's TCGplayer picture, served cut out (other pictures unchanged). */
 export const isBoosterBox = (kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
-  kind === "sealed" && /booster box/i.test(sealedType || name || "");
+  kind === "sealed" && /booster[\s_-]*box/i.test(`${sealedType ?? ""} ${name ?? ""}`);
 export const boxPicture = (image: string | null, kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
   image && isBoosterBox(kind, sealedType, name) && TCG.test(image)
     ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))

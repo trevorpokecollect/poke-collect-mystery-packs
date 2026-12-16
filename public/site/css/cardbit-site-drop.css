@@ -293,3 +293,10 @@
 @media (max-width: 760px) { .cbsp-hunt { font-size: 11px; padding: 5px 8px; margin-bottom: 6px; gap: 3px 6px; } .cbsp-hunt-sub { font-size: 11px; }
   .cbsp-hunt-long { display: none; } .cbsp-hunt-short { display: inline; } .cbsp-hunt-dot { display: none; } .cbsp-hunt > b { letter-spacing: .03em; } }
 @media (prefers-reduced-motion: reduce) { .cbsp-hunt { animation: none; } }
+/* Box Hunt (Trevor, Dec 15 2026 6:03 PM CT): no box count on the line, and the clock gets room from the label. */
+.cbsp-hunt-n { display: none !important; }
+.cbsp-hunt { gap: 4px 14px; }
+.cbsp-hunt-clock { padding-left: 10px; }
+/* Box Hunt line on the Mystery Box (Trevor, Dec 15 2026 6:31 PM CT): sits higher, clear of the "New · Mystery Box" line. */
+#cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -10px 0 22px; }
+@media (max-width: 760px) { #cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -12px 0 20px; } }

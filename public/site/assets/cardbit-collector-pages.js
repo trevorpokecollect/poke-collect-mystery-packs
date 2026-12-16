@@ -190,7 +190,8 @@
       if (matches.length) return '<p class="ct-count" role="status">' + plural(matches.length,'copy') + '</p>' + tiles(matches);
       if (terms.length) return empty('No Matching Cards','Try a Different Card Name, Set or Number.') + btn('clear-vault','Clear Search','cb-secondary');
       if (scope === 'opening') return empty('No Cards From This Opening in Your Vault','These Cards Were Sold Back for Cardbits.','View Result','openings/' + enc(openingId),'pack');
-      return /* SITE */ siteDex + empty(scope === 'shipping' ? 'No Cards in a Shipment Yet' : 'No Cards Here Yet',
+      /* SITE */ const siteExport = scope !== 'shipping' && root.CardbitSiteVault?.exportRow && inventory().some(c => c.status === 'shipping') ? root.CardbitSiteVault.exportRow() : ''; // Collectr export for cards on a shipment (Dec 15 2026)
+      return /* SITE */ siteDex + siteExport + empty(scope === 'shipping' ? 'No Cards in a Shipment Yet' : 'No Cards Here Yet',
         scope === 'shipping' ? 'Choose Held Cards When You Are Ready to Ship.' : 'Your Opened Cards and Purchased Singles Appear Here.',
         scope === 'shipping' ? 'See Held Cards' : 'Explore Packs',scope === 'shipping' ? 'vault/held' : 'packs');
     }

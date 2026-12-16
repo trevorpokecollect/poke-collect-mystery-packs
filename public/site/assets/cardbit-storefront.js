@@ -367,7 +367,7 @@
     return displayTitle(root.dataset.shelfTitle) || 'Shop Packs';
   }
 
-  function chaseCards(pack, limit = 3) {
+  function ownChases(pack, limit = 3) {
     if (!(pack.remaining > 0)) return [];
     const printings = new Map();
     for (const card of pack.cards || []) {
@@ -398,6 +398,44 @@
     if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
     const rest = all.slice(1);
     return [all[0], ...rest.filter(x => x.card.kind === 'slab'), ...rest.filter(x => x.card.kind !== 'slab')].filter(Boolean).slice(0,limit);
+  }
+  /* SITE (Trevor, Dec 15 2026: "the top 3 chases of a pack cannot share the same card as another pack"): a card (same
+     printing, any condition) headlines only one pack's top chases. When two packs would show it, the pack where it's the
+     bigger hit for the price (card Cardbits / pack price) keeps it; the other pack shows its next chase. Every card stays
+     in its pools and odds; only which cards are shown as top chases changes. */
+  const CHASE_SLOTS = 3;
+  let chaseClaims = null;
+  function sharedChases() {
+    const packs = state?.packs || [];
+    const sig = packs.map(p => p.id + ':' + p.remaining + ':' + (p.cards || []).length + ':' + p.priceBits).join('|');
+    if (chaseClaims && chaseClaims.packs === packs && chaseClaims.sig === sig) return chaseClaims.byPack;
+    const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
+    const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);
+    // Settle which pack shows each shared card: each pack shows its first CHASE_SLOTS cards that no other pack owns;
+    // a card two packs would both show goes to the higher card-to-pack-price ratio; repeat until nothing changes.
+    let owner = new Map(), shown = new Map();
+    for (let pass = 0; pass < 12; pass++) {
+      shown = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+      const best = new Map();
+      for (const p of packs) for (const x of shown.get(p.id)) {
+        const b = best.get(x.key);
+        if (!b || ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)) best.set(x.key, {id: p.id, r: ratio(p, x)});
+      }
+      const nextOwner = new Map([...owner].filter(([k, id]) => best.get(k)?.id === id || !best.has(k) && [...shown.get(id) || []].some(x => x.key === k)));
+      for (const [k, b] of best) nextOwner.set(k, b.id);
+      const same = nextOwner.size === owner.size && [...nextOwner].every(([k, id]) => owner.get(k) === id);
+      owner = nextOwner;
+      if (same) break;
+    }
+    const picked = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+    const byPack = new Map(packs.map(p => [p.id, {picked: picked.get(p.id), rest: lists.get(p.id).filter(x => !owner.has(x.key))}]));
+    chaseClaims = {packs, sig, byPack};
+    return byPack;
+  }
+  function chaseCards(pack, limit = 3) {
+    const own = sharedChases().get(pack.id);
+    if (!own) return ownChases(pack, limit);
+    return [...own.picked, ...own.rest].slice(0, limit);
   }
 
   function shortName(card) {
@@ -1052,9 +1090,9 @@
     const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
     const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
-    const word=n===1?'1 Sealed Booster Box':n+' Sealed Booster Boxes';
-    const odds=h.chance>0?' About 1 in '+Math.max(1,Math.round(1/h.chance)).toLocaleString('en-US')+' Boxes Has One.':'';
-    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+    const word=n===1?'A Sealed Booster Box':'Sealed Booster Boxes'; /* Trevor 6:03 PM CT Dec 15: no box count */
+    const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
+    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
       '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+

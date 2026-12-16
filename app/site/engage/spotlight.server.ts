@@ -15,7 +15,7 @@
 //   (public/site/js/cardbit-site-drop.js). SITE_SPOTLIGHT=off turns it off; SITE_SPOTLIGHT=<json> replaces the event.
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
-import { ESCAPE_LOCK, ensureBaseline, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
+import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
 import { displayName } from "./social/usernames.server";
 import { boxPicture } from "../core/box-cutout.server";
 
@@ -39,6 +39,13 @@ export type SpotlightEvent = {
    *  scales the value held: a one-copy item is drawn a little more often than a copy of a many-copy product (the box's
    *  five different products rule), measured Dec 15 2026 on the draft box pool (0.00220 vs 0.00196 per item). */
   autoHold?: { minBits: number; maxBits: number; maxShare?: number; factor?: number };
+  /** Box Hunt (Trevor, Dec 15 2026 7:47 PM CT: "Turn auto restock on but keep the boxes in and EV in the normal range"):
+   *  the pack keeps its Target EV, so the hourly restock, Auto-Fill and Reshuffle keep running. They never touch the
+   *  locked box and leave it out of the EV they aim at, so the pack's own items stay in their usual band. */
+  keepTargetEv?: boolean;
+  /** Box Hunt rounds (Trevor, Dec 15 2026: "You can restock sold back booster boxes"): this round starts only once the
+   *  round named here was FOUND and its box is back in Drafts, unowned (sold back), before the hunt ends. */
+  after?: string;
 };
 
 /** Umbreon VMAX night: Sun Dec 13 2026 6 PM CT to Mon Dec 14 6 AM CT in the Grail Pack. */
@@ -127,11 +134,17 @@ export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
     const v = JSON.parse(raw) as { id?: string; packId?: string; copyIds?: string[]; startsAt?: string; endsAt?: string; label?: string; minHoldBits?: number; maxHoldBits?: number };
     if (!Array.isArray(v.copyIds) || !v.startsAt || !v.endsAt) return [];
     const id = v.id || "box-hunt-" + v.startsAt.slice(0, 10);
-    return v.copyIds.filter((c) => typeof c === "string" && c).map((copyId, i) => ({
-      id: `${id}-${i + 1}`, packId: v.packId || "booster-box", copyId, fromDraft: true, swapOut: [], hold: [],
-      autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 },
-      startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
-    }));
+    const keep = (v as { keepTargetEv?: boolean }).keepTargetEv !== false;
+    const rounds = Math.max(1, Math.min(10, Number((v as { rounds?: number }).rounds) || 6));
+    return v.copyIds.filter((c) => typeof c === "string" && c).flatMap((copyId, i) =>
+      Array.from({ length: rounds }, (_, k): SpotlightEvent => ({
+        id: k ? `${id}-${i + 1}-r${k + 1}` : `${id}-${i + 1}`, packId: v.packId || "booster-box", copyId, fromDraft: true, swapOut: [], hold: [],
+        // With restocks running (keepTargetEv) the pack's own EV fix makes room for the box; no extra holds.
+        ...(keep ? {} : { autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 } }),
+        startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
+        ...(keep ? { keepTargetEv: true } : {}),
+        ...(k ? { after: k === 1 ? `${id}-${i + 1}` : `${id}-${i + 1}-r${k}` } : {}),
+      })));
   } catch { return []; }
 }
 
@@ -253,9 +266,9 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
       await tx.siteCopyEvent.create({ data: { copyId: h.id, fromStatus: "POOLED", toStatus: "DRAFT", actor: ACTOR, reason: `restock v${version}: held out of ${pack.id} for ${e.label} (back at ${e.endsAt})` } });
     }
     await recordVersion(tx, pack, version, [c], held, null, { actor: ACTOR, note: e.label, auto: true });
-    await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: null } });
+    if (!e.keepTargetEv) await tx.sitePack.update({ where: { id: pack.id }, data: { targetEvPct: null } });
     // A second spotlight in the same pack finds the Target EV already paused: it keeps the first one's saved value.
-    const prevTarget = pack.targetEvPct ?? (await otherLive(tx as unknown as Db, pack.id, e.id)).find((o) => o.prevTargetEvPct != null)?.prevTargetEvPct ?? null;
+    const prevTarget = e.keepTargetEv ? null : pack.targetEvPct ?? (await otherLive(tx as unknown as Db, pack.id, e.id)).find((o) => o.prevTargetEvPct != null)?.prevTargetEvPct ?? null;
     const s: SpotlightState = {
       id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...(e.fromDraft ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: prevTarget,
       startsAt: now.toISOString(), endsAt: e.endsAt,
@@ -345,14 +358,44 @@ async function holdMore(db: Db, e: SpotlightEvent, s: SpotlightState) {
   }, { timeout: 20_000 });
 }
 
+/** True when the pack's whole pool (boxes included) plus this item stays at or under the top of its EV band. */
+async function absorbs(db: Db, e: SpotlightEvent) {
+  const pack = await db.sitePack.findUnique({ where: { id: e.packId } });
+  const band = pack ? evBand(pack) : null;
+  if (!pack || !band) return false;
+  const pool = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", ...evCountedPool() }, select: { printingKey: true, condition: true, retailBits: true } });
+  const item = await db.siteCopy.findUnique({ where: { id: e.copyId }, select: { printingKey: true, condition: true, retailBits: true } });
+  if (!item) return false;
+  const [vals, [v]] = await Promise.all([retailOf(db, pool), retailOf(db, [item])]);
+  const ev = evPct(vals.reduce<number>((a, x) => a + (x ?? 0), 0) + (v ?? 0), pool.length + 1, pack);
+  return ev != null && ev <= band.hi;
+}
+
 async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
   let s = await readState(db, e.id);
   const start = Date.parse(e.startsAt), end = Date.parse(e.endsAt);
+  if (!s && e.after) {
+    // A later round waits (no state written) until the round before was pulled and its box was sold back to Drafts.
+    const prev = await readState(db, e.after);
+    if (!prev || prev.status !== "FOUND") return null;
+    const free = await db.siteCopy.count({ where: { id: e.copyId, status: "DRAFT", ownerId: null, packId: null, orderId: null, restockId: null } });
+    if (!free) return null;
+    // Coordinator/Trevor Dec 15 2026: a sold-back box rejoins only when the pack can absorb it inside its EV band.
+    if (!(await absorbs(db, e))) return null;
+  }
   if (!s && now.getTime() >= start && now.getTime() < end - 60_000) s = await startSpotlight(db, e, now);
   if (!s || s.status !== "LIVE") return s;
   const c = await db.siteCopy.findUnique({ where: { id: s.copyId }, select: { status: true, packId: true, restockId: true } });
   const stillIn = c && c.status === "POOLED" && c.packId === s.packId && c.restockId === lockOf(e);
   if (!stillIn) return finish(db, e, s, now, "gone");
+  // Started before keepTargetEv (Dec 15 2026 hunt): give the pack its saved Target EV back now so restocks run.
+  if (e.keepTargetEv && s.prevTargetEvPct != null) {
+    const saved = s.prevTargetEvPct;
+    await db.sitePack.updateMany({ where: { id: s.packId, targetEvPct: null }, data: { targetEvPct: saved } });
+    s = { ...s, prevTargetEvPct: null };
+    await db.appValue.update({ where: { key: KEY + s.id }, data: { value: JSON.stringify(s) } });
+    console.log(`[spotlight] ${e.id} Target EV ${saved} restored (restocks run during ${e.label})`);
+  }
   if (now.getTime() >= end) return finish(db, e, s, now, "time");
   return holdMore(db, e, s);
 }
