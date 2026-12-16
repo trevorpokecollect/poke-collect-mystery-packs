@@ -1121,7 +1121,7 @@
     const art='<img class="cbr-pack" alt="" src="'+esc(wrapperThumb(p))+'" decoding="async"><img class="cbr-bot" alt="" src="'+esc(safeImage(g.bitbot?.art)||'')+'" decoding="async">';
     return '<section class="cbi-bar cbi-rush" aria-label="Gold Rush">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event · Tonight Only</p><h2>Gold Rush</h2>'+
-      '<p class="cbi-text">Open <b>'+esc(g.goal)+' Paid Gold Packs</b> Before Midnight CT to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot You Can\'t Get Any Other Way.</p>'+
+      '<p class="cbi-text">Open <b>'+esc(g.goal)+' Paid Gold Packs</b> Before Midnight CT to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot Exclusive to This Event.</p>'+
       (chips?'<div class="cbr-chips">'+chips+'</div>':'')+prog+'</div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),(done?'Open Gold':'Start Mining')+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';

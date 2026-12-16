@@ -199,7 +199,7 @@ export const MISSIONS: Mission[] = [
   M("Packs", HOLIDAY_TREE.id, "Full Tree", `Open ${HOLIDAY_TREE.goal} paid packs, any pack, to hang all ${HOLIDAY_TREE.goal} ornaments on your Holiday Tree. Unlocks Baublebit, a BitBot you can't get any other way.`,
     "holidayPacks", HOLIDAY_TREE.goal, 100, 0, "Full Tree", { limited: { startUtc: HOLIDAY_TREE.startUtc, endUtc: HOLIDAY_TREE.endUtc, perk: "Baublebit joined your BitBots. Pick it in Customize." } }),
 
-  M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Prospix, a BitBot you can't get any other way.`,
+  M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Prospix, a BitBot exclusive to this event.`,
     "goldRush", GOLD_RUSH.goal, 150, 250, "Gold Rush", { art: "/site/assets/cardbit-icon-prospix.svg", limited: { startUtc: GOLD_RUSH.startUtc, endUtc: GOLD_RUSH.endUtc, perk: "Prospix joined your BitBots. Pick it in Customize." } }),
 
   // ---- Achievements (Pokédex) ----
