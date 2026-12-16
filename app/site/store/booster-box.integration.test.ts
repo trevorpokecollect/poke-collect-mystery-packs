@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
-import { capPlanCopies, ceilingFor, evBand, loopMarginMin, targetEvMax, pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, ruleBreak, stageRestock } from "../core/restock.server";
+import { capPlanCopies, ceilingFor, evBand, loopMarginMin, targetEvMax, pickMythicRefill, MAX_COPIES_PER_POOL, allowedKinds, boosterOnly, copyCap, copiesFullReason, interleaveSameValue, isBoosterPackType, kindOk, planRebalance, rebalanceCard, removedTo, routeCard, ruleBreak, stageRestock, type PoolState } from "../core/restock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "./store.server";
 import { listSealedProducts } from "../core/stock-desk.server";
@@ -78,6 +78,13 @@ describe("booster-only pools", () => {
     expect(r.adds.map((c) => c.key)).not.toContain("tr1st");
     expect(r.adds.map((c) => c.key)).not.toContain("gym");
     expect(r.adds.length).toBeGreaterThan(0);
+  });
+  it("Auto-Pick routing never adds a Mythic-value pack either (Dec 16 2026: Legendary Treasures went in beside the box's Mythic)", () => {
+    const box = { id: "booster-box", kind: "pack", itemKinds: ["booster"], languages: null, eras: null, conditions: null, minValueBits: null, maxValueBits: null, typeCaps: null, targetEvPct: 102, evBandPct: 1, cardsPerPack: 5, priceBits: 3750, minTopPer100: null, tierRules: null, tierMix: [1, 2, 3, 4, 5, 6], topTierMin: 20000, limitedUntil: null, limitedEnds: false };
+    const st = { pack: box, cards: 3000, retail: Math.round((3000 * 3750 * 1.0) / 5), top: 1, topTier: "Mythic" } as unknown as PoolState;
+    const card = { printingKey: "lt", language: "English", era: "Vintage", setName: "Legendary Treasures", condition: "Sealed", kind: "sealed", sealedType: "Booster Pack" };
+    expect(routeCard(55_495, card, [st])).toBeNull();
+    expect(routeCard(55_495, card, [st], { build: true })).toBeNull();
   });
   it("holds at most 2 of any sealed product over $50 in a sealed-only box (Trevor, Dec 10 2026)", () => {
     expect(copyCap(pack, 5000)).toBe(Infinity);
