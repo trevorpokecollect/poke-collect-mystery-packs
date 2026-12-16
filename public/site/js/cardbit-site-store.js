@@ -140,6 +140,41 @@
   }
   const stateEndpoint = endpoint => endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=1' : endpoint;
 
+  /* Unchanged pools aren't downloaded again (Dec 16 2026 phone speed): every state, action and sign-out reply carried every
+     pack's whole pool (~2 MB). Each packed pool has a content tag (t); this page remembers the pools it has and sends their
+     tags in X-Cb-Have, and the server answers {v, t, same: 1} for a pool that hasn't changed. The remembered pool is put
+     back here, before anything (snapshot, storefront) reads the reply, so the rest of the site sees exactly what it did
+     before. Pools are never forgotten while the page is open, so a tag that was sent can always be filled in; if one
+     somehow can't, the state is fetched again without X-Cb-Have (never the action itself). */
+  const heldPools = new Map();
+  function rememberPools(state) {
+    if (!state || !Array.isArray(state.packs)) return;
+    for (const p of state.packs) {
+      const k = p && p.cardsPacked;
+      if (k && k.v === 1 && typeof k.t === 'string' && !k.same && Array.isArray(k.order)) heldPools.set(String(p.id), k);
+    }
+  }
+  function haveHeader() {
+    const parts = [];
+    for (const [id, k] of heldPools) parts.push(id + ':' + k.t);
+    const text = parts.join(',');
+    return text.length && text.length <= 8000 ? text : '';
+  }
+  // Puts remembered pools in place of {same: 1}. False when one is missing (caller fetches the full state).
+  function fillPools(state) {
+    if (!state || !Array.isArray(state.packs)) return true;
+    let ok = true;
+    const packs = state.packs.map(p => {
+      const k = p && p.cardsPacked;
+      if (!k || !k.same) return p;
+      const held = heldPools.get(String(p.id));
+      if (!held || held.t !== k.t) { ok = false; return p; }
+      return { ...p, cardsPacked: held };
+    });
+    if (ok) state.packs = packs;
+    return ok;
+  }
+
   function shape(state) {
     if (!state || typeof state !== 'object') throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.');
     if (Array.isArray(state.packs) && state.packs.some(p => p && p.cardsPacked)) state = { ...state, packs: state.packs.map(unpackCards) };
@@ -177,6 +212,9 @@
       options.body = JSON.stringify(payload);
     }
     let response, body;
+    const pooled = stateEndpoint(endpoint) !== endpoint;
+    const have = pooled ? haveHeader() : '';
+    if (have) options.headers['X-Cb-Have'] = have;
     try { response = await fetch(apiBase + '/store/' + stateEndpoint(endpoint), options); }
     catch { throw codeError('CONNECTION', 'Cardbit could not be reached. Check your connection and try again.'); }
     try { body = await response.json(); }
@@ -187,6 +225,16 @@
       if (Array.isArray(body.fields)) error.fields = body.fields.map(String);
       if (Array.isArray(body.unavailable)) error.unavailable = body.unavailable.map(String);
       throw error;
+    }
+    if (pooled) {
+      const state = endpoint === 'state' ? body : body.state;
+      if (state && !fillPools(state)) {
+        // Shouldn't happen (pools are never forgotten): read the whole state again. Never repeats a purchase or other action.
+        heldPools.clear();
+        const full = await call('state');
+        if (endpoint === 'state') return full;
+        body.state = full;
+      } else rememberPools(state);
     }
     return body;
   }
@@ -517,6 +565,7 @@
       // The saved body's own text ({"t":...,"body":<this>}), to tell whether the live state changed anything.
       const at = raw.indexOf('"body":');
       snapText = at > 0 && raw.endsWith('}') ? raw.slice(at + 7, -1) : '';
+      rememberPools(s.body); // the live read can skip pools this tab already has
       return s.body;
     } catch (e) { return null; }
   }

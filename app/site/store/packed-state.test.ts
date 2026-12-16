@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packCards, packState, unpackCards } from "./packed-state";
+import { heldPools, packCards, packFor, packState, unpackCards } from "./packed-state";
 import { readFileSync } from "node:fs";
 
 const card = (id: string, name: string, chance: number, extra: Record<string, unknown> = {}) => ({ id, name, set: "S", photos: ["a", "b"], remaining: 1, chanceInPack: chance, sameCard: name.slice(0, 3), ...extra });
@@ -35,5 +35,43 @@ describe("packed pack cards", () => {
     const packed = (packState({ packs: [pack] }) as unknown as { packs: unknown[] }).packs[0];
     expect(unpack(packed)).toEqual(pack);
     expect(JSON.stringify(packed).length).toBeLessThan(JSON.stringify(pack).length);
+  });
+
+  it("unchanged pools come back as {same: 1}; changed or unknown ones in full", () => {
+    const other = [card("d1", "Other", 1)];
+    const state = { site: true, packs: [{ id: "box", cards }, { id: "two", cards: other }] };
+    const first = packState(state) as unknown as { packs: { cardsPacked: { t: string } }[] };
+    const t = first.packs[0].cardsPacked.t;
+    expect(t).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    const req = (have: string) => new Request("https://x/api/store/state?packed=1", { headers: { "X-Cb-Have": have } });
+    const out = packFor(req(`box:${t},two:AAAAAAAAAAAAAAAA`), state) as unknown as { packs: { cardsPacked: Record<string, unknown> }[] };
+    expect(out.packs[0].cardsPacked).toEqual({ v: 1, t, same: 1 });
+    expect(out.packs[1].cardsPacked.groups).toBeDefined();
+    // a changed pool gets a new tag and is sent in full
+    const changed = packState({ packs: [{ id: "box", cards: [...cards, card("c5", "Box C", 0.5)] }] }, heldPools(req(`box:${t}`))) as unknown as { packs: { cardsPacked: Record<string, unknown> }[] };
+    expect(changed.packs[0].cardsPacked.same).toBeUndefined();
+    expect(changed.packs[0].cardsPacked.t).not.toBe(t);
+    // without ?packed=1 nothing changes; junk headers are ignored
+    expect(packFor(new Request("https://x/api/store/state", { headers: { "X-Cb-Have": `box:${t}` } }), state)).toBe(state);
+    expect(heldPools(req("nonsense, :x, box:short"))).toBeNull();
+  });
+
+  it("the storefront fills {same: 1} pools back from what it holds (cardbit-site-store.js)", () => {
+    const src = readFileSync("public/site/js/cardbit-site-store.js", "utf8");
+    const body = src.slice(src.indexOf("function unpackCards(p)"), src.indexOf("  async function call("));
+    const shapeAt = body.indexOf("  function shape(state)");
+    const fns = new Function(body.slice(0, shapeAt) + "; return { unpackCards, rememberPools, fillPools, haveHeader, heldPools };")() as Record<string, (...a: unknown[]) => unknown> & { heldPools: Map<string, unknown> };
+    const pack = { id: "box", title: "Box", cards, cardIds: cards.map((c) => c.id), remaining: 3 };
+    const full = packState({ packs: [pack] }) as unknown as { packs: { cardsPacked: { t: string } }[] };
+    fns.rememberPools(JSON.parse(JSON.stringify(full)));
+    const t = full.packs[0].cardsPacked.t;
+    expect(fns.haveHeader()).toBe(`box:${t}`);
+    const reply = packFor(new Request("https://x/s?packed=1", { headers: { "X-Cb-Have": fns.haveHeader() as string } }), { packs: [pack] }) as unknown as { packs: unknown[] };
+    const parsed = JSON.parse(JSON.stringify(reply));
+    expect(JSON.stringify(parsed).length).toBeLessThan(200);
+    expect(fns.fillPools(parsed)).toBe(true);
+    expect(fns.unpackCards(parsed.packs[0])).toEqual(pack);
+    // a pool it doesn't hold can't be filled
+    expect(fns.fillPools({ packs: [{ id: "nope", cardsPacked: { v: 1, t, same: 1 } }] })).toBe(false);
   });
 });
