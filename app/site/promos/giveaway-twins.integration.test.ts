@@ -29,17 +29,23 @@ describe.skipIf(!url)("giveaway duplicate accounts", () => {
     await db.siteSession.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteVisit.deleteMany({ where: { customerId: { in: ids } } });
     await db.cardbitGiveawayPerson.deleteMany({ where: { shop } });
+    await db.cardbitGiveawayEvent.deleteMany({ where: { shop } });
     await db.cardbitGiveawayAudit.deleteMany({ where: { shop } });
     await db.siteCustomer.deleteMany({ where: { id: { in: ids } } });
   };
   beforeEach(wipe);
   afterAll(async () => { await wipe(); await db.$disconnect(); });
 
+  const enteredOn = (customerId: string, when: Date) => {
+    const d = when.toISOString().slice(0, 10);
+    return db.cardbitGiveawayEvent.create({ data: { shop, day: d, customerId, key: `daily:${d}:${customerId}`, kind: "daily", entries: 1 } });
+  };
   const account = async (email: string, name: string, at: Date, ip: string | null, visitor: string, entered = true) => {
     const c = await db.siteCustomer.create({ data: { email: email + "@twins.test", name, createdAt: at } });
     if (ip) await db.siteSession.create({ data: { id: "s-" + email, customerId: c.id, ip, userAgent: "ua", createdAt: at, expiresAt: new Date(at.getTime() + 864e5) } });
     await db.siteVisit.create({ data: { visitorId: visitor, customerId: c.id, landingPath: "/", exitPath: "/", source: "direct", device: "mobile", startedAt: at } });
     if (entered) await db.cardbitGiveawayPerson.create({ data: { shop, customerId: c.id, region: "MI", ageConfirmedAt: at, whatnotAt: at } });
+    if (entered) await enteredOn(c.id, new Date());
     return c;
   };
 
@@ -71,6 +77,16 @@ describe.skipIf(!url)("giveaway duplicate accounts", () => {
     expect(await giveawayTwin(db, d.id, { ...env, SITE_GIVEAWAY_TWIN_CHECK: "off" })).toBeNull();
     expect(await giveawayTwin(db, d.id, { ...env, SITE_GIVEAWAY_TWIN_ALLOW: d.id })).toBeNull();
     expect(await giveawayTwin(db, d.id, env)).toEqual({ otherId: o.id, via: "connection+name" });
+  });
+
+  it("does not count an older account that stopped entering more than 7 days ago (the account in use keeps entering)", async () => {
+    const old = await account("q1", "Rob Lane", day(1), "10.0.0.6", "v-shared", false);
+    await db.cardbitGiveawayPerson.create({ data: { shop, customerId: old.id, region: "MI", ageConfirmedAt: day(1), whatnotAt: day(1) } });
+    await enteredOn(old.id, new Date(Date.now() - 10 * 864e5));
+    const main = await account("q2", "Rob Lane", day(2), "10.0.0.6", "v-shared");
+    expect(await giveawayTwin(db, main.id, env)).toBeNull();
+    await enteredOn(old.id, new Date(Date.now() - 2 * 864e5)); // both in use again -> the newer one is refused
+    expect(await giveawayTwin(db, main.id, env)).toEqual({ otherId: old.id, via: "browser" });
   });
 
   it("writes one audit note per account per day", async () => {
