@@ -308,3 +308,10 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-passcard b{font:800 16px/1.25 var(--cb-display,'Cardbit Outfit',sans-serif)}
 #cardbit-store .cbx-passcard-t{font-size:13px;line-height:1.4;color:#b9c7cb}
 #cardbit-store .cbx-passcard-cta{justify-self:start;margin-top:6px;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-accent,#00e6e1)}
+/* Buy Cardbits window: on short phones (Android 360x600) the wallet buttons, "Pay With Card or Cash App" and Pay sat below the first
+   view with no hint to scroll, so shoppers backed out ("no option to pay", Dec 16 2026). The pay area now stays pinned to the bottom
+   of the window until you scroll down to it; once the card form is open, the Pay button stays pinned instead. */
+#cardbit-store .cbx-sheet:not(.cbs-is-card) .cbs-pay,#cardbit-store .cbx-sheet.cbs-is-card .cbs-pay .cbs-card-pay{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));z-index:3}
+#cardbit-store .cbx-sheet:not(.cbs-is-card) .cbs-pay{margin:0 -16px;padding:10px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(22,30,33,.94),var(--cb-panel,#161e21) 24px);box-shadow:0 -12px 18px -6px rgba(0,0,0,.55)}
+#cardbit-store .cbx-sheet.cbs-is-card .cbs-pay .cbs-card-pay{box-shadow:0 -10px 0 var(--cb-panel,#161e21),0 -18px 18px -6px rgba(0,0,0,.5)}
+@media (min-width:641px){#cardbit-store .cbx-sheet:not(.cbs-is-card) .cbs-pay,#cardbit-store .cbx-sheet.cbs-is-card .cbs-pay .cbs-card-pay{bottom:-18px}#cardbit-store .cbx-sheet:not(.cbs-is-card) .cbs-pay{margin:0 -20px;padding:10px 20px 18px}}
