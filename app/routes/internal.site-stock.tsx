@@ -6,7 +6,7 @@
 //      {intent:"pack", packId, priceBits, cardsPerPack, active}
 //      Restocks (pools change only when published): "pool"/"unpool" STAGE copies for the pack's next restock;
 //      {intent:"sealed-products", q?} → sealed inventory, one row per product (drafts, staged, pooled per pack, sold + copy ids)
-//      {intent:"sealed-history", key?, changes?, offset?, limit?, q?} → sealed adjustment history (Available/On Hand after each row)
+//      {intent:"sealed-history", key?, changes?, offset?, limit?, q?, activity?} → sealed adjustment history (Available/On Hand after each row)
 //      {intent:"restocks"} → staged restock + odds now/after + history per pack
 //      {intent:"restock-unstage", copyIds} | {intent:"restock-publish", packId, note?} (goes live now, new pool version)
 //      {intent:"pack-ev", packId, targetEvPct|null, evBandPct, minTopPer100|null, languages?, eras?,
@@ -115,7 +115,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return Response.json({ ok: true, ...(await listSealedProducts(db, { q: typeof b.q === "string" ? b.q : "" })) }, { headers: { "Cache-Control": "no-store" } });
       // Sealed inventory adjustment history (Trevor, Dec 17 2026): one product (key) or all sealed, newest first.
       case "sealed-history":
-        return Response.json({ ok: true, ...(await sealedHistory(db, { key: b.key, changes: b.changes, offset: b.offset, limit: b.limit, q: b.q })) }, { headers: { "Cache-Control": "no-store" } });
+        return Response.json({ ok: true, ...(await sealedHistory(db, { key: b.key, changes: b.changes, offset: b.offset, limit: b.limit, q: b.q, activity: b.activity })) }, { headers: { "Cache-Control": "no-store" } });
       case "restocks":
         return Response.json(
           { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db), priorityNewHours: await priorityNewHours(db) },

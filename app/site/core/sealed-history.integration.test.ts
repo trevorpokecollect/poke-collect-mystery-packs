@@ -98,6 +98,17 @@ describe.skipIf(!url)("sealed adjustment history", () => {
     const into = all.rows.find((r) => r.activity === "Into Box Pool")!;
     expect(into).toMatchObject({ units: 1, available: 0, onHand: 0, detail: "Booster Mystery Box", who: { kind: "staff", email: "trevor@cardbit.test" } });
 
+    // Activity filter: only that kind of row, with the same true counts as the full list.
+    const sold2 = await sealedHistory(db, { key: product.key, activity: "soldback" });
+    expect(sold2.rows.map((r) => [r.activity, r.availableAfter, r.onHandAfter])).toEqual([["Sold Back", 6, 6]]);
+    const listed2 = await sealedHistory(db, { key: product.key, activity: "listed" });
+    expect(listed2.rows.map((r) => [r.activity, r.units, r.availableAfter])).toEqual([["Listed", 6, 6]]);
+    const pooled2 = await sealedHistory(db, { key: product.key, activity: "pool" });
+    expect(pooled2.rows.map((r) => r.activity)).toEqual(["Into Box Pool"]);
+    expect((await sealedHistory(db, { activity: "opened" })).rows.map((r) => r.activity)).toEqual(Array(5).fill("Opened In A Pack"));
+    expect((await sealedHistory(db, { activity: "removed" })).rows.map((r) => [r.activity, r.units, r.availableAfter])).toEqual([["Removed", 2, 4]]);
+    expect((await sealedHistory(db, { activity: "nonsense" })).activity).toBeNull();
+
     // Every sealed product: 5 products opened, 5 listings, and paging keeps the running counts.
     const every = await sealedHistory(db, {});
     expect(every.rows.filter((r) => r.activity === "Listed")).toHaveLength(5);
