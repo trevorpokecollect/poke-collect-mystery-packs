@@ -392,7 +392,7 @@
     S = {
       amount: start, typed: PRESETS.includes(start) ? '' : String(start / 100), fresh: true,
       promo: savedPromo(), promoOpen: false, promoError: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
-      wallets: null, cardOpen: false, keypad: false, linkRetried: false,
+      wallets: null, cardOpen: false, keypad: false,
       need, pack, packEdit: false, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
     };
     const bal = balance();
@@ -618,16 +618,6 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
       onPaid: () => { const pay = S.pay; S = null; confirmed(pay); },
       onWallets: list => {
         if (!live()) return;
-        // Link (Dec 16 2026): Stripe decides per Checkout Session whether its Link button shows, and that answer never changes
-        // for the session (reloading the same session 5x gave the same result). About 1 in 4 new sessions came back without
-        // it, so when that happens we quietly start one fresh session before showing the buttons. Once per window, and never
-        // once the shopper is paying, has picked Card, or the amount is changing.
-        if (!list.includes('link') && !S.linkRetried && !busy && !S.cardOpen && !S.inflight && !S.updating && amountOk()) {
-          S.linkRetried = true;
-          sheetStep('wallets', (list.join(',') || 'none'));
-          startCheckout();
-          return;
-        }
         S.wallets = list;
         sheetStep('wallets', list.join(',') || 'none');
         render();
