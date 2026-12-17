@@ -9,7 +9,8 @@
    kinds are restored. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
-import { ceilingFor, evBand, exactEvPct, publishRestock, refreshEvBoost, retailOf, stageRestock, unstageRestock } from "../core/restock.server";
+import { ceilingFor, evBand, evBoostPts, exactEvPct, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, stageRestock, unstageRestock } from "../core/restock.server";
+import { isBlend } from "../store/blend";
 import { slabInvasion } from "./events.server";
 
 const KEY = "site:slab-invasion";
@@ -27,6 +28,24 @@ async function writeState(db: PrismaClient, s: State) {
 }
 const kindsOf = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : ["card"]);
 
+/* Slabs as regular singles (Trevor, Dec 17 2026: "those slabs need to act as regular singles that can fit into those
+   pools ... work like a regular restock for the duration of the event"): every slab placed here passes the same checks
+   a single gets from the regular restock: the pack's Pool Rules (language, era, value range), never a Mythic-value copy
+   outside the Mythic refill, the exact EV at or under the top of the pack's band with the live EV Boost, and the pool
+   safety check on publish. Shared-pool packs (Pixel) take no slabs of their own: they draw from the source pools.
+   `extraPts` = EV Boost points the dry run adds for a boost that starts with the event (0 when it is already live). */
+type Fit = { id: string; minValueBits: number | null; maxValueBits: number | null; itemKinds: unknown; targetEvPct: number | null; evBandPct: number; tierMix?: unknown; topTierMin?: number | null };
+function capOf(pack: Fit, extraPts = 0) {
+  const band = evBand(pack);
+  return (band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack)) + extraPts;
+}
+function slabFits(pack: Fit, c: unknown, v: number) {
+  if (mythicOnlyByRefill(pack, v)) return false;
+  const kinds = kindsOf(pack.itemKinds);
+  const asSlabPack = { ...pack, itemKinds: kinds.includes("slab") ? kinds : [...kinds, "slab"] };
+  return !ruleBreak(asSlabPack as never, c as never, v);
+}
+
 /** Draft slabs with a finished 360° video, free to pool. */
 async function waitingSlabs(db: PrismaClient) {
   const slabs = await db.siteCopy.findMany({
@@ -36,17 +55,16 @@ async function waitingSlabs(db: PrismaClient) {
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }
 
-async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: string[]) {
+async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: string[], extraPts = 0) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
-  if (!pack || !pack.active || !pack.priceBits) return 0;
+  if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
   // Dec 16 2026 (money-safety audit): the old check, sum ÷ (cards × price), left out cards per pack and the
   // different-printings draw, so a 5-card pack could have been filled to ~5× its ceiling. Now the exact EV of the pool
   // with the slab must stay at or under the top of the pack's band (or its loop ceiling when it has no band).
   await refreshEvBoost(db);
-  const band = evBand(pack);
-  const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
+  const cap = capOf(pack, extraPts);
   const cur = [...pool];
   const curVals = [...vals];
   const take: string[] = [];
@@ -59,6 +77,7 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
     if (top && x.v > top) continue;
     if (allJp && x.c.language !== "Japanese") continue;
+    if (!slabFits(pack, x.c, x.v)) continue;
     const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "" };
     const ev = exactEvPct(pack, [...cur, slab], [...curVals, x.v]);
     if (ev == null || ev > cap) continue;
@@ -90,16 +109,15 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
 export const SWAP_MAX = 8;
 /** Only packs at or under this price swap (the premium packs have room for slabs on top). */
 export const SWAP_PRICE_MAX = 1200;
-async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }) {
+async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
-  if (!pack || !pack.active || !pack.priceBits) return 0;
+  if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
   const have = pool.filter((c) => c.kind === "slab").length;
   if (have >= SWAP_MAX) return 0;
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
   await refreshEvBoost(db);
-  const band = evBand(pack);
-  const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
+  const cap = capOf(pack, extraPts);
   const cur = [...pool];
   const curVals = [...vals];
   const top = curVals.length ? Math.max(...curVals) : 0;
@@ -111,10 +129,11 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
     if (top && x.v > top) continue;
     if (allJp && x.c.language !== "Japanese") continue;
+    if (!slabFits(pack, x.c, x.v)) continue;
     // Singles worth 85-130% of the slab, closest first; the swap must keep the exact EV at or under the cap.
     const opts = cur
       .map((c, i) => ({ c, i, v: curVals[i] }))
-      .filter((o) => o.c.kind === "card" && !o.c.restockId && !remove.includes(o.c.id) && o.v >= x.v * 0.85 && o.v <= x.v * 1.3)
+      .filter((o) => o.c.kind === "card" && !o.c.restockId && !remove.includes(o.c.id) && !mythicOnlyByRefill(pack, o.v) && o.v >= x.v * 0.85 && o.v <= x.v * 1.3)
       .sort((a, b) => Math.abs(a.v - x.v) - Math.abs(b.v - x.v));
     for (const o of opts.slice(0, 12)) {
       const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "", condition: "", retailBits: x.v, kind: "slab", restockId: null };
@@ -231,16 +250,22 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const total = left.length;
   const packs = await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true, priceBits: true } });
   const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
+  // An EV Boost that will be live when the invasion starts (Dec 17 2026) counts in the dry run before it starts.
+  await refreshEvBoost(db, true);
+  const at = ev.startsAt > now ? ev.startsAt : now;
+  const boostEv = await db.siteEvent.findFirst({ where: { kind: "ev_boost", startsAt: { lte: at }, endsAt: { gt: at } }, orderBy: { multiplier: "desc" } });
+  const boostIds = new Set((boostEv?.packId || "").split(",").map((x) => x.trim()).filter(Boolean));
+  const extra = (id: string) => (boostEv && boostIds.has(id) && !evBoostPts({ id }) ? Math.min(3, Math.max(0, boostEv.multiplier)) : 0);
   const added = new Map<string, string[]>();
   const swapped = new Map<string, { add: string[]; remove: string[] }>();
   for (const p of [...order].reverse().filter((x) => (x.priceBits ?? 0) <= SWAP_PRICE_MAX)) {
     const sw = { add: [] as string[], remove: [] as string[] };
-    if (left.length) await swapPack(db, p.id, left, sw);
+    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id));
     swapped.set(p.id, sw);
   }
   for (const p of order) {
     const ids: string[] = [];
-    if (left.length) await fillPack(db, p.id, left, ids);
+    if (left.length) await fillPack(db, p.id, left, ids, extra(p.id));
     added.set(p.id, ids);
   }
   const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
@@ -254,7 +279,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
       slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
     });
   }
-  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, available: total, unplaced: left.length, unplacedValues: left.map((x) => x.v), packs: out };
+  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, evBoost: boostEv ? { pts: boostEv.multiplier, packs: [...boostIds], countedAhead: order.some((p) => extra(p.id) > 0) } : null, available: total, unplaced: left.length, unplacedValues: left.map((x) => x.v), packs: out };
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
