@@ -1759,7 +1759,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 /* Slab Invasion banner (Trevor, Dec 17 2026: keep the real slabs, redo the banner and text; art + title made in ChatGPT).
    The real slab photos (.cbi-art) sit in the portal on the left of the background; the title is a transparent image.
    Light: desktop bg 27 KB, phone bg 22 KB (each only loads at its size), title about 25 KB. */
-#cardbit-store .cbi-bar.cbi-inv{grid-template-columns:230px minmax(0,1fr) auto;min-height:170px;padding:16px 24px 16px 14px;background:#061315 url(/site/img/events/slab-invasion-bg.webp) left -18px center/auto 128% no-repeat}
+#cardbit-store .cbi-bar.cbi-inv{grid-template-columns:230px minmax(0,1fr) auto;min-height:170px;padding:16px 24px 16px 14px;background:#061315 url(/site/img/events/slab-invasion-portal.webp) left -18px center/auto 128% no-repeat}
 #cardbit-store .cbi-bar.cbi-inv::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(6,19,21,0) 0,rgba(6,19,21,0) 330px,rgba(6,19,21,.85) 560px,#061315 700px)}
 #cardbit-store .cbi-inv .cbi-art{width:230px;height:150px}
 #cardbit-store .cbi-inv .cbi-slab{height:132px;bottom:8px}
@@ -1771,7 +1771,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbi-inv .cbi-kicker{letter-spacing:.22em}
 #cardbit-store .cbi-inv .cbi-text{font-size:16px}
 @media (max-width:760px){
-  #cardbit-store .cbi-bar.cbi-inv{grid-template-columns:minmax(0,1fr);min-height:0;padding:14px 14px 14px;background:#061315 url(/site/img/events/slab-invasion-bg-sm.webp) center top/270px 270px no-repeat}
+  #cardbit-store .cbi-bar.cbi-inv{grid-template-columns:minmax(0,1fr);min-height:0;padding:14px 14px 14px;background:#061315 url(/site/img/events/slab-invasion-portal-sm.webp) center top/270px 270px no-repeat}
   #cardbit-store .cbi-bar.cbi-inv::before{background:linear-gradient(180deg,rgba(6,19,21,0) 0,rgba(6,19,21,0) 200px,#061315 262px)}
   #cardbit-store .cbi-inv .cbi-art{width:200px;height:160px;margin-top:0}
   #cardbit-store .cbi-inv .cbi-slab{height:124px;bottom:14px}
