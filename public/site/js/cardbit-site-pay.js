@@ -156,17 +156,21 @@
       h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
     });
     exp.on('loaderror', () => h.onWallets([]));
-    exp.on('cancel', () => step('cancel'));
+    // While Apple Pay / Google Pay is open the Buy window must step aside and nothing may restart the checkout under it
+    // (Trevor, Dec 17 2026, iPhone Chrome: Google Pay's "Complete your payment" screen stuck under the Buy window, page frozen).
+    const walletOpen = on => { try { h.onWalletOpen?.(on); } catch {} };
+    exp.on('click', event => { walletOpen(true); try { event.resolve(); } catch {} });
+    exp.on('cancel', () => { walletOpen(false); step('cancel'); });
     exp.on('confirm', async event => {
-      if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); return; }
-      if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
+      if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
+      if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
       // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
       const problem = h.checkWallet?.(event.billingDetails || null);
       step('tap', 'wallet');
-      if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
+      if (problem) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); fail(problem); return; }
       h.setError(''); h.setBusy(true);
-      try { finish(await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event }))); }
-      catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
+      try { const r = await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event })); walletOpen(false); finish(r); }
+      catch (err) { console.error('[CardbitPay]', err); walletOpen(false); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbs-express]'));
     button?.addEventListener('click', async e => {
@@ -197,6 +201,11 @@
         return actions.getSession();
       },
       session: () => actions.getSession(),
+      // Take Stripe's elements down properly (a wallet screen they opened goes with them) before the Buy window drops them.
+      destroy() {
+        try { exp.unmount?.(); } catch {} try { exp.destroy?.(); } catch {}
+        if (card) { try { card.unmount?.(); } catch {} try { card.destroy?.(); } catch {} card = null; }
+      },
     };
   }
 

@@ -99,9 +99,17 @@
     b.position = ''; b.top = ''; b.left = ''; b.right = ''; b.width = '';
     window.scrollTo({ top: y, left: 0, behavior: 'instant' });
   }
+  // Swap a dialog between modal (blocks the page) and plain (lets a wallet's own screen sit on top), keeping it shown.
+  function setModal(d, modal) {
+    if (!d || !d.isConnected || typeof d.showModal !== 'function') return;
+    const isModal = d.matches(':modal');
+    if (modal === isModal) return;
+    try { if (d.open) d.close(); if (modal) d.showModal(); else d.show(); } catch {}
+  }
   function close() {
     if (!dlg || busy) return;
     const old = dlg; dlg = null;
+    if (S && S.dlg === old) { clearTimeout(S.walletTimer); try { S.ctrl?.destroy?.(); } catch {} }
     if (S && S.dlg === old) sheetStep('closed');
     if (old.open) old.close();
     old.remove();
@@ -553,8 +561,11 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
   // ---- talking to the server ----
   async function startCheckout() {
     if (!sheetOpen()) return;
+    // Never restart under an open Apple Pay / Google Pay screen: run it once that screen closes.
+    if (S.walletOpen) { S.restartAfterWallet = true; return; }
     const gen = ++S.gen;
     clearTimeout(S.timer);
+    try { S.ctrl?.destroy?.(); } catch {}
     S.waitingForZip = false;
     S.pay = null; S.ctrl = null; S.redirect = null; S.loading = true; S.updating = false; S.inflight = false;
     const d = S.dlg;
@@ -632,6 +643,26 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
           return 'Your Wallet’s Billing Address Is in ' + where + '. Tap Change, Pick ' + where + ' and Try Again.';
         return null;
       },
+      // Apple Pay / Google Pay opened or closed. While open, the Buy window is shown non-modal so the wallet's own screen
+      // ("Complete your payment", close button) sits on top and can be tapped; a modal <dialog> made it unreachable (Dec 17 2026).
+      onWalletOpen: on => {
+        if (!live()) return;
+        clearTimeout(S.walletTimer);
+        S.walletOpen = !!on;
+        setModal(S.dlg, !on);
+        if (on) {
+          // Safety net: a wallet screen still up after 90 s with no payment in progress is taken down with its button.
+          S.walletTimer = setTimeout(() => {
+            if (!live() || !S.walletOpen || busy) return;
+            sheetStep('wallet', 'stuck');
+            S.walletOpen = false; setModal(S.dlg, true);
+            startCheckout();
+          }, 90000);
+        } else if (S.restartAfterWallet) {
+          S.restartAfterWallet = false;
+          if (!busy) { if (S.ctrl && S.pay) queueUpdate(0); else startCheckout(); }
+        }
+      },
       onChange: () => {},
       onStep: (step, detail) => { if (live()) sheetStep(step, detail); },
     };
@@ -645,6 +676,7 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
   }
   async function pushAmount() {
     if (!sheetOpen() || S.inflight) return;
+    if (S.walletOpen) { S.restartAfterWallet = true; return; }
     if (!S.pay || !S.ctrl) { if (S.redirect && amountOk()) startCheckout(); return; }
     if (!amountOk() || matched()) { S.updating = false; render(); return; }
     const gen = S.gen, want = { amount: S.amount, promo: normPromo(S.promo) };
