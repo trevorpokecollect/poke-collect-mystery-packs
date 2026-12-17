@@ -48,6 +48,21 @@
 //   panel (slab count, chance a pack holds a slab, countdown) and the site bar announces it. The pools take graded
 //   slabs only while the pack's itemKinds lists "slab" (staff set it for the event); slabs draw, reveal (3D spin), go
 //   to the vault, sell back and ship exactly like the Slab Pack. Pack price, Target EV and the draw don't change.
+//
+// EV Boost (Trevor, Dec 17 2026: "a 2% EV boost on everything except the booster mystery box", tonight):
+// - ev_boost: multiplier = EV points added to each listed pack's Target EV, band and loop ceiling while it runs; packId
+//   lists the packs ("grail,gold,..."). The automatic Reshuffle (every 10 minutes) then moves each pool up into the
+//   raised band, and once the event ends the same Reshuffle brings it back down. Internal only: never shown on the site
+//   (pack EV is never public), so eventsView leaves it out. Prices, odds tables and Sell Back offers don't change.
+/** Live EV Boost: points + pack ids (null when none runs). Highest points win if two overlap. */
+export async function evBoost(db: Db, now = new Date()) {
+  const rows = (await upcoming(db, now)).filter((r) => r.kind === "ev_boost" && r.startsAt <= now && r.endsAt > now);
+  const best = rows.sort((a, b) => b.multiplier - a.multiplier)[0];
+  if (!best) return null;
+  const packIds = (best.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const pts = Math.min(NUMBER_RULES.ev_boost.max, Math.max(0, best.multiplier));
+  return { id: best.id, pts, packIds, endsAt: best.endsAt.toISOString() };
+}
 /** Pack ids a live Slab Invasion covers (empty when none runs). */
 export async function slabInvasion(db: Db, now = new Date()) {
   const rows = (await upcoming(db, now)).filter((r) => r.kind === "slab_invasion" && r.startsAt <= now && r.endsAt > now);
@@ -73,6 +88,7 @@ export const EVENT_KINDS = {
   topup_bonus: "Top-Up Bonus",
   topup_spin: "Free Pack Spin",
   giveaway_entries: "Double Giveaway Entries",
+  ev_boost: "EV Boost",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -94,6 +110,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   topup_spin: { min: 5, max: 500, label: "Smallest top-up ($)" },
   // Double Giveaway Entries (Dec 17 2026): 2x or 3x paid Daily Giveaway entries + the same for Mail-In postcards.
   giveaway_entries: { min: 2, max: 3, label: "Entries multiplier (2 or 3)" },
+  // EV Boost (Dec 17 2026): EV points added to the listed packs' band and loop ceiling (staff only, never public).
+  ev_boost: { min: 0.5, max: 3, label: "EV points" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -152,7 +170,8 @@ const viewOf = (r: Row, now: Date) => ({ id: r.id, kind: r.kind, title: r.title,
 /** Live and upcoming (next 7 days) events for the site banner. */
 export async function eventsView(db: Db, now = new Date()) {
   const rows = await upcoming(db, now);
-  return rows.map((r) => viewOf(r, now));
+  // EV Boost is internal (pack EV is never public): not sent to the site.
+  return rows.filter((r) => r.kind !== "ev_boost").map((r) => viewOf(r, now));
 }
 
 /** Every deal in a series (12 Days of Cardbit), in order, for the holiday page. */
@@ -201,8 +220,9 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
-  if (kind !== "sellback_bonus" && kind !== "slab_invasion" && packIds.length > 1) throw new EventError("Pick one pack.");
+  if (kind !== "sellback_bonus" && kind !== "slab_invasion" && kind !== "ev_boost" && packIds.length > 1) throw new EventError("Pick one pack.");
   if (kind === "slab_invasion" && !packIds.length) throw new EventError("Pick the packs the slabs go into.");
+  if (kind === "ev_boost" && !packIds.length) throw new EventError("Pick the packs that get the EV Boost.");
   if (kind === "pack_sale" && packIds.length !== 1) throw new EventError("Pick the pack that goes on sale.");
   if (kind === "giveaway_entries" && (!Number.isInteger(multiplier) || packIds.length)) throw new EventError("Double Giveaway Entries is 2 or 3 times entries, site-wide (no pack).");
   const packId = packIds.length ? packIds.join(",").slice(0, 120) : null;

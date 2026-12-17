@@ -21,6 +21,8 @@ import {
   exactEvPct,
   isPrizePool,
   packEnded,
+  evBoostPts,
+  refreshEvBoost,
   retailOf,
   setPoolGuardSink,
 } from "./restock.server";
@@ -65,6 +67,7 @@ export function payoutLine(p: { id: string; title: string }, openings: number, s
 
 export async function moneyLines(db: PrismaClient, now = new Date()): Promise<MoneyLine[]> {
   const lines: MoneyLine[] = [];
+  await refreshEvBoost(db);
   // 1) Pool safety check refusals / overrides since the last run.
   const last = await db.appValue.findUnique({ where: { key: LAST_KEY } });
   const since = last ? new Date(last.value) : new Date(now.getTime() - 15 * 60_000);
@@ -86,7 +89,7 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
     let band: { hi: number } | null = null;
     if (isBlend(p.id)) {
       ev = (await blendRebalanceEv(db, p))?.evPct ?? null;
-      band = { hi: blendBand().max };
+      band = { hi: blendBand().max + evBoostPts(p) };
     } else {
       band = evBand(p);
       const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...evCountedPool() }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });

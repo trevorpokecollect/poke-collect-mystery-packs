@@ -20,6 +20,7 @@ import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
+import { evBoost } from "../engage/events.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -625,6 +626,7 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   if (isBlend(packId)) return;
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack || isPrizePool(pack)) return;
+  await refreshEvBoost(tx);
   const band = evBand(pack);
   const added = new Set(addedIds);
   const removed = removedIds.length ? await tx.siteCopy.findMany({ where: { id: { in: [...removedIds] } }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } }) : [];
@@ -1302,10 +1304,37 @@ export const loopMarginMin = (pack: LoopPack) => (isBox(pack) ? BOX_LOOP_MARGIN_
 export const loopCeiling = (pack: LoopPack) => (100 - loopMarginMin(pack)) / LOOP_BUYBACK_SHARE;
 /** Highest Target EV staff may save for this pack. */
 export const targetEvMax = (pack: LoopPack) => (isBox(pack) ? BOX_TARGET_EV_MAX : TARGET_EV_MAX);
+// ---------- EV Boost event (Trevor, Dec 17 2026: "2% EV boost on everything except the booster mystery box") ----------
+// A live SiteEvent ev_boost adds its points to each listed pack's Target EV, band and loop ceiling (evBand, ceilingFor).
+// The state is per process, refreshed from the events table at most every EV_BOOST_TTL_MS by every pool entry point
+// (auto restock, Reshuffle, pool guard, staff Pools view, Slab Invasion, money watch). When it ends, the automatic
+// Reshuffle brings each pool back into its normal band. Staff-saved Targets are never changed.
+let evBoostState: { at: number; pts: number; packs: ReadonlySet<string> } = { at: 0, pts: 0, packs: new Set() };
+const EV_BOOST_TTL_MS = 30_000;
+/** EV points the live EV Boost adds to this pack (0 when none). */
+export function evBoostPts(pack: unknown) {
+  const id = pack && typeof pack === "object" && "id" in pack ? (pack as { id?: unknown }).id : null;
+  return typeof id === "string" && evBoostState.packs.has(id) ? evBoostState.pts : 0;
+}
+/** Reload the live EV Boost (cached EV_BOOST_TTL_MS unless `force`). Never throws: a failed read keeps the last state. */
+export async function refreshEvBoost(db: Db, force = false) {
+  if (!force && Date.now() - evBoostState.at < EV_BOOST_TTL_MS) return evBoostState;
+  try {
+    const b = await evBoost(db as PrismaClient);
+    evBoostState = { at: Date.now(), pts: b ? b.pts : 0, packs: new Set(b ? b.packIds : []) };
+  } catch (e) {
+    console.error("[cardbit-site] ev boost read failed", e);
+  }
+  return evBoostState;
+}
+/** Test hook. */
+export const setEvBoostForTest = (pts: number, packs: string[]) => { evBoostState = { at: Date.now() + 3_600_000, pts, packs: new Set(packs) }; };
+
 /** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
 export function ceilingFor(pack: { targetEvPct: number | null; itemKinds?: unknown }) {
-  const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, targetEvMax(pack));
-  const base = loopCeiling(pack);
+  const boost = evBoostPts(pack);
+  const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, targetEvMax(pack)) + boost;
+  const base = loopCeiling(pack) + boost;
   return t > base ? t + 0.5 : base;
 }
 /** EV below this gives a loop margin above the 15% target (allowed; customers just get less value): ≈94.44. */
@@ -1321,7 +1350,7 @@ export function evBand(pack: { targetEvPct: number | null; evBandPct: number; it
   // A Target EV saved under an older, higher ceiling (e.g. 105% from the 85% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
   const ceil = ceilingFor(pack);
-  const target = Math.min(pack.targetEvPct, targetEvMax(pack));
+  const target = Math.min(pack.targetEvPct, targetEvMax(pack)) + evBoostPts(pack);
   const hi = Math.min(target + pack.evBandPct, ceil);
   const lo = Math.min(target - pack.evBandPct, hi);
   return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > ceil };
@@ -1844,6 +1873,7 @@ async function mythicRefill(
 
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date();
+  await refreshEvBoost(db);
   // Atomic claim: only one instance per hour gets a row back.
   const since = new Date(now.getTime() - (opts.force ? 0 : autoRestockMinutes() * 60_000 - 30_000));
   const claimed = await db.$queryRaw<{ key: string }[]>`
@@ -2553,6 +2583,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
 
 export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean, opts: { forceAdd?: string } = {}) {
   await refreshDrawFactors(db);
+  await refreshEvBoost(db);
   const pack = await packOrThrow(db, packId);
   if (isPrizePool(pack)) throw new RestockError("Prize pools have no EV. Use Fill Rules instead.");
   // Shared-pool pack (Trevor, Dec 15 2026: "have the EV swing trigger a reshuffle"): the plan runs on the whole union
@@ -2825,6 +2856,7 @@ async function blendStaffView(
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
 export async function stagedRestocks(db: PrismaClient) {
   await refreshDrawFactors(db);
+  await refreshEvBoost(db);
   const packs = await db.sitePack.findMany({ orderBy: { sortOrder: "asc" } });
   const [staged, pooled, history, waiting, drafts] = await Promise.all([
     db.siteRestock.findMany({ where: { status: "STAGED" } }),
@@ -2922,7 +2954,7 @@ export async function stagedRestocks(db: PrismaClient) {
               evCeilingPct: ceilingFor(p),
               evLoopFloorPct: EV_LOOP_FLOOR,
               band: blend
-                ? { lo: blendBand().min, hi: blendBand().max, aim: Math.round(((blendBand().min + blendBand().max) / 2) * 100) / 100, capped: false }
+                ? { lo: blendBand().min + evBoostPts(p), hi: blendBand().max + evBoostPts(p), aim: Math.round(((blendBand().min + blendBand().max) / 2 + evBoostPts(p)) * 100) / 100, capped: false }
                 : band ? { lo: band.lo, hi: band.hi, aim: band.aim, capped: band.capped } : null,
               marginNowPct: loopMarginPct(nowOdds.evPct),
               marginAfterPct: loopMarginPct(afterOdds.evPct),

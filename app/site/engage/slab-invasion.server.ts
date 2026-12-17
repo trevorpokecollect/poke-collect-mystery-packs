@@ -9,7 +9,7 @@
    kinds are restored. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
-import { ceilingFor, evBand, exactEvPct, publishRestock, retailOf, stageRestock, unstageRestock } from "../core/restock.server";
+import { ceilingFor, evBand, exactEvPct, publishRestock, refreshEvBoost, retailOf, stageRestock, unstageRestock } from "../core/restock.server";
 import { slabInvasion } from "./events.server";
 
 const KEY = "site:slab-invasion";
@@ -44,6 +44,7 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
   // Dec 16 2026 (money-safety audit): the old check, sum ÷ (cards × price), left out cards per pack and the
   // different-printings draw, so a 5-card pack could have been filled to ~5× its ceiling. Now the exact EV of the pool
   // with the slab must stay at or under the top of the pack's band (or its loop ceiling when it has no band).
+  await refreshEvBoost(db);
   const band = evBand(pack);
   const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
   const cur = [...pool];
@@ -96,6 +97,7 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
   const have = pool.filter((c) => c.kind === "slab").length;
   if (have >= SWAP_MAX) return 0;
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
+  await refreshEvBoost(db);
   const band = evBand(pack);
   const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
   const cur = [...pool];
