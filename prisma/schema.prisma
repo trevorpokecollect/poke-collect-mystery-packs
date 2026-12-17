@@ -1776,6 +1776,24 @@ model SiteMissionClaim {
 
 // F3 Pokédex: one row per species (National Dex number) a customer has ever held. Never removed, so selling
 // back or shipping a card never takes a Pokédex entry away.
+// One row per card a customer pulled from a pack, written in the opening's transaction and never changed
+// (Trevor, Dec 17 2026: "the legendary pulls mission loses progress"). SiteCopy.openingId/pulledTier only describe a
+// copy's LATEST pull: a sold-back copy that is pulled again moves there, so Pulls missions count from this table.
+model SitePull {
+  openingId  String
+  copyId     String
+  customerId String
+  tier       String? // the tier frozen at the pull (Common..Mythic, "Unpriced")
+  language   String
+  era        String // "Modern" | "Vintage", worked out at the pull
+  backfill   Boolean  @default(false) // filled in later from the Verified Shuffle picks (tier = copy's tier then)
+  createdAt  DateTime @default(now())
+
+  @@id([openingId, copyId])
+  @@index([customerId])
+  @@index([copyId])
+}
+
 model SiteDexEntry {
   customerId String
   dex        Int

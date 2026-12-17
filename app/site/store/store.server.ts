@@ -86,6 +86,7 @@ import { boxPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
+import { recordPulls } from "../engage/pulls.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
 export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
@@ -626,6 +627,8 @@ export async function openOnePack(
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customerId}`, reason: `pack opening ${opening.id}` } });
   }
+  // Permanent pull record for Pulls missions (a copy's openingId moves if it's sold back and pulled again).
+  await recordPulls(tx, customerId, opening.id, drawn.map((c) => ({ ...c, tier: tierOf(c) })));
   // F3 Pokédex: register the species pulled (entries are permanent; a staff reversal doesn't remove them here,
   // but syncDex never re-adds species from reversed openings).
   await registerCopies(tx, customerId, drawn.filter((c) => !c.demo));

@@ -2,7 +2,7 @@
 // F4 profiles, F6 referrals, F8 exchange, F11 events. Runs against TEST_DATABASE_URL.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { applyLedger, balanceOf, postLedger } from "../core/ledger.server";
 import { priceKey, receiveSiteIntake } from "../core/stock.server";
@@ -32,6 +32,7 @@ const wipe = async () => {
   for (const t of ["siteNotice", "siteMissionClaim", "siteDexEntry", "siteReferral", "siteReferralCode", "siteEvent", "siteEmail"] as const)
     await (db[t] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
   await db.siteRequest.deleteMany();
+  await db.sitePull.deleteMany();
   await db.siteOpeningFair.deleteMany();
   await db.siteFairSeed.deleteMany();
   await db.siteWant.deleteMany();
@@ -167,6 +168,43 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await markNoticesRead(db, other.id, notices.notices.map((n) => n.id))).toBe(0);
     expect((await listNotices(db, other.id)).notices).toHaveLength(0);
     expect(await markNoticesRead(db, me.id)).toBe(1);
+  });
+
+  it("Dec 17 fix: a sold-back Legendary pulled again by someone else stays on the first puller's Pulls missions", async () => {
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { tierRules: [{ name: "Common", min: 0 }, { name: "Legendary", min: 100 }] } });
+    try {
+      const r = await openOne("Charizard ex", "fx:legend");
+      const copy = await db.siteCopy.findFirstOrThrow({ where: { openingId: String(r.openingId) } });
+      expect(copy.pulledTier).toBe("Legendary");
+      expect(await db.sitePull.findMany({ where: { customerId: me.id }, select: { copyId: true, tier: true, backfill: true } })).toEqual([{ copyId: copy.id, tier: "Legendary", backfill: false }]);
+      const legendary = async (id: string) => (await missionsView(db, id)).missions.find((m) => m.id === "legendary-1")!;
+      expect(await legendary(me.id)).toMatchObject({ state: "ready", progress: 1 });
+      // sell it back, it goes back into the pack, and another collector pulls that same copy
+      const offer = (await storeState(db, me)).binder.find((c) => c.id === copy.id)!.buybackBits as number;
+      await storeAction(db, me, { action: "buyback", requestId: randomUUID(), id: copy.id, amount: offer });
+      await db.siteCopy.update({ where: { id: copy.id }, data: { status: "POOLED", packId: "cobalt", ownerId: null, autoRestock: false } });
+      const other = await db.siteCustomer.create({ data: { email: "other@feat.test" } });
+      await postLedger(db, { customerId: other.id, delta: 5000, kind: "ADJUST", idempotencyKey: `seed:${other.id}` });
+      await confirmAge(db, "cardbit-site", other.id, "signup");
+      const r2 = await storeAction(db, other, { action: "open", requestId: randomUUID(), id: "cobalt" });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).openingId).toBe(String(r2.openingId));
+      // both collectors keep the pull; claiming still works for the first one
+      expect(await legendary(me.id)).toMatchObject({ state: "ready", progress: 1 });
+      expect(await legendary(other.id)).toMatchObject({ state: "ready", progress: 1 });
+      expect(await claimMission(db, me.id, "legendary-1")).toMatchObject({ already: false });
+
+      // Openings from before the pull record are filled in from the Verified Shuffle picks, once
+      await db.sitePull.deleteMany({ where: { customerId: me.id } });
+      expect(await legendary(me.id)).toMatchObject({ state: "claimed", progress: 1 });
+      expect(await db.sitePull.findMany({ where: { customerId: me.id }, select: { copyId: true, tier: true, backfill: true } })).toEqual([{ copyId: copy.id, tier: "Legendary", backfill: true }]);
+      await missionsView(db, me.id);
+      expect(await db.sitePull.count({ where: { customerId: me.id } })).toBe(1);
+      // a staff-reversed opening never counts
+      await db.siteOpening.update({ where: { id: String(r2.openingId) }, data: { reversedAt: new Date() } });
+      expect(await legendary(other.id)).toMatchObject({ state: "open", progress: 0 });
+    } finally {
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { tierRules: Prisma.DbNull } });
+    }
   });
 
   it("Dec 4 missions: new metrics count, click-only missions pay XP once and no Sparks, free missions never pay Sparks", async () => {
