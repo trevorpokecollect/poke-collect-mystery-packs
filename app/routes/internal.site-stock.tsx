@@ -6,6 +6,7 @@
 //      {intent:"pack", packId, priceBits, cardsPerPack, active}
 //      Restocks (pools change only when published): "pool"/"unpool" STAGE copies for the pack's next restock;
 //      {intent:"sealed-products", q?} → sealed inventory, one row per product (drafts, staged, pooled per pack, sold + copy ids)
+//      {intent:"sealed-history", key?, changes?, offset?, limit?, q?} → sealed adjustment history (Available/On Hand after each row)
 //      {intent:"restocks"} → staged restock + odds now/after + history per pack
 //      {intent:"restock-unstage", copyIds} | {intent:"restock-publish", packId, note?} (goes live now, new pool version)
 //      {intent:"pack-ev", packId, targetEvPct|null, evBandPct, minTopPer100|null, languages?, eras?,
@@ -41,6 +42,7 @@
 //      {intent:"spin-table"} → Daily Spin prize table (results, odds, pool size, card cap per spin)
 //      {intent:"spin-table-save", tier, results:[{kind:"card"|"sparks"|"xp", min?, max?, weight}]} saves one spin
 import { listingGuide } from "../site/core/listing-guide.server";
+import { sealedHistory } from "../site/core/sealed-history.server";
 import { priorityNewHours, prioritySets, savePrioritySets } from "../site/core/priority.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -111,6 +113,9 @@ export async function action({ request }: ActionFunctionArgs) {
       // Sealed inventory, one row per product with copy ids (Trevor, Dec 9 2026).
       case "sealed-products":
         return Response.json({ ok: true, ...(await listSealedProducts(db, { q: typeof b.q === "string" ? b.q : "" })) }, { headers: { "Cache-Control": "no-store" } });
+      // Sealed inventory adjustment history (Trevor, Dec 17 2026): one product (key) or all sealed, newest first.
+      case "sealed-history":
+        return Response.json({ ok: true, ...(await sealedHistory(db, { key: b.key, changes: b.changes, offset: b.offset, limit: b.limit, q: b.q })) }, { headers: { "Cache-Control": "no-store" } });
       case "restocks":
         return Response.json(
           { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db), priorityNewHours: await priorityNewHours(db) },
