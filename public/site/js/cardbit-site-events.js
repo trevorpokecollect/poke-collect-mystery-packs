@@ -24,7 +24,8 @@
       case 'double_xp': return (n === 2 ? '2×' : n + '×') + ' XP' + on;
       case 'double_sparks': return (n === 2 ? '2×' : n + '×') + ' Sparks' + (e.packId ? on : ' on Packs, Missions & Pokédex'); // Dec 16 2026: site-wide covers missions too
       case 'free_shipping': return 'One Free Ship Request for Collectors Who’ve Bought Cardbits';
-      case 'spark_shop_off': return n + '% Off Everything in the Spark Shop';
+      // Trevor, Dec 17 2026: phones cut this line to "20% Off Everything i...", which read as a site-wide sale. Lead with the shop.
+      case 'spark_shop_off': return 'Spark Shop ' + n + '% Off';
       case 'bits_back': return n + '% Back in Bonus Cardbits' + on + ' (Up to ' + Number(e.capBits || 0).toLocaleString('en-US') + ')';
       case 'mega_entries': return '+' + n + ' Mega Giveaway Entries for Each Paid Pack';
       case 'spin_sparks': return '+' + n + ' Bonus Sparks With Every Daily Spin';
