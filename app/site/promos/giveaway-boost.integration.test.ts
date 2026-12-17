@@ -68,6 +68,12 @@ describe.skipIf(!url)("Double Giveaway Entries event", () => {
     expect(await boostView(db, "fan@boost.test")).toBeNull();
     expect(await boostView(db, null)).toBeNull();
     expect(await boostView(db, "trevor@cardbit.com")).toMatchObject({ id: ev.id, multiplier: 2, live: false, preview: true });
+    process.env.SITE_STAFF_PREVIEW = "off"; // staff previews off: staff see what customers see
+    try {
+      expect(await boostView(db, "trevor@cardbit.com")).toBeNull();
+    } finally {
+      delete process.env.SITE_STAFF_PREVIEW;
+    }
     await db.siteEvent.update({ where: { id: ev.id }, data: { startsAt: new Date(Date.now() - H) } });
     clearBoostCache();
     expect(await boostView(db, "fan@boost.test")).toMatchObject({ id: ev.id, live: true, preview: false });

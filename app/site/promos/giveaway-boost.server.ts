@@ -42,7 +42,8 @@ type Ev = { id: string; multiplier: number; title: string; startsAt: Date; endsA
 export const clearBoostCache = () => { shared = null; };
 /** The event the giveaway window and the bar above the packs show: the live one, or for staff an upcoming one (36 h). */
 export async function boostView(db: Db, email: string | null | undefined, now = new Date()): Promise<BoostView | null> {
-  const staff = !!email && isTestEmail(email);
+  // SITE_STAFF_PREVIEW=off (Trevor, Dec 17 2026: staff see exactly what customers see) turns this preview off too.
+  const staff = !!email && isTestEmail(email) && process.env.SITE_STAFF_PREVIEW !== "off";
   const real = Math.abs(now.getTime() - Date.now()) < 5_000;
   let ev: Ev | null;
   if (!staff && real && shared && Date.now() - shared.at < 30_000) ev = shared.ev;
