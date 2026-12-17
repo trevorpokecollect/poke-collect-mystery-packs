@@ -478,7 +478,7 @@
 #cardbit-store .cb-slab-tab:focus-visible{outline:3px solid var(--cb-accent);outline-offset:2px}
 /* Phone slab spin (Dec 17 2026): the render's front and back stills turn in CSS 3D. Transform only, one layer. */
 #cardbit-store .cb-slab-spin.is-css .cb-slab-pane.is-spin{perspective:1100px}
-#cardbit-store .cb-slab-spin.is-css .cb-slab3d{position:relative;height:88%;max-width:88%;aspect-ratio:3/5;transform-style:preserve-3d;will-change:transform;animation:cb-slab-whip 1.6s cubic-bezier(.12,.7,.22,1) both,cb-slab-turn 12s ease-in-out 1.6s infinite}
+#cardbit-store .cb-slab-spin.is-css .cb-slab3d{position:relative;left:auto;top:auto;width:auto;height:88%;max-width:88%;aspect-ratio:3/5;transform-style:preserve-3d;will-change:transform;animation:cb-slab-whip 1.6s cubic-bezier(.12,.7,.22,1) both,cb-slab-turn 12s ease-in-out 1.6s infinite}
 #cardbit-store .cb-slab-spin.is-css .cb-slab-side{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 #cardbit-store .cb-slab-spin.is-css .cb-slab-side.is-f{transform:translateZ(1px)}
 #cardbit-store .cb-slab-spin.is-css .cb-slab-side.is-b{transform:rotateY(180deg) translateZ(1px)}
