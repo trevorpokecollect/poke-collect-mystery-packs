@@ -1102,7 +1102,7 @@
     const hold = opts.holdAfter ? Math.max(1.5, Math.min(opts.holdAfter, (scene.stillAt || 0) + 1.5)) : 0;
     function load() {
       if (loading) return loading; live = true;
-      const files = pre.map(f => image(asset(f)).then(i => imgs[f] = i));
+      const files = pre.map(f => image(artSrc(f)).then(i => imgs[f] = i));
       loading = Promise.all([image(asset('latch-rig-cut.webp')).then(i => art.latch = i), image(asset('brand-emblem.png')).then(i => art.emblem = i), ...files])
         .then(() => Promise.race([document.fonts?.ready || Promise.resolve(), new Promise(r => setTimeout(r, 400))])).then(() => { ready = true; /* fonts: wait at most 0.4 s (Dec 14 2026) */ size(); if (want) { want = false; scene.reset(); T = 0; first = true; start(); } /* size() fast-forwarded a still, so begin again from frame one */ });
       return loading;
