@@ -79,3 +79,29 @@ describe("pool borrowing", () => {
     expect(moves.every((x) => x.from === "e" && x.c.language === "English" && x.c.printingKey.startsWith("dup"))).toBe(true);
   });
 });
+
+describe("pool borrowing never churns (Dec 17 2026)", () => {
+  it("a pack that lends in a run doesn't borrow in it, and a recent lender doesn't borrow at all", () => {
+    // Two packs each short in one tier and over in another: only one direction happens per run.
+    const a = [...Array(55)].map(() => card(400, "a")).concat([...Array(20)].map(() => card(800, "a")), [...Array(20)].map(() => card(1300, "a")), [...Array(3)].map(() => card(2000, "a")), [...Array(2)].map(() => card(4000, "a")));
+    const b = [...Array(45)].map(() => card(400, "b")).concat([...Array(30)].map(() => card(800, "b")), [...Array(10)].map(() => card(1300, "b")), [...Array(13)].map(() => card(2000, "b")), [...Array(2)].map(() => card(4000, "b")));
+    const A = state(pack("a", 1000, [700, 1000, 1700], 3600), a);
+    const B = state(pack("b", 1000, [700, 1000, 1700], 3600), b);
+    const moves = planPoolBorrow([A, B], [...a, ...b], copies([...a, ...b]));
+    const dirs = new Set(moves.map((m) => `${m.from}>${m.to}`));
+    expect(dirs.size).toBeLessThanOrEqual(1);
+    const A2 = state(pack("a", 1000, [700, 1000, 1700], 3600), a);
+    const B2 = state(pack("b", 1000, [700, 1000, 1700], 3600), b);
+    const moves2 = planPoolBorrow([A2, B2], [...a, ...b], copies([...a, ...b]), 40, { lent: new Set(["a", "b"]), borrowed: new Set() });
+    expect(moves2).toEqual([]);
+  });
+
+  it("a spare copy never leaves the lender short in that tier", () => {
+    // Lender's Epic tier sits exactly at share (8 of 100) with duplicate copies: none lent.
+    const l = [...Array(50)].map(() => card(400, "l")).concat([...Array(25)].map(() => card(800, "l")), [...Array(15)].map(() => card(1300, "l")), [...Array(8)].map((_, i) => card(2000, "l", { printingKey: `ep${i % 4}` })), [...Array(2)].map(() => card(4000, "l")));
+    const L = state(pack("l", 1000, [700, 1000, 1700], 3600), l);
+    const bc = [...Array(60)].map(() => card(400, "b")).concat([...Array(25)].map(() => card(800, "b")), [...Array(15)].map(() => card(1300, "b")));
+    const B = state(pack("b", 1000, [700, 1000, 1700], 3600), bc);
+    expect(planPoolBorrow([B, L], [...l, ...bc], copies([...l, ...bc])).filter((m) => m.from === "l")).toEqual([]);
+  });
+});
