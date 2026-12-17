@@ -982,6 +982,27 @@
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
     /* SITE (Dec 8 2026 later): Vault page = 360° / Front / Back switch; the slab fills the picture area; the turntable
        is the stacked-alpha MP4 drawn transparent through WebGL (cardbit-site-alphavid.js), WebM / dark MP4 as fallbacks. */
+    /* SITE (Trevor, Dec 17 2026: "the 3D spin needs to happen in the vault, and every product page for the slab", and
+       tapping a slab in a pool): every slab viewer spins, not only the Vault copy page. Phones (and slabs with no
+       turntable yet) turn the render's front and back stills in CSS 3D, transform only, like the phone pack reveal
+       (Dec 14 2026: the turntable video lagged phones). Desktop keeps the 360° turntable video. */
+    if (card.kind==='slab' && site()) {
+      const lite=(()=>{try{return matchMedia('(max-width: 760px)').matches||/iP(hone|od)/.test(navigator.userAgent);}catch{return false;}})();
+      if (!lite) spin=true;
+      else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const front=safeImage(card.image)||safeImage(card.photos?.[0]), back=safeImage(card.backImageUrl)||safeImage(card.photos?.[1])||front;
+        if (front) {
+          const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
+          const side=(cls,src,alt)=>'<div class="cb-slab-side '+cls+'"><img alt="'+esc(alt)+'" src="'+esc(src)+'" decoding="async"></div>';
+          return '<div class="cb-card-view cb-slab-spin is-css" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
+            '<div class="cb-slab-pane is-spin" role="img" aria-label="'+esc(cardName(card))+', turning slab"><div class="cb-slab3d">'+side('is-f',front,'')+side('is-b',back,'')+'</div></div>'+
+            '<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>'+
+            (back!==front?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
+            '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+tab('front','Front',false)+(back!==front?tab('back','Back',false):'')+'</div>'+
+            '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+        }
+      }
+    }
     const ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
     const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? safeImage(card.spin.alpha) : '';
     const vid=spin && card.kind==='slab' && card.spin && (stacked || (webmAlpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
