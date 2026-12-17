@@ -39,7 +39,7 @@ import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
-import { previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
+import { loadStaffPreviewStarts, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -312,6 +312,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const shown = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
   // Pack Sale (Dec 13 2026): show the sale price (priceBits) with the normal price (listPriceBits) and the end time.
   const now = new Date();
+  if (customer) await loadStaffPreviewStarts(db, now);
   const preview = staffPreviewAt(customer?.email, now); // staff preview of tonight's events (Dec 16 2026)
   const packViews = await Promise.all(
     shown.map(async (p) => {
@@ -324,7 +325,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Gold Rush bar (Dec 16 2026): null outside the mission window.
   const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
-  const topupBonus = await topupEventView(db, now).catch(() => null);
+  // Staff preview: the event as it will be at the preview time, else the live one.
+  const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
   if (!customer) {
     return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
@@ -367,7 +369,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // Welcome Pack auto Sell Back (Dec 9 2026): when free Welcome Pack cards sell back if the account never tops up.
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
-    topupEventView(db).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
+    (preview ? topupEventView(db, preview).then((v) => v ?? topupEventView(db, now)) : topupEventView(db, now)).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
     topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([

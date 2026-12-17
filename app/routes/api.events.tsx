@@ -10,7 +10,7 @@ import { doorReward, holidaySettings, openDoorsOn } from "../site/promos/holiday
 import { cardbitDay } from "../lib/cardbit-levels";
 import { NEW_PACKS, freshPacks } from "../site/engage/new-packs";
 import { currentCustomer } from "../site/core/auth.server";
-import { staffPreviewAt } from "../site/engage/staff-preview.server";
+import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -34,10 +34,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let shown = events;
   if (/(^|;\s*)cb_site=/.test(request.headers.get("cookie") || "")) {
     const c = await currentCustomer(db, request).catch(() => null);
+    if (c) await loadStaffPreviewStarts(db, now);
     const at = staffPreviewAt(c?.email, now);
     if (at) {
       const rows = await eventsView(db, at).catch(() => []);
-      shown = rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e));
+      const ids = new Set(rows.map((e) => e.id));
+      // Events live now that end before the preview time stay live for staff too (Dec 17 2026).
+      shown = [...rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e)), ...events.filter((e) => !ids.has(e.id))];
     }
   }
   return json({ now: now.toISOString(), events: shown, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
