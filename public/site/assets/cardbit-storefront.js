@@ -1122,6 +1122,23 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Top-Up Bonus bar above the packs (Trevor, Dec 17 2026: "a 15% Top up bonus from 12pm-6pm ... make a big banner
+     for it like the other events ... with a countdown"). Same bar as Slab Invasion, in its cyan: the Cardbits emblem with
+     the bonus percent, what it is, a countdown and a Buy Cardbits button. state.topupBonus comes from the live SiteEvent. */
+  function topupBonusBar() {
+    const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
+    if (!t||!pct) return '';
+    const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
+    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
+    return '<section class="cbi-bar cbi-topup" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
   /* SITE: Gold Rush bar above the packs (Trevor, Dec 16 2026: "make a gold rush banner like we did for the other events
      like the box hunt. Showing the new bitbot and the other gold rush promos"). The Box Hunt bar's shape in gold: Prospix
      (animated Hyped idle) in front of the Gold wrapper, the mission, the signed-in customer's progress, tonight's other
@@ -1569,7 +1586,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1591,7 +1608,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
