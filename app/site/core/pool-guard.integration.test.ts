@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { PoolGuardRefused, publishRestock, runAutoRestock, savePackEv, stageRestock } from "./restock.server";
+import { exactEvCards, PoolGuardRefused, publishRestock, reshufflePack, runAutoRestock, savePackEv, stageRestock } from "./restock.server";
 import { moneyLines, wirePoolGuardSink } from "./money-watch.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
@@ -146,6 +146,49 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
       expect(ev).toBeLessThanOrEqual(96);
     } finally {
       delete process.env.SITE_MYTHIC_RULES;
+    }
+  });
+
+  it("Mythic refill in a box: priciest Legendary items swap back out so the exact EV fits (Dec 17 2026)", async () => {
+    const box = await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } });
+    const pack = (key: string, n: number, retail: number) =>
+      receiveSiteIntake(db, {
+        eventKey: `box:${key}`, quantity: n, title: `${key} Booster Pack`, game: "pokemon", setName: `Box ${key}`, number: "Sealed",
+        name: `${key} Booster Pack`, finish: "Sealed", condition: "Sealed", tcgplayerId: 70000 + ++seq, kind: "sealed", sealedType: "Booster Pack",
+        weightOz: 1, language: "English", priceBits: retail, buybackBits: Math.round(retail * 0.9),
+      } as never).then(async () => {
+        const cs = await db.siteCopy.findMany({ where: { name: `${key} Booster Pack` } });
+        for (const c of cs) val.set(c.id, retail);
+        return cs;
+      });
+    const val = new Map<string, number>();
+    process.env.SITE_MYTHIC_RULES = '{"booster-box":{"sharePct":60}}';
+    try {
+      const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: true, tierMix: mix as never, topTierMin: 11000, autoDrafts: false } });
+      const all = [];
+      for (let i = 0; i < 20; i++) all.push(...(await pack(`Cheap${i}`, 6, 500 + i * 5)));
+      const legs = [...(await pack("LegA", 1, 9000)), ...(await pack("LegB", 1, 8000)), ...(await pack("LegC", 1, 7000))];
+      all.push(...legs);
+      const card = (c: { id: string; printingKey: string }) => ({ id: c.id, key: c.printingKey, language: "English", v: val.get(c.id) ?? 0 });
+      const before = exactEvCards(box, all.map(card))!;
+      await savePackEv(db, "booster-box", { targetEvPct: Math.round(before), evBandPct: 1 });
+      await stageRestock(db, "staff:t", "booster-box", ids(all), "add");
+      await publishRestock(db, "staff:t", "booster-box", null, "test setup for the box");
+      const [m] = await pack("Mythic", 1, 12000);
+      expect(exactEvCards(box, [...all, m].map(card))!).toBeGreaterThan(Math.round(before) + 1.5); // no room as is
+      await reshufflePack(db, "auto-restock", "booster-box", true, { forceAdd: m.id });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: m.id } })).status).toBe("POOLED");
+      const pool = await db.siteCopy.findMany({ where: { packId: "booster-box", status: "POOLED" } });
+      expect(exactEvCards(box, pool.map(card))!).toBeLessThanOrEqual(Math.round(before) + 1.5);
+      expect(pool.some((c) => c.id === legs[0].id)).toBe(false); // the priciest Legendary made room
+      const last = await db.siteRestock.findFirstOrThrow({ where: { packId: "booster-box" }, orderBy: { version: "desc" } });
+      expect(last.note).toBe("Mythic Refill");
+    } finally {
+      delete process.env.SITE_MYTHIC_RULES;
+      await db.siteRestock.deleteMany({ where: { packId: "booster-box" } });
+      await db.siteCopy.deleteMany({ where: { setName: { startsWith: "Box " } } });
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: box.active, targetEvPct: box.targetEvPct, evBandPct: box.evBandPct, tierMix: box.tierMix ?? Prisma.DbNull, topTierMin: box.topTierMin, autoDrafts: box.autoDrafts } });
     }
   });
 

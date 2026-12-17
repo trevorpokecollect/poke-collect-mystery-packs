@@ -809,6 +809,8 @@ export function overHardStop(
 
 /** Most pooled copies one automatic Reshuffle may take out of a multi-item pack: 10% of the pool (Dec 16 2026). */
 export const AUTO_REMOVE_SHARE = 0.1;
+/** Most Legendary items one Mythic refill may swap back out to make room for the Mythic (Trevor, Dec 17 2026). */
+export const MYTHIC_SWAP_MAX = 5;
 
 /**
  * Pick the biggest version of a plan whose EXACT result is safe (Dec 16 2026). `plan(m)` = the plan limited to m moves.
@@ -2489,9 +2491,32 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     const cards = [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))];
     const draftCards = drafts.map((c, i) => rebalanceCard(c, draftVals[i]));
     // Multi-item packs: exact-EV checked plan, removals spread over high-quantity printings, automatic run capped (Dec 16 2026).
-    const plan = blend
+    const auto = actor === "auto-rebalance" || actor === "auto-restock";
+    let plan = blend
       ? planRebalance(planPack, cards, draftCards, { allowRemove: true, keep })
-      : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto: actor === "auto-rebalance" || actor === "auto-restock" });
+      : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto });
+    // Mythic refill with room (Trevor, Dec 17 2026): a box draws by product, so moving extra copies barely changes its
+    // exact EV (104.41% after the plan above). Take the priciest Legendary items (never a Mythic, never kept ones) back
+    // out, one at a time, until the exact EV fits what the safety check allows; at most MYTHIC_SWAP_MAX of them.
+    const realBand = evBand(pack);
+    if (opts.forceAdd && !blend && realBand && plan.after != null && plan.after > realBand.hi + guardSlack()) {
+      const limit = realBand.hi + guardSlack();
+      const rem = new Set(plan.removes.map((c) => c.id));
+      let cur = [...cards.filter((c) => !rem.has(c.id)), ...plan.adds];
+      const top = cards
+        .filter((c) => !keep.has(c.id) && !rem.has(c.id) && (pack.topTierMin == null || c.v < pack.topTierMin))
+        .sort((a, b) => b.v - a.v)
+        .slice(0, MYTHIC_SWAP_MAX);
+      const out: typeof top = [];
+      let after: number | null = plan.after;
+      for (const c of top) {
+        if (after != null && after <= limit) break;
+        cur = cur.filter((x) => x.id !== c.id);
+        out.push(c);
+        after = exactEvCards(planPack, cur);
+      }
+      if (after != null && after <= limit) plan = { ...plan, removes: [...plan.removes, ...out], after, inBand: after >= realBand.lo && after <= realBand.hi };
+    }
     return { restock, pool, drafts, plan };
   };
   const view = (p: Awaited<ReturnType<typeof run>>["plan"], extra: Record<string, unknown> = {}) => ({
