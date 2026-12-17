@@ -75,6 +75,12 @@
       gap = Math.round(probe.getBoundingClientRect().height - vv.height - vv.offsetTop);
       probe.remove();
     }
+    // iPhone Chrome lays its bottom toolbar over the page without telling the page (the probe and the visual viewport
+    // measure the same, gap 0), so a bottom-anchored window sat under it (Trevor's iPhone, Dec 16 2026 6:45 PM CT).
+    // The bar is ~68 pt including the home-indicator strip; the sheet drops its own safe-area padding there (auth.css).
+    const crios = /CriOS/.test(navigator.userAgent) && /iPhone|iPod/.test(navigator.userAgent);
+    r.classList.toggle('cb-crios', crios);
+    if (crios && gap <= 4 && window.innerHeight > window.innerWidth) gap = 68;
     if (gap > 4 && gap < 200) { r.style.setProperty('--cb-toolbar-gap', gap + 'px'); r.classList.add('cb-gap'); }
     else { r.style.removeProperty('--cb-toolbar-gap'); r.classList.remove('cb-gap'); }
   }

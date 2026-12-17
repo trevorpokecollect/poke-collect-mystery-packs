@@ -203,6 +203,7 @@ dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-t
 :root.cb-gap dialog[data-stripe-backdrop-id][open]{margin-bottom:var(--cb-toolbar-gap) !important}
 @media (max-width:640px){
   :root.cb-gap #cardbit-store .cb-dialog.cbx.cbx-sheet{margin-bottom:var(--cb-toolbar-gap);max-height:calc(94dvh - var(--cb-toolbar-gap))}
+  :root.cb-gap.cb-crios #cardbit-store .cb-dialog.cbx.cbx-sheet{padding-bottom:14px}
 }
 @media (max-width:640px) and (max-height:760px){
   #cardbit-store .cbs-amount{font-size:38px}
