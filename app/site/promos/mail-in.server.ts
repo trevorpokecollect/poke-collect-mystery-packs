@@ -20,6 +20,7 @@ import { SITE_REWARDS_SHOP } from "../../lib/cardbit-flags.server";
 import { activeRound, lockDesk, post } from "../../giveaway/entries.server";
 import { drawWindow, giveawayRegionOk } from "../../giveaway/rules";
 import { siteRates } from "../../giveaway/site-rates.server";
+import { periodBoost } from "./giveaway-boost.server";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
 /** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
 export const DAILY_MAIL_IN_ENTRIES = 250;
@@ -153,7 +154,9 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
         return tx.cardbitMailIn.create({ data: { ...base, period: day, status: "rejected", reason: HELD } });
       // A mail-in entrant needs no Whatnot visit: whatnotAt stays empty, so online entry still asks for it.
       if (!person) await tx.cardbitGiveawayPerson.create({ data: { shop, customerId: id, region, ageConfirmedAt: now } });
-      const entries = siteRates(day).mailIn;
+      // Double Giveaway Entries (Dec 17 2026): a postcard in an Entry Period the event touches gets the same multiplier as
+      // paid entries, so it stays equal to a 1,000 Cardbits purchase (Official Rules B3).
+      const entries = siteRates(day).mailIn * (await periodBoost(tx, day));
       await post(tx, { day, customerId: id, key: "mail:" + ref, kind: "mail-in", entries, actor, note: "Postcard " + ref + " received " + receivedOn }, shop);
       const row = await tx.cardbitMailIn.create({ data: { ...base, period: day, status: "accepted", value: entries } });
       await tx.cardbitGiveawayAudit.create({ data: { shop, actor, action: "mail-in", detail: ref + " " + id + " " + entries } });

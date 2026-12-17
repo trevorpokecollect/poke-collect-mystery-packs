@@ -12,6 +12,7 @@
 // enable the site's CardbitGiveawayConfig row.
 import { smsJoined } from "./sms-consent";
 import { siteRates } from "../../giveaway/site-rates.server";
+import { paidBoost } from "./giveaway-boost.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
 import { settleFounding } from "../waitlist/waitlist.server";
@@ -341,8 +342,10 @@ export async function siteFundEntries(tx: Tx, customerId: string, topupId: strin
   await lockDesk(tx, shop);
   if (!(await tx.cardbitGiveawayConfig.findUnique({ where: { shop } }))?.enabled) return;
   const { day } = await activeRound(tx, new Date(), shop);
-  const entries = paidEntries(paidBits) * siteRates(day).paidPer100;
-  await post(tx, { day, customerId, key: "fund:" + topupId, kind: "purchase", entries }, shop);
+  // Double Giveaway Entries event (Dec 17 2026): x2/x3 while it runs; the note keeps the multiplier on the entry.
+  const boost = await paidBoost(tx);
+  const entries = paidEntries(paidBits) * siteRates(day).paidPer100 * boost;
+  await post(tx, { day, customerId, key: "fund:" + topupId, kind: "purchase", entries, ...(boost > 1 ? { note: `Double Giveaway Entries x${boost}` } : {}) }, shop);
 }
 
 /** A refund or chargeback voids that top-up's entries (a closed drawing's snapshot stays as drawn). */

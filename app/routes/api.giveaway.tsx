@@ -11,6 +11,7 @@ import { gateApi } from "../site/waitlist/gate.server";
 import { throttle } from "../site/core/memo.server";
 import { drawWindow } from "../giveaway/rules";
 import { ensureSitePrize, prizeTitles, roundPrize } from "../site/promos/giveaway-prizes.server";
+import { boostView } from "../site/promos/giveaway-boost.server";
 import { settleAndNotify } from "../site/promos/giveaway-notify.server";
 import { TWIN_MESSAGE, giveawayTwin, noteTwin } from "../site/promos/giveaway-twins.server";
 
@@ -55,6 +56,9 @@ async function handle(request: Request, mutate: boolean) {
       if (prompt) return json(receipt);
     }
     const view = await customerView(db, id, opted, shop);
+    // Double Giveaway Entries (Dec 17 2026): the window shows the boosted paid rate and a tag; staff see an upcoming one.
+    const boost = await boostView(db, customer?.email ?? null).catch(() => null);
+    if (boost) Object.assign(view, { purchaseEntries: view.purchaseEntries * boost.multiplier, entryBoost: boost });
     const titles = await prizeTitles(db, view.winners.map((w) => w.day));
     const winners = view.winners.map((w) => ({ ...w, prize: titles.get(w.day) ?? null }));
     return json({ ...view, winners, held: view.held || held, prizeInfo: prize });

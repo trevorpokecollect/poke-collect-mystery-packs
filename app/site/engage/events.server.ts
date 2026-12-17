@@ -72,6 +72,7 @@ export const EVENT_KINDS = {
   slab_invasion: "Slab Invasion",
   topup_bonus: "Top-Up Bonus",
   topup_spin: "Free Pack Spin",
+  giveaway_entries: "Double Giveaway Entries",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -91,6 +92,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   slab_invasion: { min: 0, max: 1, label: "Unused" },
   topup_bonus: { min: 1, max: 25, label: "Bonus percent" },
   topup_spin: { min: 5, max: 500, label: "Smallest top-up ($)" },
+  // Double Giveaway Entries (Dec 17 2026): 2x or 3x paid Daily Giveaway entries + the same for Mail-In postcards.
+  giveaway_entries: { min: 2, max: 3, label: "Entries multiplier (2 or 3)" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -201,6 +204,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind !== "sellback_bonus" && kind !== "slab_invasion" && packIds.length > 1) throw new EventError("Pick one pack.");
   if (kind === "slab_invasion" && !packIds.length) throw new EventError("Pick the packs the slabs go into.");
   if (kind === "pack_sale" && packIds.length !== 1) throw new EventError("Pick the pack that goes on sale.");
+  if (kind === "giveaway_entries" && (!Number.isInteger(multiplier) || packIds.length)) throw new EventError("Double Giveaway Entries is 2 or 3 times entries, site-wide (no pack).");
   const packId = packIds.length ? packIds.join(",").slice(0, 120) : null;
   if (packIds.length && (await db.sitePack.count({ where: { id: { in: packIds } } })) !== packIds.length) throw new EventError("Pack not found.");
   const series = b.series ? String(b.series).slice(0, 40) : null;
@@ -209,7 +213,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) throw new EventError("Set a start and an end after it.");
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
-  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
+  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
   const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" || kind === "topup_bonus" || kind === "topup_spin" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;

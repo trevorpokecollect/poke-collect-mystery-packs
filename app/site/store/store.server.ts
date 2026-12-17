@@ -39,6 +39,7 @@ import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
+import { boostView } from "../promos/giveaway-boost.server";
 import { loadStaffPreviewStarts, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
@@ -344,8 +345,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
   // Staff preview: the event as it will be at the preview time, else the live one.
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
+  // Double Giveaway Entries bar above the packs (Dec 17 2026); staff see an upcoming one 36 h early.
+  const giveawayBoost = await boostView(db, customer?.email ?? null, now).catch(() => null);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -442,6 +445,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     singles,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings)) } : null,
     topupBonus,
+    giveawayBoost,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.

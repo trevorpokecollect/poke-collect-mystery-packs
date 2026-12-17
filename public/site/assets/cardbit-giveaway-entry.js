@@ -63,6 +63,11 @@
     const [y, m, d] = day.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { month:'short', day:'numeric', timeZone:'UTC' });
   }
+  // "Sun 8 PM" in Central time, for the Double Giveaway Entries tag (Dec 17 2026).
+  function boostWhen(iso) {
+    const d = new Date(iso);
+    return d.toLocaleString('en-US', { weekday:'short', timeZone:'America/Chicago' }) + ' ' + d.toLocaleString('en-US', { hour:'numeric', minute: d.getUTCMinutes() ? '2-digit' : undefined, timeZone:'America/Chicago' });
+  }
   function drawDay(now = new Date()) {
     const parts = centralParts(now);
     const date = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
@@ -444,6 +449,13 @@
         card.toggleAttribute('data-limited', Boolean(until) && !completed);
         if (tag) { tag.hidden = !until || completed; if (until) tag.textContent = t.limited_tag.replace('{date}', shortDate(until)); }
       }
+      if (method === 'purchase') {
+        // Double Giveaway Entries event (Dec 17 2026): the server already sends the boosted rate; tag the card while it runs
+        // (staff and test accounts also see it before it starts, marked Staff Preview).
+        const b = view?.entryBoost, tag = card.querySelector('[data-cbg-boost]');
+        card.toggleAttribute('data-limited', Boolean(b));
+        if (tag) { tag.hidden = !b; if (b) tag.textContent = (b.live ? t.boost_tag : t.boost_soon).replace('{x}', String(b.multiplier)).replace('{date}', boostWhen(b.live ? b.endsAt : b.startsAt)); }
+      }
       if (!['facebook','instagram','discord'].includes(method))
         card.setAttribute('aria-expanded', String((method === 'whatnot' && eligibleForm) || activeExtra === method));
     });
@@ -534,7 +546,7 @@
         extraButton.textContent = t.copy; extraButton.dataset.action = 'copy';
       } else if (!sample) detail = t.no_ref;
     } else if (kind === 'purchase') {
-      heading = t.purchase; { const n = integer(view?.purchaseEntries) ? view.purchaseEntries : 5; detail = t.buy_info.replace('{n}', count(n)).replace('{ex}', count(n * 10)).replace('{big}', count(n * 100)); }
+      heading = t.purchase; { const n = integer(view?.purchaseEntries) ? view.purchaseEntries : 5; detail = t.buy_info.replace('{n}', count(n)).replace('{ex}', count(n * 10)).replace('{big}', count(n * 100)); const b = view?.entryBoost; if (b?.live && t.boost_info) detail += t.boost_info.replace('{x}', String(b.multiplier)).replace('{date}', boostWhen(b.endsAt)); }
       extraLink.href = /* SITE */ script.dataset.endpoint === '/api/giveaway' ? '/cardbits' : root + '?cb=cardbits'; extraLink.textContent = t.view_topups; extraLink.hidden = false;
     } else {
       heading = t.share_title; detail = sample ? t.share_sample : t.share_alt;

@@ -21,13 +21,15 @@ export const STAFF_PREVIEW_STARTS = [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 
    database at most once a minute (loadStaffPreviewStarts, called before staffPreviewAt by the state, events and
    checkout routes). The latest upcoming start wins (Trevor, Dec 17 2026: once a daytime event's preview looked good,
    "next we need to make the staff accounts see what tonight will look like"); events already live stay live for staff too (callers merge). */
+// Double Giveaway Entries (giveaway_entries) has its own 36 h staff preview (giveaway-boost.server.ts) and stays out of
+// this list, so a weekend event never moves staff's whole-site preview past tonight's events.
 let dynamicStarts: number[] = [];
 let loadedAt = 0;
 export async function loadStaffPreviewStarts(db: PrismaClient | Prisma.TransactionClient, now = new Date()) {
   if (Date.now() - loadedAt < 60_000) return;
   loadedAt = Date.now();
   try {
-    const rows = await db.siteEvent.findMany({ where: { startsAt: { gt: now, lte: new Date(now.getTime() + PREVIEW_LEAD_MS) }, endsAt: { gt: now } }, select: { startsAt: true }, take: 50 });
+    const rows = await db.siteEvent.findMany({ where: { startsAt: { gt: now, lte: new Date(now.getTime() + PREVIEW_LEAD_MS) }, endsAt: { gt: now }, kind: { not: "giveaway_entries" } }, select: { startsAt: true }, take: 50 });
     dynamicStarts = rows.map((r) => r.startsAt.getTime());
   } catch {
     /* keep the last list */

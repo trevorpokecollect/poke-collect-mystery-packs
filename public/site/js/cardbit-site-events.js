@@ -52,6 +52,8 @@
       case 'topup_bonus': return '+' + n + '% Bonus Cardbits on Every Top-Up' + (e.capBits ? ' (Up to ' + Number(e.capBits).toLocaleString('en-US') + ')' : '');
       // Free Pack Spin (Trevor, Dec 16 2026): a $N+ top-up earns one free pack spin.
       case 'topup_spin': return 'Free Pack Spin With Your First $' + n + '+ Top-Up';
+      // Double Giveaway Entries (Dec 17 2026): shows only in its banner above the packs, never this bar.
+      case 'giveaway_entries': return n + '× Daily Giveaway Entries on Cardbits You Buy';
       case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
       // Slab Invasion (Trevor, Dec 14 2026): graded slabs inside regular packs for the event.
       case 'slab_invasion': { const names = String(e.packId || '').split(',').map(id => ({ grail: 'Grail', gold: 'Gold', collector: 'Collector', cobalt: 'Mystery', prism: 'Booster', ember: 'Japanese', amethyst: 'Wildcard', bit: 'Bit' }[id.trim()])).filter(Boolean);
@@ -89,7 +91,7 @@
     // Trevor, Dec 17 2026 10:41 AM CT (standing): events never replace existing banners. Top-Up Bonus and Free Pack Spin
     // show only in their larger banner above the packs, and while the Holiday Event runs its bar stays (only its own
     // 12 Days deals show in it).
-    const own = e => ownSale(e) || e.kind === 'topup_bonus' || e.kind === 'topup_spin';
+    const own = e => ownSale(e) || e.kind === 'topup_bonus' || e.kind === 'topup_spin' || e.kind === 'giveaway_entries';
     const can = e => !own(e) && (!hol || e.series);
     const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && can(e)) || live.find(can) || soon.find(can);
     let bar = document.querySelector('.cbe-bar');
