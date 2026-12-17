@@ -84,5 +84,9 @@ describe.skipIf(!url)("Gold Rush", () => {
     expect(staffPreviewAt("someone@gmail.com", one)).toBeNull();
     expect(staffPreviewAt("trevor@cardbit.com", new Date(GOLD_RUSH.startUtc - 7 * 3600_000))).toBeNull();
     expect(staffPreviewAt("trevor@cardbit.com", new Date(GOLD_RUSH.startUtc))).toBeNull();
+    // Japanese Pack sale night (Dec 17 2026): staff preview from noon CT shows 6:01 PM CT.
+    expect(staffPreviewAt("trevor@cardbit.com", new Date("2026-12-17T19:00:00Z"))?.toISOString()).toBe("2026-12-18T00:01:00.000Z");
+    expect(staffPreviewAt("someone@gmail.com", new Date("2026-12-17T19:00:00Z"))).toBeNull();
+    expect(staffPreviewAt("trevor@cardbit.com", new Date("2026-12-18T00:00:00Z"))).toBeNull();
   });
 });

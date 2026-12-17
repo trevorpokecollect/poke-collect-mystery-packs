@@ -10,11 +10,16 @@ import { GOLD_RUSH } from "./missions.server";
 
 export const PREVIEW_LEAD_MS = 6 * 3600_000;
 
+/** Event nights staff can preview from 6 h before the start: Gold Rush (Dec 16 2026) and the Japanese Pack sale
+ * (Thu Dec 17 2026 6 PM CT = Dec 18 00:00Z, Trevor: "JP special only"). Add the next night's start here. */
+export const STAFF_PREVIEW_STARTS = [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 0, 0, 0)];
+
 /** The moment a staff account sees, or null for everyone else and outside the preview hours. */
 export function staffPreviewAt(email: string | null | undefined, now = new Date()): Date | null {
   if (!email || !isTestEmail(email)) return null;
   const t = now.getTime();
-  return t >= GOLD_RUSH.startUtc - PREVIEW_LEAD_MS && t < GOLD_RUSH.startUtc ? new Date(GOLD_RUSH.startUtc + 60_000) : null;
+  const start = STAFF_PREVIEW_STARTS.find((s) => t >= s - PREVIEW_LEAD_MS && t < s);
+  return start == null ? null : new Date(start + 60_000);
 }
 
 /** Start of the preview hours (a staff top-up after this counts for the Free Pack Spin preview). */
