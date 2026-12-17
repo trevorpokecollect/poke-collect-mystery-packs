@@ -60,6 +60,22 @@
 
   // ---------- dialog frame ----------
   let dlg = null, lastFocus = null, busy = false;
+  // iPhone ignores overflow:hidden on the page, so swiping inside a window also dragged the page behind it (Trevor, Dec 16 2026
+  // 6:09 PM CT: "scrolling is really bad on checkout"). Pin the page in place while a window is open and put it back after.
+  let frozenAt = null;
+  function freezePage() {
+    if (frozenAt !== null) return;
+    frozenAt = window.scrollY || 0;
+    const b = document.body.style;
+    b.position = 'fixed'; b.top = -frozenAt + 'px'; b.left = '0'; b.right = '0'; b.width = '100%';
+  }
+  function unfreezePage() {
+    if (frozenAt === null) return;
+    const y = frozenAt; frozenAt = null;
+    const b = document.body.style;
+    b.position = ''; b.top = ''; b.left = ''; b.right = ''; b.width = '';
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  }
   function close() {
     if (!dlg || busy) return;
     const old = dlg; dlg = null;
@@ -67,6 +83,7 @@
     if (old.open) old.close();
     old.remove();
     document.documentElement.classList.remove('cbx-lock');
+    unfreezePage();
     if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
     lastFocus = null;
   }
@@ -87,6 +104,7 @@
     });
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     document.documentElement.classList.add('cbx-lock');
+    freezePage();
     focusFirst();
     return dlg;
   }
