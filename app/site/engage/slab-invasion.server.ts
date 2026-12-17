@@ -82,6 +82,73 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
   return ok ? st.staged : 0;
 }
 
+/* Swaps (Trevor, Dec 17 2026: slabs in every pack, EV in range). The cheaper pools sit at the top of their EV band, so
+   no slab can be ADDED there. Instead a slab goes in and a single of about the same value comes out (to the Card Shop),
+   so the pool's EV stays at or under the cap. Same price-fit rules as fillPack. At most SWAP_MAX slabs per pack, the
+   cheapest packs first so each takes the biggest slab that fits it. */
+export const SWAP_MAX = 8;
+async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }) {
+  const pack = await db.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || !pack.active || !pack.priceBits) return 0;
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
+  const have = pool.filter((c) => c.kind === "slab").length;
+  if (have >= SWAP_MAX) return 0;
+  const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
+  const band = evBand(pack);
+  const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
+  const cur = [...pool];
+  const curVals = [...vals];
+  const top = curVals.length ? Math.max(...curVals) : 0;
+  const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
+  const add: string[] = [];
+  const remove: string[] = [];
+  for (const x of [...left]) {
+    if (have + add.length >= SWAP_MAX) break;
+    if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
+    if (top && x.v > top) continue;
+    if (allJp && x.c.language !== "Japanese") continue;
+    // Singles worth 85-130% of the slab, closest first; the swap must keep the exact EV at or under the cap.
+    const opts = cur
+      .map((c, i) => ({ c, i, v: curVals[i] }))
+      .filter((o) => o.c.kind === "card" && !o.c.restockId && !remove.includes(o.c.id) && o.v >= x.v * 0.85 && o.v <= x.v * 1.3)
+      .sort((a, b) => Math.abs(a.v - x.v) - Math.abs(b.v - x.v));
+    for (const o of opts.slice(0, 12)) {
+      const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "", condition: "", retailBits: x.v, kind: "slab", restockId: null };
+      const nextPool = cur.map((c, i) => (i === o.i ? slab : c));
+      const nextVals = curVals.map((v, i) => (i === o.i ? x.v : v));
+      const ev = exactEvPct(pack, nextPool, nextVals);
+      if (ev == null || ev > cap) continue;
+      cur.splice(o.i, 1, slab);
+      curVals.splice(o.i, 1, x.v);
+      add.push(x.c.id);
+      remove.push(o.c.id);
+      left.splice(left.indexOf(x), 1);
+      break;
+    }
+  }
+  if (dry) { dry.add.push(...add); dry.remove.push(...remove); return add.length; }
+  if (!add.length) return 0;
+  const st = await stageRestock(db, ACTOR, packId, add, "add");
+  const blocked = new Set((st.blocked ?? []).map((b) => b.id));
+  const okRemove = remove.filter((_, i) => !blocked.has(add[i]));
+  const okAdd = add.filter((id) => !blocked.has(id));
+  if (!st.staged || !okRemove.length) { if (st.staged) await unstageRestock(db, ACTOR, okAdd).catch(() => null); return 0; }
+  const rm = await stageRestock(db, ACTOR, packId, okRemove, "remove").catch(() => null);
+  if (!rm || rm.staged !== okRemove.length) {
+    await unstageRestock(db, ACTOR, [...okAdd, ...okRemove]).catch(() => null);
+    return 0;
+  }
+  const ok = await publishRestock(db, ACTOR, packId, `Slab Invasion: ${okAdd.length} slab${okAdd.length === 1 ? "" : "s"} swapped in`).then(
+    () => true,
+    async (e) => {
+      console.error("[slab-invasion] swap publish failed", packId, (e as Error).message);
+      await unstageRestock(db, ACTOR, [...okAdd, ...okRemove]).catch(() => null);
+      return false;
+    },
+  );
+  return ok ? okAdd.length : 0;
+}
+
 async function returnSlabs(db: PrismaClient, packId: string) {
   const slabs = await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } });
   if (!slabs.length) return 0;
@@ -131,6 +198,11 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
   }
+  // Swap pass: packs that can't take slabs on top get them by swap, cheapest pack first.
+  for (const packId of [...order].reverse()) {
+    if (!left.length) break;
+    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+  }
   if (added) {
     state.added = (state.added ?? 0) + added;
     await writeState(db, state);
@@ -154,11 +226,25 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const total = left.length;
   const packs = await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true, priceBits: true } });
   const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
-  const out = [];
+  const added = new Map<string, string[]>();
+  const swapped = new Map<string, { add: string[]; remove: string[] }>();
   for (const p of order) {
     const ids: string[] = [];
     if (left.length) await fillPack(db, p.id, left, ids);
+    added.set(p.id, ids);
+  }
+  for (const p of [...order].reverse()) {
+    const sw = { add: [] as string[], remove: [] as string[] };
+    if (left.length) await swapPack(db, p.id, left, sw);
+    swapped.set(p.id, sw);
+  }
+  const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
+  const removedById = new Map(removedRows.map((r) => [r.id, r]));
+  const out = [];
+  for (const p of order) {
+    const ids = [...(added.get(p.id) ?? []), ...(swapped.get(p.id)?.add ?? [])];
     out.push({
+      swappedOut: (swapped.get(p.id)?.remove ?? []).map((id) => removedById.get(id)),
       packId: p.id, name: p.title, priceBits: p.priceBits,
       slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
     });
