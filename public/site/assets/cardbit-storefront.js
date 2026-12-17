@@ -983,12 +983,13 @@
     /* SITE (Dec 8 2026 later): Vault page = 360° / Front / Back switch; the slab fills the picture area; the turntable
        is the stacked-alpha MP4 drawn transparent through WebGL (cardbit-site-alphavid.js), WebM / dark MP4 as fallbacks. */
     /* SITE (Trevor, Dec 17 2026: "the 3D spin needs to happen in the vault, and every product page for the slab", and
-       tapping a slab in a pool): every slab viewer spins, not only the Vault copy page. Phones (and slabs with no
-       turntable yet) turn the render's front and back stills in CSS 3D, transform only, like the phone pack reveal
-       (Dec 14 2026: the turntable video lagged phones). Desktop keeps the 360° turntable video. */
+       tapping a slab in a pool): every slab viewer spins, not only the Vault copy page. Later Dec 17 (Trevor: "the 360
+       spin on phones looks really bad, we need to have the full spin"): phones play the full 360° turntable too. It
+       loads only on the slab's own page or popup (never on pool/home tiles or the pack reveal's phone path). Only a
+       slab with no turntable rendered yet turns its front and back stills in CSS 3D. */
     if (card.kind==='slab' && site()) {
-      const lite=(()=>{try{return matchMedia('(max-width: 760px)').matches||/iP(hone|od)/.test(navigator.userAgent);}catch{return false;}})();
-      if (!lite) spin=true;
+      const hasVid=!!(card.spin && (safeImage(card.spin.alpha) || safeImage(card.spin.video)));
+      if (hasVid) spin=true;
       else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const front=safeImage(card.image)||safeImage(card.photos?.[0]), back=safeImage(card.backImageUrl)||safeImage(card.photos?.[1])||front;
         if (front) {
