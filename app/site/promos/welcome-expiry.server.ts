@@ -42,7 +42,7 @@ export async function runWelcomeExpiry(deps: EmailDeps, now = new Date()) {
   const pullIn = welcomePullIn(env);
   const soonest = Math.min(...[welcomeExpiryDays(env, new Date(0)), welcomeExpiryDays(env, now)].map((d) => d - welcomeReminderLead(d)));
   // Welcome Packs (priceBits 0, not demo) old enough for a reminder.
-  const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, reversedAt: null, createdAt: { lt: new Date(now.getTime() - soonest * DAY) } }, select: { id: true, customerId: true, createdAt: true } });
+  const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, promo: null, reversedAt: null, createdAt: { lt: new Date(now.getTime() - soonest * DAY) } }, select: { id: true, customerId: true, createdAt: true } });
   let reminded = 0, sold = 0;
   for (const o of openings) {
     const days = welcomeExpiryDays(env, o.createdAt);

@@ -11,6 +11,7 @@ import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
 import { eventMultiplier, slabInvasion, withSalePrice } from "../engage/events.server";
+import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -23,7 +24,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
-import { allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, packEnded, restockHistory } from "../core/restock.server";
+import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
 import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
@@ -35,6 +36,10 @@ import { holidayForOpening } from "../promos/holiday.server";
 import { cleanBrowserId, pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
+import { topupEventView } from "../promos/topup-event.server";
+import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
+import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
+import { loadStaffPreviewStarts, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -77,9 +82,11 @@ async function pricesFor(db: PrismaClient | Tx, keys: string[]): Promise<Prices>
 export { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { cardImage } from "../core/card-image";
+import { boxPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
+import { recordPulls } from "../engage/pulls.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
 export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
@@ -99,7 +106,8 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     game: c.game,
     // Slabs and sealed show staff's own front photo first (the catalog picture is the bare card / product art).
     // A rendered slab shows its render's front still instead (Trevor, Dec 8 2026), everywhere.
-    image: webpStill(c.renderFront) ?? (c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c),
+    // Booster boxes (Box Hunt, Dec 15 2026): the TCGplayer box shot cut out of its white square.
+    image: webpStill(c.renderFront) ?? boxPicture((c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c), c.kind, c.sealedType, c.name),
     rarity: c.rarity ?? null,
     // Chase appeal 0-2 (Dec 14 2026): which Legendary+ cards headline a pack's top 3 (see core/chase-appeal.ts).
     appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind }),
@@ -192,6 +200,9 @@ async function loadShopCatalog(db: PrismaClient) {
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
   // Slab Invasion (Dec 14 2026): the live event, if any (cached 30 s like the other events).
   const invasion = await slabInvasion(db).catch(() => null);
+  // Box Hunt (Dec 15 2026): whole sealed booster boxes live as timed hits (one spotlight per box).
+  const huntIds = new Set(boxHuntEvents().map((e) => e.id));
+  const hunts = huntIds.size ? (await spotlightViews(db).catch(() => [])).filter((v) => huntIds.has(v.id) && v.state === "live") : [];
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = packs.filter((p) => !packEnded(p)).map((p) => {
@@ -203,7 +214,10 @@ async function loadShopCatalog(db: PrismaClient) {
     const rules = tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
     // A paused blend (EV outside the band with SITE_BLEND_PAUSE=on) shows sold out until restocks bring it back.
-    const remaining = blend?.paused ? 0 : packsLeft(pool, p);
+    // EV hard stop (Dec 16 2026): a pack over its stop shows "Restocking" (0 left) until restocks bring it back. Same check
+    // the opening runs; values at the list price (p.priceBits here is before any Pack Sale).
+    const stopped = !blend && n ? overHardStop(p, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0)) : null;
+    const remaining = blend?.paused || stopped ? 0 : packsLeft(pool, p);
     const odds = remaining
       ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
       : null;
@@ -229,6 +243,18 @@ async function loadShopCatalog(db: PrismaClient) {
       slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
         ? { endsAt: invasion.endsAt, title: invasion.title, slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }
         : null,
+      // Box Hunt (Dec 15 2026): live boxes in this pack (for the bar above the packs), latest end time, chance one is inside.
+      boxHunt: (() => {
+        const live = hunts.filter((h) => h.packSlug === p.id);
+        if (!live.length) return null;
+        const ids = new Set(live.map((h) => ESCAPE_LOCK + "spotlight:" + h.id));
+        const chance = odds ? pool.reduce((t, c, i) => t + (c.restockId && ids.has(c.restockId) ? odds.copy[i] ?? 0 : 0), 0) : 0;
+        return {
+          endsAt: live.map((h) => h.endsAt).sort().pop()!,
+          boxes: live.map((h) => ({ name: h.card.name, set: h.card.set, image: h.card.image ?? null, valueBits: h.card.valueBits })).sort((a, b) => b.valueBits - a.valueBits),
+          chance,
+        };
+      })(),
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
       conditions: allowedConditions(p),
       cardIds: pool.map((c) => c.id),
@@ -237,6 +263,8 @@ async function loadShopCatalog(db: PrismaClient) {
       blend: blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
+      // Hard stop (Dec 16 2026): sold out for now because the pool is being restocked, not empty.
+      restocking: !!stopped,
       remainingCards: n,
       drawModel: "distinct-printings",
       // Chance of at least one card from each tier in one pack (exact, from the same count the draw uses).
@@ -273,7 +301,8 @@ export async function openablePack(tx: Pick<PrismaClient, "sitePack" | "siteEven
   const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
   if (!pack || (!pack.active && !isTestEmail(email))) return null;
   // Pack Sale (Dec 13 2026): priceBits is what this buyer pays right now (read fresh, so the sale starts and ends on time).
-  return withSalePrice(tx, pack);
+  // Staff preview (Dec 16 2026): staff pay what the preview shows them.
+  return withSalePrice(tx, pack, staffPreviewAt(email) ?? new Date());
 }
 
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
@@ -284,15 +313,39 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const shown = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
   // Pack Sale (Dec 13 2026): show the sale price (priceBits) with the normal price (listPriceBits) and the end time.
   const now = new Date();
+  if (customer) await loadStaffPreviewStarts(db, now);
+  const preview = staffPreviewAt(customer?.email, now); // staff preview of tonight's events (Dec 16 2026)
   const packViews = await Promise.all(
     shown.map(async (p) => {
-      const v = await withSalePrice(db, p, now, false);
+      // Staff preview: read fresh at the preview time (the events cache stays keyed to the real time).
+      const v = await withSalePrice(db, p, preview ?? now, !!preview);
       // A pack-only Double XP shows on that pack's sale tag ("5% Off + 2× XP"); site-wide events keep the site bar.
-      return v.salePct ? { ...v, saleXp: await eventMultiplier(db, "double_xp", now, p.id) } : v;
+      return v.salePct ? { ...v, saleXp: preview ? Math.max(1, ...(await db.siteEvent.findMany({ where: { kind: "double_xp", startsAt: { lte: preview }, endsAt: { gt: preview }, OR: [{ packId: null }, { packId: p.id }] }, select: { multiplier: true } })).map((r) => r.multiplier)) : await eventMultiplier(db, "double_xp", now, p.id) } : v;
     }),
   );
+  // Slab Invasion staff preview (Trevor, Dec 17 2026: "make the staff accounts see what tonight will look like with the
+  // slab invasion"). The invasion clock only pools slabs once the event is live, so before then staff see its packs
+  // flagged with the ready draft slabs split evenly across them (an estimate, marked preview) and the biggest three as art.
+  if (preview) {
+    const ev = await db.siteEvent.findFirst({ where: { kind: "slab_invasion", startsAt: { lte: preview }, endsAt: { gt: preview } }, orderBy: { endsAt: "desc" } }).catch(() => null);
+    const ids = (ev?.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (ev && ids.length) {
+      const ready = await db.siteCopy.findMany({ where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } }, orderBy: { retailBits: { sort: "desc", nulls: "last" } }, take: 500 }).catch(() => []);
+      const per = Math.ceil(ready.length / ids.length);
+      const pics = ready.slice(0, 3).map((c) => cardView(c, undefined, c.id).image).filter(Boolean);
+      for (let i = 0; i < packViews.length; i++) {
+        const p = packViews[i];
+        if (ids.includes(p.id) && !p.slabInvasion && per > 0) packViews[i] = { ...p, slabInvasion: { endsAt: ev.endsAt.toISOString(), title: ev.title, slabs: per, chance: 0, preview: true, pics } } as unknown as typeof p;
+      }
+    }
+  }
+  // Gold Rush bar (Dec 16 2026): null outside the mission window.
+  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
+  // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
+  // Staff preview: the event as it will be at the preview time, else the live one.
+  const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -315,7 +368,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Speed pass (Dec 8 2026): the second round (offers, locks, the openings' cards) used to be eight more queries one
   // after another; they only need round one, so they run together now.
   const openingIds = openings.map((o) => o.id);
-  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip, welcomeBuyback, welcomeShipFee] = await Promise.all([
+  const [firstPack, guaranteeOf, welcomeIds, firstTopup, isUnlocked, sellLocked, welcomeNeed, openingCopies, earned, sellPromo, holidayShip, welcomeBuyback, welcomeShipFee, topupEv, topupSpin] = await Promise.all([
     firstPackStatus(db, customer.id),
     firstPackByOpening(db, customer.id),
     welcomePackOn() ? welcomeOpeningIds(db, customer.id) : Promise.resolve([] as string[]),
@@ -333,6 +386,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // Welcome Pack auto Sell Back (Dec 9 2026): when free Welcome Pack cards sell back if the account never tops up.
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
+    (preview ? topupEventView(db, preview).then((v) => v ?? topupEventView(db, now)) : topupEventView(db, now)).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
+    topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -382,9 +437,11 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
+    goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings)) } : null,
+    topupBonus,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.
@@ -472,11 +529,11 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   if (!a || typeof a.action !== "string" || typeof a.requestId !== "string" || !UUID.test(a.requestId))
     throw new StoreError("invalid", "Review this action again.", 400);
   if (a.id !== undefined && (typeof a.id !== "string" || a.id.length > 300)) throw new StoreError("invalid", "Review this action again.", 400);
-  const paid = ["open", "open-many", "welcome-open", "buy", "buyback", "buyback-many", "exchange"].includes(a.action);
+  const paid = ["open", "open-many", "welcome-open", "topup-spin-open", "buy", "buyback", "buyback-many", "exchange"].includes(a.action);
   if (paid && (customer.frozenAt || customer.closedAt))
     throw new StoreError("account_frozen", "This account is on hold. Contact Support@cardbit.com.", 403);
   // 18+ only: buying packs or singles needs a recorded age confirmation (sign-up checkbox or prompt).
-  if ((a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "buy" || a.action === "exchange") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
+  if ((a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "topup-spin-open" || a.action === "buy" || a.action === "exchange") && !(await ageConfirmed(db, SITE_SHOP_KEY, customer.id)))
     throw new StoreError(AGE_REQUIRED.code, AGE_REQUIRED.error, 403);
   const reqId = `${customer.id}:${a.requestId}`;
   const fingerprint = fingerprintOf(a);
@@ -592,6 +649,8 @@ export async function openOnePack(
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customerId}`, reason: `pack opening ${opening.id}` } });
   }
+  // Permanent pull record for Pulls missions (a copy's openingId moves if it's sold back and pulled again).
+  await recordPulls(tx, customerId, opening.id, drawn.map((c) => ({ ...c, tier: tierOf(c) })));
   // F3 Pokédex: register the species pulled (entries are permanent; a staff reversal doesn't remove them here,
   // but syncDex never re-adds species from reversed openings).
   await registerCopies(tx, customerId, drawn.filter((c) => !c.demo));
@@ -605,6 +664,26 @@ export async function openOnePack(
   // First Pack Guarantee (Dec 5 2026): the first pack after a first purchase gets the gap back as Bonus Cardbits.
   const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
   return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}) }, copyIds: drawn.map((c) => c.id) };
+}
+
+/** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
+export const RESTOCKING_MESSAGE = "This pack is restocking. Try again in a few minutes.";
+/**
+ * EV hard stop (Trevor, Dec 16 2026: "it should have never gotten above the normal range"): a pack whose exact EV is more
+ * than SITE_EV_HARD_STOP points over its band can't be opened (paid, multi or gift) until restocks bring it back. Checked
+ * inside the opening transaction under the pack lock, before anything is charged. Shared-pool packs have their own pause.
+ */
+export async function assertUnderHardStop(
+  tx: Tx,
+  pack: Parameters<typeof overHardStop>[0] & { id: string; listPriceBits?: number },
+  pool: SiteCopy[],
+) {
+  if (isBlend(pack.id)) return;
+  const prices = await pricesFor(tx, pool.map(pk));
+  const hit = overHardStop({ ...pack, priceBits: pack.listPriceBits ?? pack.priceBits }, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0));
+  if (!hit) return;
+  console.warn(`[cardbit-site] ev hard stop ${pack.id}: exact EV ${hit.ev}% > ${hit.stop}%, openings paused`);
+  throw new StoreError("restocking", RESTOCKING_MESSAGE, 409);
 }
 
 /**
@@ -640,7 +719,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       }
       let result: Result = {};
       // Responsible play: no pack or single purchases during a cool-off or self-exclusion.
-      if (a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "buy" || a.action === "exchange") await playGuard(() => assertNotPaused(tx, customer.id));
+      if (a.action === "open" || a.action === "open-many" || a.action === "welcome-open" || a.action === "topup-spin-open" || a.action === "buy" || a.action === "exchange") await playGuard(() => assertNotPaused(tx, customer.id));
       const debit = async (bits: number, kind: "PACK" | "SINGLE", ref: string, note: string, ledgerKey = key) => {
         try {
           await applyLedger(tx, { customerId: customer.id, delta: -bits, kind, idempotencyKey: ledgerKey, ref, note });
@@ -687,6 +766,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const pool = await lockedPool(tx, pack);
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
+        await assertUnderHardStop(tx, pack, pool);
         const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
         result = { openingId: one.openingId, sealed: one.sealed, rewards: one.rewards };
       } else if (a.action === "open-many") {
@@ -707,6 +787,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
         if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
+        await assertUnderHardStop(tx, pack, pool);
         const openings: { openingId: string; sealed: boolean; rewards: { xp: number; sparks: number } }[] = [];
         for (let i = 0; i < qty!; i++) {
           const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, `${note} (${i + 1} of ${qty})`, `${key}:${i + 1}`));
@@ -744,6 +825,30 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
         if (browserId) await tx.siteOpening.update({ where: { id: one.openingId }, data: { welcomeBrowser: browserId } });
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
+      } else if (a.action === "topup-spin-open") {
+        // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the
+        // Welcome Pack's pick and draw at the event's average, price 0, marked promo "topup-spin:<event id>".
+        await lockKey(tx, `topup-spin:${customer.id}`);
+        const pv = staffPreviewAt(customer.email); // staff preview (Dec 16 2026)
+        const spin = await topupSpinToUse(tx, customer.id, pv ?? new Date(), pv ? previewFrom() : undefined);
+        if (!spin) throw new StoreError("topup_spin_none", "Top Up $20 or More During a Free Pack Spin Event to Earn a Spin.", 409);
+        const skip = new Set<string>();
+        let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;
+        let pool: SiteCopy[] = [];
+        for (let tries = 0; tries < 4 && !pack; tries++) {
+          const picked = await pickWelcomePack(tx, process.env, undefined, skip, spin.target);
+          if (!picked) break;
+          const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
+          if (!p) { skip.add(picked); continue; }
+          await lockKey(tx, `site-pack:${p.id}`);
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() }, orderBy: { id: "asc" } });
+          if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
+          pack = p; pool = rows;
+        }
+        if (!pack) throw new StoreError("sold_out", "Free Pack Spins are out of stock right now. Your spin will wait for you. Check back soon.");
+        const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Free Pack Spin: " + pack.title }, pool, false, async () => {});
+        await tx.siteOpening.update({ where: { id: one.openingId }, data: { promo: spinPromo(spin.eventId) } });
+        result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, topupSpin: true } };
       } else if (a.action === "reveal") {
         const o = await tx.siteOpening.findFirst({ where: { id: a.id || "", customerId: customer.id } });
         if (!o) throw new StoreError("not_found", "This pack is unavailable.", 404);
@@ -887,6 +992,18 @@ export async function latestHit(db: PrismaClient) {
  *  Live Pulls already shows), ties go to the newer pull. Commons and Uncommons are skipped up front so the read stays
  *  small on busy days. Card fields, the pack, the anonymous collector badge (public profiles only) and the time only;
  *  never emails, real names or retail dollars. Empty list = nothing pulled yet today (the strip hides). */
+/**
+ * Pulls kept off Biggest Hits Today (Trevor, Dec 16 2026: one collector's booster boxes from the stripped Booster Mystery
+ * Box filled the strip; keep the Destined Rivals box and the Fossil pack, hide the Pitch Black and Delta Reign boxes).
+ * Display only: ownership, Live Pulls, vaults and shipments are untouched. SITE_HIDDEN_HITS = comma list of copy ids
+ * (replaces the default; "off" = none).
+ */
+const DEFAULT_HIDDEN_HITS = "cmxp61ycp005fmd3q11p0cyci,cmxp61ye9005jmd3qy88k8u90,cmxp61xuo004zpv3rwtq09atx,cmxp61xuc004xpv3r1gdx7chg";
+export function hiddenHits(env: NodeJS.ProcessEnv = process.env) {
+  const raw = (env.SITE_HIDDEN_HITS ?? DEFAULT_HIDDEN_HITS).trim();
+  if (raw.toLowerCase() === "off") return new Set<string>();
+  return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+}
 export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Date()) {
   const take = Math.min(Math.max(Math.floor(limit) || 8, 1), 12);
   const since = centralMidnight(now);
@@ -905,6 +1022,8 @@ export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Da
       where: { openingId: { in: ids.slice(i, i + 1000) }, demo: false, OR: [{ pulledTier: null }, { pulledTier: { notIn: ["Common", "Uncommon"] } }] },
     })));
   }
+  const hidden = hiddenHits();
+  if (hidden.size) for (let i = copies.length - 1; i >= 0; i--) if (hidden.has(copies[i].id)) copies.splice(i, 1);
   if (!copies.length) return [];
   const [prices, packs] = await Promise.all([
     pricesFor(db, copies.map(pk)),

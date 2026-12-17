@@ -45,7 +45,7 @@ export async function lastActiveAt(db: PrismaClient, c: { id: string; createdAt:
 
 /** Who and what the pass would buy back right now. Read-only. */
 export async function earlyBuybackTargets(db: PrismaClient, now = new Date()): Promise<EarlyTarget[]> {
-  const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, reversedAt: null }, select: { id: true, customerId: true, packId: true } });
+  const openings = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, promo: null, reversedAt: null }, select: { id: true, customerId: true, packId: true } });
   const welcome = openings.filter((o) => !NOT_WELCOME(o.packId));
   const byCustomer = new Map<string, string[]>();
   for (const o of welcome) byCustomer.set(o.customerId, [...(byCustomer.get(o.customerId) ?? []), o.id]);

@@ -333,6 +333,33 @@ const BOTS = {
       `<circle cx="114" cy="138" r="9" fill="#fff"/><circle cx="150" cy="138" r="9" fill="#fff"/>` +
       `<path d="M122.0,158 Q132,166 142.0,158" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
+  // Gold / Gold Rush night (Trevor, Dec 16 2026: limited mission reward): a lumpy gold nugget wearing a miner's hard hat
+  // with a glowing headlamp, a pickaxe over one shoulder and gold dust sparkling around it.
+  prospix: (id) => {
+    const rim = "#FFC93D";
+    // Pickaxe (Dec 16 2026 cleanup, Trevor): drawn behind the body so the hat covers the inner tip. Local frame: the
+    // handle runs down +y from the head at 0,0 and passes through the right hand at 0,78; the steel head is a
+    // two-pointed arc centred on the handle with an eye collar, and the handle has a darker wrapped grip.
+    const pick = `<g transform="translate(213.5,91.2) rotate(10)">` +
+      `<rect x="-5" y="-2" width="10" height="112" rx="5" fill="#9A6A3C" stroke="#5E3B1C" stroke-width="2"/>` +
+      `<rect x="-2" y="4" width="2.5" height="100" rx="1.2" fill="#C38E58" opacity=".55"/>` +
+      `<g fill="#4A2E16"><rect x="-6" y="62" width="12" height="4" rx="2"/><rect x="-6" y="69" width="12" height="4" rx="2"/><rect x="-6" y="88" width="12" height="4" rx="2"/><rect x="-6" y="95" width="12" height="4" rx="2"/></g>` +
+      `<path d="M-40,20 Q-20,-6 0,-7 Q20,-6 40,20 Q20,4 0,4 Q-20,4 -40,20 Z" fill="#D4DAE3" stroke="#6B7383" stroke-width="2.5" stroke-linejoin="round"/>` +
+      `<path d="M-30,10 Q-14,-2 0,-3 Q14,-2 30,10" stroke="#fff" stroke-width="2" fill="none" opacity=".7" stroke-linecap="round"/>` +
+      `<rect x="-8" y="-9" width="16" height="16" rx="3" fill="#8A93A3" stroke="#4E5563" stroke-width="2"/></g>`;
+    return head(id, rim, "#3D2C0E", "#120d06") +
+      feet(rim, 100, 148) +
+      pick +
+      screen(id, rim, "M92,108 C100,94 120,92 132,98 C146,90 170,94 182,110 C194,124 190,140 194,154 C198,174 182,198 158,200 C144,204 120,204 104,200 C82,196 70,178 74,158 C70,140 80,120 92,108 Z") +
+      `<g fill="${rim}" opacity=".35"><path d="M160,176 l10,-6 6,10 -10,6 Z"/><path d="M94,182 l8,-4 4,8 -8,4 Z"/></g>` +
+      `<path d="M96,104 Q100,62 132,60 Q164,62 168,104 Z" fill="#F2B21E" stroke="#9c6b10" stroke-width="3"/><rect x="86" y="100" width="92" height="10" rx="5" fill="#E0A114" stroke="#9c6b10" stroke-width="3"/><path d="M132,62 V100" stroke="#9c6b10" stroke-width="3" opacity=".6"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="150" cy="80" r="9" fill="#FFF7C8"/><circle cx="150" cy="80" r="4.5" fill="#fff"/></g>` +
+      `<g filter="url(#glow-${id})" fill="${rim}"><path d="M56,88 l3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 7,-3 Z"/><path d="M212,188 l2.5,6 6,2.5 -6,2.5 -2.5,6 -2.5,-6 -6,-2.5 6,-2.5 Z"/></g>` +
+      `<g fill="#fff" opacity=".85"><rect x="70" y="132" width="4" height="4"/><rect x="48" y="196" width="3" height="3"/><rect x="216" y="128" width="3" height="3"/></g>` +
+      hands(rim, 68, 200, 168) +
+      `<rect x="104" y="138" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="138" width="20" height="16" rx="4" fill="#fff"/>` +
+      `<path d="M118.0,170 Q132,180 146.0,170" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
   // Electric / Pack Pass Pro: a processor chip with pins on every side and a lightning crest.
   voltara: (id) => {
     const rim = "#9A5CFF";

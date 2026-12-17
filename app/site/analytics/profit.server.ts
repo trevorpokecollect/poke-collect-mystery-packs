@@ -155,8 +155,8 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
              (SELECT count(*) FROM "SiteWallet" WHERE balance > 0 AND ${ns('"customerId"')}) holders
       FROM "SiteLedger" WHERE ${ns('"customerId"')}`,
     db.$queryRaw<{ id: string; title: string | null; n: bigint; bits: bigint }[]>`
-      SELECT CASE WHEN o."priceBits" = 0 THEN 'welcome' ELSE o."packId" END id,
-             CASE WHEN bool_and(o."priceBits" = 0) THEN 'Welcome Packs (Free)' ELSE max(p.title) END title,
+      SELECT CASE WHEN o."priceBits" = 0 AND o."promo" LIKE 'topup-spin:%' THEN 'topup-spin' WHEN o."priceBits" = 0 THEN 'welcome' ELSE o."packId" END id,
+             CASE WHEN bool_and(o."priceBits" = 0 AND o."promo" LIKE 'topup-spin:%') THEN 'Free Pack Spins (Top-Up)' WHEN bool_and(o."priceBits" = 0) THEN 'Welcome Packs (Free)' ELSE max(p.title) END title,
              count(*) n, coalesce(sum(o."priceBits"), 0) bits
       FROM "SiteOpening" o LEFT JOIN "SitePack" p ON p.id = o."packId"
       WHERE NOT o.demo AND o."reversedAt" IS NULL AND ${inR('o."createdAt"')} AND ${ns('o."customerId"')}

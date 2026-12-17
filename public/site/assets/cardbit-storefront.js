@@ -267,6 +267,9 @@
   const wrapper = p => asset('latch-pack-' + (skin(p.id).art || skin(p.id).slug || 'mystery') + '.webp');
   /* SITE */ const wrapperThumb = p => window.cardbitPackThumbs?.[skin(p.id).art || skin(p.id).slug || 'mystery'] || wrapper(p); // 480 px copy for shelves and the pack page (speed pass Dec 4 2026)
   const packTitle = p => skin(p.id).name;
+  /* SITE Box Hunt (Trevor, Dec 15 2026: boxes "should have a special border like the slabs but remain in the tiers they
+     would qualify for based on value"): a whole sealed booster box gets the pink box border everywhere it's listed. */
+  const isBigBox = c => !!c && c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || ''));
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';
   /* SITE */ const site = () => window.CardbitStore?.site === true;
@@ -369,7 +372,7 @@
     return displayTitle(root.dataset.shelfTitle) || 'Shop Packs';
   }
 
-  function chaseCards(pack, limit = 3) {
+  function ownChases(pack, limit = 3) {
     if (!(pack.remaining > 0)) return [];
     const printings = new Map();
     for (const card of pack.cards || []) {
@@ -400,6 +403,44 @@
     if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
     const rest = all.slice(1);
     return [all[0], ...rest.filter(x => x.card.kind === 'slab'), ...rest.filter(x => x.card.kind !== 'slab')].filter(Boolean).slice(0,limit);
+  }
+  /* SITE (Trevor, Dec 15 2026: "the top 3 chases of a pack cannot share the same card as another pack"): a card (same
+     printing, any condition) headlines only one pack's top chases. When two packs would show it, the pack where it's the
+     bigger hit for the price (card Cardbits / pack price) keeps it; the other pack shows its next chase. Every card stays
+     in its pools and odds; only which cards are shown as top chases changes. */
+  const CHASE_SLOTS = 3;
+  let chaseClaims = null;
+  function sharedChases() {
+    const packs = state?.packs || [];
+    const sig = packs.map(p => p.id + ':' + p.remaining + ':' + (p.cards || []).length + ':' + p.priceBits).join('|');
+    if (chaseClaims && chaseClaims.packs === packs && chaseClaims.sig === sig) return chaseClaims.byPack;
+    const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
+    const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);
+    // Settle which pack shows each shared card: each pack shows its first CHASE_SLOTS cards that no other pack owns;
+    // a card two packs would both show goes to the higher card-to-pack-price ratio; repeat until nothing changes.
+    let owner = new Map(), shown = new Map();
+    for (let pass = 0; pass < 12; pass++) {
+      shown = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+      const best = new Map();
+      for (const p of packs) for (const x of shown.get(p.id)) {
+        const b = best.get(x.key);
+        if (!b || ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)) best.set(x.key, {id: p.id, r: ratio(p, x)});
+      }
+      const nextOwner = new Map([...owner].filter(([k, id]) => best.get(k)?.id === id || !best.has(k) && [...shown.get(id) || []].some(x => x.key === k)));
+      for (const [k, b] of best) nextOwner.set(k, b.id);
+      const same = nextOwner.size === owner.size && [...nextOwner].every(([k, id]) => owner.get(k) === id);
+      owner = nextOwner;
+      if (same) break;
+    }
+    const picked = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
+    const byPack = new Map(packs.map(p => [p.id, {picked: picked.get(p.id), rest: lists.get(p.id).filter(x => !owner.has(x.key))}]));
+    chaseClaims = {packs, sig, byPack};
+    return byPack;
+  }
+  function chaseCards(pack, limit = 3) {
+    const own = sharedChases().get(pack.id);
+    if (!own) return ownChases(pack, limit);
+    return [...own.picked, ...own.rest].slice(0, limit);
   }
 
   function shortName(card) {
@@ -451,7 +492,7 @@
     /* SITE (Trevor, Dec 14 2026: "When I click on a slab it takes me to the card and not the slab"): a slab shares its
        printing with the raw card, so its tap opens Slab Details (handleClick, data-cb-slab) and its link points at its pack. */
     if (card.kind === 'slab') { slabSeen.set(String(card.id), card); return link('chase/'+enc('slab:'+card.id),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+' cb-is-slab',attributes+' data-cb-slab="'+esc(card.id)+'"'); }
-    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card'),attributes);
+    return link('chase/'+enc(key),content,(isChase ? 'cb-chase-link'+(color?' cb-tier-glow':'') : 'cb-feed-card')+(isBigBox(card)?' cb-is-box':''),attributes);
   }
 
   /* SITE (Trevor, Dec 9 2026): "it needs to be clear that those boxes contain 5 packs or 5 cards". Multi-item packs carry a
@@ -489,13 +530,16 @@
     if (compact) return '<span class="cb-spotlight cb-spotlight-tile" title="Best Odds For '+esc(s.set)+'"><b>NEW '+esc(s.set)+'</b></span>';
     return '<p class="cb-spotlight"><b>Best Odds For '+esc(s.set)+'</b><span> · 1 In '+number(s.oneIn)+' Cards</span></p>';
   }
+  // EV hard stop (Dec 16 2026): a pack paused while restocks bring its pool back into range reads "Restocking", not "Sold Out".
+  const RESTOCKING_NOTE = 'New Packs Are Being Added. Check Back in a Few Minutes.';
+  function outWord(pack) { return pack && pack.restocking ? 'Restocking' : 'Sold Out'; }
   function packInfo(pack) {
     const name = packTitle(pack);
     const price = Number.isSafeInteger(pack.priceBits) && pack.priceBits > 0 ? wasPrice(pack)+money(pack.priceBits) : 'Price Pending';
     const chases = chaseCards(pack);
     const list = chases.length ? '<p class="cb-chase-heading">Top Chases</p><ul class="cb-chase-list">'+
       chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul>' :
-      '<p class="cb-chase-empty">'+(pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
+      '<p class="cb-chase-empty">'+(pack.restocking ? 'Back in a Few Minutes' : pack.remaining === 0 ? 'Sold Out' : 'Chases Unavailable')+'</p>';
     /* SITE */ if (site()) return '<div class="cb-edition-name cb-edition-buy">'+link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name).replace(/ Edition$/,'<span class="cb-ed-word"> Edition</span>')/* SITE (Dec 15 2026): the 5-across desktop shelf shows "Mystery Box" */.replace(/^Booster (Mystery Box)$/,'<span class="cb-tile-pre">Booster </span>$1')+'</h3>'+icon('arrow',16)+'</div>','cb-edition-link')+tileBuy(pack,price)+'</div>'+list;
     return link('packs/'+enc(pack.id),'<div class="cb-tile-head"><h3>'+esc(name)+'</h3>'+icon('arrow',16)+'</div>'+
       '<span class="cb-tile-price">'+price+'</span>','cb-edition-name')+/* SITE */(site() ? '' : categoryTags(pack.id,true))+list;
@@ -520,7 +564,7 @@
     const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
       '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i>'+saleStickers(pack)+'</span>'+countChip(pack)+'</div>';
-    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
+    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+(/* SITE Box Hunt glow (Trevor, Dec 15 2026) */ pack.boxHunt ? ' cb-hunt-glow' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
       '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : 'New · Mystery Box')+'</p>'+
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
@@ -528,7 +572,7 @@
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
       '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
-      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+' Packs In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
+      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+(chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
      of 5); on phones it keeps its banner, which sits right under the first pack (Pixel leads the page). Both are drawn and
@@ -544,14 +588,14 @@
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
       '<span class="cb-shelf-wrapper"><img alt="'+esc(packTitle(pack))+' foil wrapper" src="'+esc(wrapperThumb(pack))+'" loading="lazy" decoding="async"><i aria-hidden="true"></i>'+/* SITE (Dec 14 2026 Collector sale): pack cards show the approved round sale stickers on the wrapper instead of the pill row, so Top Chases stay level with the other cards. */saleStickers(pack)+'</span>'+countChip(pack)+/* SITE */spotlightNote(pack,true)+'</div>';
-    return '<article class="cb-pack-tile'+(/* SITE */ pack === featuredBox() ? ' cb-box-tile' : '')+'">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
+    return '<article class="cb-pack-tile'+(/* SITE */ pack === featuredBox() ? ' cb-box-tile'+(pack.boxHunt ? ' cb-hunt-glow' : '') : '')+'">'+link('packs/'+enc(pack.id),art,'cb-pack-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cb-pack-info" data-edition-info="'+esc(pack.id)+'">'+packInfo(pack)+'</div></article>';
   }
   /* SITE: the price pill on each pack card is the Buy button, "Buy" + the Cardbits price, in cyan (Trevor, Dec 5
      2026), so the card doesn't grow. One tap with enough Cardbits buys and opens the pack (no confirm window); short
      on Cardbits it opens Buy & Open (1,000+ Cardbits) or Buy Cardbits (smaller packs). */
   function tileBuy(pack, price) {
-    if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>Sold Out</button>';
+    if (!(Number(pack.remaining) > 0)) return '<button type="button" class="cb-tile-price cb-tile-buy" disabled>'+outWord(pack)+'</button>';
     return '<button type="button" class="cb-tile-price cb-tile-buy" data-cb-do="review" data-action="open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Buy '+packTitle(pack)+(Number(pack.priceBits) > 0 ? ' for '+Number(pack.priceBits).toLocaleString('en-US')+' Cardbits' : '')+(onSale(pack) ? ', on sale, normally '+Number(pack.listPriceBits).toLocaleString('en-US') : ''))+'"><span class="cb-tile-buy-word">Buy</span>'+price+'</button>';
   }
 
@@ -943,6 +987,28 @@
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
     /* SITE (Dec 8 2026 later): Vault page = 360° / Front / Back switch; the slab fills the picture area; the turntable
        is the stacked-alpha MP4 drawn transparent through WebGL (cardbit-site-alphavid.js), WebM / dark MP4 as fallbacks. */
+    /* SITE (Trevor, Dec 17 2026: "the 3D spin needs to happen in the vault, and every product page for the slab", and
+       tapping a slab in a pool): every slab viewer spins, not only the Vault copy page. Later Dec 17 (Trevor: "the 360
+       spin on phones looks really bad, we need to have the full spin"): phones play the full 360° turntable too. It
+       loads only on the slab's own page or popup (never on pool/home tiles or the pack reveal's phone path). Only a
+       slab with no turntable rendered yet turns its front and back stills in CSS 3D. */
+    if (card.kind==='slab' && site()) {
+      const hasVid=!!(card.spin && (safeImage(card.spin.alpha) || safeImage(card.spin.video)));
+      if (hasVid) spin=true;
+      else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const front=safeImage(card.image)||safeImage(card.photos?.[0]), back=safeImage(card.backImageUrl)||safeImage(card.photos?.[1])||front;
+        if (front) {
+          const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
+          const side=(cls,src,alt)=>'<div class="cb-slab-side '+cls+'"><img alt="'+esc(alt)+'" src="'+esc(src)+'" decoding="async"></div>';
+          return '<div class="cb-card-view cb-slab-spin is-css" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
+            '<div class="cb-slab-pane is-spin" role="img" aria-label="'+esc(cardName(card))+', turning slab"><div class="cb-slab3d">'+side('is-f',front,'')+side('is-b',back,'')+'</div></div>'+
+            '<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>'+
+            (back!==front?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
+            '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+tab('front','Front',false)+(back!==front?tab('back','Back',false):'')+'</div>'+
+            '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+        }
+      }
+    }
     const ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
     const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? safeImage(card.spin.alpha) : '';
     const vid=spin && card.kind==='slab' && card.spin && (stacked || (webmAlpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
@@ -1032,6 +1098,8 @@
     if (!packs.length) return '';
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
     const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
+    // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
+    if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
     const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
     const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     const ms=Math.max(0,Date.parse(ev.endsAt)-Date.now()), two=n=>String(n).padStart(2,'0');
@@ -1042,6 +1110,78 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Box Hunt bar above the packs (Trevor, Dec 15 2026: "let's make a banner above the packs section like we did
+     yesterday for the booster box hunt"). Same bar as Slab Invasion: the boxes fanned on the left, what the event is, a
+     countdown and a button straight to the pack. Shows only while a box is still in the pack (pack.boxHunt from the server). */
+  function boxHuntBar() {
+    const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.boxes?.length);
+    if (!p) return '';
+    const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const seen=new Set(), pics=h.boxes.filter(b=>safeImage(b.image)&&!seen.has(b.image)&&seen.add(b.image)).slice(0,3); // one of each product
+    const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
+    const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const word=n===1?'A Sealed Booster Box':'Sealed Booster Boxes'; /* Trevor 6:03 PM CT Dec 15: no box count */
+    const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
+    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
+      '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+  }
+  /* SITE: Top-Up Bonus bar above the packs (Trevor, Dec 17 2026: "a 15% Top up bonus from 12pm-6pm ... make a big banner
+     for it like the other events ... with a countdown"). Same bar as Slab Invasion, in its cyan: the Cardbits emblem with
+     the bonus percent, what it is, a countdown and a Buy Cardbits button. state.topupBonus comes from the live SiteEvent. */
+  function topupBonusBar() {
+    const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
+    if (!t||!pct) return '';
+    const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
+    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
+    return '<section class="cbi-bar cbi-topup" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
+  /* SITE: Gold Rush bar above the packs (Trevor, Dec 16 2026: "make a gold rush banner like we did for the other events
+     like the box hunt. Showing the new bitbot and the other gold rush promos"). The Box Hunt bar's shape in gold: Prospix
+     (animated Hyped idle) in front of the Gold wrapper, the mission, the signed-in customer's progress, tonight's other
+     deals as chips (each only while its event is live, from state.goldRush.deals), a countdown and a button to Gold. */
+  function goldRushBar() {
+    const g=state.goldRush, p=g&&(state.packs||[]).find(x=>x.id===g.packId);
+    if (!g||!p) return '';
+    const ms=Math.max(0,Date.parse(g.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    // Short chips (Trevor, Dec 16 2026 12:38 PM CT: "clean up the banner"), each only while its deal is live.
+    const d=g.deals||{}, x=n=>String(Number(n))+'×';
+    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':''/* no spin chip: it read like a free Gold Pack (Trevor, Dec 16 2026 1:01 PM CT) */]
+      .filter(Boolean).map(t=>'<span class="cbr-chip">'+esc(t)+'</span>').join('');
+    const goal=Number(g.goal)||5, have=Math.min(goal,Number(g.progress)||0), done=state.account&&have>=goal;
+    const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+
+      '<span class="cbr-steps">'+Array.from({length:goal},(_,i)=>'<i'+(i<have?' class="on"':'')+'></i>').join('')+'</span>'+
+      '<b>'+(done?'Prospix Unlocked! Claim It in Missions':have+' of '+goal+' Opened')+'</b></div>':'';
+    const art='<img class="cbr-pack" alt="" src="'+esc(wrapperThumb(p))+'" decoding="async"><span class="cbr-medal"><img class="cbr-bot" alt="" src="'+esc(safeImage(g.bitbot?.art)||'')+'" decoding="async"></span>';
+    return '<section class="cbi-bar cbi-rush" aria-label="Gold Rush">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Limited Event</p><h2>Gold Rush</h2>'+
+      '<p class="cbi-text">Open <b>'+goal+' Paid Gold Packs</b> to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot Exclusive to This Event.</p>'+
+      (chips?'<div class="cbr-chips">'+chips+'</div>':'')+prog+'</div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(p.id),'Open Gold Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
+  }
+  const heroLitePhone = (() => {
+    let full = false;
+    try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'full') localStorage.setItem('cbHeroFull', '1'); else if (q === 'lite') localStorage.removeItem('cbHeroFull'); full = localStorage.getItem('cbHeroFull') === '1'; } catch (e) {}
+    const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+    return () => phone && !full;
+  })();
+  const HERO_LITE_SLIDE = 7, HERO_LITE_HOLD = 6.5;
+  // Phones: a slide moves on 0.3 s after its scene holds, so no frozen second or two at the end (Trevor, Dec 16 2026 6:21 PM).
+  const heroSlideSecs = sc => heroLitePhone() ? Math.min(sc?.duration || 8, sc?.holdAt ? sc.holdAt + .3 : HERO_LITE_SLIDE) : (sc?.duration || 8);
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1078,7 +1218,12 @@
     ];
   }
   function heroCarousel() {
-    const slides = heroSlides();
+    /* Lighter phone banner (Trevor, Dec 16 2026 5:36 PM: "make a significantly lighter version of that banner, potentially
+       cut some of the slides, and shorten the duration of the animation"). Touch phones skip the two longest scenes (Levels
+       and How It Works, 10 s and 18 s of drawing), and each remaining scene plays its opening (to its composed moment) and
+       then holds that frame, moving on after ~7 s. Computers keep every slide at full length. ?hero=full shows phones the
+       full banner (remembered in this browser; ?hero=lite goes back). */
+    const slides = heroSlides().filter(sl => !heroLitePhone() || !/^(levels|how)$/.test(sl.kind));
     const artBack = safeImage(root.dataset.art);
     const background = artBack ? ' style="--cb-showroom:url(&quot;'+esc(artBack)+'&quot;)"' : '';
     return '<section class="cbh" aria-roledescription="carousel" aria-label="Cardbit Highlights" data-hero-carousel'+background+'>'+
@@ -1099,9 +1244,19 @@
     let index = 0, userPaused = motion.matches, hovering = false, focused = false, countTimer = 0, onScreen = true;
     let elapsed = 0, last = 0, raf = 0, preloaded = -1, dragging = false;
     // Scenes download their art on first start(), so only the slide on screen (plus the next one, just before it slides in) loads anything.
+    window.CardbitHeroStill = window.CardbitHeroStill || (() => {
+        /* Still hero banners on touch phones (Trevor, Dec 16 2026: "I don't necessarily want to get rid of the animated hero
+           banners, but we may need a still option"). Trevor 5:00 PM: the still banner "looks bad", so phones animate again;
+           the still version (finished frame, no snowfall) is only a test switch now;
+           ?hero=still (remembered in this browser) / ?hero=live. */
+        let still = false;
+        try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'still') localStorage.setItem('cbHeroStill', '1'); else if (q === 'live') localStorage.removeItem('cbHeroStill'); localStorage.removeItem('cbHeroLive'); still = localStorage.getItem('cbHeroStill') === '1'; } catch (e) {}
+        return () => still;
+      })();
+    const heroReduced = () => motion.matches || window.CardbitHeroStill();
     const scenes = slides.map(slide => {
       const kind = (/\bcbh-(packs|giveaway|levels|how|whatnot)\b/.exec(slide.className) || [])[1];
-      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
+      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root, reduced: heroReduced, holdAfter: heroLitePhone() ? HERO_LITE_HOLD : 0}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
     });
     box._scenes = scenes;
     const clock = box.querySelector('[data-draw-clock]');
@@ -1144,7 +1299,7 @@
     let barAnim = null, barDot = null;
     function bar(k, go) {
       const dot = dots[index], el = dot && dot.querySelector('i'); if (!el) return;
-      const sc = scenes[index], ms = (sc?.duration || 8) * 1000;
+      const sc = scenes[index], ms = heroSlideSecs(sc) * 1000;
       if (barDot !== el || !barAnim || barAnim.effect?.getTiming?.().duration !== ms) {
         try { barAnim?.cancel(); } catch {}
         barDot = el; barAnim = null;
@@ -1161,7 +1316,7 @@
     function tick(now) {
       raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
-      const sc = scenes[index], dur = sc?.duration || 8;
+      const sc = scenes[index], dur = heroSlideSecs(sc);
       const go = running() && (!sc || sc.ready);
       if (go) elapsed += dt;
       bar(elapsed / dur, go);
@@ -1223,7 +1378,9 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) scenes[index]?.stop(); else if (onScreen) scenes[index]?.start(); }, {signal});
     motion.addEventListener('change', e => { if (e.matches) { userPaused = true; syncPause(); } }, {signal});
     signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearInterval(countTimer); io.disconnect(); scenes.forEach(sc => sc?.stop()); }, {once:true});
-    syncPause(); place(); scenes[0]?.start(); raf = requestAnimationFrame(tick);
+    /* Still banners on phones: no autoplay and no per-frame progress loop; swipe, arrows and dots still change slides. */
+    if (window.CardbitHeroStill()) { userPaused = true; pauseBtn.hidden = true; box.classList.add('is-still'); }
+    syncPause(); place(); scenes[0]?.start(); if (!window.CardbitHeroStill()) raf = requestAnimationFrame(tick);
   }
   /* SITE U7 (Trevor, Nov 30): signed-in members get a slim Welcome strip under the header (streak and spins filled by cardbit-site-play.js). */
   function memberStrip() {
@@ -1302,8 +1459,10 @@
     const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
+  /* Big Chases is off on touch phones (Trevor, Dec 16 2026: "the big chase banner is not working right on iphone"). */
+  const touchPhone = () => !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   function chaseReel(items = reelItems()) {
-    if (!site() || !items.length) return '';
+    if (!site() || !items.length || touchPhone()) return '';
     /* The loop scrolls one full set, then shows the copy, so a short list repeats until a set is wide enough. */
     let set = items;
     while (set.length < 8) set = set.concat(items);
@@ -1435,7 +1594,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? invasionBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1457,7 +1616,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? invasionBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
@@ -1607,7 +1766,7 @@
       // A slab opens its own Card Details (its render, front and back), not the raw card's printing page (Dec 8 2026).
       productCard(card,{tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:'cb-pcard-slab',
         attrs:'role="button" tabindex="0" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+esc(cardName(card))+', Slab Details"'}) :
-      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',
+      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:isBigBox(card)?'cb-pcard-box':'',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -1739,7 +1898,10 @@
     let timer, pending = false;
     function schedule() {
       clearTimeout(timer);
-      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh,30000);
+      /* Touch phones re-read every 2 minutes instead of 30 s (Dec 16 2026: iPhone Simulator showed the whole ~3 MB store
+         state downloaded and re-parsed twice a minute on home and /packs). Coming back to the tab still refreshes at once;
+         every purchase is checked against the live pool on the server either way. */
+      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh, matchMedia('(hover: none) and (pointer: coarse)').matches ? 120000 : 30000);
     }
     async function refresh() {
       clearTimeout(timer);
@@ -1758,8 +1920,12 @@
     const controller = new AbortController();
     const signal = controller.signal;
     let unavailable = false, reading = false;
-    async function refreshFixture() {
+    async function refreshFixture(fromMount) {
       if (working || dialog || signal.aborted || reading) return;
+      /* SITE (Dec 16 2026, Pixel odds jumped ~8 times on refresh): each redraw mounts this again, and an immediate re-check
+         could get a slightly different count from another server copy (a shared pool settles over a few seconds), redraw,
+         mount, check again... Right after live data arrived the page has nothing newer to ask for: wait for the 30 s check. */
+      if (fromMount === true && Date.now() - (window.__cbStateAt || 0) < 15000) return;
       reading = true;
       try {
         const next = await window.CardbitStore.state();
@@ -1788,7 +1954,7 @@
       } finally { reading = false; }
     }
     watchPoolPage(refreshFixture,signal);
-    refreshFixture();
+    refreshFixture(true);
     return () => controller.abort();
   }
 
@@ -1917,7 +2083,7 @@
       const buy = panel.querySelector('[data-series-buy]');
       if (buy) {
         if (series.walletOnly && !isDemoShopper()) buy.innerHTML=available ? link('cardbits/'+id,'Buy With Cardbits','cb-primary') : '';
-        else if (staged) buy.innerHTML = purchaseControl('open',id,series.priceBits,available,'Buy Pack');
+        else if (staged) buy.innerHTML = purchaseControl('open',id,series.priceBits,available,'Buy Pack',outWord(series));
         else if (available && (stage || id !== 'cobalt')) buy.innerHTML = link('packs/'+id+'/walkthrough','Buy Pack','cb-primary');
         else buy.replaceChildren();
       }
@@ -2025,7 +2191,7 @@
   /* SITE */ function distinctOdds(pack) {
     // Rule 2 (different cards in every pack): the server counts every possible pack exactly and sends each
     // tier's chance of at least one card and each copy's chance; a merged tile adds its copies' chances.
-    if (!(pack.remaining > 0)) return {message:'There Are No Complete Packs Left.'};
+    if (!(pack.remaining > 0)) return {message:pack.restocking?'Odds Show Again When Restocking Finishes.':'There Are No Complete Packs Left.'};
     /* SITE (Trevor, Dec 5 2026): a multi-card pack (Booster) shows each tier's odds for every card in it (sums to
        100%, like the one-card packs) plus the chance of at least one Rare or better card per pack. */
     const multi = pack.cardsPerPack > 1 && pack.tierPerCard && Object.keys(pack.tierPerCard).length;
@@ -2088,7 +2254,7 @@
       '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">' + /* SITE */ (site() ? saleStickers(pack) : '') + '</div>';
     if (pack.remaining === 0 && (!pack.cards || !pack.cards.length)) {
       return '<div class="cb-wrap cb-page">'+bread('packs','All Packs')+'<div class="cb-detail">'+portrait+
-        '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">Sold Out</p>'+
+        '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">'+outWord(pack)+'</p>'+(pack.restocking?'<p class="cb-sub">'+RESTOCKING_NOTE+'</p>':'')+
         link('packs','Browse Packs','cb-secondary')+'</div></div>'+pages.detailsForPack(pack)+'</div>';
     }
     if (!walkthrough && appSeriesEnabled(pack)) return mysteryProduct(pack, portrait);
@@ -2101,7 +2267,7 @@
     const isBox = site() && pack.style === 'box';
     /* SITE: Slab Pack (Dec 8 2026): a pack that only holds graded slabs counts slabs, not cards. */
     const slabOnly = site() && !isBox && Array.isArray(pack.itemKinds) && pack.itemKinds.length === 1 && pack.itemKinds[0] === 'slab';
-    let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack');
+    let checkout = purchaseControl('open', pack.id, pack.priceBits, available, isBox ? 'Buy Box' : 'Buy Pack', outWord(pack));
     /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
        quantity picker keeps it equal to the order total. */
     if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total' + (onSale(pack) ? ' data-was-unit="' + Number(pack.listPriceBits) + '"><s class="cb-buy-was"><span class="cb-sr-only">Normally </span>' + number(pack.listPriceBits) + '</s>' : '>') + money(pack.priceBits) + '</span>$1</button>');
@@ -2156,7 +2322,7 @@
     const style = color ? ' style="--tc:' + color + '"' : '';
     /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
     if (top.kind === 'slab') return '<button type="button" class="cb-topchase is-slab" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '"' + style + '>' + inner + '</button>';
-    return link(printingRoute(top), inner, 'cb-topchase', ('aria-label="' + label + '"' + style).trim());
+    return link(printingRoute(top), inner, 'cb-topchase'+(isBigBox(top)?' is-box':''), ('aria-label="' + label + '"' + style).trim());
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [
@@ -2206,8 +2372,8 @@
       '<p class="cb-sub">Cards Join or Leave This Pool Only in a Published Restock. Each Version Lists Every Card With a SHA-256 Hash, and Verified Shuffle Shows Which Version Each Opening Drew From.</p>' +
       '<ol class="cb-restock-list">' + rows + '</ol></div></details>';
   }
-  function purchaseControl(action,id,price,available,label){
-    if(!available && !readRequest(action,id))return '<button class="cb-primary" type="button" disabled>Sold Out</button>';
+  function purchaseControl(action,id,price,available,label,out='Sold Out'){
+    if(!available && !readRequest(action,id))return out==='Restocking'?'<button class="cb-primary cb-restocking-btn" type="button" disabled>Restocking</button><p class="cb-restocking-note">'+RESTOCKING_NOTE+'</p>':'<button class="cb-primary" type="button" disabled>'+esc(out)+'</button>';
     return btn('review',(readRequest(action,id)?'Check Previous Request':label)+icon('arrow'),'cb-primary','data-action="'+action+'" data-id="'+esc(id)+'"');
   }
   let shopPosition=0, restoreShopOnLoad=true;
@@ -2424,7 +2590,7 @@
       if(action==='buy' && (retailAmount(item)==null || item.priceBits!==retailAmount(item))){
         message='Price Unavailable';render();return;
       }
-      if(action==='open'&&!item.remaining||action==='buy'&&!item.available){message='That Item Has Sold Out.';render();return;}
+      if(action==='open'&&!item.remaining||action==='buy'&&!item.available){message=action==='open'&&item.restocking?'This Pack Is Restocking. Try Again in a Few Minutes.':'That Item Has Sold Out.';render();return;}
       if((action==='ship'||action==='buyback')&&!isHeld(item)){message='The Status of This Copy Has Changed.';render();return;}
     }
     if(retry){

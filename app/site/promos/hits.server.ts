@@ -7,6 +7,7 @@ import { page, siteFooter, siteHeader, walletScript } from "../pages.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { MAILDAY_BITS } from "./mailday";
 import { SHIPPED_HITS, hitImage, shortCardName, type ShippedHit } from "./hits";
+import { dbHitImage, liveMailDayHits } from "./mailday-auto.server";
 
 /** collector = the public profile chip (same name, BitBot, color and Pack Pass frame as Live Pulls), or null when
  *  the collector's profile is private: then the tile shows their username with a plain avatar and no link. */
@@ -18,12 +19,21 @@ const n = (v: number) => v.toLocaleString("en-US");
 const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
 
 let cache: { at: number; tiles: HitTile[] } | null = null;
-const TTL_MS = 5 * 60_000;
+const TTL_MS = 60_000;
 
 /** Delivered shipments from SHIPPED_HITS, newest delivery first. Never throws: a database error shows the empty state. */
-export async function loadHitTiles(db: PrismaClient, list: ShippedHit[] = SHIPPED_HITS, now = Date.now(), collectorsOf: CollectorLookup = pullCollectors): Promise<HitTile[]> {
-  if (list === SHIPPED_HITS && cache && now - cache.at < TTL_MS) return cache.tiles;
+export async function loadHitTiles(db: PrismaClient, given?: ShippedHit[], now = Date.now(), collectorsOf: CollectorLookup = pullCollectors): Promise<HitTile[]> {
+  const site = !given;
+  if (site && cache && now - cache.at < TTL_MS) return cache.tiles;
   try {
+    // The site list = the hand-made rows plus the automatic Mail Day photos (Dec 15 2026) that staff haven't hidden.
+    const auto = site ? await liveMailDayHits(db, now) : [];
+    const list: ShippedHit[] = given ?? [
+      ...SHIPPED_HITS,
+      ...auto
+        .filter((a) => !SHIPPED_HITS.some((h) => h.shipmentId === a.shipmentId))
+        .map((a) => ({ shipmentId: a.shipmentId, v480: a.v480, v1080: a.v1080, alt: a.alt, src: { 480: dbHitImage(a, 480), 1080: dbHitImage(a, 1080) } })),
+    ];
     const ships = await db.siteShipment.findMany({
       where: { id: { in: list.map((h) => h.shipmentId) }, status: "DELIVERED" },
       select: { id: true, customerId: true, deliveredAt: true, shippedAt: true, updatedAt: true, items: { select: { title: true } } },
@@ -48,7 +58,7 @@ export async function loadHitTiles(db: PrismaClient, list: ShippedHit[] = SHIPPE
       });
     }
     tiles.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
-    if (list === SHIPPED_HITS) cache = { at: now, tiles };
+    if (site) cache = { at: now, tiles };
     return tiles;
   } catch (e) {
     console.error("[hits] load failed", e);

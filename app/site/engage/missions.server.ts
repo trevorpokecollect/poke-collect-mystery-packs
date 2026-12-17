@@ -10,7 +10,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 import { addNotice } from "./notices.server";
 import { COLLECTIONS, GENERATIONS, dexView, syncDex } from "./dex.server";
-import { eraOf } from "../core/restock.server";
+import { pullsOf } from "./pulls.server";
 import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
 import { LB_WIN, recordWeeklyWins } from "./leaderboard-rings.server";
@@ -18,14 +18,27 @@ import { POTW_WIN } from "./pull-of-week.server";
 import { EMOTES } from "../play/emotes";
 import { claimPeriodMission, isPeriodMission, periodView } from "./periodic.server";
 import { SANTA_HAT } from "./santa-hat.server";
+import { boostSparks, sparkBoost } from "./events.server";
 import { HOLIDAY_TREE } from "./ornaments.server";
 import { binderMissionStats } from "./social/binders.server";
+
+/**
+ * Gold Rush night (Trevor, Dec 16 2026: "let's do the gold rush but make it 5 packs. Let's create a bitbot reward"):
+ * open 5 paid Gold Packs from 6 PM to midnight CT Wed Dec 16 (00:00-06:00Z Dec 17) for the Gold Rush badge, XP, Sparks
+ * and Prospix, a BitBot only this mission unlocks (app/lib/cardbit-levels.ts). Shows only during the window, or after
+ * if finished. SITE_GOLD_RUSH_WINDOW="<ISO start>,<ISO end>" moves the window (draft-site rehearsal only).
+ */
+const goldRushWindow = () => {
+  const [a, b] = String(process.env.SITE_GOLD_RUSH_WINDOW || "").split(",").map((x) => Date.parse(x));
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startUtc: a, endUtc: b } : { startUtc: Date.UTC(2026, 11, 17, 0), endUtc: Date.UTC(2026, 11, 17, 6) };
+};
+export const GOLD_RUSH = { id: "gold-rush-2026-12-16", packId: "gold", goal: 5, bitbot: "prospix", ...goldRushWindow() };
 import { bindersOn } from "./social/flags";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "holidayPacks" | "username" | "icon" | "friends" | "trades" | "binderCards" | "openForTrade" | "wishTrades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
+  | "holidayPacks" | "goldRush" | "username" | "icon" | "friends" | "trades" | "binderCards" | "openForTrade" | "wishTrades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -39,6 +52,8 @@ export type Mission = {
   go?: { href: string; label: string };
   /** Limited-time (Dec 2026 Santa Hat): progress counts only inside the window; hidden outside it unless finished or claimed. */
   limited?: { startUtc: number; endUtc: number; perk?: string };
+  /** Badge art when the mission has no collectible badge file (Gold Rush uses its BitBot). */
+  art?: string;
 };
 export const CAT_OF: Record<MissionGroup, MissionCat> = {
   Packs: "Missions", Pulls: "Missions", Daily: "Missions", Levels: "Missions", Vault: "Missions", Shop: "Missions", Community: "Missions", Follow: "Missions",
@@ -184,6 +199,9 @@ export const MISSIONS: Mission[] = [
   M("Packs", HOLIDAY_TREE.id, "Full Tree", `Open ${HOLIDAY_TREE.goal} paid packs, any pack, to hang all ${HOLIDAY_TREE.goal} ornaments on your Holiday Tree. Unlocks Baublebit, a BitBot you can't get any other way.`,
     "holidayPacks", HOLIDAY_TREE.goal, 100, 0, "Full Tree", { limited: { startUtc: HOLIDAY_TREE.startUtc, endUtc: HOLIDAY_TREE.endUtc, perk: "Baublebit joined your BitBots. Pick it in Customize." } }),
 
+  M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Prospix, a BitBot exclusive to this event.`,
+    "goldRush", GOLD_RUSH.goal, 150, 250, "Gold Rush", { art: "/site/assets/cardbit-icon-prospix.svg", limited: { startUtc: GOLD_RUSH.startUtc, endUtc: GOLD_RUSH.endUtc, perk: "Prospix joined your BitBots. Pick it in Customize." } }),
+
   // ---- Achievements (Pokédex) ----
   ...tiers("Pokédex", "dex", "dex", [
     ["dex-1", "First Entry", "Register your first Pokémon in your Pokédex.", 1, 10, 50],
@@ -219,11 +237,12 @@ async function metrics(db: PrismaClient, customerId: string) {
   const openings = await db.siteOpening.findMany({ where: { customerId, demo: false, reversedAt: null, priceBits: { gt: 0 } }, select: { id: true, packId: true, createdAt: true } });
   const ids = openings.map((o) => o.id);
   const holidayPacks = openings.filter((o) => o.createdAt.getTime() >= SANTA_HAT.startUtc && o.createdAt.getTime() < SANTA_HAT.endUtc).length;
+  const goldRush = openings.filter((o) => o.packId === GOLD_RUSH.packId && o.createdAt.getTime() >= GOLD_RUSH.startUtc && o.createdAt.getTime() < GOLD_RUSH.endUtc).length;
   const byPack = new Map<string, number>();
   for (const o of openings) byPack.set(o.packId, (byPack.get(o.packId) ?? 0) + 1);
-  const pulled = ids.length
-    ? await db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { pulledTier: true, language: true, era: true, setName: true } })
-    : [];
+  // Pulls come from the permanent pull record: SiteCopy.openingId moves when a sold-back card is pulled again
+  // (Dec 17 2026 fix: "the legendary pulls mission loses progress").
+  const pulled = await pullsOf(db, customerId, ids);
   await recordWeeklyWins(db).catch((e) => console.warn("[missions] weekly wins", (e as Error).message));
   const wins = await db.sitePlayEvent.findMany({ where: { customerId, kind: { in: [LB_WIN, POTW_WIN] } }, select: { kind: true, detail: true } });
   const lbRanks = wins.filter((w) => w.kind === LB_WIN).map((w) => Number((w.detail as { rank?: unknown } | null)?.rank) || 99);
@@ -258,9 +277,9 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "streak") return Math.max(profile?.bestStreak ?? 0, profile?.streak ?? 0);
     if (m === "shipped") return shipped;
     if (m === "sellbacks") return sellbacks;
-    if (m === "legendary") return pulled.filter((c) => c.pulledTier === "Legendary" || c.pulledTier === "Mythic").length;
-    if (m === "epic") return pulled.filter((c) => c.pulledTier === "Epic").length;
-    if (m === "vintage") return pulled.filter((c) => eraOf(c) === "Vintage").length;
+    if (m === "legendary") return pulled.filter((c) => c.tier === "Legendary" || c.tier === "Mythic").length;
+    if (m === "epic") return pulled.filter((c) => c.tier === "Epic").length;
+    if (m === "vintage") return pulled.filter((c) => c.era === "Vintage").length;
     if (m === "japanese") return pulled.filter((c) => c.language.toLowerCase() === "japanese").length;
     if (m === "wants") return wants;
     if (m === "dex") return dex.count;
@@ -274,6 +293,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "pass") return pass;
     if (m === "referrals") return referrals;
     if (m === "holidayPacks") return holidayPacks;
+    if (m === "goldRush") return goldRush;
     if (m === "username") return customer?.username ? 1 : 0;
     if (m === "icon") return profile?.iconId || profile?.iconColor ? 1 : 0;
     if (m === "friends") return friends;
@@ -297,7 +317,7 @@ async function metrics(db: PrismaClient, customerId: string) {
 }
 
 export async function missionsView(db: PrismaClient, customerId: string) {
-  const [{ value, dex }, claims, period] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId)]);
+  const [{ value, dex }, claims, period, boost] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId), sparkBoost(db)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const now = Date.now();
   const missions = MISSIONS.filter((m) => {
@@ -311,7 +331,7 @@ export async function missionsView(db: PrismaClient, customerId: string) {
     return {
       ...(m.limited ? { limited: true, endsAt: new Date(m.limited.endUtc).toISOString(), perk: m.limited.perk ?? null } : {}),
       id: m.id, cat: CAT_OF[m.group], group: m.group, chain: m.chain ?? null, href: m.href ?? null, go: m.go ?? null, title: m.title, detail: m.detail, goal: m.goal, progress,
-      xp: siteLevelsOn() ? m.xp : 0, sparks: siteSparksOn() ? m.sparks : 0, badge: m.badge, art: badgeArt(m.id),
+      xp: siteLevelsOn() ? m.xp : 0, sparks: c ? c.sparks : siteSparksOn() ? boostSparks(m.sparks, boost) : 0, sparksBoost: !c && boost > 1 && m.sparks > 0 && siteSparksOn() ? boost : undefined, badge: m.badge, art: badgeArt(m.id) ?? m.art ?? null,
       emote: EMOTES.find((e) => e.source.kind === "mission" && e.source.mission === m.id)?.name ?? null, // Dec 1 2026: emote unlocks
       state: c ? "claimed" : progress >= m.goal ? "ready" : "open",
       claimedAt: c ? c.claimedAt.toISOString() : null,
@@ -346,7 +366,7 @@ export async function claimMission(db: PrismaClient, customerId: string, mission
     if (value(m.metric) < m.goal) throw new MissionError("not_done", "Finish this mission first.");
   }
   const xp = siteLevelsOn() ? m.xp : 0;
-  const sparks = siteSparksOn() ? m.sparks : 0;
+  const sparks = siteSparksOn() ? boostSparks(m.sparks, await sparkBoost(db)) : 0;
   try {
     await db.$transaction(async (tx) => {
       await tx.siteMissionClaim.create({ data: { customerId, missionId, xp, sparks } });
@@ -374,11 +394,11 @@ export async function badgesOf(db: PrismaClient, customerId: string) {
   const claims = await db.siteMissionClaim.findMany({ where: { customerId }, orderBy: { claimedAt: "asc" } });
   return claims.flatMap((c) => {
     const m = MISSIONS.find((x) => x.id === c.missionId);
-    return m ? [{ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id), at: c.claimedAt.toISOString() }] : [];
+    return m ? [{ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) ?? m.art ?? null, at: c.claimedAt.toISOString() }] : [];
   });
 }
 
 /** Every badge in display order, for the collector profile's Badge Case (earned ones are filled in from badgesOf). */
 // Limited badges (Santa Hat) aren't empty slots for everyone: the profile shows them only once earned.
-export const LIMITED_BADGES = MISSIONS.filter((m) => m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));
-export const BADGE_CASE = MISSIONS.filter((m) => !m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) }));
+export const LIMITED_BADGES = MISSIONS.filter((m) => m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) ?? m.art ?? null }));
+export const BADGE_CASE = MISSIONS.filter((m) => !m.limited).map((m) => ({ id: m.id, badge: m.badge, group: m.group, cat: CAT_OF[m.group], art: badgeArt(m.id) ?? m.art ?? null }));

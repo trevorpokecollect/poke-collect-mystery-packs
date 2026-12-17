@@ -1,8 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, type SpotlightEvent } from "./spotlight.server";
+import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, boxHuntEvents, pickAutoHold, type SpotlightEvent } from "./spotlight.server";
 import { poolStates } from "../core/restock.server";
+
+// These suites build tiny fixture pools with extreme EVs to test each feature on its own; the pool safety check
+// (pool-guard) has its own suite, pool-guard.integration.test.ts.
+process.env.SITE_POOL_GUARD ??= "off";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -43,7 +47,7 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ev.swapOut[0] } })).status).toBe("DRAFT");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: ev.hold[0] } })).status).toBe("DRAFT");
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "grail" } })).targetEvPct).toBeNull();
-    expect((await poolStates(db)).get("grail")!.cards).toBe(20); // planners don't see the spotlight card
+    expect((await poolStates(db)).get("grail")!.cards).toBe(21); // planners count the spotlight card in EV (Dec 15 2026)
     expect(await spotlightTick(db, START, env)).toMatchObject({ status: "LIVE" }); // idempotent
     expect(await spotlightView(db, START, env)).toMatchObject({ state: "live", packSlug: "grail", label: "12-Hour Mythic", endsAt: ev.endsAt });
     const end = await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), env);
@@ -106,5 +110,72 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("DRAFT");
     await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), env2);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: late.id } })).status).toBe("POOLED");
+  });
+
+  it("Box Hunt: one spotlight per box, Target EV kept (restocks run), sold-back box rejoins only inside the band", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 102, evBandPct: 2 } });
+    const h = "bh-" + n;
+    for (let i = 0; i < 30; i++) await copy("POOLED", 820, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const box1 = await copy("DRAFT", 3_000, { kind: "sealed", sealedType: "Booster Box", name: "Surging Sparks Booster Box", number: "" });
+    const box2 = await copy("DRAFT", 2_000, { kind: "sealed", sealedType: "Booster Box", name: "Stellar Crown Booster Box", number: "" });
+    const hunt = { SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: h, copyIds: [box1.id, box2.id], startsAt: ev.startsAt, endsAt: ev.endsAt, rounds: 2 }) };
+    const envH = { ...process.env, ...hunt };
+    const events = spotlightEvents(envH);
+    expect(events.map((e) => [e.id, e.copyId, e.keepTargetEv, e.after ?? null, e.autoHold ?? null])).toEqual([
+      [`${h}-1`, box1.id, true, null, null], [`${h}-1-r2`, box1.id, true, `${h}-1`, null],
+      [`${h}-2`, box2.id, true, null, null], [`${h}-2-r2`, box2.id, true, `${h}-2`, null],
+    ]);
+    expect(boxHuntEvents({ SITE_BOX_HUNT: "off" })).toEqual([]);
+    expect(boxHuntEvents({ SITE_BOX_HUNT: "{bad" })).toEqual([]);
+    await spotlightTick(db, START, envH);
+    const live = async () => (await db.appValue.findMany({ where: { key: { startsWith: "cardbit-site:spotlight:" + h } } })).map((r) => JSON.parse(r.value)).sort((a, b) => a.id.localeCompare(b.id));
+    const st = await live();
+    expect(st.map((s) => [s.id, s.status, s.heldIds.length, s.prevTargetEvPct])).toEqual([[`${h}-1`, "LIVE", 0, null], [`${h}-2`, "LIVE", 0, null]]);
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102); // restocks keep running
+    // Pool planners count both boxes (32 items) in the EV.
+    expect((await poolStates(db)).get("booster-box")!.cards).toBe(32);
+    const views = await spotlightViews(db, START, envH);
+    expect(views.map((v) => v.card.kind)).toEqual(["sealed", "sealed"]);
+    // Box 1 pulled, then sold back to Drafts: round 2 waits while the pack can't absorb it inside the band (EV top 104)...
+    const op = await db.siteOpening.create({ data: { customerId: "bh-c-" + h, packId: "booster-box", priceBits: 3750 } });
+    await db.siteCopy.update({ where: { id: box1.id }, data: { status: "VAULTED", packId: null, restockId: null, openingId: op.id } });
+    await spotlightTick(db, new Date("2026-12-14T03:00:00Z"), envH);
+    expect((await live()).map((s) => s.status)).toEqual(["FOUND", "LIVE"]);
+    await db.siteCopy.update({ where: { id: box1.id }, data: { status: "DRAFT", ownerId: null } });
+    await spotlightTick(db, new Date("2026-12-14T03:10:00Z"), envH);
+    expect((await live()).length).toBe(2);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: box1.id } })).status).toBe("DRAFT");
+    // ...and joins once the pool can (more low packs in).
+    for (let i = 0; i < 60; i++) await copy("POOLED", 500, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    await spotlightTick(db, new Date("2026-12-14T03:20:00Z"), envH);
+    expect((await live()).map((s) => [s.id, s.status])).toEqual([[`${h}-1`, "FOUND"], [`${h}-1-r2`, "LIVE"], [`${h}-2`, "LIVE"]]);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: box1.id } })).status).toBe("POOLED");
+    // Time's up: boxes back to Drafts, Target EV untouched.
+    await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), envH);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: box2.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102);
+  });
+
+  it("Box Hunt started under the old pause gets its Target EV back on the next tick", async () => {
+    const h = "old-" + n;
+    const box = await copy("DRAFT", 2_000, { kind: "sealed", sealedType: "Booster Box", name: "Old Box", number: "" });
+    for (let i = 0; i < 20; i++) await copy("POOLED", 700, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 101 } });
+    const old = { SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: h, copyIds: [box.id], startsAt: ev.startsAt, endsAt: ev.endsAt, keepTargetEv: false }) };
+    await spotlightTick(db, START, { ...process.env, ...old });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBeNull();
+    const now = { SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: h, copyIds: [box.id], startsAt: ev.startsAt, endsAt: ev.endsAt }) };
+    await spotlightTick(db, new Date("2026-12-14T01:00:00Z"), { ...process.env, ...now });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(101);
+  });
+
+  it("pickAutoHold spreads across products, respects the share cap and the value range", () => {
+    const pool = [
+      ...Array.from({ length: 4 }, (_, i) => ({ id: "x" + i, key: "x", v: 1_500 })),
+      ...Array.from({ length: 2 }, (_, i) => ({ id: "y" + i, key: "y", v: 3_000 })),
+      { id: "z", key: "z", v: 900 }, { id: "big", key: "big", v: 9_000 },
+    ];
+    expect(pickAutoHold(pool, 4_000, { minBits: 1_000, maxBits: 4_999 })).toEqual({ ids: ["x0", "y0"], bits: 4_500 });
+    expect(pickAutoHold(pool, 99_000, { minBits: 1_000, maxBits: 4_999 }).ids.sort()).toEqual(["x0", "x1", "y0"]);
   });
 });

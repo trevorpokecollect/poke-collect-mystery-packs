@@ -1,7 +1,8 @@
 // F11 limited editions and events (Trevor picked Nov 30 2026).
 //
 // - Events: staff schedule Double XP or Double Sparks windows (SiteEvent). During one, paid pack openings earn
-//   that multiple of their pack XP or opening Sparks. Nothing else changes: no effect on spins, giveaway entries,
+//   that multiple of their pack XP or opening Sparks. A site-wide Double Sparks also multiplies Sparks from Missions,
+//   Pokédex achievements, Daily/Weekly Missions, Community Goals and the share reward (Dec 16 2026; sparkBoost). Nothing else changes: no effect on spins, giveaway entries,
 //   the Weekly Leaderboard (Cardbits spent) or pack odds. Demo Openings still earn nothing.
 // - Limited packs: staff can mark a pack Limited until a date (SitePack.limitedUntil + limitedLabel). It shows a
 //   Limited badge and countdown; when the date passes the badge goes away. Staff still decide when to retire it.
@@ -33,6 +34,15 @@
 //   the event ends. Rounded half up once per pack. Pack odds, Target EV and Sell Back offers don't change.
 // - A Double XP event with a packId only doubles XP on that pack (eventMultiplier(..., packId)).
 //
+// Top-Up Bonus (Trevor, Dec 15 2026: "10% unlimited top up bonus tonight"):
+// - topup_bonus: multiplier = % bonus Cardbits (1 to 25) on every Cardbits top-up whose checkout starts while it runs;
+//   capBits = most per top-up (null = no cap). Stacks with every other bonus. app/site/promos/topup-event.server.ts
+//
+// Free Pack Spin (Trevor, Dec 16 2026: "a free pack spin on your first $20 top up for the night", $5 average):
+// - topup_spin: multiplier = smallest top-up in dollars, capBits = the spin's average card value in Cardbits. A Cardbits
+//   top-up of at least that much, started while it runs and credited, earns one free pack spin per account per event
+//   (claimable after it ends too). app/site/promos/topup-spin.server.ts
+//
 // Slab Invasion (Trevor, Dec 14 2026: "add slabs into the current packs ... a slab invasion event"):
 // - slab_invasion: packId lists the packs ("grail,gold,collector"). While it runs, those packs show a Slab Invasion
 //   panel (slab count, chance a pack holds a slab, countdown) and the site bar announces it. The pools take graded
@@ -60,6 +70,8 @@ export const EVENT_KINDS = {
   sellback_bonus: "Sell Back Bonus",
   pack_sale: "Pack Sale",
   slab_invasion: "Slab Invasion",
+  topup_bonus: "Top-Up Bonus",
+  topup_spin: "Free Pack Spin",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -77,6 +89,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   sellback_bonus: { min: 91, max: 120, label: "Sell Back percent" },
   pack_sale: { min: 1, max: 50, label: "Percent off" },
   slab_invasion: { min: 0, max: 1, label: "Unused" },
+  topup_bonus: { min: 1, max: 25, label: "Bonus percent" },
+  topup_spin: { min: 5, max: 500, label: "Smallest top-up ($)" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -105,6 +119,15 @@ export async function eventMultiplier(db: Db, kind: "double_xp" | "double_sparks
   const live = rows.filter((r) => r.kind === kind && r.startsAt <= now && r.endsAt > now && (!r.packId || r.packId === packId));
   return live.length ? Math.min(MAX_MULTIPLIER, Math.max(1, ...live.map((r) => r.multiplier))) : 1;
 }
+
+/**
+ * Site-wide Double Sparks for Sparks earned outside pack openings (Trevor, Dec 16 2026: "2x sparks for all purchases,
+ * missions, pokedex etc"): Missions and Pokédex achievements, Daily and Weekly Missions, Community Goals and the daily
+ * share reward. Only site-wide events (no packId) count. Daily Spin prizes are not multiplied.
+ */
+export const sparkBoost = (db: Db, now = new Date()) => eventMultiplier(db, "double_sparks", now);
+/** Sparks after a boost, rounded half up. */
+export const boostSparks = (sparks: number, mult: number) => (sparks > 0 && mult > 1 ? Math.round(sparks * mult) : sparks);
 
 /**
  * The live event of a kind (12 Days deals), the one with the biggest number when several overlap. With `packId`, only
@@ -167,6 +190,8 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (!Number.isFinite(multiplier) || multiplier < rule.min || multiplier > rule.max) throw new EventError(`${rule.label} must be from ${rule.min} to ${rule.max}.`);
   const capBits = b.capBits == null || b.capBits === "" ? null : Number(b.capBits);
   if (kind === "bits_back" && (!Number.isInteger(capBits) || capBits! < 1 || capBits! > 5000)) throw new EventError("Set the most Bonus Cardbits one collector can get (1 to 5,000).");
+  if (kind === "topup_bonus" && capBits != null && (!Number.isInteger(capBits) || capBits < 100)) throw new EventError("Leave the cap empty for no cap, or set at least 100 Bonus Cardbits per top-up.");
+  if (kind === "topup_spin" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the spin's average card value (100 to 3,000 Cardbits).");
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
@@ -182,7 +207,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
   const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
-  const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
+  const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" || kind === "topup_bonus" || kind === "topup_spin" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;
 }
@@ -262,7 +287,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
   const on = packTitle ? ` on ${packTitle}s` : " on Every Paid Pack";
   switch (e.kind) {
     case "double_xp": return `${n === 2 ? "2×" : n + "×"} XP${on}`;
-    case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${on}`;
+    case "double_sparks": return `${n === 2 ? "2×" : n + "×"} Sparks${packTitle ? on : " on Packs, Missions & Pokédex"}`; // site-wide also doubles missions (Dec 16 2026)
     case "free_shipping": return "One Free Ship Request for Collectors Who've Bought Cardbits";
     case "spark_shop_off": return `${n}% Off Everything in the Spark Shop`;
     case "bits_back": return `${n}% Back in Bonus Cardbits${on} (Up to ${(e.capBits ?? 0).toLocaleString("en-US")})`;
@@ -270,6 +295,8 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
     case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
     case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
+    case "topup_spin": return `Free Pack Spin With Your First $${n}+ Top-Up`;
+    case "topup_bonus": return `+${n}% Bonus Cardbits on Every Top-Up${e.capBits ? ` (Up to ${e.capBits.toLocaleString("en-US")})` : ""}`;
     default: return "";
   }
 }

@@ -12,6 +12,7 @@ import { throttle } from "../site/core/memo.server";
 import { drawWindow } from "../giveaway/rules";
 import { ensureSitePrize, prizeTitles, roundPrize } from "../site/promos/giveaway-prizes.server";
 import { settleAndNotify } from "../site/promos/giveaway-notify.server";
+import { TWIN_MESSAGE, giveawayTwin, noteTwin } from "../site/promos/giveaway-twins.server";
 
 const SAFE = /^(Enter today|Choose an|Your entry|Visit Whatnot|Confirm you|The daily|Email subscription)/;
 
@@ -38,6 +39,13 @@ async function handle(request: Request, mutate: boolean) {
     if (mutate) {
       if (held) return json({ error: "Your entry is under review." }, 409);
       if (!opted) return json({ error: "Join Cardbit email news and text alerts before entering." }, 403);
+      // One person, one account (Dec 15 2026): a newer account linked to an older entrant can't add entries.
+      const twin = await giveawayTwin(db, id!).catch(() => null);
+      if (twin) {
+        await noteTwin(db, id!, twin).catch(() => null);
+        console.warn(`[giveaway-duplicate] blocked via=${twin.via}`);
+        return json({ error: TWIN_MESSAGE, code: "duplicate_account" }, 403);
+      }
       const raw = await request.text();
       if (raw.length > 2048) return json({ error: "Request is too large." }, 413);
       const body = JSON.parse(raw);

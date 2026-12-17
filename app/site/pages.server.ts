@@ -6,7 +6,7 @@ import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
 import { HAT_ICON_URLS, idleIconPath, withHat, withIdle } from "../lib/cardbit-levels";
-import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, marketTag, missionsTag, bitbotsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, spinTags, spinV2On } from "./shell.server";
+import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, communityTags, marketTag, missionsTag, bitbotsTag, rewardIconUrl, rewardIcons, shareMeta, pulseTag, passTag, sealedTag, spinTags, spinV2On } from "./shell.server";
 import type { collectorProfile } from "./engage/profiles.server";
 import { BADGE_CASE, LIMITED_BADGES } from "./engage/missions.server";
 import { bitbotList, bitbotsMain } from "./engage/bitbots-page.server";
@@ -46,6 +46,7 @@ export function page(title: string, description: string, body: string, styles: s
     ${pulseTag()}
     ${styles.includes("cardbit-storefront.css") && !body.includes("cardbit-site-pass.js") ? passTag() : ""}
     ${styles.includes("cardbit-storefront.css") ? appNavTags() : ""}
+    ${styles.includes("cardbit-storefront.css") && !body.includes("cardbit-site-sealed.js") ? sealedTag() : ""}
   </head>
   <body>${body}</body>
 </html>`;

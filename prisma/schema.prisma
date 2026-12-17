@@ -1622,6 +1622,8 @@ model SiteTopup {
   userAgent        String?
   promoCode        String? // SitePromoCode.code used at checkout; its bonus is already inside bonusBits
   promoBits        Int      @default(0) // the part of bonusBits that came from the promo code
+  eventBits        Int      @default(0) // the part of bonusBits from a Top-Up Bonus event (SiteEvent topup_bonus, Dec 15 2026)
+  eventId          String? // that SiteEvent's id
   riskLevel        String? // normal | elevated | highest, set when credited (risk.server.ts)
   riskReasons      Json?
   clawedBits       Int      @default(0) // Cardbits taken back on refund/chargeback
@@ -1714,10 +1716,13 @@ model SiteOpening {
   createdAt      DateTime         @default(now())
   /// Free Welcome Pack only: the browser it was opened from (random id kept in that browser; Dec 6 2026, one per browser).
   welcomeBrowser String?
+  /// A free opening that is not a Welcome Pack, e.g. "topup-spin:<SiteEvent id>" (Free Pack Spin on a $20+ top-up, Dec 16 2026).
+  promo          String?
   fair           SiteOpeningFair?
 
   @@index([customerId, createdAt])
   @@index([welcomeBrowser])
+  @@index([promo])
   @@index([revealedAt])
 }
 
@@ -1771,6 +1776,24 @@ model SiteMissionClaim {
 
 // F3 Pokédex: one row per species (National Dex number) a customer has ever held. Never removed, so selling
 // back or shipping a card never takes a Pokédex entry away.
+// One row per card a customer pulled from a pack, written in the opening's transaction and never changed
+// (Trevor, Dec 17 2026: "the legendary pulls mission loses progress"). SiteCopy.openingId/pulledTier only describe a
+// copy's LATEST pull: a sold-back copy that is pulled again moves there, so Pulls missions count from this table.
+model SitePull {
+  openingId  String
+  copyId     String
+  customerId String
+  tier       String? // the tier frozen at the pull (Common..Mythic, "Unpriced")
+  language   String
+  era        String // "Modern" | "Vintage", worked out at the pull
+  backfill   Boolean  @default(false) // filled in later from the Verified Shuffle picks (tier = copy's tier then)
+  createdAt  DateTime @default(now())
+
+  @@id([openingId, copyId])
+  @@index([customerId])
+  @@index([copyId])
+}
+
 model SiteDexEntry {
   customerId String
   dex        Int
@@ -1806,7 +1829,7 @@ model SiteReferral {
 // F11 events (Double Sparks Weekend, Double XP...) set by staff. Packs can also be marked Limited (SitePack.limitedUntil).
 model SiteEvent {
   id         String   @id @default(cuid())
-  kind       String // double_xp | double_sparks | free_shipping | spark_shop_off | bits_back | mega_entries | spin_sparks
+  kind       String // double_xp | double_sparks | free_shipping | spark_shop_off | bits_back | mega_entries | spin_sparks | pack_sale | topup_bonus | topup_spin
   title      String
   multiplier Float    @default(2) // x for double_*; % for spark_shop_off / bits_back; entries or Sparks for mega_entries / spin_sparks
   capBits    Int? // bits_back: most Bonus Cardbits one customer can get from this event
@@ -2802,4 +2825,31 @@ model SiteTradeInterest {
   @@unique([copyId, customerId])
   @@index([customerId, createdAt])
   @@index([ownerId, createdAt])
+}
+
+// Automatic Mail Day Reward (Trevor, Dec 15 2026, "Fully automatic"): the support inbox script matches a customer's
+// photo to a delivered shipment on their own account, pays MAILDAY_BITS once per shipment and posts the cropped photo
+// on /hits. One row per shipment (the unique key is what keeps the reward to one per shipment). Staff can hide a photo
+// on /staff/mailday; hiding never takes the Cardbits back.
+model SiteMailDayHit {
+  id            String    @id @default(cuid())
+  shipmentId    String    @unique
+  customerId    String
+  status        String    @default("LIVE") // LIVE | HIDDEN
+  alt           String
+  img480        Bytes
+  img1080       Bytes
+  v480          String // sha256 prefix, for ?v= cache busting
+  v1080         String
+  ledgerId      String?
+  gmailThreadId String?
+  fromEmail     String
+  aiNote        String?
+  hiddenBy      String?
+  hiddenAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([customerId])
 }

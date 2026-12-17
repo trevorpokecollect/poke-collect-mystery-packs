@@ -9,7 +9,7 @@
    kinds are restored. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
-import { ceilingFor, publishRestock, retailOf, stageRestock } from "../core/restock.server";
+import { ceilingFor, evBand, exactEvPct, publishRestock, retailOf, stageRestock, unstageRestock } from "../core/restock.server";
 import { slabInvasion } from "./events.server";
 
 const KEY = "site:slab-invasion";
@@ -39,22 +39,39 @@ async function waitingSlabs(db: PrismaClient) {
 async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string }; v: number }[]) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits) return 0;
-  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null } });
-  let sum = (await retailOf(db, pool)).reduce<number>((a, b) => a + (b ?? 0), 0), n = pool.length;
-  const cap = ceilingFor(pack) / 100, price = pack.priceBits;
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+  const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
+  // Dec 16 2026 (money-safety audit): the old check, sum ÷ (cards × price), left out cards per pack and the
+  // different-printings draw, so a 5-card pack could have been filled to ~5× its ceiling. Now the exact EV of the pool
+  // with the slab must stay at or under the top of the pack's band (or its loop ceiling when it has no band).
+  const band = evBand(pack);
+  const cap = band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack);
+  const cur = [...pool];
+  const curVals = [...vals];
   const take: string[] = [];
   for (const x of [...left]) {
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
-    if ((sum + x.v) / ((n + 1) * price) > cap) continue;
-    sum += x.v; n++; take.push(x.c.id); left.splice(left.indexOf(x), 1);
+    const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "" };
+    const ev = exactEvPct(pack, [...cur, slab], [...curVals, x.v]);
+    if (ev == null || ev > cap) continue;
+    cur.push({ ...slab, language: "", condition: "", retailBits: x.v });
+    curVals.push(x.v);
+    take.push(x.c.id);
+    left.splice(left.indexOf(x), 1);
   }
   if (!take.length) return 0;
   const st = await stageRestock(db, ACTOR, packId, take, "add");
   if (!st.staged) return 0;
-  await publishRestock(db, ACTOR, packId, `Slab Invasion: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`).catch((e) => {
-    console.error("[slab-invasion] publish failed", packId, (e as Error).message);
-  });
-  return st.staged;
+  const ok = await publishRestock(db, ACTOR, packId, `Slab Invasion: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`).then(
+    () => true,
+    async (e) => {
+      // Refused (pool safety check) or failed: take the slabs back out of the staged restock so they don't sit locked.
+      console.error("[slab-invasion] publish failed", packId, (e as Error).message);
+      await unstageRestock(db, ACTOR, take).catch(() => null);
+      return false;
+    },
+  );
+  return ok ? st.staged : 0;
 }
 
 async function returnSlabs(db: PrismaClient, packId: string) {

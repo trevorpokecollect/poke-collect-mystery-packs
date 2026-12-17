@@ -50,8 +50,9 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   if (at < UNLOCKED_WINDOW_FROM || now.getTime() - at.getTime() > UNLOCKED_WINDOW_DAYS * 864e5) return { show: false as const, done: true };
   const t = { id };
 
-  const [bonusRow, held, locked, view, balance] = await Promise.all([
+  const [bonusRow, eventRow, held, locked, view, balance] = await Promise.all([
     usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:bonus` } }),
+    usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:event` } }),
     db.siteLedger.findMany({ where: { customerId: customer.id, ref: t.id, kind: "BONUS" }, select: { idempotencyKey: true, delta: true } }),
     db.siteLockedBits.aggregate({ where: { customerId: customer.id, releasedRef: t.id }, _sum: { bits: true } }),
     unlocksView(db, customer.id),
@@ -61,7 +62,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   const lines = [
     ...(usePass
       ? [{ key: "topup", label: "Pack Pass Monthly Cardbits", bits: pass!.paidBits }, { key: "bonus", label: "Pack Pass Bonus", bits: pass!.bonusBits }]
-      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }]),
+      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: "Top-Up Bonus Event", bits: Math.max(0, eventRow?.delta ?? 0) }]),
     { key: "first", label: "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) },
     { key: "welcome", label: "Sign-Up Rewards", bits: sum("welcome:") },
     { key: "founding", label: "Founding Collector Cardbits", bits: sum("founding:") },

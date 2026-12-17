@@ -42,7 +42,7 @@ export function bitbotList(stillUrl: (file: string) => string): BotView[] {
     mission: i.mission ?? null,
     pass: i.pass ?? null,
     xpNeeded: !i.mission && !i.pass && i.minLevel > 1 ? LEVEL_XP[i.minLevel - 1] : null,
-    limited: i.mission === "winter-full-tree-2026",
+    limited: i.mission === "winter-full-tree-2026" || i.mission === "gold-rush-2026-12-16",
     still: stillUrl(iconFile(i.id)),
     idles: Object.fromEntries(IDLE_STYLES.filter((s) => s.id !== "still").map((s) => [s.id, `/site/img/idles/${i.id}-${s.id}.svg`])),
   }));
@@ -52,7 +52,7 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 /** Server-drawn tile; the script flips its state classes (is-owned / is-locked / is-ready / is-equipped). */
 function tile(b: BotView): string {
-  const tag = b.limited ? `<span class="bb-tag is-limited">Holiday</span>` : b.pass ? `<span class="bb-tag is-pass">${PASS_NAME[b.pass]}</span>` : b.minLevel > 1 && b.shelf === "level" ? `<span class="bb-tag">Lv ${b.minLevel}</span>` : b.shelf === "level" ? `<span class="bb-tag is-free">Free</span>` : "";
+  const tag = b.limited ? `<span class="bb-tag is-limited">${b.mission === "winter-full-tree-2026" ? "Holiday" : "Limited"}</span>` : b.pass ? `<span class="bb-tag is-pass">${PASS_NAME[b.pass]}</span>` : b.minLevel > 1 && b.shelf === "level" ? `<span class="bb-tag">Lv ${b.minLevel}</span>` : b.shelf === "level" ? `<span class="bb-tag is-free">Free</span>` : "";
   return `<li class="bb-slot" data-bot="${esc(b.id)}"><button type="button" class="bb-tile" aria-haspopup="dialog" aria-label="${esc(b.name)}: ${esc(b.how)}">` +
     `<span class="bb-art"><img src="${esc(b.still)}" alt="" width="96" height="96" loading="lazy" decoding="async"></span>` +
     `<span class="bb-name">${esc(b.name)}</span><span class="bb-how">${esc(b.how)}</span>${tag}` +

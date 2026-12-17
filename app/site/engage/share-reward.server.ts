@@ -8,6 +8,7 @@ import type { PrismaClient } from "@prisma/client";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 import { addNotice } from "./notices.server";
+import { boostSparks, sparkBoost } from "./events.server";
 
 const num = (v: string | undefined, d: number) => (v != null && /^\d+$/.test(v) ? Math.min(1000, Number(v)) : d);
 export const shareRewardOn = (env = process.env) => env.SHARE_REWARD !== "off";
@@ -20,7 +21,8 @@ const keys = (customerId: string, day: string) => ({ xp: `share:${customerId}:${
 
 /** Has today's share reward been paid? (for the dialog note and a daily mission row) */
 export async function shareRewardToday(db: PrismaClient, customerId: string, now = new Date()) {
-  const amounts = shareRewardAmounts();
+  const base = shareRewardAmounts();
+  const amounts = { ...base, sparks: boostSparks(base.sparks, await sparkBoost(db, now)) };
   const k = keys(customerId, centralDay(now));
   const [xp, spark] = await Promise.all([
     db.cardbitXpEvent.findUnique({ where: { shop_eventKey: { shop: SITE_SHOP, eventKey: k.xp } } }),
@@ -31,7 +33,9 @@ export async function shareRewardToday(db: PrismaClient, customerId: string, now
 
 /** Pay today's share reward once. Returns {already:true} when today's was already paid. */
 export async function claimShareReward(db: PrismaClient, customerId: string, now = new Date()) {
-  const { xp, sparks } = shareRewardAmounts();
+  const base = shareRewardAmounts();
+  const xp = base.xp;
+  const sparks = boostSparks(base.sparks, await sparkBoost(db, now));
   if (!shareRewardOn() || (!xp && !sparks)) return { already: false, off: true, xp: 0, sparks: 0 };
   const k = keys(customerId, centralDay(now));
   try {
