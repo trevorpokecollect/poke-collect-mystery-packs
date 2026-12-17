@@ -22,6 +22,7 @@ export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   pixel: { name: "Pixel", line: "One Pokémon card per pack" },
   crown: { name: "Crown", line: "One premium Pokémon card per pack" },
   sapphire: { name: "Sapphire", line: "One English Pokémon card per pack" },
+  vintage: { name: "Vintage", line: "One vintage Pokémon card per pack, from the WOTC era through Black & White" },
   "holiday-box": { name: "Holiday Mystery Box", line: "One graded slab, sealed product or Pokémon card per box, for a limited time" },
   slab: { name: "Slab Pack", line: "One graded Pokémon slab per pack, spinning in 3D when you open it" },
   "booster-box": { name: "Booster Mystery Box", line: "Five different real sealed Pokémon booster packs per box" },

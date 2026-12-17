@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLEND_MIN_SOURCE_PACKS, blendConfig, blendLockIds, blendRules, blendState, isBlend, isRetiredSource, retiredSources } from "./blend";
+import { BLEND_MIN_SOURCE_PACKS, applyBlendRules, blendConfig, classicEra, blendLockIds, blendRules, blendState, isBlend, isRetiredSource, retiredSources } from "./blend";
 
 const env = { SITE_BLEND_PACKS: "mega=bit,amethyst,prism" };
 const packs = [
@@ -110,5 +110,69 @@ describe("English-only, Japanese cap and retired pools (Dec 15 2026)", () => {
     // Not retired in "mega": an ended Bit rests there as before.
     const mega = blendState({ id: "mega", priceBits: 400, cardsPerPack: 1 }, srcs, pooled, val, left, { SITE_BLEND_PACKS: "mega=bit,amethyst" });
     expect(mega.resting).toEqual(["bit"]);
+  });
+
+  it("|classic keeps only WOTC through Black & White cards, English and Japanese (Vintage pack, Dec 17 2026)", () => {
+    const e = { SITE_BLEND_PACKS: "vintage=gold,grail,collector*,cobalt,ember|classic" };
+    expect(blendRules("vintage", e)).toEqual({ englishOnly: false, maxJapanesePct: null, classicOnly: true });
+    expect(blendConfig(e).get("vintage")).toEqual(["gold", "grail", "collector", "cobalt", "ember"]);
+    const yes: [string, string][] = [
+      ["English", "Base Set"], ["English", "Base Set (Shadowless)"], ["English", "Neo Destiny"], ["English", "WoTC Promo"],
+      ["English", "Best of Promos"], ["English", "EX Holon Phantoms"], ["English", "POP Series 5"], ["English", "Nintendo Promos"],
+      ["English", "Diamond and Pearl Promos"], ["English", "Legends Awakened"], ["English", "Platinum"], ["English", "Arceus"],
+      ["English", "Triumphant"], ["English", "Unleashed"], ["English", "Black and White Promos"], ["English", "Noble Victories"],
+      ["English", "Next Destinies"], ["English", "Plasma Freeze"], ["English", "Boundaries Crossed"],
+      ["English", "Legendary Treasures: Radiant Collection"], ["English", "Southern Islands"], ["English", "Deck Exclusives"],
+      ["Japanese", "Base Expansion Pack"], ["Japanese", "Rocket Gang"], ["Japanese", "Leaders' Stadium"],
+      ["Japanese", "Challenge from the Darkness"], ["Japanese", "Crossing the Ruins..."], ["Japanese", "Wind from the Sea"],
+      ["Japanese", "Mysterious Mountains"], ["Japanese", "Mystery of the Fossils"], ["Japanese", "P Promotional cards"],
+      ["Japanese", "BW1: Black Collection"], ["Japanese", "L1: HeartGold Collection"], ["Japanese", "DPt1: Galactic's Conquest"],
+      ["Japanese", "PCG1: Flight of Legends"], ["Japanese", "ADV1: Expansion Pack"],
+    ];
+    const no: [string, string][] = [
+      ["English", "XY - Evolutions"], ["English", "Generations: Radiant Collection"], ["English", "Hidden Fates"],
+      ["English", "Celebrations: Classic Collection"], ["English", "SWSH07: Evolving Skies"], ["English", "SV: Scarlet & Violet 151"],
+      ["English", "ME: 30th Celebration"], ["English", "Shining Fates"], ["English", "Pokemon GO"], ["English", "Miscellaneous Cards & Products"],
+      ["English", "Blister Exclusives"], ["English", "McDonald's Promos 2024"], ["English", "Alternate Art Promos"], ["English", ""],
+      ["Japanese", "SV2a: Pokemon Card 151"], ["Japanese", "S8b: VMAX Climax"], ["Japanese", "SM12a: TAG TEAM GX: Tag All Stars"],
+      ["Japanese", "M2a: High Class Pack: MEGA Dream ex"], ["Japanese", "m1L: Mega Brave"], ["Japanese", "sEF: Venusaur Starter Set VMAX"],
+      ["Japanese", "s8a-P: Promo Card Pack 25th Anniversary Edition"], ["Japanese", "Pokemon TCG Classic: Blastoise"], ["Japanese", "CP6: Expansion Pack 20th Anniversary"],
+      ["Japanese", "XY1: Collection X"], ["Japanese", "SV-P Promotional Cards"],
+    ];
+    for (const [language, setName] of yes) expect(classicEra({ language, setName }), `${language} ${setName}`).toBe(true);
+    for (const [language, setName] of no) expect(classicEra({ language, setName }), `${language} ${setName}`).toBe(false);
+    // Card Broker's own "Vintage" (WOTC) always counts, whatever the set name says.
+    expect(classicEra({ language: "English", setName: "Odd Name", era: "Vintage" })).toBe(true);
+
+    const pool = [
+      { id: "a1", language: "English", setName: "Base Set" },
+      { id: "a2", language: "English", setName: "SV: Paldean Fates" },
+      { id: "a3", language: "Japanese", setName: "Rocket Gang" },
+      { id: "a4", language: "Japanese", setName: "SV11B: Black Bolt" },
+      { id: "a5", language: "English", setName: "Plasma Storm" },
+    ];
+    const out = applyBlendRules(pool, blendRules("vintage", e));
+    expect(out.pool.map((c) => c.id)).toEqual(["a1", "a3", "a5"]);
+    expect(out.leftOut).toBe(2);
+    // Stacks with English only.
+    expect(applyBlendRules(pool, { englishOnly: true, maxJapanesePct: null, classicOnly: true }).pool.map((c) => c.id)).toEqual(["a1", "a5"]);
+
+    // The union keeps the pack's own chases + lent vintage only, and EV counts only those.
+    const vp = [{ id: "gold", cardsPerPack: 1, active: true }, { id: "grail", cardsPerPack: 5, active: true }, { id: "collector", cardsPerPack: 1, active: false }, { id: "cobalt", cardsPerPack: 1, active: true }, { id: "ember", cardsPerPack: 1, active: true }];
+    const rows = [
+      ...Array.from({ length: 30 }, (_, i) => ({ id: `g${String(i).padStart(3, "0")}`, packId: "gold", printingKey: `pg${i}`, language: "English", setName: i < 10 ? "Fossil" : "SV10: Destined Rivals", value: 5000 })),
+      ...Array.from({ length: 150 }, (_, i) => ({ id: `r${String(i).padStart(3, "0")}`, packId: "grail", printingKey: `pr${i}`, language: "English", setName: i < 5 ? "Neo Genesis" : "SWSH07: Evolving Skies", value: 6000 })),
+      ...Array.from({ length: 25 }, (_, i) => ({ id: `k${String(i).padStart(3, "0")}`, packId: "collector", printingKey: `pk${i}`, language: "Japanese", setName: i < 3 ? "Rocket Gang" : "M7: Aura Seeker", value: 2000 })),
+      ...Array.from({ length: 25 }, (_, i) => ({ id: `m${String(i).padStart(3, "0")}`, packId: "cobalt", printingKey: `pm${i}`, language: "English", setName: "Jungle", value: 800 })),
+      ...Array.from({ length: 25 }, (_, i) => ({ id: `e${String(i).padStart(3, "0")}`, packId: "ember", printingKey: `pe${i}`, language: "Japanese", setName: "S8b: VMAX Climax", value: 900 })),
+      { id: "v001", packId: "vintage", printingKey: "pv1", language: "English", setName: "Noble Victories", value: 22000 },
+    ];
+    const st = blendState({ id: "vintage", priceBits: 5500, cardsPerPack: 1 }, vp, rows, val, left, e);
+    // 10 Fossil + 5 Neo + 3 Rocket Gang (retired Collector still lends) + 25 Jungle + 1 own chase; no Japanese modern.
+    expect(st.pool).toHaveLength(44);
+    expect(st.lending).toEqual(["gold", "grail", "collector", "cobalt", "ember"]);
+    expect(st.pool.every((c) => classicEra(c))).toBe(true);
+    const sum = 10 * 5000 + 5 * 6000 + 3 * 2000 + 25 * 800 + 22000;
+    expect(st.evPct).toBeCloseTo((100 * sum) / (44 * 5500), 5);
   });
 });

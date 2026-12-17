@@ -272,7 +272,7 @@ export async function recomputeTiers(tx: Tx, packId: string) {
   if (!pack) return null;
   // Shared-pool pack (Dec 14 2026): its tiers rank the union it really draws from, not just its own chases.
   const ids = isBlend(packId) ? [packId, ...blendSources(packId)] : [packId];
-  const rows = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { id: true, language: true, printingKey: true, condition: true, retailBits: true } });
+  const rows = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { id: true, language: true, setName: true, era: true, printingKey: true, condition: true, retailBits: true } });
   // English-only / Japanese-capped blends (Dec 15 2026) rank only the cards they can draw.
   const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId)).pool : rows;
   const auto = autoTierRules(await retailOf(tx, pool), tierMix(pack.tierMix), pack.topTierMin);

@@ -20,12 +20,16 @@
 // - A source written "collector*" is a retired pool: it keeps lending (and keeps taking restocks) after its own pack
 //   ends or is switched off. Bit and Collector leave the shop on Dec 18 2026 but their pools feed the new packs.
 //   e.g. SITE_BLEND_PACKS="pixel=bit*,amethyst,prism;summit=gold,collector*,ember|jp40;eng=bit*,amethyst,prism|en"
+// Dec 17 2026 (Trevor: a Vintage pack "WOTC through Black & White era", English and Japanese, any condition):
+// - "|classic": only cards from Wizards of the Coast through the Black & White era (1999-2013, English and Japanese).
+//   This is wider than the site's "Vintage" tag (WOTC only, eraOf in restock.server.ts), which missions and pack
+//   eligibility keep using. e.g. vintage=gold,grail,collector*,cobalt,ember|classic
 
 import { createHash } from "node:crypto";
 
 export type BlendPack = { id: string; priceBits: number; cardsPerPack: number; active?: boolean };
 type SourcePack = { id: string; cardsPerPack: number; maxJapanese?: number | null; active?: boolean; limitedEnds?: boolean; limitedUntil?: Date | null };
-type PoolCopy = { id: string; packId: string | null; printingKey: string; language?: string | null };
+type PoolCopy = { id: string; packId: string | null; printingKey: string; language?: string | null; setName?: string | null; era?: string | null };
 
 /** A source lends cards only while it has at least this many packs left. */
 export const BLEND_MIN_SOURCE_PACKS = 20; // Trevor, Dec 15 2026 9:09 AM CT (was 40)
@@ -41,7 +45,7 @@ export const BLEND_EV_MAX = 98.89;
 type Env = Record<string, string | undefined>;
 
 /** What a blended pack draws: English only, and/or a cap on the Japanese share (%) of the cards it draws from. */
-export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null };
+export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean };
 type BlendEntry = { sources: string[]; retired: Set<string>; rules: BlendRules };
 
 function parse(env: Env): Map<string, BlendEntry> {
@@ -62,6 +66,7 @@ function parse(env: Env): Map<string, BlendEntry> {
     const rules: BlendRules = { englishOnly: false, maxJapanesePct: null };
     for (const r of ruleParts.map((x) => x.trim().toLowerCase())) {
       if (r === "en") rules.englishOnly = true;
+      if (r === "classic") rules.classicOnly = true;
       const m = /^jp(\d{1,2})$/.exec(r);
       if (m) rules.maxJapanesePct = Number(m[1]);
     }
@@ -86,6 +91,43 @@ export const isRetiredSource = (packId: string, env: Env = process.env) => retir
 const retiredIn = (blendId: string, sourceId: string, env: Env) => parse(env).get(blendId)?.retired.has(sourceId) ?? false;
 
 const isJapanese = (c: { language?: string | null }) => c.language === "Japanese";
+
+// WOTC through Black & White (Dec 17 2026). English sets by name (TCGplayer names, 1999 Base Set through 2013
+// Legendary Treasures); Japanese sets by their old names and the pre-XY set codes (ADV, PCG, DP, DPt/Pt, L, BW).
+const CLASSIC_EN = new RegExp(
+  "^(" +
+    [
+      "base set", "jungle", "fossil", "team rocket", "gym heroes", "gym challenge", "neo ", "legendary collection", "expedition",
+      "aquapolis", "skyridge", "southern islands", "wotc", "wizards", "best of promos", "deck exclusives",
+      "ex ", "pop series", "nintendo promos", "diamond and pearl", "mysterious treasures", "secret wonders", "great encounters",
+      "majestic dawn", "legends awakened", "stormfront", "platinum", "rising rivals", "supreme victors", "arceus",
+      "heartgold", "hgss", "unleashed", "undaunted", "triumphant", "call of legends",
+      "black and white", "emerging powers", "noble victories", "next destinies", "dark explorers", "dragons exalted",
+      "dragon vault", "boundaries crossed", "plasma storm", "plasma freeze", "plasma blast", "legendary treasures",
+      "mcdonald's promos 20(0\\d|1[0-3])\\b", "pokemon rumble",
+    ].join("|") +
+    ")",
+  "i",
+);
+const CLASSIC_JP = new RegExp(
+  "^(" +
+    [
+      "base expansion pack", "pokemon jungle", "jungle", "mystery of the fossils", "rocket gang", "leaders' stadium",
+      "challenge from the darkness", "gold, silver", "gold silver", "crossing the ruins", "awakening legends",
+      "darkness, and to light", "darkness and to light", "expansion sheet", "vending", "the town on no map",
+      "wind from the sea", "split earth", "mysterious mountains", "pokemon vs", "pokemon web", "p promotional cards",
+      "(adv|pcg|dpt?|pt|l|ll|bw|ebb|hgss)[0-9a-z-]*\\s*:",
+    ].join("|") +
+    ")",
+  "i",
+);
+/** True for a card from the WOTC through Black & White era. Card Broker's "Vintage" (WOTC) always counts. */
+export function classicEra(c: { setName?: string | null; era?: string | null; language?: string | null }) {
+  if (c.era === "Vintage") return true;
+  const set = (c.setName ?? "").trim();
+  if (!set) return false;
+  return (isJapanese(c) ? CLASSIC_JP : CLASSIC_EN).test(set);
+}
 /** Stable rank for the Japanese cap: a hash of the copy id (same order on every server, unrelated to age or value). */
 const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).digest("hex");
 
@@ -94,7 +136,16 @@ const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).di
  * English only drops Japanese copies; a Japanese cap keeps every non-Japanese copy plus the Japanese copies ranked
  * first by capRank, up to max% of the result.
  */
-export function applyBlendRules<T extends { id: string; language?: string | null }>(pool: readonly T[], rules: BlendRules): { pool: T[]; leftOut: number } {
+export function applyBlendRules<T extends { id: string; language?: string | null; setName?: string | null; era?: string | null }>(
+  pool: readonly T[],
+  rules: BlendRules,
+): { pool: T[]; leftOut: number } {
+  if (rules.classicOnly) {
+    // WOTC through Black & White first, then any language rule on what's left.
+    const kept = pool.filter(classicEra);
+    const rest = applyBlendRules(kept, { ...rules, classicOnly: false });
+    return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+  }
   if (rules.englishOnly) {
     const kept = pool.filter((c) => !isJapanese(c));
     return { pool: kept, leftOut: pool.length - kept.length };

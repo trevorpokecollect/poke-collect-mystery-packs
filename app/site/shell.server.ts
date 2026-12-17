@@ -374,7 +374,7 @@ function portfolioLateTag(): string {
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
-export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "pixel", "crown", "sapphire"] as const;
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "pixel", "crown", "sapphire", "vintage"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
@@ -530,7 +530,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     "data-shelf-title": "Shop Packs",
     // Shelf order (Trevor, Dec 15 2026 9:08 AM CT): the Booster Mystery Box leads (top left of the desktop rows; on phones
     // its banner sits at the top), then Pixel Pack right under it. Limited packs (Chase, Collector, Bit) come next (Dec 4).
-    "data-order": "booster-box,pixel,grail,chase,collector,bit,crown,sapphire,mystery,booster,gold,japanese,wildcard",
+    "data-order": "booster-box,pixel,grail,chase,collector,bit,crown,sapphire,vintage,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.
