@@ -1040,7 +1040,10 @@
     { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'); if (d?.set) Object.defineProperty(g, 'shadowBlur', { get() { return d.get.call(this); }, set(v) { d.set.call(this, isLite() ? v * .5 : v); } }); }
     // Nothing downloads until the slide is first shown (start()). Scenes ask art.img(file) for what they draw; it returns null until loaded.
     const imgs = {}; let live = false;
-    const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(asset(f)).then(i => imgs[f] = i); } return imgs[f]; } };
+    // Pack wrappers come from the 480 px shelf copies (window.cardbitPackThumbs) when there is one: the banner draws a pack at
+    // most ~500 device px tall, and the 842x1520 originals were ~150-200 KB each (Dec 17 2026 image-weight pass).
+    const artSrc = f => { const m = /^latch-pack-([a-z-]+)\.webp$/.exec(f), t = m && window.cardbitPackThumbs?.[m[1]]; return t || asset(f); };
+    const art = { latch: null, emblem: null, img(f) { if (!(f in imgs)) { if (!live) return null; imgs[f] = null; image(artSrc(f)).then(i => imgs[f] = i); } return imgs[f]; } };
     const pre = kind === 'packs' ? [0, 1].flatMap(i => ['latch-pack-' + PULLS[i].pack + '.webp', PULLS[i].card]) : kind === 'how' ? ['latch-pack-mystery.webp', HOW_CARD] : kind === 'whatnot' ? ['giveaway-whatnot.png'] : [];
     const scene = { packs: packsScene, giveaway: giveawayScene, levels: levelsScene, how: howScene, whatnot: whatnotScene }[kind](art, slide, opts);
     let cols = null, W = 0, H = 0, raf = 0, last = 0, T = 0, running = false, first = true, resized = true, ready = false, rect = null, errored = false, gpuOn = true; const bgState = {};

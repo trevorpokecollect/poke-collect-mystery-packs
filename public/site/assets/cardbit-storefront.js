@@ -448,7 +448,13 @@
   }
 
   // Thumbnails about 50 px wide: a 200px TCGplayer copy instead of the 1000px one (Dec 14 2026 speed).
-  function smallArt(src) { return src ? String(src).replace(/(product-images\.tcgplayer\.com\/fit-in\/)1000x1000\//, '$1200x200/') : src; }
+  // Small tiles: TCGplayer's 200 px size; Card Broker Unlimited copies (727 px, ~167 KB) through /api/card-image at 200 px (Dec 17 2026).
+  function smallArt(src) {
+    if (!src) return src;
+    const s = String(src);
+    if (/^https:\/\/(app|cardbit)\.cardbroker\.app\/card-image\/unlimited\/\d{1,10}\.jpg$/.test(s)) return '/api/card-image?w=200&u=' + encodeURIComponent(s);
+    return s.replace(/(product-images\.tcgplayer\.com\/fit-in\/)1000x1000\//, '$1200x200/');
+  }
   function miniature(card) {
     const original = artURL(card);
     const src = smallArt(safeImage(card.thumbnail) || original);
