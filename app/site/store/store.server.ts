@@ -322,6 +322,22 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       return v.salePct ? { ...v, saleXp: preview ? Math.max(1, ...(await db.siteEvent.findMany({ where: { kind: "double_xp", startsAt: { lte: preview }, endsAt: { gt: preview }, OR: [{ packId: null }, { packId: p.id }] }, select: { multiplier: true } })).map((r) => r.multiplier)) : await eventMultiplier(db, "double_xp", now, p.id) } : v;
     }),
   );
+  // Slab Invasion staff preview (Trevor, Dec 17 2026: "make the staff accounts see what tonight will look like with the
+  // slab invasion"). The invasion clock only pools slabs once the event is live, so before then staff see its packs
+  // flagged with the ready draft slabs split evenly across them (an estimate, marked preview) and the biggest three as art.
+  if (preview) {
+    const ev = await db.siteEvent.findFirst({ where: { kind: "slab_invasion", startsAt: { lte: preview }, endsAt: { gt: preview } }, orderBy: { endsAt: "desc" } }).catch(() => null);
+    const ids = (ev?.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (ev && ids.length) {
+      const ready = await db.siteCopy.findMany({ where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } }, orderBy: { retailBits: { sort: "desc", nulls: "last" } }, take: 500 }).catch(() => []);
+      const per = Math.ceil(ready.length / ids.length);
+      const pics = ready.slice(0, 3).map((c) => cardView(c, undefined, c.id).image).filter(Boolean);
+      for (let i = 0; i < packViews.length; i++) {
+        const p = packViews[i];
+        if (ids.includes(p.id) && !p.slabInvasion && per > 0) packViews[i] = { ...p, slabInvasion: { endsAt: ev.endsAt.toISOString(), title: ev.title, slabs: per, chance: 0, preview: true, pics } } as unknown as typeof p;
+      }
+    }
+  }
   // Gold Rush bar (Dec 16 2026): null outside the mission window.
   const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").

@@ -9,7 +9,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import { GOLD_RUSH } from "./missions.server";
 
-export const PREVIEW_LEAD_MS = 6 * 3600_000;
+// 8 h (Dec 17 2026): staff can see the 6 PM night from 10 AM CT, while a daytime event still runs.
+export const PREVIEW_LEAD_MS = 8 * 3600_000;
 
 /** Event nights staff can preview from 6 h before the start: Gold Rush (Dec 16 2026) and the Japanese Pack sale
  * (Thu Dec 17 2026 6 PM CT = Dec 18 00:00Z, Trevor: "JP special only"). Add the next night's start here. */
@@ -18,7 +19,8 @@ export const STAFF_PREVIEW_STARTS = [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 
 /* Every event previews for staff (Trevor, Dec 17 2026: "make it active for staff accounts. That's how I want to do all
    previews from now on"): the start of any SiteEvent starting within the next 6 h joins the list above, read from the
    database at most once a minute (loadStaffPreviewStarts, called before staffPreviewAt by the state, events and
-   checkout routes). The earliest upcoming start wins; events already live stay live for staff too (callers merge). */
+   checkout routes). The latest upcoming start wins (Trevor, Dec 17 2026: once a daytime event's preview looked good,
+   "next we need to make the staff accounts see what tonight will look like"); events already live stay live for staff too (callers merge). */
 let dynamicStarts: number[] = [];
 let loadedAt = 0;
 export async function loadStaffPreviewStarts(db: PrismaClient | Prisma.TransactionClient, now = new Date()) {
@@ -36,7 +38,7 @@ export async function loadStaffPreviewStarts(db: PrismaClient | Prisma.Transacti
 export function staffPreviewAt(email: string | null | undefined, now = new Date()): Date | null {
   if (!email || !isTestEmail(email)) return null;
   const t = now.getTime();
-  const starts = [...STAFF_PREVIEW_STARTS, ...dynamicStarts].filter((s) => t >= s - PREVIEW_LEAD_MS && t < s).sort((a, b) => a - b);
+  const starts = [...STAFF_PREVIEW_STARTS, ...dynamicStarts].filter((s) => t >= s - PREVIEW_LEAD_MS && t < s).sort((a, b) => b - a);
   return starts.length ? new Date(starts[0] + 60_000) : null;
 }
 
