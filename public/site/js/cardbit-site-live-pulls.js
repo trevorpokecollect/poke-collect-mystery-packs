@@ -561,10 +561,10 @@
      "Live · 1,240 Opened Today"). Single pack pages show no counter (Dec 12 2026). Real openings only
      (no demo, reversed or staff). Nothing shows while the day's count is still 0.
      Bigger version (Trevor, Dec 9 2026: "a bit more noticeable", Live Pulls sits low on the page): a large glowing counter
-     beside the Shop Packs heading (home and /packs), reading every 10 s; when the number goes up it counts up to the new
+     beside the Shop Packs heading (home and /packs), reading every 15 s; when the number goes up it counts up to the new
      number and flashes (no motion with reduced motion). */
-  const LC_EVERY = 10000;
-  let lc = { on: false }, lcTimer = 0, lcBusy = false, lcAsked = false;
+  const LC_EVERY = 15000;
+  let lc = { on: false }, lcTimer = 0, lcBusy = false, lcAsked = false, lcLast = 0;
   function lcPaint() {
     // Only touch the DOM when the words change: this runs from the page's MutationObserver too.
     document.querySelectorAll('#cardbit-store .cb-feed-heading .cbx-live').forEach(pill => {
@@ -623,6 +623,7 @@
     if (!document.querySelector('#cardbit-store .cb-feed-heading, #cardbit-store .cb-pack-page-head')) return;
     lcBusy = true;
     lcAsked = true;
+    lcLast = Date.now();
     try {
       const res = await fetch('/api/live-counter', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
       const data = res.ok ? await res.json() : null;
@@ -633,9 +634,15 @@
   }
   function lcStart() {
     if (lcTimer) return;
-    // Read once per page load, no polling (Trevor, Dec 16 2026 4:44 PM: "just update when you load the page").
-    lcTimer = 1;
+    // Polls again (Trevor, Dec 17 2026: "it should probably go back to refreshing every 15 seconds or so"; Dec 16 it
+    // was cut to once per load during the checkout slowdown). Kept light: one tiny cached GET every 15 s, only while
+    // the tab is visible and a Shop Packs heading is on screen (lcRead checks both), plus one read when the tab comes
+    // back after being hidden for 15 s or more.
+    lcTimer = setInterval(lcRead, LC_EVERY);
     lcRead();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && Date.now() - lcLast >= LC_EVERY) lcRead();
+    });
   }
 
   // The storefront renders client-side and re-renders on navigation, so watch for the feed.
