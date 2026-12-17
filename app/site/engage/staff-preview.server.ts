@@ -37,9 +37,16 @@ export async function loadStaffPreviewStarts(db: PrismaClient | Prisma.Transacti
 }
 
 /** The moment a staff account sees, or null for everyone else and outside the preview hours. */
+/* Preview pause (Trevor, Dec 17 2026 12:47 PM CT: "bring the staff preview back to normal" so staff can rehearse the
+   Crown/Sapphire launch on the live site): no event preview for staff until tonight's 6 PM CT start; events still start
+   for everyone on time. SITE_STAFF_PREVIEW=off turns previews off entirely. */
+export const PREVIEW_PAUSED = [Date.UTC(2026, 11, 17, 18, 45, 0), Date.UTC(2026, 11, 18, 0, 0, 0)] as const;
+
 export function staffPreviewAt(email: string | null | undefined, now = new Date()): Date | null {
   if (!email || !isTestEmail(email)) return null;
+  if (process.env.SITE_STAFF_PREVIEW === "off") return null;
   const t = now.getTime();
+  if (t >= PREVIEW_PAUSED[0] && t < PREVIEW_PAUSED[1]) return null;
   const starts = [...STAFF_PREVIEW_STARTS, ...dynamicStarts].filter((s) => t >= s - PREVIEW_LEAD_MS && t < s).sort((a, b) => b - a);
   return starts.length ? new Date(starts[0] + 60_000) : null;
 }
