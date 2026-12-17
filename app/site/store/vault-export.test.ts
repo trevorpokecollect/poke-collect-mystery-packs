@@ -53,3 +53,42 @@ describe("Shipment export email", () => {
     expect(r.text).toContain("Parcel · ABC123");
   });
 });
+
+describe("Collectr checks against the TCGplayer catalog", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    tcgplayerId: 716316, name: "Pikachu", setName: "30th Celebration", number: "48", finish: "Holofoil", condition: "Near Mint",
+    language: "English", rarity: null, kind: "card", game: "pokemon", image: null, openingId: null, ...over,
+  }) as never;
+  const cat = (cards: Record<string, unknown>[]) => async () => ({ cards }) as never;
+
+  it("takes name, set, number, rarity and language from the TCGplayer product", async () => {
+    const { checkWithCatalog } = await import("./vault-export.server");
+    const [c] = await checkWithCatalog([row({ tcgplayerId: 716857, setName: "MEGA Expansion", language: "English" })], cat([
+      { tcgplayerId: 716857, name: "Mewtwo ex - 055/103", setName: "M6a: MEGA Expansion 30th Celebration", number: "055/103", printing: "Holofoil", language: "Japanese", rarity: "Double Rare" },
+    ]));
+    expect(c).toMatchObject({ name: "Mewtwo ex - 055/103", setName: "M6a: MEGA Expansion 30th Celebration", language: "Japanese", rarity: "Double Rare" });
+    const out = collectrRows([c]);
+    expect(out.rows[0].slice(1, 3)).toEqual(["Mewtwo ex - 055/103", "Mewtwo ex"]);
+  });
+
+  it("finds a missing ID by set and number, preferring the regular card over Pokemon Center versions", async () => {
+    const { checkWithCatalog } = await import("./vault-export.server");
+    const [c] = await checkWithCatalog([row({ tcgplayerId: null, name: "Grookey", setName: "ME: Mega Evolution Promo", number: "52" })], cat([
+      { tcgplayerId: 699876, name: "Grookey - 052", setName: "ME: Mega Evolution Promo", number: "052", printing: "Holofoil", language: "English", rarity: "Promo" },
+      { tcgplayerId: 699877, name: "Grookey - 052 (Pokemon Center Exclusive)", setName: "ME: Mega Evolution Promo", number: "052", printing: "Holofoil", language: "English", rarity: "Promo" },
+      { tcgplayerId: 1, name: "Grookey - 052", setName: "Other Set", number: "052", printing: "Holofoil", language: "English", rarity: "Promo" },
+    ]));
+    expect(c).toMatchObject({ tcgplayerId: 699876 });
+  });
+
+  it("leaves a card out when two different products match, and keeps the copy's own data when the catalog is down", async () => {
+    const { checkWithCatalog } = await import("./vault-export.server");
+    const [a] = await checkWithCatalog([row({ tcgplayerId: null, setName: "S", number: "9" })], cat([
+      { tcgplayerId: 5, name: "A", setName: "S", number: "009", printing: "Holofoil", language: "English", rarity: null },
+      { tcgplayerId: 6, name: "B", setName: "S", number: "009", printing: "Holofoil", language: "English", rarity: null },
+    ]));
+    expect(a).toMatchObject({ tcgplayerId: null });
+    const [b] = await checkWithCatalog([row({ tcgplayerId: 4242 })], async () => { throw new Error("down"); });
+    expect(b).toMatchObject({ tcgplayerId: 4242, name: "Pikachu" });
+  });
+});
