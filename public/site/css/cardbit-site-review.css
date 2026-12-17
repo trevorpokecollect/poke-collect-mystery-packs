@@ -43,6 +43,8 @@ html.cb-app-immersive .cbrv-card { display:none; }
 .cbrv-strip-nav { display:none; }
 .cbrv-strip-tp { display:flex; justify-content:center; min-height:52px; }
 .cbrv-strip-widget { width:100%; max-width:320px; }
+/* The site sets color-scheme: dark; a light TrustBox iframe under a dark scheme gets an opaque white box. */
+.cbrv-strip-widget, .cbrv-strip-widget iframe { color-scheme:normal; }
 .cbrv-strip :is(a,button):focus-visible { outline:2px solid #4dfdff; outline-offset:3px; }
 @media (min-width:720px) {
   .cbrv-strip { padding:36px 0 26px; }
