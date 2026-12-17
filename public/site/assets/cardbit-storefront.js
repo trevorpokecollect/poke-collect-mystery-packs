@@ -1093,6 +1093,8 @@
     if (!packs.length) return '';
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
     const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
+    // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
+    if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
     const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
     const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     const ms=Math.max(0,Date.parse(ev.endsAt)-Date.now()), two=n=>String(n).padStart(2,'0');
