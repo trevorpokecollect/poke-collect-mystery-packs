@@ -1101,7 +1101,7 @@
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     return '<section class="cbi-bar" aria-label="Slab Invasion"><div class="cbi-art" aria-hidden="true">'+pics+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Slab Invasion</h2>'+
-      '<p class="cbi-text">'+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'Graded Slabs')+' Are Hiding in the '+list+' Packs. Pull One and It Spins Out in 3D.</p></div>'+
+      '<p class="cbi-text">'+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'Graded Slabs')+' Are Hiding in '+(names.length>=5?'Every Card Pack':'the '+list+' Packs')+'. Pull One and It Spins Out in 3D.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
