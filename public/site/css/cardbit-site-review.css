@@ -45,7 +45,7 @@ html.cb-app-immersive .cbrv-card { display:none; }
 #cardbit-store .cbrv-hit { flex:none; margin:0 10px 0 0; padding:0; }
 #cardbit-store .cbrv-hit a { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 7px; border:1.5px solid rgba(69,227,236,.55); border-radius:12px; background:linear-gradient(120deg,rgba(69,227,236,.14),rgba(69,227,236,.02) 55%),#0d171a; box-shadow:0 0 10px rgba(69,227,236,.18), inset 0 0 12px rgba(69,227,236,.08); color:inherit; text-decoration:none; }
 #cardbit-store .cbrv-hit a:hover { border-color:#45e3ec; }
-#cardbit-store .cbrv-hit-ph { flex:none; width:78px; height:78px; border-radius:8px; overflow:hidden; background:#101619; }
+#cardbit-store .cbrv-hit-ph { flex:none; width:92px; height:92px; border-radius:8px; overflow:hidden; background:#101619; }
 #cardbit-store .cbrv-hit-ph img { display:block; width:100%; height:100%; object-fit:cover; }
 #cardbit-store .cbrv-hit-copy { display:flex; flex-direction:column; gap:3px; width:128px; min-width:0; }
 #cardbit-store .cbrv-hit-copy b { font:800 14px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -69,7 +69,7 @@ html.cb-app-immersive .cbrv-card { display:none; }
   #cardbit-store .cbrv-strip-acts a, #cardbit-store .cbrv-strip-pause { min-height:26px; padding:0 8px; }
   #cardbit-store .cbrv-strip-track { padding:10px 0; }
   #cardbit-store .cbrv-hit { margin-right:8px; }
-  #cardbit-store .cbrv-hit-ph { width:64px; height:64px; }
+  #cardbit-store .cbrv-hit-ph { width:72px; height:72px; }
   #cardbit-store .cbrv-hit-copy { width:112px; }
   #cardbit-store .cbrv-strip-tp { justify-content:center; }
 }
