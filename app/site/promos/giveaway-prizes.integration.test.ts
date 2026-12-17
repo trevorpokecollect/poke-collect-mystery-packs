@@ -8,7 +8,7 @@ import { SITE_RATES, siteRates } from "../../giveaway/site-rates.server";
 import { SITE_GIVEAWAY_SHOP as shop, setSiteGiveaway, settleDueSiteRounds, siteFundEntries } from "./promos.server";
 import { logMailIn, MAIL_IN_SHOP } from "./mail-in.server";
 import {
-  addBitsPrize, addPrizeCopies, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
+  addBitsPrize, addPrizeCopies, changeOpenPrize, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
 } from "./giveaway-prizes.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
 import { action as giveawayRoute } from "../../routes/internal.site-giveaway";
@@ -192,5 +192,46 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     expect((await post({ action: "giveaway-prize-add", copyIds: [c.id] })).status).toBe(409);
     desk = await post({ action: "giveaway-prize-desk" });
     expect(desk.json.calendar[0]).toMatchObject({ source: "drawing", title: c2.title });
+  });
+  it("changes tonight's open prize: any prize before entries, equal or greater after, old prize back to Up Next (Dec 17 2026)", async () => {
+    const first = await copy(8000), cheaper = await copy(5000), better = await copy(9000);
+    await addPrizeCopies(db, "staff", { copyIds: [first.id] });
+    const day = (await ensureSitePrize(db))!;
+    await addPrizeCopies(db, "staff", { copyIds: [cheaper.id, better.id] });
+    const up = (await prizeDesk(db)).upNext;
+    const idOf = (cid: string) => up.find((p) => p.copyId === cid)!.id;
+    expect((await prizeDesk(db)).open).toMatchObject({ title: first.title, entries: 0 });
+
+    // A reason is required for a swap.
+    await expect(changeOpenPrize(db, "staff", { prizeId: idOf(cheaper.id) })).rejects.toBeInstanceOf(PrizeError);
+    // No entries yet: a lower prize is allowed.
+    await changeOpenPrize(db, "staff", { prizeId: idOf(cheaper.id), reason: "wrong card" });
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "card", title: cheaper.title, bits: 5000 });
+    let desk = await prizeDesk(db);
+    expect(desk.upNext[0].copyId).toBe(first.id); // old prize goes to the front of Up Next
+    expect(desk.upNext.some((p) => p.copyId === cheaper.id)).toBe(false);
+
+    // Someone enters: now only equal or greater.
+    await logMailIn(db, "staff", postcard("a" + EMAIL), new Date());
+    await expect(changeOpenPrize(db, "staff", { bits: 4000, reason: "x" })).rejects.toThrow(/same or more/);
+    await changeOpenPrize(db, "staff", { prizeId: idOf(better.id), reason: "upgrade" });
+    expect(await roundPrize(db, day)).toMatchObject({ title: better.title, bits: 9000 });
+    await changeOpenPrize(db, "staff", { bits: 12000, reason: "Cardbits day" });
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "bits", bits: 12000 });
+    // Name only, no reason needed.
+    await changeOpenPrize(db, "staff", { title: "12,000 Cardbits Holiday Bonus" });
+    expect((await roundPrize(db, day)).title).toBe("12,000 Cardbits Holiday Bonus");
+    expect(await db.cardbitGiveawayAudit.count({ where: { shop, action: { in: ["prize-change", "prize-rename"] } } })).toBe(4);
+
+    // All three cards are back in Up Next and still held as prizes.
+    desk = await prizeDesk(db);
+    expect(desk.upNext.map((p) => p.copyId).sort()).toEqual([first.id, cheaper.id, better.id].sort());
+    expect(await db.siteCopy.count({ where: { id: { in: [first.id, cheaper.id, better.id] }, status: PRIZE_STATUS } })).toBe(3);
+
+    // The winner gets the prize as changed.
+    await closeToday();
+    await expect(changeOpenPrize(db, "staff", { bits: 20000, reason: "late" })).rejects.toThrow(/closed/);
+    await settleDueSiteRounds(db);
+    expect(await balanceOf(db, a.id)).toBe(12000);
   });
 });

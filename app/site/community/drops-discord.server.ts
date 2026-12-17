@@ -121,6 +121,21 @@ export async function runGiveawayDiscord(db: PrismaClient, fetcher: typeof fetch
   return (await postOnce(db, fetcher, env.DISCORD_GIVEAWAY_WEBHOOK_URL!, "giveaway:" + win.day, msg, now)) ? "posted" : "already-posted-or-failed";
 }
 
+/**
+ * Staff changed tonight's prize in Card Broker (Dec 17 2026) and ticked "Post the new prize to Discord": one
+ * "Prize Upgraded" post with the new prize. No ping. Keyed by day + prize so a double tap posts once.
+ */
+export async function announcePrizeChange(db: PrismaClient, fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date()) {
+  if (!giveawayDiscordConfigured(env)) return "off";
+  const win = drawWindow(now);
+  if (win.closesAt.getTime() - now.getTime() < 10 * 60_000) return "too-late";
+  const prize = await roundPrize(db, win.day);
+  const base = giveawayMessage(prize, win, siteOrigin(), null);
+  const msg = { ...base, content: `🔄 **Today's Daily Giveaway prize was updated!** Your entries still count.` };
+  const key = "giveaway-change:" + win.day + ":" + (prize.title + ":" + (prize.bits ?? 0)).slice(0, 120);
+  return (await postOnce(db, fetcher, env.DISCORD_GIVEAWAY_WEBHOOK_URL!, key, msg, now)) ? "posted" : "already-posted-or-failed";
+}
+
 // ---------- Grail Escape → #drops (Trevor, Dec 11 2026) ----------
 // One post when tonight's card goes into its pack, one when someone pulls it. No card values (same rule as #drops).
 type EscapePost = { id: string; state: "live" | "found" | "escaped"; pack: { slug: string; title: string }; card: { name: string; set: string; image: string | null }; endsAt: string; foundBy: string | null };

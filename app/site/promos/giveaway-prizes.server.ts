@@ -175,6 +175,97 @@ export async function removePrize(db: PrismaClient, actor: string, input: { id?:
   });
 }
 
+// ---------- Staff: change the drawing that's already open (Trevor, Dec 17 2026) ----------
+// "We need to have a way to change the daily giveaway, currently once it's posted it's locked." The open drawing's
+// prize can now be swapped for an Up Next prize or a Cardbits amount, and its name fixed. Official Rules A6/B4 allow a
+// change during the Entry Period only to a prize of equal or greater ARV, so once anyone has entered, a lower-value
+// swap is refused. Before the first entry any prize may be chosen. The old prize goes back to Up Next (a card stays
+// held as a prize). Every change is written to the Giveaways audit log.
+
+/** Entries already counted for a drawing (voided ones don't count). */
+async function liveEntries(tx: Tx, day: string) {
+  const r = await tx.cardbitGiveawayEvent.aggregate({ where: { shop: SITE_SHOP, day, voided: false }, _sum: { entries: true } });
+  return r._sum.entries ?? 0;
+}
+
+export async function changeOpenPrize(
+  db: PrismaClient,
+  actor: string,
+  input: { prizeId?: unknown; bits?: unknown; title?: unknown; reason?: unknown },
+  now = new Date(),
+) {
+  const reason = cleanText(input.reason, 200);
+  const newTitle = cleanText(input.title, 120);
+  const swapTo = typeof input.prizeId === "string" && input.prizeId ? input.prizeId : null;
+  const swapBits = input.bits == null || input.bits === "" ? null : Number(input.bits);
+  if (!swapTo && swapBits == null && !newTitle) throw new PrizeError("Choose a new prize, a Cardbits amount or a new name.", 400);
+  if (swapTo && swapBits != null) throw new PrizeError("Choose either an Up Next prize or a Cardbits amount, not both.", 400);
+  if (swapBits != null && (!Number.isSafeInteger(swapBits) || swapBits < 100 || swapBits > MAX_PRIZE_BITS))
+    throw new PrizeError(`Choose 100 to ${MAX_PRIZE_BITS.toLocaleString("en-US")} Cardbits.`, 400);
+  if ((swapTo || swapBits != null) && !reason) throw new PrizeError("Add a short reason for the change (it goes in the audit log).", 400);
+  const { day } = drawWindow(now);
+  return db.$transaction(async (tx) => {
+    await lockDesk(tx, SITE_SHOP);
+    const round = await tx.cardbitGiveawayRound.findUnique({ where: { shop_day: { shop: SITE_SHOP, day } } });
+    if (!round?.prizeKind) throw new PrizeError("Tonight's drawing hasn't opened yet. Change it in Up Next instead.");
+    if (round.closedAt || round.closesAt.getTime() <= now.getTime()) throw new PrizeError("That drawing has closed, so its prize can't change.");
+    const before = { kind: round.prizeKind, title: round.prizeTitle ?? bitsTitle(round.prizeBits ?? PRIZE), bits: round.prizeBits ?? PRIZE };
+
+    // Name only: the same prize, a clearer name (e.g. a typo).
+    if (!swapTo && swapBits == null) {
+      await tx.cardbitGiveawayRound.update({ where: { shop_day: { shop: SITE_SHOP, day } }, data: { prizeTitle: newTitle } });
+      if (round.prizeId) await tx.siteGiveawayPrize.update({ where: { id: round.prizeId }, data: { title: newTitle! } });
+      await tx.cardbitGiveawayAudit.create({ data: { shop: SITE_SHOP, actor, action: "prize-rename", detail: `${day}: "${before.title}" -> "${newTitle}"${reason ? " (" + reason + ")" : ""}` } });
+      return { day, changed: "name" as const };
+    }
+
+    // Work out the new prize and its value.
+    let next: { prizeId: string | null; kind: "card" | "bits"; title: string; image: string | null; bits: number; copyId: string | null };
+    if (swapTo) {
+      const p = await tx.siteGiveawayPrize.findUnique({ where: { id: swapTo } });
+      if (!p || p.removedAt || p.usedDay) throw new PrizeError("That prize isn't in Up Next any more. Refresh and try again.");
+      if (p.id === round.prizeId) throw new PrizeError("That's already tonight's prize.");
+      let value = p.bits ?? PRIZE, copyId: string | null = null;
+      if (p.kind === "card") {
+        const copy = p.copyId ? await tx.siteCopy.findUnique({ where: { id: p.copyId } }) : null;
+        if (!copy || copy.status !== PRIZE_STATUS || copy.ownerId) throw new PrizeError(`${p.title} isn't held as a prize any more (check Inventory).`);
+        const v = (await copyValues(tx, [copy]))[0];
+        if (v == null || v <= 0) throw new PrizeError(`${p.title} has no Cardbit price yet. Refresh Prices first.`);
+        if (v > MAX_PRIZE_BITS) throw new PrizeError(`${p.title} is above the Official Rules prize maximum (${fmtBits(MAX_PRIZE_BITS)}).`);
+        value = v; copyId = copy.id;
+      }
+      next = { prizeId: p.id, kind: p.kind === "card" ? "card" : "bits", title: newTitle ?? p.title, image: p.image, bits: value, copyId };
+    } else {
+      next = { prizeId: null, kind: "bits", title: newTitle ?? bitsTitle(swapBits!), image: null, bits: swapBits!, copyId: null };
+    }
+
+    const entries = await liveEntries(tx, day);
+    if (entries > 0 && next.bits < before.bits)
+      throw new PrizeError(
+        `${entries.toLocaleString("en-US")} entries are already in, so the Official Rules only allow a prize worth the same or more (` +
+          `${fmtBits(before.bits)} or more). This one is worth ${fmtBits(next.bits)}.`,
+      );
+
+    // The old prize goes back to Up Next (front of the line), unpinned. The 10,000 Cardbits fallback has no row.
+    if (round.prizeId) {
+      const min = (await tx.siteGiveawayPrize.aggregate({ where: { usedDay: null, removedAt: null }, _min: { position: true } }))._min.position ?? 1;
+      await tx.siteGiveawayPrize.updateMany({ where: { id: round.prizeId, usedDay: day }, data: { usedDay: null, pinnedDay: null, position: min - 1 } });
+    }
+    if (next.prizeId) await tx.siteGiveawayPrize.update({ where: { id: next.prizeId }, data: { usedDay: day, pinnedDay: null, ...(newTitle ? { title: newTitle } : {}) } });
+    await tx.cardbitGiveawayRound.update({
+      where: { shop_day: { shop: SITE_SHOP, day } },
+      data: { prizeId: next.prizeId, prizeKind: next.kind, prizeTitle: next.title, prizeImage: next.image, prizeBits: next.bits, prizeCopyId: next.copyId },
+    });
+    await tx.cardbitGiveawayAudit.create({
+      data: {
+        shop: SITE_SHOP, actor, action: "prize-change",
+        detail: `${day}: ${before.title} (${fmtBits(before.bits)}) -> ${next.title} (${fmtBits(next.bits)}); ${entries} entries in; reason: ${reason}`,
+      },
+    });
+    return { day, changed: "prize" as const, from: before, to: { kind: next.kind, title: next.title, bits: next.bits } };
+  });
+}
+
 /** Optional photo for a prize (slab, sealed or a nicer shot). `data` is base64; JPEG, PNG or WebP up to 3 MB. */
 export async function setPrizePhoto(db: PrismaClient, input: { id?: unknown; data?: unknown; type?: unknown; clear?: unknown }) {
   const id = typeof input.id === "string" ? input.id : "";
@@ -182,7 +273,9 @@ export async function setPrizePhoto(db: PrismaClient, input: { id?: unknown; dat
   if (!p || p.removedAt) throw new PrizeError("That prize wasn't found.", 404);
   if (input.clear === true) {
     const copy = p.copyId ? await db.siteCopy.findUnique({ where: { id: p.copyId } }) : null;
-    await db.siteGiveawayPrize.update({ where: { id }, data: { photo: null, photoType: null, image: copy ? cardImage(copy) : null } });
+    const image = copy ? cardImage(copy) : null;
+    await db.siteGiveawayPrize.update({ where: { id }, data: { photo: null, photoType: null, image } });
+    await syncOpenRoundImage(db, p, image);
     return { ok: true };
   }
   const type = String(input.type ?? "").toLowerCase();
@@ -192,8 +285,14 @@ export async function setPrizePhoto(db: PrismaClient, input: { id?: unknown; dat
   if (!sniffOk(buf, type)) throw new PrizeError("That file isn't a valid image.", 400);
   const v = p.photoV + 1;
   await db.siteGiveawayPrize.update({ where: { id }, data: { photo: buf, photoType: type, photoV: v, image: photoUrl({ id, photoV: v }) } });
-  // A drawing that already took this prize keeps showing the picture it opened with.
+  // Dec 17 2026: the open drawing shows the new picture too (it used to keep the one it opened with). Settled drawings don't change.
+  await syncOpenRoundImage(db, p, photoUrl({ id, photoV: v }));
   return { ok: true, image: photoUrl({ id, photoV: v }) };
+}
+
+async function syncOpenRoundImage(db: PrismaClient, p: { id: string; usedDay: string | null }, image: string | null) {
+  if (!p.usedDay) return;
+  await db.cardbitGiveawayRound.updateMany({ where: { shop: SITE_SHOP, day: p.usedDay, prizeId: p.id, closedAt: null }, data: { prizeImage: image } });
 }
 
 export async function prizePhoto(db: PrismaClient, id: string) {
@@ -392,9 +491,27 @@ export async function prizeDesk(db: PrismaClient, now = new Date()) {
     pastShipStatus(db, past.map((r) => r.prizeCopyId).filter((x): x is string => !!x)),
   ]);
   const who = new Map(people.map((p) => [p.id, p]));
+  // Tonight's open drawing, for Change Tonight's Prize (Dec 17 2026).
+  const openRound = byDay.get(day);
+  const openPrizeRow = openRound?.prizeId ? await db.siteGiveawayPrize.findUnique({ where: { id: openRound.prizeId }, select: { id: true, subtitle: true, photoV: true, image: true, theme: true } }) : null;
+  const tonight = openRound?.prizeKind && !openRound.closedAt
+    ? {
+        day,
+        prizeId: openRound.prizeId,
+        kind: openRound.prizeKind,
+        title: openRound.prizeTitle ?? bitsTitle(openRound.prizeBits ?? PRIZE),
+        subtitle: openPrizeRow?.subtitle ?? null,
+        image: openRound.prizeImage,
+        valueBits: openRound.prizeBits ?? PRIZE,
+        hasPhoto: !!openPrizeRow && openPrizeRow.photoV > 0 && openPrizeRow.image?.startsWith("/media/giveaway/") === true,
+        entries: (await db.cardbitGiveawayEvent.aggregate({ where: { shop: SITE_SHOP, day, voided: false }, _sum: { entries: true } }))._sum.entries ?? 0,
+        closesAt: openRound.closesAt.toISOString(),
+      }
+    : null;
   return {
     today: day,
     maxPrizeBits: MAX_PRIZE_BITS,
+    open: tonight,
     upNext,
     calendar,
     past: past.map((r) => ({
