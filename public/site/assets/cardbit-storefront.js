@@ -1066,6 +1066,7 @@
      invading slab turns in its 360° video (stacked-alpha MP4 drawn transparent by cardbit-site-alphavid.js; WebM/MP4 as
      fallbacks; Reduce Motion shows the still). */
   function invasionSlide() {
+    if (window.CardbitBarsPaused) return []; // Pause Bars staff switch (Dec 17 2026)
     if (!site()) return [];
     // Phones: no home slide tonight, the Slab Invasion bar above Shop Packs carries it (Trevor, Dec 14 2026 5:36 PM CT).
     if (window.matchMedia('(max-width: 760px)').matches) return [];
@@ -1094,6 +1095,7 @@
      says 'Slab Invasion' then explains that slabs can be found in the packs, and a countdown timer"). The countdown ticks
      every second (cardbit-site-events.js, data-cb-countdown). */
   function invasionBar() {
+    if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return '';
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
@@ -1114,6 +1116,7 @@
      yesterday for the booster box hunt"). Same bar as Slab Invasion: the boxes fanned on the left, what the event is, a
      countdown and a button straight to the pack. Shows only while a box is still in the pack (pack.boxHunt from the server). */
   function boxHuntBar() {
+    if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.boxes?.length);
     if (!p) return '';
     const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
@@ -1134,6 +1137,7 @@
      for it like the other events ... with a countdown"). Same bar as Slab Invasion, in its cyan: the Cardbits emblem with
      the bonus percent, what it is, a countdown and a Buy Cardbits button. state.topupBonus comes from the live SiteEvent. */
   function topupBonusBar() {
+    if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
     if (!t||!pct) return '';
     const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
@@ -1152,6 +1156,7 @@
      (animated Hyped idle) in front of the Gold wrapper, the mission, the signed-in customer's progress, tonight's other
      deals as chips (each only while its event is live, from state.goldRush.deals), a countdown and a button to Gold. */
   function goldRushBar() {
+    if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const g=state.goldRush, p=g&&(state.packs||[]).find(x=>x.id===g.packId);
     if (!g||!p) return '';
     const ms=Math.max(0,Date.parse(g.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');

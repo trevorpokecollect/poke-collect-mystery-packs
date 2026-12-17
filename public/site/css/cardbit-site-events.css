@@ -220,3 +220,6 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
   #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker { width:30px; height:30px; font-size:5.5px; }
   #cardbit-store .cb-pack-tile .cb-shelf-wrapper > .cb-sale-stickers .cb-sale-sticker b { font-size:10.5px; }
 }
+
+/* Pause Bars (Dec 17 2026): staff switch hides every event/promo bar and countdown (cardbit-site-events.js). */
+html.cb-bars-paused .cbe-bar, html.cb-bars-paused .cbi-bar, html.cb-bars-paused [data-cb-countdown], html.cb-bars-paused [data-cb-sale-end] { display:none !important; }

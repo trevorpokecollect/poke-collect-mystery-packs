@@ -34,6 +34,7 @@
 // POST {op:"grail-escape-set", day?, packId?, copyId?, skip?}                → staff pick for a night (empty clears it; skip = no Grail Escape that night)
 // POST {op:"grail-escape-start", packId?, copyId?, minutes?}                 → start tonight's now (once per Central day)
 // POST {op:"grail-escape-end"}                                               → end the live one now (card back to the Card Shop)
+// POST {op:"bars"} / {op:"bars-set", paused:true|false}                     → Pause Bars switch: hide every event bar + countdown (no deploy)
 // POST {op:"spotlight"} / {op:"spotlight-end"}                               → Spotlight Mythic event state / end it now (card out, held cards back)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -52,6 +53,7 @@ import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/supp
 import { WhatnotClaimError, approveClaim, billClaims, denyClaim, listClaims, suggestClaim } from "../site/promos/whatnot-bonus.server";
 import { HolidayError, adventStats, holdMegaEntrant, holidaySettings, megaStats, setHolidaySettings, settleMega } from "../site/promos/holiday.server";
 import { loadTwelveDays, seriesView } from "../site/engage/events.server";
+import { barsStaffView, setBarsPaused } from "../site/engage/bars-pause.server";
 import { endSpotlightNow, spotlightStaffView } from "../site/engage/spotlight.server";
 import { EscapeError, endEscapeNow, escapeStaffView, setEscapeOverride, startEscape } from "../site/engage/grail-escape.server";
 
@@ -138,6 +140,11 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await holdMegaEntrant(db, actor, String(b.customerId ?? ""), b.held === true));
       case "mega-settle":
         return ok({ drawn: await settleMega(db), mega: await megaStats(db) });
+      case "bars":
+        return ok(await barsStaffView(db));
+      case "bars-set":
+        if (typeof b.paused !== "boolean") return Response.json({ error: "paused must be true or false." }, { status: 422, headers });
+        return ok(await setBarsPaused(db, actor, b.paused));
       case "grail-escape":
         return ok(await escapeStaffView(db));
       case "grail-escape-set":

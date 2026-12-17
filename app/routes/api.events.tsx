@@ -11,6 +11,7 @@ import { cardbitDay } from "../lib/cardbit-levels";
 import { NEW_PACKS, freshPacks } from "../site/engage/new-packs";
 import { currentCustomer } from "../site/core/auth.server";
 import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
+import { barsPaused } from "../site/engage/bars-pause.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -43,5 +44,5 @@ export async function loader({ request }: LoaderFunctionArgs) {
       shown = [...rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e)), ...events.filter((e) => !ids.has(e.id))];
     }
   }
-  return json({ now: now.toISOString(), events: shown, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
+  return json({ now: now.toISOString(), barsPaused: await barsPaused(db), events: shown, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
 }

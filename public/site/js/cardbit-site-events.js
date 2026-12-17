@@ -9,6 +9,24 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let data = null, skew = 0, slide = true;
   const now = () => Date.now() + skew;
+  // Pause Bars (Trevor, Dec 17 2026, after the Dec 15 bar loop froze phones): a staff switch, no deploy, that hides
+  // every event/promo bar and countdown. Read from /api/events and polled from /api/bars every 20 s (~30 s to reach a
+  // page); the last answer is remembered so a reload doesn't flash the bars. Events keep running, only bars hide.
+  let paused = false;
+  try { paused = localStorage.getItem('cbBarsPaused') === '1'; } catch (e) { /* private mode */ }
+  window.CardbitBarsPaused = paused;
+  document.documentElement.classList.toggle('cb-bars-paused', paused);
+  function setPaused(v) {
+    v = v === true;
+    window.CardbitBarsPaused = v;
+    document.documentElement.classList.toggle('cb-bars-paused', v);
+    try { if (v) localStorage.setItem('cbBarsPaused', '1'); else localStorage.removeItem('cbBarsPaused'); } catch (e) { /* private mode */ }
+    if (v !== paused) { paused = v; draw(); }
+  }
+  async function pollBars() {
+    if (document.hidden) return;
+    try { const r = await fetch('/api/bars', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (r.ok) setPaused((await r.json()).paused === true); } catch (e) { /* offline */ }
+  }
   function left(iso) {
     const ms = Math.max(0, Date.parse(iso) - now());
     const d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000);
@@ -45,6 +63,7 @@
   const dealLink = e => e.series ? ['/holiday', 'See All Deals'] : e.kind === 'free_shipping' ? ['/ship-together', 'Ship Cards'] : e.kind === 'spark_shop_off' ? ['/sparks', 'Spark Shop'] : e.kind === 'spin_sparks' ? ['/rewards', 'Spin Now'] : e.kind === 'sellback_bonus' ? ['/vault', 'Sell Back'] : ['/packs', 'Open Packs'];
 
   function banner() {
+    if (paused) { document.querySelector('.cbe-bar')?.remove(); reserve(0); return; }
     // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
     // Slab Invasion has its own bar above Shop Packs only (Trevor, Dec 14 2026 5:02 PM CT: "This is the only banner we need").
     const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus' && e.kind !== 'slab_invasion');
@@ -184,6 +203,7 @@
       const r = await fetch('/api/events', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (!r.ok) return;
       data = await r.json();
+      setPaused(data.barsPaused === true);
       if (data.now) skew = Date.parse(data.now) - Date.now();
       try { localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* private mode */ }
       draw();
@@ -267,6 +287,7 @@
   // Pack Sale countdown chips drawn by the storefront (data-cb-sale-end, Dec 13 2026). The page re-reads the store when
   // the sale ends, so the normal price comes back; this keeps the "Left" time current in between.
   function saleClocks() {
+    if (paused) return;
     for (const el of document.querySelectorAll('[data-cb-sale-end]')) {
       const t = Date.parse(el.dataset.cbSaleEnd) > now() ? left(el.dataset.cbSaleEnd) + ' Left' : 'Sale Ended';
       if (el.textContent !== t) el.textContent = t;
@@ -274,6 +295,7 @@
   }
   // Slab Invasion bar countdown (Dec 14 2026): hours / minutes / seconds, every second.
   function countdowns() {
+    if (paused) return;
     for (const el of document.querySelectorAll('[data-cb-countdown]')) {
       const ms = Math.max(0, Date.parse(el.dataset.cbCountdown) - now()), v = [Math.floor(ms / 3600000), Math.floor(ms % 3600000 / 60000), Math.floor(ms % 60000 / 1000)];
       el.querySelectorAll('b').forEach((b, i) => { const t = String(v[i] ?? 0).padStart(2, '0'); if (b.textContent !== t) b.textContent = t; });
@@ -293,6 +315,8 @@
     if (!data) { const c = cached(); if (c) { data = c; if (c.now) skew = Date.parse(c.now) - Date.now(); slide = false; draw(); } }
     load();
     setInterval(load, 5 * 60 * 1000);
+    setInterval(pollBars, 20 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBars(); });
     setInterval(draw, 30 * 1000);
     new MutationObserver(() => draw()).observe(document.body, { childList: true, subtree: true });
     addEventListener('resize', () => { const b = document.querySelector('.cbe-bar'); if (b) delete b.dataset.cbeMeasured; draw(); }, { passive: true });
