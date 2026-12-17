@@ -63,7 +63,24 @@
   // iPhone ignores overflow:hidden on the page, so swiping inside a window also dragged the page behind it (Trevor, Dec 16 2026
   // 6:09 PM CT: "scrolling is really bad on checkout"). Pin the page in place while a window is open and put it back after.
   let frozenAt = null;
+  // How much of the bottom of the screen a browser toolbar covers (iPhone Chrome): a fixed probe stretched top-to-bottom
+  // is as tall as the area bottom-anchored windows use; the visual viewport is what is really visible.
+  function measureToolbarGap() {
+    const r = document.documentElement, vv = window.visualViewport;
+    let gap = 0;
+    if (vv) {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;bottom:0;left:0;width:1px;visibility:hidden;pointer-events:none';
+      document.body.append(probe);
+      gap = Math.round(probe.getBoundingClientRect().height - vv.height - vv.offsetTop);
+      probe.remove();
+    }
+    if (gap > 4 && gap < 200) { r.style.setProperty('--cb-toolbar-gap', gap + 'px'); r.classList.add('cb-gap'); }
+    else { r.style.removeProperty('--cb-toolbar-gap'); r.classList.remove('cb-gap'); }
+  }
+  try { window.visualViewport?.addEventListener('resize', () => { if (frozenAt !== null) measureToolbarGap(); }); } catch {}
   function freezePage() {
+    try { measureToolbarGap(); } catch {}
     if (frozenAt !== null) return;
     frozenAt = window.scrollY || 0;
     const b = document.body.style;

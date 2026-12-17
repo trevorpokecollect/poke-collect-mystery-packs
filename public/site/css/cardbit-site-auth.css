@@ -195,6 +195,15 @@ html.cbx-lock{overflow:hidden}
   #cardbit-store .cbs-presets button{font-size:14px}
   #cardbit-store .cbs-keypad button{min-height:48px}
 }
+/* iPhone Chrome draws its bottom toolbar over the bottom of the screen, so a window anchored to the bottom (our Buy sheet,
+   Stripe's Link "Confirm it's you" pop-up) was cut off and the Link pop-up couldn't scroll (Trevor, Dec 16 2026 6:36 PM CT).
+   auth.js measures how much of the bottom is covered (--cb-toolbar-gap, set only when > 0) and lifts both windows above it.
+   Stripe's Link pop-up is its own <dialog data-stripe-backdrop-id>: never taller than the visible screen, scrolls inside. */
+dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-toolbar-gap,0px)) !important;overflow-y:auto !important;overscroll-behavior:contain}
+:root.cb-gap dialog[data-stripe-backdrop-id][open]{margin-bottom:var(--cb-toolbar-gap) !important}
+@media (max-width:640px){
+  :root.cb-gap #cardbit-store .cb-dialog.cbx.cbx-sheet{margin-bottom:var(--cb-toolbar-gap);max-height:calc(94dvh - var(--cb-toolbar-gap))}
+}
 @media (max-width:640px) and (max-height:760px){
   #cardbit-store .cbs-amount{font-size:38px}
   #cardbit-store .cbs-keypad{margin-top:4px}
