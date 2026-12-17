@@ -149,6 +149,45 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     }
   });
 
+  it("cheap pack with no Mythic: one at up to 1.5x the floor is allowed, borrowed from Gold's extra copies, room made (Dec 17 2026)", async () => {
+    const price = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits;
+    const gold = await db.sitePack.findUniqueOrThrow({ where: { id: "gold" } });
+    const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { tierMix: mix as never, topTierMin: price * 5, autoDrafts: true } });
+    try {
+      await db.sitePack.update({ where: { id: "gold" }, data: { active: true, targetEvPct: null, tierMix: Prisma.DbNull, topTierMin: null, autoDrafts: false } });
+      // Cobalt sits inside its band (92-98) with a Mythic tier but no Mythic, and no Draft is worth a Mythic.
+      const base = [...(await stock("LoanBase", 40, Math.round(price * 0.9))), ...(await stock("LoanHigh", 10, Math.round(price * 1.2)))];
+      await stageRestock(db, "staff:t", "cobalt", ids(base), "add");
+      await publishRestock(db, "staff:t", "cobalt");
+      await stock("LoanCheap", 20, Math.round(price * 0.5)); // in their 2-hour hold: only the room-making plan uses them
+      // Gold holds 2 copies of a Mythic-value card (5.5x cobalt's price: over 3% of cobalt's value, under 1.5x its floor)
+      // and 1 copy of another (never lent: Gold keeps every printing).
+      const two = await stock("LoanPair", 2, price * 5.5);
+      const solo = await stock("LoanSolo", 1, price * 5.2);
+      const filler = await stock("GoldFill", 10, Math.round(gold.priceBits * 0.9));
+      await stageRestock(db, "staff:t", "gold", ids([...two, ...solo, ...filler]), "add");
+      await publishRestock(db, "staff:t", "gold", null, "test setup for gold");
+      await runAutoRestock(db, { force: true });
+      const cobalt = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+      expect(cobalt.filter((c) => c.name === "LoanPair" || c.name === "LoanSolo").map((c) => c.name)).toEqual(["LoanPair"]);
+      expect(await db.siteCopy.count({ where: { packId: "gold", status: "POOLED", name: "LoanPair" } })).toBe(1);
+      expect(await db.siteCopy.count({ where: { packId: "gold", status: "POOLED", name: "LoanSolo" } })).toBe(1);
+      const worth: Record<string, number> = { LoanBase: 0.9, LoanHigh: 1.2, LoanCheap: 0.5, LoanPair: 5.5 };
+      const ev = (cobalt.reduce((a, c) => a + Math.round(price * worth[c.name]), 0) / cobalt.length / price) * 100;
+      expect(ev).toBeLessThanOrEqual(98.5);
+      expect(ev).toBeGreaterThanOrEqual(92);
+      const notes = (await db.siteRestock.findMany({ where: { status: "LIVE" }, orderBy: { createdAt: "asc" } })).map((r) => `${r.packId}:${r.note}`);
+      expect(notes).toContain("gold:Mythic lent to cobalt");
+      expect(notes).toContain("cobalt:Mythic Refill");
+      await new Promise((r) => setTimeout(r, 200));
+      const refused = await db.siteStaffAction.findMany({ where: { action: "pool_guard" } });
+      expect(refused.filter((r) => (r.detail as { refused: boolean }).refused)).toEqual([]);
+    } finally {
+      await db.sitePack.update({ where: { id: "gold" }, data: { active: gold.active, targetEvPct: gold.targetEvPct, tierMix: gold.tierMix ?? Prisma.DbNull, topTierMin: gold.topTierMin, autoDrafts: gold.autoDrafts } });
+    }
+  });
+
   it("Mythic refill in a box: priciest Legendary items swap back out so the exact EV fits (Dec 17 2026)", async () => {
     const box = await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } });
     const pack = (key: string, n: number, retail: number) =>

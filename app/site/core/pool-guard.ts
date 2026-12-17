@@ -20,13 +20,26 @@
 //      packs left (at least 1), at most 5% of the value. Every other pack (Bit, Wildcard...): 1 Mythic, at most 3%.
 //      Only adds are blocked: Mythics already in a pool stay until pulled. Copies a spotlight / Box Hunt event added on
 //      purpose are not counted. SITE_MYTHIC_RULES (JSON per pack id) changes a pack's rule; see mythicRuleFor.
+//      One Mythic is always allowed when it is worth at most MYTHIC_FLOOR_ROOM (1.5) x the pack's Mythic floor (Trevor,
+//      Dec 17 2026: "mythic cards missing in pools that have room for them"): in Wildcard, Pixel and Sapphire 3% of the
+//      value was below the Mythic floor itself, so no card could ever qualify.
 // Spotlight / Box Hunt starts and ends (meta.event) get SITE_POOL_GUARD_EVENT_SLACK (default 5) instead of the 0.5 slack:
 // those events lift a pack on purpose. The loop rule still applies to them in full.
 // A staff publish may override with a typed reason; the override is logged and alerted. SITE_POOL_GUARD=alert logs and
 // alerts without refusing; SITE_POOL_GUARD=off turns the guard off (emergency only).
 
 export type GuardMode = "on" | "alert" | "off";
-export type GuardState = { ev: number | null; mythics: number; /** Mythic retail as % of packs left × price. */ mythicPct?: number; packsLeft?: number };
+export type GuardState = {
+  ev: number | null;
+  mythics: number;
+  /** Mythic retail as % of packs left × price. */
+  mythicPct?: number;
+  packsLeft?: number;
+  /** The share one Mythic worth MYTHIC_FLOOR_ROOM × the pack's Mythic floor would take (always allowed for a single Mythic). */
+  mythicFloorPct?: number;
+};
+/** A pack's single Mythic may always be worth up to this many times its Mythic floor (topTierMin), whatever its share. */
+export const MYTHIC_FLOOR_ROOM = 1.5;
 /** perPacks: one Mythic per this many packs left (null = fixed `cap`); sharePct: most of the pack's value in Mythics. */
 export type MythicRule = { perPacks: number | null; cap: number; sharePct: number | null };
 export type GuardInput = {
@@ -105,8 +118,10 @@ export function evaluatePoolWrite(g: GuardInput): GuardViolation[] {
     const cap = mythicCapFor(g.mythicRule, g.after.packsLeft ?? 0);
     const share = g.after.mythicPct ?? 0;
     if (ma > cap) out.push({ rule: "mythic", message: `would put ${ma} Mythics in ${g.packId} (limit ${cap}${g.mythicRule.perPacks ? `: 1 per ${g.mythicRule.perPacks} packs left` : ""})` });
-    else if (g.mythicRule.sharePct != null && share > g.mythicRule.sharePct + 1e-9)
-      out.push({ rule: "mythic", message: `would put ${pct(share)} of ${g.packId}'s value in Mythics (limit ${pct(g.mythicRule.sharePct)})` });
+    else if (g.mythicRule.sharePct != null) {
+      const limit = ma <= 1 ? Math.max(g.mythicRule.sharePct, g.after.mythicFloorPct ?? 0) : g.mythicRule.sharePct;
+      if (share > limit + 1e-9) out.push({ rule: "mythic", message: `would put ${pct(share)} of ${g.packId}'s value in Mythics (limit ${pct(limit)})` });
+    }
   }
   return out;
 }

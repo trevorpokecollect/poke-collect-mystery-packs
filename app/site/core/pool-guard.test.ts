@@ -77,3 +77,18 @@ describe("money watch lines", () => {
     expect(payoutLine(p, 40, 150000, 160000)).toBeNull();
   });
 });
+
+describe("one Mythic up to 1.5x the Mythic floor (Dec 17 2026)", () => {
+  const rule = { perPacks: null, cap: 1, sharePct: 3 };
+  const base = { packId: "amethyst", band: { lo: 95, hi: 98.89 }, loopShare: 0.93, slack: 0.5, mythicRule: rule };
+  it("allows a single Mythic over 3% when it is within 1.5x the floor, refuses one past that", () => {
+    const before = { ev: 97, mythics: 0, mythicPct: 0, packsLeft: 213, mythicFloorPct: 7 };
+    expect(evaluatePoolWrite({ ...base, before, after: { ev: 97.5, mythics: 1, mythicPct: 4.8, packsLeft: 213, mythicFloorPct: 7 } })).toEqual([]);
+    expect(evaluatePoolWrite({ ...base, before, after: { ev: 97.5, mythics: 1, mythicPct: 7.5, packsLeft: 213, mythicFloorPct: 7 } }).map((v) => v.rule)).toEqual(["mythic"]);
+  });
+  it("keeps the 3% share for packs allowed more than one Mythic", () => {
+    const r2 = { ...base, mythicRule: { perPacks: null, cap: 2, sharePct: 3 } };
+    const before = { ev: 97, mythics: 1, mythicPct: 2, packsLeft: 213, mythicFloorPct: 7 };
+    expect(evaluatePoolWrite({ ...r2, before, after: { ev: 97.5, mythics: 2, mythicPct: 5, packsLeft: 213, mythicFloorPct: 7 } }).map((v) => v.rule)).toEqual(["mythic"]);
+  });
+});

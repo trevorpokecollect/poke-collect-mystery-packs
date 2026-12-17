@@ -8,7 +8,7 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
-import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, mythicRuleFor, type GuardViolation } from "./pool-guard";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicRuleFor, PREMIUM_MYTHIC_PACKS, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -602,7 +602,8 @@ function guardState(
   const my = pool.map((_, i) => i).filter((i) => !(pool[i].restockId ?? "").startsWith(SPOTLIGHT_LOCK) && mythicOnlyByRefill(pack, vals[i] ?? 0));
   const packsLeft = Math.floor(idx.length / Math.max(pack.cardsPerPack, 1));
   const mythicPct = packsLeft && pack.priceBits ? (my.reduce((t, i) => t + (vals[i] ?? 0), 0) / (packsLeft * pack.priceBits)) * 100 : 0;
-  return { ev, mythics: my.length, mythicPct, packsLeft };
+  const mythicFloorPct = packsLeft && pack.priceBits && pack.topTierMin ? ((MYTHIC_FLOOR_ROOM * pack.topTierMin) / (packsLeft * pack.priceBits)) * 100 : 0;
+  return { ev, mythics: my.length, mythicPct, packsLeft, mythicFloorPct };
 }
 /** Sell Back share the loop rule uses: the normal offer plus Pack Pass Ultimate's +3% (the most anyone can get). */
 export const GUARD_LOOP_SHARE = BUYBACK_SHARE + 0.03;
@@ -1738,9 +1739,53 @@ export function pickMythicRefill(
   return null;
 }
 /** Most Cardbits one refill Mythic may be worth in this pack: its Mythic value share of (packs left × price). */
-function mythicRoom(p: { id: string; cardsPerPack: number; priceBits: number }, cards: number) {
+function mythicRoom(p: { id: string; cardsPerPack: number; priceBits: number; topTierMin?: number | null }, cards: number) {
   const share = mythicRuleFor(p.id).sharePct;
-  return share == null ? Infinity : (share / 100) * Math.floor(cards / Math.max(p.cardsPerPack, 1)) * p.priceBits;
+  // One Mythic up to MYTHIC_FLOOR_ROOM x the Mythic floor always fits (pool-guard, Dec 17 2026).
+  return share == null ? Infinity : Math.max((share / 100) * Math.floor(cards / Math.max(p.cardsPerPack, 1)) * p.priceBits, MYTHIC_FLOOR_ROOM * (p.topTierMin ?? 0));
+}
+/**
+ * The Mythic to place with room made for it (Dec 17 2026: Bit, Wildcard, Pixel had a Mythic tier and EV room but no
+ * Mythic): when no waiting card fits under the ceiling as is, the best one that passes Pool Rules regardless of EV (the
+ * Reshuffle-style refill takes extra copies back out to fit). Same order as pickMythicRefill.
+ */
+export function pickMythicWithRoom<T extends { c: SiteCopy; v: number }>(
+  st: { pack: PoolState["pack"]; cards: number; mix?: Mix },
+  candidates: T[],
+  preferEra: "Vintage" | "Modern" = "Vintage",
+): T | null {
+  const p = st.pack;
+  const rank = (x: { c: SiteCopy }) => (eraOf(x.c) === preferEra ? 0 : 1);
+  const pool = candidates.filter((x) => chaseAppeal(x.c) > 0);
+  for (const x of pool.sort((a, b) => chaseAppeal(b.c) - chaseAppeal(a.c) || rank(a) - rank(b) || a.v - b.v)) {
+    if (ruleBreak(p, x.c, x.v)) continue;
+    if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
+    return x;
+  }
+  return null;
+}
+/** Packs whose extra copies may be lent as another pack's Mythic: premium card packs, never the Booster Mystery Box. */
+const MYTHIC_LENDERS = PREMIUM_MYTHIC_PACKS.filter((id) => id !== "booster-box");
+/**
+ * Extra copies (the lender's pool keeps at least one of the printing + condition) in premium pools that could be a
+ * Mythic elsewhere: value from `min` to `max`, below the lender's own Mythic floor, not held by an event.
+ */
+async function lendableMythics(db: PrismaClient, min: number, max: number, exclude: string) {
+  // A lender with a staff restock staged is skipped: publishing the loan would publish staff's staged changes too.
+  const busy = new Set<string>();
+  for (const r of await db.siteRestock.findMany({ where: { packId: { in: MYTHIC_LENDERS }, status: "STAGED" }, select: { id: true, packId: true } }))
+    if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
+  const lenders = MYTHIC_LENDERS.filter((id) => id !== exclude && !isBlend(id) && !busy.has(id));
+  if (!lenders.length || max < min) return [] as { c: SiteCopy; v: number; from: string }[];
+  const packs = await db.sitePack.findMany({ where: { id: { in: lenders } }, select: { id: true, topTierMin: true } });
+  const floor = new Map(packs.map((p) => [p.id, p.topTierMin ?? Infinity]));
+  const copies = await db.siteCopy.findMany({ where: { packId: { in: lenders }, status: "POOLED", restockId: null, ownerId: null, demo: false } });
+  const vals = await retailOf(db, copies);
+  const count = new Map<string, number>();
+  copies.forEach((c) => count.set(`${c.packId}|${c.printingKey}|${c.condition}`, (count.get(`${c.packId}|${c.printingKey}|${c.condition}`) ?? 0) + 1));
+  return copies
+    .map((c, i) => ({ c, v: vals[i] ?? 0, from: c.packId! }))
+    .filter((x) => x.v >= min && x.v <= max && x.v < (floor.get(x.from) ?? Infinity) && (count.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2);
 }
 async function mythicRefill(
   db: PrismaClient,
@@ -1751,6 +1796,7 @@ async function mythicRefill(
   valueOf: Map<string, number>,
 ) {
   const picks = new Map<string, SiteCopy>();
+  const roomPicks = new Map<string, { c: SiteCopy; from: string | null }>();
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const st of states.values()) {
     const p = st.pack;
@@ -1773,14 +1819,27 @@ async function mythicRefill(
       waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= mythicRoom(p, now.cards + 1)).map((c) => ({ c, v: valueOf.get(c.id)! })),
       last === "Vintage" ? "Modern" : "Vintage",
     );
-    if (!pick) continue;
+    if (!pick) {
+      // Nothing fits under the ceiling as is (a cheap pack's Mythic alone lifts EV over it, Dec 17 2026): pick one to go
+      // in with room made for it after the batch: a waiting card first, else an extra copy lent by Gold/Grail/Collector.
+      const room = Math.min(mythicRoom(p, now.cards + 1), p.maxValueBits ?? Infinity);
+      const pref = last === "Vintage" ? "Modern" : "Vintage";
+      const own = waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= room).map((c) => ({ c, v: valueOf.get(c.id)!, from: null as string | null }));
+      const lent = (await lendableMythics(db, min, room, p.id)).filter((x) => !planned.has(x.c.id) && ![...roomPicks.values()].some((r) => r.c.id === x.c.id));
+      const rp = pickMythicWithRoom(now, own, pref) ?? pickMythicWithRoom(now, lent, pref);
+      if (rp) {
+        roomPicks.set(p.id, { c: rp.c, from: rp.from });
+        planned.add(rp.c.id);
+      }
+      continue;
+    }
     const era = eraOf(pick.c);
     await db.appValue.upsert({ where: { key }, create: { key, value: era }, update: { value: era } });
     plan.set(p.id, [...mine, pick.c]);
     planned.add(pick.c.id);
     picks.set(p.id, pick.c);
   }
-  return picks;
+  return { picks, roomPicks };
 }
 
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
@@ -1919,7 +1978,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
-  const mythicPicks = await mythicRefill(db, states, base, plan, waiting, valueOf);
+  const { picks: mythicPicks, roomPicks: mythicRoomPicks } = await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
   const dropped = await fitPlanToGuard(db, states, plan, valueOf);
   const versions: { packId: string; version: number }[] = [];
@@ -1965,7 +2024,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const borrowed = await borrowForPrizes(db, prizeShort, versions);
   // A Mythic refill the safety check left out of the batch (it alone would lift EV over the range) goes in with room
   // made for it: one Reshuffle-style version that adds it and trims the pool back into range (Dec 17 2026).
-  const mythicRoomed: { packId: string; version?: number; error?: string }[] = [];
+  const mythicRoomed: { packId: string; version?: number; error?: string; from?: string }[] = [];
   for (const [packId, cards] of dropped) {
     const st = states.get(packId);
     const p = st?.pack;
@@ -1986,6 +2045,25 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
       mythicRoomed.push({ packId, version: (r as { version?: number }).version });
     } catch (e) {
       if (!(e instanceof RestockError) && !(e instanceof PoolGuardRefused)) console.error(`[auto-restock] Mythic refill with room ${packId} failed`, e);
+      mythicRoomed.push({ packId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  // A pack whose Mythic can't fit under the ceiling as is (Dec 17 2026): the picked card goes in with room made for it.
+  // A card lent by another pool leaves that pool first (its own logged version) and goes back if the refill fails.
+  for (const [packId, { c, from }] of mythicRoomPicks) {
+    if (mythicRoomed.some((r) => r.packId === packId && r.version != null)) continue;
+    const lend = async (back: boolean) => {
+      await stageRestock(db, "auto-restock", from!, [c.id], back ? "add" : "remove");
+      await publishRestock(db, "auto-restock", from!, back ? `Mythic loan to ${packId} undone` : `Mythic lent to ${packId}`);
+    };
+    try {
+      if (from) await lend(false);
+      const r = await reshufflePack(db, "auto-restock", packId, true, { forceAdd: c.id });
+      mythicRoomed.push({ packId, version: (r as { version?: number }).version, ...(from ? { from } : {}) });
+    } catch (e) {
+      if (!(e instanceof RestockError) && !(e instanceof PoolGuardRefused)) console.error(`[auto-restock] Mythic refill with room ${packId} failed`, e);
+      if (from && (await db.siteCopy.count({ where: { id: c.id, ...unpooledFree() } })))
+        await lend(true).catch((e2) => console.error(`[auto-restock] Mythic loan ${c.id} back to ${from} failed`, e2));
       mythicRoomed.push({ packId, error: e instanceof Error ? e.message : String(e) });
     }
   }
