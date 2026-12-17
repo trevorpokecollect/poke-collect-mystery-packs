@@ -311,7 +311,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   function frameGate(now) {
     if (scrolling()) {
       if (now === pace.shown) return true;
-      if (now - pace.shown < 1000 / 30 - 5) return false; // 30 fps while scrolling (was 15; Trevor 6:06 PM wants motion to keep going)
+      if (now - pace.shown < 1000 / 15 - 5) return false;
       pace.shown = now; return true;
     }
     if (!LITE || pace.rate === 60) return true;

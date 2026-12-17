@@ -63,8 +63,30 @@
          float, Live Pulls ping, sparkles, hero) keeps running. Only the expensive light passes change while the page moves:
          the shine/foil sweeps fade out over 0.3 s and fade back in after the scroll, and the glowing frames hold their glow
          (no pulsing) until it stops. iPhone Simulator: those layers were most of the scroll cost (Composite ~22 s/min). */
-      /* Trevor 6:06 PM (after the lighter phone banner): animations should keep moving while scrolling, so nothing pauses
-         and canvases keep their normal pace. The class stays for anything that wants to know the page is moving. */
+      const sweeps = [
+        '#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan::before',
+        '#cardbit-store .cbx-lp li.cbx-r5:not(.cbx-new) .cb-mini-scan::before',
+        '#cardbit-store .cbx-bht-item.cbx-r5 .cbx-bht-pic::before',
+        '#cardbit-store :is(.cbx-lp .cb-mini-scan,.cbx-bht-pic).cbg-on::after',
+        '#cardbit-store .cbx-hit-card::after',
+        '#cardbit-store .cb-odds-grid .cb-odds-link[title="Mythic"]::after',
+        '#cardbit-store .cbh-invasion::before',
+        '#cardbit-store .cbi-bar::after',
+        '#cardbit-store .cb-pack-tile .cb-shelf-wrapper i::after',
+      ];
+      const glows = [
+        '#cardbit-store .cb-tier-glow[style*="ff2bd6" i] .cb-mini-scan',
+        '#cardbit-store .cbx-lp li.cbx-r5 .cb-feed-card',
+        '#cardbit-store .cbx-badge.is-mythic',
+        '#cardbit-store .cb-odds-grid .cb-odds-link[title="Mythic"]',
+        '#cardbit-store .cb-topchase-art .cb-scan-face',
+      ];
+      const on = sel => sel.map(x => 'html.' + SC + ' ' + x).join(',');
+      const st3 = document.createElement('style');
+      st3.textContent = sweeps.join(',') + '{transition:opacity .3s ease}' +
+        on(sweeps) + '{opacity:0!important;animation-play-state:paused!important}' +
+        on(glows) + '{animation-play-state:paused!important}';
+      document.head.appendChild(st3);
       let t3 = 0;
       const end = () => { t3 = 0; html.classList.remove(SC); };
       addEventListener('scroll', () => { if (!t3) html.classList.add(SC); else clearTimeout(t3); t3 = setTimeout(end, 200); }, { passive: true });
