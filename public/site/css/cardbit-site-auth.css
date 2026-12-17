@@ -215,7 +215,6 @@ dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-t
   #cardbit-store .cbs-presets{margin-top:10px}
   #cardbit-store .cbs-presets button{min-height:36px}
   #cardbit-store .cbs-fine{margin:8px 0 6px;font-size:11px}
-  #cardbit-store .cbs-links{display:none}
   #cardbit-store .cbs-top{min-height:38px;margin-bottom:2px}
 }
 @media (max-width:640px) and (prefers-reduced-motion:no-preference){
