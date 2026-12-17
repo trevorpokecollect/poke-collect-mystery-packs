@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { PoolGuardRefused, publishRestock, savePackEv, stageRestock } from "./restock.server";
+import { PoolGuardRefused, publishRestock, runAutoRestock, savePackEv, stageRestock } from "./restock.server";
 import { moneyLines, wirePoolGuardSink } from "./money-watch.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
@@ -114,6 +114,39 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
       delete process.env.SITE_MYTHIC_RULES;
     }
     expect(await pooled()).toBe(62);
+  });
+
+  it("auto restock: a Mythic refill the safety check would refuse goes in with room made for it (Dec 17 2026)", async () => {
+    const price = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits;
+    const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { tierMix: mix as never, topTierMin: price * 5, autoDrafts: true } });
+    // Range 94-96 with no slack: the refill's own check (ceiling ~96.8) passes the Mythic, the safety check would not,
+    // like the Booster Mystery Box's stale draw factor (Dec 17 2026).
+    await savePackEv(db, "cobalt", { targetEvPct: 95, evBandPct: 1 });
+    process.env.SITE_POOL_GUARD_SLACK = "0";
+    process.env.SITE_MYTHIC_RULES = '{"cobalt":{"sharePct":20}}';
+    try {
+      const base = await stock("RoomBase", 60, Math.round(price * 0.894)); // + Mythic = ~96.1% EV
+      await stageRestock(db, "staff:t", "cobalt", ids(base), "add");
+      await publishRestock(db, "staff:t", "cobalt");
+      // Cheap Drafts still inside their 2-hour hold: not in the automatic batch, but the room-making plan may use them.
+      await stock("RoomCheap", 20, Math.round(price * 0.5));
+      // A sold-back Mythic-value card: alone it lifts EV over what the safety check allows.
+      const m = await stock("RoomMythic", 1, price * 5);
+      await db.siteCopy.updateMany({ where: { id: m[0].id }, data: { autoRestock: true } });
+      await runAutoRestock(db, { force: true });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: m[0].id } })).status).toBe("POOLED");
+      const last = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt" }, orderBy: { version: "desc" } });
+      expect(last).toMatchObject({ note: "Mythic Refill", actor: "auto-restock", auto: true });
+      await new Promise((r) => setTimeout(r, 200));
+      const refused = await db.siteStaffAction.findMany({ where: { action: "pool_guard", orderRef: "cobalt" } });
+      expect(refused.filter((r) => (r.detail as { refused: boolean }).refused)).toEqual([]);
+      const pool = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+      const ev = (pool.reduce((a, c) => a + (c.retailBits ?? 0), 0) / pool.length / price) * 100;
+      expect(ev).toBeLessThanOrEqual(96);
+    } finally {
+      delete process.env.SITE_MYTHIC_RULES;
+    }
   });
 
   it("money watch: a price change that lifts a pool over its band (no pool write) is reported, and refusals are listed", async () => {
