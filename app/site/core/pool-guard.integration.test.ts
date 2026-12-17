@@ -188,6 +188,45 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     }
   });
 
+  it("pools borrow from pools: a pack short in a tier borrows spare copies from another pack, both stay in range (Dec 17 2026)", async () => {
+    const price = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits;
+    const gold = await db.sitePack.findUniqueOrThrow({ where: { id: "gold" } });
+    const mins = [0.5, 0.8, 1.5].map((x) => Math.round(price * x));
+    const mix = DEFAULT_MIX.map((t, i) => (i > 0 && i < 4 ? { ...t, min: mins[i - 1] } : { ...t }));
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { tierMix: mix as never, topTierMin: price * 3, autoDrafts: true } });
+    try {
+      await db.sitePack.update({ where: { id: "gold" }, data: { active: true, tierMix: Prisma.DbNull, topTierMin: null, autoDrafts: true } });
+      await savePackEv(db, "gold", { targetEvPct: 95, evBandPct: 5 });
+      // Cobalt (band 92-98): 48 cards, no Epic (8% share = 4 short).
+      const base = [
+        ...(await stock("BorC", 25, Math.round(price * 0.48))),
+        ...(await stock("BorU", 13, Math.round(price * 0.75))),
+        ...(await stock("BorR", 8, Math.round(price * 1.3))),
+        ...(await stock("BorL", 2, Math.round(price * 6.1))),
+      ];
+      await stageRestock(db, "staff:t", "cobalt", ids(base), "add");
+      await publishRestock(db, "staff:t", "cobalt");
+      // Gold holds 4 copies of an Epic-range card for cobalt, and its own fillers.
+      const spare = await stock("BorSpare", 4, Math.round(price * 1.6));
+      const fill = await stock("BorGold", 30, Math.round(gold.priceBits * 0.97));
+      await stageRestock(db, "staff:t", "gold", ids([...spare, ...fill]), "add");
+      await publishRestock(db, "staff:t", "gold", null, "test setup for gold");
+      const r = await runAutoRestock(db, { force: true });
+      expect((r as { poolBorrow?: unknown[] }).poolBorrow?.length).toBe(1);
+      const lent = await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED", name: "BorSpare" } });
+      expect(lent).toBeGreaterThanOrEqual(2);
+      expect(await db.siteCopy.count({ where: { packId: "gold", status: "POOLED", name: "BorSpare" } })).toBe(4 - lent);
+      const notes = (await db.siteRestock.findMany({ where: { status: "LIVE" }, orderBy: { createdAt: "asc" } })).map((x) => `${x.packId}:${x.note}`);
+      expect(notes.some((n) => n.startsWith("gold:Lent To"))).toBe(true);
+      expect(notes.some((n) => n.startsWith("cobalt:Borrowed From"))).toBe(true);
+      const pool = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+      const ev = (pool.reduce((a, c) => a + (c.retailBits ?? 0), 0) / pool.length / price) * 100;
+      expect(ev).toBeLessThanOrEqual(98);
+    } finally {
+      await db.sitePack.update({ where: { id: "gold" }, data: { active: gold.active, targetEvPct: gold.targetEvPct, evBandPct: gold.evBandPct, tierMix: gold.tierMix ?? Prisma.DbNull, topTierMin: gold.topTierMin, autoDrafts: gold.autoDrafts } });
+    }
+  });
+
   it("Mythic refill in a box: priciest Legendary items swap back out so the exact EV fits (Dec 17 2026)", async () => {
     const box = await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } });
     const pack = (key: string, n: number, retail: number) =>

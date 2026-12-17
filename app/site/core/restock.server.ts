@@ -8,14 +8,14 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
-import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicRuleFor, PREMIUM_MYTHIC_PACKS, type GuardViolation } from "./pool-guard";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 const Prisma_DbNull = Prisma.DbNull;
 import { priceKey } from "./stock.server";
 import { BUYBACK_SHARE } from "./buyback";
-import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, type TierRule } from "../store/tiers";
+import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier, LOW_HOURS, LOW_PACKS, MYTHIC, MYTHIC_MIX_LEN, tierFor, tierMix, tierNeed, tierRules, tierSlack, TIER_SLACK, type TierRule } from "../store/tiers";
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
@@ -1793,18 +1793,19 @@ export function pickMythicWithRoom<T extends { c: SiteCopy; v: number }>(
   }
   return null;
 }
-/** Packs whose extra copies may be lent as another pack's Mythic: premium card packs, never the Booster Mystery Box. */
-const MYTHIC_LENDERS = PREMIUM_MYTHIC_PACKS.filter((id) => id !== "booster-box");
 /**
- * Extra copies (the lender's pool keeps at least one of the printing + condition) in premium pools that could be a
- * Mythic elsewhere: value from `min` to `max`, below the lender's own Mythic floor, not held by an event.
+ * Extra copies (the lender's pool keeps at least one of the printing + condition) in other card packs' pools that could
+ * be a Mythic elsewhere: value from `min` to `max`, below the lender's own Mythic floor, not held by an event. Any card
+ * pack may lend (Trevor, Dec 17 2026: "any pool can pull from other pools"; was Gold/Grail/Collector only), except the
+ * Booster Mystery Box, prize pools, shared-pool packs and a pack with a staff restock staged (publishing the loan would
+ * publish staff's staged changes too).
  */
 async function lendableMythics(db: PrismaClient, min: number, max: number, exclude: string) {
-  // A lender with a staff restock staged is skipped: publishing the loan would publish staff's staged changes too.
   const busy = new Set<string>();
-  for (const r of await db.siteRestock.findMany({ where: { packId: { in: MYTHIC_LENDERS }, status: "STAGED" }, select: { id: true, packId: true } }))
+  for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
     if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
-  const lenders = MYTHIC_LENDERS.filter((id) => id !== exclude && !isBlend(id) && !busy.has(id));
+  const all = await db.sitePack.findMany({ select: { id: true, kind: true, limitedEnds: true, limitedUntil: true } });
+  const lenders = all.filter((p) => p.id !== "booster-box" && p.id !== exclude && !isPrizePool(p) && !isBlend(p.id) && !restockEnded(p) && !busy.has(p.id)).map((p) => p.id);
   if (!lenders.length || max < min) return [] as { c: SiteCopy; v: number; from: string }[];
   const packs = await db.sitePack.findMany({ where: { id: { in: lenders } }, select: { id: true, topTierMin: true } });
   const floor = new Map(packs.map((p) => [p.id, p.topTierMin ?? Infinity]));
@@ -2098,9 +2099,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     }
   }
   if (mythicRoomed.length) console.info(`[auto-restock] Mythic refill with room: ${JSON.stringify(mythicRoomed)}`);
+  // Pools borrow from pools to fill tier gaps and language caps (Trevor, Dec 17 2026).
+  const poolBorrow = await borrowAcrossPools(db);
   const prioritySwapped = ruleOn(rule) ? await runPrioritySwaps(db, rule, now) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, prioritySwapped, rebalanced };
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, poolBorrow, prioritySwapped, rebalanced };
 }
 
 /** Trims each pack's automatic batch to what the pool safety check allows (fitBatchToGuard), so it is never refused. */
@@ -2315,6 +2318,197 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
     }
   }
   return borrowed;
+}
+
+/**
+ * Pools borrow from pools (Trevor, Dec 17 2026: "any pool can pull from other pools to fill gaps any time necessary...
+ * balance out tiers, add a mythic, balance out the english/jp ratio"). After the hourly run, an Auto-Fill pack still
+ * short in a tier (POOL_BORROW_TIER_GAP+ cards under its share) or over its Japanese/English cap borrows pooled cards
+ * from other packs. A lender only gives a spare: an extra copy of a card it holds twice or more, or a card from one of
+ * its own tiers that is over share. Lenders keep DONOR_MIN_PACKS packs, their last top-tier card, their Mythic, their
+ * own language caps, and both pools stay inside their EV bands. One logged version per pool per move set ("Lent To X" /
+ * "Borrowed From Y"); the pool safety check still applies to each. Mythics are lent by the Mythic refill (lendableMythics).
+ */
+export const POOL_BORROW_TIER_GAP = 2;
+export const POOL_BORROW_MAX_PER_NEED = 5;
+export const POOL_BORROW_MAX_PER_RUN = 40;
+type BorrowCard = { c: SiteCopy; v: number; from: string };
+type BorrowNeed = { tier?: number; lo: number; hi: number; lang?: "English" | "Japanese"; count: number; why: string };
+const langOf = (c: Pick<SiteCopy, "language">) => (c.language.toLowerCase() === "japanese" ? "Japanese" : "English");
+/** Language share caps of a pack (maxJapanese and typeCaps English/Japanese), as max % per language. */
+function langCaps(p: PoolState["pack"]) {
+  const out: Partial<Record<"English" | "Japanese", number>> = {};
+  const c = caps(p as RulePack);
+  if (c.English != null) out.English = c.English;
+  if (c.Japanese != null) out.Japanese = c.Japanese;
+  if (p.maxJapanese != null) out.Japanese = Math.min(out.Japanese ?? 100, p.maxJapanese);
+  return out;
+}
+/** What a pack is short of: tier gaps and a language over its cap. Pure. */
+export function borrowNeeds(st: PoolState): BorrowNeed[] {
+  const p = st.pack;
+  const out: BorrowNeed[] = [];
+  if (!st.cards) return out;
+  const mix = tierMix(p.tierMix);
+  const floors = routeFloors(p);
+  if (floors && st.tiers) {
+    for (let t = 0; t < mix.length; t++) {
+      if (mix[t].name === MYTHIC) continue; // the Mythic refill handles Mythics
+      const target = Math.round((mix[t].pct / 100) * st.cards);
+      const short = target - (st.tiers[t] ?? 0);
+      if (short < POOL_BORROW_TIER_GAP) continue;
+      const hi = Math.min(t + 1 < floors.length ? floors[t + 1] - 1 : Infinity, p.maxValueBits ?? Infinity);
+      out.push({ tier: t, lo: Math.max(floors[t], p.minValueBits ?? 0), hi, count: Math.min(short, POOL_BORROW_MAX_PER_NEED), why: `${mix[t].name} tier short ${short}` });
+    }
+  }
+  const avg = st.retail / st.cards;
+  for (const [lang, max] of Object.entries(langCaps(p)) as ["English" | "Japanese", number][]) {
+    const have = st.mix?.[lang] ?? 0;
+    if (max <= 0 || st.cards < CAP_MIN_POOL || (have / st.cards) * 100 <= max + 0.5) continue;
+    const other = lang === "Japanese" ? "English" : "Japanese";
+    const n = Math.ceil((have * 100) / max - st.cards);
+    if (n > 0) out.push({ lo: Math.max(avg * 0.5, p.minValueBits ?? 0), hi: Math.min(avg * 1.5, p.maxValueBits ?? Infinity), lang: other, count: Math.min(n, POOL_BORROW_MAX_PER_NEED * 2), why: `${lang} over ${max}%` });
+  }
+  return out;
+}
+const tierTarget = (st: PoolState, t: number) => Math.round((tierMix(st.pack.tierMix)[t]?.pct ?? 0) / 100 * st.cards);
+/** May lender `L` give card x (value v)? Spare copy or over-share tier, keeps its floor of packs, top card, Mythic, caps, EV band. */
+function lenderCanSpare(L: PoolState, x: BorrowCard, dups: Map<string, number>) {
+  const p = L.pack;
+  if (L.cards - 1 < DONOR_MIN_PACKS * Math.max(1, p.cardsPerPack)) return false;
+  const dup = (dups.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2;
+  if (p.topTierMin != null && x.v >= p.topTierMin && !dup) return false; // never its only Mythic
+  if (L.top <= 1 && tierFor(x.v, tierRules(p.tierRules)) === L.topTier) return false;
+  const floors = routeFloors(p);
+  if (!dup) {
+    if (!floors || !L.tiers) return false;
+    const t = floorTier(x.v, floors);
+    if ((L.tiers[t] ?? 0) <= tierTarget(L, t) + TIER_SLACK) return false;
+  }
+  // Its own language caps: giving away one language raises the other's share.
+  const lang = langOf(x.c);
+  for (const [l, max] of Object.entries(langCaps(p)) as ["English" | "Japanese", number][]) {
+    if (l === lang || L.cards - 1 < CAP_MIN_POOL) continue;
+    const before = ((L.mix?.[l] ?? 0) / L.cards) * 100;
+    const after = ((L.mix?.[l] ?? 0) / (L.cards - 1)) * 100;
+    if (after > max && after > before) return false;
+  }
+  const band = evBand(p);
+  const ev0 = evPct(L.retail, L.cards, p);
+  const ev1 = evPct(L.retail - x.v, L.cards - 1, p);
+  if (band && ev1 != null && (ev1 < band.lo || ev1 > band.hi) && !(ev0 != null && Math.abs(ev1 - band.aim) < Math.abs(ev0 - band.aim))) return false;
+  return true;
+}
+/** Plans the borrow moves (pure, mutates the states' tallies). Returns lender -> borrower -> cards. */
+export function planPoolBorrow(states: PoolState[], cands: BorrowCard[], borrowerCopies: Map<string, Map<string, number>>, maxMoves = POOL_BORROW_MAX_PER_RUN) {
+  const byId = new Map(states.map((st) => [st.pack.id, st]));
+  const dups = new Map<string, number>();
+  for (const x of cands) dups.set(`${x.from}|${x.c.printingKey}|${x.c.condition}`, (dups.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) + 1);
+  const used = new Set<string>();
+  const moves: { from: string; to: string; c: SiteCopy; v: number; why: string }[] = [];
+  for (const B of states) {
+    for (const need of borrowNeeds(B)) {
+      for (let k = 0; k < need.count && moves.length < maxMoves; k++) {
+        let best: { x: BorrowCard; score: number } | null = null;
+        for (const x of cands) {
+          if (used.has(x.c.id) || x.from === B.pack.id || x.v < need.lo || x.v > need.hi) continue;
+          if (need.lang && langOf(x.c) !== need.lang) continue;
+          const L = byId.get(x.from);
+          if (!L || ruleBreak(B.pack, x.c, x.v)) continue;
+          if (B.pack.topTierMin != null && x.v >= B.pack.topTierMin) continue; // Mythics come from the Mythic refill
+          if (B.mix && capBreak(B.pack, addType(B.mix, x.c), B.cards + 1, x.c)) continue;
+          if ((borrowerCopies.get(B.pack.id)?.get(x.c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL) continue;
+          const bBand = evBand(B.pack);
+          const b0 = evPct(B.retail, B.cards, B.pack);
+          const b1 = evPct(B.retail + x.v, B.cards + 1, B.pack);
+          if (bBand && b1 != null && (b1 > bBand.hi || b1 < bBand.lo) && !(b0 != null && Math.abs(b1 - bBand.aim) < Math.abs(b0 - bBand.aim))) continue;
+          if (!lenderCanSpare(L, x, dups)) continue;
+          // Freshest borrower fit first: closest to the lender's average (its EV barely moves), spare copies before tier extras.
+          const dup = (dups.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2 ? 0 : 1;
+          const score = dup * 1e9 + Math.abs(x.v - L.retail / Math.max(1, L.cards));
+          if (!best || score < best.score) best = { x, score };
+        }
+        if (!best) break;
+        const { x } = best;
+        const L = byId.get(x.from)!;
+        used.add(x.c.id);
+        const dk = `${x.from}|${x.c.printingKey}|${x.c.condition}`;
+        dups.set(dk, (dups.get(dk) ?? 1) - 1);
+        if (tierFor(x.v, tierRules(L.pack.tierRules)) === L.topTier) L.top--;
+        L.cards--;
+        L.retail -= x.v;
+        if (L.mix) L.mix = { ...L.mix, [langOf(x.c)]: (L.mix[langOf(x.c)] ?? 1) - 1, [eraOf(x.c)]: (L.mix[eraOf(x.c)] ?? 1) - 1 };
+        countTier(L, x.v, -1);
+        B.cards++;
+        B.retail += x.v;
+        if (B.mix) B.mix = addType(B.mix, x.c);
+        countTier(B, x.v);
+        if (tierFor(x.v, tierRules(B.pack.tierRules)) === B.topTier) B.top++;
+        const bc = borrowerCopies.get(B.pack.id) ?? new Map<string, number>();
+        bc.set(x.c.printingKey, (bc.get(x.c.printingKey) ?? 0) + 1);
+        borrowerCopies.set(B.pack.id, bc);
+        moves.push({ from: x.from, to: B.pack.id, c: x.c, v: x.v, why: need.why });
+      }
+    }
+  }
+  return moves;
+}
+/** Packs that may borrow or lend: Auto-Fill card packs with a Target EV, not shared-pool, not ended, no staff restock staged. */
+async function borrowPools(db: PrismaClient, states: Map<string, PoolState>) {
+  const busy = new Set<string>();
+  for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
+    if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
+  return [...states.values()].filter(
+    (st) => !isPrizePool(st.pack) && st.pack.autoDrafts && st.pack.targetEvPct != null && !restockEnded(st.pack) && !isBlend(st.pack.id) && !busy.has(st.pack.id) && st.pack.id !== "booster-box" && st.cards > 0,
+  );
+}
+async function borrowAcrossPools(db: PrismaClient) {
+  if ((process.env.SITE_POOL_BORROW ?? "on") === "off") return [];
+  const states = await poolStates(db);
+  const pools = await borrowPools(db, states);
+  if (pools.length < 2) return [];
+  const copies = await db.siteCopy.findMany({ where: { packId: { in: pools.map((st) => st.pack.id) }, status: "POOLED", restockId: null, ownerId: null, demo: false, kind: "card" } });
+  const vals = await retailOf(db, copies);
+  const cands = copies.map((c, i) => ({ c, v: vals[i] ?? 0, from: c.packId! })).filter((x) => x.v > 0);
+  const have = new Map<string, Map<string, number>>();
+  for (const x of cands) {
+    const m = have.get(x.from) ?? new Map<string, number>();
+    m.set(x.c.printingKey, (m.get(x.c.printingKey) ?? 0) + 1);
+    have.set(x.from, m);
+  }
+  const moves = planPoolBorrow(pools, cands, have);
+  const groups = new Map<string, typeof moves>();
+  for (const m of moves) groups.set(`${m.from}>${m.to}`, [...(groups.get(`${m.from}>${m.to}`) ?? []), m]);
+  const out: { from: string; to: string; cards: number; why: string[]; versions?: [number, number]; error?: string }[] = [];
+  for (const [k, ms] of groups) {
+    const [from, to] = k.split(">");
+    const L = states.get(from)!;
+    const B = states.get(to)!;
+    try {
+      const r = await db.$transaction(
+        async (tx) => {
+          for (const id of [from, to].sort(cmp)) await lockPack(tx, id);
+          const lPrev = await ensureBaseline(tx, from, "auto-restock");
+          const bPrev = await ensureBaseline(tx, to, "auto-restock");
+          const fresh = await tx.siteCopy.findMany({ where: { id: { in: ms.map((m) => m.c.id) }, status: "POOLED", packId: from, ownerId: null, restockId: null } });
+          if (!fresh.length) return null;
+          const lv = await applyRestock(tx, L.pack, lPrev, fresh, null, { actor: "auto-restock", note: `Lent To ${B.pack.title}`, auto: true }, "DRAFT");
+          if (!lv) return null;
+          const lent = await tx.siteCopy.findMany({ where: { id: { in: lv.removeIds as string[] }, status: "DRAFT", packId: null } });
+          const bv = await applyRestock(tx, B.pack, bPrev, lent, null, { actor: "auto-restock", note: `Borrowed From ${L.pack.title}`, auto: true });
+          if (!bv || (bv.addIds as string[]).length !== lent.length) throw new Error("borrow: pool refused lent cards");
+          return [lv.version!, bv.version!] as [number, number];
+        },
+        { timeout: 20_000 },
+      );
+      if (r) out.push({ from, to, cards: ms.length, why: [...new Set(ms.map((m) => m.why))], versions: r });
+    } catch (e) {
+      if (!(e instanceof PoolGuardRefused)) console.error(`[auto-restock] pool borrow ${from} -> ${to} failed`, e);
+      out.push({ from, to, cards: ms.length, why: [...new Set(ms.map((m) => m.why))], error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (out.length) console.info(`[auto-restock] pool borrow: ${JSON.stringify(out)}`);
+  return out;
 }
 /** Hourly add-only EV fix; adds its picks to `plan` and returns how many cards it added per pack. */
 async function addOnlyFix(db: Db, states: Map<string, PoolState>, plan: Map<string, SiteCopy[]>, waiting: SiteCopy[], valueOf: Map<string, number>, build = false) {
