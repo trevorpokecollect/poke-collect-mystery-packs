@@ -99,13 +99,16 @@ const CACHE_MS = 30_000;
 const SELECT = { id: true, kind: true, title: true, multiplier: true, startsAt: true, endsAt: true, capBits: true, packId: true, series: true } as const;
 
 async function upcoming(db: Db, now: Date) {
-  if (cache && now.getTime() - cache.at < CACHE_MS) return cache.rows;
+  // Only real-time reads use the cache (Dec 17 2026 fix): a staff preview reads at a future time, and caching that read
+  // under its future timestamp hid live events (the +15% Top-Up Bonus bar) from everyone until that time arrived.
+  const real = Math.abs(now.getTime() - Date.now()) < 5_000;
+  if (real && cache && Date.now() - cache.at >= 0 && Date.now() - cache.at < CACHE_MS) return cache.rows;
   const rows = await db.siteEvent.findMany({
     where: { endsAt: { gt: now }, startsAt: { lt: new Date(now.getTime() + 7 * 86_400_000) } },
     orderBy: { startsAt: "asc" },
     select: SELECT,
   });
-  cache = { at: now.getTime(), rows };
+  if (real) cache = { at: Date.now(), rows };
   return rows;
 }
 export const clearEventCache = () => { cache = null; };
