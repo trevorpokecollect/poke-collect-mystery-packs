@@ -58,10 +58,18 @@
 
   // ---- strip above the footer: Mail Day photos + Trustpilot (Dec 17 2026) ---------------------------
   // Server decides who sees it (data.strip; staff preview first). Nothing loads until the footer is near the screen.
+  // Looks like the home page's Big Chases bar: one framed bar that rolls slowly, pauses on hover/focus/Pause.
   let stripEl = null, stripWatch = null;
+  const TP_LOGO = '/site/assets/trustpilot-logo-white.svg';
   function stripTp(box) {
     const wd = data.strip && data.strip.widget;
-    if (!wd || box.querySelector('.trustpilot-widget')) return;
+    if (!wd || box.childElementCount) return;
+    if (!wd.templateId) {
+      // Free Trustpilot plan: no rating may be shown (Trustpilot brand rules), so only the official logo + a link.
+      box.innerHTML = '<a class="cbrv-strip-tplink" href="' + esc(data.profileUrl) + '" target="_blank" rel="noopener" aria-label="Read Cardbit reviews on Trustpilot (opens in a new tab)">' +
+        '<span>Read Our Reviews On</span><img src="' + TP_LOGO + '" alt="Trustpilot" width="84" height="21"></a>';
+      return;
+    }
     const w = document.createElement('div');
     w.className = 'trustpilot-widget cbrv-strip-widget';
     w.dataset.locale = 'en-US';
@@ -84,11 +92,11 @@
       s.addEventListener('load', go);
     }
   }
-  function stripHits(row, hits) {
-    row.innerHTML = hits.map((h, i) =>
-      '<li class="cbrv-hit"><a href="/hits" aria-label="' + esc(h.who + ': ' + h.cards + '. See all shipped hits') + '">' +
-      '<img src="' + esc(h.img) + '" srcset="' + esc(h.img) + ' 480w, ' + esc(h.img2x) + ' 1080w" sizes="(min-width:720px) 176px, 136px" width="480" height="480" alt="' + esc(h.alt) + '" loading="lazy" decoding="async"></a>' +
-      '<b>' + esc(h.who) + '</b><small>' + esc(h.cards) + '</small></li>').join('');
+  function hitTile(h, copy) {
+    return '<li class="cbrv-hit"' + (copy ? ' aria-hidden="true"' : '') + '><a href="/hits"' + (copy ? ' tabindex="-1"' : '') +
+      ' aria-label="' + esc(h.who + ': ' + h.cards + '. See all shipped hits') + '">' +
+      '<span class="cbrv-hit-ph"><img src="' + esc(h.img) + '" width="480" height="480" alt="' + (copy ? '' : esc(h.alt)) + '" loading="lazy" decoding="async"></span>' +
+      '<span class="cbrv-hit-copy"><b>' + esc(h.who) + '</b><small>' + esc(h.cards) + '</small></span></a></li>';
   }
   async function stripFill(el) {
     stripTp(el.querySelector('.cbrv-strip-tp'));
@@ -99,8 +107,13 @@
       if (r.ok) hits = (await r.json()).hits || [];
     } catch (e) { /* offline: Trustpilot part only */ }
     if (!hits.length) return;
-    stripHits(el.querySelector('.cbrv-strip-row'), hits);
-    el.querySelector('.cbrv-strip-photos').hidden = false;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const track = el.querySelector('.cbrv-strip-track');
+    // Rolling: the list twice, so the roll loops without a jump (the copy is hidden from screen readers and tabbing).
+    track.innerHTML = hits.map(h => hitTile(h, false)).join('') + (reduce ? '' : hits.map(h => hitTile(h, true)).join(''));
+    el.classList.toggle('is-still', reduce);
+    el.style.setProperty('--cbrv-dur', Math.max(30, hits.length * 7) + 's');
+    el.querySelector('.cbrv-strip-bar').hidden = false;
   }
   function strip() {
     if (!data || !data.strip) return;
@@ -111,26 +124,25 @@
       const el = document.createElement('section');
       el.className = 'cbrv-strip';
       el.setAttribute('aria-labelledby', 'cbrv-strip-h');
-      el.innerHTML = '<div class="cbrv-strip-in">' +
-        '<div class="cbrv-strip-photos" hidden><div class="cbrv-strip-top"><div><span class="cbrv-strip-kick">Mail Day</span>' +
-        '<h2 id="cbrv-strip-h">Shipped Hits</h2><p>Real cards from real Cardbit packages. <a href="/mailday">Send yours</a> for 250 Bonus Cardbits.</p></div>' +
-        '<a class="cbrv-strip-all" href="/hits">See All</a></div>' +
-        '<div class="cbrv-strip-wrap"><button type="button" class="cbrv-strip-nav" data-dir="-1" aria-label="Previous photos">‹</button>' +
-        '<ul class="cbrv-strip-row" aria-label="Shipped hits from collectors, newest first"></ul>' +
-        '<button type="button" class="cbrv-strip-nav" data-dir="1" aria-label="Next photos">›</button></div></div>' +
+      el.innerHTML = '<div class="cb-wrap cbrv-strip-in">' +
+        '<div class="cbrv-strip-bar" hidden><div class="cbrv-strip-head"><h2 id="cbrv-strip-h"><span class="cbrv-strip-dot" aria-hidden="true"></span>Mail Day Hits</h2>' +
+        '<p>Real cards collectors got in the mail</p>' +
+        '<div class="cbrv-strip-acts"><a href="/hits">See All</a><button type="button" class="cbrv-strip-pause" aria-pressed="false">Pause</button></div></div>' +
+        '<div class="cbrv-strip-view"><ul class="cbrv-strip-track" aria-label="Shipped hits from collectors, newest first"></ul></div></div>' +
         '<div class="cbrv-strip-tp"></div></div>';
       el.addEventListener('click', e => {
-        const b = e.target.closest('.cbrv-strip-nav');
+        const b = e.target.closest('.cbrv-strip-pause');
         if (!b) return;
-        const row = el.querySelector('.cbrv-strip-row');
-        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        row.scrollBy({ left: Number(b.dataset.dir) * row.clientWidth * 0.85, behavior: reduce ? 'auto' : 'smooth' });
+        const on = !el.classList.contains('is-paused');
+        el.classList.toggle('is-paused', on);
+        b.setAttribute('aria-pressed', String(on));
+        b.textContent = on ? 'Play' : 'Pause';
       });
       stripEl = el;
     }
     foot.before(stripEl);
     if (stripWatch) return;
-    const start = () => { if (stripWatch) stripWatch.disconnect(); stripWatch = true; stripFill(stripEl); };
+    const start = () => { if (stripWatch && stripWatch.disconnect) stripWatch.disconnect(); stripWatch = true; stripFill(stripEl); };
     if (!('IntersectionObserver' in window)) return start();
     stripWatch = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) start(); }, { rootMargin: '900px 0px' });
     stripWatch.observe(stripEl);

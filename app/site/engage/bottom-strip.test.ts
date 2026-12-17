@@ -12,10 +12,11 @@ describe("bottom strip", () => {
     expect(stripFor(null, { SITE_BOTTOM_STRIP: "on" })).toBe(true);
     expect(stripFor("trevor@cardbit.com", { SITE_BOTTOM_STRIP: "off" })).toBe(false);
   });
-  it("uses the free Review Collector TrustBox unless a template is set", () => {
-    expect(stripWidget({})).toEqual({ businessUnitId: CARDBIT_TP_BUSINESS_UNIT, templateId: TP_TEMPLATES.reviewCollector, height: "52px" });
+  it("shows only the Trustpilot link (no rating) unless a TrustBox template is set", () => {
+    expect(stripWidget({})).toEqual({ businessUnitId: CARDBIT_TP_BUSINESS_UNIT, templateId: null, height: null });
+    expect(stripWidget({ TRUSTPILOT_STRIP_TEMPLATE: TP_TEMPLATES.reviewCollector })?.height).toBe("52px");
     expect(stripWidget({ TRUSTPILOT_STRIP_TEMPLATE: TP_TEMPLATES.microCombo })?.height).toBe("24px");
-    expect(stripWidget({ TRUSTPILOT_STRIP_TEMPLATE: "nope" })?.templateId).toBe(TP_TEMPLATES.reviewCollector);
+    expect(stripWidget({ TRUSTPILOT_STRIP_TEMPLATE: "nope" })?.templateId).toBeNull();
     expect(stripWidget({ TRUSTPILOT_STRIP_TEMPLATE: "off" })).toBeNull();
   });
 });

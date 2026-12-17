@@ -21,41 +21,56 @@
 html.cb-app-immersive .cbrv-card { display:none; }
 @media (prefers-reduced-motion: no-preference) { .cbrv-card { animation:cbrv-in .22s ease-out; } @keyframes cbrv-in { from { opacity:0; transform:translateY(8px); } } }
 .cbrv-widget { width:100%; max-width:260px; margin:0 0 8px; }
-/* Strip above the footer: Mail Day photos + Trustpilot TrustBox (Dec 17 2026). Phone first. */
-.cbrv-strip { --cy:#00e6e1; padding:28px 0 22px; border-top:1px solid rgba(255,255,255,.06); color:#f6faf9; font:14px/1.45 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
-.cbrv-strip-in { max-width:1180px; margin:0 auto; padding:0 16px; display:flex; flex-direction:column; gap:18px; }
-.cbrv-strip-photos[hidden] { display:none; }
-.cbrv-strip-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
-.cbrv-strip-kick { display:inline-block; margin-bottom:6px; padding:4px 10px; border-radius:999px; font:800 11px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#9ff6f3; background:rgba(0,230,225,.08); border:1px solid rgba(0,230,225,.3); }
-.cbrv-strip h2 { margin:0 0 4px; font:800 22px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; letter-spacing:-.01em; }
-.cbrv-strip-top p { margin:0; color:#b9c7c9; font-size:13.5px; }
-.cbrv-strip-top p a { color:var(--cy); }
-.cbrv-strip-all { flex:none; display:inline-flex; align-items:center; min-height:40px; padding:8px 16px; border-radius:999px; border:1px solid rgba(0,230,225,.45); color:var(--cy) !important; font:800 14px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; text-decoration:none !important; white-space:nowrap; }
-.cbrv-strip-all:hover { background:rgba(0,230,225,.1); }
-.cbrv-strip-wrap { position:relative; margin-top:14px; }
-.cbrv-strip-row { list-style:none; margin:0 -16px; padding:2px 16px 6px; display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding:0 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
-.cbrv-strip-row::-webkit-scrollbar { display:none; }
-.cbrv-hit { flex:none; width:136px; scroll-snap-align:start; display:flex; flex-direction:column; gap:3px; min-width:0; }
-.cbrv-hit a { display:block; border-radius:14px; overflow:hidden; background:#101619; aspect-ratio:1/1; box-shadow:0 8px 20px rgba(0,0,0,.35); }
-.cbrv-hit img { display:block; width:100%; height:100%; object-fit:cover; }
-.cbrv-hit b { margin-top:5px; font:800 13.5px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cbrv-hit small { font-size:12px; line-height:1.3; color:#93a4a6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cbrv-strip-nav { display:none; }
-.cbrv-strip-tp { display:flex; justify-content:center; min-height:52px; }
-.cbrv-strip-widget { width:100%; max-width:320px; }
+/* Strip above the footer: Mail Day photos + Trustpilot (Dec 17 2026). Same frame and roll as the home Big Chases bar
+   (cardbit-site.css .cbcr): framed bar, title block on the left, photos rolling slowly, pause on hover/focus/Pause. */
+#cardbit-store .cbrv-strip { padding:28px 0 8px; color:#f6faf9; font:14px/1.4 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+#cardbit-store .cbrv-strip-in { display:flex; flex-direction:column; gap:10px; }
+#cardbit-store .cbrv-strip-bar { margin:0; display:grid; grid-template-columns:150px minmax(0,1fr); align-items:stretch; border:1px solid #23393d; border-radius:14px; background:#0b1417; overflow:hidden; }
+#cardbit-store .cbrv-strip-bar[hidden] { display:none; }
+#cardbit-store .cbrv-strip-head { position:relative; z-index:2; display:flex; flex-direction:column; justify-content:center; gap:5px; padding:12px 10px 12px 16px; background:linear-gradient(90deg,#0e1b1e 70%,#0b141700); }
+#cardbit-store .cbrv-strip-head h2 { display:flex; align-items:center; gap:7px; margin:0; padding:0; letter-spacing:0; text-transform:none; font:800 17px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#fff; }
+#cardbit-store .cbrv-strip-head p { margin:0; font-size:12px; line-height:1.3; color:#9fb3b7; }
+#cardbit-store .cbrv-strip-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#45e3ec; }
+#cardbit-store .cbrv-strip-acts { display:flex; align-items:center; gap:6px; margin-top:3px; }
+#cardbit-store .cbrv-strip-acts a, #cardbit-store .cbrv-strip-pause { all:unset; box-sizing:border-box; display:inline-flex; align-items:center; min-height:28px; padding:0 9px; border:1px solid #2c4549; border-radius:8px; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#cfe3e6; cursor:pointer; text-decoration:none; }
+#cardbit-store .cbrv-strip-acts a { color:#45e3ec; border-color:rgba(69,227,236,.45); }
+#cardbit-store .cbrv-strip-acts a:hover, #cardbit-store .cbrv-strip-pause:hover { border-color:#3fd6e8; color:#fff; }
+#cardbit-store .cbrv-strip-view { position:relative; overflow:hidden; -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); }
+#cardbit-store .cbrv-strip-track { display:flex; width:max-content; margin:0; padding:12px 0; list-style:none; animation:cbrv-roll var(--cbrv-dur,60s) linear infinite; will-change:transform; }
+@keyframes cbrv-roll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+@media (hover:hover) { .cbrv-strip-bar:hover .cbrv-strip-track { animation-play-state:paused; } }
+#cardbit-store .cbrv-strip-bar:focus-within .cbrv-strip-track, #cardbit-store .cbrv-strip.is-paused .cbrv-strip-track { animation-play-state:paused; }
+#cardbit-store .cbrv-strip.is-still .cbrv-strip-track { animation:none; }
+#cardbit-store .cbrv-strip.is-still .cbrv-strip-view { overflow-x:auto; -webkit-mask-image:none; mask-image:none; }
+#cardbit-store .cbrv-hit { flex:none; margin:0 10px 0 0; padding:0; }
+#cardbit-store .cbrv-hit a { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 7px; border:1.5px solid rgba(69,227,236,.55); border-radius:12px; background:linear-gradient(120deg,rgba(69,227,236,.14),rgba(69,227,236,.02) 55%),#0d171a; box-shadow:0 0 10px rgba(69,227,236,.18), inset 0 0 12px rgba(69,227,236,.08); color:inherit; text-decoration:none; }
+#cardbit-store .cbrv-hit a:hover { border-color:#45e3ec; }
+#cardbit-store .cbrv-hit-ph { flex:none; width:78px; height:78px; border-radius:8px; overflow:hidden; background:#101619; }
+#cardbit-store .cbrv-hit-ph img { display:block; width:100%; height:100%; object-fit:cover; }
+#cardbit-store .cbrv-hit-copy { display:flex; flex-direction:column; gap:3px; width:128px; min-width:0; }
+#cardbit-store .cbrv-hit-copy b { font:800 14px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cardbit-store .cbrv-hit-copy small { font-size:12px; line-height:1.3; color:#9fb3b7; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+#cardbit-store .cbrv-strip-tp { display:flex; justify-content:flex-end; }
+#cardbit-store .cbrv-strip-tp:empty { display:none; }
+#cardbit-store .cbrv-strip-tplink { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:4px 2px; color:#9fb3b7 !important; font-size:12.5px; text-decoration:none !important; }
+#cardbit-store .cbrv-strip-tplink:hover { color:#fff !important; }
+#cardbit-store .cbrv-strip-tplink img { display:block; height:21px; width:auto; }
+#cardbit-store .cbrv-strip-widget { width:100%; max-width:320px; }
 /* The site sets color-scheme: dark; a light TrustBox iframe under a dark scheme gets an opaque white box. */
-.cbrv-strip-widget, .cbrv-strip-widget iframe { color-scheme:normal; }
-.cbrv-strip :is(a,button):focus-visible { outline:2px solid #4dfdff; outline-offset:3px; }
-@media (min-width:720px) {
-  .cbrv-strip { padding:36px 0 26px; }
-  .cbrv-strip-in { padding:0 24px; }
-  .cbrv-strip h2 { font-size:26px; }
-  .cbrv-strip-row { margin:0; padding:2px 0 6px; gap:16px; scroll-padding:0; }
-  .cbrv-hit { width:176px; }
-  .cbrv-strip-nav { display:grid; place-items:center; position:absolute; top:70px; z-index:2; width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.2); background:rgba(16,22,25,.9); color:#fff; font:700 26px/1 system-ui,sans-serif; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.45); }
-  .cbrv-strip-nav:hover { border-color:var(--cy); color:var(--cy); }
-  .cbrv-strip-nav[data-dir="-1"] { left:-14px; }
-  .cbrv-strip-nav[data-dir="1"] { right:-14px; }
+#cardbit-store .cbrv-strip-widget, #cardbit-store .cbrv-strip-widget iframe { color-scheme:normal; }
+#cardbit-store .cbrv-strip :is(a, button):focus-visible { outline:2px solid #7fe7f2; outline-offset:2px; }
+@media (max-width:700px) {
+  #cardbit-store .cbrv-strip { padding-top:22px; }
+  #cardbit-store .cbrv-strip-bar { grid-template-columns:1fr; border-radius:12px; }
+  #cardbit-store .cbrv-strip-head { flex-direction:row; align-items:center; gap:8px; padding:8px 10px 0 12px; background:none; }
+  #cardbit-store .cbrv-strip-head h2 { font-size:15px; flex:none; }
+  #cardbit-store .cbrv-strip-head p { flex:1; min-width:0; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cardbit-store .cbrv-strip-acts { margin:0; }
+  #cardbit-store .cbrv-strip-acts a, #cardbit-store .cbrv-strip-pause { min-height:26px; padding:0 8px; }
+  #cardbit-store .cbrv-strip-track { padding:10px 0; }
+  #cardbit-store .cbrv-hit { margin-right:8px; }
+  #cardbit-store .cbrv-hit-ph { width:64px; height:64px; }
+  #cardbit-store .cbrv-hit-copy { width:112px; }
+  #cardbit-store .cbrv-strip-tp { justify-content:center; }
 }
-@media (hover:hover) and (prefers-reduced-motion:no-preference) { .cbrv-hit a { transition:transform .18s ease; } .cbrv-hit a:hover { transform:translateY(-2px); } }
 html.cb-app-immersive .cbrv-strip { display:none; }

@@ -6,9 +6,11 @@
  * - Photos: the same Mail Day photos as cardbit.com/hits (promos/hits.server.ts), newest delivery first, hidden ones
  *   stay hidden. Collectors agreed in the Mail Day Reward rules (Policies #mail-day) that Cardbit may share the photo on
  *   the website with their Cardbit username; the strip shows only that username, never a real name or address.
- * - Trustpilot: an official TrustBox. Cardbit's Trustpilot account is on the free plan (Dec 17 2026), which only
- *   includes the Review Collector ("Review us on Trustpilot") TrustBox; star/score TrustBoxes render as a bare logo
- *   there. TRUSTPILOT_STRIP_TEMPLATE switches the template (e.g. Micro Combo) once the plan includes it.
+ * - Trustpilot: Cardbit's Trustpilot account is on the free plan (Dec 17 2026). Trustpilot's brand rules bar free-plan
+ *   businesses from showing their TrustScore or stars on their site (and star TrustBoxes render as a bare logo), and
+ *   Trevor doesn't want the "Review us" button. So by default the strip shows only the official Trustpilot logo with
+ *   a "Read Our Reviews" link to the profile. Once the plan includes it, TRUSTPILOT_STRIP_TEMPLATE=<TrustBox id>
+ *   (e.g. Micro Combo 5419b6ffb0d04a076446a9af) shows the live rating TrustBox instead.
  *
  * SITE_BOTTOM_STRIP: "staff" (default: staff and company test accounts only, the staff preview), "on" (everyone),
  * "off" (no one).
@@ -53,8 +55,9 @@ export function stripWidget(env: Env = process.env) {
   const businessUnitId = /^[a-f0-9]{24}$/i.test(bu) ? bu : CARDBIT_TP_BUSINESS_UNIT;
   const t = (env.TRUSTPILOT_STRIP_TEMPLATE || "").trim();
   if (t === "off") return null;
-  const templateId = /^[a-f0-9]{24}$/i.test(t) ? t : TP_TEMPLATES.reviewCollector;
-  return { businessUnitId, templateId, height: HEIGHTS[templateId] ?? "24px" };
+  // No template = logo + "Read Our Reviews" link only (free plan).
+  const templateId = /^[a-f0-9]{24}$/i.test(t) ? t : null;
+  return { businessUnitId, templateId, height: templateId ? (HEIGHTS[templateId] ?? "24px") : null };
 }
 
 export type StripHit = { img: string; img2x: string; alt: string; who: string; cards: string };
