@@ -8,7 +8,7 @@ import { SITE_RATES, siteRates } from "../../giveaway/site-rates.server";
 import { SITE_GIVEAWAY_SHOP as shop, setSiteGiveaway, settleDueSiteRounds, siteFundEntries } from "./promos.server";
 import { logMailIn, MAIL_IN_SHOP } from "./mail-in.server";
 import {
-  addBitsPrize, addPrizeCopies, changeOpenPrize, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
+  addBitsPrize, addPrizeCopies, changeOpenPrize, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeCandidates, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
 } from "./giveaway-prizes.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
 import { action as giveawayRoute } from "../../routes/internal.site-giveaway";
@@ -64,8 +64,31 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     await db.$disconnect();
   });
 
+  it("searches prizes by a Cardbits range and kind, and shows slabs and sealed with their own picture (Dec 17 2026)", async () => {
+    const card = await copy(8000), cheap = await copy(900);
+    const slab = await copy(42000, { status: "DRAFT", kind: "slab", grader: "PSA", grade: "10", renderFront: "/media/slab/x/still.png", title: "Umbreon ex PSA 10" });
+    const box = await copy(30000, { status: "DRAFT", kind: "sealed", sealedType: "Elite Trainer Box", title: "Prismatic Evolutions Elite Trainer Box", photos: ["https://img.test/etb.jpg"] });
+    const ranged = await prizeCandidates(db, { minBits: 5000, maxBits: 50000 });
+    expect(ranged.map((c) => c.id)).toEqual([slab.id, box.id, card.id]); // most valuable first, 900 left out
+    expect(ranged.find((c) => c.id === cheap.id)).toBeUndefined();
+    expect(ranged[0]).toMatchObject({ item: "slab", grader: "PSA", grade: "10", image: "/media/slab/x/still.webp", eligible: true });
+    expect(ranged[1]).toMatchObject({ item: "sealed", sealedType: "Elite Trainer Box", image: "https://img.test/etb.jpg", eligible: true });
+    expect((await prizeCandidates(db, { kind: "sealed" })).map((c) => c.id)).toEqual([box.id]);
+    expect((await prizeCandidates(db, { q: "PSA" })).map((c) => c.id)).toEqual([slab.id]);
+    expect((await prizeCandidates(db, { minBits: 50000, maxBits: 40000 })).map((c) => c.id)).toEqual([slab.id]); // swapped ends
+    // 50,000 Cardbits is the new maximum; a slab prize freezes onto the drawing as a slab.
+    await addPrizeCopies(db, "staff", { copyIds: [slab.id] });
+    expect((await prizeDesk(db)).upNext[0]).toMatchObject({ item: "slab", image: "/media/slab/x/still.webp" });
+    await addBitsPrize(db, "staff", { bits: 50000 });
+    await expect(addBitsPrize(db, "staff", { bits: 50100 })).rejects.toBeInstanceOf(PrizeError);
+    await ensureSitePrize(db);
+    const { day } = drawWindow(new Date());
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "card", item: "slab", bits: 42000 });
+    expect((await prizeDesk(db)).open).toMatchObject({ item: "slab" });
+  });
+
   it("holds a prize card out of sale and only accepts unowned, priced, loose copies", async () => {
-    const ok = await copy(6000), owned = await copy(6000, { status: "VAULTED", ownerId: a.id }), pricey = await copy(30000), pooled = await copy(5000, { packId: "booster" });
+    const ok = await copy(6000), owned = await copy(6000, { status: "VAULTED", ownerId: a.id }), pricey = await copy(60000), pooled = await copy(5000, { packId: "booster" });
     await expect(addPrizeCopies(db, "staff", { copyIds: [owned.id] })).rejects.toBeInstanceOf(PrizeError);
     await expect(addPrizeCopies(db, "staff", { copyIds: [pricey.id] })).rejects.toBeInstanceOf(PrizeError);
     await expect(addPrizeCopies(db, "staff", { copyIds: [pooled.id] })).rejects.toBeInstanceOf(PrizeError);

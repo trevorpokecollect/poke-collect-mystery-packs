@@ -6,7 +6,7 @@
 // POST {action:"giveaway-export", day, cursor?, asOf?}    → one page of that day's entry events
 // POST {action:"giveaway-mail-in", ref, receivedOn, postmarkedOn?, promo, account, region, adult, reject?} → desk
 // Rotating prizes (Dec 8 2026), each replies with the Prizes desk:
-// POST {action:"giveaway-prize-candidates", q} | {action:"giveaway-prize-desk"} | {action:"giveaway-prize-add", copyIds, theme?, pinnedDay?} | {action:"giveaway-prize-bits", bits?, pinnedDay?, theme?}
+// POST {action:"giveaway-prize-candidates", q, minBits?, maxBits?, kind?: card|slab|sealed} | {action:"giveaway-prize-desk"} | {action:"giveaway-prize-add", copyIds, theme?, pinnedDay?} | {action:"giveaway-prize-bits", bits?, pinnedDay?, theme?}
 //      {action:"giveaway-prize-update", id, pinnedDay?, theme?} | {action:"giveaway-prize-update", order:[ids]} | {action:"giveaway-prize-remove", id}
 //      {action:"giveaway-prize-photo", id, data(base64), type} | {action:"giveaway-prize-photo", id, clear:true}
 //      {action:"giveaway-prize-change", prizeId? | bits?, title?, reason, announce?}  (tonight's open drawing, Dec 17 2026)

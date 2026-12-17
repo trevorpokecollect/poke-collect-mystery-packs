@@ -854,6 +854,7 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
 /* Prize glow breathes with an opacity pulse behind the card (compositor only). Animating the image's drop-shadow filter re-blurred it on every frame, which Safari did on the page's main thread (Dec 9 2026). */
 #cardbit-store .cbx-gw-float::before{content:"";position:absolute;inset:6% 16%;z-index:-1;border-radius:14px;background:radial-gradient(closest-side,#78f0f6b3,#45e3ec33 60%,transparent);opacity:.35;animation:cbx-gw-glow 3.2s ease-in-out infinite;pointer-events:none}
 #cardbit-store .cbx-gw-float img[data-kind="bits"]{max-width:46%;border-radius:0}
+#cardbit-store .cbx-gw-float img[data-item="slab"],#cardbit-store .cbx-gw-float img[data-item="sealed"]{border-radius:0}
 @keyframes cbx-gw-float{0%,100%{transform:translateY(3%) rotate(-1.4deg)}50%{transform:translateY(-4%) rotate(1.4deg)}}
 @keyframes cbx-gw-glow{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes cbx-gw-sky{0%,100%{opacity:.8}50%{opacity:1}}

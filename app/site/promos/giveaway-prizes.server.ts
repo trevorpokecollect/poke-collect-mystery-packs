@@ -13,6 +13,7 @@ import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { applyLedger } from "../core/ledger.server";
 import { addNotice } from "../engage/notices.server";
 import { cardImage } from "../core/card-image";
+import { boxPicture } from "../core/box-cutout.server";
 import { copyValues } from "../rewards/spin-pools.server";
 import { tierFor, tierRules } from "../store/tiers";
 import { activeRound, lockDesk } from "../../giveaway/entries.server";
@@ -24,7 +25,7 @@ type Db = PrismaClient | Tx;
 export const PRIZE_STATUS = "PRIZE";
 export const SITE_SHOP = "cardbit-site"; // SITE_GIVEAWAY_SHOP (kept local to avoid an import cycle with promos.server)
 /** Official Rules B: the most one Daily Giveaway prize may be worth (ARV), in Cardbits. */
-export const MAX_PRIZE_BITS = 25_000;
+export const MAX_PRIZE_BITS = 50_000; // Trevor, Dec 17 2026: 50,000 Cardbits ($500), was 25,000
 /** A daily winner can't win another Daily Giveaway for this many days (Poke-Collect's default). */
 export const WIN_COOLDOWN_DAYS = 30;
 /**
@@ -49,6 +50,24 @@ const subtitleOf = (c: Pick<SiteCopy, "setName" | "number" | "condition" | "kind
       ? [c.sealedType, c.setName].filter(Boolean).join(" · ")
       : [c.setName, c.number ? "#" + c.number : null, c.condition].filter(Boolean).join(" · ");
 
+/** card | slab | sealed (SiteCopy.kind); anything else reads as a card. */
+export type PrizeItem = "card" | "slab" | "sealed";
+const itemOf = (kind: string | null | undefined): PrizeItem => (kind === "slab" || kind === "sealed" ? kind : "card");
+// Slab render stills as WebP (same as the storefront's cardView).
+const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : null);
+/**
+ * The prize's picture, chosen the way the storefront shows the same item (Trevor, Dec 17 2026: slabs and sealed must
+ * show up correctly in the giveaway panel): a slab's rendered front still, else staff's own front photo of the slab or
+ * sealed item, else the catalog picture (booster boxes cut out of their white square).
+ */
+export const prizePicture = (c: Pick<SiteCopy, "kind" | "image" | "tcgplayerId" | "photos" | "renderFront" | "sealedType" | "name">) =>
+  webpStill(c.renderFront) ??
+  boxPicture((c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c), c.kind, c.sealedType, c.name);
+
+/** A staff-uploaded prize photo wins; else the item's current picture (a slab's render may finish after it was added). */
+const frozenPicture = (p: { image: string | null; photoV: number }, copy: Parameters<typeof prizePicture>[0] | null) =>
+  p.photoV > 0 && p.image?.startsWith("/media/giveaway/") ? p.image : copy ? prizePicture(copy) ?? p.image : p.image;
+
 export const photoUrl = (p: { id: string; photoV: number }) => `/media/giveaway/${p.id}/v${p.photoV}`;
 const fmtBits = (n: number) => n.toLocaleString("en-US") + " Cardbits";
 export const bitsTitle = (bits: number) => fmtBits(bits);
@@ -59,22 +78,37 @@ export const bitsTitle = (bits: number) => fmtBits(bits);
  * Hold listed copies as Daily Giveaway prizes. Each copy must be unowned and for sale or a draft (not in a pack, a
  * staged restock or a vault). Moves are guarded, so a copy someone just bought or a pack just took is refused.
  */
-/** Listed cards staff can turn into prizes (for sale or Draft, not in a pack, vault or staged restock), newest first. */
-export async function prizeCandidates(db: PrismaClient, input: { q?: unknown }) {
+/**
+ * Listed items staff can turn into prizes (for sale or Draft, not in a pack, vault or staged restock), newest first.
+ * Trevor, Dec 17 2026: search by a Cardbits range too, and include sealed product and slabs. `kind` = card | slab |
+ * sealed (else all); `minBits`/`maxBits` filter on the item's Cardbit value (an empty search with a range lists the
+ * newest items in that range).
+ */
+export async function prizeCandidates(db: PrismaClient, input: { q?: unknown; minBits?: unknown; maxBits?: unknown; kind?: unknown }) {
   const q = cleanText(input.q, 80);
   const words = (q ?? "").split(/\s+/).filter(Boolean).slice(0, 5);
+  const num = (v: unknown) => (v === "" || v == null ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : null);
+  let lo = num(input.minBits), hi = num(input.maxBits);
+  if (lo != null && hi != null && lo > hi) [lo, hi] = [hi, lo];
+  const kind = input.kind === "card" || input.kind === "slab" || input.kind === "sealed" ? input.kind : null;
+  const ranged = lo != null || hi != null;
   const copies = await db.siteCopy.findMany({
     where: {
       status: { in: ["FOR_SALE", "DRAFT"] }, ownerId: null, packId: null, restockId: null, demo: false,
-      AND: words.map((w) => ({ OR: [{ title: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { contains: w } }] })),
+      ...(kind ? { kind } : {}),
+      AND: words.map((w) => ({ OR: [{ title: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { contains: w } }, { sealedType: { contains: w, mode: "insensitive" as const } }, { grader: { contains: w, mode: "insensitive" as const } }] })),
     },
     orderBy: { createdAt: "desc" },
-    take: 40,
+    // A range is applied to the computed value, so read a wider window first.
+    take: ranged ? 2000 : 40,
   });
   const values = await copyValues(db, copies);
-  return copies.map((c, i) => ({
-    id: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: cardImage(c), status: c.status, slot: c.slot, valueBits: values[i],
-    eligible: values[i] != null && values[i]! > 0 && values[i]! <= MAX_PRIZE_BITS,
+  const rows = copies.map((c, i) => ({ c, v: values[i] })).filter(({ v }) => !ranged || (v != null && (lo == null || v >= lo) && (hi == null || v <= hi)));
+  if (ranged) rows.sort((a, b) => (b.v ?? 0) - (a.v ?? 0)); // a range lists the most valuable first
+  return rows.slice(0, 60).map(({ c, v }) => ({
+    id: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), status: c.status, slot: c.slot, valueBits: v,
+    item: itemOf(c.kind), grader: c.kind === "slab" ? c.grader : null, grade: c.kind === "slab" ? c.grade : null, sealedType: c.kind === "sealed" ? c.sealedType : null,
+    eligible: v != null && v > 0 && v <= MAX_PRIZE_BITS,
   }));
 }
 
@@ -104,7 +138,7 @@ export async function addPrizeCopies(db: PrismaClient, actor: string, input: { c
       if (!moved.count) throw new PrizeError(`${c.title} is no longer for sale (it may be in a pack, a vault or a staged restock).`);
       await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: PRIZE_STATUS, actor, reason: "daily giveaway prize" } });
       const p = await tx.siteGiveawayPrize.create({
-        data: { kind: "card", copyId: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: cardImage(c), theme, pinnedDay, position: position++, createdBy: actor },
+        data: { kind: "card", copyId: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), theme, pinnedDay, position: position++, createdBy: actor },
       });
       added.push(p.id);
     }
@@ -225,16 +259,16 @@ export async function changeOpenPrize(
       const p = await tx.siteGiveawayPrize.findUnique({ where: { id: swapTo } });
       if (!p || p.removedAt || p.usedDay) throw new PrizeError("That prize isn't in Up Next any more. Refresh and try again.");
       if (p.id === round.prizeId) throw new PrizeError("That's already tonight's prize.");
-      let value = p.bits ?? PRIZE, copyId: string | null = null;
+      let value = p.bits ?? PRIZE, copyId: string | null = null, image = p.image;
       if (p.kind === "card") {
         const copy = p.copyId ? await tx.siteCopy.findUnique({ where: { id: p.copyId } }) : null;
         if (!copy || copy.status !== PRIZE_STATUS || copy.ownerId) throw new PrizeError(`${p.title} isn't held as a prize any more (check Inventory).`);
         const v = (await copyValues(tx, [copy]))[0];
         if (v == null || v <= 0) throw new PrizeError(`${p.title} has no Cardbit price yet. Refresh Prices first.`);
         if (v > MAX_PRIZE_BITS) throw new PrizeError(`${p.title} is above the Official Rules prize maximum (${fmtBits(MAX_PRIZE_BITS)}).`);
-        value = v; copyId = copy.id;
+        value = v; copyId = copy.id; image = frozenPicture(p, copy);
       }
-      next = { prizeId: p.id, kind: p.kind === "card" ? "card" : "bits", title: newTitle ?? p.title, image: p.image, bits: value, copyId };
+      next = { prizeId: p.id, kind: p.kind === "card" ? "card" : "bits", title: newTitle ?? p.title, image, bits: value, copyId };
     } else {
       next = { prizeId: null, kind: "bits", title: newTitle ?? bitsTitle(swapBits!), image: null, bits: swapBits!, copyId: null };
     }
@@ -315,18 +349,18 @@ export async function assignRoundPrize(tx: Tx, day: string) {
   const ordered = [...open.filter((p) => p.pinnedDay === day), ...open.filter((p) => p.pinnedDay !== day)];
   for (const p of ordered) {
     let valueBits: number | null = p.bits ?? null;
-    let copyId: string | null = null;
+    let copyId: string | null = null, image = p.image;
     if (p.kind === "card") {
       const copy = p.copyId ? await tx.siteCopy.findUnique({ where: { id: p.copyId } }) : null;
       if (!copy || copy.status !== PRIZE_STATUS || copy.ownerId) continue; // removed by hand in Inventory: skip it
       valueBits = (await copyValues(tx, [copy]))[0];
       if (valueBits == null || valueBits <= 0 || valueBits > MAX_PRIZE_BITS) continue;
-      copyId = copy.id;
+      copyId = copy.id; image = frozenPicture(p, copy);
     }
     await tx.siteGiveawayPrize.update({ where: { id: p.id }, data: { usedDay: day } });
     return tx.cardbitGiveawayRound.update({
       where: { shop_day: { shop: SITE_SHOP, day } },
-      data: { prizeId: p.id, prizeKind: p.kind === "card" ? "card" : "bits", prizeTitle: p.title, prizeImage: p.image, prizeBits: valueBits ?? PRIZE, prizeCopyId: copyId },
+      data: { prizeId: p.id, prizeKind: p.kind === "card" ? "card" : "bits", prizeTitle: p.title, prizeImage: image, prizeBits: valueBits ?? PRIZE, prizeCopyId: copyId },
     });
   }
   return tx.cardbitGiveawayRound.update({
@@ -400,15 +434,19 @@ export async function awardRoundPrize(tx: Tx, day: string, winnerId: string | nu
 
 // ---------- Views ----------
 
-export type PublicPrize = { kind: "card" | "bits"; title: string; subtitle: string | null; image: string | null; bits: number | null };
+// item (Dec 17 2026): card | slab | sealed for a card prize, so the window frames a slab or a box correctly.
+export type PublicPrize = { kind: "card" | "bits"; item?: PrizeItem; title: string; subtitle: string | null; image: string | null; bits: number | null };
 
 /** What a drawing is for, for customers (no dollar value: the site shows values only in the Vault total). */
 export async function roundPrize(db: Db, day: string): Promise<PublicPrize> {
   const r = await db.cardbitGiveawayRound.findUnique({ where: { shop_day: { shop: SITE_SHOP, day } } });
   if (!r?.prizeKind) return { kind: "bits", title: bitsTitle(PRIZE), subtitle: null, image: null, bits: PRIZE };
-  const p = r.prizeId ? await db.siteGiveawayPrize.findUnique({ where: { id: r.prizeId }, select: { subtitle: true } }) : null;
+  const [p, copy] = await Promise.all([
+    r.prizeId ? db.siteGiveawayPrize.findUnique({ where: { id: r.prizeId }, select: { subtitle: true } }) : null,
+    r.prizeKind === "card" && r.prizeCopyId ? db.siteCopy.findUnique({ where: { id: r.prizeCopyId }, select: { kind: true } }) : null,
+  ]);
   return r.prizeKind === "card"
-    ? { kind: "card", title: r.prizeTitle ?? "Mystery Card", subtitle: p?.subtitle ?? null, image: r.prizeImage, bits: r.prizeBits ?? null } // bits = the card's Cardbit value frozen when the round opened (Trevor, Dec 8 2026: show it)
+    ? { kind: "card", item: itemOf(copy?.kind), title: r.prizeTitle ?? "Mystery Card", subtitle: p?.subtitle ?? null, image: r.prizeImage, bits: r.prizeBits ?? null } // bits = the card's Cardbit value frozen when the round opened (Trevor, Dec 8 2026: show it)
     : { kind: "bits", title: r.prizeTitle ?? bitsTitle(r.prizeBits ?? PRIZE), subtitle: null, image: null, bits: r.prizeBits ?? PRIZE };
 }
 
@@ -461,11 +499,12 @@ export async function prizeDesk(db: PrismaClient, now = new Date()) {
     db.cardbitGiveawayRound.findMany({ where: { shop: SITE_SHOP, day: { gte: dayOffset(day, -30) } }, orderBy: { day: "desc" } }),
   ]);
   const vals = await pinnedValues(db, open);
-  const copies = await db.siteCopy.findMany({ where: { id: { in: open.map((p) => p.copyId).filter((x): x is string => !!x) } }, select: { id: true, slot: true, pocket: true, status: true } });
+  const copies = await db.siteCopy.findMany({ where: { id: { in: open.map((p) => p.copyId).filter((x): x is string => !!x) } }, select: { id: true, slot: true, pocket: true, status: true, kind: true } });
   const where = new Map(copies.map((c) => [c.id, c]));
   const upNext = open.map((p, i) => ({
     id: p.id, kind: p.kind, title: p.title, subtitle: p.subtitle, image: p.image, theme: p.theme, pinnedDay: p.pinnedDay, position: p.position,
     valueBits: vals[i], hasPhoto: p.photoV > 0 && p.image?.startsWith("/media/giveaway/") === true, copyId: p.copyId,
+    item: p.kind === "card" ? itemOf(p.copyId ? where.get(p.copyId)?.kind : null) : null,
     slot: p.copyId ? where.get(p.copyId)?.slot ?? null : null, copyStatus: p.copyId ? where.get(p.copyId)?.status ?? null : null,
   }));
   // Expected calendar: the open drawing as frozen, then pinned prizes on their day and Up Next in order on the rest.
@@ -502,6 +541,7 @@ export async function prizeDesk(db: PrismaClient, now = new Date()) {
         title: openRound.prizeTitle ?? bitsTitle(openRound.prizeBits ?? PRIZE),
         subtitle: openPrizeRow?.subtitle ?? null,
         image: openRound.prizeImage,
+        item: openRound.prizeKind === "card" && openRound.prizeCopyId ? itemOf((await db.siteCopy.findUnique({ where: { id: openRound.prizeCopyId }, select: { kind: true } }))?.kind) : null,
         valueBits: openRound.prizeBits ?? PRIZE,
         hasPhoto: !!openPrizeRow && openPrizeRow.photoV > 0 && openPrizeRow.image?.startsWith("/media/giveaway/") === true,
         entries: (await db.cardbitGiveawayEvent.aggregate({ where: { shop: SITE_SHOP, day, voided: false }, _sum: { entries: true } }))._sum.entries ?? 0,
