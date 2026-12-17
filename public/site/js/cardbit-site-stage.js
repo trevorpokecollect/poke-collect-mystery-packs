@@ -307,8 +307,11 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
      snowfall, Latest Hit) kept drawing full speed during the scroll. While a phone is being scrolled (html.cb-scrolling,
      set by cardbit-site-calm.js), canvases draw at most ~15 times a second, all on the same frames, and go back to their
      normal pace ~200 ms after the finger stops. Mouse/trackpad computers are unchanged. */
+  const FULL_PACE = true;
   const scrolling = () => document.documentElement.classList.contains('cb-scrolling');
   function frameGate(now) {
+    // Trevor, Dec 16 2026 6:10 PM: "keep the banner at 60fps": no slow-down while scrolling and no 30 fps step on phones.
+    if (FULL_PACE) return true;
     if (scrolling()) {
       if (now === pace.shown) return true;
       if (now - pace.shown < 1000 / 30 - 5) return false; // 30 fps while scrolling (was 15; Trevor 6:06 PM wants motion to keep going)
