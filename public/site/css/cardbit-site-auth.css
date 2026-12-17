@@ -319,3 +319,24 @@ dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-t
 #cardbit-store .cbx-passcard b{font:800 16px/1.25 var(--cb-display,'Cardbit Outfit',sans-serif)}
 #cardbit-store .cbx-passcard-t{font-size:13px;line-height:1.4;color:#b9c7cb}
 #cardbit-store .cbx-passcard-cta{justify-self:start;margin-top:6px;font:800 13px/1 var(--cb-display,'Cardbit Outfit',sans-serif);color:var(--cb-accent,#00e6e1)}
+
+/* Compact Buy sheet on phones (Trevor, Dec 16 2026 6:52 PM CT: "condense the checkout window and ensure there's room for bonus
+   verbiage for promotions"). Promo/bonus boxes become slim one-line strips, the header and gaps tighten, so Apple Pay / Google
+   Pay / Pay With Card stay in the first screen even with two promos showing. */
+@media (max-width:640px){
+  #cardbit-store .cbx-sheet .cbs-top{min-height:32px;margin:0}
+  #cardbit-store .cbx-sheet .cbs-amount{font-size:40px;margin-top:2px}
+  #cardbit-store .cbx-sheet .cbs-sum{margin-top:2px;font-size:14px}
+  #cardbit-store .cbx-sheet .cbs-opens{min-height:0;margin-top:2px}
+  #cardbit-store .cbx-sheet .cbs-opens:empty{display:none}
+  #cardbit-store .cbx-sheet .cbs-tax{margin-top:2px}
+  #cardbit-store .cbx-sheet .cbx-firsttopup{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:6px;margin:6px 0 0;padding:5px 10px;border-radius:9px}
+  #cardbit-store .cbx-sheet .cbx-firsttopup .cbx-ft-head{display:inline;font-size:13.5px;line-height:1.25}
+  #cardbit-store .cbx-sheet .cbx-firsttopup .cbx-ft-sub{display:inline;margin:0;font-size:11.5px;line-height:1.25}
+  #cardbit-store .cbx-sheet .cbx-topupevent + .cbx-firsttopup{margin-top:5px}
+  #cardbit-store .cbx-sheet .cbs-promo{margin-top:8px}
+  #cardbit-store .cbx-sheet .cbs-promo-head{min-height:38px;padding:6px 12px;font-size:14px}
+  #cardbit-store .cbx-sheet .cbs-presets{margin-top:8px}
+  #cardbit-store .cbx-sheet .cbs-presets button{min-height:36px}
+  #cardbit-store .cbx-sheet .cbs-fine{margin-top:6px;font-size:11px;line-height:1.35}
+}
