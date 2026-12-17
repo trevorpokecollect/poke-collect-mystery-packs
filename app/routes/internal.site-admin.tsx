@@ -12,6 +12,7 @@
 // POST {op:"cancel-plan", customerId, reason, requestId}                     → stop Pack Pass renewal {processorCanceled, perksUntil}
 // POST {op:"events"}                                                         → recent and scheduled events (F11)
 // POST {op:"event-create", kind:"double_xp"|"double_sparks", multiplier?, title?, startsAt, endsAt} → event
+// POST {op:"slab-invasion-preview"}                                       → read-only: which slabs each Slab Invasion pack would take
 // POST {op:"event-end", id}                                                  → ends a live event / removes a scheduled one
 // POST {op:"pack-limited", packId, until|null, label?}                       → marks a pack Limited until a date (or clears it)
 // POST {op:"refund-payment", type:"TOPUP"|"PASS", id, cents?, reason, requestId} → Stripe refund {refundId, cents, status}; the webhook takes the Cardbits back
@@ -38,6 +39,7 @@
 // POST {op:"spotlight"} / {op:"spotlight-end"}                               → Spotlight Mythic event state / end it now (card out, held cards back)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
+import { previewSlabInvasion } from "../site/engage/slab-invasion.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import {
   AdminError, addOrderNote, adjustBalance, cancelPlan, closeAccount, customerStaffActions, eraseCustomer, exportCustomer, orderDetail, reopenAccount, reversePack, reverseSingle,
@@ -98,6 +100,8 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await createEvent(db, actor, b));
       case "event-end":
         return ok(await endEvent(db, b.id));
+      case "slab-invasion-preview": // read-only dry run of the Slab Invasion fill (Dec 17 2026)
+        return ok(await previewSlabInvasion(db));
       case "pack-limited":
         return ok(await setPackLimited(db, b));
       case "staff-actions":

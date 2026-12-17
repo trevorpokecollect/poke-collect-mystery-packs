@@ -36,7 +36,7 @@ async function waitingSlabs(db: PrismaClient) {
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }
 
-async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[]) {
+async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: string[]) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
@@ -66,6 +66,7 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
     take.push(x.c.id);
     left.splice(left.indexOf(x), 1);
   }
+  if (dry) { dry.push(...take); return take.length; }
   if (!take.length) return 0;
   const st = await stageRestock(db, ACTOR, packId, take, "add");
   if (!st.staged) return 0;
@@ -136,6 +137,33 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     console.log(`[slab-invasion] ${added} slabs in (${state.added} total)`);
   }
   return { live: true, added, waiting: left.length };
+}
+
+/** Read-only dry run of the first fill (Trevor, Dec 17 2026: "How can we test how the slabs will look in the pools for
+ * tonight?"): which slabs each pack of the next (or live) Slab Invasion would take, with the same rules as fillPack.
+ * Counts the Slab Pack's pooled slabs as free (the start sends them to Drafts first). Writes nothing. */
+export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
+  const ev = await db.siteEvent.findFirst({ where: { kind: "slab_invasion", endsAt: { gt: now } }, orderBy: { startsAt: "asc" } });
+  if (!ev) return { event: null, packs: [] };
+  const packIds = (ev.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const waiting = await waitingSlabs(db);
+  const fromSlabPack = await db.siteCopy.findMany({ where: { kind: "slab", status: "POOLED", packId: "slab", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } } });
+  const spVals = await retailOf(db, fromSlabPack);
+  const left = [...waiting, ...fromSlabPack.map((c, i) => ({ c, v: spVals[i] ?? 0 })).filter((x) => x.v > 0)].sort((a, b) => b.v - a.v);
+  const all = new Map(left.map((x) => [x.c.id, x]));
+  const total = left.length;
+  const packs = await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true, priceBits: true } });
+  const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
+  const out = [];
+  for (const p of order) {
+    const ids: string[] = [];
+    if (left.length) await fillPack(db, p.id, left, ids);
+    out.push({
+      packId: p.id, name: p.title, priceBits: p.priceBits,
+      slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
+    });
+  }
+  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, available: total, unplaced: left.length, packs: out };
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
