@@ -46,8 +46,29 @@ export type HistoryRow = {
 
 type Group = {
   pk: string; cond: string; title: string; language: string; image: string | null;
-  f: string | null; t: string; actor: string; reason: string; first: Date; n: number;
+  f: string | null; t: string; actor: string; reason: string; first: Date; n: number; newerA: number; newerH: number;
 };
+
+/**
+ * Activity filter (Trevor, Dec 17 2026: "The adjustment history needs a filter for Listed and other statuses"). Same
+ * order of checks as describeEvent, so a row's filter always matches its Activity name.
+ */
+export const ACTIVITY_TYPES = ["listed", "removed", "opened", "soldback", "shop", "shipping", "prizes", "returns", "pool", "other"] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+const ACTIVITY_SQL = Prisma.sql`CASE
+  WHEN reason LIKE 'intake %' THEN 'listed'
+  WHEN t = 'REMOVED' THEN 'removed'
+  WHEN reason LIKE 'pack opening %' THEN 'opened'
+  WHEN reason ~ '^buyback [0-9]+ Cardbits' THEN 'soldback'
+  WHEN reason LIKE 'bought for%' THEN 'shop'
+  WHEN reason ~ '^(pack|single) [^ ]+ reversed' THEN 'returns'
+  WHEN reason IN ('daily giveaway prize', 'removed from daily giveaway prizes') OR reason LIKE 'daily giveaway %'
+    OR reason LIKE 'daily spin%' OR reason LIKE 'spark shop%' OR reason LIKE 'advent calendar%' THEN 'prizes'
+  WHEN reason LIKE 'Account deleted%' THEN 'returns'
+  WHEN reason ~ '^restock v[0-9]+: ' OR reason LIKE 'listed: sold back%' THEN 'pool'
+  WHEN t IN ('SHIPPED', 'SHIP_LOCKED') OR (f = 'SHIP_LOCKED' AND t = 'VAULTED') THEN 'shipping'
+  WHEN f = 'VAULTED' AND t = 'DRAFT' THEN 'returns'
+  ELSE 'other' END`;
 
 const STATUS_NAME: Record<string, string> = {
   DRAFT: "Drafts", FOR_SALE: "Card Shop", POOLED: "Box Pool", VAULTED: "Customer Vault", SHIP_LOCKED: "Packing To Ship",
@@ -105,11 +126,12 @@ function who(actor: string, names: Map<string, string>): HistoryWho {
 /**
  * Adjustment history for one sealed product (key = "printingKey|condition" from Sealed Inventory) or every sealed product
  * (no key), newest first. `changes` (default true) keeps only rows that change Available or On Hand; false also shows box
- * pool moves and other status moves. `offset`/`limit` page through at most MAX_HISTORY_ROWS rows.
+ * pool moves and other status moves. `activity` (one of ACTIVITY_TYPES) keeps only that kind of row. `offset`/`limit`
+ * page through at most MAX_HISTORY_ROWS rows.
  */
 export async function sealedHistory(
   db: PrismaClient,
-  query: { key?: unknown; changes?: unknown; offset?: unknown; limit?: unknown; q?: unknown } = {},
+  query: { key?: unknown; changes?: unknown; offset?: unknown; limit?: unknown; q?: unknown; activity?: unknown } = {},
 ) {
   const limit = Math.min(200, Math.max(1, Math.floor(Number(query.limit) || 50)));
   const offset = Math.min(MAX_HISTORY_ROWS - limit, Math.max(0, Math.floor(Number(query.offset) || 0)));
@@ -128,22 +150,40 @@ export async function sealedHistory(
       : Prisma.empty;
   const avail = (col: Prisma.Sql) => Prisma.sql`COALESCE(${col} IN ('DRAFT','FOR_SALE','POOLED'), false)`;
   const hand = (col: Prisma.Sql) => Prisma.sql`COALESCE(${col} NOT IN ('SHIPPED','REMOVED'), false)`;
-  const from = Prisma.sql`e."fromStatus"`, to = Prisma.sql`e."toStatus"`;
-  const onlyChanges = changes
-    ? Prisma.sql`AND (${avail(from)} <> ${avail(to)} OR ${hand(from)} <> ${hand(to)})`
-    : Prisma.empty;
+  const f = Prisma.sql`f`, t = Prisma.sql`t`;
+  const activity = typeof query.activity === "string" && (ACTIVITY_TYPES as readonly string[]).includes(query.activity) ? (query.activity as ActivityType) : null;
+  // An activity filter shows every row of that type (Box Pool moves change no counts, so Stock Changes would hide them all).
+  const onlyChanges = changes && !activity ? Prisma.sql`AND (da <> 0 OR dh <> 0)` : Prisma.empty;
+  const onlyActivity = activity ? Prisma.sql`AND cat = ${activity}` : Prisma.empty;
   const take = offset + limit + 1;
+  // Running counts come from a window over EVERY row of the product (newer_a / newer_h = change made by all newer rows),
+  // so a filtered list still shows the true Available / On Hand right after each change.
   const groups = await db.$queryRaw<Group[]>`
-    SELECT c."printingKey" pk, lower(c.condition) cond, max(c.title) title, max(c.language) language, max(c.image) image,
-           e."fromStatus" f, e."toStatus" t, e.actor, e.reason, min(e."createdAt") first, count(*)::int n
-    FROM "SiteCopyEvent" e JOIN "SiteCopy" c ON c.id = e."copyId"
-    WHERE c.kind = 'sealed' AND c.demo = false AND e."fromStatus" IS DISTINCT FROM e."toStatus" ${product} ${onlyChanges}
-    GROUP BY c."printingKey", lower(c.condition), e."fromStatus", e."toStatus", e.actor, e.reason, date_trunc('minute', e."createdAt")
-    ORDER BY date_trunc('minute', e."createdAt") DESC, min(e."createdAt") DESC, e.reason, e."toStatus"
+    WITH ev AS (
+      SELECT c."printingKey" pk, lower(c.condition) cond, max(c.title) title, max(c.language) language, max(c.image) image,
+             e."fromStatus" f, e."toStatus" t, e.actor, e.reason, date_trunc('minute', e."createdAt") mn, min(e."createdAt") fst, count(*)::int n
+      FROM "SiteCopyEvent" e JOIN "SiteCopy" c ON c.id = e."copyId"
+      WHERE c.kind = 'sealed' AND c.demo = false AND e."fromStatus" IS DISTINCT FROM e."toStatus" ${product}
+      GROUP BY c."printingKey", lower(c.condition), e."fromStatus", e."toStatus", e.actor, e.reason, date_trunc('minute', e."createdAt")
+    ), w AS (
+      SELECT ev.*,
+             n * (${avail(t)}::int - ${avail(f)}::int) da,
+             n * (${hand(t)}::int - ${hand(f)}::int) dh,
+             ${ACTIVITY_SQL} cat
+      FROM ev
+    ), r AS (
+      SELECT w.*,
+             COALESCE(SUM(da) OVER (PARTITION BY pk, cond ORDER BY mn DESC, fst DESC, reason, t, f, actor ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::int newer_a,
+             COALESCE(SUM(dh) OVER (PARTITION BY pk, cond ORDER BY mn DESC, fst DESC, reason, t, f, actor ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::int newer_h
+      FROM w
+    )
+    SELECT pk, cond, title, language, image, f, t, actor, reason, fst AS "first", n, newer_a "newerA", newer_h "newerH"
+    FROM r WHERE true ${onlyChanges} ${onlyActivity}
+    ORDER BY mn DESC, fst DESC, reason, t, f, actor
     LIMIT ${take}`;
   const more = groups.length > offset + limit;
 
-  // Live counts per product now, then walk back through the newer rows.
+  // Live counts per product now; each row's count = now minus what every newer row changed.
   const keys = [...new Set(groups.map((g) => priceKey(g.pk, g.cond)))];
   const now = new Map<string, { available: number; onHand: number }>();
   if (keys.length) {
@@ -180,11 +220,11 @@ export async function sealedHistory(
     return p ? pack(p) : null;
   };
 
-  const running = new Map(now);
   const rows: HistoryRow[] = [];
   for (const g of groups.slice(0, offset + limit)) {
     const k = priceKey(g.pk, g.cond);
-    const cur = running.get(k) ?? { available: 0, onHand: 0 };
+    const live = now.get(k) ?? { available: 0, onHand: 0 };
+    const cur = { available: live.available - g.newerA, onHand: live.onHand - g.newerH };
     const dA = g.n * ((isAvailable(g.t) ? 1 : 0) - (isAvailable(g.f) ? 1 : 0));
     const dH = g.n * ((isOnHand(g.t) ? 1 : 0) - (isOnHand(g.f) ? 1 : 0));
     const d = describeEvent(g, pack, opening);
@@ -208,7 +248,6 @@ export async function sealedHistory(
       intake: g.reason.match(/^intake site:(\S+)/)?.[1] ?? null,
       note: g.reason,
     });
-    running.set(k, { available: cur.available - dA, onHand: cur.onHand - dH });
   }
-  return { rows: rows.slice(offset), offset, limit, more: more && offset + limit < MAX_HISTORY_ROWS, changes };
+  return { rows: rows.slice(offset), offset, limit, more: more && offset + limit < MAX_HISTORY_ROWS, changes, activity };
 }
