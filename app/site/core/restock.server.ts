@@ -2100,7 +2100,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   if (mythicRoomed.length) console.info(`[auto-restock] Mythic refill with room: ${JSON.stringify(mythicRoomed)}`);
   // Pools borrow from pools to fill tier gaps and language caps (Trevor, Dec 17 2026).
-  const poolBorrow = await borrowAcrossPools(db);
+  const poolBorrow = await borrowAcrossPools(db, now, opts.force);
   const prioritySwapped = ruleOn(rule) ? await runPrioritySwaps(db, rule, now) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
   return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, poolBorrow, prioritySwapped, rebalanced };
@@ -2385,6 +2385,12 @@ function lenderCanSpare(L: PoolState, x: BorrowCard, dups: Map<string, number>) 
     const t = floorTier(x.v, floors);
     if ((L.tiers[t] ?? 0) <= tierTarget(L, t) + TIER_SLACK) return false;
   }
+  // Never leaves the lender itself short in that tier (Dec 17 2026: spare copies from a tier at its share made the lender
+  // borrow the same kind of card back the next run, Gold <-> Grail every 10 minutes).
+  if (floors && L.tiers) {
+    const t = floorTier(x.v, floors);
+    if (tierMix(p.tierMix)[t]?.name !== MYTHIC && (L.tiers[t] ?? 0) - 1 < Math.round(((tierMix(p.tierMix)[t]?.pct ?? 0) / 100) * (L.cards - 1))) return false;
+  }
   // Its own language caps: giving away one language raises the other's share.
   const lang = langOf(x.c);
   for (const [l, max] of Object.entries(langCaps(p)) as ["English" | "Japanese", number][]) {
@@ -2400,18 +2406,28 @@ function lenderCanSpare(L: PoolState, x: BorrowCard, dups: Map<string, number>) 
   return true;
 }
 /** Plans the borrow moves (pure, mutates the states' tallies). Returns lender -> borrower -> cards. */
-export function planPoolBorrow(states: PoolState[], cands: BorrowCard[], borrowerCopies: Map<string, Map<string, number>>, maxMoves = POOL_BORROW_MAX_PER_RUN) {
+export function planPoolBorrow(
+  states: PoolState[],
+  cands: BorrowCard[],
+  borrowerCopies: Map<string, Map<string, number>>,
+  maxMoves = POOL_BORROW_MAX_PER_RUN,
+  // Packs that lent / borrowed lately (POOL_BORROW_ROLE_HOURS): a recent lender doesn't borrow and a recent borrower doesn't lend.
+  recent: { lent: Set<string>; borrowed: Set<string> } = { lent: new Set(), borrowed: new Set() },
+) {
   const byId = new Map(states.map((st) => [st.pack.id, st]));
+  const lenders = new Set(recent.lent);
+  const borrowers = new Set(recent.borrowed);
   const dups = new Map<string, number>();
   for (const x of cands) dups.set(`${x.from}|${x.c.printingKey}|${x.c.condition}`, (dups.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) + 1);
   const used = new Set<string>();
   const moves: { from: string; to: string; c: SiteCopy; v: number; why: string }[] = [];
   for (const B of states) {
+    if (lenders.has(B.pack.id)) continue;
     for (const need of borrowNeeds(B)) {
       for (let k = 0; k < need.count && moves.length < maxMoves; k++) {
         let best: { x: BorrowCard; score: number } | null = null;
         for (const x of cands) {
-          if (used.has(x.c.id) || x.from === B.pack.id || x.v < need.lo || x.v > need.hi) continue;
+          if (used.has(x.c.id) || x.from === B.pack.id || borrowers.has(x.from) || x.v < need.lo || x.v > need.hi) continue;
           if (need.lang && langOf(x.c) !== need.lang) continue;
           const L = byId.get(x.from);
           if (!L || ruleBreak(B.pack, x.c, x.v)) continue;
@@ -2447,6 +2463,8 @@ export function planPoolBorrow(states: PoolState[], cands: BorrowCard[], borrowe
         const bc = borrowerCopies.get(B.pack.id) ?? new Map<string, number>();
         bc.set(x.c.printingKey, (bc.get(x.c.printingKey) ?? 0) + 1);
         borrowerCopies.set(B.pack.id, bc);
+        lenders.add(x.from);
+        borrowers.add(B.pack.id);
         moves.push({ from: x.from, to: B.pack.id, c: x.c, v: x.v, why: need.why });
       }
     }
@@ -2462,21 +2480,53 @@ async function borrowPools(db: PrismaClient, states: Map<string, PoolState>) {
     (st) => !isPrizePool(st.pack) && st.pack.autoDrafts && st.pack.targetEvPct != null && !restockEnded(st.pack) && !isBlend(st.pack.id) && !busy.has(st.pack.id) && st.pack.id !== "booster-box" && st.cards > 0,
   );
 }
-async function borrowAcrossPools(db: PrismaClient) {
+/** Borrowing runs at most once per this many minutes (the restock clock runs every 10). */
+export const POOL_BORROW_EVERY_MIN = 60;
+/** A pack that lent in the last N hours doesn't borrow, and one that borrowed doesn't lend. */
+export const POOL_BORROW_ROLE_HOURS = 6;
+/** A borrowed card stays put this long before any pool may borrow it again. */
+export const POOL_BORROW_CARD_LOCK_HOURS = 24;
+const BORROW_KEY = "cardbit-site:pool-borrow-at";
+async function borrowAcrossPools(db: PrismaClient, now = new Date(), force = false) {
   if ((process.env.SITE_POOL_BORROW ?? "on") === "off") return [];
+  const since = new Date(now.getTime() - (POOL_BORROW_EVERY_MIN * 60_000 - 30_000));
+  const claimed = await db.$queryRaw<{ key: string }[]>`
+    INSERT INTO "AppValue" ("key", "value", "updatedAt") VALUES (${BORROW_KEY}, ${now.toISOString()}, ${now})
+    ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"
+    WHERE "AppValue"."updatedAt" <= ${since} OR ${force}
+    RETURNING "key"`;
+  if (!claimed.length) return [];
   const states = await poolStates(db);
   const pools = await borrowPools(db, states);
   if (pools.length < 2) return [];
+  const recentRows = await db.siteRestock.findMany({
+    where: { createdAt: { gte: new Date(now.getTime() - POOL_BORROW_CARD_LOCK_HOURS * 3_600_000) }, OR: [{ note: { startsWith: "Lent To" } }, { note: { startsWith: "Borrowed From" } }] },
+    select: { packId: true, note: true, addIds: true, createdAt: true },
+  });
+  const roleSince = now.getTime() - POOL_BORROW_ROLE_HOURS * 3_600_000;
+  const recent = { lent: new Set<string>(), borrowed: new Set<string>() };
+  const locked = new Set<string>();
+  for (const r of recentRows) {
+    const borrowedRow = r.note?.startsWith("Borrowed From");
+    if (borrowedRow) for (const id of (r.addIds as string[] | null) ?? []) locked.add(id);
+    if (r.createdAt.getTime() >= roleSince) (borrowedRow ? recent.borrowed : recent.lent).add(r.packId);
+  }
   const copies = await db.siteCopy.findMany({ where: { packId: { in: pools.map((st) => st.pack.id) }, status: "POOLED", restockId: null, ownerId: null, demo: false, kind: "card" } });
   const vals = await retailOf(db, copies);
-  const cands = copies.map((c, i) => ({ c, v: vals[i] ?? 0, from: c.packId! })).filter((x) => x.v > 0);
+  const cands = copies.map((c, i) => ({ c, v: vals[i] ?? 0, from: c.packId! })).filter((x) => x.v > 0 && !locked.has(x.c.id));
   const have = new Map<string, Map<string, number>>();
   for (const x of cands) {
     const m = have.get(x.from) ?? new Map<string, number>();
     m.set(x.c.printingKey, (m.get(x.c.printingKey) ?? 0) + 1);
     have.set(x.from, m);
   }
-  const moves = planPoolBorrow(pools, cands, have);
+  // Copy counts include locked (recently borrowed) cards, so the 5-copy cap still sees them.
+  for (const c of copies.filter((x) => locked.has(x.id))) {
+    const m = have.get(c.packId!) ?? new Map<string, number>();
+    m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
+    have.set(c.packId!, m);
+  }
+  const moves = planPoolBorrow(pools, cands, have, POOL_BORROW_MAX_PER_RUN, recent);
   const groups = new Map<string, typeof moves>();
   for (const m of moves) groups.set(`${m.from}>${m.to}`, [...(groups.get(`${m.from}>${m.to}`) ?? []), m]);
   const out: { from: string; to: string; cards: number; why: string[]; versions?: [number, number]; error?: string }[] = [];
