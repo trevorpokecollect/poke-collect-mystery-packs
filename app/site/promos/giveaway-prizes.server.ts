@@ -505,6 +505,7 @@ export async function prizeDesk(db: PrismaClient, now = new Date()) {
         valueBits: openRound.prizeBits ?? PRIZE,
         hasPhoto: !!openPrizeRow && openPrizeRow.photoV > 0 && openPrizeRow.image?.startsWith("/media/giveaway/") === true,
         entries: (await db.cardbitGiveawayEvent.aggregate({ where: { shop: SITE_SHOP, day, voided: false }, _sum: { entries: true } }))._sum.entries ?? 0,
+        people: (await db.cardbitGiveawayEvent.groupBy({ by: ["customerId"], where: { shop: SITE_SHOP, day, voided: false, entries: { gt: 0 } } })).length,
         closesAt: openRound.closesAt.toISOString(),
       }
     : null;

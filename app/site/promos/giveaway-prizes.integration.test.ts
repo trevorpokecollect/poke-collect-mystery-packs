@@ -94,6 +94,7 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     expect((await roundPrize(db, day!)).kind).toBe("card");
 
     await logMailIn(db, "staff", postcard("a" + EMAIL), new Date());
+    expect((await prizeDesk(db)).open).toMatchObject({ people: 1 });
     await closeToday();
     const [x, y] = await Promise.all([settleDueSiteRounds(db), settleDueSiteRounds(db)]); // concurrent settles
     expect(x + y).toBe(1);
@@ -200,7 +201,7 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     await addPrizeCopies(db, "staff", { copyIds: [cheaper.id, better.id] });
     const up = (await prizeDesk(db)).upNext;
     const idOf = (cid: string) => up.find((p) => p.copyId === cid)!.id;
-    expect((await prizeDesk(db)).open).toMatchObject({ title: first.title, entries: 0 });
+    expect((await prizeDesk(db)).open).toMatchObject({ title: first.title, entries: 0, people: 0 });
 
     // A reason is required for a swap.
     await expect(changeOpenPrize(db, "staff", { prizeId: idOf(cheaper.id) })).rejects.toBeInstanceOf(PrizeError);
