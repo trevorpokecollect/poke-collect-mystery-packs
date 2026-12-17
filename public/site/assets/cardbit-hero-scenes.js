@@ -1106,7 +1106,7 @@
     }
     new ResizeObserver(es => size(es[es.length - 1])).observe(host);
     opts.signal?.addEventListener('abort', stop);
-    return { start, stop, restart, seek: (t, adv) => { stop(); scene.reset(adv); T = 0; first = true; const step = 1 / 30; while (T < t) { T += step; draw(step); } }, duration: scene.duration, load, get ready() { return ready; }, get running() { return running; } };
+    return { start, stop, restart, seek: (t, adv) => { stop(); scene.reset(adv); T = 0; first = true; const step = 1 / 30; while (T < t) { T += step; draw(step); } }, duration: scene.duration, holdAt: hold, load, get ready() { return ready; }, get running() { return running; } };
   }
   function drawClock(el) {
     const ms = Math.max(0, nextDraw() - Date.now());

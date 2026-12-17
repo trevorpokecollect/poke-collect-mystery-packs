@@ -1134,6 +1134,8 @@
     return () => phone && !full;
   })();
   const HERO_LITE_SLIDE = 7, HERO_LITE_HOLD = 6.5;
+  // Phones: a slide moves on 0.3 s after its scene holds, so no frozen second or two at the end (Trevor, Dec 16 2026 6:21 PM).
+  const heroSlideSecs = sc => heroLitePhone() ? Math.min(sc?.duration || 8, sc?.holdAt ? sc.holdAt + .3 : HERO_LITE_SLIDE) : (sc?.duration || 8);
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1251,7 +1253,7 @@
     let barAnim = null, barDot = null;
     function bar(k, go) {
       const dot = dots[index], el = dot && dot.querySelector('i'); if (!el) return;
-      const sc = scenes[index], ms = (heroLitePhone() ? Math.min(sc?.duration || 8, HERO_LITE_SLIDE) : (sc?.duration || 8)) * 1000;
+      const sc = scenes[index], ms = heroSlideSecs(sc) * 1000;
       if (barDot !== el || !barAnim || barAnim.effect?.getTiming?.().duration !== ms) {
         try { barAnim?.cancel(); } catch {}
         barDot = el; barAnim = null;
@@ -1268,7 +1270,7 @@
     function tick(now) {
       raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
-      const sc = scenes[index], dur = heroLitePhone() ? Math.min(sc?.duration || 8, HERO_LITE_SLIDE) : (sc?.duration || 8);
+      const sc = scenes[index], dur = heroSlideSecs(sc);
       const go = running() && (!sc || sc.ready);
       if (go) elapsed += dt;
       bar(elapsed / dur, go);
