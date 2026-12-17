@@ -87,6 +87,8 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
    so the pool's EV stays at or under the cap. Same price-fit rules as fillPack. At most SWAP_MAX slabs per pack, the
    cheapest packs first so each takes the biggest slab that fits it. */
 export const SWAP_MAX = 8;
+/** Only packs at or under this price swap (the premium packs have room for slabs on top). */
+export const SWAP_PRICE_MAX = 1200;
 async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits) return 0;
@@ -194,14 +196,15 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   const prices = new Map((await db.sitePack.findMany({ where: { id: { in: ev.packIds } }, select: { id: true, priceBits: true } })).map((p) => [p.id, p.priceBits ?? 0]));
   const order = [...ev.packIds].sort((a, b) => (prices.get(b) ?? 0) - (prices.get(a) ?? 0));
   let added = 0;
+  // Swaps first, for the cheaper packs only (cheapest first), so the slabs that fit them aren't all taken by the
+  // premium packs' plain fill; then the plain fill for every pack, biggest pack first.
+  for (const packId of [...order].reverse().filter((id) => (prices.get(id) ?? 0) <= SWAP_PRICE_MAX)) {
+    if (!left.length) break;
+    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+  }
   for (const packId of order) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
-  }
-  // Swap pass: packs that can't take slabs on top get them by swap, cheapest pack first.
-  for (const packId of [...order].reverse()) {
-    if (!left.length) break;
-    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
   }
   if (added) {
     state.added = (state.added ?? 0) + added;
@@ -228,15 +231,15 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
   const added = new Map<string, string[]>();
   const swapped = new Map<string, { add: string[]; remove: string[] }>();
+  for (const p of [...order].reverse().filter((x) => (x.priceBits ?? 0) <= SWAP_PRICE_MAX)) {
+    const sw = { add: [] as string[], remove: [] as string[] };
+    if (left.length) await swapPack(db, p.id, left, sw);
+    swapped.set(p.id, sw);
+  }
   for (const p of order) {
     const ids: string[] = [];
     if (left.length) await fillPack(db, p.id, left, ids);
     added.set(p.id, ids);
-  }
-  for (const p of [...order].reverse()) {
-    const sw = { add: [] as string[], remove: [] as string[] };
-    if (left.length) await swapPack(db, p.id, left, sw);
-    swapped.set(p.id, sw);
   }
   const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
   const removedById = new Map(removedRows.map((r) => [r.id, r]));
@@ -249,7 +252,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
       slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
     });
   }
-  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, available: total, unplaced: left.length, packs: out };
+  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, available: total, unplaced: left.length, unplacedValues: left.map((x) => x.v), packs: out };
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
