@@ -36,7 +36,7 @@ async function waitingSlabs(db: PrismaClient) {
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }
 
-async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string }; v: number }[]) {
+async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[]) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
@@ -49,8 +49,15 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
   const cur = [...pool];
   const curVals = [...vals];
   const take: string[] = [];
+  // Price-appropriate slabs (Trevor, Dec 17 2026: "slabs in every pack ... using price appropriate slabs"): a slab is
+  // never worth more than the pack's current biggest card, and an all-Japanese pack (Japanese Pack) takes only
+  // Japanese slabs.
+  const top = curVals.length ? Math.max(...curVals) : 0;
+  const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
   for (const x of [...left]) {
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
+    if (top && x.v > top) continue;
+    if (allJp && x.c.language !== "Japanese") continue;
     const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "" };
     const ev = exactEvPct(pack, [...cur, slab], [...curVals, x.v]);
     if (ev == null || ev > cap) continue;
@@ -114,10 +121,12 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     state.slabPackCleared = true;
     await writeState(db, state);
   }
-  // Fill: biggest slabs first, each pack in the event's order (Grail first takes the biggest ones).
+  // Fill: biggest slabs first, most expensive pack first (Grail takes the biggest ones, cheaper packs the smaller ones).
   const left = await waitingSlabs(db);
+  const prices = new Map((await db.sitePack.findMany({ where: { id: { in: ev.packIds } }, select: { id: true, priceBits: true } })).map((p) => [p.id, p.priceBits ?? 0]));
+  const order = [...ev.packIds].sort((a, b) => (prices.get(b) ?? 0) - (prices.get(a) ?? 0));
   let added = 0;
-  for (const packId of ev.packIds) {
+  for (const packId of order) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
   }
