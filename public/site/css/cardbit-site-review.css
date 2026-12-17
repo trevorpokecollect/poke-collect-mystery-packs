@@ -21,3 +21,39 @@
 html.cb-app-immersive .cbrv-card { display:none; }
 @media (prefers-reduced-motion: no-preference) { .cbrv-card { animation:cbrv-in .22s ease-out; } @keyframes cbrv-in { from { opacity:0; transform:translateY(8px); } } }
 .cbrv-widget { width:100%; max-width:260px; margin:0 0 8px; }
+/* Strip above the footer: Mail Day photos + Trustpilot TrustBox (Dec 17 2026). Phone first. */
+.cbrv-strip { --cy:#00e6e1; padding:28px 0 22px; border-top:1px solid rgba(255,255,255,.06); color:#f6faf9; font:14px/1.45 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
+.cbrv-strip-in { max-width:1180px; margin:0 auto; padding:0 16px; display:flex; flex-direction:column; gap:18px; }
+.cbrv-strip-photos[hidden] { display:none; }
+.cbrv-strip-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+.cbrv-strip-kick { display:inline-block; margin-bottom:6px; padding:4px 10px; border-radius:999px; font:800 11px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#9ff6f3; background:rgba(0,230,225,.08); border:1px solid rgba(0,230,225,.3); }
+.cbrv-strip h2 { margin:0 0 4px; font:800 22px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; letter-spacing:-.01em; }
+.cbrv-strip-top p { margin:0; color:#b9c7c9; font-size:13.5px; }
+.cbrv-strip-top p a { color:var(--cy); }
+.cbrv-strip-all { flex:none; display:inline-flex; align-items:center; min-height:40px; padding:8px 16px; border-radius:999px; border:1px solid rgba(0,230,225,.45); color:var(--cy) !important; font:800 14px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; text-decoration:none !important; white-space:nowrap; }
+.cbrv-strip-all:hover { background:rgba(0,230,225,.1); }
+.cbrv-strip-wrap { position:relative; margin-top:14px; }
+.cbrv-strip-row { list-style:none; margin:0 -16px; padding:2px 16px 6px; display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding:0 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.cbrv-strip-row::-webkit-scrollbar { display:none; }
+.cbrv-hit { flex:none; width:136px; scroll-snap-align:start; display:flex; flex-direction:column; gap:3px; min-width:0; }
+.cbrv-hit a { display:block; border-radius:14px; overflow:hidden; background:#101619; aspect-ratio:1/1; box-shadow:0 8px 20px rgba(0,0,0,.35); }
+.cbrv-hit img { display:block; width:100%; height:100%; object-fit:cover; }
+.cbrv-hit b { margin-top:5px; font:800 13.5px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cbrv-hit small { font-size:12px; line-height:1.3; color:#93a4a6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cbrv-strip-nav { display:none; }
+.cbrv-strip-tp { display:flex; justify-content:center; min-height:52px; }
+.cbrv-strip-widget { width:100%; max-width:320px; }
+.cbrv-strip :is(a,button):focus-visible { outline:2px solid #4dfdff; outline-offset:3px; }
+@media (min-width:720px) {
+  .cbrv-strip { padding:36px 0 26px; }
+  .cbrv-strip-in { padding:0 24px; }
+  .cbrv-strip h2 { font-size:26px; }
+  .cbrv-strip-row { margin:0; padding:2px 0 6px; gap:16px; scroll-padding:0; }
+  .cbrv-hit { width:176px; }
+  .cbrv-strip-nav { display:grid; place-items:center; position:absolute; top:70px; z-index:2; width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.2); background:rgba(16,22,25,.9); color:#fff; font:700 26px/1 system-ui,sans-serif; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.45); }
+  .cbrv-strip-nav:hover { border-color:var(--cy); color:var(--cy); }
+  .cbrv-strip-nav[data-dir="-1"] { left:-14px; }
+  .cbrv-strip-nav[data-dir="1"] { right:-14px; }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) { .cbrv-hit a { transition:transform .18s ease; } .cbrv-hit a:hover { transform:translateY(-2px); } }
+html.cb-app-immersive .cbrv-strip { display:none; }

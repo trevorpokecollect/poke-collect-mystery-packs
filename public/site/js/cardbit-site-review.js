@@ -56,6 +56,86 @@
     }
   }
 
+  // ---- strip above the footer: Mail Day photos + Trustpilot (Dec 17 2026) ---------------------------
+  // Server decides who sees it (data.strip; staff preview first). Nothing loads until the footer is near the screen.
+  let stripEl = null, stripWatch = null;
+  function stripTp(box) {
+    const wd = data.strip && data.strip.widget;
+    if (!wd || box.querySelector('.trustpilot-widget')) return;
+    const w = document.createElement('div');
+    w.className = 'trustpilot-widget cbrv-strip-widget';
+    w.dataset.locale = 'en-US';
+    w.dataset.templateId = wd.templateId;
+    w.dataset.businessunitId = wd.businessUnitId;
+    w.dataset.styleHeight = wd.height;
+    w.dataset.styleWidth = '100%';
+    w.dataset.theme = 'dark';
+    w.innerHTML = '<a href="' + esc(data.profileUrl) + '" target="_blank" rel="noopener">Trustpilot</a>';
+    box.append(w);
+    const go = () => window.Trustpilot && window.Trustpilot.loadFromElement(w, true);
+    if (window.Trustpilot) go();
+    else {
+      let s = document.querySelector('script[data-cbrv-tp]');
+      if (!s) {
+        s = document.createElement('script');
+        s.src = 'https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js'; s.async = true; s.dataset.cbrvTp = '1';
+        document.head.append(s);
+      }
+      s.addEventListener('load', go);
+    }
+  }
+  function stripHits(row, hits) {
+    row.innerHTML = hits.map((h, i) =>
+      '<li class="cbrv-hit"><a href="/hits" aria-label="' + esc(h.who + ': ' + h.cards + '. See all shipped hits') + '">' +
+      '<img src="' + esc(h.img) + '" srcset="' + esc(h.img) + ' 480w, ' + esc(h.img2x) + ' 1080w" sizes="(min-width:720px) 176px, 136px" width="480" height="480" alt="' + esc(h.alt) + '" loading="lazy" decoding="async"></a>' +
+      '<b>' + esc(h.who) + '</b><small>' + esc(h.cards) + '</small></li>').join('');
+  }
+  async function stripFill(el) {
+    stripTp(el.querySelector('.cbrv-strip-tp'));
+    if (/^\/hits(\/|$)/.test(location.pathname)) return; // the Hits page already shows every photo
+    let hits = [];
+    try {
+      const r = await fetch('/api/hits-strip', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (r.ok) hits = (await r.json()).hits || [];
+    } catch (e) { /* offline: Trustpilot part only */ }
+    if (!hits.length) return;
+    stripHits(el.querySelector('.cbrv-strip-row'), hits);
+    el.querySelector('.cbrv-strip-photos').hidden = false;
+  }
+  function strip() {
+    if (!data || !data.strip) return;
+    const foot = document.querySelector('.cb-footer');
+    if (!foot) return;
+    if (stripEl && stripEl.isConnected) { if (stripEl.nextElementSibling !== foot) foot.before(stripEl); return; }
+    if (!stripEl) {
+      const el = document.createElement('section');
+      el.className = 'cbrv-strip';
+      el.setAttribute('aria-labelledby', 'cbrv-strip-h');
+      el.innerHTML = '<div class="cbrv-strip-in">' +
+        '<div class="cbrv-strip-photos" hidden><div class="cbrv-strip-top"><div><span class="cbrv-strip-kick">Mail Day</span>' +
+        '<h2 id="cbrv-strip-h">Shipped Hits</h2><p>Real cards from real Cardbit packages. <a href="/mailday">Send yours</a> for 250 Bonus Cardbits.</p></div>' +
+        '<a class="cbrv-strip-all" href="/hits">See All</a></div>' +
+        '<div class="cbrv-strip-wrap"><button type="button" class="cbrv-strip-nav" data-dir="-1" aria-label="Previous photos">‹</button>' +
+        '<ul class="cbrv-strip-row" aria-label="Shipped hits from collectors, newest first"></ul>' +
+        '<button type="button" class="cbrv-strip-nav" data-dir="1" aria-label="Next photos">›</button></div></div>' +
+        '<div class="cbrv-strip-tp"></div></div>';
+      el.addEventListener('click', e => {
+        const b = e.target.closest('.cbrv-strip-nav');
+        if (!b) return;
+        const row = el.querySelector('.cbrv-strip-row');
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollBy({ left: Number(b.dataset.dir) * row.clientWidth * 0.85, behavior: reduce ? 'auto' : 'smooth' });
+      });
+      stripEl = el;
+    }
+    foot.before(stripEl);
+    if (stripWatch) return;
+    const start = () => { if (stripWatch) stripWatch.disconnect(); stripWatch = true; stripFill(stripEl); };
+    if (!('IntersectionObserver' in window)) return start();
+    stripWatch = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) start(); }, { rootMargin: '900px 0px' });
+    stripWatch.observe(stripEl);
+  }
+
   // ---- the ask -------------------------------------------------------------------------------------
   function copy(ask) {
     if (ask.reason === 'delivered')
@@ -107,6 +187,7 @@
     busy = false;
     if (!data) return;
     footer();
+    strip();
     if (data.ask) setTimeout(() => show(data.ask), 2500);
   }
 
@@ -124,7 +205,7 @@
   new MutationObserver(() => {
     if (!data || queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; footer(); });
+    requestAnimationFrame(() => { queued = false; footer(); strip(); });
   }).observe(document.body || document.documentElement, { childList: true, subtree: true });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
