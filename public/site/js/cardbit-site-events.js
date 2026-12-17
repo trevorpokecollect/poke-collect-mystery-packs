@@ -65,9 +65,14 @@
     const topup = live.find(e => e.kind === 'topup_bonus');
     // Free Pack Spin (Dec 16 2026): a live one takes the bar next, with a Buy Cardbits button.
     const spinEv = live.find(e => e.kind === 'topup_spin');
-    const pick = topup || spinEv || sale || invasion || live.find(e => e.kind !== 'double_sparks' && !ownSale(e)) || live.find(e => !ownSale(e)) || soon.find(e => !ownSale(e));
-    let bar = document.querySelector('.cbe-bar');
     const hol = data?.holiday;
+    // Trevor, Dec 17 2026 10:41 AM CT (standing): events never replace existing banners. Top-Up Bonus and Free Pack Spin
+    // show only in their larger banner above the packs, and while the Holiday Event runs its bar stays (only its own
+    // 12 Days deals show in it).
+    const own = e => ownSale(e) || e.kind === 'topup_bonus' || e.kind === 'topup_spin';
+    const can = e => !own(e) && (!hol || e.series);
+    const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && can(e)) || live.find(can) || soon.find(can);
+    let bar = document.querySelector('.cbe-bar');
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
     if ((!pick && !hol) || skip) { bar?.remove(); if (!skip) reserve(0); return; }
     const head = document.querySelector('#cardbit-store .cb-header, .cb-header');
