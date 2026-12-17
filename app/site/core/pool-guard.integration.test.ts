@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { PoolGuardRefused, publishRestock, savePackEv, stageRestock } from "./restock.server";
+import { exactEvCards, PoolGuardRefused, publishRestock, reshufflePack, runAutoRestock, savePackEv, stageRestock } from "./restock.server";
 import { moneyLines, wirePoolGuardSink } from "./money-watch.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
@@ -114,6 +114,87 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
       delete process.env.SITE_MYTHIC_RULES;
     }
     expect(await pooled()).toBe(62);
+  });
+
+  it("auto restock: a Mythic refill the safety check would refuse goes in with room made for it (Dec 17 2026)", async () => {
+    const price = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).priceBits;
+    const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { tierMix: mix as never, topTierMin: price * 5, autoDrafts: true } });
+    // Range 94-96 with no slack: the refill's own check (ceiling ~96.8) passes the Mythic, the safety check would not,
+    // like the Booster Mystery Box's stale draw factor (Dec 17 2026).
+    await savePackEv(db, "cobalt", { targetEvPct: 95, evBandPct: 1 });
+    process.env.SITE_POOL_GUARD_SLACK = "0";
+    process.env.SITE_MYTHIC_RULES = '{"cobalt":{"sharePct":20}}';
+    try {
+      const base = await stock("RoomBase", 60, Math.round(price * 0.894)); // + Mythic = ~96.1% EV
+      await stageRestock(db, "staff:t", "cobalt", ids(base), "add");
+      await publishRestock(db, "staff:t", "cobalt");
+      // Cheap Drafts still inside their 2-hour hold: not in the automatic batch, but the room-making plan may use them.
+      await stock("RoomCheap", 20, Math.round(price * 0.5));
+      // A sold-back Mythic-value card: alone it lifts EV over what the safety check allows.
+      const m = await stock("RoomMythic", 1, price * 5);
+      await db.siteCopy.updateMany({ where: { id: m[0].id }, data: { autoRestock: true } });
+      await runAutoRestock(db, { force: true });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: m[0].id } })).status).toBe("POOLED");
+      const last = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt" }, orderBy: { version: "desc" } });
+      expect(last).toMatchObject({ note: "Mythic Refill", actor: "auto-restock", auto: true });
+      await new Promise((r) => setTimeout(r, 200));
+      const refused = await db.siteStaffAction.findMany({ where: { action: "pool_guard", orderRef: "cobalt" } });
+      expect(refused.filter((r) => (r.detail as { refused: boolean }).refused)).toEqual([]);
+      const pool = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+      const ev = (pool.reduce((a, c) => a + (c.retailBits ?? 0), 0) / pool.length / price) * 100;
+      expect(ev).toBeLessThanOrEqual(96);
+    } finally {
+      delete process.env.SITE_MYTHIC_RULES;
+    }
+  });
+
+  it("Mythic refill in a box: priciest Legendary items swap back out so the exact EV fits (Dec 17 2026)", async () => {
+    const box = await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } });
+    const pack = (key: string, n: number, retail: number) =>
+      receiveSiteIntake(db, {
+        eventKey: `box:${key}`, quantity: n, title: `${key} Booster Pack`, game: "pokemon", setName: `Box ${key}`, number: "Sealed",
+        name: `${key} Booster Pack`, finish: "Sealed", condition: "Sealed", tcgplayerId: 70000 + ++seq, kind: "sealed", sealedType: "Booster Pack",
+        weightOz: 1, language: "English", priceBits: retail, buybackBits: Math.round(retail * 0.9),
+      } as never).then(async () => {
+        const cs = await db.siteCopy.findMany({ where: { name: `${key} Booster Pack` } });
+        for (const c of cs) val.set(c.id, retail);
+        return cs;
+      });
+    const val = new Map<string, number>();
+    process.env.SITE_MYTHIC_RULES = '{"booster-box":{"sharePct":60}}';
+    try {
+      const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: true, priceBits: 5000, tierMix: mix as never, topTierMin: 11000, autoDrafts: false } });
+      const priced = { ...box, priceBits: 5000 };
+      const all = [];
+      for (let i = 0; i < 60; i++) all.push(...(await pack(`Cheap${i}`, 3, 300 + i * 5)));
+      const solo = await pack("LegSolo", 1, 10000); // the only copy of its product: never taken out
+      const legs = [...(await pack("LegA", 4, 9000)), ...(await pack("LegB", 4, 8000)), ...(await pack("LegC", 1, 7000)), ...solo];
+      all.push(...legs);
+      const card = (c: { id: string; printingKey: string }) => ({ id: c.id, key: c.printingKey, language: "English", v: val.get(c.id) ?? 0 });
+      const before = exactEvCards(priced, all.map(card))!;
+      await savePackEv(db, "booster-box", { targetEvPct: Math.round(before), evBandPct: 1 });
+      await stageRestock(db, "staff:t", "booster-box", ids(all), "add");
+      await publishRestock(db, "staff:t", "booster-box", null, "test setup for the box");
+      const [m] = await pack("Mythic", 1, 12000);
+      expect(exactEvCards(priced, [...all, m].map(card))!).toBeGreaterThan(Math.round(before) + 1.5); // no room as is
+      await reshufflePack(db, "auto-restock", "booster-box", true, { forceAdd: m.id });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: m.id } })).status).toBe("POOLED");
+      const pool = await db.siteCopy.findMany({ where: { packId: "booster-box", status: "POOLED" } });
+      expect(exactEvCards(priced, pool.map(card))!).toBeLessThanOrEqual(Math.round(before) + 1.5);
+      // Extra copies of the priciest multi-copy Legendary made room; every product kept at least one copy.
+      expect(pool.some((c) => c.id === solo[0].id)).toBe(true);
+      expect(pool.filter((c) => c.name === "LegA Booster Pack").length).toBeLessThan(4);
+      for (const k of new Set(all.map((c) => c.printingKey))) expect(pool.some((c) => c.printingKey === k)).toBe(true);
+      const last = await db.siteRestock.findFirstOrThrow({ where: { packId: "booster-box" }, orderBy: { version: "desc" } });
+      expect(last.note).toBe("Mythic Refill");
+    } finally {
+      delete process.env.SITE_MYTHIC_RULES;
+      await db.siteRestock.deleteMany({ where: { packId: "booster-box" } });
+      await db.siteCopy.deleteMany({ where: { setName: { startsWith: "Box " } } });
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: box.active, priceBits: box.priceBits, targetEvPct: box.targetEvPct, evBandPct: box.evBandPct, tierMix: box.tierMix ?? Prisma.DbNull, topTierMin: box.topTierMin, autoDrafts: box.autoDrafts } });
+    }
   });
 
   it("money watch: a price change that lifts a pool over its band (no pool write) is reported, and refusals are listed", async () => {

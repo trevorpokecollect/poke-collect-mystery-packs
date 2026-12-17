@@ -6,17 +6,19 @@
 // POST {action:"giveaway-export", day, cursor?, asOf?}    → one page of that day's entry events
 // POST {action:"giveaway-mail-in", ref, receivedOn, postmarkedOn?, promo, account, region, adult, reject?} → desk
 // Rotating prizes (Dec 8 2026), each replies with the Prizes desk:
-// POST {action:"giveaway-prize-candidates", q} | {action:"giveaway-prize-desk"} | {action:"giveaway-prize-add", copyIds, theme?, pinnedDay?} | {action:"giveaway-prize-bits", bits?, pinnedDay?, theme?}
+// POST {action:"giveaway-prize-candidates", q, minBits?, maxBits?, kind?: card|slab|sealed} | {action:"giveaway-prize-desk"} | {action:"giveaway-prize-add", copyIds, theme?, pinnedDay?} | {action:"giveaway-prize-bits", bits?, pinnedDay?, theme?}
 //      {action:"giveaway-prize-update", id, pinnedDay?, theme?} | {action:"giveaway-prize-update", order:[ids]} | {action:"giveaway-prize-remove", id}
 //      {action:"giveaway-prize-photo", id, data(base64), type} | {action:"giveaway-prize-photo", id, clear:true}
+//      {action:"giveaway-prize-change", prizeId? | bits?, title?, reason, announce?}  (tonight's open drawing, Dec 17 2026)
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { entryExport, manage, ownerView } from "../giveaway/service.server";
 import { SITE_GIVEAWAY_SHOP as shop } from "../site/promos/promos.server";
 import { logMailIn, mailInLog, MailInError } from "../site/promos/mail-in.server";
-import { addBitsPrize, addPrizeCopies, prizeCandidates, ensureSitePrize, prizeDesk, PrizeError, removePrize, setPrizePhoto, updatePrize } from "../site/promos/giveaway-prizes.server";
+import { addBitsPrize, addPrizeCopies, changeOpenPrize, prizeCandidates, ensureSitePrize, prizeDesk, PrizeError, removePrize, setPrizePhoto, updatePrize } from "../site/promos/giveaway-prizes.server";
 import { settleAndNotify } from "../site/promos/giveaway-notify.server";
+import { announcePrizeChange } from "../site/community/drops-discord.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
 
@@ -67,6 +69,13 @@ export async function action({ request }: ActionFunctionArgs) {
       case "giveaway-prize-remove":
         await removePrize(db, actor, b);
         return Response.json(await prizeDesk(db), { headers });
+      case "giveaway-prize-change": {
+        // Change Tonight's Prize (Dec 17 2026): swap the open drawing's prize or fix its name. announce=true also posts
+        // the new prize to Discord #giveaways.
+        const r = await changeOpenPrize(db, actor, b);
+        if (b.announce === true && r.changed === "prize") await announcePrizeChange(db).catch((e) => console.error("[giveaway] discord update", e instanceof Error ? e.message : e));
+        return Response.json(await prizeDesk(db), { headers });
+      }
       case "giveaway-prize-photo":
         await setPrizePhoto(db, b);
         return Response.json(await prizeDesk(db), { headers });

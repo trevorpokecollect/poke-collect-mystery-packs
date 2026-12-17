@@ -92,7 +92,7 @@
     exp.on('confirm', async event => {
       if (h.isBusy()) return;
       h.setError(''); h.setBusy(true);
-      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      try { finish(await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event }))); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbx-express-el]'));
@@ -158,18 +158,24 @@
     exp.on('loaderror', () => h.onWallets([]));
     exp.on('cancel', () => step('cancel'));
     exp.on('confirm', async event => {
+      if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
       const problem = h.checkWallet?.(event.billingDetails || null);
       step('tap', 'wallet');
       if (problem) { event.paymentFailed?.({ reason: 'fail' }); fail(problem); return; }
       h.setError(''); h.setBusy(true);
-      try { finish(await confirm({ expressCheckoutConfirmEvent: event })); }
+      try { finish(await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event }))); }
       catch (err) { console.error('[CardbitPay]', err); fail(FAILED); }
     });
     exp.mount(root.querySelector('[data-cbs-express]'));
     button?.addEventListener('click', async e => {
       e.preventDefault();
+      // The Pay button outlives a checkout restart (amount crossing $100 changes the 3-D Secure rule, a promo change, etc.):
+      // each restart adds another click listener to it. An old listener must do nothing, or it marks the window busy,
+      // confirms the dead session, and its error is dropped, leaving "Processing…" forever while the live listener sees
+      // busy and never runs (Alec/Fossilad, Dec 16 2026: Cash App worked under $100, "crashed every attempt at 100").
+      if (!h.active()) return;
       if (h.isBusy() || !actions || !card) return;
       step('tap', 'card');
       h.setError(''); h.setBusy(true);
@@ -192,6 +198,17 @@
       },
       session: () => actions.getSession(),
     };
+  }
+
+  // After a wallet payment succeeds, Stripe still has to close its Link / wallet window. Our next step swaps the
+  // Buy window for "Confirming Payment", which removed the wallet button mid-close and left Link's window spinning
+  // over the page even though the payment went through (Trevor, Dec 16 2026 1:34 PM CT). Give Stripe a moment,
+  // then take the wallet button down properly before the window changes.
+  async function walletDone(exp, result) {
+    if (result?.type !== 'success') return result;
+    await new Promise(r => setTimeout(r, 700));
+    try { exp.unmount?.(); exp.destroy?.(); } catch {}
+    return result;
   }
 
   window.CardbitPay = Object.freeze({ mount, sheet, preload: () => { loadStripe().catch(() => {}); } });

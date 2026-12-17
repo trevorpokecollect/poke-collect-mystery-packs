@@ -33,7 +33,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 /** POST {packId, copyIds, note} -> moves those copies into packId's pool (out of their own pool first). */
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !allowed(request)) return notFound();
-  const b = (await request.json()) as { packId?: string; copyIds?: string[]; note?: string; removeTo?: "FOR_SALE" | "DRAFT"; setActive?: boolean; op?: string; [k: string]: unknown };
+  const b = (await request.json()) as { op?: string; packId?: string; copyIds?: string[]; note?: string; removeTo?: "FOR_SALE" | "DRAFT"; setActive?: boolean; [k: string]: unknown };
   // Dec 15 2026 (Crown + Sapphire testing): {packId, setActive} switches a pack on or off on the draft only.
   if (typeof b.setActive === "boolean") {
     const r = await db.sitePack.updateMany({ where: { id: String(b.packId ?? "") }, data: { active: b.setActive } });

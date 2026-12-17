@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ICONS, iconUnlocked } from "../../lib/cardbit-levels";
 import { claimMission, missionsView, GOLD_RUSH, LIMITED_BADGES } from "./missions.server";
 import { goldRushProgress, goldRushView } from "./gold-rush-view.server";
+import { staffPreviewAt } from "./staff-preview.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -67,9 +68,25 @@ describe.skipIf(!url)("Gold Rush", () => {
   it("Gold Rush bar: only inside the window, deals from the Gold pack view, progress counts paid Gold openings", async () => {
     expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.startUtc - 1000))).toBeNull();
     expect(await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, new Date(GOLD_RUSH.endUtc))).toBeNull();
+    // Staff preview: test accounts see it from 6 hours before the start (noon CT), never after the end.
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.startUtc - 3600_000), true)).not.toBeNull();
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.startUtc - 7 * 3600_000), true)).toBeNull();
+    expect(await goldRushView(db, { id: "gold" }, new Date(GOLD_RUSH.endUtc), true)).toBeNull();
     const v = await goldRushView(db, { id: "gold", salePct: 5, saleXp: 2 }, IN);
     expect(v).toMatchObject({ packId: "gold", goal: 5, endsAt: "2026-12-17T06:00:00.000Z", bitbot: { name: "Prospix" }, deals: { salePct: 5, xp: 2 } });
     const base = { packId: "gold", priceBits: 3325, demo: false, reversedAt: null, createdAt: IN };
     expect(goldRushProgress([base, base, { ...base, priceBits: 0 }, { ...base, demo: true }, { ...base, packId: "bit" }, { ...base, reversedAt: IN }, { ...base, createdAt: new Date(GOLD_RUSH.startUtc - 1) }])).toBe(2);
+  });
+
+  it("staff preview: company accounts only, noon CT to 6 PM CT, shows 6:01 PM", () => {
+    const one = new Date(GOLD_RUSH.startUtc - 5 * 3600_000);
+    expect(staffPreviewAt("trevor@cardbit.com", one)?.toISOString()).toBe("2026-12-17T00:01:00.000Z");
+    expect(staffPreviewAt("someone@gmail.com", one)).toBeNull();
+    expect(staffPreviewAt("trevor@cardbit.com", new Date(GOLD_RUSH.startUtc - 9 * 3600_000))).toBeNull();
+    expect(staffPreviewAt("trevor@cardbit.com", new Date(GOLD_RUSH.startUtc))).toBeNull();
+    // Japanese Pack sale night (Dec 17 2026): staff preview from noon CT shows 6:01 PM CT.
+    expect(staffPreviewAt("trevor@cardbit.com", new Date("2026-12-17T19:00:00Z"))?.toISOString()).toBe("2026-12-18T00:01:00.000Z");
+    expect(staffPreviewAt("someone@gmail.com", new Date("2026-12-17T19:00:00Z"))).toBeNull();
+    expect(staffPreviewAt("trevor@cardbit.com", new Date("2026-12-18T00:00:00Z"))).toBeNull();
   });
 });

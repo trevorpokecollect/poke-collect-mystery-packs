@@ -292,8 +292,8 @@
     window.addEventListener('resize', () => { if (!host.hidden) { W = 0; run(); } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !host.hidden && dialog.open) run(); });
     return {
-      show(url, card) {
-        host.hidden = !url; host.dataset.kind = card ? 'card' : 'bits';
+      show(url, card, item) {
+        host.hidden = !url; host.dataset.kind = card ? 'card' : 'bits'; host.dataset.item = card ? item || 'card' : '';
         if (!url) return;
         if (url !== src) { src = url; pic.src = url; if (card) void trim(url).then(c => { if (c && src === url) pic.src = c; }); }
         W = 0; if (dialog.open) run();
@@ -308,6 +308,9 @@
     const n = String(t || '').replace(/\s+[-\u2013\u2014]\s+.*$/, '').replace(/\s+#?[A-Z]{0,4}\d+\s*\/\s*[A-Z]{0,4}\d+.*$/, '').replace(/\s+\u00b7.*$/, '').replace(/\s*\(.*$/, '').trim();
     return n || String(t || '');
   }
+  // Sealed product keeps its whole name ("Prismatic Evolutions Elite Trainer Box"); cards and slabs use the short name
+  // (a slab's grade is on the line under it). Trevor, Dec 17 2026.
+  const prizeName = (p) => p?.item === 'sealed' ? String(p.title || '') : shortName(p?.title);
   function renderPrize() {
     if (!el('card-prize') || !el('amount')) return; // older dialog markup (Shopify theme copy)
     if (siteMode && view?.prizeInfo) knownPrize = view.prizeInfo;
@@ -320,12 +323,12 @@
     el('card-prize').hidden = !card; el('amount').hidden = card;
     el('overline').textContent = p ? 'Today\u2019s Prize' : 'Daily Prize';
     if (card) {
-      el('prize-title').textContent = shortName(p.title); el('prize-sub').textContent = p.subtitle || '';
+      el('prize-title').textContent = prizeName(p); el('prize-sub').textContent = p.subtitle || '';
       const worth = el('prize-worth'); // card value in Cardbits (Trevor, Dec 8 2026)
       if (worth) { worth.hidden = !(p.bits > 0); if (p.bits > 0) el('prize-worth-n').textContent = 'Worth ' + count(p.bits) + ' Cardbits'; }
     }
     else if (p?.bits) el('prize').textContent = count(p.bits);
-    stage.show(card ? p.image : p ? emblem : '', card);
+    stage.show(card ? p.image : p ? emblem : '', card, p?.item);
     if (card) { const a = el('stage-img'); a.alt = p.title || ''; }
   }
   const emblem = '/site/assets/cardbit-bits-card-emblem.png';
@@ -362,14 +365,14 @@
     if (d && d.enabled === false) { bar.hidden = true; return; }
     bar.hidden = false;
     const p = d?.prizeInfo, card = p?.kind === 'card' && p.image;
-    barSet(bar, 'title', card ? (shortName(p.title) || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
+    barSet(bar, 'title', card ? (prizeName(p) || 'Today\u2019s Prize') : count(p?.bits || d?.prize || 10000) + ' Cardbits');
     barSet(bar, 'sub', card ? ([p.bits > 0 ? 'Worth ' + count(p.bits) + ' Cardbits' : '', p.subtitle].filter(Boolean).join(' \u00b7 ') || 'Enter Free Every Day') : 'Enter Free Every Day');
     const img = bar.querySelector('[data-cbx-gw-img]');
     const want = card ? p.image : '';
     if (img && (img.dataset.want || '') !== want) {
       img.dataset.want = want;
       if (card) {
-        img.dataset.kind = 'card'; img.src = p.image; img.alt = p.title || '';
+        img.dataset.kind = 'card'; img.dataset.item = p.item || 'card'; img.src = p.image; img.alt = p.title || '';
         void stage.trim(p.image).then(c => { if (c && img.dataset.want === want) img.src = c; });
       }
     }
@@ -650,7 +653,7 @@
       try { const r = await fetch(endpoint + '?view=prompt', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); bannerPrize = r.ok ? (await r.json()).prizeInfo || null : null; if (bannerPrize) knownPrize = bannerPrize; } catch { bannerPrize = null; }
     }
     if (bannerPrize?.kind !== 'card' || !bannerPrize.title) return;
-    const name = shortName(bannerPrize.title); // "Win Mega Darkrai ex", never the set, number or finish (Trevor, Dec 9 2026)
+    const name = prizeName(bannerPrize); // "Win Mega Darkrai ex", never the set, number or finish (Trevor, Dec 9 2026)
     document.querySelectorAll('[data-giveaway-prize-head]').forEach(h => {
       if (h.dataset.prize === name) return;
       h.dataset.prize = name; h.replaceChildren('Win ', Object.assign(document.createElement('span'), { className: 'cbh-prize-name', textContent: name }));

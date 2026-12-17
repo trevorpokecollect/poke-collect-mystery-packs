@@ -124,4 +124,15 @@ describe.skipIf(!url)("Free Pack Spin on a $20+ top-up", () => {
     expect(out.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await db.siteOpening.count({ where: { customerId: a.id, promo: `topup-spin:${EV}` } })).toBe(1);
   });
+
+  it("staff preview: a top-up after `earliest` counts toward an event that hasn't started for real yet", async () => {
+    const now = Date.now();
+    await event(EV + "_pv", new Date(now + 3 * H), new Date(now + 6 * H));
+    const a = await newCustomer();
+    await topUp(a.id, 2000, { createdAt: new Date(now - 60_000) });
+    expect(await topupSpinFor(db, a.id)).toMatchObject({ ready: null, offer: null }); // not live yet for anyone
+    const at = new Date(now + 3 * H + 60_000);
+    expect((await topupSpinFor(db, a.id, at)).ready).toBeNull(); // the top-up was before the event
+    expect((await topupSpinFor(db, a.id, at, new Date(now - H))).ready).toMatchObject({ eventId: EV + "_pv" });
+  });
 });

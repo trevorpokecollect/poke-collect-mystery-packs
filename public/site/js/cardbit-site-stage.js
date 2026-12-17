@@ -302,7 +302,21 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
      frame costs (frameCost); lite starts at the full 60 fps and drops to 30 only when this phone can't keep up, then tries
      60 again later (waiting longer after each miss). Desktop and Android Chrome: always every frame. */
   const pace = { rate: 60, cost: 0, gap: 0, prev: 0, since: 0, retry: 6000, warm: 0, shown: -1 };
+  /* Dec 16 2026 (Trevor, iPhone: "scrolling through the website feels like low FPS"). Measured in the iOS Simulator: the
+     home page scrolled at ~22 fps while a plain page of the same height held 60, because every canvas (banner sky,
+     snowfall, Latest Hit) kept drawing full speed during the scroll. While a phone is being scrolled (html.cb-scrolling,
+     set by cardbit-site-calm.js), canvases draw at most ~15 times a second, all on the same frames, and go back to their
+     normal pace ~200 ms after the finger stops. Mouse/trackpad computers are unchanged. */
+  const FULL_PACE = true;
+  const scrolling = () => document.documentElement.classList.contains('cb-scrolling');
   function frameGate(now) {
+    // Trevor, Dec 16 2026 6:10 PM: "keep the banner at 60fps": no slow-down while scrolling and no 30 fps step on phones.
+    if (FULL_PACE) return true;
+    if (scrolling()) {
+      if (now === pace.shown) return true;
+      if (now - pace.shown < 1000 / 30 - 5) return false; // 30 fps while scrolling (was 15; Trevor 6:06 PM wants motion to keep going)
+      pace.shown = now; return true;
+    }
     if (!LITE || pace.rate === 60) return true;
     if (now === pace.shown) return true; // another canvas already drew on this display frame: draw too
     if (now - pace.shown < 1000 / 30 - 5) return false; // wait for the next 30 fps step (a late frame always draws)
@@ -310,6 +324,7 @@ in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
   }
   function frameCost(ms, now) {
     if (!LITE) return;
+    if (scrolling()) { pace.warm = 0; pace.prev = 0; return; } // slowed on purpose while scrolling: don't count it as a miss
     const d = now - pace.prev; pace.prev = now;
     if (!(d > 0 && d < 250)) { pace.warm = 0; return; } // slide change, hidden tab: start measuring again
     /* Dec 10 2026 (Trevor: phones "still not as smooth as PC or Mac"). Measured in the iOS Simulator: the banner sat at

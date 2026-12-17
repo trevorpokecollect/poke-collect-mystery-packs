@@ -9,6 +9,8 @@ import { eventsView } from "../site/engage/events.server";
 import { doorReward, holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
 import { cardbitDay } from "../lib/cardbit-levels";
 import { NEW_PACKS, freshPacks } from "../site/engage/new-packs";
+import { currentCustomer } from "../site/core/auth.server";
+import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -27,5 +29,19 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const door = hs.advent ? openDoorsOn(cardbitDay(at)).today : null;
     return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega, entries: hs.mega ? doorReward(hs.level, door).entries ?? 0 : 0 } : null, fresh: freshPacks(onSale, at) };
   });
-  return json({ now: now.toISOString(), events, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
+  // Staff preview (Trevor, Dec 16 2026): a signed-in staff account sees tonight's events as already live (startsAt = now)
+  // from noon CT until 6 PM. Only requests that carry a session cookie are looked up; everyone else gets the shared list.
+  let shown = events;
+  if (/(^|;\s*)cb_site=/.test(request.headers.get("cookie") || "")) {
+    const c = await currentCustomer(db, request).catch(() => null);
+    if (c) await loadStaffPreviewStarts(db, now);
+    const at = staffPreviewAt(c?.email, now);
+    if (at) {
+      const rows = await eventsView(db, at).catch(() => []);
+      const ids = new Set(rows.map((e) => e.id));
+      // Events live now that end before the preview time stay live for staff too (Dec 17 2026).
+      shown = [...rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e)), ...events.filter((e) => !ids.has(e.id))];
+    }
+  }
+  return json({ now: now.toISOString(), events: shown, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
 }

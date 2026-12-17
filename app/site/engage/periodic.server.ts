@@ -97,10 +97,20 @@ export async function chatValues(db: PrismaClient, customerId: string, at: Date,
   const today = reacts.filter((r) => cardbitDay(r.createdAt) === day);
   let cheers = 0;
   if (today.length) {
-    const copies = await db.siteCopy.findMany({ where: { id: { in: today.map((r) => r.copyId) }, pulledTier: { in: BIG_TIERS } }, select: { openingId: true } });
-    const openingIds = [...new Set(copies.map((c) => c.openingId).filter((x): x is string => !!x))];
-    const owners = openingIds.length ? await db.siteOpening.findMany({ where: { id: { in: openingIds }, customerId: { not: customerId } }, select: { customerId: true } }) : [];
-    cheers = new Set(owners.map((o) => o.customerId)).size;
+    // Who pulled each hit comes from the permanent pull record (a sold-back copy pulled again has two pullers;
+    // the latest pull is the one shown in Live Pulls). Copies pulled before that record existed use the copy's opening.
+    const reacted = [...new Set(today.map((r) => r.copyId))];
+    const pulls = await db.sitePull.findMany({ where: { copyId: { in: reacted } }, orderBy: { createdAt: "asc" }, select: { copyId: true, customerId: true, tier: true } });
+    const latest = new Map(pulls.map((p) => [p.copyId, p]));
+    const owners = new Set([...latest.values()].filter((p) => p.tier && BIG_TIERS.includes(p.tier) && p.customerId !== customerId).map((p) => p.customerId));
+    const old = reacted.filter((id) => !latest.has(id));
+    if (old.length) {
+      const copies = await db.siteCopy.findMany({ where: { id: { in: old }, pulledTier: { in: BIG_TIERS } }, select: { openingId: true } });
+      const openingIds = [...new Set(copies.map((c) => c.openingId).filter((x): x is string => !!x))];
+      const rows = openingIds.length ? await db.siteOpening.findMany({ where: { id: { in: openingIds }, customerId: { not: customerId } }, select: { customerId: true } }) : [];
+      for (const o of rows) owners.add(o.customerId);
+    }
+    cheers = owners.size;
   }
   const since = new Date(at.getTime() - 8 * 86_400_000);
   const mine = (await db.siteChatMessage.findMany({ where: { customerId, emote: null, createdAt: { gte: since, lte: at } }, orderBy: { createdAt: "asc" }, select: { body: true, room: true, createdAt: true, deletedAt: true } }))

@@ -989,6 +989,28 @@
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
     /* SITE (Dec 8 2026 later): Vault page = 360° / Front / Back switch; the slab fills the picture area; the turntable
        is the stacked-alpha MP4 drawn transparent through WebGL (cardbit-site-alphavid.js), WebM / dark MP4 as fallbacks. */
+    /* SITE (Trevor, Dec 17 2026: "the 3D spin needs to happen in the vault, and every product page for the slab", and
+       tapping a slab in a pool): every slab viewer spins, not only the Vault copy page. Later Dec 17 (Trevor: "the 360
+       spin on phones looks really bad, we need to have the full spin"): phones play the full 360° turntable too. It
+       loads only on the slab's own page or popup (never on pool/home tiles or the pack reveal's phone path). Only a
+       slab with no turntable rendered yet turns its front and back stills in CSS 3D. */
+    if (card.kind==='slab' && site()) {
+      const hasVid=!!(card.spin && (safeImage(card.spin.alpha) || safeImage(card.spin.video)));
+      if (hasVid) spin=true;
+      else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const front=safeImage(card.image)||safeImage(card.photos?.[0]), back=safeImage(card.backImageUrl)||safeImage(card.photos?.[1])||front;
+        if (front) {
+          const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
+          const side=(cls,src,alt)=>'<div class="cb-slab-side '+cls+'"><img alt="'+esc(alt)+'" src="'+esc(src)+'" decoding="async"></div>';
+          return '<div class="cb-card-view cb-slab-spin is-css" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
+            '<div class="cb-slab-pane is-spin" role="img" aria-label="'+esc(cardName(card))+', turning slab"><div class="cb-slab3d">'+side('is-f',front,'')+side('is-b',back,'')+'</div></div>'+
+            '<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>'+
+            (back!==front?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
+            '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+tab('front','Front',false)+(back!==front?tab('back','Back',false):'')+'</div>'+
+            '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
+        }
+      }
+    }
     const ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
     const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? safeImage(card.spin.alpha) : '';
     const vid=spin && card.kind==='slab' && card.spin && (stacked || (webmAlpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
@@ -1078,6 +1100,8 @@
     if (!packs.length) return '';
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
     const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
+    // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
+    if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
     const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
     const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     const ms=Math.max(0,Date.parse(ev.endsAt)-Date.now()), two=n=>String(n).padStart(2,'0');
@@ -1108,6 +1132,23 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Top-Up Bonus bar above the packs (Trevor, Dec 17 2026: "a 15% Top up bonus from 12pm-6pm ... make a big banner
+     for it like the other events ... with a countdown"). Same bar as Slab Invasion, in its cyan: the Cardbits emblem with
+     the bonus percent, what it is, a countdown and a Buy Cardbits button. state.topupBonus comes from the live SiteEvent. */
+  function topupBonusBar() {
+    const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
+    if (!t||!pct) return '';
+    const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
+    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
+    return '<section class="cbi-bar cbi-topup" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
   /* SITE: Gold Rush bar above the packs (Trevor, Dec 16 2026: "make a gold rush banner like we did for the other events
      like the box hunt. Showing the new bitbot and the other gold rush promos"). The Box Hunt bar's shape in gold: Prospix
      (animated Hyped idle) in front of the Gold wrapper, the mission, the signed-in customer's progress, tonight's other
@@ -1120,7 +1161,7 @@
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     // Short chips (Trevor, Dec 16 2026 12:38 PM CT: "clean up the banner"), each only while its deal is live.
     const d=g.deals||{}, x=n=>String(Number(n))+'×';
-    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':'', d.spinMinDollars?'Free Spin on $'+Number(d.spinMinDollars)+'+ Top-Ups':'']
+    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':''/* no spin chip: it read like a free Gold Pack (Trevor, Dec 16 2026 1:01 PM CT) */]
       .filter(Boolean).map(t=>'<span class="cbr-chip">'+esc(t)+'</span>').join('');
     const goal=Number(g.goal)||5, have=Math.min(goal,Number(g.progress)||0), done=state.account&&have>=goal;
     const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+
@@ -1134,6 +1175,15 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open Gold Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
   }
+  const heroLitePhone = (() => {
+    let full = false;
+    try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'full') localStorage.setItem('cbHeroFull', '1'); else if (q === 'lite') localStorage.removeItem('cbHeroFull'); full = localStorage.getItem('cbHeroFull') === '1'; } catch (e) {}
+    const phone = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+    return () => phone && !full;
+  })();
+  const HERO_LITE_SLIDE = 7, HERO_LITE_HOLD = 6.5;
+  // Phones: a slide moves on 0.3 s after its scene holds, so no frozen second or two at the end (Trevor, Dec 16 2026 6:21 PM).
+  const heroSlideSecs = sc => heroLitePhone() ? Math.min(sc?.duration || 8, sc?.holdAt ? sc.holdAt + .3 : HERO_LITE_SLIDE) : (sc?.duration || 8);
   function heroSlides() {
     const giveawayButton = document.querySelector('script[data-cardbit-entry]')
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
@@ -1170,7 +1220,12 @@
     ];
   }
   function heroCarousel() {
-    const slides = heroSlides();
+    /* Lighter phone banner (Trevor, Dec 16 2026 5:36 PM: "make a significantly lighter version of that banner, potentially
+       cut some of the slides, and shorten the duration of the animation"). Touch phones skip the two longest scenes (Levels
+       and How It Works, 10 s and 18 s of drawing), and each remaining scene plays its opening (to its composed moment) and
+       then holds that frame, moving on after ~7 s. Computers keep every slide at full length. ?hero=full shows phones the
+       full banner (remembered in this browser; ?hero=lite goes back). */
+    const slides = heroSlides().filter(sl => !heroLitePhone() || !/^(levels|how)$/.test(sl.kind));
     const artBack = safeImage(root.dataset.art);
     const background = artBack ? ' style="--cb-showroom:url(&quot;'+esc(artBack)+'&quot;)"' : '';
     return '<section class="cbh" aria-roledescription="carousel" aria-label="Cardbit Highlights" data-hero-carousel'+background+'>'+
@@ -1191,9 +1246,19 @@
     let index = 0, userPaused = motion.matches, hovering = false, focused = false, countTimer = 0, onScreen = true;
     let elapsed = 0, last = 0, raf = 0, preloaded = -1, dragging = false;
     // Scenes download their art on first start(), so only the slide on screen (plus the next one, just before it slides in) loads anything.
+    window.CardbitHeroStill = window.CardbitHeroStill || (() => {
+        /* Still hero banners on touch phones (Trevor, Dec 16 2026: "I don't necessarily want to get rid of the animated hero
+           banners, but we may need a still option"). Trevor 5:00 PM: the still banner "looks bad", so phones animate again;
+           the still version (finished frame, no snowfall) is only a test switch now;
+           ?hero=still (remembered in this browser) / ?hero=live. */
+        let still = false;
+        try { const q = new URLSearchParams(location.search).get('hero'); if (q === 'still') localStorage.setItem('cbHeroStill', '1'); else if (q === 'live') localStorage.removeItem('cbHeroStill'); localStorage.removeItem('cbHeroLive'); still = localStorage.getItem('cbHeroStill') === '1'; } catch (e) {}
+        return () => still;
+      })();
+    const heroReduced = () => motion.matches || window.CardbitHeroStill();
     const scenes = slides.map(slide => {
       const kind = (/\bcbh-(packs|giveaway|levels|how|whatnot)\b/.exec(slide.className) || [])[1];
-      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
+      try { return kind && window.CardbitHeroScenes ? window.CardbitHeroScenes.mount(slide, kind, {asset, signal, root, reduced: heroReduced, holdAfter: heroLitePhone() ? HERO_LITE_HOLD : 0}) : null; } catch (e) { console.warn('[cardbit hero]', e); return null; }
     });
     box._scenes = scenes;
     const clock = box.querySelector('[data-draw-clock]');
@@ -1236,7 +1301,7 @@
     let barAnim = null, barDot = null;
     function bar(k, go) {
       const dot = dots[index], el = dot && dot.querySelector('i'); if (!el) return;
-      const sc = scenes[index], ms = (sc?.duration || 8) * 1000;
+      const sc = scenes[index], ms = heroSlideSecs(sc) * 1000;
       if (barDot !== el || !barAnim || barAnim.effect?.getTiming?.().duration !== ms) {
         try { barAnim?.cancel(); } catch {}
         barDot = el; barAnim = null;
@@ -1253,7 +1318,7 @@
     function tick(now) {
       raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
-      const sc = scenes[index], dur = sc?.duration || 8;
+      const sc = scenes[index], dur = heroSlideSecs(sc);
       const go = running() && (!sc || sc.ready);
       if (go) elapsed += dt;
       bar(elapsed / dur, go);
@@ -1315,7 +1380,9 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) scenes[index]?.stop(); else if (onScreen) scenes[index]?.start(); }, {signal});
     motion.addEventListener('change', e => { if (e.matches) { userPaused = true; syncPause(); } }, {signal});
     signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearInterval(countTimer); io.disconnect(); scenes.forEach(sc => sc?.stop()); }, {once:true});
-    syncPause(); place(); scenes[0]?.start(); raf = requestAnimationFrame(tick);
+    /* Still banners on phones: no autoplay and no per-frame progress loop; swipe, arrows and dots still change slides. */
+    if (window.CardbitHeroStill()) { userPaused = true; pauseBtn.hidden = true; box.classList.add('is-still'); }
+    syncPause(); place(); scenes[0]?.start(); if (!window.CardbitHeroStill()) raf = requestAnimationFrame(tick);
   }
   /* SITE U7 (Trevor, Nov 30): signed-in members get a slim Welcome strip under the header (streak and spins filled by cardbit-site-play.js). */
   function memberStrip() {
@@ -1394,8 +1461,10 @@
     const buy = '<span class="cbcr-buy"><small><b>'+esc(packName)+'</b>'+(price > 0 ? '<span>'+money(price)+'</span>' : '')+'</small><button type="button" class="cb-primary cbcr-open" data-cb-do="chase-open" data-id="'+esc(pack.id)+'" aria-label="'+esc('Go to the '+packName+(price > 0 ? ', '+price.toLocaleString('en-US')+' Cardbits' : ''))+'"'+hide+'>'+(pack.style === 'box' ? 'Open Box' : 'Open Pack')+'</button></span>';
     return '<li class="cbcr-stop'+(tier === 'Mythic' ? ' is-mythic' : '')+'"'+(color ? ' style="--cbcr-tier:'+color+'"' : '')+(copy ? ' aria-hidden="true" inert' : '')+'>'+cardLink+packArt+buy+'</li>';
   }
+  /* Big Chases is off on touch phones (Trevor, Dec 16 2026: "the big chase banner is not working right on iphone"). */
+  const touchPhone = () => !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   function chaseReel(items = reelItems()) {
-    if (!site() || !items.length) return '';
+    if (!site() || !items.length || touchPhone()) return '';
     /* The loop scrolls one full set, then shows the copy, so a short list repeats until a set is wide enough. */
     let set = items;
     while (set.length < 8) set = set.concat(items);
@@ -1527,7 +1596,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1549,7 +1618,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? topupBonusBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
@@ -1831,7 +1900,10 @@
     let timer, pending = false;
     function schedule() {
       clearTimeout(timer);
-      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh,30000);
+      /* Touch phones re-read every 2 minutes instead of 30 s (Dec 16 2026: iPhone Simulator showed the whole ~3 MB store
+         state downloaded and re-parsed twice a minute on home and /packs). Coming back to the tab still refreshes at once;
+         every purchase is checked against the live pool on the server either way. */
+      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh, matchMedia('(hover: none) and (pointer: coarse)').matches ? 120000 : 30000);
     }
     async function refresh() {
       clearTimeout(timer);

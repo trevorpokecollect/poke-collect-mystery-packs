@@ -39,6 +39,7 @@ import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
+import { loadStaffPreviewStarts, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -85,6 +86,7 @@ import { boxPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
+import { recordPulls } from "../engage/pulls.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
 export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
@@ -299,7 +301,8 @@ export async function openablePack(tx: Pick<PrismaClient, "sitePack" | "siteEven
   const pack = await tx.sitePack.findFirst({ where: { id: id || "", OR: [{ active: true }, { staffTest: true }] } });
   if (!pack || (!pack.active && !isTestEmail(email))) return null;
   // Pack Sale (Dec 13 2026): priceBits is what this buyer pays right now (read fresh, so the sale starts and ends on time).
-  return withSalePrice(tx, pack);
+  // Staff preview (Dec 16 2026): staff pay what the preview shows them.
+  return withSalePrice(tx, pack, staffPreviewAt(email) ?? new Date());
 }
 
 export async function storeState(db: PrismaClient, customer: SiteCustomer | null, opts: { fresh?: boolean } = {}) {
@@ -310,17 +313,39 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const shown = customer && isTestEmail(customer.email) ? catalog.packViews : catalog.packViews.filter((p) => !p.staffTest);
   // Pack Sale (Dec 13 2026): show the sale price (priceBits) with the normal price (listPriceBits) and the end time.
   const now = new Date();
+  if (customer) await loadStaffPreviewStarts(db, now);
+  const preview = staffPreviewAt(customer?.email, now); // staff preview of tonight's events (Dec 16 2026)
   const packViews = await Promise.all(
     shown.map(async (p) => {
-      const v = await withSalePrice(db, p, now, false);
+      // Staff preview: read fresh at the preview time (the events cache stays keyed to the real time).
+      const v = await withSalePrice(db, p, preview ?? now, !!preview);
       // A pack-only Double XP shows on that pack's sale tag ("5% Off + 2× XP"); site-wide events keep the site bar.
-      return v.salePct ? { ...v, saleXp: await eventMultiplier(db, "double_xp", now, p.id) } : v;
+      return v.salePct ? { ...v, saleXp: preview ? Math.max(1, ...(await db.siteEvent.findMany({ where: { kind: "double_xp", startsAt: { lte: preview }, endsAt: { gt: preview }, OR: [{ packId: null }, { packId: p.id }] }, select: { multiplier: true } })).map((r) => r.multiplier)) : await eventMultiplier(db, "double_xp", now, p.id) } : v;
     }),
   );
+  // Slab Invasion staff preview (Trevor, Dec 17 2026: "make the staff accounts see what tonight will look like with the
+  // slab invasion"). The invasion clock only pools slabs once the event is live, so before then staff see its packs
+  // flagged with the ready draft slabs split evenly across them (an estimate, marked preview) and the biggest three as art.
+  if (preview) {
+    const ev = await db.siteEvent.findFirst({ where: { kind: "slab_invasion", startsAt: { lte: preview }, endsAt: { gt: preview } }, orderBy: { endsAt: "desc" } }).catch(() => null);
+    const ids = (ev?.packId || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (ev && ids.length) {
+      const ready = await db.siteCopy.findMany({ where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } }, orderBy: { retailBits: { sort: "desc", nulls: "last" } }, take: 500 }).catch(() => []);
+      const per = Math.ceil(ready.length / ids.length);
+      const pics = ready.slice(0, 3).map((c) => cardView(c, undefined, c.id).image).filter(Boolean);
+      for (let i = 0; i < packViews.length; i++) {
+        const p = packViews[i];
+        if (ids.includes(p.id) && !p.slabInvasion && per > 0) packViews[i] = { ...p, slabInvasion: { endsAt: ev.endsAt.toISOString(), title: ev.title, slabs: per, chance: 0, preview: true, pics } } as unknown as typeof p;
+      }
+    }
+  }
   // Gold Rush bar (Dec 16 2026): null outside the mission window.
-  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now).catch(() => null);
+  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
+  // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
+  // Staff preview: the event as it will be at the preview time, else the live one.
+  const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -361,8 +386,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // Welcome Pack auto Sell Back (Dec 9 2026): when free Welcome Pack cards sell back if the account never tops up.
     welcomeBuybackFor(db, customer).catch(() => null),
     welcomeShipFeeCopyIds(db, customer).catch(() => [] as string[]),
-    topupEventView(db).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
-    topupSpinFor(db, customer.id).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
+    (preview ? topupEventView(db, preview).then((v) => v ?? topupEventView(db, now)) : topupEventView(db, now)).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
+    topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
@@ -416,6 +441,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     packs: packViews,
     singles,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings)) } : null,
+    topupBonus,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.
@@ -623,6 +649,8 @@ export async function openOnePack(
     if (n.count !== 1) throw new StoreError("retry", "Packs are busy. Try again.");
     await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: "POOLED", toStatus: "VAULTED", actor: `customer:${customerId}`, reason: `pack opening ${opening.id}` } });
   }
+  // Permanent pull record for Pulls missions (a copy's openingId moves if it's sold back and pulled again).
+  await recordPulls(tx, customerId, opening.id, drawn.map((c) => ({ ...c, tier: tierOf(c) })));
   // F3 Pokédex: register the species pulled (entries are permanent; a staff reversal doesn't remove them here,
   // but syncDex never re-adds species from reversed openings).
   await registerCopies(tx, customerId, drawn.filter((c) => !c.demo));
@@ -801,7 +829,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the
         // Welcome Pack's pick and draw at the event's average, price 0, marked promo "topup-spin:<event id>".
         await lockKey(tx, `topup-spin:${customer.id}`);
-        const spin = await topupSpinToUse(tx, customer.id);
+        const pv = staffPreviewAt(customer.email); // staff preview (Dec 16 2026)
+        const spin = await topupSpinToUse(tx, customer.id, pv ?? new Date(), pv ? previewFrom() : undefined);
         if (!spin) throw new StoreError("topup_spin_none", "Top Up $20 or More During a Free Pack Spin Event to Earn a Spin.", 409);
         const skip = new Set<string>();
         let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;

@@ -648,6 +648,44 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   if (refused) throw new PoolGuardRefused(packId, violations);
 }
 
+/**
+ * Automatic restock batches checked against the pool safety check BEFORE they are written (Dec 17 2026: the Booster
+ * Mystery Box's batch was routed and trimmed with the stored draw factor, then refused whole by the exact check every
+ * 10 minutes, emailing Trevor each hour and keeping every waiting product out). Pure: returns the most of `batch` the
+ * check allows, cheapest first (the priciest adds are the ones left waiting); [] when none fit. Same rules, slack and
+ * Mythic rule as guardPoolWrite, so a batch that passes here is not refused there unless the pool changed meanwhile.
+ */
+export function fitBatchToGuard<T extends GuardCopy>(
+  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; kind?: string | null },
+  pool: readonly GuardCopy[],
+  poolVals: readonly (number | null)[],
+  batch: readonly T[],
+  batchVals: readonly (number | null)[],
+  env: NodeJS.ProcessEnv = process.env,
+): T[] {
+  if (!batch.length || guardMode(env) !== "on" || isBlend(pack.id) || isPrizePool(pack)) return [...batch];
+  const band = evBand(pack);
+  const mythicRule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(pack.id, env) : null;
+  const before = guardState(pack, pool, poolVals);
+  const order = batch.map((_, i) => i).sort((a, b) => (batchVals[a] ?? 0) - (batchVals[b] ?? 0));
+  const passes = (m: number) => {
+    const take = order.slice(0, m);
+    const after = guardState(pack, [...pool, ...take.map((i) => batch[i])], [...poolVals, ...take.map((i) => batchVals[i])]);
+    return !evaluatePoolWrite({ packId: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
+  };
+  if (passes(order.length)) return [...batch];
+  // Largest passing prefix (EV rises with each pricier add, so this is close to monotone; the result is re-checked).
+  let lo = 0,
+    hi = order.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (passes(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  while (lo > 0 && !passes(lo)) lo--;
+  return order.slice(0, lo).map((i) => batch[i]);
+}
+
 /** Publish the pack's staged restock now: apply it and save the next pool version. */
 export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown, override?: unknown) {
   await refreshDrawFactors(db);
@@ -780,6 +818,8 @@ export function overHardStop(
 
 /** Most pooled copies one automatic Reshuffle may take out of a multi-item pack: 10% of the pool (Dec 16 2026). */
 export const AUTO_REMOVE_SHARE = 0.1;
+/** Most extra Legendary copies one Mythic refill may swap back out to make room for the Mythic (Trevor, Dec 17 2026). */
+export const MYTHIC_SWAP_MAX = 20;
 
 /**
  * Pick the biggest version of a plan whose EXACT result is safe (Dec 16 2026). `plan(m)` = the plan limited to m moves.
@@ -1710,6 +1750,7 @@ async function mythicRefill(
   waiting: SiteCopy[],
   valueOf: Map<string, number>,
 ) {
+  const picks = new Map<string, SiteCopy>();
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const st of states.values()) {
     const p = st.pack;
@@ -1737,7 +1778,9 @@ async function mythicRefill(
     await db.appValue.upsert({ where: { key }, create: { key, value: era }, update: { value: era } });
     plan.set(p.id, [...mine, pick.c]);
     planned.add(pick.c.id);
+    picks.set(p.id, pick.c);
   }
+  return picks;
 }
 
 export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; now?: Date } = {}) {
@@ -1876,8 +1919,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
-  await mythicRefill(db, states, base, plan, waiting, valueOf);
+  const mythicPicks = await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
+  const dropped = await fitPlanToGuard(db, states, plan, valueOf);
   const versions: { packId: string; version: number }[] = [];
   let routed = 0,
     drafts = 0;
@@ -1919,9 +1963,57 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   }
   const listed = await listUnroutedBuybacks(db, waiting.filter((c) => c.autoRestock && c.status === "DRAFT").map((c) => c.id));
   const borrowed = await borrowForPrizes(db, prizeShort, versions);
+  // A Mythic refill the safety check left out of the batch (it alone would lift EV over the range) goes in with room
+  // made for it: one Reshuffle-style version that adds it and trims the pool back into range (Dec 17 2026).
+  const mythicRoomed: { packId: string; version?: number; error?: string }[] = [];
+  for (const [packId, cards] of dropped) {
+    const st = states.get(packId);
+    const p = st?.pack;
+    if (!p || p.topTierMin == null || !Array.isArray(p.tierMix) || p.tierMix.length !== MYTHIC_MIX_LEN) continue;
+    // The Mythic refill's pick, else the cheapest Mythic-value card the trim left out (within the Mythic value share).
+    const pick = mythicPicks.get(packId);
+    const c =
+      pick && cards.some((x) => x.id === pick.id)
+        ? pick
+        : cards
+            .filter((x) => (valueOf.get(x.id) ?? 0) >= p.topTierMin! && (valueOf.get(x.id) ?? 0) <= mythicRoom(p, st!.cards + 1))
+            .sort((a, b) => (valueOf.get(a.id) ?? 0) - (valueOf.get(b.id) ?? 0))[0];
+    if (!c) continue;
+    const poolNow = await db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { printingKey: true, condition: true, retailBits: true } });
+    if ((await retailOf(db, poolNow)).some((v) => (v ?? 0) >= p.topTierMin!)) continue;
+    try {
+      const r = await reshufflePack(db, "auto-restock", packId, true, { forceAdd: c.id });
+      mythicRoomed.push({ packId, version: (r as { version?: number }).version });
+    } catch (e) {
+      if (!(e instanceof RestockError) && !(e instanceof PoolGuardRefused)) console.error(`[auto-restock] Mythic refill with room ${packId} failed`, e);
+      mythicRoomed.push({ packId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (mythicRoomed.length) console.info(`[auto-restock] Mythic refill with room: ${JSON.stringify(mythicRoomed)}`);
   const prioritySwapped = ruleOn(rule) ? await runPrioritySwaps(db, rule, now) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
   return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, prioritySwapped, rebalanced };
+}
+
+/** Trims each pack's automatic batch to what the pool safety check allows (fitBatchToGuard), so it is never refused. */
+async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Parameters<typeof fitBatchToGuard>[0] }>, plan: Map<string, SiteCopy[]>, valueOf: Map<string, number>) {
+  const dropped = new Map<string, SiteCopy[]>();
+  if (guardMode() !== "on") return dropped;
+  for (const [packId, cards] of plan) {
+    const st = states.get(packId);
+    if (!st || isBlend(packId) || isPrizePool(st.pack)) continue;
+    const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
+    const vals = await retailOf(db, pool);
+    const kept = fitBatchToGuard(st.pack, pool, vals, cards, cards.map((c) => valueOf.get(c.id) ?? 0));
+    if (kept.length < cards.length) {
+      console.warn(`[auto-restock] ${packId}: kept ${kept.length} of ${cards.length} cards so the pool stays inside its EV range`);
+      const k = new Set(kept.map((c) => c.id));
+      dropped.set(packId, cards.filter((c) => !k.has(c.id)));
+    }
+    if (kept.length) plan.set(packId, kept);
+    else plan.delete(packId);
+  }
+  return dropped;
 }
 
 /**
@@ -2381,7 +2473,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
   return st.pool.filter((c) => c.packId !== pack.id);
 }
 
-export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean) {
+export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean, opts: { forceAdd?: string } = {}) {
   await refreshDrawFactors(db);
   const pack = await packOrThrow(db, packId);
   if (isPrizePool(pack)) throw new RestockError("Prize pools have no EV. Use Fill Rules instead.");
@@ -2403,10 +2495,13 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
           // Box Hunt boxes / spotlight items count in the EV but are kept (never removed), Dec 15 2026.
           { packId, status: "POOLED", restockId: { startsWith: SPOTLIGHT_LOCK } },
           ...(restock ? [{ restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] : []),
+          // Mythic refill with room (Dec 17 2026): this copy joins the pool and the plan makes room for it.
+          ...(opts.forceAdd ? [{ id: opts.forceAdd, ...unpooledFree() }] : []),
         ],
       },
     });
-    const drafts = await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 });
+    if (opts.forceAdd && !pool.some((c) => c.id === opts.forceAdd)) throw new RestockError("That copy is no longer free.");
+    const drafts = (await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 })).filter((c) => c.id !== opts.forceAdd);
     const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);
     // Cards already staged to add can't be "removed" by the plan; only live pooled cards can.
     const keep = new Set(pool.filter((c) => c.status !== "POOLED" || c.restockId != null).map((c) => c.id));
@@ -2418,9 +2513,37 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     const cards = [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))];
     const draftCards = drafts.map((c, i) => rebalanceCard(c, draftVals[i]));
     // Multi-item packs: exact-EV checked plan, removals spread over high-quantity printings, automatic run capped (Dec 16 2026).
-    const plan = blend
+    const auto = actor === "auto-rebalance" || actor === "auto-restock";
+    let plan = blend
       ? planRebalance(planPack, cards, draftCards, { allowRemove: true, keep })
-      : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto: actor === "auto-rebalance" });
+      : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto });
+    // Mythic refill with room (Trevor, Dec 17 2026): a box draws by product, so moving extra copies barely changes its
+    // exact EV (104.41% after the plan above). Take the priciest Legendary items (never a Mythic, never kept ones) back
+    // out, one at a time, until the exact EV fits what the safety check allows; at most MYTHIC_SWAP_MAX of them.
+    const realBand = evBand(pack);
+    if (opts.forceAdd && !blend && realBand && plan.after != null && plan.after > realBand.hi + guardSlack()) {
+      const limit = realBand.hi + guardSlack();
+      const rem = new Set(plan.removes.map((c) => c.id));
+      let cur = [...cards.filter((c) => !rem.has(c.id)), ...plan.adds];
+      // Trevor (Dec 17 2026): "take out multiple copies and dont get rid of an entire set" = only extra copies of a
+      // product come out; every product keeps at least one copy in the box.
+      const left = new Map<string, number>();
+      for (const c of cur) left.set(c.key, (left.get(c.key) ?? 0) + 1);
+      const top = cards
+        .filter((c) => !keep.has(c.id) && !rem.has(c.id) && (pack.topTierMin == null || c.v < pack.topTierMin))
+        .sort((a, b) => b.v - a.v);
+      const out: typeof top = [];
+      let after: number | null = plan.after;
+      for (const c of top) {
+        if ((after != null && after <= limit) || out.length >= MYTHIC_SWAP_MAX) break;
+        if ((left.get(c.key) ?? 0) <= 1) continue;
+        left.set(c.key, left.get(c.key)! - 1);
+        cur = cur.filter((x) => x.id !== c.id);
+        out.push(c);
+        after = exactEvCards(planPack, cur);
+      }
+      if (after != null && after <= limit) plan = { ...plan, removes: [...plan.removes, ...out], after, inBand: after >= realBand.lo && after <= realBand.hi };
+    }
     return { restock, pool, drafts, plan };
   };
   const view = (p: Awaited<ReturnType<typeof run>>["plan"], extra: Record<string, unknown> = {}) => ({
@@ -2448,13 +2571,18 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       await lockPack(tx, packId);
       const prev = await ensureBaseline(tx, packId, actor);
       const { plan } = await run(tx);
-      if (!plan.adds.length && !plan.removes.length) throw new RestockError(plan.inBand ? "This pack is already on target." : "No Draft card or pooled card would move this pack's EV closer to target.");
+      if (opts.forceAdd) {
+        // Only when the plan lands inside the range the safety check allows (no refusal, no alert email).
+        const band = evBand(pack);
+        if (!band || plan.after == null || plan.after > band.hi + guardSlack()) throw new RestockError(`No room for the Mythic yet (${plan.after}% EV after).`);
+      } else if (!plan.adds.length && !plan.removes.length) throw new RestockError(plan.inBand ? "This pack is already on target." : "No Draft card or pooled card would move this pack's EV closer to target.");
       const restock = await stagedRestock(tx, packId);
+      if (opts.forceAdd) await tx.siteCopy.updateMany({ where: { id: opts.forceAdd, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
       // Conditional updates: a card another pack or staff member took meanwhile is just skipped.
       for (const c of plan.adds) await tx.siteCopy.updateMany({ where: { id: c.id, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
       for (const c of plan.removes) await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ownerId: null, restockId: null }, data: { restockId: restock.id } });
       const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
-      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: "Reshuffle", auto: false });
+      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: opts.forceAdd ? "Mythic Refill" : "Reshuffle", auto: !!opts.forceAdd });
       if (!out) throw new RestockError("None of the cards could be applied. Refresh and try again.");
       // A shared-pool pack's saved version EV covers only its own chase cards (read 900-1,900% in the logs, Dec 16 2026);
       // its real EV is the union's, which the plan computed.

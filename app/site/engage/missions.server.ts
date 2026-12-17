@@ -10,7 +10,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { SITE_SHOP, siteLevelsOn, siteSparksOn } from "../rewards/rewards.server";
 import { addNotice } from "./notices.server";
 import { COLLECTIONS, GENERATIONS, dexView, syncDex } from "./dex.server";
-import { eraOf } from "../core/restock.server";
+import { pullsOf } from "./pulls.server";
 import { levelForXp } from "../../lib/cardbit-levels";
 import { badgeArt } from "./badge-art";
 import { LB_WIN, recordWeeklyWins } from "./leaderboard-rings.server";
@@ -240,9 +240,9 @@ async function metrics(db: PrismaClient, customerId: string) {
   const goldRush = openings.filter((o) => o.packId === GOLD_RUSH.packId && o.createdAt.getTime() >= GOLD_RUSH.startUtc && o.createdAt.getTime() < GOLD_RUSH.endUtc).length;
   const byPack = new Map<string, number>();
   for (const o of openings) byPack.set(o.packId, (byPack.get(o.packId) ?? 0) + 1);
-  const pulled = ids.length
-    ? await db.siteCopy.findMany({ where: { openingId: { in: ids } }, select: { pulledTier: true, language: true, era: true, setName: true } })
-    : [];
+  // Pulls come from the permanent pull record: SiteCopy.openingId moves when a sold-back card is pulled again
+  // (Dec 17 2026 fix: "the legendary pulls mission loses progress").
+  const pulled = await pullsOf(db, customerId, ids);
   await recordWeeklyWins(db).catch((e) => console.warn("[missions] weekly wins", (e as Error).message));
   const wins = await db.sitePlayEvent.findMany({ where: { customerId, kind: { in: [LB_WIN, POTW_WIN] } }, select: { kind: true, detail: true } });
   const lbRanks = wins.filter((w) => w.kind === LB_WIN).map((w) => Number((w.detail as { rank?: unknown } | null)?.rank) || 99);
@@ -277,9 +277,9 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "streak") return Math.max(profile?.bestStreak ?? 0, profile?.streak ?? 0);
     if (m === "shipped") return shipped;
     if (m === "sellbacks") return sellbacks;
-    if (m === "legendary") return pulled.filter((c) => c.pulledTier === "Legendary" || c.pulledTier === "Mythic").length;
-    if (m === "epic") return pulled.filter((c) => c.pulledTier === "Epic").length;
-    if (m === "vintage") return pulled.filter((c) => eraOf(c) === "Vintage").length;
+    if (m === "legendary") return pulled.filter((c) => c.tier === "Legendary" || c.tier === "Mythic").length;
+    if (m === "epic") return pulled.filter((c) => c.tier === "Epic").length;
+    if (m === "vintage") return pulled.filter((c) => c.era === "Vintage").length;
     if (m === "japanese") return pulled.filter((c) => c.language.toLowerCase() === "japanese").length;
     if (m === "wants") return wants;
     if (m === "dex") return dex.count;

@@ -8,7 +8,7 @@ import { SITE_RATES, siteRates } from "../../giveaway/site-rates.server";
 import { SITE_GIVEAWAY_SHOP as shop, setSiteGiveaway, settleDueSiteRounds, siteFundEntries } from "./promos.server";
 import { logMailIn, MAIL_IN_SHOP } from "./mail-in.server";
 import {
-  addBitsPrize, addPrizeCopies, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
+  addBitsPrize, addPrizeCopies, changeOpenPrize, ensureSitePrize, notifySiteWinners, PRIZE_STATUS, prizeCandidates, prizeDesk, PrizeError, removePrize, roundPrize, updatePrize,
 } from "./giveaway-prizes.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
 import { action as giveawayRoute } from "../../routes/internal.site-giveaway";
@@ -64,8 +64,31 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     await db.$disconnect();
   });
 
+  it("searches prizes by a Cardbits range and kind, and shows slabs and sealed with their own picture (Dec 17 2026)", async () => {
+    const card = await copy(8000), cheap = await copy(900);
+    const slab = await copy(42000, { status: "DRAFT", kind: "slab", grader: "PSA", grade: "10", renderFront: "/media/slab/x/still.png", title: "Umbreon ex PSA 10" });
+    const box = await copy(30000, { status: "DRAFT", kind: "sealed", sealedType: "Elite Trainer Box", title: "Prismatic Evolutions Elite Trainer Box", photos: ["https://img.test/etb.jpg"] });
+    const ranged = await prizeCandidates(db, { minBits: 5000, maxBits: 50000 });
+    expect(ranged.map((c) => c.id)).toEqual([slab.id, box.id, card.id]); // most valuable first, 900 left out
+    expect(ranged.find((c) => c.id === cheap.id)).toBeUndefined();
+    expect(ranged[0]).toMatchObject({ item: "slab", grader: "PSA", grade: "10", image: "/media/slab/x/still.webp", eligible: true });
+    expect(ranged[1]).toMatchObject({ item: "sealed", sealedType: "Elite Trainer Box", image: "https://img.test/etb.jpg", eligible: true });
+    expect((await prizeCandidates(db, { kind: "sealed" })).map((c) => c.id)).toEqual([box.id]);
+    expect((await prizeCandidates(db, { q: "PSA" })).map((c) => c.id)).toEqual([slab.id]);
+    expect((await prizeCandidates(db, { minBits: 50000, maxBits: 40000 })).map((c) => c.id)).toEqual([slab.id]); // swapped ends
+    // 50,000 Cardbits is the new maximum; a slab prize freezes onto the drawing as a slab.
+    await addPrizeCopies(db, "staff", { copyIds: [slab.id] });
+    expect((await prizeDesk(db)).upNext[0]).toMatchObject({ item: "slab", image: "/media/slab/x/still.webp" });
+    await addBitsPrize(db, "staff", { bits: 50000 });
+    await expect(addBitsPrize(db, "staff", { bits: 50100 })).rejects.toBeInstanceOf(PrizeError);
+    await ensureSitePrize(db);
+    const { day } = drawWindow(new Date());
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "card", item: "slab", bits: 42000 });
+    expect((await prizeDesk(db)).open).toMatchObject({ item: "slab" });
+  });
+
   it("holds a prize card out of sale and only accepts unowned, priced, loose copies", async () => {
-    const ok = await copy(6000), owned = await copy(6000, { status: "VAULTED", ownerId: a.id }), pricey = await copy(30000), pooled = await copy(5000, { packId: "booster" });
+    const ok = await copy(6000), owned = await copy(6000, { status: "VAULTED", ownerId: a.id }), pricey = await copy(60000), pooled = await copy(5000, { packId: "booster" });
     await expect(addPrizeCopies(db, "staff", { copyIds: [owned.id] })).rejects.toBeInstanceOf(PrizeError);
     await expect(addPrizeCopies(db, "staff", { copyIds: [pricey.id] })).rejects.toBeInstanceOf(PrizeError);
     await expect(addPrizeCopies(db, "staff", { copyIds: [pooled.id] })).rejects.toBeInstanceOf(PrizeError);
@@ -94,6 +117,7 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     expect((await roundPrize(db, day!)).kind).toBe("card");
 
     await logMailIn(db, "staff", postcard("a" + EMAIL), new Date());
+    expect((await prizeDesk(db)).open).toMatchObject({ people: 1 });
     await closeToday();
     const [x, y] = await Promise.all([settleDueSiteRounds(db), settleDueSiteRounds(db)]); // concurrent settles
     expect(x + y).toBe(1);
@@ -192,5 +216,46 @@ describe.skipIf(!url)("rotating Daily Giveaway prizes", () => {
     expect((await post({ action: "giveaway-prize-add", copyIds: [c.id] })).status).toBe(409);
     desk = await post({ action: "giveaway-prize-desk" });
     expect(desk.json.calendar[0]).toMatchObject({ source: "drawing", title: c2.title });
+  });
+  it("changes tonight's open prize: any prize before entries, equal or greater after, old prize back to Up Next (Dec 17 2026)", async () => {
+    const first = await copy(8000), cheaper = await copy(5000), better = await copy(9000);
+    await addPrizeCopies(db, "staff", { copyIds: [first.id] });
+    const day = (await ensureSitePrize(db))!;
+    await addPrizeCopies(db, "staff", { copyIds: [cheaper.id, better.id] });
+    const up = (await prizeDesk(db)).upNext;
+    const idOf = (cid: string) => up.find((p) => p.copyId === cid)!.id;
+    expect((await prizeDesk(db)).open).toMatchObject({ title: first.title, entries: 0, people: 0 });
+
+    // A reason is required for a swap.
+    await expect(changeOpenPrize(db, "staff", { prizeId: idOf(cheaper.id) })).rejects.toBeInstanceOf(PrizeError);
+    // No entries yet: a lower prize is allowed.
+    await changeOpenPrize(db, "staff", { prizeId: idOf(cheaper.id), reason: "wrong card" });
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "card", title: cheaper.title, bits: 5000 });
+    let desk = await prizeDesk(db);
+    expect(desk.upNext[0].copyId).toBe(first.id); // old prize goes to the front of Up Next
+    expect(desk.upNext.some((p) => p.copyId === cheaper.id)).toBe(false);
+
+    // Someone enters: now only equal or greater.
+    await logMailIn(db, "staff", postcard("a" + EMAIL), new Date());
+    await expect(changeOpenPrize(db, "staff", { bits: 4000, reason: "x" })).rejects.toThrow(/same or more/);
+    await changeOpenPrize(db, "staff", { prizeId: idOf(better.id), reason: "upgrade" });
+    expect(await roundPrize(db, day)).toMatchObject({ title: better.title, bits: 9000 });
+    await changeOpenPrize(db, "staff", { bits: 12000, reason: "Cardbits day" });
+    expect(await roundPrize(db, day)).toMatchObject({ kind: "bits", bits: 12000 });
+    // Name only, no reason needed.
+    await changeOpenPrize(db, "staff", { title: "12,000 Cardbits Holiday Bonus" });
+    expect((await roundPrize(db, day)).title).toBe("12,000 Cardbits Holiday Bonus");
+    expect(await db.cardbitGiveawayAudit.count({ where: { shop, action: { in: ["prize-change", "prize-rename"] } } })).toBe(4);
+
+    // All three cards are back in Up Next and still held as prizes.
+    desk = await prizeDesk(db);
+    expect(desk.upNext.map((p) => p.copyId).sort()).toEqual([first.id, cheaper.id, better.id].sort());
+    expect(await db.siteCopy.count({ where: { id: { in: [first.id, cheaper.id, better.id] }, status: PRIZE_STATUS } })).toBe(3);
+
+    // The winner gets the prize as changed.
+    await closeToday();
+    await expect(changeOpenPrize(db, "staff", { bits: 20000, reason: "late" })).rejects.toThrow(/closed/);
+    await settleDueSiteRounds(db);
+    expect(await balanceOf(db, a.id)).toBe(12000);
   });
 });

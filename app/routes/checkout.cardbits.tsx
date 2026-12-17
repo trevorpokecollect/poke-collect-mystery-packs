@@ -5,6 +5,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { adMatchFromRequest } from "../site/marketing/meta-capi.server";
 import db from "../db.server";
 import { clientIp, currentCustomer, safeReturn, siteOrigin } from "../site/core/auth.server";
+import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink, topupPackage } from "../site/payments/coinflow.server";
@@ -204,7 +205,10 @@ async function startCheckout({ request }: ActionFunctionArgs) {
         p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
       }
       // Top-Up Bonus event (Dec 15 2026): on top of every other bonus, for checkouts started while it runs.
-      const ev = await topupEventBonus(tx, pkg.baseBits);
+      // Staff preview (Dec 17 2026): staff get what the preview shows them.
+      await loadStaffPreviewStarts(tx);
+      const pv = staffPreviewAt(g.customer.email);
+      const ev = (pv ? await topupEventBonus(tx, pkg.baseBits, pv) : null) ?? (await topupEventBonus(tx, pkg.baseBits));
       if (ev) p = { ...p, bonusBits: p.bonusBits + ev.bits };
       return tx.siteTopup.create({
         data: { customerId: g.customer.id, ...p, promoCode: promo?.code ?? null, promoBits: promo?.bonusBits ?? 0, eventBits: ev?.bits ?? 0, eventId: ev?.id ?? null, provider, billingState: state, billingZip: zip, ip, ipRegion: region.ipRegion, deviceId, userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null, adMatch: adMatchFromRequest(request) ?? undefined },
@@ -325,7 +329,8 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
           p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
         }
         // Top-Up Bonus event: judged by when this checkout started, like a new one.
-        const ev = await topupEventBonus(tx, pkg.baseBits, t.createdAt);
+        const pv = staffPreviewAt(customer.email);
+        const ev = (pv ? await topupEventBonus(tx, pkg.baseBits, pv) : null) ?? (await topupEventBonus(tx, pkg.baseBits, t.createdAt));
         if (ev) p = { ...p, bonusBits: p.bonusBits + ev.bits };
         const updated = await tx.siteTopup.update({
           where: { id: t.id },

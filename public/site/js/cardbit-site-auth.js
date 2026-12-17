@@ -60,6 +60,45 @@
 
   // ---------- dialog frame ----------
   let dlg = null, lastFocus = null, busy = false;
+  // iPhone ignores overflow:hidden on the page, so swiping inside a window also dragged the page behind it (Trevor, Dec 16 2026
+  // 6:09 PM CT: "scrolling is really bad on checkout"). Pin the page in place while a window is open and put it back after.
+  let frozenAt = null;
+  // How much of the bottom of the screen a browser toolbar covers (iPhone Chrome): a fixed probe stretched top-to-bottom
+  // is as tall as the area bottom-anchored windows use; the visual viewport is what is really visible.
+  function measureToolbarGap() {
+    const r = document.documentElement, vv = window.visualViewport;
+    let gap = 0;
+    if (vv) {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;bottom:0;left:0;width:1px;visibility:hidden;pointer-events:none';
+      document.body.append(probe);
+      gap = Math.round(probe.getBoundingClientRect().height - vv.height - vv.offsetTop);
+      probe.remove();
+    }
+    // iPhone Chrome lays its bottom toolbar over the page without telling the page (the probe and the visual viewport
+    // measure the same, gap 0), so a bottom-anchored window sat under it (Trevor's iPhone, Dec 16 2026 6:45 PM CT).
+    // The bar is ~68 pt including the home-indicator strip; the sheet drops its own safe-area padding there (auth.css).
+    const crios = /CriOS/.test(navigator.userAgent) && /iPhone|iPod/.test(navigator.userAgent);
+    r.classList.toggle('cb-crios', crios);
+    if (crios && gap <= 4 && window.innerHeight > window.innerWidth) gap = 68;
+    if (gap > 4 && gap < 200) { r.style.setProperty('--cb-toolbar-gap', gap + 'px'); r.classList.add('cb-gap'); }
+    else { r.style.removeProperty('--cb-toolbar-gap'); r.classList.remove('cb-gap'); }
+  }
+  try { window.visualViewport?.addEventListener('resize', () => { if (frozenAt !== null) measureToolbarGap(); }); } catch {}
+  function freezePage() {
+    try { measureToolbarGap(); } catch {}
+    if (frozenAt !== null) return;
+    frozenAt = window.scrollY || 0;
+    const b = document.body.style;
+    b.position = 'fixed'; b.top = -frozenAt + 'px'; b.left = '0'; b.right = '0'; b.width = '100%';
+  }
+  function unfreezePage() {
+    if (frozenAt === null) return;
+    const y = frozenAt; frozenAt = null;
+    const b = document.body.style;
+    b.position = ''; b.top = ''; b.left = ''; b.right = ''; b.width = '';
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  }
   function close() {
     if (!dlg || busy) return;
     const old = dlg; dlg = null;
@@ -67,6 +106,7 @@
     if (old.open) old.close();
     old.remove();
     document.documentElement.classList.remove('cbx-lock');
+    unfreezePage();
     if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
     lastFocus = null;
   }
@@ -87,6 +127,7 @@
     });
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     document.documentElement.classList.add('cbx-lock');
+    freezePage();
     focusFirst();
     return dlg;
   }
@@ -380,7 +421,7 @@ eventLine() + spinLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Add
       '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>Loading Payment Options…</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
       '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
-      '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card</span></button>' +
+      '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card or Cash App</span></button>' +
       '<div class="cbs-card" data-cbs-card-wrap hidden><div data-cbs-card></div></div>' +
       '<button type="button" class="cb-primary cbx-wide cbs-card-pay" data-cbs-pay hidden disabled>' + LOCK + '<span data-cbs-pay-label>Pay</span></button>' +
       '<button type="button" class="cb-primary cbx-wide cbs-retry" data-cbx="sheet-retry" hidden>Try Again</button>' +

@@ -359,7 +359,7 @@
     document.body.append(warmBox);
     if (!S.reduced) for (const c of cards) {
       if (!isSlab(c)) continue;
-      const stills = SLAB_LITE ? [safeUrl(c.image), safeUrl(c.backImageUrl)] : [safeUrl(c.spin?.poster)];
+      const stills = SLAB_LITE ? [safeUrl(c.image)] : [safeUrl(c.spin?.poster)];
       for (const still of stills) if (still) { const im = new Image(); im.decoding = 'async'; im.src = still; if (im.decode) im.decode().catch(() => {}); }
       const u = slabAlpha(c), e = u && slabFile(u);
       if (!e || slabWarm.has(u)) continue;
@@ -740,7 +740,24 @@
         await ctx.tween(R, 'seek', target - .7, 260, easeOut);
       }
       if (isSlab(c) && !S.reduced) { // Graded slab tease (Trevor, Dec 14 2026: "a special effect in the animation when you pull a slab")
-        const pc = '#eafcff'; readout('GRADED SLAB DETECTED'); stage.classList.add('cbd-slabfx'); ctx.tween(W, 'dim', 1, 300);
+        const pc = '#eafcff';
+        // Glitch build-up (Trevor, Dec 17 2026: the slab reveal "should seem to glitch out more, to build anticipation and
+        // reveal that it is a graded slab"): the signal breaks up in faster and faster hits (stage jitter, colour flips,
+        // corrupted readout), cuts to black for a beat, then the slab is named. Canvas + transform/opacity only.
+        stage.classList.add('cbd-glitching'); ctx.tween(W, 'dim', 1, 260);
+        const bad = ['SIGNAL UNSTABLE', 'UNKNOWN OBJECT', 'ERR // CASE DETECTED', 'SIGNAL CORRUPTED', 'RE-SCANNING'];
+        const gaps = [300, 240, 190, 150, 115, 90, 70, 60];
+        for (let b = 0; b < gaps.length; b++) {
+          if (b % 2 === 0) readout(bad[(b / 2) % bad.length]);
+          tierlab.style.setProperty('--tc', b % 2 ? '#ff4fd8' : pc); scramble(tierTxt, '#?%·#@!'.slice(0, 4 + (b % 4)), 120);
+          W.core.color = b % 3 === 0 ? '#ffffff' : b % 3 === 1 ? '#ff4fd8' : CY; R.flicker = b % 2 ? Math.min(4, rk + 1) : -1;
+          stage.classList.toggle('cbd-glitch-hit', true); sfx.glitch(); vib(10 + b * 4); W.shake = 3 + b;
+          if (b % 3 === 2) sparks(L.cx, L.cy, b % 2 ? '#ff4fd8' : pc, 8 + b * 2, .7, 0);
+          await ctx.wait(Math.round(gaps[b] * .45)); stage.classList.remove('cbd-glitch-hit'); await ctx.wait(Math.round(gaps[b] * .55));
+        }
+        R.flicker = -1; stage.classList.remove('cbd-glitching'); stage.classList.add('cbd-blackout'); W.core.color = '#ffffff'; ro.textContent = ''; tierTxt.textContent = '';
+        await ctx.wait(380); stage.classList.remove('cbd-blackout');
+        readout('GRADED SLAB DETECTED'); stage.classList.add('cbd-slabfx');
         tierlab.style.setProperty('--tc', pc); scramble(tierTxt, 'GRADED SLAB', 300);
         for (let b = 0; b < 3; b++) { const bc = b % 2 ? CY : pc; W.core.color = bc; wave(L.cx, L.cy, bc, L.R * (1.5 + b * .5)); sparks(L.cx, L.cy, pc, 16 + b * 14, .8 + b * .3, 0); sfx.lock(Math.min(4, 2 + b)); vib(18 + b * 12); W.shake = 3 + b * 3; await ctx.wait(440 - b * 80); }
         stage.classList.remove('cbd-slabfx'); const tcol = tc(TIERS[Math.min(rk, 4)]); W.core.color = tcol; tierlab.style.setProperty('--tc', tcol); tierTxt.textContent = TIERS[Math.min(rk, 4)].toUpperCase();
@@ -793,10 +810,10 @@
     // (1.5 turns, slowing down) and then keep turning slowly like a turntable. Reduce Motion shows the front, still.
     // Looks only: the slab, its tier and its value are the stored result passed in.
     function slabFace(c) {
-      if (SLAB_LITE) { // phones: the render stills spin in CSS 3D (no video); photos only when there is no render
-        const f = safeUrl(c.image) || safeUrl(c.photos?.[0]), b = safeUrl(c.backImageUrl) || safeUrl(c.photos?.[1]) || f;
-        const sd = (cls, src, alt) => '<div class="cbd-slab-side ' + cls + '">' + (src ? '<img alt="' + esc(alt) + '" src="' + esc(src) + '" decoding="sync">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
-        return '<div class="cbd-face cbd-slab is-lite"><div class="cbd-slab3d">' + sd('cbd-slab-front', f, slabLabel(c)) + sd('cbd-slab-back', b, '') + '</div></div>';
+      if (SLAB_LITE) { // phones (Trevor, Dec 17 2026: "it needs to just be the image of the slab for the reveal"): the render's
+        // front still, no spin and no video; the slab's own photo only when there is no render
+        const f = safeUrl(c.image) || safeUrl(c.photos?.[0]);
+        return '<div class="cbd-face cbd-slab is-lite is-still">' + (f ? '<img class="cbd-slab-still" alt="' + esc(slabLabel(c)) + '" src="' + esc(f) + '" decoding="sync">' : '<span class="cbd-noimg">' + esc(c.name) + '</span>') + '</div>';
       }
       const front = safeUrl(c.photos?.[0]) || c.image, back = safeUrl(c.photos?.[1]) || front;
       // Free-floating (Dec 8 2026): the transparent WebM where the browser plays VP9 alpha (not Safari), else the MP4.
@@ -881,7 +898,11 @@
       W.raster = { im: (await sealedFrame(c)) || upright(await loadImg(c.image)), line: 0, color: col, glitch: 0 }; const R = W.raster; const dur = c.mythic ? 1900 : [560, 680, 820, 1150, 1550][rk]; sfx.print(dur / 1000, rk);
       const lineFx = setInterval(() => { if (!S.reduced && W.raster) sparks(L.cx - L.cw / 2 + Math.random() * L.cw, L.cy - L.ch / 2 + L.ch * R.line, col, 2, .5, .02); }, 40);
       try {
-        if (rk >= 3) { await ctx.tween(R, 'line', .42, dur * .4, k => k); R.glitch = 1; sfx.glitch(); W.shake = 5; await ctx.wait(110); R.line = .34; R.glitch = 0; await ctx.tween(R, 'line', .72, dur * .3, k => k); R.glitch = 1; sfx.glitch(); await ctx.wait(90); R.glitch = 0; await ctx.tween(R, 'line', 1, dur * .3, k => k); }
+        if (isSlab(c) && !S.reduced) { // slab prints in stutters (Dec 17 2026): it keeps glitching back before it settles
+          const stops = [[.22, .16], [.47, .38], [.7, .6], [.88, .8]], seg = Math.max(220, dur * .22);
+          for (const [to, back] of stops) { await ctx.tween(R, 'line', to, seg, k => k); R.glitch = 1; sfx.glitch(); W.shake = 6; vib(14); await ctx.wait(120); R.line = back; R.glitch = 0; await ctx.wait(60); }
+          await ctx.tween(R, 'line', 1, seg * .8, k => k);
+        } else if (rk >= 3) { await ctx.tween(R, 'line', .42, dur * .4, k => k); R.glitch = 1; sfx.glitch(); W.shake = 5; await ctx.wait(110); R.line = .34; R.glitch = 0; await ctx.tween(R, 'line', .72, dur * .3, k => k); R.glitch = 1; sfx.glitch(); await ctx.wait(90); R.glitch = 0; await ctx.tween(R, 'line', 1, dur * .3, k => k); }
         else await ctx.tween(R, 'line', 1, dur, k => k);
       } finally { clearInterval(lineFx); }
       const n = cardNode(c, true); W.raster = null;
@@ -889,7 +910,10 @@
       scramble(n.querySelector('.cbd-pill'), (c.tier || '').toUpperCase(), 360); scramble(n.querySelector('b'), (isSlab(c) ? slabLabel(c) : c.name) || 'Card', 520);
       revealBurst(rk); sfx.stinger(rk); if (c.mythic && !S.reduced) { sparks(L.cx, L.cy, '#ffffff', 90, 2.1); setTimeout(() => { if (!S.destroyed) { wave(L.cx, L.cy, col, L.ch * 1.8); sparks(L.cx, L.cy, col, 120, 2); } }, 260); } sparks(L.cx, L.cy, col, [8, 18, 36, 70, 130][rk], [.6, .8, 1, 1.3, 1.7][rk]); if (rk >= 2) wave(L.cx, L.cy, col, L.ch * 1.3);
       const slabPull = isSlab(c); if (slabPull && !S.reduced) { const fl = document.createElement('div'); fl.className = 'cbd-slabflash'; fl.setAttribute('aria-hidden', 'true'); stage.append(fl); setTimeout(() => fl.remove(), 1600); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([dx, dy], q) => setTimeout(() => { if (!S.destroyed) sparks(L.cx + dx * L.cw * .46, L.cy + dy * L.ch * .46, '#ffffff', 16, .9, 0); }, 260 + q * 140)); }
-      if (rk >= 3 || slabPull) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = slabPull ? (c.mythic ? 'MYTHIC SLAB' : rk === 4 ? 'LEGENDARY SLAB' : rk === 3 ? 'EPIC SLAB' : 'GRADED SLAB') : /* Box Hunt (Dec 15 2026): a whole booster box says so */ (c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || '')) && rk >= 3) ? (c.mythic ? 'MYTHIC BOX' : rk === 4 ? 'LEGENDARY BOX' : 'EPIC BOX') : rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : '') + (slabPull ? ' is-slab' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
+      // Dec 17 2026 (Trevor: the "Graded Slab" text at the end "doesn't look good and blocks other stuff"): a slab gets no
+      // "… SLAB" banner; the reveal itself says it. Epic+ slabs get the same banner as cards.
+      if (slabPull && rk < 3) vib(60);
+      else if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = /* Box Hunt (Dec 15 2026): a whole booster box says so */ (c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || '')) && rk >= 3) ? (c.mythic ? 'MYTHIC BOX' : rk === 4 ? 'LEGENDARY BOX' : 'EPIC BOX') : rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : '') + (slabPull ? ' is-slab' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');
       const chip = n.querySelector('.cbd-bits');
       if (chip) setTimeout(() => { if (S.destroyed || !chip.isConnected) return; chip.classList.add('on'); countUp(chip, 0, bitsOf(c), [520, 650, 800, 1100, 1400][rk], rk).then(() => { if (!S.reduced && chip.isConnected) { const p = center(chip); sparks(p.x, p.y, col, [6, 8, 12, 20, 32][rk], .6, .02); } }); }, S.reduced ? 0 : 420);
