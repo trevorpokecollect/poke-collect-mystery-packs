@@ -809,8 +809,8 @@ export function overHardStop(
 
 /** Most pooled copies one automatic Reshuffle may take out of a multi-item pack: 10% of the pool (Dec 16 2026). */
 export const AUTO_REMOVE_SHARE = 0.1;
-/** Most Legendary items one Mythic refill may swap back out to make room for the Mythic (Trevor, Dec 17 2026). */
-export const MYTHIC_SWAP_MAX = 5;
+/** Most extra Legendary copies one Mythic refill may swap back out to make room for the Mythic (Trevor, Dec 17 2026). */
+export const MYTHIC_SWAP_MAX = 20;
 
 /**
  * Pick the biggest version of a plan whose EXACT result is safe (Dec 16 2026). `plan(m)` = the plan limited to m moves.
@@ -2503,14 +2503,19 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       const limit = realBand.hi + guardSlack();
       const rem = new Set(plan.removes.map((c) => c.id));
       let cur = [...cards.filter((c) => !rem.has(c.id)), ...plan.adds];
+      // Trevor (Dec 17 2026): "take out multiple copies and dont get rid of an entire set" = only extra copies of a
+      // product come out; every product keeps at least one copy in the box.
+      const left = new Map<string, number>();
+      for (const c of cur) left.set(c.key, (left.get(c.key) ?? 0) + 1);
       const top = cards
         .filter((c) => !keep.has(c.id) && !rem.has(c.id) && (pack.topTierMin == null || c.v < pack.topTierMin))
-        .sort((a, b) => b.v - a.v)
-        .slice(0, MYTHIC_SWAP_MAX);
+        .sort((a, b) => b.v - a.v);
       const out: typeof top = [];
       let after: number | null = plan.after;
       for (const c of top) {
-        if (after != null && after <= limit) break;
+        if ((after != null && after <= limit) || out.length >= MYTHIC_SWAP_MAX) break;
+        if ((left.get(c.key) ?? 0) <= 1) continue;
+        left.set(c.key, left.get(c.key)! - 1);
         cur = cur.filter((x) => x.id !== c.id);
         out.push(c);
         after = exactEvCards(planPack, cur);

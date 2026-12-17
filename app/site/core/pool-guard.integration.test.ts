@@ -165,30 +165,35 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     process.env.SITE_MYTHIC_RULES = '{"booster-box":{"sharePct":60}}';
     try {
       const mix = [...DEFAULT_MIX.map((t) => ({ ...t })), { name: "Mythic", pct: 0.5 }];
-      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: true, tierMix: mix as never, topTierMin: 11000, autoDrafts: false } });
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: true, priceBits: 5000, tierMix: mix as never, topTierMin: 11000, autoDrafts: false } });
+      const priced = { ...box, priceBits: 5000 };
       const all = [];
-      for (let i = 0; i < 20; i++) all.push(...(await pack(`Cheap${i}`, 6, 500 + i * 5)));
-      const legs = [...(await pack("LegA", 1, 9000)), ...(await pack("LegB", 1, 8000)), ...(await pack("LegC", 1, 7000))];
+      for (let i = 0; i < 60; i++) all.push(...(await pack(`Cheap${i}`, 3, 300 + i * 5)));
+      const solo = await pack("LegSolo", 1, 10000); // the only copy of its product: never taken out
+      const legs = [...(await pack("LegA", 4, 9000)), ...(await pack("LegB", 4, 8000)), ...(await pack("LegC", 1, 7000)), ...solo];
       all.push(...legs);
       const card = (c: { id: string; printingKey: string }) => ({ id: c.id, key: c.printingKey, language: "English", v: val.get(c.id) ?? 0 });
-      const before = exactEvCards(box, all.map(card))!;
+      const before = exactEvCards(priced, all.map(card))!;
       await savePackEv(db, "booster-box", { targetEvPct: Math.round(before), evBandPct: 1 });
       await stageRestock(db, "staff:t", "booster-box", ids(all), "add");
       await publishRestock(db, "staff:t", "booster-box", null, "test setup for the box");
       const [m] = await pack("Mythic", 1, 12000);
-      expect(exactEvCards(box, [...all, m].map(card))!).toBeGreaterThan(Math.round(before) + 1.5); // no room as is
+      expect(exactEvCards(priced, [...all, m].map(card))!).toBeGreaterThan(Math.round(before) + 1.5); // no room as is
       await reshufflePack(db, "auto-restock", "booster-box", true, { forceAdd: m.id });
       expect((await db.siteCopy.findUniqueOrThrow({ where: { id: m.id } })).status).toBe("POOLED");
       const pool = await db.siteCopy.findMany({ where: { packId: "booster-box", status: "POOLED" } });
-      expect(exactEvCards(box, pool.map(card))!).toBeLessThanOrEqual(Math.round(before) + 1.5);
-      expect(pool.some((c) => c.id === legs[0].id)).toBe(false); // the priciest Legendary made room
+      expect(exactEvCards(priced, pool.map(card))!).toBeLessThanOrEqual(Math.round(before) + 1.5);
+      // Extra copies of the priciest multi-copy Legendary made room; every product kept at least one copy.
+      expect(pool.some((c) => c.id === solo[0].id)).toBe(true);
+      expect(pool.filter((c) => c.name === "LegA Booster Pack").length).toBeLessThan(4);
+      for (const k of new Set(all.map((c) => c.printingKey))) expect(pool.some((c) => c.printingKey === k)).toBe(true);
       const last = await db.siteRestock.findFirstOrThrow({ where: { packId: "booster-box" }, orderBy: { version: "desc" } });
       expect(last.note).toBe("Mythic Refill");
     } finally {
       delete process.env.SITE_MYTHIC_RULES;
       await db.siteRestock.deleteMany({ where: { packId: "booster-box" } });
       await db.siteCopy.deleteMany({ where: { setName: { startsWith: "Box " } } });
-      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: box.active, targetEvPct: box.targetEvPct, evBandPct: box.evBandPct, tierMix: box.tierMix ?? Prisma.DbNull, topTierMin: box.topTierMin, autoDrafts: box.autoDrafts } });
+      await db.sitePack.update({ where: { id: "booster-box" }, data: { active: box.active, priceBits: box.priceBits, targetEvPct: box.targetEvPct, evBandPct: box.evBandPct, tierMix: box.tierMix ?? Prisma.DbNull, topTierMin: box.topTierMin, autoDrafts: box.autoDrafts } });
     }
   });
 
