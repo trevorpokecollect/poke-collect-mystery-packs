@@ -158,6 +158,7 @@
     exp.on('loaderror', () => h.onWallets([]));
     exp.on('cancel', () => step('cancel'));
     exp.on('confirm', async event => {
+      if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); return; }
       // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
       const problem = h.checkWallet?.(event.billingDetails || null);
@@ -170,6 +171,11 @@
     exp.mount(root.querySelector('[data-cbs-express]'));
     button?.addEventListener('click', async e => {
       e.preventDefault();
+      // The Pay button outlives a checkout restart (amount crossing $100 changes the 3-D Secure rule, a promo change, etc.):
+      // each restart adds another click listener to it. An old listener must do nothing, or it marks the window busy,
+      // confirms the dead session, and its error is dropped, leaving "Processing…" forever while the live listener sees
+      // busy and never runs (Alec/Fossilad, Dec 16 2026: Cash App worked under $100, "crashed every attempt at 100").
+      if (!h.active()) return;
       if (h.isBusy() || !actions || !card) return;
       step('tap', 'card');
       h.setError(''); h.setBusy(true);
