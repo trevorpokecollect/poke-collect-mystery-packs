@@ -1109,13 +1109,15 @@
     // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
     if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
     const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
-    const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
+    // Name only packs that really hold slabs (a cheap pack can end up with none under its EV ceiling); never "every pack".
+    const named=packs.filter(p=>Number(p.slabInvasion.slabs)>0);
+    const names=(named.length?named:packs).map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     const ms=Math.max(0,Date.parse(ev.endsAt)-Date.now()), two=n=>String(n).padStart(2,'0');
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     // Banner redo (Trevor, Dec 17 2026): keep the real slab photos; the bar's design and text are ChatGPT-made (.cbi-inv).
     return '<section class="cbi-bar cbi-inv" aria-label="Slab Invasion"><div class="cbi-art" aria-hidden="true">'+pics+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">The Hunt Is On</p><h2><img class="cbi-title" src="/site/img/events/slab-invasion-title.webp" width="760" height="80" alt="Slab Invasion" decoding="async"></h2>'+
-      '<p class="cbi-text">Find One of '+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'the <b>Graded Slabs</b>')+' Hiding in '+(names.length>=5?'Every Card Pack':'the '+list+' Packs')+'.</p></div>'+
+      '<p class="cbi-text">Find One of '+(slabs?'<b>'+slabs.toLocaleString('en-US')+' Graded Slabs</b>':'the <b>Graded Slabs</b>')+' Hiding in '+(names.length>=5?'Our Card Packs':'the '+list+' Packs')+'.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(ev.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
