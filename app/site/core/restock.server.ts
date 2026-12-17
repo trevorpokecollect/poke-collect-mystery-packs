@@ -639,6 +639,44 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   if (refused) throw new PoolGuardRefused(packId, violations);
 }
 
+/**
+ * Automatic restock batches checked against the pool safety check BEFORE they are written (Dec 17 2026: the Booster
+ * Mystery Box's batch was routed and trimmed with the stored draw factor, then refused whole by the exact check every
+ * 10 minutes, emailing Trevor each hour and keeping every waiting product out). Pure: returns the most of `batch` the
+ * check allows, cheapest first (the priciest adds are the ones left waiting); [] when none fit. Same rules, slack and
+ * Mythic rule as guardPoolWrite, so a batch that passes here is not refused there unless the pool changed meanwhile.
+ */
+export function fitBatchToGuard<T extends GuardCopy>(
+  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; kind?: string | null },
+  pool: readonly GuardCopy[],
+  poolVals: readonly (number | null)[],
+  batch: readonly T[],
+  batchVals: readonly (number | null)[],
+  env: NodeJS.ProcessEnv = process.env,
+): T[] {
+  if (!batch.length || guardMode(env) !== "on" || isBlend(pack.id) || isPrizePool(pack)) return [...batch];
+  const band = evBand(pack);
+  const mythicRule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(pack.id, env) : null;
+  const before = guardState(pack, pool, poolVals);
+  const order = batch.map((_, i) => i).sort((a, b) => (batchVals[a] ?? 0) - (batchVals[b] ?? 0));
+  const passes = (m: number) => {
+    const take = order.slice(0, m);
+    const after = guardState(pack, [...pool, ...take.map((i) => batch[i])], [...poolVals, ...take.map((i) => batchVals[i])]);
+    return !evaluatePoolWrite({ packId: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
+  };
+  if (passes(order.length)) return [...batch];
+  // Largest passing prefix (EV rises with each pricier add, so this is close to monotone; the result is re-checked).
+  let lo = 0,
+    hi = order.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (passes(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  while (lo > 0 && !passes(lo)) lo--;
+  return order.slice(0, lo).map((i) => batch[i]);
+}
+
 /** Publish the pack's staged restock now: apply it and save the next pool version. */
 export async function publishRestock(db: PrismaClient, actor: string, packId: string, note?: unknown, override?: unknown) {
   await refreshDrawFactors(db);
@@ -1857,6 +1895,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
+  await fitPlanToGuard(db, states, plan, valueOf);
   const versions: { packId: string; version: number }[] = [];
   let routed = 0,
     drafts = 0;
@@ -1901,6 +1940,21 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const prioritySwapped = ruleOn(rule) ? await runPrioritySwaps(db, rule, now) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
   return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, prioritySwapped, rebalanced };
+}
+
+/** Trims each pack's automatic batch to what the pool safety check allows (fitBatchToGuard), so it is never refused. */
+async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Parameters<typeof fitBatchToGuard>[0] }>, plan: Map<string, SiteCopy[]>, valueOf: Map<string, number>) {
+  if (guardMode() !== "on") return;
+  for (const [packId, cards] of plan) {
+    const st = states.get(packId);
+    if (!st || isBlend(packId) || isPrizePool(st.pack)) continue;
+    const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
+    const vals = await retailOf(db, pool);
+    const kept = fitBatchToGuard(st.pack, pool, vals, cards, cards.map((c) => valueOf.get(c.id) ?? 0));
+    if (kept.length < cards.length) console.warn(`[auto-restock] ${packId}: kept ${kept.length} of ${cards.length} cards so the pool stays inside its EV range`);
+    if (kept.length) plan.set(packId, kept);
+    else plan.delete(packId);
+  }
 }
 
 /**
