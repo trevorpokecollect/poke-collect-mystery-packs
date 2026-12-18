@@ -176,3 +176,23 @@ describe("English-only, Japanese cap and retired pools (Dec 15 2026)", () => {
     expect(st.evPct).toBeCloseTo((100 * sum) / (44 * 5500), 5);
   });
 });
+
+describe("value floor (Dec 18 2026)", () => {
+  it("parses minNNN and keeps only copies worth at least that, before the Japanese cap", async () => {
+    const { blendRules, applyBlendRules } = await import("./blend");
+    const env = { SITE_BLEND_PACKS: "crown=gold,collector*,ember|jp40|min1000" };
+    const r = blendRules("crown", env);
+    expect(r.minBits).toBe(1000);
+    expect(r.maxJapanesePct).toBe(40);
+    const pool = [
+      { id: "a", language: "English", retailBits: 300 },
+      { id: "b", language: "English", retailBits: 1000 },
+      { id: "c", language: "Japanese", retailBits: 5000 },
+      { id: "d", language: "English", retailBits: null },
+      { id: "e", language: "English", retailBits: 2500 },
+    ];
+    const out = applyBlendRules(pool, r);
+    expect(out.pool.map((c) => c.id)).toEqual(["b", "c", "e"]);
+    expect(out.leftOut).toBe(2);
+  });
+});

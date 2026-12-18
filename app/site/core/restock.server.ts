@@ -2821,7 +2821,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
     for (const c of pool) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
     return maxDistinctPacks([...m.values()], p.cardsPerPack);
   };
-  const st = blendState(pack, sources, rows, () => 0, left);
+  const st = blendState(pack, sources, rows, (c) => c.retailBits ?? 0, left);
   return st.pool.filter((c) => c.packId !== pack.id);
 }
 

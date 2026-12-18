@@ -45,7 +45,7 @@ export const BLEND_EV_MAX = 98.89;
 type Env = Record<string, string | undefined>;
 
 /** What a blended pack draws: English only, and/or a cap on the Japanese share (%) of the cards it draws from. */
-export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean };
+export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean; minBits?: number | null };
 type BlendEntry = { sources: string[]; retired: Set<string>; rules: BlendRules };
 
 function parse(env: Env): Map<string, BlendEntry> {
@@ -69,6 +69,10 @@ function parse(env: Env): Map<string, BlendEntry> {
       if (r === "classic") rules.classicOnly = true;
       const m = /^jp(\d{1,2})$/.exec(r);
       if (m) rules.maxJapanesePct = Number(m[1]);
+      // Value floor (Trevor, Dec 18 2026: a $3 card came out of the 2,600 Crown Pack): "min1000" = only copies worth at
+      // least 1,000 Cardbits are drawn, counted or ranked; cheaper copies stay in their own pools.
+      const f = /^min(\d{1,6})$/.exec(r);
+      if (f) rules.minBits = Number(f[1]);
     }
     out.set(id, { sources, retired, rules });
   }
@@ -136,14 +140,22 @@ const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).di
  * English only drops Japanese copies; a Japanese cap keeps every non-Japanese copy plus the Japanese copies ranked
  * first by capRank, up to max% of the result.
  */
-export function applyBlendRules<T extends { id: string; language?: string | null; setName?: string | null; era?: string | null }>(
+export function applyBlendRules<T extends { id: string; language?: string | null; setName?: string | null; era?: string | null; retailBits?: number | null }>(
   pool: readonly T[],
   rules: BlendRules,
+  value: (c: T) => number = (c) => c.retailBits ?? 0,
 ): { pool: T[]; leftOut: number } {
+  if (rules.minBits != null && rules.minBits > 0) {
+    // An unpriced copy counts as 0 and stays out.
+    const min = rules.minBits;
+    const kept = pool.filter((c) => (value(c) || 0) >= min);
+    const rest = applyBlendRules(kept, { ...rules, minBits: null }, value);
+    return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+  }
   if (rules.classicOnly) {
     // WOTC through Black & White first, then any language rule on what's left.
     const kept = pool.filter(classicEra);
-    const rest = applyBlendRules(kept, { ...rules, classicOnly: false });
+    const rest = applyBlendRules(kept, { ...rules, classicOnly: false }, value);
     return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
   }
   if (rules.englishOnly) {
@@ -221,7 +233,7 @@ export function blendState<T extends PoolCopy>(
   }
   const take = new Set([blend.id, ...lending]);
   const union = pooled.filter((c) => c.packId != null && take.has(c.packId)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const { pool, leftOut } = applyBlendRules(union, blendRules(blend.id, env));
+  const { pool, leftOut } = applyBlendRules(union, blendRules(blend.id, env), value);
   const sum = pool.reduce((s, c) => s + Math.max(0, value(c) || 0), 0);
   const cards = pool.length;
   const evPct = cards && blend.priceBits > 0 && sum > 0 ? (100 * sum) / ((cards / Math.max(1, blend.cardsPerPack)) * blend.cardsPerPack * blend.priceBits) : null;
