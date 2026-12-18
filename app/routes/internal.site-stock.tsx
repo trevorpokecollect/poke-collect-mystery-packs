@@ -48,7 +48,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { brokerActor, cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProducts, listStock, moveToSlot, movePool, regradeSlabs, relinkCopy, removeCopies, savePack, setListing, setPrice, setUnlimitedImages, stockCounts } from "../site/core/stock-desk.server";
-import { RestockError, autoStageDrafts, buildModeOn, emptyPool, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
+import { RestockError, autoStageDrafts, buildModeOn, emptyPool, packEnded, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
 import { SpinTableError, saveSiteSpinTier, siteSpinTableView } from "../site/rewards/spin-table.server";
@@ -66,6 +66,18 @@ export async function loader({ request }: LoaderFunctionArgs) {
     limit: Number(u.searchParams.get("limit")) || undefined,
   });
   return Response.json(data, { headers: { "Cache-Control": "no-store" } });
+}
+
+/* Expired packs off the staff Pools list (Trevor, Dec 18 2026: "clear out all of the expired packs, Chase, Collector, and Bit",
+   picked "Hide them from staff lists"). A pack whose Limited time is over leaves the list unless a restock is staged
+   for it. Its pool is untouched: Bit and Collector keep lending to (and restocking for) Pixel, Crown and Sapphire. */
+async function shownRestocks() {
+  const [packs, ended] = await Promise.all([
+    stagedRestocks(db),
+    db.sitePack.findMany({ where: { limitedUntil: { not: null } }, select: { id: true, limitedEnds: true, limitedUntil: true } }),
+  ]);
+  const gone = new Set(ended.filter((p) => packEnded(p)).map((p) => p.id));
+  return packs.filter((p) => !gone.has(p.packId) || !!p.restockId);
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -118,7 +130,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return Response.json({ ok: true, ...(await sealedHistory(db, { key: b.key, changes: b.changes, offset: b.offset, limit: b.limit, q: b.q, activity: b.activity })) }, { headers: { "Cache-Control": "no-store" } });
       case "restocks":
         return Response.json(
-          { ok: true, packs: await stagedRestocks(db), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db), priorityNewHours: await priorityNewHours(db) },
+          { ok: true, packs: await shownRestocks(), buildMode: await buildModeOn(db), guide: await listingGuide(db), rotation: await rotationSettings(db), prioritySets: await prioritySets(db), priorityNewHours: await priorityNewHours(db) },
           { headers: { "Cache-Control": "no-store" } },
         );
       // Build Mode (Trevor, Nov 28 2026): pre-launch even fill; band bottom ignored, loop EV ceiling kept.
