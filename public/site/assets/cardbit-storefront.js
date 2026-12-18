@@ -1186,8 +1186,8 @@
     const name=x===3?'Triple':'Double', ct=iso=>new Date(iso).toLocaleString('en-US',{weekday:'long',hour:'numeric',timeZone:'America/Chicago'})+' CT';
     const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
     const kicker=g.live?'Limited Event · Ends '+ct(g.endsAt):'Staff Preview · Starts '+ct(g.startsAt);
-    // Compact (Trevor, Dec 18 2026: "about half the size in order to make room for crown rush") whenever a Rush bar shows.
-    const compact=!!state.goldRush;
+    // Compact text (Trevor, Dec 18 2026: "about half the size in order to make room for crown rush"); every bar is half size now.
+    const compact=true;
     return '<section class="cbi-bar cbi-topup cbi-entries'+(compact?' cbi-compact':'')+'" aria-label="'+name+' Giveaway Entries"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+name+' Giveaway Entries</h2>'+
       (compact?'<p class="cbi-text">Every $1 of Cardbits = <b>'+(10*x)+' Entries</b> (Normally 10). Mail-In Counts '+x+'× Too.</p></div>':'<p class="cbi-text">Every $1 of Cardbits You Buy Earns <b>'+(10*x)+' Daily Giveaway Entries</b> (Normally 10). Free Mail-In Entries Count '+x+'× Too.</p></div>')+
@@ -1225,6 +1225,17 @@
       (chips?'<div class="cbr-chips">'+chips+'</div>':'')+prog+'</div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(g.preview?'Starts In':'Time Left')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open '+esc(pk)+' Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
+  }
+  /* SITE: the event bars above the packs (Trevor, Dec 18 2026 8:51 AM CT: "All of these banners should be half the size ...
+     we may need to figure out a way to only show two at a time, maybe drop the giveaway entries one while this is running").
+     Every bar is half size (.cbi-half). At most two show: Double Giveaway Entries steps aside first, then the lowest of
+     Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
+  function eventBars() {
+    const bars=[['topup',topupBonusBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    let show=bars;
+    if (show.length>2) show=show.filter(b=>b[0]!=='entries');
+    if (show.length>2) { const rank=['rush','hunt','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    return show.map(b=>b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('');
   }
   const heroLitePhone = (() => {
     let full = false;
@@ -1647,7 +1658,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? topupBonusBar()+giveawayBoostBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? eventBars() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
   }
 
@@ -1669,7 +1680,7 @@
   function packsPage() {
     return '<div class="cb-wrap cb-page"><div class="cb-section-head cb-pack-page-head"><h1>'+esc(shelfTitle())+'</h1>'+
       link('packs/compare/mystery/gold','Compare Editions'+icon('arrow',15),'cb-textlink')+'</div>'+
-      (state.packs?.length ? /* SITE */(site() ? topupBonusBar()+giveawayBoostBar()+goldRushBar()+invasionBar()+boxHuntBar() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
+      (state.packs?.length ? /* SITE */(site() ? eventBars() : '')+'<div class="cb-shelf cb-page-shelf">'+shelfTiles(shelfPacks())+'</div>' :
         empty('No Packs Available','Check Back for the Next Release.'))+'</div>';
   }
 
