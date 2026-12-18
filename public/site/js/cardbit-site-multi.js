@@ -508,7 +508,8 @@
     const s = liveState();
     const topup = mode === 'topup';
     if (spinDlg || (topup ? !topupReady(s) : !s?.account?.welcomePack)) return;
-    const packs = (s.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0);
+    // Only packs the server can land on (freeSpin, Dec 18 2026): no Mystery Boxes or slab packs on the reel.
+    const packs = (s.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0 && p.freeSpin !== false);
     if (!packs.length) return;
     const d = spinDlg = document.createElement('dialog');
     d.className = 'cbws'; d.setAttribute('aria-labelledby', 'cbws-title');

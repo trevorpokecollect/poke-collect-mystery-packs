@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickWelcomePack, welcomeCandidates, welcomeTarget } from "./welcome-pack.server";
+import { freeSpinKind, pickWelcomePack, welcomeCandidates, welcomeTarget } from "./welcome-pack.server";
 
 const copy = (packId: string, printingKey: string, retailBits = 1000) => ({ packId, printingKey, condition: "NM", retailBits });
 const fake = (packs: { id: string; cardsPerPack: number }[], copies: ReturnType<typeof copy>[]) =>
@@ -39,5 +39,40 @@ describe("Welcome Pack stock (Trevor, Dec 6 2026)", () => {
     expect((await welcomeCandidates(db(true))).map((c) => c.id)).toEqual(["bit"]);
     expect(where).toMatchObject({ kind: "card" });
     expect((await welcomeCandidates(db(false))).map((c) => c.id)).toEqual([]);
+  });
+});
+
+describe("Welcome Pack + Free Pack Spin with shared-pool packs (Crown, Sapphire; Dec 18 2026)", () => {
+  const env = { SITE_BLEND_PACKS: "sapphire=bit*,amethyst|en", SITE_BLEND_MIN_PACKS: "1" };
+  const bit = { id: "bit", cardsPerPack: 1, active: true, priceBits: 150, endsAt: null, limitedEnds: true, limitedUntil: new Date(Date.now() - 1000) };
+  const amethyst = { id: "amethyst", cardsPerPack: 1, active: true, priceBits: 500, endsAt: null };
+  const sapphire = { id: "sapphire", cardsPerPack: 1, active: true, priceBits: 350, endsAt: null };
+  const c = (id: string, packId: string, retailBits: number, language = "English") => ({ id, packId, printingKey: id, condition: "NM", retailBits, language, setName: "Set", era: "Modern" });
+  const db = (blendsEnv: Record<string, string>) => {
+    Object.assign(process.env, env, blendsEnv);
+    return {
+      sitePack: { findMany: async (q: { where: { id?: { in: string[] } } }) => (q.where.id ? [bit, amethyst, sapphire].filter((p) => q.where.id!.in.includes(p.id)) : [amethyst, sapphire]) },
+      siteCopy: { findMany: async () => [c("a1", "amethyst", 400), c("b1", "bit", 200), c("b2", "bit", 300, "Japanese"), c("s1", "sapphire", 3000)] },
+      sitePrice: { findMany: async () => [] },
+    } as never;
+  };
+  it("values a blend on its union pool (retired Bit keeps lending, English only)", async () => {
+    const got = await welcomeCandidates(db({ SITE_WELCOME_BLENDS: "on" }));
+    const sap = got.find((x) => x.id === "sapphire");
+    // union = a1 400 + b1 200 + s1 3000 (b2 is Japanese, left out) -> avg 1,200
+    expect(sap?.value).toBe(1200);
+    expect(got.map((x) => x.id).sort()).toEqual(["amethyst", "sapphire"]);
+  });
+  it("SITE_WELCOME_BLENDS=off leaves blends out", async () => {
+    expect((await welcomeCandidates(db({ SITE_WELCOME_BLENDS: "off" }))).map((x) => x.id)).toEqual(["amethyst"]);
+    process.env.SITE_WELCOME_BLENDS = "on";
+  });
+  it("reel flag: boxes, slab packs and switched-off packs never show", () => {
+    const none = new Map<string, string[]>();
+    expect(freeSpinKind({ id: "x", active: true, priceBits: 500, style: "box", itemKinds: ["card"] }, none)).toBe(false);
+    expect(freeSpinKind({ id: "slab", active: true, priceBits: 500, itemKinds: ["slab"] }, none)).toBe(false);
+    expect(freeSpinKind({ id: "x", active: false, priceBits: 500, itemKinds: ["card"] }, none)).toBe(false);
+    expect(freeSpinKind({ id: "gold", active: true, priceBits: 3500, itemKinds: ["card", "slab"] }, new Map([["gold", ["card"]]]))).toBe(true);
+    expect(freeSpinKind({ id: "sapphire", active: true, priceBits: 350, itemKinds: ["card"] }, none, env)).toBe(true);
   });
 });

@@ -33,7 +33,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
 import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
-import { cleanBrowserId, pickWelcomePack, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
+import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
@@ -201,6 +201,8 @@ async function loadShopCatalog(db: PrismaClient) {
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
   // Slab Invasion (Dec 14 2026): the live event, if any (cached 30 s like the other events).
   const invasion = await slabInvasion(db).catch(() => null);
+  // Kinds each pack had before a live Slab Invasion, so the free spin reel matches the server's candidates (Dec 18 2026).
+  const preInvasion = await slabInvasionKinds(db).catch(() => new Map<string, string[]>());
   // Box Hunt (Dec 15 2026): whole sealed booster boxes live as timed hits (one spotlight per box).
   const huntIds = new Set(boxHuntEvents().map((e) => e.id));
   const hunts = huntIds.size ? (await spotlightViews(db).catch(() => [])).filter((v) => huntIds.has(v.id) && v.state === "live") : [];
@@ -229,6 +231,8 @@ async function loadShopCatalog(db: PrismaClient) {
       cardsPerPack: p.cardsPerPack,
       // Staff Test (Dec 8 2026): switched off for customers; only test accounts see and open it.
       staffTest: !p.active,
+      // Welcome Pack / Free Pack Spin (Dec 18 2026): false = never lands here (Mystery Boxes, slab packs), so the reel leaves it out.
+      freeSpin: freeSpinKind(p, preInvasion),
       // Mystery Box (Dec 6 2026): style "box" = gift-box art and opening; itemKinds = what one can hold; kindChance =
       // chance the item is a slab, sealed product or single (sums the same copy odds the draw uses).
       style: p.style,
@@ -712,6 +716,20 @@ async function lockedPool(tx: Tx, pack: { id: string; priceBits: number; cardsPe
   return st.paused ? [] : st.pool;
 }
 
+/**
+ * Pool for a free Welcome Pack / Free Pack Spin: singles only (never a slab) and never a Grail Escape / Box Hunt item.
+ * A shared-pool pack (Crown, Sapphire, Pixel; Dec 18 2026) draws from its live union like a paid opening (every pack's
+ * lock, its English-only / Japanese cap rules); any other pack locks itself and reads its own pool.
+ */
+async function freePool(tx: Tx, p: { id: string; priceBits: number; cardsPerPack: number; active?: boolean }): Promise<SiteCopy[]> {
+  if (isBlend(p.id)) {
+    const escaped = (c: SiteCopy) => !!c.restockId && c.restockId.startsWith(ESCAPE_LOCK);
+    return (await lockedPool(tx, p)).filter((c) => c.kind === "card" && !escaped(c));
+  }
+  await lockKey(tx, `site-pack:${p.id}`);
+  return tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", kind: "card", ...notEscapeLocked() }, orderBy: { id: "asc" } });
+}
+
 function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId: string, fingerprint: string, key: string): Promise<Result> {
   return db.$transaction(
     async (tx) => {
@@ -819,9 +837,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (!picked) break;
           const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
           if (!p) { skip.add(picked); continue; }
-          await lockKey(tx, `site-pack:${p.id}`);
           // The free Welcome Pack never draws tonight's Grail Escape card (paid openings only, Dec 11 2026).
-          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", kind: "card", ...notEscapeLocked() }, orderBy: { id: "asc" } }); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
+          const rows = await freePool(tx, p); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
@@ -844,8 +861,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (!picked) break;
           const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
           if (!p) { skip.add(picked); continue; }
-          await lockKey(tx, `site-pack:${p.id}`);
-          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", kind: "card", ...notEscapeLocked() }, orderBy: { id: "asc" } }); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
+          const rows = await freePool(tx, p); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }

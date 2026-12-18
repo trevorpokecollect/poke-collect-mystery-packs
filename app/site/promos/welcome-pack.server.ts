@@ -12,14 +12,14 @@
 // Sparks) already skip priceBits 0, and it never counts as the First Pack Guarantee's pack.
 //
 // One per person: once per account, and once per browser (Dec 6 2026; see sameBrowserClaimed).
-import { isBlend } from "../store/blend";
+import { blendLockIds, blendState, isBlend } from "../store/blend";
 import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { notEscapeLocked, packEnded } from "../core/restock.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
-import { distinctPacks } from "../play/fair.server";
+import { distinctPacks, maxDistinctPacks } from "../play/fair.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -151,6 +151,14 @@ export async function slabInvasionKinds(db: Db): Promise<Map<string, string[]>> 
   } catch { return new Map(); }
 }
 
+/** Whether a pack can ever come up on the Welcome Pack / Free Pack Spin (before stock): the reel shows only these. */
+export function freeSpinKind(p: { id: string; active?: boolean; priceBits: number; style?: string | null; itemKinds?: unknown }, invasion: Map<string, string[]>, env: Record<string, string | undefined> = process.env) {
+  const k = invasion.get(p.id) ?? p.itemKinds;
+  const raw = !Array.isArray(k) || k.every((x) => x === "card");
+  const blendsOn = (env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
+  return p.active !== false && p.priceBits > 0 && p.style !== "box" && raw && (blendsOn || !isBlend(p.id, env));
+}
+
 export async function welcomeCandidates(db: Db) {
   const packs = await db.sitePack.findMany({ where: { active: true, priceBits: { gt: 0 } } });
   // The Holiday Mystery Box (style "box", Dec 6 2026) is never a free Welcome Pack: it can hold slabs and sealed.
@@ -160,11 +168,18 @@ export async function welcomeCandidates(db: Db) {
   const invasion = await slabInvasionKinds(db);
   const kindsFor = (p: { id: string; itemKinds?: unknown }) => invasion.get(p.id) ?? p.itemKinds;
   const rawOnly = (p: { id: string; itemKinds?: unknown }) => { const k = kindsFor(p); return !Array.isArray(k) || k.every((x) => x === "card"); };
-  // A shared-pool pack (Dec 14 2026) is never a Welcome Pack: its own pool is only its chases.
-  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && !isBlend(p.id));
+  // Shared-pool packs (Crown, Sapphire, Pixel; Trevor Dec 17 2026: "the two new packs ... work for the free pack spin
+  // correctly"): a candidate on its live union pool (own chases + every source still lending, its English-only / Japanese
+  // cap rules), the same pool a paid opening of it draws from (lockedPool). SITE_WELCOME_BLENDS=off leaves them out again.
+  const blendsOn = (process.env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
+  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && (blendsOn || !isBlend(p.id)));
   if (!live.length) return [];
+  const blends = live.filter((p) => isBlend(p.id));
+  const sourceIds = [...new Set(blends.flatMap((p) => blendLockIds(p.id)).filter((id) => !live.some((p) => p.id === id)))];
+  const sources = sourceIds.length ? await db.sitePack.findMany({ where: { id: { in: sourceIds } } }) : [];
+  const readIds = [...new Set([...live.map((p) => p.id), ...sourceIds])];
   // Pools are small, so read each pooled copy; a copy without its own retail falls back to the printing's SitePrice.
-  const copies = await db.siteCopy.findMany({ where: { status: "POOLED", kind: "card", packId: { in: live.map((p) => p.id) }, ...notEscapeLocked() }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
+  const copies = await db.siteCopy.findMany({ where: { status: "POOLED", kind: "card", packId: { in: readIds }, ...notEscapeLocked() }, select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, setName: true, era: true } });
   const keyOf = (c: { printingKey: string; condition: string }) => priceKey(c.printingKey, c.condition);
   const missing = [...new Set(copies.filter((c) => c.retailBits == null).map(keyOf))];
   const prices = missing.length ? await db.sitePrice.findMany({ where: { printingKey: { in: missing } }, select: { printingKey: true, retailBits: true } }) : [];
@@ -177,6 +192,26 @@ export async function welcomeCandidates(db: Db) {
     const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
     if (v != null) { b.sum += v; b.valued++; }
     byPack.set(c.packId!, b);
+  }
+  // Blends: the union's average value and whether it can fill a pack (same lending rules as the paid draw).
+  const allPacks = [...packs, ...sources];
+  const left = (own: readonly { printingKey: string }[], p: { cardsPerPack: number }) => {
+    const m = new Map<string, number>();
+    for (const c of own) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
+    return maxDistinctPacks([...m.values()], p.cardsPerPack);
+  };
+  const valueOf = (c: (typeof copies)[number]) => c.retailBits ?? priceOf.get(keyOf(c)) ?? 0;
+  for (const p of blends) {
+    const st = blendState(p, allPacks as never, copies as never, valueOf as never, left as never);
+    const pool = st.pool as unknown as typeof copies;
+    const b = { n: 0, sum: 0, valued: 0, printings: new Map<string, number>() };
+    for (const c of pool) {
+      b.n++;
+      b.printings.set(c.printingKey, (b.printings.get(c.printingKey) ?? 0) + 1);
+      const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
+      if (v != null) { b.sum += v; b.valued++; }
+    }
+    byPack.set(p.id, st.paused ? { n: 0, sum: 0, valued: 0, printings: new Map() } : b);
   }
   return live
     .map((p) => {
