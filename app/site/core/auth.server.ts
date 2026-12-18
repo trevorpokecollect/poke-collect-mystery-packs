@@ -30,6 +30,7 @@ export const clearCookie = (name: string) => `${name}=; Path=/; HttpOnly; SameSi
 export { clientIp } from "../region.server";
 import { clientIp } from "../region.server";
 import { adoptWaitlist } from "../waitlist/waitlist.server";
+import { adMatchFromRequest, sendMetaSignup } from "../marketing/meta-capi.server";
 
 /** Terms + Privacy version shown as clickwrap on the sign-in forms ("By continuing you agree…"). */
 export const TERMS_VERSION = process.env.SITE_TERMS_VERSION || "2026-11-24";
@@ -59,10 +60,27 @@ export async function createSessionToken(db: PrismaClient, customerId: string, r
 export async function createSession(db: PrismaClient, customerId: string, request: Request) {
   const { token } = await createSessionToken(db, customerId, request);
   // Every web sign-in passes the clickwrap, so record which Terms version was agreed to and when.
-  await db.siteCustomer
+  const customer = await db.siteCustomer
     .update({ where: { id: customerId }, data: { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() } })
-    .catch((e) => console.warn("[site] terms record failed", (e as Error).message));
+    .catch((e) => (console.warn("[site] terms record failed", (e as Error).message), null));
+  if (customer) void reportSignup(db, customer, request);
   return setCookie(SESSION_COOKIE, token, COOKIE_DAYS * 86400);
+}
+
+/** A brand-new account's first web sign-in -> Meta CompleteRegistration (consenting visitors only). Never throws. */
+const NEW_ACCOUNT_MS = 30 * 60 * 1000;
+async function reportSignup(db: PrismaClient, customer: SiteCustomer, request: Request) {
+  try {
+    if (process.env.SITE_SIGNUP_AD_EVENT === "off") return;
+    if (Date.now() - customer.createdAt.getTime() > NEW_ACCOUNT_MS) return;
+    const adMatch = adMatchFromRequest(request);
+    if (!adMatch) return;
+    if ((await db.siteSession.count({ where: { customerId: customer.id } })) !== 1) return; // first session only
+    const r = await sendMetaSignup({ customerId: customer.id, method: customer.signupMethod, ip: clientIp(request), userAgent: request.headers.get("user-agent"), adMatch });
+    if (r !== "sent" && r !== "off") console.warn("[site] meta signup event", customer.id, r);
+  } catch (e) {
+    console.warn("[site] meta signup event failed", (e as Error).message);
+  }
 }
 
 export async function currentCustomer(db: PrismaClient, request: Request): Promise<SiteCustomer | null> {

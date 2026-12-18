@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { adMatchFromRequest, firstPurchasePayload, isFirstTopup, metaCapiConfig, passAdMetadata, passPurchasePayload, purchasePayload, sendMetaPassPurchase, sendMetaPurchase } from "./meta-capi.server";
+import { adMatchFromRequest, firstPurchasePayload, isFirstTopup, metaCapiConfig, passAdMetadata, passPurchasePayload, purchasePayload, sendMetaPassPurchase, sendMetaPurchase, sendMetaSignup, signupPayload } from "./meta-capi.server";
 
 const req = (cookie: string, headers: Record<string, string> = {}) => new Request("https://cardbit.com/checkout/cardbits", { headers: { cookie, ...headers } });
 const env = { CARDBIT_SITE_META_PIXEL_ID: "1821159102548156", CARDBIT_SITE_META_CAPI_TOKEN: "EAAtesttokentesttokentesttoken" } as unknown as NodeJS.ProcessEnv;
@@ -70,5 +70,20 @@ describe("meta capi", () => {
     expect(await isFirstTopup(db(0), t)).toBe(true);
     expect(await isFirstTopup(db(1), t)).toBe(false);
     expect(where[0]).toMatchObject({ customerId: "c1", id: { not: "t1" }, status: { not: "PENDING" }, createdAt: { lt: t.createdAt } });
+  });
+
+  it("sends CompleteRegistration for a consenting new sign-up only", async () => {
+    const m = { fbp: "fb.1.1733300000000.123456789" };
+    const p = signupPayload({ customerId: "c9", method: "email", ip: "1.2.3.4", userAgent: "UA", adMatch: m })!;
+    expect(p.event_name).toBe("CompleteRegistration");
+    expect(p.event_id).toBe("signup:c9");
+    expect((p.user_data.external_id as string[])[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(p)).not.toContain("@");
+    expect(signupPayload({ customerId: "c9", adMatch: null })).toBeNull();
+    expect(signupPayload({ customerId: "c9", method: "demo", adMatch: m })).toBeNull();
+    const ok = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    expect(await sendMetaSignup({ customerId: "c9", adMatch: m }, { env, fetch: ok })).toBe("sent");
+    expect(JSON.parse(ok.mock.calls[0][1].body).data[0].event_name).toBe("CompleteRegistration");
+    expect(await sendMetaSignup({ customerId: "c9", adMatch: null }, { env, fetch: ok })).toBe("skipped");
   });
 });

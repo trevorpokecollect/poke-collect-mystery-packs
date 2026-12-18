@@ -109,6 +109,39 @@ export function passPurchasePayload(
   };
 }
 
+/**
+ * A NEW account's first sign-in, as Meta's standard CompleteRegistration (Trevor, Dec 17 2026: Free Pack ads
+ * should aim at sign-ups, target about $1 each). Same consent rule as Purchase: only when the visitor accepted ad
+ * cookies (cb_consent=granted) and sends no Global Privacy Control signal. No email, name or phone: the account id
+ * goes as a SHA-256 hash. event_id "signup:<account id>" so a retry is counted once.
+ */
+export function signupPayload(
+  p: { customerId: string; method?: string | null; ip?: string | null; userAgent?: string | null; adMatch: AdMatch | null },
+  now = new Date(),
+) {
+  if (!p.adMatch) return null;
+  if (p.method === "demo" || p.method === "qa") return null;
+  const user_data: Record<string, unknown> = { external_id: [sha256(p.customerId)] };
+  if (p.ip) user_data.client_ip_address = p.ip;
+  if (p.userAgent) user_data.client_user_agent = p.userAgent.slice(0, 300);
+  if (p.adMatch.fbp) user_data.fbp = p.adMatch.fbp;
+  if (p.adMatch.fbc) user_data.fbc = p.adMatch.fbc;
+  return {
+    event_name: "CompleteRegistration",
+    event_time: Math.floor(now.getTime() / 1000),
+    event_id: `signup:${p.customerId}`,
+    action_source: "website",
+    event_source_url: "https://cardbit.com/sign-in",
+    user_data,
+    custom_data: { status: "registered", content_name: p.method ? `Sign Up (${p.method})` : "Sign Up" },
+  };
+}
+
+/** Send one CompleteRegistration. Never throws. */
+export async function sendMetaSignup(p: Parameters<typeof signupPayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {}) {
+  return postEvent(`signup:${p.customerId}`, signupPayload(p), deps);
+}
+
 /** Send one Pack Pass Purchase. Never throws. */
 export async function sendMetaPassPurchase(p: Parameters<typeof passPurchasePayload>[0], deps: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {}) {
   return postEvent(p.paymentId, passPurchasePayload(p), deps);
