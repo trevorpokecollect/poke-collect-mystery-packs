@@ -821,7 +821,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (!p) { skip.add(picked); continue; }
           await lockKey(tx, `site-pack:${p.id}`);
           // The free Welcome Pack never draws tonight's Grail Escape card (paid openings only, Dec 11 2026).
-          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() }, orderBy: { id: "asc" } });
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", kind: "card", ...notEscapeLocked() }, orderBy: { id: "asc" } }); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
@@ -845,7 +845,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           const p = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
           if (!p) { skip.add(picked); continue; }
           await lockKey(tx, `site-pack:${p.id}`);
-          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() }, orderBy: { id: "asc" } });
+          const rows = await tx.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", kind: "card", ...notEscapeLocked() }, orderBy: { id: "asc" } }); // singles only: a free pack never draws a slab (Slab Invasion, Dec 17 2026)
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }

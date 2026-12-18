@@ -16,7 +16,7 @@ import { isBlend } from "../store/blend";
 import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { packEnded } from "../core/restock.server";
+import { notEscapeLocked, packEnded } from "../core/restock.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
 import { distinctPacks } from "../play/fair.server";
@@ -140,16 +140,31 @@ export function welcomeWeights(values: number[], target: number): number[] {
  * card value × cards per pack. Weights are worked out again from these on every spin, so the average stays on target
  * whichever packs are in stock (Trevor, Dec 6 2026).
  */
+/** Kinds each pack had before a live Slab Invasion added "slab" (AppValue "site:slab-invasion"); empty when none is live. */
+export async function slabInvasionKinds(db: Db): Promise<Map<string, string[]>> {
+  const row = await Promise.resolve(db.appValue?.findUnique({ where: { key: "site:slab-invasion" } })).catch(() => null);
+  if (!row) return new Map();
+  try {
+    const s = JSON.parse(row.value) as { ended?: boolean; packs?: Record<string, unknown> };
+    if (s.ended || !s.packs) return new Map();
+    return new Map(Object.entries(s.packs).filter(([, k]) => Array.isArray(k)).map(([id, k]) => [id, (k as unknown[]).map(String)]));
+  } catch { return new Map(); }
+}
+
 export async function welcomeCandidates(db: Db) {
   const packs = await db.sitePack.findMany({ where: { active: true, priceBits: { gt: 0 } } });
   // The Holiday Mystery Box (style "box", Dec 6 2026) is never a free Welcome Pack: it can hold slabs and sealed.
   // Neither is any pack that holds slabs or sealed product, such as the Slab Pack (Dec 8 2026).
-  const rawOnly = (p: { itemKinds?: unknown }) => !Array.isArray(p.itemKinds) || p.itemKinds.every((k) => k === "card");
+  // Slab Invasion (Dec 17 2026 fix): while it runs, every named pack also lists "slab". Those packs stay Welcome Pack
+  // candidates on the kinds they had before the event, and the free draw uses the pack's single cards only (never a slab).
+  const invasion = await slabInvasionKinds(db);
+  const kindsFor = (p: { id: string; itemKinds?: unknown }) => invasion.get(p.id) ?? p.itemKinds;
+  const rawOnly = (p: { id: string; itemKinds?: unknown }) => { const k = kindsFor(p); return !Array.isArray(k) || k.every((x) => x === "card"); };
   // A shared-pool pack (Dec 14 2026) is never a Welcome Pack: its own pool is only its chases.
   const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && !isBlend(p.id));
   if (!live.length) return [];
   // Pools are small, so read each pooled copy; a copy without its own retail falls back to the printing's SitePrice.
-  const copies = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: live.map((p) => p.id) } }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
+  const copies = await db.siteCopy.findMany({ where: { status: "POOLED", kind: "card", packId: { in: live.map((p) => p.id) }, ...notEscapeLocked() }, select: { packId: true, printingKey: true, condition: true, retailBits: true } });
   const keyOf = (c: { printingKey: string; condition: string }) => priceKey(c.printingKey, c.condition);
   const missing = [...new Set(copies.filter((c) => c.retailBits == null).map(keyOf))];
   const prices = missing.length ? await db.sitePrice.findMany({ where: { printingKey: { in: missing } }, select: { printingKey: true, retailBits: true } }) : [];

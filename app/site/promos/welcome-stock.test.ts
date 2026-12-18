@@ -27,4 +27,17 @@ describe("Welcome Pack stock (Trevor, Dec 6 2026)", () => {
     const db = fake([{ id: "wildcard", cardsPerPack: 1 }], [copy("wildcard", "x", 500)]);
     expect(await pickWelcomePack(db, {}, () => 0, new Set(["wildcard"]))).toBeNull();
   });
+  it("keeps packs during a live Slab Invasion (kinds before the event) and reads singles only", async () => {
+    let where: unknown = null;
+    const packs = [{ id: "bit", cardsPerPack: 1, itemKinds: ["card", "slab"] }, { id: "slab", cardsPerPack: 1, itemKinds: ["slab"] }];
+    const db = (live: boolean) => ({
+      sitePack: { findMany: async () => packs.map((p) => ({ ...p, active: true, priceBits: 1000, endsAt: null })) },
+      siteCopy: { findMany: async (q: { where: unknown }) => { where = q.where; return [copy("bit", "x", 500), copy("slab", "s", 500)]; } },
+      sitePrice: { findMany: async () => [] },
+      appValue: { findUnique: async () => ({ value: JSON.stringify({ eventId: "e", ended: !live, packs: { bit: ["card"] } }) }) },
+    }) as never;
+    expect((await welcomeCandidates(db(true))).map((c) => c.id)).toEqual(["bit"]);
+    expect(where).toMatchObject({ kind: "card" });
+    expect((await welcomeCandidates(db(false))).map((c) => c.id)).toEqual([]);
+  });
 });
