@@ -172,7 +172,7 @@
     box.classList.toggle('is-on', P.on);
   }
 
-  // Home page panel at the bottom of the page, under Shop Singles (Trevor, Dec 5 2026; was after the pack shelf).
+  // Home page panel at the bottom of the page, last on the page (Trevor, Dec 5 2026; Shop Singles row above it removed Dec 18 2026).
   // The storefront redraws the page on its own, so keep putting it back.
   function homePanel() {
     if (location.pathname !== '/') return null;

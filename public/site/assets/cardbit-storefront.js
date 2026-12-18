@@ -1659,7 +1659,7 @@
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
       /* SITE */(site() ? eventBars() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
-      (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+featuredSingles()+'</div>';
+      (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+/* SITE: Shop Singles row removed from the home page (Trevor, Dec 18 2026); the Card Shop stays at /shop */'</div>';
   }
 
   function shopTile(card, meta, eager=false) {
@@ -1668,13 +1668,6 @@
     return link('shop/'+enc(card.id),frontScan(card,eager)+'<div class="cb-card-title"><h3>'+esc(cardName(card))+'</h3></div>'+tierMarkup(card)+
       '<small>'+esc(meta)+'</small><div class="cb-card-tail"><strong>'+ (price == null?'Price Pending':money(price))+
       '</strong>'+(!card.available?'<span>Sold Out</span>':'')+'</div>','cb-card-tile');
-  }
-
-  function featuredSingles() {
-    const picks=(state.singles||[]).filter(card=>card.available>0 && retailAmount(card)!=null).slice(0,5);
-    if (!picks.length) return '';
-    return '<section>'+sectionHd('Shop Singles','shop','View All')+'<div class="cb-card-grid cb-featured">'+
-      picks.map(card=>shopTile(card,cardSet(card))).join('')+'</div></section>';
   }
 
   function packsPage() {
