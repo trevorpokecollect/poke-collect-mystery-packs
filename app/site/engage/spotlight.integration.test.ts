@@ -169,6 +169,27 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(101);
   });
 
+  it("Pack Chase (Dec 18 2026): one sealed pack, restocks keep running, mid-value packs held out, all back at the end", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 102, evBandPct: 1 } });
+    const h = "chase-" + n;
+    const mids = []; for (let i = 0; i < 20; i++) mids.push(await copy("POOLED", 2_000, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack", printingKey: "mid-" + (i % 4) + "-" + h }));
+    for (let i = 0; i < 40; i++) await copy("POOLED", 500, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const base = await copy("DRAFT", 9_000, { kind: "sealed", name: "Base Set Booster Pack [Revised Unlimited Edition]", number: "Sealed" });
+    const envC = { ...process.env, SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: h, copyIds: [base.id], startsAt: ev.startsAt, endsAt: "2026-12-14T02:00:00.000Z", label: "Base Set Chase", rounds: 1, holdValue: true }) };
+    expect(spotlightEvents(envC)).toHaveLength(1);
+    const s = await spotlightTick(db, START, envC);
+    expect(s).toMatchObject({ status: "LIVE", copyId: base.id, prevTargetEvPct: null });
+    // ~1.15x the pack's value held out (2,000 each, at most half of any product): 6 packs = 12,000 >= 10,350.
+    expect(s!.heldIds.length).toBe(6);
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102); // restocks run
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: base.id } })).toMatchObject({ status: "POOLED", packId: "booster-box" });
+    expect((await spotlightViews(db, START, envC))[0]).toMatchObject({ label: "Base Set Chase", card: { kind: "sealed" } });
+    await spotlightTick(db, new Date("2026-12-14T02:00:10Z"), envC);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: base.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
+    for (const id of s!.heldIds) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("POOLED");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102);
+  });
+
   it("pickAutoHold spreads across products, respects the share cap and the value range", () => {
     const pool = [
       ...Array.from({ length: 4 }, (_, i) => ({ id: "x" + i, key: "x", v: 1_500 })),

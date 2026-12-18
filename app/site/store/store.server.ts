@@ -40,7 +40,7 @@ import { topupEventView } from "../promos/topup-event.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
 import { boostView } from "../promos/giveaway-boost.server";
-import { loadStaffPreviewStarts, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
+import { loadStaffPreviewStarts, PREVIEW_LEAD_MS, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -346,6 +346,23 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
         const p = packViews[i];
         if (ids.includes(p.id) && !p.slabInvasion && per > 0) packViews[i] = { ...p, slabInvasion: { endsAt: ev.endsAt.toISOString(), title: ev.title, slabs: per, chance: 0, preview: true, pics } } as unknown as typeof p;
       }
+    }
+  }
+  // Pack Chase / Box Hunt staff preview (Trevor, Dec 18 2026: Base Set chase 6-8 PM CT; previews are staff-only on live):
+  // up to 8 h before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
+  // joins any pool before the start; customers see nothing until then.
+  if (customer && isTestEmail(customer.email)) { // like the Crown Rush staff bar (shown even with SITE_STAFF_PREVIEW=off)
+    const soon = boxHuntEvents().filter((e) => !e.after && Date.parse(e.startsAt) > now.getTime() && Date.parse(e.startsAt) - now.getTime() <= PREVIEW_LEAD_MS);
+    for (const e of soon) {
+      const i = packViews.findIndex((p) => p.id === e.packId);
+      if (i < 0 || packViews[i].boxHunt) continue;
+      const c = await db.siteCopy.findUnique({ where: { id: e.copyId } }).catch(() => null);
+      if (!c) continue;
+      packViews[i] = { ...packViews[i], boxHunt: {
+        endsAt: e.endsAt, chance: 0, label: e.label, preview: true, startsAt: e.startsAt,
+        allBoxes: isBoosterBox(c.kind, c.sealedType, c.name),
+        boxes: [{ name: c.name, set: c.setName, image: c.kind === "sealed" ? (isBoosterBox(c.kind, c.sealedType, c.name) ? boxPicture(c.image, c.kind, c.sealedType, c.name) : sealedCutPicture(c.image, c.kind)) : c.image, valueBits: c.retailBits ?? 0 }],
+      } } as unknown as (typeof packViews)[number];
     }
   }
   // Rush bar (Gold Rush Dec 16, Crown Rush Dec 18 2026): null outside a rush window (staff see it 6 h early).
