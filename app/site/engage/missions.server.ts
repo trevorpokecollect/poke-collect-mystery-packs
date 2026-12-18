@@ -33,12 +33,23 @@ const goldRushWindow = () => {
   return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startUtc: a, endUtc: b } : { startUtc: Date.UTC(2026, 11, 17, 0), endUtc: Date.UTC(2026, 11, 17, 6) };
 };
 export const GOLD_RUSH = { id: "gold-rush-2026-12-16", packId: "gold", goal: 5, bitbot: "prospix", ...goldRushWindow() };
+/**
+ * Crown Rush (Trevor, Dec 18 2026: "Let's do crown rush but make it 5 packs"): the Gold Rush mission for the Crown Pack's
+ * launch night. Open 5 paid Crown Packs from the 5:05 PM CT launch to midnight CT Fri Dec 18 (23:05Z Dec 18 - 06:00Z
+ * Dec 19) for the Crown Rush badge, XP, Sparks and Majestro, a BitBot only this mission unlocks. Same rules as Gold Rush.
+ * SITE_CROWN_RUSH_WINDOW="<ISO start>,<ISO end>" moves the window.
+ */
+const crownRushWindow = () => {
+  const [a, b] = String(process.env.SITE_CROWN_RUSH_WINDOW || "").split(",").map((x) => Date.parse(x));
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? { startUtc: a, endUtc: b } : { startUtc: Date.UTC(2026, 11, 18, 23, 5), endUtc: Date.UTC(2026, 11, 19, 6) };
+};
+export const CROWN_RUSH = { id: "crown-rush-2026-12-18", packId: "crown", goal: 5, bitbot: "majestro", ...crownRushWindow() };
 import { bindersOn } from "./social/flags";
 
 type Metric =
   | "packs" | "packTypes" | `pack:${string}` | "streak" | "shipped" | "sellbacks" | "legendary" | "epic" | "vintage" | "japanese"
   | "dex" | "wants" | "spins" | "spinCards" | "level" | "vault" | "topups" | "singles" | "sparkShop" | "pass" | "referrals"
-  | "holidayPacks" | "goldRush" | "username" | "icon" | "friends" | "trades" | "binderCards" | "openForTrade" | "wishTrades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
+  | "holidayPacks" | "goldRush" | "crownRush" | "username" | "icon" | "friends" | "trades" | "binderCards" | "openForTrade" | "wishTrades" | "chat" | "reactions" | "discord" | "whatnot" | "click" | "lbTop10" | "lbChampion" | "potw" | `collection:${string}` | `gen:${number}`;
 /** "Missions" are things you do; "Achievements" are Pokédex goals (Trevor, Dec 4 2026: a button for each on Rewards). */
 export type MissionCat = "Missions" | "Achievements";
 export type MissionGroup = "Packs" | "Pulls" | "Daily" | "Levels" | "Vault" | "Shop" | "Community" | "Follow" | "Pokédex" | "Regions" | "Collections";
@@ -201,6 +212,8 @@ export const MISSIONS: Mission[] = [
 
   M("Packs", GOLD_RUSH.id, "Gold Rush", `Open ${GOLD_RUSH.goal} paid Gold Packs during tonight's Gold Rush (6 PM to midnight CT). Unlocks Prospix, a BitBot exclusive to this event.`,
     "goldRush", GOLD_RUSH.goal, 150, 250, "Gold Rush", { art: "/site/assets/cardbit-icon-prospix.svg", limited: { startUtc: GOLD_RUSH.startUtc, endUtc: GOLD_RUSH.endUtc, perk: "Prospix joined your BitBots. Pick it in Customize." } }),
+  M("Packs", CROWN_RUSH.id, "Crown Rush", `Open ${CROWN_RUSH.goal} paid Crown Packs during tonight's Crown Rush (launch to midnight CT). Unlocks Majestro, a BitBot exclusive to this event.`,
+    "crownRush", CROWN_RUSH.goal, 150, 250, "Crown Rush", { art: "/site/assets/cardbit-icon-majestro.svg", limited: { startUtc: CROWN_RUSH.startUtc, endUtc: CROWN_RUSH.endUtc, perk: "Majestro joined your BitBots. Pick it in Customize." } }),
 
   // ---- Achievements (Pokédex) ----
   ...tiers("Pokédex", "dex", "dex", [
@@ -238,6 +251,7 @@ async function metrics(db: PrismaClient, customerId: string) {
   const ids = openings.map((o) => o.id);
   const holidayPacks = openings.filter((o) => o.createdAt.getTime() >= SANTA_HAT.startUtc && o.createdAt.getTime() < SANTA_HAT.endUtc).length;
   const goldRush = openings.filter((o) => o.packId === GOLD_RUSH.packId && o.createdAt.getTime() >= GOLD_RUSH.startUtc && o.createdAt.getTime() < GOLD_RUSH.endUtc).length;
+  const crownRush = openings.filter((o) => o.packId === CROWN_RUSH.packId && o.createdAt.getTime() >= CROWN_RUSH.startUtc && o.createdAt.getTime() < CROWN_RUSH.endUtc).length;
   const byPack = new Map<string, number>();
   for (const o of openings) byPack.set(o.packId, (byPack.get(o.packId) ?? 0) + 1);
   // Pulls come from the permanent pull record: SiteCopy.openingId moves when a sold-back card is pulled again
@@ -294,6 +308,7 @@ async function metrics(db: PrismaClient, customerId: string) {
     if (m === "referrals") return referrals;
     if (m === "holidayPacks") return holidayPacks;
     if (m === "goldRush") return goldRush;
+    if (m === "crownRush") return crownRush;
     if (m === "username") return customer?.username ? 1 : 0;
     if (m === "icon") return profile?.iconId || profile?.iconColor ? 1 : 0;
     if (m === "friends") return friends;

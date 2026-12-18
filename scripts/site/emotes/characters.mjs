@@ -34,7 +34,7 @@ export const CHARACTERS = [
     fx: "Holo prisms and rainbow sparkles",
   },
   {
-    id: "blazebit", name: "Blazebit", element: "fire", base: "cardbit-icon-blazebit.svg",
+    id: "blazebit", name: "Blazebit", element: "fire", base: "cardbit-icon-blazebit.svg", center: [-4, -10],
     colors: { rim: "#FF7A3D", accent: "#FFB23D", deep: "#B8321A", pop: "#FFE07A" },
     face: { crownY: 46, cx: 132, eyeY: 146, dx: 20, mouthY: 172, eyeW: 22 },
     strip: ['polygon points="100.0,137.5', 'polygon points="140.0,147.5', 'path d="M133.0,172'],
@@ -44,7 +44,7 @@ export const CHARACTERS = [
     fx: "Flames and embers",
   },
   {
-    id: "driplink", name: "Driplink", element: "water", base: "cardbit-icon-driplink.svg",
+    id: "driplink", name: "Driplink", element: "water", base: "cardbit-icon-driplink.svg", center: [-4, -6],
     colors: { rim: "#3FA9FF", accent: "#7FD3FF", deep: "#1456A8", pop: "#E2F6FF" },
     face: { crownY: 40, cx: 132, eyeY: 150, dx: 20, mouthY: 172, eyeW: 18 },
     strip: ['rect x="104.0" y="141"', 'rect x="144.0" y="141"', 'path d="M126.0,172'],
@@ -54,7 +54,7 @@ export const CHARACTERS = [
     fx: "Droplets and splashes",
   },
   {
-    id: "mossbit", name: "Mossbit", element: "grass", base: "cardbit-icon-mossbit.svg",
+    id: "mossbit", name: "Mossbit", element: "grass", base: "cardbit-icon-mossbit.svg", center: [-4, -11],
     colors: { rim: "#4BE07A", accent: "#9BFF8A", deep: "#1E7A3E", pop: "#FFB65C" },
     face: { crownY: 46, cx: 132, eyeY: 140, dx: 20, mouthY: 164, eyeW: 20 },
     strip: ['path d="M102,144 L112,134', 'path d="M142,144 L152,134', 'path d="M125.0,164'],
@@ -64,7 +64,7 @@ export const CHARACTERS = [
     fx: "Leaves and petals",
   },
   {
-    id: "zappix", name: "Zappix", element: "electric", base: "cardbit-icon-zappix.svg",
+    id: "zappix", name: "Zappix", element: "electric", base: "cardbit-icon-zappix.svg", center: [-10, -5],
     colors: { rim: "#FFC93D", accent: "#FFE14D", deep: "#A87A00", pop: "#FFFFFF" },
     face: { crownY: 28, cx: 132, eyeY: 125, dx: 20, mouthY: 154, eyeW: 22 },
     strip: ['polygon points="100.0,117.5', 'polygon points="140.0,127.5', 'path d="M133.0,154'],
@@ -74,7 +74,7 @@ export const CHARACTERS = [
     fx: "Bolts and sparks",
   },
   {
-    id: "cryobyte", name: "Cryobyte", element: "ice", base: "cardbit-icon-cryobyte.svg",
+    id: "cryobyte", name: "Cryobyte", element: "ice", base: "cardbit-icon-cryobyte.svg", center: [-4, -13],
     colors: { rim: "#8FE3FF", accent: "#CFF6FF", deep: "#2E86B0", pop: "#FFFFFF" },
     face: { crownY: 52, cx: 132, eyeY: 140, dx: 20, mouthY: 166, eyeW: 18 },
     strip: ['rect x="104.0" y="131"', 'rect x="144.0" y="131"', 'rect x="124" y="164"'],
@@ -84,7 +84,7 @@ export const CHARACTERS = [
     fx: "Snowflakes and frost",
   },
   {
-    id: "glitchog", name: "Glitchog", element: "crystal", base: "cardbit-icon-glitchog.svg",
+    id: "glitchog", name: "Glitchog", element: "crystal", base: "cardbit-icon-glitchog.svg", center: [-5, -8],
     colors: { rim: "#B26BFF", accent: "#FF4DD2", deep: "#5A2AA8", pop: "#4DE8FF" },
     face: { crownY: 52, cx: 132, eyeY: 144, dx: 19, mouthY: 170, eyeW: 20 },
     strip: ['polygon points="103.0,136.0', 'polygon points="141.0,146.0', 'path d="M130.0,170'],
@@ -94,7 +94,7 @@ export const CHARACTERS = [
     fx: "Crystal shards and RGB glitches",
   },
   {
-    id: "phantab", name: "Phantab", element: "ghost", base: "cardbit-icon-phantab.svg",
+    id: "phantab", name: "Phantab", element: "ghost", base: "cardbit-icon-phantab.svg", center: [-4, 2],
     colors: { rim: "#C7B4FF", accent: "#E3D8FF", deep: "#6A4FB8", pop: "#FFFFFF" },
     face: { crownY: 58, cx: 132, eyeY: 132, dx: 17, mouthY: 163, eyeW: 16 },
     strip: ['rect x="108" y="122"', 'rect x="142" y="122"', 'rect x="124" y="156"'],
@@ -104,7 +104,7 @@ export const CHARACTERS = [
     fx: "Wisps and fades",
   },
   {
-    id: "nimbyte", name: "Nimbyte", element: "wind", base: "cardbit-icon-nimbyte.svg",
+    id: "nimbyte", name: "Nimbyte", element: "wind", base: "cardbit-icon-nimbyte.svg", center: [-1, -2],
     colors: { rim: "#6FD3FF", accent: "#BFF0FF", deep: "#2A7FB0", pop: "#FFFFFF" },
     face: { crownY: 58, cx: 134, eyeY: 150, dx: 20, mouthY: 172, eyeW: 20 },
     strip: ['path d="M104,154 L114,144', 'path d="M144,154 L154,144', 'path d="M128.0,172'],
@@ -114,7 +114,7 @@ export const CHARACTERS = [
     fx: "Gusts and swirls",
   },
   {
-    id: "wyrmware", name: "Wyrmware", element: "dragon", base: "cardbit-icon-wyrmware.svg",
+    id: "wyrmware", name: "Wyrmware", element: "dragon", base: "cardbit-icon-wyrmware.svg", center: [-4, 1],
     colors: { rim: "#FF4D6D", accent: "#FF8A5C", deep: "#A8183A", pop: "#FFD24D" },
     face: { crownY: 38, cx: 132, eyeY: 129, dx: 20, mouthY: 165, eyeW: 22 },
     strip: ['polygon points="104,120', 'polygon points="160,120', 'path d="M116,162'],
@@ -125,7 +125,7 @@ export const CHARACTERS = [
   },
   // ---- Wave 2 (Dec 4 2026): drawn by make-bitbots.mjs (vector) and recolor-latch.py (Latch variants). ----
   {
-    id: "bouldrive", name: "Bouldrive", element: "earth", base: "cardbit-icon-bouldrive.svg",
+    id: "bouldrive", name: "Bouldrive", element: "earth", base: "cardbit-icon-bouldrive.svg", center: [-4, -8],
     colors: { rim: "#D4B483", accent: "#E8CFA8", deep: "#6E5032", pop: "#7CFF8A" },
     face: { crownY: 48, cx: 132, eyeY: 141, dx: 18, mouthY: 168, eyeW: 20 },
     strip: ['rect x="104" y="134"', 'rect x="140" y="134"', 'path d="M120.0,168'],
@@ -135,7 +135,7 @@ export const CHARACTERS = [
     fx: "Rock chips and dust",
   },
   {
-    id: "chirpix", name: "Chirpix", element: "sound", base: "cardbit-icon-chirpix.svg",
+    id: "chirpix", name: "Chirpix", element: "sound", base: "cardbit-icon-chirpix.svg", center: [-6, -10],
     colors: { rim: "#FF6FB5", accent: "#FFB3DA", deep: "#A3246B", pop: "#FFFFFF" },
     face: { crownY: 60, cx: 132, eyeY: 136, dx: 19, mouthY: 158, eyeW: 16 },
     strip: ['circle cx="113" cy="136"', 'circle cx="151" cy="136"', 'path d="M120.0,156'],
@@ -145,7 +145,7 @@ export const CHARACTERS = [
     fx: "Music notes and sound waves",
   },
   {
-    id: "gloopix", name: "Gloopix", element: "toxic", base: "cardbit-icon-gloopix.svg",
+    id: "gloopix", name: "Gloopix", element: "toxic", base: "cardbit-icon-gloopix.svg", center: [-4, -8],
     colors: { rim: "#A6FF3D", accent: "#D4FF7A", deep: "#4E8A12", pop: "#C77DFF" },
     face: { crownY: 50, cx: 132, eyeY: 146, dx: 18, mouthY: 172, eyeW: 20 },
     strip: ['circle cx="114" cy="146"', 'circle cx="150" cy="146"', 'path d="M118.0,172'],
@@ -155,7 +155,7 @@ export const CHARACTERS = [
     fx: "Slime bubbles",
   },
   {
-    id: "clickbug", name: "Clickbug", element: "bug", base: "cardbit-icon-clickbug.svg",
+    id: "clickbug", name: "Clickbug", element: "bug", base: "cardbit-icon-clickbug.svg", center: [-4, -4],
     colors: { rim: "#2FE0B0", accent: "#8FF5E0", deep: "#137A66", pop: "#FF5C7A" },
     face: { crownY: 44, cx: 132, eyeY: 142, dx: 18, mouthY: 166, eyeW: 16 },
     strip: ['ellipse cx="114" cy="142"', 'ellipse cx="150" cy="142"', 'path d="M124.0,166'],
@@ -165,7 +165,7 @@ export const CHARACTERS = [
     fx: "Pixel bugs and clicks",
   },
   {
-    id: "punchkard", name: "Punchkard", element: "fighting", base: "cardbit-icon-punchkard.svg",
+    id: "punchkard", name: "Punchkard", element: "fighting", base: "cardbit-icon-punchkard.svg", center: [-4, -24],
     colors: { rim: "#6C83FF", accent: "#FFB65C", deep: "#2A3BB0", pop: "#FFFFFF" },
     face: { crownY: 84, cx: 132, eyeY: 143, dx: 19, mouthY: 162, eyeW: 20 },
     strip: ['polygon points="102.0,132.0', 'polygon points="140.0,138.0', 'path d="M118.0,162'],
@@ -175,7 +175,7 @@ export const CHARACTERS = [
     fx: "Impact stars",
   },
   {
-    id: "gearbit", name: "Gearbit", element: "steel", base: "cardbit-icon-gearbit.svg",
+    id: "gearbit", name: "Gearbit", element: "steel", base: "cardbit-icon-gearbit.svg", center: [-4, -3],
     colors: { rim: "#9FB4CC", accent: "#E3EAF5", deep: "#4A5A70", pop: "#4DE8FF" },
     face: { crownY: 38, cx: 132, eyeY: 139, dx: 15, mouthY: 164, eyeW: 16 },
     strip: ['rect x="108" y="133"', 'rect x="138" y="133"', 'path d="M120.0,166'],
@@ -185,7 +185,7 @@ export const CHARACTERS = [
     fx: "Gears and bolts",
   },
   {
-    id: "noctix", name: "Noctix", element: "night", base: "cardbit-icon-noctix.svg",
+    id: "noctix", name: "Noctix", element: "night", base: "cardbit-icon-noctix.svg", center: [-3, -7],
     colors: { rim: "#DCD4FF", accent: "#FFD86B", deep: "#3A3480", pop: "#FFFFFF" },
     face: { crownY: 46, cx: 132, eyeY: 139, dx: 19, mouthY: 164, eyeW: 18 },
     strip: ['path d="M102,142 Q113', 'path d="M140,142 Q151', 'path d="M126.0,164'],
@@ -195,7 +195,7 @@ export const CHARACTERS = [
     fx: "Moons and stars",
   },
   {
-    id: "baublebit", name: "Baublebit", element: "ice", base: "cardbit-icon-baublebit.svg",
+    id: "baublebit", name: "Baublebit", element: "ice", base: "cardbit-icon-baublebit.svg", center: [-4, -10],
     colors: { rim: "#FF5466", accent: "#FFD36B", deep: "#8A1E2E", pop: "#FFFFFF" },
     face: { crownY: 54, cx: 132, eyeY: 141, dx: 18, mouthY: 162, eyeW: 18 },
     strip: ['rect x="104" y="133"', 'rect x="140" y="133"', 'path d="M122.0,160'],
@@ -205,7 +205,7 @@ export const CHARACTERS = [
     fx: "Snowflakes and frost",
   },
   {
-    id: "mindloop", name: "Mindloop", element: "psychic", base: "cardbit-icon-mindloop.svg",
+    id: "mindloop", name: "Mindloop", element: "psychic", base: "cardbit-icon-mindloop.svg", center: [-4, -8],
     colors: { rim: "#E85CFF", accent: "#F5A8FF", deep: "#8A1FA8", pop: "#FFFFFF" },
     face: { crownY: 49, cx: 132, eyeY: 136, dx: 18, mouthY: 158, eyeW: 18 },
     strip: ['rect x="104" y="128"', 'rect x="140" y="128"', 'path d="M124.0,158'],
@@ -234,7 +234,7 @@ export const CHARACTERS = [
   },
   // Round 3 (Dec 12 2026): mission + Pack Pass BitBots, drawn in code by make-bitbots.mjs like waves 1-2.
   {
-    id: "ripsnap", name: "Ripsnap", element: "card", base: "cardbit-icon-ripsnap.svg",
+    id: "ripsnap", name: "Ripsnap", element: "card", base: "cardbit-icon-ripsnap.svg", center: [-3, -19],
     colors: { rim: "#3DE6B0", accent: "#9BFFE0", deep: "#123F38", pop: "#FFFFFF" },
     face: { crownY: 96, cx: 132, eyeY: 140, dx: 15, mouthY: 165, eyeW: 20 },
     strip: ['rect x="104" y="132"', 'rect x="140" y="132"', 'path d="M118.0,158'],
@@ -244,7 +244,7 @@ export const CHARACTERS = [
     fx: "Card sparks",
   },
   {
-    id: "hoardrix", name: "Hoardrix", element: "card", base: "cardbit-icon-hoardrix.svg",
+    id: "hoardrix", name: "Hoardrix", element: "card", base: "cardbit-icon-hoardrix.svg", center: [-3, -24],
     colors: { rim: "#3D7BFF", accent: "#9BC0FF", deep: "#15265C", pop: "#FFD23D" },
     face: { crownY: 90, cx: 132, eyeY: 148, dx: 18, mouthY: 172, eyeW: 18 },
     strip: ['circle cx="114" cy="148"', 'circle cx="150" cy="148"', 'path d="M120.0,170'],
@@ -254,7 +254,7 @@ export const CHARACTERS = [
     fx: "Cards and coins",
   },
   {
-    id: "blitzrip", name: "Blitzrip", element: "fire", base: "cardbit-icon-blitzrip.svg",
+    id: "blitzrip", name: "Blitzrip", element: "fire", base: "cardbit-icon-blitzrip.svg", center: [7, -11],
     colors: { rim: "#FF8A2B", accent: "#FFC15C", deep: "#4A2410", pop: "#FFFFFF" },
     face: { crownY: 58, cx: 132, eyeY: 137, dx: 18, mouthY: 162, eyeW: 20 },
     strip: ['polygon points="104.0,128.0', 'polygon points="140.0,134.0', 'path d="M118.0,160'],
@@ -264,7 +264,7 @@ export const CHARACTERS = [
     fx: "Flames and sparks",
   },
   {
-    id: "prismote", name: "Prismote", element: "holo", base: "cardbit-icon-prismote.svg",
+    id: "prismote", name: "Prismote", element: "holo", base: "cardbit-icon-prismote.svg", center: [-2, -15],
     colors: { rim: "#B45CFF", accent: "#FF6FD8", deep: "#33175A", pop: "#7DF3EA" },
     face: { crownY: 82, cx: 132, eyeY: 144, dx: 18, mouthY: 168, eyeW: 18 },
     strip: ['ellipse cx="114" cy="144"', 'ellipse cx="150" cy="144"', 'path d="M124.0,168'],
@@ -274,7 +274,7 @@ export const CHARACTERS = [
     fx: "Holo sparkles",
   },
   {
-    id: "regalith", name: "Regalith", element: "gold", base: "cardbit-icon-regalith.svg",
+    id: "regalith", name: "Regalith", element: "gold", base: "cardbit-icon-regalith.svg", center: [-4, -12],
     colors: { rim: "#FFD23D", accent: "#FFF0A0", deep: "#3F3510", pop: "#FF5A5A" },
     face: { crownY: 56, cx: 132, eyeY: 136, dx: 17, mouthY: 158, eyeW: 22 },
     strip: ['rect x="104" y="130"', 'rect x="138" y="130"', 'path d="M120.0,158'],
@@ -284,7 +284,7 @@ export const CHARACTERS = [
     fx: "Gold coins and crowns",
   },
   {
-    id: "rewindle", name: "Rewindle", element: "sound", base: "cardbit-icon-rewindle.svg",
+    id: "rewindle", name: "Rewindle", element: "sound", base: "cardbit-icon-rewindle.svg", center: [-4, -15],
     colors: { rim: "#F2B66B", accent: "#FFE0B0", deep: "#3D2A14", pop: "#FFFFFF" },
     face: { crownY: 100, cx: 132, eyeY: 144, dx: 18, mouthY: 166, eyeW: 20 },
     strip: ['rect x="104" y="136"', 'rect x="140" y="136"', 'path d="M122.0,164'],
@@ -294,7 +294,7 @@ export const CHARACTERS = [
     fx: "Music notes",
   },
   {
-    id: "boxtrot", name: "Boxtrot", element: "earth", base: "cardbit-icon-boxtrot.svg",
+    id: "boxtrot", name: "Boxtrot", element: "earth", base: "cardbit-icon-boxtrot.svg", center: [-4, -20],
     colors: { rim: "#D9A66B", accent: "#F0D2A8", deep: "#3A2A18", pop: "#7CFF8A" },
     face: { crownY: 74, cx: 132, eyeY: 140, dx: 18, mouthY: 162, eyeW: 20 },
     strip: ['rect x="104" y="132"', 'rect x="140" y="132"', 'path d="M120.0,158'],
@@ -304,7 +304,7 @@ export const CHARACTERS = [
     fx: "Dust and packing peanuts",
   },
   {
-    id: "coinjure", name: "Coinjure", element: "gold", base: "cardbit-icon-coinjure.svg",
+    id: "coinjure", name: "Coinjure", element: "gold", base: "cardbit-icon-coinjure.svg", center: [-12, -8],
     colors: { rim: "#FFE03D", accent: "#FFF4A0", deep: "#3D3412", pop: "#B45CFF" },
     face: { crownY: 50, cx: 132, eyeY: 142, dx: 18, mouthY: 166, eyeW: 16 },
     strip: ['circle cx="114" cy="142"', 'circle cx="150" cy="142"', 'path d="M120.0,164'],
@@ -314,7 +314,7 @@ export const CHARACTERS = [
     fx: "Gold coins and stars",
   },
   {
-    id: "chronobble", name: "Chronobble", element: "electric", base: "cardbit-icon-chronobble.svg",
+    id: "chronobble", name: "Chronobble", element: "electric", base: "cardbit-icon-chronobble.svg", center: [-7, -13],
     colors: { rim: "#4CD8FF", accent: "#B0F0FF", deep: "#123A4C", pop: "#FFD23D" },
     face: { crownY: 72, cx: 132, eyeY: 106, dx: 16, mouthY: 124, eyeW: 16 },
     strip: ['rect x="108" y="98"', 'rect x="140" y="98"', 'path d="M124.0,122'],
@@ -324,7 +324,7 @@ export const CHARACTERS = [
     fx: "Sparks and sand",
   },
   {
-    id: "dexplorer", name: "Dexplorer", element: "grass", base: "cardbit-icon-dexplorer.svg",
+    id: "dexplorer", name: "Dexplorer", element: "grass", base: "cardbit-icon-dexplorer.svg", center: [-4, -12],
     colors: { rim: "#6BE03D", accent: "#B8FF8A", deep: "#1C3D12", pop: "#C9B27A" },
     face: { crownY: 66, cx: 132, eyeY: 146, dx: 28, mouthY: 174, eyeW: 22 },
     strip: ['circle cx="104" cy="146"', 'circle cx="160" cy="146"', 'path d="M124.0,174'],
@@ -334,7 +334,7 @@ export const CHARACTERS = [
     fx: "Leaves",
   },
   {
-    id: "prospix", name: "Prospix", element: "gold", base: "cardbit-icon-prospix.svg",
+    id: "prospix", name: "Prospix", element: "gold", base: "cardbit-icon-prospix.svg", center: [-16, -13],
     colors: { rim: "#FFC93D", accent: "#FFF0A0", deep: "#3D2C0E", pop: "#8B5E34" },
     face: { crownY: 60, cx: 132, eyeY: 146, dx: 18, mouthY: 172, eyeW: 20 },
     strip: ['rect x="104" y="138"', 'rect x="140" y="138"', 'path d="M118.0,170'],
@@ -344,7 +344,17 @@ export const CHARACTERS = [
     fx: "Gold dust and sparkles",
   },
   {
-    id: "haggleby", name: "Haggleby", element: "wind", base: "cardbit-icon-haggleby.svg",
+    id: "majestro", name: "Majestro", element: "gold", base: "cardbit-icon-majestro.svg", center: [-5, -8],
+    colors: { rim: "#FFC24D", accent: "#FF3D6E", deep: "#4A0F1E", pop: "#4DE8FF" },
+    face: { crownY: 52, cx: 132, eyeY: 146, dx: 18, mouthY: 172, eyeW: 20 },
+    strip: ['rect x="104" y="138"', 'rect x="140" y="138"', 'path d="M118.0,170'],
+    body: "A crimson royal crest with a gold neon rim, a jeweled gold crown, a royal cape and a scepter with a crimson orb.",
+    traits: ["Crest silhouette", "Jeweled gold crown", "Scepter + cape"],
+    personality: "Rules the Crown Pack. Only crowned for collectors who opened 5 Crown Packs on launch night.",
+    fx: "Gold dust and sparkles",
+  },
+  {
+    id: "haggleby", name: "Haggleby", element: "wind", base: "cardbit-icon-haggleby.svg", center: [-1, -20],
     colors: { rim: "#FF6BC8", accent: "#FFB3E3", deep: "#4a1a3c", pop: "#3DE6E0" },
     face: { crownY: 66, cx: 132, eyeY: 138, dx: 18, mouthY: 164, eyeW: 20 },
     strip: ['path d="M104,142', 'path d="M140,142', 'path d="M120.0,158'],
@@ -354,7 +364,7 @@ export const CHARACTERS = [
     fx: "Wind gusts",
   },
   {
-    id: "beckonaut", name: "Beckonaut", element: "sound", base: "cardbit-icon-beckonaut.svg",
+    id: "beckonaut", name: "Beckonaut", element: "sound", base: "cardbit-icon-beckonaut.svg", center: [-4, -1],
     colors: { rim: "#FF5A5A", accent: "#FFB0A0", deep: "#4A1616", pop: "#FFFFFF" },
     face: { crownY: 46, cx: 132, eyeY: 142, dx: 18, mouthY: 166, eyeW: 20 },
     strip: ['rect x="104" y="134"', 'rect x="140" y="134"', 'path d="M122.0,164'],
@@ -364,7 +374,7 @@ export const CHARACTERS = [
     fx: "Signal waves",
   },
   {
-    id: "pulsaroo", name: "Pulsaroo", element: "water", base: "cardbit-icon-pulsaroo.svg",
+    id: "pulsaroo", name: "Pulsaroo", element: "water", base: "cardbit-icon-pulsaroo.svg", center: [-5, -11],
     colors: { rim: "#3DE6D0", accent: "#A0FFF2", deep: "#123F44", pop: "#FFFFFF" },
     face: { crownY: 82, cx: 132, eyeY: 138, dx: 18, mouthY: 160, eyeW: 18 },
     strip: ['circle cx="114" cy="138"', 'circle cx="150" cy="138"', 'path d="M122.0,158'],
@@ -374,7 +384,7 @@ export const CHARACTERS = [
     fx: "Droplets and pulses",
   },
   {
-    id: "voltara", name: "Voltara", element: "electric", base: "cardbit-icon-voltara.svg",
+    id: "voltara", name: "Voltara", element: "electric", base: "cardbit-icon-voltara.svg", center: [-4, -3],
     colors: { rim: "#9A5CFF", accent: "#4DE8FF", deep: "#2A1660", pop: "#FFFFFF" },
     face: { crownY: 40, cx: 132, eyeY: 136, dx: 18, mouthY: 160, eyeW: 24 },
     strip: ['rect x="102" y="130"', 'rect x="138" y="130"', 'path d="M120.0,160'],
@@ -384,7 +394,7 @@ export const CHARACTERS = [
     fx: "Electric sparks",
   },
   {
-    id: "supernoxx", name: "Supernoxx", element: "mythic", base: "cardbit-icon-supernoxx.svg",
+    id: "supernoxx", name: "Supernoxx", element: "mythic", base: "cardbit-icon-supernoxx.svg", center: [-4, -4],
     colors: { rim: "#FFB84D", accent: "#FF6F9A", deep: "#3a1f4a", pop: "#FFFFFF" },
     face: { crownY: 74, cx: 132, eyeY: 144, dx: 14, mouthY: 162, eyeW: 16 },
     strip: ['rect x="110" y="136"', 'rect x="138" y="136"', 'path d="M124.0,160'],

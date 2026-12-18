@@ -143,6 +143,8 @@ export const ICONS: Icon[] = [
   { id: "beckonaut", name: "Beckonaut", minLevel: 1, mission: "referral-5", how: "Invite 5 Friends" },
   // Gold Rush night (Trevor, Dec 16 2026): limited mission, 5 paid Gold Packs 6 PM-midnight CT. Can't be earned any other way.
   { id: "prospix", name: "Prospix", minLevel: 1, mission: "gold-rush-2026-12-16", how: "Gold Rush: Open 5 Paid Gold Packs (Dec 16, 6 PM to Midnight CT)" },
+  // Crown Rush night (Trevor, Dec 18 2026): limited mission, 5 paid Crown Packs from the 5:05 PM CT launch to midnight CT.
+  { id: "majestro", name: "Majestro", minLevel: 1, mission: "crown-rush-2026-12-18", how: "Crown Rush: Open 5 Paid Crown Packs (Dec 18, 5:05 PM to Midnight CT)" },
   { id: "pulsaroo", name: "Pulsaroo", minLevel: 1, pass: "plus", how: "Pack Pass Plus and Up" },
   { id: "voltara", name: "Voltara", minLevel: 1, pass: "pro", how: "Pack Pass Pro and Up" },
   { id: "supernoxx", name: "Supernoxx", minLevel: 1, pass: "ultimate", how: "Pack Pass Ultimate" },

@@ -40,7 +40,7 @@ describe("Pack Pass opening style", () => {
     expect(p.sleeve).toBe("holo");
     expect(p.autoReveal).toBe("wyrmware");
     expect(p.sleeves.find((s) => s.id === "gold")?.unlocked).toBe(false);
-    expect(p.characters).toHaveLength(39); // 22 level BitBots + Baublebit + 12 mission + Prospix + 3 Pack Pass BitBots
+    expect(p.characters).toHaveLength(40); // 22 level BitBots + Baublebit + 12 mission + Prospix + Majestro + 3 Pack Pass BitBots
     expect(stylePicker(null, "plus").unlocked).toBe(false);
   });
 });

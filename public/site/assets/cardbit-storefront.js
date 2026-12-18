@@ -1182,9 +1182,11 @@
     const name=x===3?'Triple':'Double', ct=iso=>new Date(iso).toLocaleString('en-US',{weekday:'long',hour:'numeric',timeZone:'America/Chicago'})+' CT';
     const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
     const kicker=g.live?'Limited Event · Ends '+ct(g.endsAt):'Staff Preview · Starts '+ct(g.startsAt);
-    return '<section class="cbi-bar cbi-topup cbi-entries" aria-label="'+name+' Giveaway Entries"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+    // Compact (Trevor, Dec 18 2026: "about half the size in order to make room for crown rush") whenever a Rush bar shows.
+    const compact=!!state.goldRush;
+    return '<section class="cbi-bar cbi-topup cbi-entries'+(compact?' cbi-compact':'')+'" aria-label="'+name+' Giveaway Entries"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+name+' Giveaway Entries</h2>'+
-      '<p class="cbi-text">Every $1 of Cardbits You Buy Earns <b>'+(10*x)+' Daily Giveaway Entries</b> (Normally 10). Free Mail-In Entries Count '+x+'× Too.</p></div>'+
+      (compact?'<p class="cbi-text">Every $1 of Cardbits = <b>'+(10*x)+' Entries</b> (Normally 10). Mail-In Counts '+x+'× Too.</p></div>':'<p class="cbi-text">Every $1 of Cardbits You Buy Earns <b>'+(10*x)+' Daily Giveaway Entries</b> (Normally 10). Free Mail-In Entries Count '+x+'× Too.</p></div>')+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(g.live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<div class="cbi-btns"><button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button>'+
       '<button type="button" class="cb-secondary cbi-go2" data-giveaway-open aria-controls="cb-daily-giveaway">See the Prize</button></div></div></section>';
@@ -1195,26 +1197,30 @@
      deals as chips (each only while its event is live, from state.goldRush.deals), a countdown and a button to Gold. */
   function goldRushBar() {
     if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
-    const g=state.goldRush, p=g&&(state.packs||[]).find(x=>x.id===g.packId);
+    // Crown Rush (Dec 18 2026) reuses this bar: name, pack, BitBot and theme come from state.goldRush. Staff preview before
+    // the Crown launch: the pack isn't on the shelf yet, so a bare {id} stub draws the wrapper.
+    const g=state.goldRush, p=g&&((state.packs||[]).find(x=>x.id===g.packId)||(g.preview?{id:g.packId}:null));
     if (!g||!p) return '';
-    const ms=Math.max(0,Date.parse(g.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    const to=g.preview?g.startsAt:g.endsAt, ms=Math.max(0,Date.parse(to)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const name=g.name||'Gold Rush', pk=g.packName||'Gold', bot=g.bitbot?.name||'Prospix';
     // Short chips (Trevor, Dec 16 2026 12:38 PM CT: "clean up the banner"), each only while its deal is live.
     const d=g.deals||{}, x=n=>String(Number(n))+'×';
-    const chips=[d.salePct?d.salePct+'% Off Gold':'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':''/* no spin chip: it read like a free Gold Pack (Trevor, Dec 16 2026 1:01 PM CT) */]
+    const chips=[d.salePct?d.salePct+'% Off '+pk:'', d.xp?x(d.xp)+' XP':'', d.sparks?x(d.sparks)+' Sparks':''/* no spin chip: it read like a free Gold Pack (Trevor, Dec 16 2026 1:01 PM CT) */]
       .filter(Boolean).map(t=>'<span class="cbr-chip">'+esc(t)+'</span>').join('');
     const goal=Number(g.goal)||5, have=Math.min(goal,Number(g.progress)||0), done=state.account&&have>=goal;
-    const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="Gold Rush Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+
+    const prog=state.account&&g.progress!=null?'<div class="cbr-prog" role="progressbar" aria-label="'+esc(name)+' Progress" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+have+'">'+
       '<span class="cbr-steps">'+Array.from({length:goal},(_,i)=>'<i'+(i<have?' class="on"':'')+'></i>').join('')+'</span>'+
-      '<b>'+(done?'Prospix Unlocked! Claim It in Missions':have+' of '+goal+' Opened')+'</b></div>':'';
+      '<b>'+(done?esc(bot)+' Unlocked! Claim It in Missions':have+' of '+goal+' Opened')+'</b></div>':'';
     const art='<img class="cbr-pack" alt="" src="'+esc(wrapperThumb(p))+'" decoding="async"><span class="cbr-medal"><img class="cbr-bot" alt="" src="'+esc(safeImage(g.bitbot?.art)||'')+'" decoding="async"></span>';
-    return '<section class="cbi-bar cbi-rush" aria-label="Gold Rush">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
-      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Limited Event</p><h2>Gold Rush</h2>'+
-      '<p class="cbi-text">Open <b>'+goal+' Paid Gold Packs</b> to Unlock <b>'+esc(g.bitbot?.name||'Prospix')+'</b>, a BitBot Exclusive to This Event.</p>'+
+    const kicker=g.preview?'Staff Preview · Starts '+new Date(g.startsAt).toLocaleString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Tonight Only · Limited Event';
+    return '<section class="cbi-bar cbi-rush'+(g.theme==='crown'?' cbi-rush-crown':'')+'" aria-label="'+esc(name)+'">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+esc(name)+'</h2>'+
+      '<p class="cbi-text">Open <b>'+goal+' Paid '+esc(pk)+' Packs</b> to Unlock <b>'+esc(bot)+'</b>, a BitBot Exclusive to This Event.</p>'+
       (chips?'<div class="cbr-chips">'+chips+'</div>':'')+prog+'</div>'+
-      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(g.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
-      link('packs/'+enc(p.id),'Open Gold Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(g.preview?'Starts In':'Time Left')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs/'+enc(p.id),'Open '+esc(pk)+' Packs'+icon('arrow',16),'cb-primary cbi-go cbr-go')+'</div></section>';
   }
   const heroLitePhone = (() => {
     let full = false;

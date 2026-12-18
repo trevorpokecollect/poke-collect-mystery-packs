@@ -138,7 +138,7 @@
 <clipPath id="c-mossbit"><circle cx="128" cy="128" r="128"/></clipPath><clipPath id="emote-clip"><circle cx="128" cy="128" r="128"/></clipPath></defs>
 <g clip-path="url(#emote-clip)"><rect width="256" height="256" fill="url(#bg-mossbit)"/><rect width="256" height="256" fill="url(#grid-mossbit)"/>
 
-<g class="hfx"><g class="spin" style="transform-origin:132px 140px"><g transform="translate(132,140)"><g class="still" style="--dx:-41px;--dy:71px;--r:-150deg;animation-delay:-0.00s"><g transform="scale(1.1)"><path d="M0,-11 C8,-6 8,6 0,11 C-8,6 -8,-6 0,-11 Z" fill="#4BE07A"/><path d="M0,-8 V9" stroke="#1E7A3E" stroke-width="1.6"/></g></g></g>
+<g transform="translate(128 128) scale(1) translate(-132 -139)"><g class="hfx"><g class="spin" style="transform-origin:132px 140px"><g transform="translate(132,140)"><g class="still" style="--dx:-41px;--dy:71px;--r:-150deg;animation-delay:-0.00s"><g transform="scale(1.1)"><path d="M0,-11 C8,-6 8,6 0,11 C-8,6 -8,-6 0,-11 Z" fill="#4BE07A"/><path d="M0,-8 V9" stroke="#1E7A3E" stroke-width="1.6"/></g></g></g>
 <g transform="translate(132,140)"><g class="still" style="--dx:-82px;--dy:0px;--r:-90deg;animation-delay:-0.40s"><g transform="scale(1.1)"><path d="M0,-11 C8,-6 8,6 0,11 C-8,6 -8,-6 0,-11 Z" fill="#4BE07A"/><path d="M0,-8 V9" stroke="#1E7A3E" stroke-width="1.6"/></g></g></g>
 <g transform="translate(132,140)"><g class="still" style="--dx:-41px;--dy:-71px;--r:-30deg;animation-delay:-0.80s"><g transform="scale(1.1)"><path d="M0,-11 C8,-6 8,6 0,11 C-8,6 -8,-6 0,-11 Z" fill="#4BE07A"/><path d="M0,-8 V9" stroke="#1E7A3E" stroke-width="1.6"/></g></g></g>
 <g transform="translate(132,140)"><g class="still" style="--dx:41px;--dy:-71px;--r:30deg;animation-delay:-1.20s"><g transform="scale(1.1)"><path d="M0,-11 C8,-6 8,6 0,11 C-8,6 -8,-6 0,-11 Z" fill="#4BE07A"/><path d="M0,-8 V9" stroke="#1E7A3E" stroke-width="1.6"/></g></g></g>
@@ -161,5 +161,5 @@
 <rect x="86" y="107" width="92" height="17" rx="8.5" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/>
 <circle cx="95.0" cy="117" r="2.6" fill="#C9C2B4"/><circle cx="108.3" cy="113" r="2.6" fill="#C9C2B4"/><circle cx="121.7" cy="117" r="2.6" fill="#C9C2B4"/><circle cx="135.0" cy="113" r="2.6" fill="#C9C2B4"/><circle cx="148.3" cy="117" r="2.6" fill="#C9C2B4"/><circle cx="161.7" cy="113" r="2.6" fill="#C9C2B4"/><circle cx="175.0" cy="117" r="2.6" fill="#C9C2B4"/>
 <circle cx="189" cy="88" r="11" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/><circle cx="186" cy="84" r="3.4" fill="#fff"/></g></g>
-
+</g>
 </g></svg>

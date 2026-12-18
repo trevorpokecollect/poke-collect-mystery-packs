@@ -110,7 +110,7 @@
 <clipPath id="c-dexplorer"><circle cx="128" cy="128" r="128"/></clipPath><clipPath id="emote-clip"><circle cx="128" cy="128" r="128"/></clipPath></defs>
 <g clip-path="url(#emote-clip)"><rect width="256" height="256" fill="url(#bg-dexplorer)"/><rect width="256" height="256" fill="url(#grid-dexplorer)"/>
 
-<g transform="translate(132,128)"><g class="twinkle" style="--dx:-59px;--dy:81px;--r:-144deg;animation-delay:-0.00s"><g transform="scale(0.9)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#B8FF8A"/></g></g></g>
+<g transform="translate(128 128) scale(1) translate(-132 -140)"><g transform="translate(132,128)"><g class="twinkle" style="--dx:-59px;--dy:81px;--r:-144deg;animation-delay:-0.00s"><g transform="scale(0.9)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#B8FF8A"/></g></g></g>
 <g transform="translate(132,128)"><g class="twinkle" style="--dx:-95px;--dy:-31px;--r:-72deg;animation-delay:-0.48s"><g transform="scale(0.9)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#B8FF8A"/></g></g></g>
 <g transform="translate(132,128)"><g class="twinkle" style="--dx:0px;--dy:-100px;--r:0deg;animation-delay:-0.96s"><g transform="scale(0.9)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#B8FF8A"/></g></g></g>
 <g transform="translate(132,128)"><g class="twinkle" style="--dx:95px;--dy:-31px;--r:72deg;animation-delay:-1.44s"><g transform="scale(0.9)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#B8FF8A"/></g></g></g>
@@ -120,5 +120,5 @@
 <g fill="#07080c" stroke="#fff" stroke-width="3" stroke-linejoin="round"><path d="M85,134.55 H123 V146.04500000000002 Q123,155.45000000000002 109.7,155.45000000000002 H98.3 Q85,155.45000000000002 85,146.04500000000002 Z"/><path d="M141,134.55 H179 V146.04500000000002 Q179,155.45000000000002 165.7,155.45000000000002 H154.3 Q141,155.45000000000002 141,146.04500000000002 Z"/></g>
 <clipPath id="shade-clip"><path d="M85,134.55 H123 V146.04500000000002 Q123,155.45000000000002 109.7,155.45000000000002 H98.3 Q85,155.45000000000002 85,146.04500000000002 Z"/><path d="M141,134.55 H179 V146.04500000000002 Q179,155.45000000000002 165.7,155.45000000000002 H154.3 Q141,155.45000000000002 141,146.04500000000002 Z"/></clipPath>
 <g clip-path="url(#shade-clip)"><g class="glint"><path d="M66,159.45000000000002 L89,130.55" stroke="#fff" stroke-width="6" opacity=".9"/><path d="M77,159.45000000000002 L100,130.55" stroke="#fff" stroke-width="2.5" opacity=".6"/></g></g></g></g><path d="M123,176 Q134,180 142,171" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></g></g>
-
+</g>
 </g></svg>

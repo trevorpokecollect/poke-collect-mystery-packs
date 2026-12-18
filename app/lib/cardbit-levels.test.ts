@@ -93,8 +93,8 @@ describe("BitBots wave 2 + idle animations (Dec 4 2026)", () => {
     const { existsSync } = await import("node:fs");
     // 22 level BitBots + Baublebit (Holiday Tree, Dec 2026: unlocked only by the Full Tree mission).
     expect(ICONS.filter((i) => !i.mission && !i.pass)).toHaveLength(22);
-    expect(ICONS.filter((i) => i.mission)).toHaveLength(14); // Baublebit + 12 mission BitBots (Dec 12 2026) + Prospix (Gold Rush, Dec 16 2026)
-    expect(new Set(ICONS.map((i) => i.id)).size).toBe(39);
+    expect(ICONS.filter((i) => i.mission)).toHaveLength(15); // Baublebit + 12 mission BitBots (Dec 12 2026) + Prospix (Gold Rush, Dec 16 2026) + Majestro (Crown Rush, Dec 18 2026)
+    expect(new Set(ICONS.map((i) => i.id)).size).toBe(40);
     const bauble = ICONS.find((i) => i.id === "baublebit")!;
     expect(iconUnlocked(bauble, 50)).toBe(false);
     expect(iconUnlocked(bauble, 1, new Set(["winter-full-tree-2026"]))).toBe(true);

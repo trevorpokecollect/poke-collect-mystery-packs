@@ -344,8 +344,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       }
     }
   }
-  // Gold Rush bar (Dec 16 2026): null outside the mission window.
-  const goldRush = await goldRushView(db, packViews.find((p) => p.id === "gold") as { id: string; salePct?: number; saleXp?: number } | undefined, now, !!customer && isTestEmail(customer.email)).catch(() => null);
+  // Rush bar (Gold Rush Dec 16, Crown Rush Dec 18 2026): null outside a rush window (staff see it 6 h early).
+  // Staff preview before the Crown launch: the Crown pack isn't on the shelf yet, so the bar gets a bare pack stub.
+  const rushPacks = [...packViews, ...(customer && isTestEmail(customer.email) ? [{ id: "crown" }] : [])] as { id: string; salePct?: number; saleXp?: number }[];
+  const goldRush = await goldRushView(db, rushPacks, now, !!customer && isTestEmail(customer.email)).catch(() => null);
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
   // Staff preview: the event as it will be at the preview time, else the live one.
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
@@ -447,7 +449,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
-    goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings)) } : null,
+    goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
     topupBonus,
     giveawayBoost,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),

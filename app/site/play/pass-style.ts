@@ -57,6 +57,7 @@ export const REVEAL_FX: Record<string, { element: string; colors: [string, strin
   chronobble: { element: "electric", colors: ["#4CD8FF", "#B0F0FF", "#FFFFFF"] },
   dexplorer: { element: "grass", colors: ["#6BE03D", "#B8FF8A", "#FFFFFF"] },
   prospix: { element: "gold", colors: ["#FFC93D", "#FFF0A0", "#FFFFFF"] },
+  majestro: { element: "gold", colors: ["#FF3D6E", "#FFC24D", "#FFF4C9"] },
   haggleby: { element: "wind", colors: ["#FF6BC8", "#3DE6E0", "#FFFFFF"] },
   beckonaut: { element: "sound", colors: ["#FF5A5A", "#FFB0A0", "#FFFFFF"] },
   pulsaroo: { element: "water", colors: ["#3DE6D0", "#A0FFF2", "#FFFFFF"] },

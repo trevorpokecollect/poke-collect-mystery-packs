@@ -138,7 +138,7 @@
 <clipPath id="c-zappix"><circle cx="128" cy="128" r="128"/></clipPath><clipPath id="emote-clip"><circle cx="128" cy="128" r="128"/></clipPath></defs>
 <g clip-path="url(#emote-clip)"><rect width="256" height="256" fill="url(#bg-zappix)"/><rect width="256" height="256" fill="url(#grid-zappix)"/>
 
-<g class="hfx"><g class="flash"><rect width="256" height="256" fill="#FFE14D" opacity=".18"/></g>
+<g transform="translate(128 128) scale(1) translate(-138 -133)"><g class="hfx"><g class="flash"><rect width="256" height="256" fill="#FFE14D" opacity=".18"/></g>
 <g class="strike"><polygon points="70,10 54,48 66,48 50,92 86,40 72,40 84,10" fill="#FFE14D" stroke="#fff" stroke-width="2"/></g>
 <g class="strike s2"><polygon points="196,6 182,44 194,44 178,84 214,34 200,34 212,6" fill="#FFE14D" stroke="#fff" stroke-width="2"/></g><g transform="translate(132,140)"><g class="fly" style="--dx:-50px;--dy:87px;--r:-150deg;animation-delay:-0.00s"><g transform="scale(1.3)"><polygon points="3,-12 -6,2 0,2 -3,12 7,-3 1,-3 5,-12" fill="#FFE14D" stroke="#fff" stroke-width="1"/></g></g></g>
 <g transform="translate(132,140)"><g class="fly" style="--dx:-100px;--dy:0px;--r:-90deg;animation-delay:-0.40s"><g transform="scale(1.3)"><polygon points="3,-12 -6,2 0,2 -3,12 7,-3 1,-3 5,-12" fill="#FFE14D" stroke="#fff" stroke-width="1"/></g></g></g>
@@ -153,5 +153,5 @@
 <g fill="#07080c" stroke="#fff" stroke-width="3" stroke-linejoin="round"><path d="M93,113.55 H131 V125.045 Q131,134.45 117.7,134.45 H106.3 Q93,134.45 93,125.045 Z"/><path d="M133,113.55 H171 V125.045 Q171,134.45 157.7,134.45 H146.3 Q133,134.45 133,125.045 Z"/></g>
 <clipPath id="shade-clip"><path d="M93,113.55 H131 V125.045 Q131,134.45 117.7,134.45 H106.3 Q93,134.45 93,125.045 Z"/><path d="M133,113.55 H171 V125.045 Q171,134.45 157.7,134.45 H146.3 Q133,134.45 133,125.045 Z"/></clipPath>
 <g clip-path="url(#shade-clip)"><g class="glint"><path d="M74,138.45 L97,109.55" stroke="#fff" stroke-width="6" opacity=".9"/><path d="M85,138.45 L108,109.55" stroke="#fff" stroke-width="2.5" opacity=".6"/></g></g></g></g><path d="M123,156 Q134,160 142,151" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></g></g></g>
-
+</g>
 </g></svg>

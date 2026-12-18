@@ -4,6 +4,7 @@
 // (CSS keyframes, no scripts, no external files) that loops seamlessly and holds a clean still pose
 // under prefers-reduced-motion.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { uncenter } from "./center-bitbots.mjs";
 import { join } from "node:path";
 import { CHARACTERS, EMOTES } from "./characters.mjs";
 
@@ -29,6 +30,8 @@ function baseParts(c) {
   let svg = readFileSync(join(SRC, c.base), "utf8")
     .replace(/<metadata>[\s\S]*?<\/metadata>/g, "")
     .replace(/\s+xmlns:c2pa="[^"]*"/, "");
+  // Centering wrapper (center-bitbots.mjs, Dec 18 2026): unwrap it here; emoteSvg applies the same shift through `fit`.
+  svg = uncenter(svg);
   const defs = (svg.match(/<defs>[\s\S]*?<\/defs>/) || [""])[0];
   const inner = svg.slice(svg.indexOf("</defs>") + 7, svg.lastIndexOf("</svg>"));
   // inner = <g clip-path=...> bgRect gridRect ...body... </g>
@@ -329,7 +332,10 @@ function happySignature(c) {
 
 // fit = { cx, cy, s }: re-centers the character (its measured visible center cx,cy) in the circle and scales it by s.
 // Used by the Rewards spin art; Pack Pass emotes pass nothing and are unchanged.
-function emoteSvg(c, emote, fit, freeze = false, hat = false) {
+// Centering (Trevor, Dec 18 2026: "make sure that the bitbot is more centered ... check all of them"): characters.mjs
+// `center: [dx, dy]` shifts the whole character (body, face, hat and effects) the same way as its starter icon.
+const centerFit = (c) => (c.center ? { cx: 128 - c.center[0], cy: 128 - c.center[1], s: 1 } : undefined);
+function emoteSvg(c, emote, fit = centerFit(c), freeze = false, hat = false) {
   const still = emote === "still"; // the starter icon's own face, no motion (locked spins)
   const idle = emote.startsWith("idle-"); // Dec 4 2026 idle animations
   const layered = emote === "idle-play" || emote === "idle-hype"; // starter face + expression layers

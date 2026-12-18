@@ -138,7 +138,7 @@
 <clipPath id="c-chronobble"><circle cx="128" cy="128" r="128"/></clipPath><clipPath id="emote-clip"><circle cx="128" cy="128" r="128"/></clipPath></defs>
 <g clip-path="url(#emote-clip)"><rect width="256" height="256" fill="url(#bg-chronobble)"/><rect width="256" height="256" fill="url(#grid-chronobble)"/>
 
-<g class="hfx"><g class="flash"><rect width="256" height="256" fill="#B0F0FF" opacity=".18"/></g>
+<g transform="translate(128 128) scale(1) translate(-135 -141)"><g class="hfx"><g class="flash"><rect width="256" height="256" fill="#B0F0FF" opacity=".18"/></g>
 <g class="strike"><polygon points="70,10 54,48 66,48 50,92 86,40 72,40 84,10" fill="#B0F0FF" stroke="#fff" stroke-width="2"/></g>
 <g class="strike s2"><polygon points="196,6 182,44 194,44 178,84 214,34 200,34 212,6" fill="#B0F0FF" stroke="#fff" stroke-width="2"/></g><g transform="translate(132,140)"><g class="fly" style="--dx:-50px;--dy:87px;--r:-150deg;animation-delay:-0.00s"><g transform="scale(1.3)"><polygon points="3,-12 -6,2 0,2 -3,12 7,-3 1,-3 5,-12" fill="#B0F0FF" stroke="#fff" stroke-width="1"/></g></g></g>
 <g transform="translate(132,140)"><g class="fly" style="--dx:-100px;--dy:0px;--r:-90deg;animation-delay:-0.40s"><g transform="scale(1.3)"><polygon points="3,-12 -6,2 0,2 -3,12 7,-3 1,-3 5,-12" fill="#B0F0FF" stroke="#fff" stroke-width="1"/></g></g></g>
@@ -158,5 +158,5 @@
 <rect x="86" y="73" width="92" height="17" rx="8.5" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/>
 <circle cx="95.0" cy="83" r="2.6" fill="#C9C2B4"/><circle cx="108.3" cy="79" r="2.6" fill="#C9C2B4"/><circle cx="121.7" cy="83" r="2.6" fill="#C9C2B4"/><circle cx="135.0" cy="79" r="2.6" fill="#C9C2B4"/><circle cx="148.3" cy="83" r="2.6" fill="#C9C2B4"/><circle cx="161.7" cy="79" r="2.6" fill="#C9C2B4"/><circle cx="175.0" cy="83" r="2.6" fill="#C9C2B4"/>
 <circle cx="189" cy="54" r="11" fill="#FAF8F3" stroke="#17213B" stroke-width="3"/><circle cx="186" cy="50" r="3.4" fill="#fff"/></g></g>
-
+</g>
 </g></svg>

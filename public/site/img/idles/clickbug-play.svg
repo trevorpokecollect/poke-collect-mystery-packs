@@ -138,7 +138,7 @@
 <clipPath id="c-clickbug"><circle cx="128" cy="128" r="128"/></clipPath><clipPath id="emote-clip"><circle cx="128" cy="128" r="128"/></clipPath></defs>
 <g clip-path="url(#emote-clip)"><rect width="256" height="256" fill="url(#bg-clickbug)"/><rect width="256" height="256" fill="url(#grid-clickbug)"/>
 
-<g class="pfx"><g transform="translate(132,120)"><g class="twinkle" style="--dx:-68px;--dy:68px;--r:-135deg;animation-delay:-0.00s"><g transform="scale(0.8)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#8FF5E0"/></g></g></g>
+<g transform="translate(128 128) scale(1) translate(-132 -132)"><g class="pfx"><g transform="translate(132,120)"><g class="twinkle" style="--dx:-68px;--dy:68px;--r:-135deg;animation-delay:-0.00s"><g transform="scale(0.8)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#8FF5E0"/></g></g></g>
 <g transform="translate(132,120)"><g class="twinkle" style="--dx:-68px;--dy:-68px;--r:-45deg;animation-delay:-0.60s"><g transform="scale(0.8)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#8FF5E0"/></g></g></g>
 <g transform="translate(132,120)"><g class="twinkle" style="--dx:68px;--dy:-68px;--r:45deg;animation-delay:-1.20s"><g transform="scale(0.8)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#8FF5E0"/></g></g></g>
 <g transform="translate(132,120)"><g class="twinkle" style="--dx:68px;--dy:68px;--r:135deg;animation-delay:-1.80s"><g transform="scale(0.8)"><polygon points="0,-9 2.2,-2.2 9,0 2.2,2.2 0,9 -2.2,2.2 -9,0 -2.2,-2.2" fill="#8FF5E0"/></g></g></g></g>
@@ -149,5 +149,5 @@
 <path d="M126,176 Q132,170 138,176 Q132,180 126,176 Z" fill="#FF6F91"/></g><g class="blush" fill="#FF6F91" opacity=".75"><rect x="100" y="153" width="9" height="4" rx="2"/><rect x="110" y="153" width="5" height="4" rx="2" opacity=".6"/>
 <rect x="155" y="153" width="9" height="4" rx="2"/><rect x="149" y="153" width="5" height="4" rx="2" opacity=".6"/></g></g><g class="fl p3"><g class=""><path d="M104,147 L114,136 L124,147" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="150" cy="142" r="8" fill="#fff"/></g><path d="M123,168 Q134,172 142,163" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></g></g></g>
-
+</g>
 </g></svg>

@@ -360,6 +360,34 @@ const BOTS = {
       `<rect x="104" y="138" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="138" width="20" height="16" rx="4" fill="#fff"/>` +
       `<path d="M118.0,170 Q132,180 146.0,170" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
   },
+  // Crown Pack launch night (Trevor, Dec 18 2026: "crown rush but make it 5 packs"): limited Crown Rush reward. A royal
+  // crimson crest with a gold neon rim, a jeweled gold crown, a short royal cape behind it and a gold scepter with a
+  // crimson orb in its right hand, with gold sparkles around it.
+  majestro: (id) => {
+    const rim = "#FFC24D";
+    const crown = `<path d="M94,100 L90,62 L111,80 L132,52 L153,80 L174,62 L170,100 Z" fill="#F5B82E" stroke="#9c6b10" stroke-width="3" stroke-linejoin="round"/>` +
+      `<rect x="90" y="94" width="84" height="12" rx="4" fill="#E0A114" stroke="#9c6b10" stroke-width="3"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="132" cy="80" r="6" fill="#FF3D6E"/><circle cx="108" cy="99" r="3.5" fill="#4DE8FF"/><circle cx="132" cy="100" r="3.5" fill="#FF3D6E"/><circle cx="156" cy="99" r="3.5" fill="#4DE8FF"/></g>` +
+      `<g fill="#FFF4C9"><circle cx="90" cy="62" r="4"/><circle cx="132" cy="52" r="4.5"/><circle cx="174" cy="62" r="4"/></g>`;
+    const cape = `<path d="M86,118 C66,150 62,186 70,212 L194,212 C202,186 198,150 178,118 Z" fill="#8E1530" stroke="#5a0b1d" stroke-width="3" stroke-linejoin="round"/>` +
+      `<path d="M74,210 C80,188 84,160 96,132" stroke="#C4234A" stroke-width="4" fill="none" opacity=".6" stroke-linecap="round"/>` +
+      `<path d="M190,210 C184,188 180,160 168,132" stroke="#C4234A" stroke-width="4" fill="none" opacity=".6" stroke-linecap="round"/>`;
+    const scepter = `<g transform="translate(206,96) rotate(8)">` +
+      `<rect x="-4" y="0" width="8" height="104" rx="4" fill="#E0A114" stroke="#9c6b10" stroke-width="2"/>` +
+      `<g fill="#9c6b10"><rect x="-6" y="70" width="12" height="4" rx="2"/><rect x="-6" y="40" width="12" height="4" rx="2"/></g>` +
+      `<path d="M-9,2 Q0,-6 9,2 Z" fill="#F5B82E" stroke="#9c6b10" stroke-width="2"/>` +
+      `<g filter="url(#glow-${id})"><circle cx="0" cy="-10" r="10" fill="#FF3D6E" stroke="#FFC24D" stroke-width="2.5"/><circle cx="-3" cy="-13" r="3" fill="#fff" opacity=".8"/></g></g>`;
+    return head(id, rim, "#4A0F1E", "#14070b") +
+      cape + feet(rim, 102, 146) + scepter +
+      screen(id, rim, "M94,108 H170 Q182,108 182,120 V158 Q182,192 132,206 Q82,192 82,158 V120 Q82,108 94,108 Z") +
+      `<path d="M96,124 H168" stroke="${rim}" stroke-width="3" opacity=".4"/>` +
+      crown +
+      `<g filter="url(#glow-${id})" fill="${rim}"><path d="M52,96 l3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 7,-3 Z"/><path d="M48,178 l2.5,6 6,2.5 -6,2.5 -2.5,6 -2.5,-6 -6,-2.5 6,-2.5 Z"/></g>` +
+      `<g fill="#fff" opacity=".85"><rect x="66" y="128" width="4" height="4"/><rect x="222" y="196" width="3" height="3"/><rect x="40" y="140" width="3" height="3"/></g>` +
+      hands(rim, 68, 200, 170) +
+      `<rect x="104" y="138" width="20" height="16" rx="4" fill="#fff"/><rect x="140" y="138" width="20" height="16" rx="4" fill="#fff"/>` +
+      `<path d="M118.0,170 Q132,180 146.0,170" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>` + tail;
+  },
   // Electric / Pack Pass Pro: a processor chip with pins on every side and a lightning crest.
   voltara: (id) => {
     const rim = "#9A5CFF";
