@@ -1177,10 +1177,14 @@
       // the cards stay big in one row that slides sideways (snap per card) instead of shrinking to fit the width.
       const SWIPE = window.matchMedia('(max-width: 600px)');
       let swipe = false;
+      // The row is checked against the width the summary gives it, not the row's own shrink-wrapped width: a value pill
+      // that pokes a few px past a lone card (pills are max-content since Dec 15) made every size "too wide", so a single
+      // pull stopped at the 60px floor with lots of empty space (Trevor, Dec 18 2026: tiny Epic tile, "Tyra...").
+      const roomW = () => { const cs = getComputedStyle(box); return box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0); };
       const fits = w => {
         box.style.setProperty('--cbd-cw', w + 'px');
         box.classList.toggle('cbd-tight', w < 116);
-        return box.scrollHeight <= box.clientHeight + 1 && (swipe || pulls.scrollWidth <= pulls.clientWidth + 1);
+        return box.scrollHeight <= box.clientHeight + 1 && (swipe || pulls.scrollWidth <= roomW() + 1);
       };
       let queued = false;
       const fit = () => {
