@@ -274,8 +274,12 @@ export async function recomputeTiers(tx: Tx, packId: string) {
   const ids = isBlend(packId) ? [packId, ...blendSources(packId)] : [packId];
   const rows = await tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED", ...notEscapeLocked() }, select: { id: true, packId: true, language: true, setName: true, era: true, printingKey: true, condition: true, retailBits: true } });
   // English-only / Japanese-capped blends (Dec 15 2026) rank only the cards they can draw.
-  const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId)).pool : rows;
-  const auto = autoTierRules(await retailOf(tx, pool), tierMix(pack.tierMix), pack.topTierMin);
+  // Value rules (min floor, lend cap) need current prices: the copy column can be empty (Dec 18 2026, Crown's tiers
+  // never re-ranked because every copy read as 0 and fell under its 1,000 floor).
+  const rowVals = await retailOf(tx, rows);
+  const valOf = new Map(rows.map((r, i) => [r.id, rowVals[i] ?? 0]));
+  const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId), (c) => valOf.get(c.id) ?? 0).pool : rows;
+  const auto = autoTierRules(pool.map((c) => valOf.get(c.id) ?? null), tierMix(pack.tierMix), pack.topTierMin);
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
   const openings = await tx.siteOpening.findMany({ where: { packId }, select: { id: true } });
@@ -2821,7 +2825,9 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
     for (const c of pool) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
     return maxDistinctPacks([...m.values()], p.cardsPerPack);
   };
-  const st = blendState(pack, sources, rows, (c) => c.retailBits ?? 0, left);
+  const vals = await retailOf(tx, rows);
+  const valOf = new Map(rows.map((r, i) => [r.id, vals[i] ?? 0]));
+  const st = blendState(pack, sources, rows, (c) => valOf.get(c.id) ?? 0, left);
   return st.pool.filter((c) => c.packId !== pack.id);
 }
 
