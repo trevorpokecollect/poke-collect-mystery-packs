@@ -1082,6 +1082,7 @@
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return [];
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    if (!(Date.parse(ev.endsAt)>Date.now())) return [];
     const top=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&c.spin).map(c=>({c,p}))).sort((a,b)=>(Number(b.c.cardbitValue)||0)-(Number(a.c.cardbitValue)||0))[0];
     const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     let art='';
@@ -1108,9 +1109,13 @@
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return '';
     const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    // Dec 17 2026 8 PM CT: right at the end the page could still hold the event with its slabs already back in Drafts,
+    // so the bar flashed with no art and vanished. Never draw it once the clock is out or with no slab art.
+    if (!(Date.parse(ev.endsAt)>Date.now())) return '';
     const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
     // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
     if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
+    if (!all.length) return '';
     const pics=all.slice(0,3).map((c,i)=>'<img class="cbi-slab cbi-slab-'+i+'" alt="" src="'+esc(safeImage(c.image))+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('');
     // Name only packs that really hold slabs (a cheap pack can end up with none under its EV ceiling); never "every pack".
     const named=packs.filter(p=>Number(p.slabInvasion.slabs)>0);
