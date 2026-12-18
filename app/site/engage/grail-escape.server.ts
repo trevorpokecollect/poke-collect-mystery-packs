@@ -25,7 +25,7 @@ import { chaseAppeal } from "../core/chase-appeal";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import {
-  ESCAPE_LOCK, notEscapeLocked, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
+  ESCAPE_LOCK, notEscapeLocked, PoolGuardRefused, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
 } from "../core/restock.server";
 import { cardImage } from "../core/card-image";
 import { PACK_SLUGS } from "../share.server";
@@ -214,6 +214,7 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
   const pack = await pickPack(db, day, now, opts.packId);
   if (!pack) throw new EscapeError("No rotation pack can run Grail Escape tonight.");
   let pick: { copy: SiteCopy; value: number } | undefined;
+  let tryList: { copy: SiteCopy; value: number }[] = [];
   if (opts.copyId) {
     const c = await db.siteCopy.findFirst({ where: { id: opts.copyId, ...heldOrFree(day) } });
     if (!c) throw new EscapeError("That copy isn't a free Card Shop or Draft single.");
@@ -228,11 +229,29 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
       .filter((x) => chaseAppeal(x.copy) > 0)
       .sort((a, b) => b.value - a.value);
     const recent = await recentPrintings(db, day);
-    pick = cands.find((x) => !recent.has(x.copy.printingKey)) ?? cands[0];
+    // Fresh printings first, then the rest, each biggest first. When the pool safety check refuses one (Dec 17 2026: a
+    // 43,400 Togepi put 6.7% of Collector's value in Mythics, limit 5%, and the night never started), the next one is tried.
+    tryList = [...cands.filter((x) => !recent.has(x.copy.printingKey)), ...cands.filter((x) => recent.has(x.copy.printingKey))];
+    pick = tryList[0];
   }
   if (!pick) throw new EscapeError(`No Card Shop single fits the ${pack.title} (rules, and at most ${ESCAPE_EV_LIFT_PCT}% more EV).`);
+  for (let i = 0; ; i++) {
+    try {
+      return await placeEscape(db, { day, now, actor, pack, pick: pick!, minutes: opts.minutes });
+    } catch (e) {
+      const next = tryList[i + 1];
+      if (!(e instanceof PoolGuardRefused) || !next) throw e;
+      console.warn(`[grail-escape] ${pack.id}: ${pick!.copy.name} (${pick!.value}) refused by the pool safety check, trying ${next.copy.name} (${next.value})`);
+      pick = next;
+    }
+  }
+}
+
+async function placeEscape(db: Db, o: { day: string; now: Date; actor: string; pack: PackRow; pick: { copy: SiteCopy; value: number }; minutes?: number }) {
+  const { day, now, actor, pack } = o;
+  const pick = o.pick;
   const c = pick.copy;
-  const endsAt = new Date(now.getTime() + (opts.minutes ?? ESCAPE_MINUTES) * 60_000);
+  const endsAt = new Date(now.getTime() + (o.minutes ?? ESCAPE_MINUTES) * 60_000);
   const state = await db.$transaction(async (tx) => {
     await lockPack(tx, pack.id);
     // The day's row is the "once" guard: a second start (another copy, a double click) fails here.
