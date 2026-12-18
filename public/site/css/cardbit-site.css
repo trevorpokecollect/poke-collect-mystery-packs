@@ -1831,6 +1831,10 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
    timer and button(s) on one row. Kept last in the file so it wins over each bar's own sizes. */
 #cardbit-store .cbi-bar.cbi-half{gap:16px;padding:8px 18px;min-height:0}
 #cardbit-store .cbi-bar.cbi-half + .cbi-bar{margin-top:10px}
+#cardbit-store .cbi-bars{display:block;min-width:0}
+#cardbit-store .cbi-bars:not(:has(.cbi-bar:not(.is-over))),html.cb-bars-paused #cardbit-store .cbi-bars{display:none}
+#cardbit-store .cb-page-shelf + .cbi-bars,#cardbit-store .cbi-bars + .cb-feature-box{margin-top:16px}
+#cardbit-store .cb-pack-page-head + .cbi-bars{margin-bottom:18px}
 #cardbit-store .cbi-half .cbi-art{width:100px;height:74px}
 #cardbit-store .cbi-half .cbi-kicker{font-size:10.5px;margin-bottom:1px}
 #cardbit-store .cbi-half .cbi-copy h2{font-size:clamp(20px,2.2vw,26px)}
