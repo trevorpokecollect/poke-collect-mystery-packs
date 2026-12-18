@@ -352,7 +352,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Pack Chase / Box Hunt staff preview (Trevor, Dec 18 2026: Base Set chase 6-8 PM CT; previews are staff-only on live):
   // up to 8 h before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
   // joins any pool before the start; customers see nothing until then.
-  if (customer && isTestEmail(customer.email)) { // like the Crown Rush staff bar (shown even with SITE_STAFF_PREVIEW=off)
+  // Staff previews follow SITE_STAFF_PREVIEW (Trevor, Dec 18 2026 5:02 PM CT: "bring the staff account back to the live
+  // website"): with it off, staff see exactly what customers see, including the Pack Chase and Rush bars.
+  const staffEarly = !!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off";
+  if (staffEarly) {
     const soon = boxHuntEvents().filter((e) => !e.after && Date.parse(e.startsAt) > now.getTime() && Date.parse(e.startsAt) - now.getTime() <= PREVIEW_LEAD_MS);
     for (const e of soon) {
       const i = packViews.findIndex((p) => p.id === e.packId);
@@ -368,8 +371,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   }
   // Rush bar (Gold Rush Dec 16, Crown Rush Dec 18 2026): null outside a rush window (staff see it 6 h early).
   // Staff preview before the Crown launch: the Crown pack isn't on the shelf yet, so the bar gets a bare pack stub.
-  const rushPacks = [...packViews, ...(customer && isTestEmail(customer.email) ? [{ id: "crown" }] : [])] as { id: string; salePct?: number; saleXp?: number }[];
-  const goldRush = await goldRushView(db, rushPacks, now, !!customer && isTestEmail(customer.email)).catch(() => null);
+  const rushPacks = [...packViews, ...(staffEarly ? [{ id: "crown" }] : [])] as { id: string; salePct?: number; saleXp?: number }[];
+  const goldRush = await goldRushView(db, rushPacks, now, staffEarly).catch(() => null);
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
   // Staff preview: the event as it will be at the preview time, else the live one.
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
