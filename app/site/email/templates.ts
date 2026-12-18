@@ -965,16 +965,21 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "money_alert": {
       const d = data as EmailData["money_alert"];
       const crit = d.lines.filter((l) => l.level === "critical").length;
+      // Urgent lines first; a refused write changed nothing, so refusals alone never read as money leaking (Dec 17 2026).
+      d.lines = [...d.lines].sort((a, b) => (a.level === b.level ? 0 : a.level === "critical" ? -1 : 1));
+      const onlyRefused = !crit && d.lines.every((l) => l.text.startsWith("Refused"));
+      // checkedAt arrives already formatted ("Dec 17, 9:34 PM CT"); an ISO time is formatted here.
+      const checked = /^\d{4}-\d{2}-\d{2}T/.test(d.checkedAt) ? fmtDate(d.checkedAt) : d.checkedAt;
       const preheader = d.lines.map((l) => l.text).join(" · ").slice(0, 140);
       return {
-        subject: `${crit ? "URGENT: " : ""}Cardbit Money Alert (${d.lines.length} ${d.lines.length === 1 ? "issue" : "issues"})`,
+        subject: `${crit ? "URGENT: " : ""}Cardbit ${onlyRefused ? "Safety Check" : "Money"} Alert (${d.lines.length} ${d.lines.length === 1 ? "issue" : "issues"})`,
         preheader,
         html: layout({
           base,
           preheader,
           kicker: "Staff Alert",
-          heading: crit ? "Money Is Leaking: Check Now" : "Pack Value Out Of Range",
-          intro: `Checked ${esc(fmtDate(d.checkedAt))}. Nothing was changed automatically except what the pool safety check refused.`,
+          heading: crit ? "Money Is Leaking: Check Now" : onlyRefused ? "Safety Check Blocked A Change" : "Pack Value Out Of Range",
+          intro: `Checked ${esc(checked)}. ${onlyRefused ? "The pool safety check refused these changes, so nothing moved." : "Nothing was changed automatically except what the pool safety check refused."}`,
           noPromo: true,
           body:
             `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` +
@@ -984,7 +989,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             `</table>` +
             `<p style="margin:8px 0 0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">Card Broker Pools: <a href="https://cardbit.cardbroker.app/staff/cardbit" style="color:#ffffff;text-decoration:underline">cardbit.cardbroker.app/staff/cardbit</a></p>`,
         }),
-        text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${fmtDate(d.checkedAt)}${tf}`,
+        text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${checked}${tf}`,
       };
     }
     case "vault_export": {

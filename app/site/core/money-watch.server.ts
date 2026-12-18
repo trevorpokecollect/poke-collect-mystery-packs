@@ -72,14 +72,17 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
   const last = await db.appValue.findUnique({ where: { key: LAST_KEY } });
   const since = last ? new Date(last.value) : new Date(now.getTime() - 15 * 60_000);
   const blocks = await db.siteStaffAction.findMany({ where: { action: ACTION, createdAt: { gt: since, lte: now } }, orderBy: { createdAt: "asc" }, take: 50 });
+  // The same refusal repeated (a clock retrying every 30 s, Dec 17 2026 Grail Escape) shows once with a count, latest wording.
+  const grouped = new Map<string, { line: MoneyLine; n: number }>();
   for (const b of blocks) {
     const d = (b.detail ?? {}) as { refused?: boolean; override?: string | null };
-    lines.push({
-      level: d.refused ? "warning" : "critical",
-      key: `guard:${b.orderRef}:${d.refused ? "refused" : "allowed"}`,
-      text: `${d.refused ? "Refused" : d.override ? `Staff OVERRODE (${d.override})` : "Allowed in alert mode"}: ${b.orderRef} change by ${b.actor}: ${b.reason ?? ""}`,
-    });
+    const head = d.refused ? "Refused" : d.override ? `Staff OVERRODE (${d.override})` : "Allowed in alert mode";
+    const k = `${head}|${b.orderRef}|${b.actor}`;
+    const line: MoneyLine = { level: d.refused ? "warning" : "critical", key: `guard:${b.orderRef}:${d.refused ? "refused" : "allowed"}`, text: `${head}: ${b.orderRef} change by ${b.actor}: ${b.reason ?? ""}` };
+    const g = grouped.get(k);
+    grouped.set(k, { line, n: (g?.n ?? 0) + 1 });
   }
+  for (const { line, n } of grouped.values()) lines.push(n > 1 ? { ...line, text: line.text.replace(/^([^:]+):/, `$1 ${n} times (nothing changed):`) } : line);
   // 2) Live pack state.
   const packs = await db.sitePack.findMany({ where: { active: true } });
   const slack = alertSlack();
