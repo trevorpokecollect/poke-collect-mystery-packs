@@ -229,15 +229,46 @@ export async function claimMilestones(db: PrismaClient, customerId: string, cent
   });
 }
 
+/** Boost steps reached at `paidCents` that were never claimed (and aren't standing claims). */
+function unclaimedBoosts(paidCents: number, claims: ClaimRow[], claws: number[]) {
+  const have = standing(claims, claws);
+  return milestonesThrough(paidCents).filter((m) => m.reward === "boost" && !have.has(m.cents)).map((m) => m.cents);
+}
+
+/**
+ * Buy Cardbits window: the Top-Up Boost the next top-up will get, or null. Counts a claimed, unused boost and also a
+ * reached one still waiting on its Claim button, because applyMilestoneBoost claims that one at credit (Dec 18 2026:
+ * a collector saw "Top-Up Boost" on Rewards but nothing about it while buying, and thought it wasn't applying).
+ */
+export async function milestoneBoostOffer(db: Db, customerId: string, env: Env = process.env) {
+  if (!milestonesOn(env)) return null;
+  const rows = await claimRows(db, customerId);
+  if ((await boostsLeft(db, customerId, rows.claims)).length) return { pct: BOOST_PCT, maxBits: BOOST_MAX_BITS, claimed: true };
+  return unclaimedBoosts(await spentCents(db, customerId), rows.claims, rows.claws).length ? { pct: BOOST_PCT, maxBits: BOOST_MAX_BITS, claimed: false } : null;
+}
+
 /**
  * Call inside the transaction that credits a Cardbits top-up, after its TOPUP row. Pays the oldest unused Top-Up
  * Boost (10% of the top-up's paid Cardbits, up to 150). Idempotent per boost. Returns bits paid.
+ * A boost step reached before this top-up but never claimed is claimed here first (Dec 18 2026), so "+10% on your
+ * next top-up" holds even if the collector didn't press Claim. A step that this top-up itself reaches waits for the
+ * next one, as the schedule says.
  */
-export async function applyMilestoneBoost(tx: Prisma.TransactionClient, t: { id: string; customerId: string; baseBits: number }, env: Env = process.env) {
+export async function applyMilestoneBoost(tx: Prisma.TransactionClient, t: { id: string; customerId: string; baseBits: number; cents?: number }, env: Env = process.env, now = new Date()) {
   if (!milestonesOn(env)) return 0;
-  const rows = await claimRows(tx, t.customerId);
-  const left = await boostsLeft(tx, t.customerId, rows.claims);
-  if (!left.length) return 0;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"milestones:" + t.customerId}, 0))`;
+  let rows = await claimRows(tx, t.customerId);
+  let left = await boostsLeft(tx, t.customerId, rows.claims);
+  if (!left.length) {
+    // Lifetime paid before this top-up (spentCents already counts it: its status was set to CREDITED first).
+    const before = Math.max(0, (await spentCents(tx, t.customerId)) - Math.max(0, t.cents ?? 0));
+    const waiting = unclaimedBoosts(before, rows.claims, rows.claws);
+    if (!waiting.length) return 0;
+    await tx.sitePlayEvent.create({ data: { customerId: t.customerId, kind: MILESTONE_EVENT, detail: { cents: waiting[0], reward: "boost", bits: 0, ring: RING_AT[waiting[0]] ?? null, paidCents: before, auto: t.id }, createdAt: now } });
+    rows = await claimRows(tx, t.customerId);
+    left = await boostsLeft(tx, t.customerId, rows.claims);
+    if (!left.length) return 0;
+  }
   const amount = Math.min(BOOST_MAX_BITS, Math.floor((t.baseBits * BOOST_PCT) / 100));
   if (amount <= 0) return 0;
   const { replay } = await applyLedger(tx, { customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: boostKey(t.customerId, left[0]), ref: t.id, note: `Top-Up Boost (+${BOOST_PCT}%)` });

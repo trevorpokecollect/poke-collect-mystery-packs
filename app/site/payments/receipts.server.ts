@@ -4,6 +4,7 @@ import db from "../../db.server";
 import { mailerFromEnv } from "../email/mailer.server";
 import { sendEmail } from "../email/outbox.server";
 import { renderEmail } from "../email/templates";
+import { topupExtras } from "./topup-credit.server";
 import { deliverGiftCard, fmtDay, maskCode, type GiftMailer } from "../promos/gift-cards.server";
 
 /** Customer-facing processor label for receipts. */
@@ -60,7 +61,8 @@ export function topupReceiptSender(env: NodeJS.ProcessEnv = process.env) {
       { db, mailer: mailerFromEnv(env), env },
       "topup_receipt",
       email,
-      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits: t.bonusBits, balanceBits: balance, paymentLabel: paymentLabelFor(t.provider), ...tax },
+      // Bonuses paid as their own rows (First Top-Up Bonus, Invited Friend Bonus, Top-Up Boost) get their own lines (Dec 18 2026).
+      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits: t.bonusBits, extras: (await topupExtras(db, t).catch(() => [])).map(({ label, bits }) => ({ label, bits })), balanceBits: balance, paymentLabel: paymentLabelFor(t.provider), ...tax },
       t.id,
     );
   };

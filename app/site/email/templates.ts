@@ -36,6 +36,8 @@ export type EmailData = {
     paidCents: number;
     bits: number;
     bonusBits: number;
+    /** Bonuses paid with the top-up as their own ledger rows (First Top-Up Bonus, Top-Up Boost...), Dec 18 2026. */
+    extras?: { label: string; bits: number }[];
     balanceBits: number;
     paymentLabel: string;
     /** Sales tax paid on top of paidCents (taxed states only), e.g. "Alabama Sales Tax". */
@@ -467,7 +469,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     }
     case "topup_receipt": {
       const d = data as EmailData["topup_receipt"];
-      const total = d.bits + d.bonusBits;
+      const extras = (d.extras ?? []).filter((x) => x.bits > 0);
+      const total = d.bits + d.bonusBits + extras.reduce((s, x) => s + x.bits, 0);
       const preheader = `${bits(total)} added to your balance.`;
       return {
         subject: `Receipt: ${bits(total)} Added`,
@@ -489,13 +492,14 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
               row("Payment", esc(d.paymentLabel)) +
               row("Cardbits", esc(bits(d.bits))) +
               (d.bonusBits ? row("Bonus Cardbits", esc(`+${bits(d.bonusBits)}`)) : "") +
+              extras.map((x) => row(esc(x.label), esc(`+${bits(x.bits)}`))).join("") +
               row("New Balance", esc(bits(d.balanceBits)), true),
           ) + small(`Order ${esc(d.orderId)}. Top-ups are final sale. Purchased Cardbits never expire.`),
           cta: { label: "Open A Pack", href: `${base}/packs` },
           cta2: { label: "Browse The Card Shop", href: `${base}/shop` },
           panels: [editionsPanel(base)],
         }),
-        text: `Cardbits added\n\n${d.taxCents ? `Cardbits price: ${usd(d.paidCents)}\n${d.taxLabel || "Sales Tax"}: ${usd(d.taxCents)}\nTotal paid: ${usd(d.paidCents + d.taxCents)} (${d.paymentLabel})` : `Paid: ${usd(d.paidCents)} (${d.paymentLabel})`}\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${tf}`,
+        text: `Cardbits added\n\n${d.taxCents ? `Cardbits price: ${usd(d.paidCents)}\n${d.taxLabel || "Sales Tax"}: ${usd(d.taxCents)}\nTotal paid: ${usd(d.paidCents + d.taxCents)} (${d.paymentLabel})` : `Paid: ${usd(d.paidCents)} (${d.paymentLabel})`}\nCardbits: ${bits(d.bits)}${d.bonusBits ? `\nBonus Cardbits: +${bits(d.bonusBits)}` : ""}${extras.map((x) => `\n${x.label}: +${bits(x.bits)}`).join("")}\nNew balance: ${bits(d.balanceBits)}\n\nOrder ${d.orderId}. Top-ups are final sale. Purchased Cardbits never expire.\n\nOpen a pack: ${base}/packs${tf}`,
       };
     }
     case "pack_receipt": {

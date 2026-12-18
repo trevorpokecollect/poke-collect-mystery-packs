@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { balanceOf } from "../core/ledger.server";
+import { topupCreditedBits } from "../payments/topup-credit.server";
 import {
   applyMilestoneBoost,
   claimMilestoneShip,
@@ -9,6 +10,7 @@ import {
   clawMilestones,
   collectorRings,
   milestoneAt,
+  milestoneBoostOffer,
   milestoneIndex,
   milestoneShipReady,
   milestoneView,
@@ -124,6 +126,30 @@ describe.skipIf(!url)("Collector Milestones", () => {
     const before = await balanceOf(db, c);
     await db.$transaction((tx) => clawMilestones(tx, c, next.id, "REFUND"));
     expect(before - (await balanceOf(db, c))).toBe(150);
+  });
+
+  it("applies a reached but unclaimed Top-Up Boost to the next top-up, shows it while buying, and counts it as added", async () => {
+    const c = await mk();
+    await topup(c, 7_500); // reaches $75 (boost), never presses Claim
+    expect(await milestoneBoostOffer(db, c)).toEqual({ pct: 10, maxBits: 150, claimed: false });
+    const next = await topup(c, 1_000);
+    const paid = await db.$transaction((tx) => applyMilestoneBoost(tx, { id: next.id, customerId: c, baseBits: 1_000, cents: 1_000 }));
+    expect(paid).toBe(100); // 10% of 1,000
+    expect(await db.$transaction((tx) => applyMilestoneBoost(tx, { id: next.id, customerId: c, baseBits: 1_000, cents: 1_000 }))).toBe(0); // replay
+    expect(await milestoneBoostOffer(db, c)).toBeNull();
+    const v = await milestoneView(db, c);
+    expect(v!.ready.map((m) => m.cents)).not.toContain(7_500); // the boost step now counts as claimed
+    expect(await topupCreditedBits(db, { ...next, bonusBits: 0 })).toEqual({ bits: 1_100, extras: [{ key: "boost", label: "Top-Up Boost", bits: 100 }] });
+  });
+
+  it("never boosts the top-up that itself reaches the boost step", async () => {
+    const c = await mk();
+    await topup(c, 5_000);
+    const crossing = await topup(c, 2_500); // lifetime paid $50 -> $75
+    expect(await db.$transaction((tx) => applyMilestoneBoost(tx, { id: crossing.id, customerId: c, baseBits: 2_500, cents: 2_500 }))).toBe(0);
+    expect(await milestoneBoostOffer(db, c)).toEqual({ pct: 10, maxBits: 150, claimed: false });
+    await claimMilestones(db, c, 7_500);
+    expect(await milestoneBoostOffer(db, c)).toEqual({ pct: 10, maxBits: 150, claimed: true });
   });
 
   it("uses a Free Shipment credit once, and gives it back when that shipment is canceled", async () => {

@@ -13,6 +13,7 @@ import type { PrismaClient } from "@prisma/client";
 import { balanceOf } from "../core/ledger.server";
 import { unlocksView } from "../engage/unlocks.server";
 import { FIRST_TOPUP_KEY, firstTopupConfig } from "./first-topup.server";
+import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
 import { signupLockedBits } from "./signup-lock.server";
 import { foundingView } from "../waitlist/waitlist.server";
 import { lockedBits, topupLockOn, unlocked } from "./unlock.server";
@@ -64,6 +65,9 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
       ? [{ key: "topup", label: "Pack Pass Monthly Cardbits", bits: pass!.paidBits }, { key: "bonus", label: "Pack Pass Bonus", bits: pass!.bonusBits }]
       : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: "Top-Up Bonus Event", bits: Math.max(0, eventRow?.delta ?? 0) }]),
     { key: "first", label: "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) },
+    // Also paid by the credit transaction with ref = the top-up (Dec 18 2026: these were missing from the window).
+    { key: "friend", label: "Invited Friend Bonus", bits: sum(REFERRAL_FRIEND_KEY) },
+    { key: "boost", label: "Top-Up Boost", bits: sum("milestone-boost:") },
     { key: "welcome", label: "Sign-Up Rewards", bits: sum("welcome:") },
     { key: "founding", label: "Founding Collector Cardbits", bits: sum("founding:") },
     { key: "locked", label: "Locked Cardbits From Sell Back", bits: locked._sum.bits ?? 0 },
