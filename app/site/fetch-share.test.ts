@@ -86,8 +86,8 @@ describe("shared account GETs", () => {
     runInNewContext(early, ctx);
     runInNewContext(share, ctx);
     const f = window.fetch as (u: string, o?: Record<string, unknown>) => Promise<Response>;
-    expect(await (await f("/api/store/state?packed=1", { cache: "no-store" })).json()).toEqual({ n: 1 });
-    expect(await (await f("/api/store/state?packed=1")).json()).toEqual({ n: 2 });
-    expect(calls).toEqual(["/api/store/state?packed=1", "/api/store/state?packed=1"]);
+    expect(await (await f("/api/store/state?packed=2", { cache: "no-store" })).json()).toEqual({ n: 1 });
+    expect(await (await f("/api/store/state?packed=2")).json()).toEqual({ n: 2 });
+    expect(calls).toEqual(["/api/store/state?packed=2", "/api/store/state?packed=2"]);
   });
 });

@@ -11,10 +11,10 @@ import { siteShippingDeps } from "../site/shipping/wire.server";
 import { staffEmails } from "../site/shipping/staff.server";
 import { GuardRefused, assertRate, assertShipAllowed } from "../site/core/guard.server";
 import { gateApi } from "../site/waitlist/gate.server";
-import { packState, wantsPacked } from "../site/store/packed-state";
+import { stateFor } from "../site/store/packed-state";
 
 // ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
-const packIf = <T extends { packs?: unknown }>(request: Request, state: T) => (wantsPacked(request) ? packState(state) : state);
+const packIf = <T extends { packs?: unknown }>(request: Request, state: T) => stateFor(request, state);
 import { TurnstileFailed, assertTurnstile } from "../site/promos/turnstile.server";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;

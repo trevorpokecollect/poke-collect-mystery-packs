@@ -55,7 +55,72 @@ export function packState<T extends { packs?: unknown }>(state: T): T {
   return { ...state, packs };
 }
 
-/** ?packed=1 on the request. */
-export const wantsPacked = (request: Request) => {
-  try { return new URL(request.url).searchParams.get("packed") === "1"; } catch { return false; }
+/**
+ * Shared card bodies (v2, Dec 18 2026, Trevor: "why do the new packs add more page weight than the two packs leaving?").
+ * Shared-pool packs (Crown, Sapphire, Pixel) list the same copies their source packs (Gold, Wildcard, Booster, Japanese)
+ * already list, so v1 sent ~1,700 card bodies twice. With ?packed=2 the state carries ONE table of card bodies for every
+ * pack (`cardBodies`), and each pack sends, per copy in order: which body, its id, its chanceInPack and its tier (the
+ * only card field that differs between packs: each pack's own tier cutoffs). cardbit-site-store.js rebuilds the exact
+ * same `cards` / `cardIds`. ?packed=1 (pages open from before this deploy) keeps getting v1.
+ */
+export const SHARED_VERSION = 2;
+type PackPrep = { keys: string[]; bodies: Card[]; ids: unknown[]; chance: unknown[]; tiers: unknown[] };
+const prepCache = new WeakMap<object, PackPrep>();
+function prep(cards: readonly Card[]): PackPrep {
+  const hit = prepCache.get(cards);
+  if (hit) return hit;
+  const out: PackPrep = { keys: [], bodies: [], ids: [], chance: [], tiers: [] };
+  for (const c of cards) {
+    const { id, chanceInPack, tier, ...body } = c;
+    out.keys.push(JSON.stringify(body)); out.bodies.push(body); out.ids.push(id); out.chance.push(chanceInPack); out.tiers.push(tier);
+  }
+  prepCache.set(cards, out);
+  return out;
+}
+
+export type SharedPacked = { v: number; order: number[]; ids: unknown[]; chance: unknown[]; tierNames: unknown[]; tier: number[] };
+
+/** The state with one shared table of card bodies for all packs; the input (shared catalog objects) is never changed. */
+export function packStateShared<T extends { packs?: unknown }>(state: T): T & { cardBodies?: Card[] } {
+  if (!state || !Array.isArray(state.packs)) return state;
+  const bodies: Card[] = [], index = new Map<string, number>();
+  const packs = (state.packs as PackLike[]).map((p) => {
+    if (!p || !Array.isArray(p.cards)) return p;
+    const cards = p.cards as Card[];
+    const ids = Array.isArray(p.cardIds) ? (p.cardIds as unknown[]) : null;
+    const sameIds = ids != null && ids.length === cards.length && ids.every((id, i) => id === cards[i].id);
+    const k = prep(cards);
+    const order: number[] = [], tierNames: unknown[] = [], tier: number[] = [], tierIndex = new Map<unknown, number>();
+    for (let i = 0; i < k.keys.length; i++) {
+      let g = index.get(k.keys[i]);
+      if (g === undefined) { g = bodies.length; bodies.push(k.bodies[i]); index.set(k.keys[i], g); }
+      order.push(g);
+      let t = tierIndex.get(k.tiers[i]);
+      if (t === undefined) { t = tierNames.length; tierNames.push(k.tiers[i]); tierIndex.set(k.tiers[i], t); }
+      tier.push(t);
+    }
+    const { cards: _c, cardIds: _ids, ...rest } = p;
+    const cardsShared: SharedPacked = { v: SHARED_VERSION, order, ids: k.ids, chance: k.chance, tierNames, tier };
+    return { ...rest, ...(ids && !sameIds ? { cardIds: ids } : {}), cardsShared, cardIdsFromCards: sameIds };
+  });
+  return { ...state, packs, cardBodies: bodies };
+}
+
+/** Same expansion the storefront runs (tests). A tier of undefined stays absent, like the original card. */
+export function unpackShared(bodies: Card[], k: SharedPacked): Card[] {
+  return k.order.map((g, i) => {
+    const t = k.tierNames[k.tier[i]];
+    return { id: k.ids[i], ...bodies[g], ...(t === undefined ? {} : { tier: t }), chanceInPack: k.chance[i] };
+  });
+}
+
+/** ?packed=1 or ?packed=2 on the request (0 = full shape). */
+export const packedVersion = (request: Request): 0 | 1 | 2 => {
+  try { const v = new URL(request.url).searchParams.get("packed"); return v === "2" ? 2 : v === "1" ? 1 : 0; } catch { return 0; }
 };
+export const wantsPacked = (request: Request) => packedVersion(request) > 0;
+/** The state in the shape the request asked for. */
+export function stateFor<T extends { packs?: unknown }>(request: Request, state: T): T {
+  const v = packedVersion(request);
+  return v === 2 ? packStateShared(state) : v === 1 ? packState(state) : state;
+}

@@ -138,10 +138,20 @@
     const { cardsPacked, cardIdsFromCards, ...rest } = p;
     return cardIdsFromCards ? { ...rest, cards, cardIds: cards.map(c => c.id) } : { ...rest, cards };
   }
-  const stateEndpoint = endpoint => endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=1' : endpoint;
+  /* Shared card bodies (v2, Dec 18 2026): one cardBodies table for every pack, since Crown, Sapphire and Pixel list the
+     same copies as their source packs. Each pack sends per copy: body index, id, chanceInPack and its own tier. */
+  function unpackShared(bodies, p) {
+    const k = p && p.cardsShared;
+    if (!k || k.v !== 2 || !Array.isArray(k.order)) return p;
+    const cards = k.order.map((g, i) => { const t = k.tierNames[k.tier[i]]; return t === undefined ? { id: k.ids[i], ...bodies[g], chanceInPack: k.chance[i] } : { id: k.ids[i], ...bodies[g], tier: t, chanceInPack: k.chance[i] }; });
+    const { cardsShared, cardIdsFromCards, ...rest } = p;
+    return cardIdsFromCards ? { ...rest, cards, cardIds: cards.map(c => c.id) } : { ...rest, cards };
+  }
+  const stateEndpoint = endpoint => endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=2' : endpoint;
 
   function shape(state) {
     if (!state || typeof state !== 'object') throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.');
+    if (Array.isArray(state.packs) && Array.isArray(state.cardBodies)) { const { cardBodies, ...rest } = state; state = { ...rest, packs: state.packs.map(p => unpackShared(cardBodies, p)) }; }
     if (Array.isArray(state.packs) && state.packs.some(p => p && p.cardsPacked)) state = { ...state, packs: state.packs.map(unpackCards) };
     lastAccount = state.account || null;
     // Only N Left / Just Restocked chips on pack tiles (cardbit-site-events.js), from the same live pool counts.
