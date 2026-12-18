@@ -1800,3 +1800,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cb-chase-link .cb-pull-meta > [aria-hidden]{display:none}
   #cardbit-store .cb-chase-link .cb-pull-meta > *{max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+/* Pack page Top Chase card (Trevor, Dec 17 2026: "if a slab is the top hit ... the graded slab pill blocks a lot. We
+   probably don't need it here"): no "Graded Slab" pill on the Top Chase card; the slab picture and the platinum glow
+   already say it. Pool tiles keep their pill. */
+#cardbit-store .cb-topchase.is-slab.is-slab::before{content:none;display:none}
