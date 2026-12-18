@@ -1790,3 +1790,13 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbi-inv .cbi-title{height:auto;width:min(100%,320px)}
   #cardbit-store .cbi-inv .cbi-text{font-size:15px}
 }
+
+/* Top Chases rows stay level with slabs (Trevor, Dec 17 2026: "the products are becoming misaligned when the slabs were
+   added, it might be from the tags"). Desktop: tier, condition/grade tag and card number each get their own line in
+   every row, so a slab row ("Legendary" + "CGC 10 Pristine") is laid out exactly like a raw-card row ("Mythic" + "NM")
+   at any width, instead of the tag wrapping only where the width runs out. */
+@media (min-width:761px){
+  #cardbit-store .cb-chase-link .cb-pull-meta{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;row-gap:2px}
+  #cardbit-store .cb-chase-link .cb-pull-meta > [aria-hidden]{display:none}
+  #cardbit-store .cb-chase-link .cb-pull-meta > *{max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
