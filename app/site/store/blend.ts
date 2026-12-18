@@ -45,7 +45,7 @@ export const BLEND_EV_MAX = 98.89;
 type Env = Record<string, string | undefined>;
 
 /** What a blended pack draws: English only, and/or a cap on the Japanese share (%) of the cards it draws from. */
-export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean; minBits?: number | null };
+export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean; minBits?: number | null; lendMaxBits?: number | null; ownId?: string | null };
 type BlendEntry = { sources: string[]; retired: Set<string>; rules: BlendRules };
 
 function parse(env: Env): Map<string, BlendEntry> {
@@ -73,7 +73,12 @@ function parse(env: Env): Map<string, BlendEntry> {
       // least 1,000 Cardbits are drawn, counted or ranked; cheaper copies stay in their own pools.
       const f = /^min(\d{1,6})$/.exec(r);
       if (f) rules.minBits = Number(f[1]);
+      // Own top chases (Trevor, Dec 18 2026: Crown showed Gold's two Mythics): "lendmax30000" = a SOURCE pool's copies worth
+      // 30,000+ Cardbits are not drawn, counted or ranked here (they stay the source's chases); the pack's own copies are.
+      const lm = /^lendmax(\d{1,7})$/.exec(r);
+      if (lm) rules.lendMaxBits = Number(lm[1]);
     }
+    if (rules.lendMaxBits != null) rules.ownId = id;
     out.set(id, { sources, retired, rules });
   }
   return out;
@@ -140,11 +145,18 @@ const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).di
  * English only drops Japanese copies; a Japanese cap keeps every non-Japanese copy plus the Japanese copies ranked
  * first by capRank, up to max% of the result.
  */
-export function applyBlendRules<T extends { id: string; language?: string | null; setName?: string | null; era?: string | null; retailBits?: number | null }>(
+export function applyBlendRules<T extends { id: string; packId?: string | null; language?: string | null; setName?: string | null; era?: string | null; retailBits?: number | null }>(
   pool: readonly T[],
   rules: BlendRules,
   value: (c: T) => number = (c) => c.retailBits ?? 0,
 ): { pool: T[]; leftOut: number } {
+  if (rules.lendMaxBits != null && rules.lendMaxBits > 0 && rules.ownId) {
+    const cap = rules.lendMaxBits;
+    const own = rules.ownId;
+    const kept = pool.filter((c) => c.packId === own || (value(c) || 0) < cap);
+    const rest = applyBlendRules(kept, { ...rules, lendMaxBits: null }, value);
+    return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+  }
   if (rules.minBits != null && rules.minBits > 0) {
     // An unpriced copy counts as 0 and stays out.
     const min = rules.minBits;

@@ -196,3 +196,21 @@ describe("value floor (Dec 18 2026)", () => {
     expect(out.leftOut).toBe(2);
   });
 });
+
+describe("lend cap (Dec 18 2026)", () => {
+  it("keeps a source's top chases out but the pack's own", () => {
+    const env = { SITE_BLEND_PACKS: "crown=gold,collector*,ember|jp40|min1000|lendmax30000" };
+    const r = blendRules("crown", env);
+    expect(r.lendMaxBits).toBe(30000);
+    expect(r.minBits).toBe(1000);
+    const pool = [
+      { id: "a", packId: "gold", retailBits: 33000 },
+      { id: "b", packId: "crown", retailBits: 55000 },
+      { id: "c", packId: "gold", retailBits: 20000 },
+      { id: "d", packId: "ember", retailBits: 500 },
+    ];
+    const out = applyBlendRules(pool, r);
+    expect(out.pool.map((c) => c.id)).toEqual(["b", "c"]);
+    expect(out.leftOut).toBe(2);
+  });
+});
