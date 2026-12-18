@@ -323,14 +323,19 @@
   // Spotlights whose item is a whole sealed box, grouped by pack: a glowing "Box Hunt" line with how many boxes are still
   // inside and the time left, on the pack's banner and desktop tile (art tag) and on its pack page (above the odds).
   const isBox = sp => sp && sp.card && sp.card.kind === 'sealed' && /\bbox\b/i.test(sp.card.sealedType || sp.card.name || '');
+  // Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box ... 2 hour window"): the same
+  // line for one sealed booster PACK, titled with the event's own label ("Base Set Chase"), no count.
+  const isChase = sp => sp && sp.card && sp.card.kind === 'sealed' && !isBox(sp);
   function hunt(list) {
     const by = new Map();
-    for (const sp of list) if (isBox(sp)) { const k = safeSlug(sp.packSlug); if (k) (by.get(k) || by.set(k, []).get(k)).push(sp); }
+    for (const sp of list) if (isBox(sp) || isChase(sp)) { const k = safeSlug(sp.packSlug); if (k) (by.get(k) || by.set(k, []).get(k)).push(sp); }
     document.querySelectorAll('[data-cbsp-hunt]').forEach(el => { if (!by.has(el.getAttribute('data-cbsp-hunt'))) el.remove(); });
     for (const [slug, sps] of by) {
       const ends = Math.max(...sps.map(sp => Date.parse(sp.endsAt))), txt = clock(ends - now()), n = sps.length;
-      const what = n + ' Booster Box' + (n === 1 ? '' : 'es') + ' Inside';
-      const label = 'Box Hunt: ' + what + ', ends in ' + txt;
+      const chase = !sps.some(isBox), title = chase ? String(sps[0].label || 'Pack Chase') : 'Box Hunt';
+      const item = String(sps[0].card.name || '').replace(/\s*\[[^\]]*\]\s*/g, ' ').trim();
+      const what = chase ? item + ' Inside' : n + ' Booster Box' + (n === 1 ? '' : 'es') + ' Inside';
+      const label = title + ': ' + what + ', ends in ' + txt;
       const put = (host, cls, where, html) => {
         if (!host) return;
         let el = host.querySelector(':scope > .' + cls + '[data-cbsp-hunt="' + slug + '"]');
@@ -339,17 +344,18 @@
         el.setAttribute('aria-label', label);
         const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
       };
-      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>Box Hunt</b><span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span><span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b>' + (chase ? '' : '<span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span>') + '<span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      const sub = chase ? 'A factory sealed ' + item + ' can take one of the five spots until the timer ends.' : 'A whole factory sealed booster box can take one of the five spots until the timer ends.';
       // Featured banner (Home + Packs) and the pack page header copy.
       document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
         const box = document.querySelector('.cb-tier-odds');
-        if (box) put(box, 'cbsp-hunt', 'prepend', line + '<span class="cbsp-hunt-sub">A whole factory sealed booster box can take one of the five spots until the timer ends.</span>');
+        if (box) put(box, 'cbsp-hunt', 'prepend', line + '<span class="cbsp-hunt-sub">' + esc(sub) + '</span>');
       }
       // Pack tiles (desktop rows): a tag on the art.
       document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]').forEach(a => {
         const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
-        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>Box Hunt</b><span data-cbsp-hunt-clock></span>');
+        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>' + esc(chase ? 'Chase' : 'Box Hunt') + '</b><span data-cbsp-hunt-clock></span>');
       });
     }
   }

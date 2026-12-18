@@ -109,6 +109,13 @@ export const boxPicture = (image: string | null, kind: string | null | undefined
     ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
     : image;
 
+/** Pack Chase bar (Dec 18 2026): a sealed booster PACK shown on the dark event bar, cut out of its white square the same
+ *  way (the cut works on any TCGplayer product shot; other pictures unchanged). */
+export const sealedCutPicture = (image: string | null, kind: string | null | undefined) =>
+  image && kind === "sealed" && TCG.test(image)
+    ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
+    : image;
+
 /** A copy's picture for a list (profile Best Pulls, Vault): a sealed product's own photo first, and a booster box cut out
  *  of its white square (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site"). */
 export const copyPicture = (c: { image?: string | null; photos?: unknown; kind?: string | null; sealedType?: string | null; name?: string | null }) =>

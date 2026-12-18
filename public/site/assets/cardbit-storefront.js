@@ -1144,9 +1144,13 @@
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const word=n===1?'A Sealed Booster Box':'Sealed Booster Boxes'; /* Trevor 6:03 PM CT Dec 15: no box count */
     const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
-    return '<section class="cbi-bar cbi-hunt" aria-label="Box Hunt">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
-      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>Box Hunt</h2>'+
-      '<p class="cbi-text"><b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds)+'</p></div>'+
+    /* Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box"): same bar, a sealed
+       booster PACK instead of whole boxes, titled with the event's own name. */
+    const chase=h.allBoxes===false, title=chase?String(h.label||'Pack Chase'):'Box Hunt', item=String(h.boxes[0].name||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim();
+    const text=chase?'<b>A Sealed '+esc(item)+'</b> Is Hiding in the '+esc(packTitle(p))+'. Pull It and It\u2019s Yours.':'<b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds);
+    return '<section class="cbi-bar cbi-hunt'+(chase?' cbi-chase':'')+'" aria-label="'+esc(title)+'">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>'+esc(title)+'</h2>'+
+      '<p class="cbi-text">'+text+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }

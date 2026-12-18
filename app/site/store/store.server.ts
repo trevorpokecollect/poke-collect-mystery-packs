@@ -83,7 +83,7 @@ async function pricesFor(db: PrismaClient | Tx, keys: string[]): Promise<Prices>
 export { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { cardImage } from "../core/card-image";
-import { boxPicture } from "../core/box-cutout.server";
+import { boxPicture, isBoosterBox, sealedCutPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
@@ -256,8 +256,12 @@ async function loadShopCatalog(db: PrismaClient) {
         const chance = odds ? pool.reduce((t, c, i) => t + (c.restockId && ids.has(c.restockId) ? odds.copy[i] ?? 0 : 0), 0) : 0;
         return {
           endsAt: live.map((h) => h.endsAt).sort().pop()!,
-          boxes: live.map((h) => ({ name: h.card.name, set: h.card.set, image: h.card.image ?? null, valueBits: h.card.valueBits })).sort((a, b) => b.valueBits - a.valueBits),
+          boxes: live.map((h) => ({ name: h.card.name, set: h.card.set, image: sealedCutPicture(h.card.image ?? null, h.card.kind), valueBits: h.card.valueBits })).sort((a, b) => b.valueBits - a.valueBits),
           chance,
+          // Pack Chase (Dec 18 2026): the same timed event with a sealed booster PACK (Base Set) instead of whole boxes;
+          // the bar and pack page then say the event's own name ("Base Set Chase") instead of "Box Hunt".
+          label: live[0].label,
+          allBoxes: live.every((h) => isBoosterBox(h.card.kind ?? null, h.card.sealedType ?? null, h.card.name)),
         };
       })(),
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).

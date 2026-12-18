@@ -1668,6 +1668,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cbi-hunt .cbi-text b{color:#ff9cec}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-hunt .cbi-box-1{animation:none}}
+/* Pack Chase bar (Trevor, Dec 18 2026: Base Set booster pack chase in the Booster Mystery Box): one tall sealed pack instead
+   of fanned boxes, a little taller so the pack art reads. */
+#cardbit-store .cbi-chase .cbi-box{height:128px}
+@media (max-width:760px){#cardbit-store .cbi-chase .cbi-art{height:132px}#cardbit-store .cbi-chase .cbi-box{height:128px}}
 /* Box Hunt glow on the Booster Mystery Box product (Trevor, Dec 15 2026: "have the mystery box product have a special glow
    tonight as well around the border"): the featured box banner (phones + desktop) and the desktop shelf tile get the Box
    Hunt pink edge; the glow breathes on a ::after layer (opacity only, so phones repaint nothing). Only while a box is in it. */

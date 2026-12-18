@@ -136,11 +136,15 @@ export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
     const id = v.id || "box-hunt-" + v.startsAt.slice(0, 10);
     const keep = (v as { keepTargetEv?: boolean }).keepTargetEv !== false;
     const rounds = Math.max(1, Math.min(10, Number((v as { rounds?: number }).rounds) || 6));
+    // Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box ... a short 2 hour
+    // window"): holdValue keeps restocks running AND holds mid-value packs worth about the chase item while it's in, so
+    // the box's EV stays where it was (the hourly fix only adds, so it can't make room for a ~96,000 Cardbit pack).
+    const holdValue = (v as { holdValue?: boolean }).holdValue === true;
     return v.copyIds.filter((c) => typeof c === "string" && c).flatMap((copyId, i) =>
       Array.from({ length: rounds }, (_, k): SpotlightEvent => ({
         id: k ? `${id}-${i + 1}-r${k + 1}` : `${id}-${i + 1}`, packId: v.packId || "booster-box", copyId, fromDraft: true, swapOut: [], hold: [],
         // With restocks running (keepTargetEv) the pack's own EV fix makes room for the box; no extra holds.
-        ...(keep ? {} : { autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 } }),
+        ...(!keep || holdValue ? { autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 } } : {}),
         startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
         ...(keep ? { keepTargetEv: true } : {}),
         ...(k ? { after: k === 1 ? `${id}-${i + 1}` : `${id}-${i + 1}-r${k}` } : {}),
