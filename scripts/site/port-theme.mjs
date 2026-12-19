@@ -684,6 +684,9 @@ for (const name of Object.keys(CHASE_APPEAL)) (name.endsWith('.html') ? PAGE_COP
 // One pack per top chase card (Trevor, Dec 15 2026): a printing headlines only the pack where it's the bigger hit for the price.
 const UNIQUE_CHASES = JSON.parse(readFileSync(join(here, 'patches/unique-chases-dec15.json'), 'utf8'));
 for (const name of Object.keys(UNIQUE_CHASES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...UNIQUE_CHASES[name]);
+// Home pack keeps its own chase (Trevor, Dec 19 2026): a shared-pool pack never takes a top chase from a pack it draws from.
+const HOME_CHASES = JSON.parse(readFileSync(join(here, 'patches/home-chases-dec19.json'), 'utf8'));
+for (const name of Object.keys(HOME_CHASES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...HOME_CHASES[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');

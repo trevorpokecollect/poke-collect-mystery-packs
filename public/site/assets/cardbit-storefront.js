@@ -419,6 +419,12 @@
     if (chaseClaims && chaseClaims.packs === packs && chaseClaims.sig === sig) return chaseClaims.byPack;
     const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
     const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);
+    /* SITE (Trevor, Dec 19 2026: "Wildcard isn't showing its mythic"): a shared-pool pack (Pixel, Sapphire, Crown) draws
+       from other packs' pools, so it holds their chases too. When a shared-pool pack and a pack it draws from would both
+       show the same card, the pack the card lives in keeps it; the shared-pool pack shows its next chase. */
+    const byId = new Map(packs.map(p => [p.id, p]));
+    const lendsTo = (a, b) => !!a && !!b && Array.isArray(b.blend?.sources) && b.blend.sources.includes(a.id);
+    const homeFirst = (p, otherId) => { const o = byId.get(otherId); return lendsTo(p, o) ? 1 : lendsTo(o, p) ? -1 : 0; };
     // Settle which pack shows each shared card: each pack shows its first CHASE_SLOTS cards that no other pack owns;
     // a card two packs would both show goes to the higher card-to-pack-price ratio; repeat until nothing changes.
     let owner = new Map(), shown = new Map();
@@ -427,7 +433,7 @@
       const best = new Map();
       for (const p of packs) for (const x of shown.get(p.id)) {
         const b = best.get(x.key);
-        if (!b || ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)) best.set(x.key, {id: p.id, r: ratio(p, x)});
+        if (!b || homeFirst(p, b.id) > 0 || (homeFirst(p, b.id) === 0 && (ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)))) best.set(x.key, {id: p.id, r: ratio(p, x)});
       }
       const nextOwner = new Map([...owner].filter(([k, id]) => best.get(k)?.id === id || !best.has(k) && [...shown.get(id) || []].some(x => x.key === k)));
       for (const [k, b] of best) nextOwner.set(k, b.id);

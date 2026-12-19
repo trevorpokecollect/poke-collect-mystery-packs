@@ -1,0 +1,18 @@
+{
+ "cardbit-storefront.js": [
+  [
+   "      for (const p of packs) for (const x of shown.get(p.id)) {\n        const b = best.get(x.key);\n        if (!b || ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)) best.set(x.key, {id: p.id, r: ratio(p, x)});\n      }",
+   "      for (const p of packs) for (const x of shown.get(p.id)) {\n        const b = best.get(x.key);\n        if (!b || homeFirst(p, b.id) > 0 || (homeFirst(p, b.id) === 0 && (ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)))) best.set(x.key, {id: p.id, r: ratio(p, x)});\n      }"
+  ],
+  [
+   "    const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);\n    // Settle which",
+   "    const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);\n    /* SITE (Trevor, Dec 19 2026: \"Wildcard isn't showing its mythic\"): a shared-pool pack (Pixel, Sapphire, Crown) draws\n       from other packs' pools, so it holds their chases too. When a shared-pool pack and a pack it draws from would both\n       show the same card, the pack the card lives in keeps it; the shared-pool pack shows its next chase. */\n    const byId = new Map(packs.map(p => [p.id, p]));\n    const lendsTo = (a, b) => !!a && !!b && Array.isArray(b.blend?.sources) && b.blend.sources.includes(a.id);\n    const homeFirst = (p, otherId) => { const o = byId.get(otherId); return lendsTo(p, o) ? 1 : lendsTo(o, p) ? -1 : 0; };\n    // Settle which"
+  ]
+ ],
+ "how-it-works.html": [
+  [
+   "A card is shown as a top chase on only one pack at a time (the pack where it's the bigger hit for its price), even when copies sit in more than one pack.",
+   "A card is shown as a top chase on only one pack at a time, even when copies sit in more than one pack: a pack that shares other packs' cards (like Pixel, Sapphire or Crown) never takes a chase from the pack it comes from, and otherwise the pack where it's the bigger hit for its price shows it."
+  ]
+ ]
+}
